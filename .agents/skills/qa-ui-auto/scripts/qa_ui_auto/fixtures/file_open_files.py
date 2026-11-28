@@ -202,7 +202,8 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_ppt_sha"] = hashlib.sha256(data).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-041", "TC-TAOFFICE-042", "TC-TAOFFICE-057", "TC-TAOFFICE-058"}:
         for name, key in (("visio-routing.vsdx", "modern"), ("visio-legacy.vsd", "legacy")):
-            data = (TAOFFICE_ASSETS / name).read_bytes()
+            asset = "visio-routing-office.vsdx" if key == "modern" else name
+            data = (TAOFFICE_ASSETS / asset).read_bytes()
             files[name] = data
             ctx.values[f"taoffice_visio_{key}_sha"] = hashlib.sha256(data).hexdigest()
         files["visio-damaged.vsdx"] = b"This is not a Visio document."

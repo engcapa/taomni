@@ -1537,6 +1537,7 @@
 - `[data-testid="taoffice-visio-shape-position"]` — interactive — F-FILEOPEN-1.taoffice-visio-shape-position
 - `.taoffice-visio-editor [role="alert"]` — display — F-FILEOPEN-1.taoffice-visio-shape-validation
 - `[data-testid="taoffice-visio-shape-text"]` — interactive — F-FILEOPEN-1.taoffice-visio-shape-text
+  ↳ `[data-testid="taoffice-visio-shape-text"]:enabled` — alias
 - `[data-testid="taoffice-visio-error"]` — display — F-FILEOPEN-1.taoffice-visio-error
 - `[data-testid="taoffice-visio-export"]` — interactive — F-FILEOPEN-1.taoffice-visio-export
 - `[data-testid="taoffice-visio-export-pdf"]` — interactive — F-FILEOPEN-1.taoffice-visio-export-pdf

@@ -17192,6 +17192,8 @@ controls:
   - id: taoffice-visio-shape-text
     selector: '[data-testid="taoffice-visio-shape-text"]'
     kind: interactive
+    aliases:
+    - '[data-testid="taoffice-visio-shape-text"]:enabled'
   - id: taoffice-visio-error
     selector: '[data-testid="taoffice-visio-error"]'
     kind: display

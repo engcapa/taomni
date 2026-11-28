@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-042
 title: Install the signed Visio module and save a rendered page through the native chooser
-description: Exercise the signed offline renderer for modern and binary Visio documents, cancel and repeat SVG export, and verify the bytes on disk.
+description: Exercise the signed offline renderer with a Microsoft Visio-generated VSDX and a binary Visio document, cancel and repeat SVG export, and verify the bytes on disk.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-visio, crash-regression, native-boundary]
