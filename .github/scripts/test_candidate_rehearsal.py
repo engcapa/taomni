@@ -18,7 +18,7 @@ class CandidateRehearsalBoundary(unittest.TestCase):
 
     def test_signing_follows_source_payload_and_roster_verification(self):
         commands = [
-            'node scripts/verify-release-candidate.mjs select release-candidate',
+            'node .github/scripts/candidate_rehearsal.mjs select release-candidate',
             'node scripts/verify-release-candidate.mjs verify release-candidate',
             '--verify-catalog-signature carried-module-catalog',
             '--verify-release-roster module-assets carried-module-catalog',

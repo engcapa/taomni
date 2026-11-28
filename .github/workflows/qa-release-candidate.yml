@@ -83,7 +83,7 @@ jobs:
           NODE
       - name: Verify candidate selection and catalog contracts
         run: |
-          node --test scripts/verify-release-candidate.test.mjs scripts/compose-modules-manifest.test.mjs scripts/stage-published-module-catalog.test.mjs scripts/verify-updater-signatures.test.mjs
+          node --test .github/scripts/candidate_rehearsal.test.mjs scripts/verify-release-candidate.test.mjs scripts/compose-modules-manifest.test.mjs scripts/stage-published-module-catalog.test.mjs scripts/verify-updater-signatures.test.mjs
           python3 -m unittest discover -s .github/scripts -p test_candidate_rehearsal.py
       - name: Select immutable assets from the matching producer
         id: candidate
@@ -92,7 +92,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > release-candidate/producer.json
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/artifacts?per_page=100" > release-candidate/artifacts.json
           git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$TAG" "refs/tags/$TAG^{}" > release-candidate/tag-refs.txt
-          node scripts/verify-release-candidate.mjs select release-candidate
+          node .github/scripts/candidate_rehearsal.mjs select release-candidate
       - uses: ./.github/actions/stage-core-updater
         with:
           version: ${{ inputs.version }}
@@ -127,20 +127,19 @@ jobs:
           node scripts/stage-published-module-catalog.mjs carried-module-catalog > release-candidate/carried-catalog.txt
           scripts/plugin-package/target/release/taomni-plugin-package --verify-catalog-signature carried-module-catalog
           node scripts/fetch-published-module-assets.mjs carried-module-catalog carried-module-catalog
-          export MODULES_PUBLISHED_CATALOG=carried-module-catalog/modules.json
           export MODULE_UPDATED_AT="$(git show -s --format=%cI "$CANDIDATE_SOURCE")"
-          node scripts/compose-modules-manifest.mjs signed-module-artifacts changed-module-catalog --delta
-          scripts/plugin-package/target/release/taomni-plugin-package --prepare-catalog-update carried-module-catalog changed-module-catalog module-assets > release-candidate/module-uploads.json
+          node .github/scripts/candidate_rehearsal.mjs compose signed-module-artifacts changed-module-catalog carried-module-catalog/modules.json
+          scripts/plugin-package/target/release/taomni-plugin-package --prepare-catalog-update carried-module-catalog changed-module-catalog module-assets --rehearsal-allow-provisional > release-candidate/module-uploads.json
           cp changed-module-catalog/SHA256SUMS module-assets/SHA256SUMS
           scripts/plugin-package/target/release/taomni-plugin-package --verify-release-roster module-assets carried-module-catalog
       - name: Sign the verified complete candidate catalog
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: scripts/plugin-package/target/release/taomni-plugin-package --sign-catalog module-assets
+        run: scripts/plugin-package/target/release/taomni-plugin-package --sign-catalog module-assets --rehearsal-allow-provisional
       - name: Verify the signed catalog and changed package checksums
         run: |
-          scripts/plugin-package/target/release/taomni-plugin-package --verify-catalog module-assets
+          scripts/plugin-package/target/release/taomni-plugin-package --verify-catalog module-assets --rehearsal-allow-provisional
           (cd module-assets && sha256sum --check --strict SHA256SUMS)
           printf '%s\n' "$CANDIDATE_SOURCE" > release-candidate/source-sha.txt
           printf '%s/%s\n' "$ImageOS" "$ImageVersion" > release-candidate/runner-image.txt

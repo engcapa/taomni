@@ -6,6 +6,8 @@
 
 该预演同时提供 reusable 入口，由现有 `qa-modular-gates.yml` 的 release suite 在显式给出 `candidate_modules` 时调用；完整 SHA 由 dispatch 解析，包 run、嵌入版本和模块选集逐项透传。这样可以通过已有登记的工作流执行分支上的新验签入口，并保留生产发布入口的原版本约束。四项权限/顺序/工件/调用边界契约、十二项现有模块门禁派发契约及两份 YAML 解析通过。
 
+八个 TaOffice 清单仍为 `provisional`，验收预演保留此状态。专用 `.github/scripts/candidate_rehearsal.mjs` 复用生产候选对成功 producer、源码及四目标核心工件的约束，另核对 provisional/stable 原始清单和每目标唯一模块工件；记录 `rehearsalOnly` 和每模块原状态。目录组合调用现有 `allowProvisional` 参数，Rust 合并、签名及验签使用已存在的 `--rehearsal-allow-provisional`。生产候选选择和发布目录的 stable 限制保持不变；三项专用测试验证生产拒绝 provisional、输入清单不变、成功同源码 producer、完整唯一目标及未知状态拒绝。尚未将候选目录当作可发布目录。
+
 Windows Browser 最终完整选集 `run-20261129-025044-025126700` 为 94 通过、008 缺 SSH/SFTP 夹具跳过；`windows-browser-3a66-review.json` 独立核对签署回执、所有回执工件、当前产品/runner 内容指纹及逐用例摘要。Native 首轮因 EdgeDriver 154 与本机 WebView2 158 不匹配，四项均在创建会话前失败；原始回执 `run-20261129-025341-356428100` 保留。下载并验签 Microsoft 158.0.4370.45 驱动后，相同二进制与模块的 `run-20261129-025708-370479500` 通过 026/032/046，045 首页挂载超时；`run-20261129-030444-564925700` 单独通过 045。独立复核两轮的签名、文件摘要、源码、用例、配置及二进制相同，四项媒体验收均通过；`windows-native-media-97b5cdbd2-review.json` 是复核索引，不替代原始 runner 回执。Native 二进制 SHA-256 为 `a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49`，完整 101 项选集尚在执行。
 
 本机进一步检测到 Microsoft Project 和 Visio 16.0.14334.21048。Project 两次实际 COM 激活均返回 `0x80080005`（服务器运行失败），尚未读入 XML；此项仍为环境缺口。Visio 成功启动，先拒绝 d6982d541 058 分片中的原始八部件夹具及保存副本，错误指出部件缺失或无效，原件与副本摘要均保留。
