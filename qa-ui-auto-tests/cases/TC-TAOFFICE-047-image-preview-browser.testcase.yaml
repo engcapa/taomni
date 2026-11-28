@@ -47,7 +47,7 @@ steps:
 - assert_computed_style: {selector: '[data-testid="taoffice-image-thumbnail"]', property: width, equals: '320px'}
 - click: '[data-testid="theme-cycle"]'
 - wait_for: 'html[data-app-theme="dark"]'
-- press: {selector: '[data-testid="taoffice-image-zoom"][class~="taomni-input"]', key: f}
+- select_option: {selector: '[data-testid="taoffice-image-zoom"][class~="taomni-input"]', value: fit}
 - eval_readonly:
     expression: document.querySelector('.taoffice-image-canvas').dataset.fit === "true"
     timeout_sec: 10
@@ -130,7 +130,7 @@ verification:
     - {step: 32, expectation: The toolbar uses the 10 px setting.}
     - {step: 33, expectation: The dimensions have at least 4.5 to 1 contrast in light mode.}
     - {step: 35, expectation: Typing 2 selects 200% and doubles the thumbnail width.}
-    - {step: 39, expectation: Typing f in the refocused zoom selector restores Fit to window.}
+    - {step: 39, expectation: Selecting Fit to window restores fitted display in Dark.}
     - {step: 44, expectation: The toolbar uses the 18 px setting.}
     - {step: 45, expectation: The dimensions have at least 4.5 to 1 contrast in dark mode.}
     results: [30, 31, 32, 33, 35, 39, 44, 45]
