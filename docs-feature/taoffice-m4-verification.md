@@ -1,5 +1,13 @@
 # TaOffice M4 验证记录
 
+## 2026-11-29 AppImage 解码器与实际运行入口
+
+冻结源码 `7319666e57092d875119ff4fcdb261bb42020396` 的 Release Bundle [46187985934](https://github.com/engcapa/taomni/actions/runs/46187985934) 在 Linux 安装件清点失败。原始诊断工件 `15281406353` 保留 94,861,816 字节的 AppImage 及其签名；体积回执 `15281650138` 记录原载荷的 540 个条目及逐文件等价。失败是内置 runtime 只支持 zlib/zstd，不能读取 XZ，并非已经满足可运行发布要求。所有原始 ZIP、下载时间、GitHub 摘要与日志保存在 `C:/tqa/m4-resume/hosted-builds/46187985934/`。
+
+同载荷以 Zstd 22 / 1 MiB 重打包为 104,684,024 字节，runtime 自身能够解包，但仍超过 100,000,000 字节上限。构建改为从固定上游 `AppImage/type2-runtime` 提交 `fedfad51acc2860b2916a1eef32ba4a500ff31ef`、固定源码归档摘要和 Alpine AMD64 镜像生成静态 runtime；仅为上游 SquashFUSE 启用并链接固定版本 liblzma，`runtime.c` 与 Fuse 补丁保持原件。容器不接收签名凭据，产物保留编译器、依赖版本、源码与 runtime 摘要及许可证。
+
+打包器在临时副本中保留原有文件、目录权限及符号链接，增添 runtime 许可证与来源记录，再用新 runtime 自身执行 `--appimage-extract`。完整路径集合、文件字节/权限及符号链接必须相符，方可原子替换及重签。另以真实上游旧 runtime 验证不兼容解码器失败时原件不变。实际旧候选的本机打包实验得到 94,870,200 字节、546 个条目，runtime 自行解包成功；该实验不是新的正式签名包或真实安装回执。`C:/tqa/m4-resume/runtime-xz/actual-candidate-repack.json`、`runtime-tests.log` 和 `release-contracts.log` 保留本机证据。修改范围是 Linux 安装件及构建门禁，无新的界面入口、协议或用例控件；保留完整 TaOffice、ui-contract、crash-regression 及 G1–G11 的平台验收。最终源码与正式包仍须重新生成并核验。
+
 ## 2026-11-29 本机收口与原应用读回
 
 Windows Browser 的完整选集为 94 通过、008 缺 SSH/SFTP 夹具跳过。Windows Native 的完整 101 项选集及逐项复验合计覆盖 100 项通过、同一 008 跳过。受测产品基线为 `97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5`；后续只改 QA 工作流、测试辅助器、用例及记录，产品内容指纹保持不变。QA 二进制为 `a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49`，独立身份为 `com.taomni.app.qa`、release 配置；它包含 QA 所需的 legacy provider，不能代替核心安装包依赖清点。

@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -22,8 +23,7 @@ class RuntimeBoundaryTests(unittest.TestCase):
                 squashfs_offset(image)
 
 
-@unittest.skipUnless(shutil.which("unsquashfs") and shutil.which("mksquashfs"), "SquashFS tools required")
-class RepackTests(unittest.TestCase):
+class SquashfsFixture:
     def fixture(self, directory):
         root = Path(directory) / "tree"
         binary = root / "usr/bin/taomni"
@@ -33,6 +33,9 @@ class RepackTests(unittest.TestCase):
         (root / "Upper.txt").write_bytes(b"upper")
         (root / "upper.txt").write_bytes(b"lower")
         (root / "shortcut").symlink_to("usr/bin/taomni")
+        app_run = root / "AppRun"
+        app_run.write_text('#!/bin/sh\nprintf "runtime-entry:%s\\n" "$1"\n')
+        app_run.chmod(0o755)
         payload = Path(directory) / "fixture.squashfs"
         subprocess.run(["mksquashfs", str(root), str(payload), "-noappend", "-processors", "1", "-no-progress"],
                        check=True, stdout=subprocess.DEVNULL)
@@ -42,6 +45,9 @@ class RepackTests(unittest.TestCase):
         image.chmod(0o755)
         return image, prefix
 
+
+@unittest.skipUnless(shutil.which("unsquashfs") and shutil.which("mksquashfs"), "SquashFS tools required")
+class RepackTests(SquashfsFixture, unittest.TestCase):
     def test_preserves_runtime_case_sensitive_files_modes_and_symlinks(self):
         with tempfile.TemporaryDirectory() as directory:
             image, prefix = self.fixture(directory)
@@ -58,5 +64,34 @@ class RepackTests(unittest.TestCase):
             original = image.read_bytes()
             with self.assertRaisesRegex(ValueError, "limit"):
                 repack(image, limit=len(prefix))
+            self.assertEqual(image.read_bytes(), original)
+            self.assertFalse(list(image.parent.glob("taomni-appimage-*")))
+
+
+@unittest.skipUnless(os.environ.get("TAOMNI_APPIMAGE_RUNTIME_FIXTURE"), "Built static runtime required")
+class EmbeddedRuntimeTests(SquashfsFixture, unittest.TestCase):
+    def test_runtime_decodes_xz_and_reproduces_the_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            image, _ = self.fixture(directory)
+            runtime = Path(os.environ["TAOMNI_APPIMAGE_RUNTIME_FIXTURE"])
+            result = repack(image, runtime=runtime)
+            self.assertEqual(result["runtimeSha256"], hashlib.sha256(runtime.read_bytes()).hexdigest())
+            self.assertTrue(result["runtimeExtraction"]["payloadVerified"])
+            self.assertEqual(result["runtimeExtraction"]["entries"], result["payloadEntries"])
+            launched = subprocess.run([str(image), "--appimage-extract-and-run", "accepted"],
+                                      capture_output=True, text=True, timeout=30, check=True)
+            self.assertEqual(launched.stdout.strip(), "runtime-entry:accepted")
+
+    @unittest.skipUnless(os.environ.get("TAOMNI_APPIMAGE_BASE_FIXTURE"), "Original bundled runtime required")
+    def test_incompatible_decoder_cannot_replace_the_original(self):
+        with tempfile.TemporaryDirectory() as directory:
+            image, _ = self.fixture(directory)
+            original = image.read_bytes()
+            bundled = Path(os.environ["TAOMNI_APPIMAGE_BASE_FIXTURE"])
+            runtime = Path(directory) / "unsupported-runtime"
+            with bundled.open("rb") as stream:
+                runtime.write_bytes(stream.read(squashfs_offset(bundled)))
+            with self.assertRaises(subprocess.CalledProcessError):
+                repack(image, runtime=runtime)
             self.assertEqual(image.read_bytes(), original)
             self.assertFalse(list(image.parent.glob("taomni-appimage-*")))

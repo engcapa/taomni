@@ -68,7 +68,26 @@ def inventory(root: Path) -> dict:
     return entries
 
 
-def repack(image: Path, *, limit: int = LIMIT_BYTES) -> dict:
+def verify_runtime(image: Path, expected: dict, directory: Path) -> dict:
+    """Exercise the embedded decoder before accepting or signing new bytes."""
+    directory.mkdir()
+    subprocess.run([str(image), "--appimage-extract"], cwd=directory, check=True,
+                   capture_output=True, timeout=120,
+                   env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"})
+    actual = inventory(directory / "squashfs-root")
+    # Upstream's extract command creates directory permissions itself. The
+    # independent SquashFS comparison checks their preserved on-disk modes.
+    def extracted_entries(entries: dict) -> dict:
+        return {name: ({key: value for key, value in entry.items() if key != "mode"}
+                       if entry["kind"] == "directory" else entry)
+                for name, entry in entries.items()}
+    if extracted_entries(actual) != extracted_entries(expected):
+        raise ValueError("Embedded runtime could not reproduce the complete AppImage payload")
+    return {"exitCode": 0, "entries": len(actual), "payloadVerified": True}
+
+
+def repack(image: Path, *, limit: int = LIMIT_BYTES, runtime: Path | None = None,
+           documentation: dict[str, bytes] | None = None) -> dict:
     image = image.absolute()
     if image.is_symlink() or not image.is_file() or limit <= 0:
         raise ValueError("Expected an ordinary AppImage and positive size limit")
@@ -76,6 +95,14 @@ def repack(image: Path, *, limit: int = LIMIT_BYTES) -> dict:
     before_bytes = image.stat().st_size
     before_hash = digest(image)
     mode = stat.S_IMODE(image.stat().st_mode)
+    runtime_bytes = None
+    if runtime is not None:
+        if runtime.is_symlink() or not runtime.is_file():
+            raise ValueError("Expected an ordinary verified AppImage runtime")
+        runtime_bytes = runtime.read_bytes()
+        if (not runtime_bytes.startswith(b"\x7fELF") or runtime_bytes[8:11] != b"AI\x02"
+                or runtime_bytes[18:20] != b"\x3e\x00"):
+            raise ValueError("Expected an x86_64 type-2 AppImage runtime")
     with tempfile.TemporaryDirectory(prefix="taomni-appimage-", dir=image.parent) as directory:
         work = Path(directory)
         original = work / "original"
@@ -87,10 +114,25 @@ def repack(image: Path, *, limit: int = LIMIT_BYTES) -> dict:
         expected = inventory(original)
         if "usr/bin/taomni" not in expected:
             raise ValueError("Core AppImage is missing usr/bin/taomni")
+        if documentation:
+            for name, contents in documentation.items():
+                target = original / "usr/share/doc/taomni-appimage-runtime" / name
+                if (Path(name).name != name or target.exists()
+                        or not target.resolve().is_relative_to(original.resolve())):
+                    raise ValueError("Runtime documentation would replace an existing payload entry")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(contents)
+                target.chmod(0o644)
+            documented = inventory(original)
+            if any(documented.get(name) != entry for name, entry in expected.items()):
+                raise ValueError("Runtime documentation changed an original payload entry")
+            expected = documented
         subprocess.run(["mksquashfs", str(original), str(payload), "-noappend", "-comp", "xz",
                         "-b", "1048576", "-all-root", "-processors", "2", "-no-progress"], check=True)
         with image.open("rb") as source, candidate.open("wb") as output:
-            remaining = offset
+            if runtime_bytes is not None:
+                output.write(runtime_bytes)
+            remaining = 0 if runtime_bytes is not None else offset
             while remaining:
                 block = source.read(min(1024 * 1024, remaining))
                 if not block:
@@ -104,18 +146,24 @@ def repack(image: Path, *, limit: int = LIMIT_BYTES) -> dict:
         candidate.chmod(mode)
         if candidate.stat().st_size > limit:
             raise ValueError(f"Core AppImage is {candidate.stat().st_size} bytes; limit is {limit}")
-        if squashfs_offset(candidate) != offset:
+        runtime_size = len(runtime_bytes) if runtime_bytes is not None else offset
+        if squashfs_offset(candidate) != runtime_size:
             raise ValueError("Repacked AppImage changed its runtime boundary")
-        subprocess.run(["unsquashfs", "-processors", "2", "-no-progress", "-o", str(offset),
+        subprocess.run(["unsquashfs", "-processors", "2", "-no-progress", "-o", str(runtime_size),
                         "-d", str(checked), str(candidate)], check=True)
         if inventory(checked) != expected:
             raise ValueError("Repacked core file bytes, modes or symlink targets changed")
+        runtime_check = verify_runtime(candidate, expected, work / "runtime-check") if runtime is not None else None
         record = {"schema": "taomni.appimage-repack.v1", "file": image.name,
                   "beforeBytes": before_bytes, "beforeSha256": before_hash,
                   "bytes": candidate.stat().st_size, "sha256": digest(candidate), "limitBytes": limit,
-                  "runtimeBytes": offset, "compression": "xz", "blockBytes": 1048576,
+                  "runtimeBytes": runtime_size, "compression": "xz", "blockBytes": 1048576,
                   "payloadEntries": len(expected), "payloadUnchanged": True,
                   "payloadInventorySha256": hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()}
+        if runtime_bytes is not None:
+            record.update(runtimeSha256=hashlib.sha256(runtime_bytes).hexdigest(), runtimeExtraction=runtime_check)
+        if documentation:
+            record["runtimeDocumentation"] = sorted(documentation)
         os.replace(candidate, image)
         return record
 
@@ -123,6 +171,7 @@ def repack(image: Path, *, limit: int = LIMIT_BYTES) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
+    parser.add_argument("--runtime", required=True, type=Path)
     parser.add_argument("--receipt", required=True, type=Path)
     parser.add_argument("--source-sha", required=True)
     args = parser.parse_args()
@@ -132,10 +181,27 @@ def main() -> None:
                 "runnerImageVersion": os.environ.get("ImageVersion")}
     args.receipt.parent.mkdir(parents=True, exist_ok=True)
     try:
-        record = dict(repack(args.image), status="passed", **identity)
-    except (ValueError, subprocess.CalledProcessError) as error:
+        runtime_directory = args.runtime.parent
+        runtime_build = {
+            "sourceSha": (runtime_directory / "source-sha.txt").read_text().strip(),
+            "sourceArchiveSha256": (runtime_directory / "source-archive-sha256.txt").read_text().strip(),
+            "buildIdentitySha256": digest(runtime_directory / "build-identity.txt"),
+        }
+        documentation = {name: (runtime_directory / name).read_bytes() for name in (
+            "LICENSE", "build-identity.txt", "source-sha.txt", "source-archive-sha256.txt")}
+        documentation["SOURCE.md"] = ("AppImage/type2-runtime, MIT and the upstream library terms in LICENSE.\n"
+            "Source: https://github.com/AppImage/type2-runtime/commit/" + runtime_build["sourceSha"] + "\n"
+            "Taomni enables static liblzma in the unmodified upstream SquashFUSE decoder.\n"
+            "liblzma 5.8.4, 0BSD: https://github.com/tukaani-project/xz/tree/v5.8.4\n"
+            "Build recipe: scripts/appimage-runtime/ in the matching Taomni source.\n").encode()
+        record = dict(repack(args.image, runtime=args.runtime, documentation=documentation),
+                      status="passed", runtimeBuild=runtime_build, **identity)
+    except (ValueError, OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         record = dict(schema="taomni.appimage-repack.v1", status="failed", error=str(error),
                       limitBytes=LIMIT_BYTES, **identity)
+        diagnostic = getattr(error, "stderr", None)
+        if diagnostic:
+            record["runtimeError"] = diagnostic.decode("utf-8", errors="replace")[:8000]
         args.receipt.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         raise
     args.receipt.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
