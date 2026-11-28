@@ -1294,6 +1294,18 @@
 
 ## files/explorer (F-EXPLORER-1)
 
+- `[data-testid="explorer-global-file-search"]` — interactive — F-EXPLORER-1.explorer-global-file-search
+- `[data-testid="global-search-files"]` — interactive — F-EXPLORER-1.global-search-files
+- `[data-testid="file-search-dialog"]` — display — F-EXPLORER-1.file-search-dialog
+- `[data-testid="file-search-input"]` — interactive — F-EXPLORER-1.file-search-input
+- `[data-testid="file-search-submit"]` — interactive — F-EXPLORER-1.file-search-submit
+- `[data-testid="file-search-cancel"]` — interactive — F-EXPLORER-1.file-search-cancel
+- `[data-testid="file-search-result"]` — interactive — F-EXPLORER-1.file-search-result
+  ↳ `[data-testid="file-search-result"]${fixture.global_dir_match}` — alias
+  ↳ `[data-testid="file-search-result"]${fixture.global_file_match}` — alias
+  ↳ `[data-testid="file-search-result"]${fixture.index_probe_result}` — alias
+- `[data-testid="file-search-status"]` — display — F-EXPLORER-1.file-search-status
+- `[data-testid="file-search-close"]` — interactive — F-EXPLORER-1.file-search-close
 - `[data-testid="context-menu-item-file-explorer"]` — interactive — F-EXPLORER-1.explorer-main-menu-entry
 - `[data-testid="explorer-delete-dialog"]` — display — F-EXPLORER-1.explorer-delete-dialog
 - `[data-testid="explorer-properties-dialog"]` — display — F-EXPLORER-1.explorer-properties-dialog
@@ -1711,7 +1723,7 @@
 - `[data-testid="viewer-operation-error"]` — display — F-FILEOPEN-1.viewer-operation-error
 - `[data-testid="viewer-cursor"]` — display — F-FILEOPEN-1.viewer-cursor
 - `[data-testid="viewer-status"]` — display — F-FILEOPEN-1.viewer-status
-- `[data-testid="viewer-draft-restored"]` — display — F-FILEOPEN-1.viewer-draft-restored
+- `[data-testid="viewer-draft-restored"]` — display [optional] — F-FILEOPEN-1.viewer-draft-restored
 - `[data-testid="viewer-large-file"]` — display — F-FILEOPEN-1.viewer-large-file
 - `[data-testid="viewer-enable-edit"]` — interactive — F-FILEOPEN-1.viewer-enable-edit
 - `[data-testid="viewer-chunk-next"]` — interactive — F-FILEOPEN-1.viewer-chunk-next
