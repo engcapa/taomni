@@ -1,5 +1,21 @@
 # TaOffice M4 验证记录
 
+## 2026-11-29 跨平台回执复核与测试输入修正
+
+`7319666e57092d875119ff4fcdb261bb42020396` 的主矩阵 [46187960856](https://github.com/engcapa/taomni/actions/runs/46187960856) 已收齐并独立核验 12 片原始签署回执。Linux 与 macOS 15 Browser 均为 95/95；macOS 15 Native 为 99 通过、1 失败，Linux Ubuntu 22.04 X11 Native 为 96 通过、5 失败。同源码 macOS 26 对照 [46187965005](https://github.com/engcapa/taomni/actions/runs/46187965005) 为 Browser 75/75、Native 81 通过、1 失败。两种 macOS 的小 WebM、Matroska 和 AVI 五秒 seek、实际 Space 推进、切走暂停均通过；两者唯一的 026 失败都在新增大 WebM 的第 35 步。`hosted/<run>/verified-receipts.json` 绑定原始 ZIP、下载 UTC、源码、选集、逐用例摘要、runner 镜像及构建身份；保留所有失败。
+
+大文件夹具在有限长 WebM Segment 后追加了 33 MiB 的 EBML Void，却没有扩大 Segment 长度。其旧声明仍在原 145,468 字节处结束。修正只更新 Segment 长度并将 Void 保持在 Segment 内，原轨道和相对 Cue 偏移字节不变，未知长度 Segment 保留原编码。三个结构单测验证完整长度、原内容不变、未知长度及截断输入拒绝；旧辅助器实际失败四项断言，新辅助器通过。这属于 QA 夹具修正，模块版本、API、schema、备份和迁移声明沿用当前版本。026 保留全部键盘、真实 seeked、解码尺寸/时长、流播放、切走暂停及原件哈希断言。
+
+Linux 首轮原始诊断记录 WAV/WebM 的 duration 为 0，以及 prepared MP4 的 0 或 0.006996527 秒，不能据此认定已通过或与修改无关。[46198556673](https://github.com/engcapa/taomni/actions/runs/46198556673) 使用相同源码、Ubuntu 22.04 X11、Browser/Native 重跑 005/026/032/045/046 和自动附带的完整崩溃回归。Wayland 的 AVI 045/046 解码错误另用精确旧源码和工作流的 [46197599762](https://github.com/engcapa/taomni/actions/runs/46197599762) 建立同环境对照；先前工作流/产品版本混用被签名输入核对拒绝的尝试保留，不作基线结论。两个新 run 均已在派发后立即采集。
+
+Windows `0cace7f96` Browser 原轮 90 通过、4 个首页超时、1 个 008 夹具跳过；相同输入的四项复跑通过，独立复核索引为 `windows-browser-0cace7f96-reviewed.json`。Native 原轮为 92 通过、8 失败、1 跳过，八项复跑通过六项；007 随后在相同构建和用例摘要下独立通过。060 两次失败均发生在取消后立即触发第二个保存，截图中同一保存按钮随后恢复。060 现在明确等待原保存按钮在 5 秒内恢复启用，再触发下一次另存；原取消、原件摘要及两个转换副本的重开断言保留，规则映射已更新。
+
+`receipt-run-20261129-065914-022238300` 的修正后 026/060 Native 均完整通过，实际执行包括大 WebM 流播放与两个 PPTX 文件的系统另存、重开。`windows-native-0cace7f96-final-reviewed.json` 独立核对四轮原始回执及工件，累计覆盖 100 个通过用例、仅 008 缺夹具跳过，二进制仍为 `a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49`。索引分别列明旧 runner `b10f4ca8e137498d54497a70f818af914c23339addb4bb8329b7ac5070be711c` 与新 runner `b332ee39a0d1dc99214c3d78a01eb13ffd146b86cb23f877e34aa23b352276a6`，新 runner 实际执行两项；026 的夹具修订及 060 的等待修订单独保留，不将旧执行改标为新 runner。三个夹具结构单测、一项播放观察单测、`check:refactor` 和 QA audit 通过，最终 GitHub 矩阵仍须采用新的完整源码和测试输入。
+
+Native 释放桌面后，本轮九份 DOCX/XLSX/PPTX 实际输出又经 WPS 只读重开全部通过，包括新 060 回执生成的两个转换副本。原始输出、用于读回的副本和关闭后的 SHA-256 均一致，核对了正文、跨工作表计算及两页演示文稿的内容。[本轮逐文件 WPS 回执](taoffice-research/office-windows-native-0cace7f96.json) 保留输入源码、Native 二进制、用例摘要、原始 runner 回执及 WPS 版本；Project 与先前 Visio 读回的边界继续单列。
+
+`7319666e5` 的实际 RDP 双路径测量已从原始工件复核：独立编码宿主的 Linux/Windows/macOS 输入到帧 p95 为 18.29367/74.1483/44.093334 ms，进程内路径为 18.085059/72.0678/114.352334 ms；每条延迟路径为 40 个样本，适用上限 130 ms。吞吐、首帧及原始测量文件保留在 `46188044601` 的工件 `15281535626`、`15280547750`、`15281002399`。`C:/tqa/m4-resume/performance-731-reviewed.json` 是摘要索引；这些是源码绑定的真实管线数据，正式安装候选包的 G5 身份仍须另验。
+
 ## 2026-11-29 AppImage 解码器与实际运行入口
 
 冻结源码 `7319666e57092d875119ff4fcdb261bb42020396` 的 Release Bundle [46187985934](https://github.com/engcapa/taomni/actions/runs/46187985934) 在 Linux 安装件清点失败。原始诊断工件 `15281406353` 保留 94,861,816 字节的 AppImage 及其签名；体积回执 `15281650138` 记录原载荷的 540 个条目及逐文件等价。失败是内置 runtime 只支持 zlib/zstd，不能读取 XZ，并非已经满足可运行发布要求。所有原始 ZIP、下载时间、GitHub 摘要与日志保存在 `C:/tqa/m4-resume/hosted-builds/46187985934/`。
