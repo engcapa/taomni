@@ -93,6 +93,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
 
 const host = Object.freeze({
   coreApiVersion: PLUGIN_CORE_API_VERSION,
+  sandboxedModuleDocuments: true,
   React,
   jsxRuntime,
   ReactDOM: Object.freeze({ createPortal, flushSync }),

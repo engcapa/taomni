@@ -57,7 +57,14 @@ it("ignores composing, modified and inactive navigation and requests only visibl
   const rows = screen.getAllByRole("option");
   act(() => observer.notify([{ target: rows[1], isIntersecting: true }, { target: rows[2], isIntersecting: false }]));
   expect(observe).toHaveBeenLastCalledWith([1]);
-  expect(rows[1].querySelector("img")).toHaveAttribute("src", "blob:delivery");
+  const thumbnail = rows[1].querySelector("img");
+  expect(thumbnail).toHaveAttribute("src", "blob:delivery");
+  expect(thumbnail).toHaveAttribute("data-image-ready", "false");
+  fireEvent.load(thumbnail);
+  expect(thumbnail).toHaveAttribute("data-image-ready", "true");
+  fireEvent.error(thumbnail);
+  expect(rows[1].querySelector("img")).toBeNull();
+  expect(rows[1]).toHaveTextContent("Delivery");
   for (const event of [{ isComposing: true }, { ctrlKey: true }, { shiftKey: true }]) {
     fireEvent.keyDown(rows[0], { key: "End", ...event });
     expect(rows[0]).toHaveAttribute("aria-selected", "true");

@@ -4,15 +4,19 @@ import { SlideNavigation } from "./SlideNavigation.jsx";
 const { React } = globalThis.__taomniHost;
 const { useEffect, useMemo, useRef, useState } = React;
 
-function sandboxDocument() {
+function navigateSandbox(frame) {
+  if (globalThis.__taomniHost.sandboxedModuleDocuments) {
+    frame.src = new URL(/* @vite-ignore */ "./slide-engine.sandbox.html", import.meta.url).href;
+    return;
+  }
+  // API 1 hosts released before the sandbox-document route can use the script asset.
   const script = new URL(/* @vite-ignore */ "./slide-engine.js", import.meta.url).href;
   const policy = "default-src 'none'; script-src " + script
     + "; img-src blob: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
-  return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'
+  frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'
     + policy + '"><script src="' + script + '"></script>';
 }
 
-const html = sandboxDocument();
 const TIMEOUT = 25_000;
 
 function isSameSlide(previous, next) {
@@ -37,8 +41,9 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   const [decoded, setDecoded] = useState(null);
 
   useEffect(() => {
-    const channel = new MessageChannel();
-    let ready = false;
+    const endpoint = frame.current;
+    if (!endpoint) return;
+    let port;
     let closed = false;
     let pending;
     let completed;
@@ -48,9 +53,9 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     let url;
     function resetTimeout(target) {
       clearTimeout(timeout);
-      timeout = setTimeout(() => fail(target ?? request.current), TIMEOUT);
+      timeout = setTimeout(() => fail(target ?? request.current, target ? "render-timeout" : "connect-timeout"), TIMEOUT);
     }
-    function fail(target) {
+    function fail(target, failure) {
       if (closed) return;
       close();
       if (target.thumbnailOnly) {
@@ -58,10 +63,10 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
         setAttempt(value => value + 1);
         return;
       }
-      setResult({ ...target, failed: true });
+      setResult({ ...target, failure });
     }
     function pump() {
-      if (!ready || closed || pending) return;
+      if (!port || closed || pending) return;
       const desired = request.current;
       const thumbnailOnly = isSameSlide(completed, desired);
       const index = thumbnailOnly ? desired.visible.find(index => !desired.thumbnails.has(index)) : desired.slide;
@@ -70,7 +75,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       const changedSource = loadedBytes !== desired.bytes;
       const buffer = changedSource ? desired.bytes.slice().buffer : undefined;
       resetTimeout(pending);
-      channel.port1.postMessage(
+      port.postMessage(
         { id: sequence, index, width: desired.width, height: desired.height, bytes: buffer, thumbnailOnly },
         buffer ? [buffer] : [],
       );
@@ -79,54 +84,53 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       if (closed) return;
       closed = true;
       clearTimeout(timeout);
-      channel.port1.close();
-      channel.port2.close();
+      window.removeEventListener("message", connect);
+      port?.close();
       if (url) URL.revokeObjectURL(url);
     }
-    channel.port1.onmessage = ({ data }) => {
+    function receive({ data }) {
       if (closed) return;
-      if (data.ready === true && !ready) {
-        ready = true;
-        pump();
-        return;
-      }
       if (!pending || data.id !== pending.id) return;
       clearTimeout(timeout);
       const rendered = pending;
       pending = undefined;
-      loadedBytes = rendered.bytes;
-      if (request.current.thumbnails === rendered.thumbnails && !rendered.thumbnails.has(rendered.slide)
-        && (data.thumb instanceof Blob || rendered.thumbnailOnly)) {
-        rendered.thumbnails.set(rendered.slide, data.thumb instanceof Blob ? URL.createObjectURL(data.thumb) : null);
-        updateThumbnails(value => value + 1);
-      }
+      const blob = data.png instanceof ArrayBuffer && data.png.byteLength > 0
+        ? new Blob([data.png], { type: "image/png" }) : null;
       if (rendered.thumbnailOnly) {
+        if (request.current.thumbnails === rendered.thumbnails) {
+          rendered.thumbnails.set(rendered.slide, blob ? URL.createObjectURL(blob) : null);
+          updateThumbnails(value => value + 1);
+        }
         pump();
         return;
       }
-      completed = rendered;
-      if (!(data.image instanceof Blob)) {
-        fail(completed);
+      if (!blob) {
+        fail(rendered, "render-failed");
         return;
       }
+      loadedBytes = rendered.bytes;
+      completed = rendered;
       if (isSameSlide(completed, request.current)) {
         if (url) URL.revokeObjectURL(url);
-        url = URL.createObjectURL(data.image);
+        url = URL.createObjectURL(blob);
         setResult({ ...completed, url });
       }
       pump();
-    };
-    const endpoint = frame.current;
-    function connect() {
-      if (!endpoint?.contentWindow) return;
-      endpoint.contentWindow.postMessage("taoffice-ppt-renderer", "*", [channel.port2]);
     }
-    endpoint?.addEventListener("load", connect, { once: true });
-    endpoint?.setAttribute("srcdoc", html);
+    function connect(event) {
+      if (closed || port || event.source !== endpoint.contentWindow
+        || event.data !== "taoffice-ppt-renderer" || event.ports.length !== 1) return;
+      [port] = event.ports;
+      port.onmessage = receive;
+      port.onmessageerror = () => fail(pending ?? request.current, "message-error");
+      window.removeEventListener("message", connect);
+      pump();
+    }
+    window.addEventListener("message", connect);
     resetTimeout();
     connection.current = pump;
+    navigateSandbox(endpoint);
     return () => {
-      endpoint?.removeEventListener("load", connect);
       connection.current = null;
       close();
     };
@@ -138,7 +142,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   }
 
   useEffect(() => {
-    if (result?.failed && !isSameSlide(result, request.current)) {
+    if (result?.failure && !isSameSlide(result, request.current)) {
       retry();
       return;
     }
@@ -153,8 +157,10 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       sandbox="allow-scripts" hidden />
     {children || <div className="taoffice-ppt-slide" aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
     {current?.url ? <img key={current.url} src={current.url} alt={description} data-testid="taoffice-ppt-preview"
-      data-image-ready={decoded === current.url} onLoad={() => setDecoded(current.url)} /> : current?.failed ? <>
-      <p role="alert" className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
+      data-image-ready={decoded === current.url} onLoad={() => setDecoded(current.url)}
+      onError={() => setResult(value => value?.url === current.url
+        ? { ...value, url: undefined, failure: "image-decode" } : value)} /> : current?.failure ? <>
+      <p role="alert" data-render-error={current.failure} className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
       <Button onClick={retry}>{label("重试", "Retry")}</Button>
     </> : <p role="status" className="taoffice-ppt-feedback">{label("正在渲染幻灯片…", "Rendering slide…")}</p>}
     </div>}

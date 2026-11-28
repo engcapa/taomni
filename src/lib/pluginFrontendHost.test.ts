@@ -11,6 +11,7 @@ beforeEach(() => { mocks.invoke.mockReset(); mocks.cancel.mockClear(); });
 describe("shared module host and activation-scoped requests", () => {
   it("publishes the renderer's existing React instance and freezes the SDK", () => {
     const host = installPluginFrontendHost();
+    expect(host.sandboxedModuleDocuments).toBe(true);
     expect(host.React).toBe(React);
     expect(host.React.useState).toBe(React.useState);
     expect(host.formatShortcutDisplay("Mod+F", true)).toBe("⌘F");

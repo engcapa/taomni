@@ -9,6 +9,7 @@ import { sftpProxyPlugin } from "./vite-plugins/sftpProxy";
 import { rdpProxyPlugin } from "./vite-plugins/rdpProxy";
 import { vncProxyPlugin } from "./vite-plugins/vncProxy";
 import { screenshotOcrPlugin } from "./vite-plugins/screenshotOcr";
+import { moduleSandboxDocuments } from "./vite-plugins/moduleSandboxDocuments";
 
 const isTauriBuild = !!process.env.TAURI_ENV_PLATFORM;
 
@@ -19,7 +20,7 @@ const pkg = JSON.parse(readFileSync(resolve(__dirname, "package.json"), "utf-8")
 };
 
 export default defineConfig(({ command, mode, isPreview }) => ({
-  plugins: [tailwindcss(), react(), ...(mode === "qa" || (command === "serve" && !isPreview) ? [screenshotOcrPlugin()] : []), ...(isTauriBuild ? [] : [sshProxyPlugin(), sftpProxyPlugin(), rdpProxyPlugin(), vncProxyPlugin()])],
+  plugins: [tailwindcss(), react(), moduleSandboxDocuments(), ...(mode === "qa" || (command === "serve" && !isPreview) ? [screenshotOcrPlugin()] : []), ...(isTauriBuild ? [] : [sshProxyPlugin(), sftpProxyPlugin(), rdpProxyPlugin(), vncProxyPlugin()])],
   clearScreen: false,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

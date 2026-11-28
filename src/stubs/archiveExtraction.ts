@@ -9,9 +9,17 @@ interface Job {
   stage?: Awaited<ReturnType<typeof createArchiveStage>>;
   sourceHash?: string;
   checkpoints: Map<number, string>;
+  releaseCheckpoint?: () => void;
 }
 
 const jobs = new Map<string, Job>();
+const QA_CHECKPOINT_PATH = "taomni.qa.archiveCheckpointPath";
+
+// The browser fixture is armed before the viewer reloads. Pause only the
+// matching job's first attempt, after it has staged a real member.
+export function armArchiveCheckpointPause(path: string) {
+  sessionStorage.setItem(QA_CHECKPOINT_PATH, path);
+}
 
 function snapshot(job: Job | undefined) {
   return job ? { ...job.snapshot } : null;
@@ -39,6 +47,8 @@ async function run(path: string, job: Job) {
     job.stage = stage;
     if (cancelled(job)) return;
     status.phase = "extracting";
+    const pauseAfterFirstFile = sessionStorage.getItem(QA_CHECKPOINT_PATH) === path;
+    if (pauseAfterFirstFile) sessionStorage.removeItem(QA_CHECKPOINT_PATH);
     for (const item of selected) {
       if (cancelled(job)) return;
       if (item.directory) {
@@ -60,6 +70,9 @@ async function run(path: string, job: Job) {
       }
       status.bytes += item.size;
       status.retainedBytes += item.size;
+      if (pauseAfterFirstFile && !expected && job.checkpoints.size === 1 && !cancelled(job)) {
+        await new Promise<void>((release) => { job.releaseCheckpoint = release; });
+      }
     }
     if (cancelled(job)) return;
     status.phase = "verifying";
@@ -107,7 +120,11 @@ export async function invokeArchiveJob(command: string, path: string, args: Reco
   }
   if (!job || job.snapshot.id !== args.id) throw new Error("The extraction task has changed");
   if (command === "viewer_archive_job_cancel") {
-    if (archiveExtractionCanCancel(job.snapshot.phase)) job.snapshot.phase = "cancelling";
+    if (archiveExtractionCanCancel(job.snapshot.phase)) {
+      job.snapshot.phase = "cancelling";
+      job.releaseCheckpoint?.();
+      job.releaseCheckpoint = undefined;
+    }
     return snapshot(job);
   }
   if (!job.snapshot.canResume) throw new Error("This extraction cannot be resumed");

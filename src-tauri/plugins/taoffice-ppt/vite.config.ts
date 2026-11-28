@@ -1,4 +1,5 @@
-import { cpSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, defineConfig } from "vite";
@@ -15,6 +16,17 @@ const licenses = [
   ["jszip/LICENSE.markdown", "JSZip-LICENSE.txt"],
   ["pptxgenjs/LICENSE", "PptxGenJS-LICENSE.txt"],
 ];
+
+function writeSandboxDocument() {
+  const script = readFileSync(join(outDir, "slide-engine.js"), "utf8").replace(/\r\n?/g, "\n");
+  if (/<\/script|<!--/i.test(script)) throw new Error("Slide engine contains an HTML script delimiter");
+  const digest = createHash("sha256").update(script).digest("base64");
+  const policy = `default-src 'none'; script-src 'sha256-${digest}'; img-src blob: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
+  writeFileSync(join(outDir, "slide-engine.sandbox.html"), `<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${policy}">
+<script>${script}</script>`);
+}
 
 export default defineConfig({
   base: "./",
@@ -45,6 +57,7 @@ export default defineConfig({
         },
       });
       mkdirSync(outDir, { recursive: true });
+      writeSandboxDocument();
       for (const name of ["ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt"]) {
         cpSync(join(converter, name), join(outDir, name));
       }
