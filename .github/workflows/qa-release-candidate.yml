@@ -21,6 +21,15 @@ on:
         required: true
         default: taoffice-pdf,taoffice-excel,taoffice-word,taoffice-project,taoffice-ppt,taoffice-visio,taoffice-video,taoffice-image
         type: string
+  workflow_call:
+    inputs:
+      head: {required: true, type: string}
+      package_run: {required: true, type: string}
+      version: {required: true, type: string}
+      modules: {required: true, type: string}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: {required: true}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: {required: false}
 
 permissions:
   contents: read

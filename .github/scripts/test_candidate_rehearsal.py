@@ -35,6 +35,17 @@ class CandidateRehearsalBoundary(unittest.TestCase):
                          'module-assets/SHA256SUMS', 'carried-module-catalog/modules.json*'):
             self.assertIn(expected, retained)
 
+    def test_existing_modular_gate_entry_invokes_the_reusable_rehearsal(self):
+        self.assertIn('  workflow_call:\n', self.source)
+        gate = WORKFLOW.with_name('qa-modular-gates.yml').read_text(encoding='utf-8')
+        invocation = gate.split('  candidate-catalog:\n', 1)[1].split('  core-inventory:\n', 1)[0]
+        for boundary in ("inputs.suite == 'release'", "inputs.package_run != ''",
+                         "inputs.candidate_modules != ''", 'needs: dispatch',
+                         'uses: ./.github/workflows/qa-release-candidate.yml',
+                         'head: ${{ needs.dispatch.outputs.head }}',
+                         'modules: ${{ inputs.candidate_modules }}'):
+            self.assertIn(boundary, invocation)
+
 
 if __name__ == '__main__':
     unittest.main()
