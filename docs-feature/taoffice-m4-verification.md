@@ -1,5 +1,25 @@
 # TaOffice M4 验证记录
 
+## 2026-11-28 Windows 接续与媒体定位
+
+交接源码为 `d6982d54153c7d5a591fcd8754c4d8de4e43af21`。本次机器的实际工作树为 `C:/code/person/taomni`，没有交接中的 D 盘与本地归档。原始 GitHub ZIP 重新下载至 `C:/tqa/m4-resume/hosted/<run>/raw/<artifact-id>.zip`；每项下载另存 UTC 时间、ZIP SHA-256、源码、工件目录、选集、runner 镜像、构建身份、原始 `runner_receipt.json` 与 `summary.json`。交接代理在本机超时，Git for Windows 的 engcapa 凭据和 GitHub 直连可用。
+
+主矩阵 [46152102300](https://github.com/engcapa/taomni/actions/runs/46152102300) 已结束。Linux Ubuntu 22.04 X11 Browser 为 95/95，Native 为 101/101。macOS 15 Browser 为 95/95，Native 为 97/100。026、032、045 均在读取正确元数据后，经一次 ArrowRight 触发播放器错误及移除；032 在分片 3 第 24 步失败，另外两项在第 22 步失败。026/032 的失败 HTML 显示重新准备播放，045 显示 `Media failed to load`，原始控制台没有更细的 MediaError。保留这些失败，不以其他 macOS 版本通过覆盖。
+
+Media 0.3.0 的原生准备按对象插入顺序优先选 VP8/Opus WebM。macOS 15 能读取此容器的元数据，却在定位后失败。0.3.1 将 macOS WKWebView 的 WebM 及 Matroska 兼容模式交给已有签名宿主，准备播放优先 MP4/H.264/AAC。显式导出、源授权与摘要、后台暂停、32 MiB 转换边界、取消、清理和 API 1 保留。新增有界的被动事件观察，记录 MIME、源协议、MediaError code/message、readyState、networkState、seekable、buffered、seek 请求、seeked 和切源；历史在源替换后保留，旧播放器监听在卸载时清理。
+
+此次涉及原生媒体控件及其键盘定位、播放/暂停、焦点上下文，适用 UI-KEY-03、UI-KEY-05、UI-KEY-06，没有新增规范例外。025/026、031/032 保留五秒定位、Space 实际推进、切走暂停和源摘要，并要求定位结束及真实 seeked；045 保留四种旧格式和同样的键盘断言。`media_playback_trace` 只读取生产观察，输出独立 JSON 工件，不改变播放器。043/044/046 继续保护裁剪、取消恢复、导出和重开。
+
+修改前新增的格式选择回归失败：同时支持两种容器时实际选择 WebM；修复后媒体 21 项单测通过，覆盖准备格式、WKWebView 路由、真实转换参数和 URL 释放、seek 观察及旧监听清理。模块使用现有四平台构建与签名工作流，新增前端文件在整个 frontend 目录的签名输入检查内；宿主版本与模块清单同步为 0.3.1，数据 schema 及空备份/迁移声明维持 1。Windows Browser/隔离 Native、macOS 15/26 与 Linux 的最终同源码结果仍须补齐后才关闭修复验收。
+
+本机 Windows Browser 的前两次尝试在 Vite 冷启动时分别卡在首页 HTTP 和根节点挂载，已保留诊断，未当作产品通过证据。独立 Playwright 只读探针随后确认主界面挂载、没有页面错误或未完成请求；完整选集再次执行中。
+
+核心候选 [46152140216](https://github.com/engcapa/taomni/actions/runs/46152140216) 的已收安装件为 Windows NSIS 37,551,265 字节、MSI 52,699,136 字节、Linux DEB 59,450,242 字节、RPM 59,446,697 字节及 AppImage 133,163,512 字节。AppImage 超过设计的 100,000,000 字节上限，体积门禁开放；尚不能仅凭依赖图排除检查关闭逐文件打包清点或签名门禁。
+
+同源码 macOS 26 对照 [46152731755](https://github.com/engcapa/taomni/actions/runs/46152731755) 已完成，Browser 75/75、Native 82/82。026、032、045 与 040/060 均通过。四个 Native 分片和两个 Browser 分片均保留原始 ZIP、镜像、选集及回执；这是对 macOS 15 失败的系统版本对照。
+
+按本机用户提供的 WPS 入口，使用 WPS 12.1.0.29690 的文字、表格和演示自动化接口，以只读参数重开主矩阵生成的 9 份 Linux Native 输出。四份 DOCX 均读到编辑后的正文及表格值；`revised.docx` 为两页，DOC/ODT/RTF 转换结果分别为一、二、一页。两份 XLSX 的输入及公式值相符，`Inventory!D2=47`、`E2=Review`；三份 PPTX 均为两张，含预期编辑文字。所有文件重开前后 SHA-256 相同。首个跨表辅助断言查错工作表，原始读取已包含正确的 Inventory 值，修正为该表后单独复验通过，原始失败保留在本机归档。此项证明应用读取内容，未完成 WPS 外观逐页对照；Project 与 Visio 的原应用验收仍开放。[逐文件 WPS 回执](taoffice-research/wps-reopen-d6982d541.json)
+
 ## Windows 编辑与另存验收
 
 受测产品提交为 `f6388728bbf1ce74f1567d0fb2b8321946c86cb8`。Windows Browser 选集通过 94 项，Native 通过 100 项，各有 1 项因缺少 SSH/SFTP 夹具而跳过。两个模式下的 TaOffice 均为 33/33。Browser 的 UI 契约为 40/40，崩溃回归为 34/35。Native 分别为 42/42、38/39。跳过的是同一个 `TC-FILE-OPEN-008`。

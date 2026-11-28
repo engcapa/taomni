@@ -5,6 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, media, taoffice-video]
 fixtures: [reset_db, file_open_files]
+ui_standard: [UI-KEY-03, UI-KEY-05, UI-KEY-06]
 timeout_sec: 170
 steps:
 - open: ${cfg.app.base_url}
@@ -25,10 +26,32 @@ steps:
     expression: document.querySelector('video').videoWidth === 160 && document.querySelector('video').videoHeight === 90 && Math.abs(document.querySelector('video').duration - 12) < 0.2
 - press: {selector: 'video[data-testid="taoffice-media-player"]', key: ArrowRight}
 - eval_readonly:
-    expression: document.querySelector('video').currentTime > 4.8 && document.querySelector('video').currentTime < 5.2
+    timeout_sec: 10
+    expression: >-
+      !document.querySelector('video').seeking && document.querySelector('video').currentTime > 4.8 && document.querySelector('video').currentTime < 5.2
 - press: {selector: 'video[data-testid="taoffice-media-player"]', key: Space}
 - eval_readonly:
     timeout_sec: 10
     expression: document.querySelector('video').paused === false && document.querySelector('video').currentTime > 5.2
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/rollout-compatible.mkv', sha256: '${fixture.taoffice_mkv_sha}'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-testid\u003d"taoffice-media"]').dataset.mediaDiagnostics.includes('"event":"seeked"')
+- media_playback_trace: {phase: playing}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: media-seek-completion
+    ui_standard: [UI-KEY-03, UI-KEY-05, UI-KEY-06]
+    requirement: The focused player owns unmodified ArrowRight and Space, completes a real five-second seek, advances playback, and preserves the original bytes. Native compatibility preparation must retain the same keyboard behavior.
+    actions: [16, 18]
+    checkpoints:
+    - {step: 17, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
+    - {step: 19, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
+    - {step: 21, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
+    results: [17, 19, 21]
+  visual:
+  - {check: Decoded media dimensions, method: automated, reason: The real video element reports its frame dimensions and duration.}
+  native:
+  - {check: Native decoder and IPC, method: not-applicable, reason: This browser case retains renderer controls; the paired native case verifies the signed host and WebView.}

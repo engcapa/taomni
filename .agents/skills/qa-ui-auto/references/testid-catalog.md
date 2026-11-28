@@ -1483,6 +1483,7 @@
 - `[data-testid="delimited-table"]` — display — F-FILEOPEN-1.delimited-table
 - `[data-testid="delimited-source"]` — interactive — F-FILEOPEN-1.delimited-source
 - `[data-testid="taoffice-media"]` — display — F-FILEOPEN-1.taoffice-media
+  ↳ `section[data-testid="taoffice-media"]` — alias
 - `[data-testid="archive-filter"]` — interactive — F-FILEOPEN-1.archive-filter
 - `[data-testid="archive-filter-clear"]` — interactive — F-FILEOPEN-1.archive-filter-clear
 - `[data-testid="archive-entry"]` — display — F-FILEOPEN-1.archive-entry

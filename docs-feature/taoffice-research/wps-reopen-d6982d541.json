@@ -1,0 +1,417 @@
+{
+  "schema": "taoffice.external-office-readback.v1",
+  "records": [
+    {
+      "file": "revised.docx",
+      "status": "passed",
+      "application": "KWPS.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267022338",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267022338",
+      "member": "run-20261128-141824-246208760/platform-workspaces/TC-TAOFFICE-022-w0-x7cx7vix/file-open-bb822507a6/revised.docx",
+      "sha256Before": "21368f8026da3d418b3105fdff720549ea55f20f8c84b7d13f4de8692ae9d175",
+      "sha256After": "21368f8026da3d418b3105fdff720549ea55f20f8c84b7d13f4de8692ae9d175",
+      "startedUtc": "2026-11-28T15:43:31.9764135Z",
+      "finishedUtc": "2026-11-28T15:43:38.4324698Z",
+      "observed": {
+        "pages": 2,
+        "text": "Planning notes\rPilot moves to Tuesday & Wednesday\rManager approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Waiting for approval\r\u0007\r\u0007\f\rFollow-up\rKeep the next page unchanged.\r"
+      }
+    },
+    {
+      "file": "accepted-doc.docx",
+      "status": "passed",
+      "application": "KWPS.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267022338",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267022338",
+      "member": "run-20261128-141824-246208760/platform-workspaces/TC-TAOFFICE-054-w0-an6py5bn/file-open-750c3e3498/accepted-doc.docx",
+      "sha256Before": "399fff33dcf9685ef4886b5bd0e06df7aa0ed948c2e32d13bc62ed40a4506414",
+      "sha256After": "399fff33dcf9685ef4886b5bd0e06df7aa0ed948c2e32d13bc62ed40a4506414",
+      "startedUtc": "2026-11-28T15:43:38.6155939Z",
+      "finishedUtc": "2026-11-28T15:43:40.5744462Z",
+      "observed": {
+        "pages": 1,
+        "text": "Planning notes\rConverted DOC review\rOwner approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Reviewed\r\u0007\r\u0007Follow-up\rKeep the next page unchanged.\r"
+      }
+    },
+    {
+      "file": "accepted-odt.docx",
+      "status": "passed",
+      "application": "KWPS.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267022338",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267022338",
+      "member": "run-20261128-141824-246208760/platform-workspaces/TC-TAOFFICE-054-w0-an6py5bn/file-open-750c3e3498/accepted-odt.docx",
+      "sha256Before": "3ae086c104797434ee2b18ffa7e9b1865bf2ee97361b13f2a08bf0cd456f0d84",
+      "sha256After": "3ae086c104797434ee2b18ffa7e9b1865bf2ee97361b13f2a08bf0cd456f0d84",
+      "startedUtc": "2026-11-28T15:43:40.6943705Z",
+      "finishedUtc": "2026-11-28T15:43:41.3966728Z",
+      "observed": {
+        "pages": 2,
+        "text": "Planning notes\rConverted ODT review\rOwner approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Reviewed\r\u0007\r\u0007\r\f\rFollow-up\rKeep the next page unchanged.\r"
+      }
+    },
+    {
+      "file": "accepted-rtf.docx",
+      "status": "passed",
+      "application": "KWPS.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267022338",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267022338",
+      "member": "run-20261128-141824-246208760/platform-workspaces/TC-TAOFFICE-054-w0-an6py5bn/file-open-750c3e3498/accepted-rtf.docx",
+      "sha256Before": "68fd5b4bdb2f8350fffa5a6f5e018272264ac5e0511aa12b53a71ad9c064ef45",
+      "sha256After": "68fd5b4bdb2f8350fffa5a6f5e018272264ac5e0511aa12b53a71ad9c064ef45",
+      "startedUtc": "2026-11-28T15:43:41.4155141Z",
+      "finishedUtc": "2026-11-28T15:43:42.2087433Z",
+      "observed": {
+        "pages": 1,
+        "text": "Planning notes\rConverted RTF review\rOwner approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Reviewed\r\u0007\r\u0007Follow-up\rKeep the next page unchanged.\r"
+      }
+    },
+    {
+      "file": "edited.xlsx",
+      "status": "passed",
+      "application": "KET.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267182033",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267182033",
+      "member": "run-20261128-141854-988102463/platform-workspaces/TC-TAOFFICE-020-w0-gher7e21/file-open-0b9beac0f6/edited.xlsx",
+      "sha256Before": "42f2623e1bec5638a858a21b635568f37083971b33242edeab2e56d2d2389533",
+      "sha256After": "42f2623e1bec5638a858a21b635568f37083971b33242edeab2e56d2d2389533",
+      "startedUtc": "2026-11-28T15:43:51.9363491Z",
+      "finishedUtc": "2026-11-28T15:43:55.9354144Z",
+      "observed": {
+        "sheets": [
+          {
+            "name": "Totals",
+            "A1": {
+              "text": "Product",
+              "formula": "Product",
+              "value": "Product"
+            },
+            "A2": {
+              "text": "Mechanical Keyboard",
+              "formula": "Mechanical Keyboard",
+              "value": "Mechanical Keyboard"
+            },
+            "B2": {
+              "text": "15.5",
+              "formula": "15.5",
+              "value": 15.5
+            },
+            "C2": {
+              "text": "31",
+              "formula": "=B2*2",
+              "value": 31.0
+            },
+            "D2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            },
+            "E2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            }
+          },
+          {
+            "name": "Inventory",
+            "A1": {
+              "text": "Region",
+              "formula": "Region",
+              "value": "Region"
+            },
+            "A2": {
+              "text": "上海",
+              "formula": "上海",
+              "value": "上海"
+            },
+            "B2": {
+              "text": "TRUE",
+              "formula": "TRUE",
+              "value": true
+            },
+            "C2": {
+              "text": "########",
+              "formula": "46353",
+              "value": 46353.0
+            },
+            "D2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            },
+            "E2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            }
+          },
+          {
+            "name": "Internal",
+            "A1": {
+              "text": "Hidden worksheet",
+              "formula": "Hidden worksheet",
+              "value": "Hidden worksheet"
+            },
+            "A2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            },
+            "B2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            },
+            "C2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            },
+            "D2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            },
+            "E2": {
+              "text": "",
+              "formula": "",
+              "value": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "file": "recalculated.xlsx",
+      "status": "passed",
+      "application": "KET.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267182033",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267182033",
+      "member": "run-20261128-141854-988102463/platform-workspaces/TC-TAOFFICE-036-w0-ly3aznho/file-open-52446555bd/recalculated.xlsx",
+      "sha256Before": "29916ce54d66eeab21186a74ebe8e8d4f22459a7d2ee2625463aae6576aed991",
+      "sha256After": "29916ce54d66eeab21186a74ebe8e8d4f22459a7d2ee2625463aae6576aed991",
+      "startedUtc": "2026-11-28T15:45:56.3425065Z",
+      "finishedUtc": "2026-11-28T15:46:00.3402303Z",
+      "observed": {
+        "sheets": [
+          {
+            "name": "Totals",
+            "A1": {
+              "text": "Product",
+              "value": "Product",
+              "formula": "Product"
+            },
+            "A2": {
+              "text": "Keyboard",
+              "value": "Keyboard",
+              "formula": "Keyboard"
+            },
+            "B2": {
+              "text": "15.5",
+              "value": 15.5,
+              "formula": "15.5"
+            },
+            "C2": {
+              "text": "31",
+              "value": 31.0,
+              "formula": "=B2*2"
+            },
+            "D2": {
+              "text": "",
+              "value": null,
+              "formula": ""
+            },
+            "E2": {
+              "text": "",
+              "value": null,
+              "formula": ""
+            }
+          },
+          {
+            "name": "Inventory",
+            "A1": {
+              "text": "Region",
+              "value": "Region",
+              "formula": "Region"
+            },
+            "A2": {
+              "text": "上海",
+              "value": "上海",
+              "formula": "上海"
+            },
+            "B2": {
+              "text": "TRUE",
+              "value": true,
+              "formula": "TRUE"
+            },
+            "C2": {
+              "text": "########",
+              "value": 46353.0,
+              "formula": "46353"
+            },
+            "D2": {
+              "text": "47",
+              "value": 47.0,
+              "formula": "=SUM(Totals!C2:C3)"
+            },
+            "E2": {
+              "text": "Review",
+              "value": "Review",
+              "formula": "=IF(D2>40,\"Review\",\"Ready\")"
+            }
+          },
+          {
+            "name": "Internal",
+            "A1": {
+              "text": "Hidden worksheet",
+              "value": "Hidden worksheet",
+              "formula": "Hidden worksheet"
+            },
+            "A2": {
+              "text": "",
+              "value": null,
+              "formula": ""
+            },
+            "B2": {
+              "text": "",
+              "value": null,
+              "formula": ""
+            },
+            "C2": {
+              "text": "",
+              "value": null,
+              "formula": ""
+            },
+            "D2": {
+              "text": "",
+              "value": null,
+              "formula": ""
+            },
+            "E2": {
+              "text": "",
+              "value": null,
+              "formula": ""
+            }
+          }
+        ]
+      },
+      "helperRerun": "The initial helper looked for D2/E2 on Totals. The case defines these cross-sheet results on Inventory; the retained first receipt already reported 47 and Review there."
+    },
+    {
+      "file": "ppt-import.pptx",
+      "status": "passed",
+      "application": "KWPP.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267182033",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267182033",
+      "member": "run-20261128-141854-988102463/platform-workspaces/TC-TAOFFICE-060-w0-o5ir8m29/file-open-8c2fcc5098/ppt-import.pptx",
+      "sha256Before": "8735b4f7b4d716afcb148c2aef376de5a0d60b87b24d6df27cfbec49d4b3651a",
+      "sha256After": "8735b4f7b4d716afcb148c2aef376de5a0d60b87b24d6df27cfbec49d4b3651a",
+      "startedUtc": "2026-11-28T15:44:06.7190309Z",
+      "finishedUtc": "2026-11-28T15:44:10.9943114Z",
+      "observed": {
+        "slides": [
+          {
+            "index": 1,
+            "text": "Slide 1\nQuarterly review\rPilot moves with approval\rWorkstream\rStatus\rRelease\rReady"
+          },
+          {
+            "index": 2,
+            "text": "Slide 2\nDelivery appendix\rUnchanged second slide"
+          }
+        ]
+      }
+    },
+    {
+      "file": "odp-import.pptx",
+      "status": "passed",
+      "application": "KWPP.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267182033",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267182033",
+      "member": "run-20261128-141854-988102463/platform-workspaces/TC-TAOFFICE-060-w0-o5ir8m29/file-open-8c2fcc5098/odp-import.pptx",
+      "sha256Before": "d5631ab35c339025ea580d7c864f118947a8aa0d8d37df4eed1cd3465d5fa984",
+      "sha256After": "d5631ab35c339025ea580d7c864f118947a8aa0d8d37df4eed1cd3465d5fa984",
+      "startedUtc": "2026-11-28T15:44:11.0122168Z",
+      "finishedUtc": "2026-11-28T15:44:11.3267153Z",
+      "observed": {
+        "slides": [
+          {
+            "index": 1,
+            "text": "Reviewed ODP import\nPilot moves with approval\nWorkstream"
+          },
+          {
+            "index": 2,
+            "text": "Delivery appendix\nUnchanged second slide\n"
+          }
+        ]
+      }
+    },
+    {
+      "file": "revised.pptx",
+      "status": "passed",
+      "application": "KWPP.Application",
+      "automationVersion": "12.0",
+      "wpsBuild": "12.1.0.29690",
+      "sourceSha": "d6982d54153c7d5a591fcd8754c4d8de4e43af21",
+      "mode": "Linux native output read-only in Windows WPS",
+      "runId": "46152102300",
+      "artifactId": "15267535560",
+      "artifactUrl": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267535560",
+      "member": "run-20261128-141828-420572231/platform-workspaces/TC-TAOFFICE-040-w0-xczuwh-v/file-open-c5cf5d2b22/revised.pptx",
+      "sha256Before": "903c747aa58f8474033693693926b7d44201e1e99a0fc4e5d464165275428ec7",
+      "sha256After": "903c747aa58f8474033693693926b7d44201e1e99a0fc4e5d464165275428ec7",
+      "startedUtc": "2026-11-28T15:44:11.3430096Z",
+      "finishedUtc": "2026-11-28T15:44:11.9270876Z",
+      "observed": {
+        "slides": [
+          {
+            "index": 1,
+            "text": "Updated quarterly review\nPilot moves with approval\nWorkstream"
+          },
+          {
+            "index": 2,
+            "text": "Delivery appendix\nUnchanged second slide"
+          }
+        ]
+      }
+    }
+  ]
+}

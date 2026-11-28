@@ -1,7 +1,8 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { VideoExport } from "./VideoExport.js";
 import { outputFormats } from "./conversion.js";
-import { fallbackAttempt, initialMediaAttempt, mediaSeekTarget, openMediaResource } from "./mediaResource.js";
+import { fallbackAttempt, initialMediaAttempt, mediaSeekTarget, openMediaResource, useNativeWebKitPlayback } from "./mediaResource.js";
+import { useMediaDiagnostics } from "./mediaDiagnostics.js";
 import { hasNativeConverter } from "./nativeConversion.js";
 import styles from "./media.css?inline";
 
@@ -20,7 +21,8 @@ export default function MediaPlayer({ document: source, active, api }) {
   const mime = formats[source.extension];
   const exportFormats = Object.keys(outputFormats).filter((format) => source.copyExtensions?.includes(format));
   const canNative = Boolean(api) && hasNativeConverter();
-  const firstAttempt = () => initialMediaAttempt(source.extension, (type) => document.createElement("video").canPlayType(type));
+  const firstAttempt = () => initialMediaAttempt(source.extension,
+    (type) => document.createElement("video").canPlayType(type), useNativeWebKitPlayback(canNative));
   const [revision, setRevision] = useState(0);
   const [attempt, setAttempt] = useState(firstAttempt);
   const [resource, setResource] = useState(null);
@@ -31,6 +33,7 @@ export default function MediaPlayer({ document: source, active, api }) {
   const [systemError, setSystemError] = useState("");
   const media = useRef(null);
   const pending = useRef(null);
+  const diagnostics = useMediaDiagnostics(attempt, mime, resource, media);
   const preparing = !resource && (attempt === "compatible" || (attempt === "native" && canNative));
   const ready = resource?.attempt === attempt && Boolean(metadata && metadata.url === resource.url);
 
@@ -79,6 +82,7 @@ export default function MediaPlayer({ document: source, active, api }) {
 
   function handleMediaError(event) {
     if (event.currentTarget !== media.current || !resource) return;
+    diagnostics.record("error", event.currentTarget);
     resource.close();
     setResource(null);
     setMetadata(null);
@@ -97,7 +101,10 @@ export default function MediaPlayer({ document: source, active, api }) {
     if (seek === null && !space) return;
     event.preventDefault();
     event.stopPropagation();
-    if (seek !== null) player.currentTime = seek;
+    if (seek !== null) {
+      diagnostics.record("seek-request", player, { target: seek });
+      player.currentTime = seek;
+    }
     // Native controls can also toggle playback when Space is released.
     if (!space || event.type !== "keyup") return;
     if (player.paused) {
@@ -112,7 +119,7 @@ export default function MediaPlayer({ document: source, active, api }) {
     setMetadata({ url: resource.url, duration: element.duration, width: element.videoWidth });
   }
 
-  return h("section", { "data-testid": "taoffice-media", "aria-label": source.name, className: "taoffice-media" },
+  return h("section", { ref: diagnostics.section, "data-testid": "taoffice-media", "aria-label": source.name, className: "taoffice-media" },
     h("style", null, styles),
     h("h2", null, source.name),
     source.extension === "mkv" && h("label", { className: "taoffice-media-mode" },

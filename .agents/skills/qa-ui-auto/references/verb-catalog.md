@@ -548,6 +548,7 @@ establishes which SDK/process requests the packaged app actually made.
 | Verb | Args | Notes |
 |------|------|-------|
 | `eval_readonly` | `{expression, expect_truthy?, contains?, timeout_sec?}` | Evaluates a read-only JS expression once by default; optional `timeout_sec` polls the same condition until it passes or the bounded timeout expires. Browser/native share the assertion and polling rules. Schema **rejects** assignments, function declarations, `await`, `new`, `.click(`, `.setAttribute(`, `.dispatchEvent(`, `.innerHTML=`, `document.write`. Use for things like reading `localStorage` to verify persistence. Max 400 chars. |
+| `media_playback_trace` | `{phase: metadata\|seeked\|playing\|paused}` | Browser/native. Saves the active media surface's bounded event history, actual MIME, decoder state, errors, seekable ranges and source changes to `media-playback-<phase>.json`. Passive diagnostics; use real keys and separate timeline/frame assertions to establish playback. |
 
 ## What you should NOT do
 

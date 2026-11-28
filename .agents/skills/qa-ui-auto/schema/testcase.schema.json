@@ -1148,6 +1148,12 @@
         "eval_readonly": {
           "$ref": "#/$defs/eval_readonly_arg"
         },
+        "media_playback_trace": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["phase"],
+          "properties": {"phase": {"enum": ["metadata", "seeked", "playing", "paused"]}}
+        },
         "assert_focus_on": {"$ref": "#/$defs/selector"},
         "assert_focus_within": {"$ref": "#/$defs/selector"},
         "assert_labelledby_text": {

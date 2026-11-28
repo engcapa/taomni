@@ -18,6 +18,12 @@ def file_bytes(ctx: StepContext, args: Any) -> None:
     run(ctx, args, mode="browser")
 
 
+@verb("media_playback_trace")
+def media_trace(ctx: StepContext, args: Any) -> None:
+    from ..media_playback_observation import browser
+    browser(ctx, args)
+
+
 @verb("assert_download")
 def assert_download(ctx: StepContext, args: Any) -> None:
     from . import StepError

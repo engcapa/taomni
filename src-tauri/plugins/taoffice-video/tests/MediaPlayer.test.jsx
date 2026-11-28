@@ -51,3 +51,33 @@ it("keeps one playback surface beside the export controls through visibility and
   expect(close).toHaveBeenCalledOnce();
   expect(screen.getByTestId("taoffice-media-export-open")).toBeVisible();
 });
+
+it("records the actual seek and decoder failure across replacement without accepting events from the old player", async () => {
+  const close = vi.fn();
+  vi.mocked(openMediaResource).mockImplementation(async (_source, _mime, attempt) => ({
+    url: "blob:" + attempt, close,
+  }));
+  const source = { name: "sample.webm", extension: "webm" };
+  render(<MediaPlayer document={source} active />);
+  const player = await screen.findByTestId("taoffice-media-player");
+  loadMetadata(player);
+  fireEvent.keyDown(player, { key: "ArrowRight" });
+  expect(player.currentTime).toBe(5);
+  fireEvent.seeked(player);
+  const surface = screen.getByTestId("taoffice-media");
+  const trace = () => JSON.parse(surface.dataset.mediaDiagnostics);
+  expect(trace()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ event: "seek-request", target: 5, mime: "video/webm" }),
+    expect.objectContaining({ event: "seeked", currentTime: 5, error: null }),
+  ]));
+  Object.defineProperty(player, "error", { value: { code: 3, message: "decode rejected" } });
+  fireEvent.error(player);
+  expect(await screen.findByTestId("taoffice-media-error")).toHaveTextContent("decode rejected");
+  expect(trace()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ event: "error", error: { code: 3, message: "decode rejected" } }),
+    expect.objectContaining({ event: "source-closed" }),
+  ]));
+  const count = trace().length;
+  fireEvent.seeked(player);
+  expect(trace()).toHaveLength(count);
+});

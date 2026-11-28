@@ -5,9 +5,16 @@ import { convertWithHost } from "./nativeConversion.js";
 const legacy = new Set(["avi", "flv", "wmv", "rm", "rmvb"]);
 
 export function nativePlaybackFormat(canPlay) {
-  return Object.entries(outputFormats).find(([, format]) => canPlay(format.playback))?.[0]
-    ?? Object.entries(outputFormats).find(([, format]) => canPlay(format.mime))?.[0]
+  // WKWebView can advertise VP8/Opus and read its metadata yet fail when seeking.
+  // Prefer the platform MP4 pipeline for prepared playback, retaining WebM when
+  // H.264/AAC is unavailable. Export choices are independent of this preference.
+  return ["mp4", "webm"].find((name) => canPlay(outputFormats[name].playback) || canPlay(outputFormats[name].mime))
     ?? "webm";
+}
+
+export function useNativeWebKitPlayback(canNative, userAgent = navigator.userAgent) {
+  return canNative && /Macintosh|Mac OS X/.test(userAgent) && /AppleWebKit\//.test(userAgent)
+    && !/Chrome\/|Chromium\/|Edg\//.test(userAgent);
 }
 
 export async function openMediaResource(source, mime, attempt, signal, onProgress, api, canNative) {
@@ -21,9 +28,9 @@ export async function openMediaResource(source, mime, attempt, signal, onProgres
   signal?.throwIfAborted();
   const canPlay = (type) => document.createElement("video").canPlayType(type) !== "";
   let file;
-  if (attempt === "compatible") {
+  if (attempt === "compatible" && !useNativeWebKitPlayback(canNative)) {
     file = await compatibleMedia(data, canPlay, signal, onProgress);
-  } else if (attempt === "native") {
+  } else if (attempt === "native" || attempt === "compatible") {
     file = await convertWithHost(api, data, { container: nativePlaybackFormat(canPlay), start: 0 }, signal, onProgress);
   } else {
     file = new Blob([data], { type: mime });
@@ -37,8 +44,10 @@ export function shouldRetryAsBlob(attempt, url) {
   return attempt === "stream" && !url.startsWith("blob:");
 }
 
-export function initialMediaAttempt(extension, canPlay) {
+export function initialMediaAttempt(extension, canPlay, nativeWebKit = false) {
   if (legacy.has(extension)) return "native";
+  if (nativeWebKit && extension === "webm") return "native";
+  if (nativeWebKit && extension === "mkv") return "compatible";
   return extension === "mkv" && !canPlay("video/x-matroska") ? "compatible" : "stream";
 }
 

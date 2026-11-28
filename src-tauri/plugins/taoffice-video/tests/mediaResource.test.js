@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { convertWithHost } from "../frontend/nativeConversion.js";
 import {
   fallbackAttempt, initialMediaAttempt, mediaSeekTarget, nativePlaybackFormat, openMediaResource,
+  useNativeWebKitPlayback,
   shouldRetryAsBlob,
 } from "../frontend/mediaResource.js";
+
+vi.mock("../frontend/nativeConversion.js", () => ({ convertWithHost: vi.fn() }));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -27,12 +31,51 @@ describe("the TaOffice media resource", () => {
     expect(nativePlaybackFormat((type) => type.includes("vp8"))).toBe("webm");
   });
 
+  it("prefers H.264/AAC when a WebView advertises both outputs, including partial MIME support", () => {
+    expect(nativePlaybackFormat(() => true)).toBe("mp4");
+    expect(nativePlaybackFormat((type) => type === "video/mp4" || type.includes("vp8"))).toBe("mp4");
+    expect(nativePlaybackFormat((type) => type.includes("vp8"))).toBe("webm");
+  });
+
+  it("prepares WebM before playback in macOS WKWebView while preserving browser and other native paths", () => {
+    const webkit = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.6 Safari/605.1.15";
+    expect(useNativeWebKitPlayback(true, webkit)).toBe(true);
+    expect(useNativeWebKitPlayback(false, webkit)).toBe(false);
+    expect(useNativeWebKitPlayback(true, webkit + " Chrome/134.0.0.0")).toBe(false);
+    expect(useNativeWebKitPlayback(true, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15")).toBe(false);
+    expect(initialMediaAttempt("webm", () => "probably", true)).toBe("native");
+    expect(initialMediaAttempt("webm", () => "probably", false)).toBe("stream");
+    expect(initialMediaAttempt("mkv", () => "probably", true)).toBe("compatible");
+    expect(initialMediaAttempt("mp4", () => "probably", true)).toBe("stream");
+  });
+
   it("explains legacy playback in preview without reading or opening a native job", async () => {
     const source = { read: vi.fn(), openMedia: vi.fn() };
     await expect(openMediaResource(source, "video/x-msvideo", "native", undefined, undefined, undefined, false))
       .rejects.toThrow("requires the Taomni desktop app");
     expect(source.read).not.toHaveBeenCalled();
     expect(source.openMedia).not.toHaveBeenCalled();
+  });
+
+  it("prepares compatible Matroska with the signed host on WKWebView and releases its MP4 URL", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Macintosh AppleWebKit/605.1.15" });
+    vi.stubGlobal("document", { createElement: () => ({ canPlayType: () => "probably" }) });
+    const createObjectURL = vi.fn(() => "blob:mp4");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    const original = new Blob(["source"]);
+    const output = new Blob(["prepared"], { type: "video/mp4" });
+    vi.mocked(convertWithHost).mockResolvedValue(output);
+    const source = { read: vi.fn(async () => original), openMedia: vi.fn() };
+    const api = { invoke: vi.fn() };
+    const { signal } = new AbortController();
+    const progress = vi.fn();
+    const resource = await openMediaResource(source, "video/x-matroska", "compatible", signal, progress, api, true);
+    expect(convertWithHost).toHaveBeenLastCalledWith(api, original, { container: "mp4", start: 0 }, signal, progress);
+    expect(createObjectURL).toHaveBeenCalledWith(output);
+    expect(source.openMedia).not.toHaveBeenCalled();
+    resource.close();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:mp4");
   });
   it("bounds keyboard seeks to the available duration", () => {
     expect(mediaSeekTarget(0, 12, "ArrowRight")).toBe(5);
