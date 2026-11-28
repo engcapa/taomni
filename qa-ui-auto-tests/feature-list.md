@@ -17085,6 +17085,7 @@ controls:
     kind: interactive
     aliases:
     - 'video[data-testid="taoffice-media-player"]'
+    - 'video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"]'
   - id: taoffice-media-error
     selector: '[data-testid="taoffice-media-error"]'
     kind: display

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { convertWithHost } from "../frontend/nativeConversion.js";
 import {
   fallbackAttempt, initialMediaAttempt, mediaSeekTarget, nativePlaybackFormat, openMediaResource,
-  useNativeWebKitPlayback,
+  useNativeWebKitPlayback, preparationFallback,
   shouldRetryAsBlob,
 } from "../frontend/mediaResource.js";
 
@@ -55,6 +55,22 @@ describe("the TaOffice media resource", () => {
       .rejects.toThrow("requires the Taomni desktop app");
     expect(source.read).not.toHaveBeenCalled();
     expect(source.openMedia).not.toHaveBeenCalled();
+  });
+
+  it("retains scoped streaming for oversized WKWebView WebM without hiding denied or failed preparation", () => {
+    vi.stubGlobal("navigator", { userAgent: "Macintosh AppleWebKit/605.1.15" });
+    const oversized = new Error("too_large: Document exceeds 32 MiB");
+    expect(preparationFallback("webm", "native", true, oversized)).toBe("stream");
+    expect(preparationFallback("webm", "native", true, oversized.message)).toBe("stream");
+    for (const error of [new Error("permission_denied"), new Error("decoder failed"), new DOMException("cancelled", "AbortError")]) {
+      expect(preparationFallback("webm", "native", true, error)).toBeNull();
+    }
+    expect(preparationFallback("webm", "native", false, oversized)).toBeNull();
+    expect(preparationFallback("webm", "blob", true, oversized)).toBeNull();
+    expect(preparationFallback("avi", "native", true, oversized)).toBeNull();
+    expect(preparationFallback("mkv", "compatible", true, new Error("demux failed"))).toBe("native");
+    vi.stubGlobal("navigator", { userAgent: "Windows AppleWebKit/537.36 Chrome/134.0.0.0" });
+    expect(preparationFallback("webm", "native", true, oversized)).toBeNull();
   });
 
   it("prepares compatible Matroska with the signed host on WKWebView and releases its MP4 URL", async () => {

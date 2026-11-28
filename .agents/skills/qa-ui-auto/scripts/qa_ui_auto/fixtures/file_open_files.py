@@ -17,6 +17,7 @@ from .taoffice_archive_extraction import archive as resumable_zip_fixture
 from .taoffice_locked_pdf import document as locked_pdf_fixture
 from .taoffice_pdf import document as pdf_fixture
 from .taoffice_tar import archives as tar_fixtures, compressed_text
+from .taoffice_media_file import large_webm
 from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures
 from .explorer_files import PNG
 
@@ -154,6 +155,9 @@ def setup(ctx: Any) -> None:
     if ctx.case_id in {"TC-TAOFFICE-025", "TC-TAOFFICE-026"}:
         files["rollout-replay.webm"] = (TAOFFICE_ASSETS / "rollout-replay.webm").read_bytes()
         ctx.values["taoffice_video_sha"] = hashlib.sha256(files["rollout-replay.webm"]).hexdigest()
+        if native:
+            files["rollout-large.webm"] = large_webm(files["rollout-replay.webm"])
+            ctx.values["taoffice_large_video_sha"] = hashlib.sha256(files["rollout-large.webm"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-027", "TC-TAOFFICE-028"}:
         plan = (TAOFFICE_ASSETS / "shift-plan.mppx").read_bytes()
         files["shift-plan.xml" if native else "shift-plan.mppx"] = plan

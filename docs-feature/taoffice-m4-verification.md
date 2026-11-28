@@ -1,5 +1,15 @@
 # TaOffice M4 验证记录
 
+## 2026-11-29 Windows 输入复验与大媒体边界
+
+`158e7e973532726e1dede11e973e9b127759e198` 的 Browser 完整选集已生成 `receipt-run-20261128-234951-069949900`：95 项中 91 通过、3 失败、1 跳过，执行身份稳定。015/019 当时缺少本机 Excel 前端生成物，补齐后在相同源码和用例摘要下于 `receipt-run-20261129-005202-906771000` 通过。手机崩溃回归 012 的旧 pnpm shim 进入自动安装，外层 120 秒超时后子进程仍持有输出管道；保留进程栈与原始失败，结束该轮所属子进程后 runner 正常完成回执。修正 Node 22/pnpm 10 和 Python UTF-8 环境后，012 在 `receipt-run-20261129-005320-244032500` 通过。中间一次 GBK 解码失败也保留。008 仍因没有 SSH/SFTP 夹具跳过。
+
+主动准备 macOS WebM 的回归保护补充为：只有核心返回 `too_large:` 时退回授权流，权限、取消和解码错误不使用这条回退。Native 026 使用原 12 秒视频加合法 EBML Void 生成 34,748,481 字节 WebM，保留原小文件五秒 seek 和真实 seeked，再检查大文件以 stream 就绪、Space 推进、切走暂停及源哈希。UI-KEY-03/05/06 和现有四平台签名输入继续适用，API、schema、备份和迁移声明不变。23 项媒体单测、生产 Vite、TypeScript、Rust 格式与构建身份的 8 项单测通过。最终 Windows 和跨平台执行仍开放，dry-run 仅验证用例和 verb 兼容。
+
+原有 18 份 GitHub QA 分片的 runner 签名、ZIP 内回执列出的逐文件摘要与长度已独立复核；原始 ZIP 保存在 `C:/tqa/m4-resume/hosted/<run>/raw/<artifact-id>.zip`，每轮另有 `verified-receipts.json`。d6982d541 的核心候选四目标已齐，7 份 updater 签名有效，`latest.json` 的 11 个平台键正确绑定，SHA256SUMS 相符。Windows MSI 和 NSIS 的 Authenticode 为 NotSigned，符合当前 main 政策。ARM macOS 构建记录固定证书 SHA1 `27208EA12720F93C293D310EBC51D6F843E094E5`；安装后的主机、Gatekeeper/TCC 和各 G1–G11 平台回执仍须分别登记。
+
+对 133,163,512 字节的 d6982d541 AppImage 完整解包清点，未发现 TaOffice 模块或 plugins 目录。其核心 ELF 未剥离，为 188,903,873 字节；WebKit 和 JavaScriptCore 也占较大体积。同文件 XZ/1 MiB 重打包仍超过上限；剥离核心符号后 XZ 的 SquashFS 为 106,905,600 字节，加 runtime 仍超 100,000,000 字节。因此不能以去掉模块或单独换压缩参数宣称达标。
+
 ## 2026-11-28 Windows 接续与媒体定位
 
 交接源码为 `d6982d54153c7d5a591fcd8754c4d8de4e43af21`。本次机器的实际工作树为 `C:/code/person/taomni`，没有交接中的 D 盘与本地归档。原始 GitHub ZIP 重新下载至 `C:/tqa/m4-resume/hosted/<run>/raw/<artifact-id>.zip`；每项下载另存 UTC 时间、ZIP SHA-256、源码、工件目录、选集、runner 镜像、构建身份、原始 `runner_receipt.json` 与 `summary.json`。交接代理在本机超时，Git for Windows 的 engcapa 凭据和 GitHub 直连可用。

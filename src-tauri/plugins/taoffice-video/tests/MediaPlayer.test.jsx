@@ -13,7 +13,7 @@ beforeAll(async () => {
   globalThis.__taomniHost = { React, i18n: { useLocale: () => ({ locale: "en" }) } };
   ({ default: MediaPlayer } = await import("../frontend/index.js"));
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function loadMetadata(player) {
   Object.defineProperties(player, {
@@ -80,4 +80,24 @@ it("records the actual seek and decoder failure across replacement without accep
   const count = trace().length;
   fireEvent.seeked(player);
   expect(trace()).toHaveLength(count);
+});
+
+it("opens one scoped stream when proactive WKWebView preparation exceeds the read budget", async () => {
+  vi.stubGlobal("navigator", { userAgent: "Macintosh AppleWebKit/605.1.15" });
+  vi.stubGlobal("__TAURI_INTERNALS__", {});
+  const close = vi.fn();
+  vi.mocked(openMediaResource).mockReset().mockImplementation(async (_source, _mime, attempt) => {
+    if (attempt === "native") throw new Error("too_large: Document exceeds 32 MiB");
+    return { url: "http://127.0.0.1/media/scoped", close };
+  });
+  const source = { name: "large.webm", extension: "webm" };
+  const view = render(<MediaPlayer document={source} active api={{ invoke: vi.fn() }} />);
+  const player = await screen.findByTestId("taoffice-media-player");
+  expect(player).toHaveAttribute("data-playback", "stream");
+  loadMetadata(player);
+  expect(player).toHaveAttribute("data-ready", "true");
+  expect(openMediaResource.mock.calls.map((call) => call[2])).toEqual(["native", "stream"]);
+  expect(screen.queryByTestId("taoffice-media-error")).not.toBeInTheDocument();
+  view.unmount();
+  expect(close).toHaveBeenCalledOnce();
 });

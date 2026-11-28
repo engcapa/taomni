@@ -51,6 +51,16 @@ export function initialMediaAttempt(extension, canPlay, nativeWebKit = false) {
   return extension === "mkv" && !canPlay("video/x-matroska") ? "compatible" : "stream";
 }
 
+export function preparationFallback(extension, attempt, canNative, error) {
+  if (attempt === "compatible" && canNative) return "native";
+  // Proactive WKWebView preparation must preserve the streaming path for files
+  // above the scoped read budget. Permission, decoder and cancellation errors
+  // remain visible; they are not reasons to acquire a different resource.
+  const message = error?.message || String(error);
+  return attempt === "native" && extension === "webm" && useNativeWebKitPlayback(canNative)
+    && message.startsWith("too_large:") ? "stream" : null;
+}
+
 export function fallbackAttempt(extension, attempt, canNative, url) {
   if (attempt === "native") return null;
   if (extension === "mkv" && (attempt === "stream" || attempt === "blob")) return "compatible";

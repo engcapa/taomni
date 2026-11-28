@@ -1,7 +1,7 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { VideoExport } from "./VideoExport.js";
 import { outputFormats } from "./conversion.js";
-import { fallbackAttempt, initialMediaAttempt, mediaSeekTarget, openMediaResource, useNativeWebKitPlayback } from "./mediaResource.js";
+import { fallbackAttempt, initialMediaAttempt, mediaSeekTarget, openMediaResource, preparationFallback, useNativeWebKitPlayback } from "./mediaResource.js";
 import { useMediaDiagnostics } from "./mediaDiagnostics.js";
 import { hasNativeConverter } from "./nativeConversion.js";
 import styles from "./media.css?inline";
@@ -56,7 +56,8 @@ export default function MediaPlayer({ document: source, active, api }) {
       setResource({ ...result, attempt });
     }).catch((error) => {
       if (signal.aborted) return;
-      if (attempt === "compatible" && canNative) setAttempt("native");
+      const next = preparationFallback(source.extension, attempt, canNative, error);
+      if (next) setAttempt(next);
       else setFailure(error?.message || String(error));
     });
     return () => {

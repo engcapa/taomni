@@ -1501,6 +1501,7 @@
 - `[data-testid="archive-error"]` — display — F-FILEOPEN-1.archive-error
 - `[data-testid="taoffice-media-player"]` — interactive — F-FILEOPEN-1.taoffice-media-player
   ↳ `video[data-testid="taoffice-media-player"]` — alias
+  ↳ `video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"]` — alias
 - `[data-testid="taoffice-media-error"]` — display — F-FILEOPEN-1.taoffice-media-error
 - `[data-testid="taoffice-media-playback-mode"]` — interactive — F-FILEOPEN-1.taoffice-media-playback-mode
 - `[data-testid="taoffice-media-preparing"]` — display [optional] — F-FILEOPEN-1.taoffice-media-preparing
