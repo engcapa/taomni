@@ -67,3 +67,21 @@ Linux 的 plocate 使用三字符倒排表加速含连续文字的匹配。完�
 | TASK-04 / V-04 集成 | 保留普通命令执行、当前目录过滤与递归 glob、原有 Explorer 文件操作。用例注册在 policy、依赖表和控件目录。 | TC-UIC-034-global-command-palette、TC-EXPLORER-008/009，及受影响用例、ui-contract、crash-regression。 |
 
 Linux browser 使用本地 Vite 和独立浏览器上下文。Linux native 使用与源一致的 `com.taomni.app.qa`、独立 Xvfb display、D-Bus 会话和 XDG 数据目录。在同一 Git 源上由 `qa-ui-auto-platforms.yml` 对 Windows/WebView2 和 macOS/WKWebView 执行 browser 与 native。fixture 即时创建的唯一名称检验未更新索引时的补查；仅通过此场景不能推断某个系统索引一定可用。性能样本应注明索引、目录、负载、是否热缓存和测量边界。
+
+## 验证记录
+
+测试源为 `25574c0a12728a9f13484033d503fe5d33f16682`。源码指纹为 `b75bf2ea4785ef9c7e1390f6ebfeaab982fa1833a0a56fde709582f1ff5a4b44`。选集包含受影响和原型回归用例，以及 `ui-contract` 和 `crash-regression`。
+
+| 环境 | Browser | Native | Native release QA 二进制 SHA-256 |
+| --- | --- | --- | --- |
+| Linux Mint 22.3 x86_64 | 88 通过，1 跳过 | 82 通过，10 项 fixture 失败，1 跳过 | `ae69cfa19d777ca42d45eb867953a194a8225d34cf14b215f872ba3c9585b927` |
+| Windows Server 2025 x64 | 89 通过 | 93 通过 | `c222870c781cbebb06d7eed0c40358a97662d94eed48b8c3fc904e2513818933` |
+| macOS 15 ARM64 | 88 通过，1 失败 | 88 通过，4 失败 | `98dffd90cf71343c5b925c8df69390a22bae499f8dbe819b7b92f7bc4a6d5661` |
+
+- 本地通过 195 项前端单测、11 项 Rust 单测、格式检查、UI 控件目录审计和用例契约检查。Linux native 通过全部受影响用例，包含独立 `:126` Xvfb、D-Bus 和 XDG 目录下的真实退出与重启。`TC-FILE-OPEN-051` 核对打开的编辑内容、未保存标记和另存后的文件字节。Browser 和 native 收据分别为 `receipt-run-20261128-191355-243246434` 和 `receipt-run-20261128-193826-335674353`。
+- Linux 和 macOS 的 `TC-EXPLORER-016` 分别从 plocate 和 Spotlight 查到 `/usr/bin/dpkg-architecture` 和 `/System/Applications/Calculator.app`，精确名称和省略一个字符均通过。Windows 默认运行器未启用索引服务，标准分片验证补查。专项运行在一次性运行器启用 WSearch，用独立 SQL 查询确认唯一文件入索引，随后用同一二进制和相同用例摘要验证精确及模糊查询。[Windows 索引专项收据](https://github.com/engcapa/taomni/actions/runs/46139326581)
+- Windows 和 macOS 的 12 个正式分片在运行期间逐份下载。`qa-selection-28bbfee00042494ca0effed52d567cd3/selection.json` 锁定平台、构建、用例和摘要。每个 `qa-<平台>-<模式>-shard-<编号>-28bbfee00042494ca0effed52d567cd3` 包含 `ci-outcome.json` 和 `run-*/{summary.json,runner_receipt.json}`，原生分片同时保留 `build-identity.json`。已核对全部分片的选集、源码、用例摘要、构建身份与收据。[正式运行与分片产物](https://github.com/engcapa/taomni/actions/runs/46138785693) · [选集及汇总](https://github.com/engcapa/taomni/actions/runs/46138785693/artifacts/15262331921)
+
+Linux 两种模式均因缺少 SSH/SFTP 账号跳过 `TC-FILE-OPEN-008`。Linux native 的 `TC-TAOFFICE-034/040/042/045/046/048/050/054/058/060` 在 setup 缺少对应的签名模块 fixture。正式 macOS browser 的 `TC-TAOFFICE-047` 在同树改前运行已有相同的 HEIC 缩略图尺寸差异。macOS native 的 `TC-TAOFFICE-040/060` 在幻灯片预览阶段失败，`TC-TAOFFICE-045` 在 AVI 加载阶段失败，`TC-UIC-002-primary-contrast` 在系统指针脚本超时。这四条与上一轮同用例摘要、同失败步骤和错误，涉及模块渲染与系统指针操作的路径独立于这次搜索及草稿恢复。总工作流保留失败结论。[同树基线](https://github.com/engcapa/taomni/actions/runs/46127866855) · [第一轮原始结果](https://github.com/engcapa/taomni/actions/runs/46130340679)
+
+Linux plocate 1.1.19 使用约 220 MiB 的现有索引。对公共系统路径进行各 15 次查询，热缓存下精确名称的 p50/p95 为 38/48 ms，省略连字符为 78/85 ms，全部命中。样本包含索引查询、验证路径、补查和排序，由 Rust 测试记录。它们不含桌面绘制。索引诊断另记录 macOS 和 Windows 两次查询的用时，不将少量观测外推为分位数。[macOS 和 Windows 样本](https://github.com/engcapa/taomni/actions/runs/46138172159)
