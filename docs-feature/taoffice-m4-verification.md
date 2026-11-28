@@ -10,6 +10,10 @@
 
 对 133,163,512 字节的 d6982d541 AppImage 完整解包清点，未发现 TaOffice 模块或 plugins 目录。其核心 ELF 未剥离，为 188,903,873 字节；WebKit 和 JavaScriptCore 也占较大体积。同文件 XZ/1 MiB 重打包仍超过上限；剥离核心符号后 XZ 的 SquashFS 为 106,905,600 字节，加 runtime 仍超 100,000,000 字节。因此不能以去掉模块或单独换压缩参数宣称达标。
 
+Linux 候选构建改用 thin LTO、单 codegen unit、`opt-level=s` 和符号剥离，release Native QA 使用相同设置。构建身份逐项记录 LTO、优化级别、codegen units 及 strip，避免重用其他设置的二进制。AppImage 再以 XZ/1 MiB 压缩；工具先核对 runtime 边界，重解包逐文件核对字节、权限、符号链接和大小写路径，只有体积不超过 100,000,000 字节才原子替换。之后按实际版本重新生成 updater 签名并验签，才允许核心清点和上传；失败保留诊断。DEB/RPM/AppImage 清点同时拒绝独立模块目录并检查体积。API 1 兼容契约保持不变。
+
+这批变化只调整构建与打包，未新增界面入口；保留完整 TaOffice、ui-contract 和 crash-regression、G9 安装件清点及实际安装用例。真实 SquashFS 的 3 项测试、26 项发布工作流/依赖测试和 8 项 QA 构建身份测试通过。新候选的实际体积、启动和平台回执仍未生成，不将预计压缩收益当作门禁通过。
+
 ## 2026-11-28 Windows 接续与媒体定位
 
 交接源码为 `d6982d54153c7d5a591fcd8754c4d8de4e43af21`。本次机器的实际工作树为 `C:/code/person/taomni`，没有交接中的 D 盘与本地归档。原始 GitHub ZIP 重新下载至 `C:/tqa/m4-resume/hosted/<run>/raw/<artifact-id>.zip`；每项下载另存 UTC 时间、ZIP SHA-256、源码、工件目录、选集、runner 镜像、构建身份、原始 `runner_receipt.json` 与 `summary.json`。交接代理在本机超时，Git for Windows 的 engcapa 凭据和 GitHub 直连可用。

@@ -162,6 +162,14 @@ jobs:
         timeout-minutes: 20
         run: bash scripts/install-linux-release-deps.sh
 
+      - name: Configure the Linux core size profile
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          echo 'CARGO_PROFILE_RELEASE_LTO=thin' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_OPT_LEVEL=s' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_STRIP=symbols' >> "$GITHUB_ENV"
+
       # xcap → pipewire → libspa 0.9.x expects spa_video_info_raw.flags and
       # modifier:u64. Ubuntu 22.04's PipeWire ~0.3.48 headers lack those fields.
       # Build PipeWire 1.0.x from source (against jammy's glibc 2.35) and install
@@ -209,6 +217,12 @@ jobs:
         with:
           args: --config '${{ env.TAURI_RELEASE_CONFIG }}'
 
+      - name: Compact and re-sign the Linux AppImage
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          python3 -m unittest discover -s scripts -p test_linux_appimage.py
+          bash scripts/compact-linux-release.sh
+
       - name: Verify Linux core installer contents
         if: matrix.platform == 'ubuntu-22.04'
         run: bash scripts/verify-linux-release-bundle.sh
@@ -244,6 +258,22 @@ jobs:
           name: taomni-${{ needs.plan.outputs.version }}-${{ matrix.platform }}
           path: tauri-artifacts/${{ matrix.platform }}
           if-no-files-found: error
+
+      - name: Retain the Linux AppImage size and payload receipt
+        if: always() && matrix.platform == 'ubuntu-22.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage-size-${{ github.run_id }}
+          path: linux-appimage-repack.json
+          if-no-files-found: warn
+
+      - name: Preserve Linux bundle diagnostics after a failed gate
+        if: failure() && matrix.platform == 'ubuntu-22.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle-diagnostics-${{ github.run_id }}
+          path: src-tauri/target/release/bundle/appimage/*.AppImage*
+          if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
   # macOS – each target gets its own ARM64 runner, keychain and Kerberos build.

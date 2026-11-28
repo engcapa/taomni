@@ -11,6 +11,27 @@ import native_build
 
 
 class BuildCheckTest(unittest.TestCase):
+    def test_release_optimization_changes_invalidate_binary_reuse(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "taomni"
+            binary.write_bytes(b"isolated fake binary, never executed")
+            with patch.object(native_build, "source_identity", return_value="source"), \
+                 patch.object(native_build, "recipe_identity", return_value="recipe"), \
+                 patch.object(native_build.subprocess, "check_output", return_value="tool"), \
+                 patch.object(native_build.platform, "system", return_value="Linux"), \
+                 patch.object(native_build, "qa_binary", return_value=binary):
+                original = native_build.build_inputs(release=True, env={})
+                native_build.identity_path(binary).write_text(json.dumps({
+                    "identifier": native_build.QA_APP_ID,
+                    "binary_sha256": native_build.binary_digest(binary), "build_inputs": original,
+                }), encoding="utf-8")
+                self.assertTrue(native_build.check_build(inputs=original)["reusable"])
+                for name, value in (("LTO", "thin"), ("CODEGEN_UNITS", "1"), ("OPT_LEVEL", "s"), ("STRIP", "symbols")):
+                    changed = native_build.build_inputs(release=True, env={f"CARGO_PROFILE_RELEASE_{name}": value})
+                    result = native_build.check_build(inputs=changed)
+                    self.assertFalse(result["reusable"])
+                    self.assertEqual(result["changed_inputs"], ["environment"])
+
     def test_signed_mail_overlay_stays_in_a_file_for_windows_command_shims(self):
         original = json.loads(native_build.QA_CONFIG.read_text(encoding="utf-8"))
         with native_build.tauri_config_path(signed_mail=True) as (path, features):
