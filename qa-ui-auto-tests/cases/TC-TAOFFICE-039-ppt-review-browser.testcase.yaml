@@ -94,8 +94,8 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]:has-text("ppt-review.pptx")'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
 - wait_for: '[data-testid="taoffice-ppt-thumbnails"][role="listbox"]'
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"] img[src^="blob:"]'
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"] img[src^="blob:"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"] img[src^="blob:"][data-image-ready="true"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"] img[src^="blob:"][data-image-ready="true"]'
 - click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-selected, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: End}
@@ -168,8 +168,8 @@ verification:
     requirement: The thumbnail pane shows rendered slide miniatures and keeps the single focus stop, selection and large canvas synchronized.
     actions: [78, 80, 84]
     checkpoints:
-    - {step: 76, expectation: The first slide has a rendered thumbnail.}
-    - {step: 77, expectation: The second slide has its own rendered thumbnail.}
+    - {step: 76, expectation: The first slide thumbnail's PNG decodes.}
+    - {step: 77, expectation: The second slide thumbnail's PNG decodes.}
     - {step: 81, expectation: End focuses the last thumbnail.}
     - {step: 82, expectation: The last slide is selected.}
     - {step: 83, expectation: The large canvas displays Delivery appendix.}

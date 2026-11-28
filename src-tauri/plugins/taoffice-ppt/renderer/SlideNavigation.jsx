@@ -1,7 +1,15 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 
 const { React } = globalThis.__taomniHost;
-const { useEffect, useLayoutEffect, useRef } = React;
+const { useEffect, useLayoutEffect, useRef, useState } = React;
+
+function SlideThumbnail({ url, title }) {
+  const [decoded, setDecoded] = useState(null);
+  if (!url || decoded === false) return <span>{title}</span>;
+
+  return <img src={url} alt="" draggable={false} data-image-ready={decoded === true}
+    onLoad={() => setDecoded(true)} onError={() => setDecoded(false)} />;
+}
 
 export function SlideNavigation({ titles, selected, thumbnails, width, height, active, select, observe, label }) {
   const pane = useRef(null);
@@ -66,7 +74,7 @@ export function SlideNavigation({ titles, selected, thumbnails, width, height, a
         }}>
         <span className="taoffice-ppt-thumb-number" aria-hidden="true">{number}</span>
         <span className="taoffice-ppt-thumb-page" style={{ aspectRatio: width + " / " + height }}>
-          {url ? <img src={url} alt="" draggable={false} /> : <span>{title || name}</span>}
+          <SlideThumbnail key={url} url={url} title={title || name} />
         </span>
       </Button>;
     })}

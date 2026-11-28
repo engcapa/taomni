@@ -75,10 +75,11 @@ def setup(ctx: Any) -> None:
             "AAAABQAAAAYBAwABAAAAAgAAABEBBAABAAAACAAAABUBAwABAAAAAwAAABYBAwABAAAAAwAAABcBBAABAAAAEgAAABwBAwABAAAAAQAAAAAAAAAIAAgACAA="
         )
     if ctx.case_id in {"TC-TAOFFICE-051", "TC-TAOFFICE-052"}:
-        archive, large_sha = resumable_zip_fixture(TEXT.encode())
+        archive, large_sha = resumable_zip_fixture(TEXT.encode(), native=native)
         files["transfer.zip"] = archive
         ctx.values["taoffice_extraction_archive_sha"] = hashlib.sha256(archive).hexdigest()
         ctx.values["taoffice_extraction_large_sha"] = large_sha
+        ctx.values["taoffice_extraction_first_bytes"] = len(TEXT.encode())
     if ctx.case_id == "TC-TAOFFICE-006":
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
@@ -232,6 +233,11 @@ def setup(ctx: Any) -> None:
           for (const [relative, bytes] of Object.entries(files)) await vfs.vfsWriteBytes(root + '/' + relative, new Uint8Array(bytes).buffer);
           await vfs.vfsWriteText(root + '/large.txt', 'Large file read-only\\n'.repeat(300000));
         }""", {"root": root, "files": {name: list(data) for name, data in files.items()}})
+        if ctx.case_id == "TC-TAOFFICE-051":
+            ctx.page.evaluate("""async path => {
+              const { armArchiveCheckpointPause } = await import('/src/stubs/archiveExtraction.ts');
+              armArchiveCheckpointPause(path);
+            }""", root + "/transfer.zip")
     ctx.values.update({
         "file_open_root": root, "file_open_workspace": workspace(root),
         "file_open_saved_sha": hashlib.sha256(SAVED.encode()).hexdigest(),

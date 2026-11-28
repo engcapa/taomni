@@ -48,9 +48,9 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     let url;
     function resetTimeout(target) {
       clearTimeout(timeout);
-      timeout = setTimeout(() => fail(target ?? request.current), TIMEOUT);
+      timeout = setTimeout(() => fail(target ?? request.current, target ? "render-timeout" : "connect-timeout"), TIMEOUT);
     }
-    function fail(target) {
+    function fail(target, failure) {
       if (closed) return;
       close();
       if (target.thumbnailOnly) {
@@ -58,7 +58,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
         setAttempt(value => value + 1);
         return;
       }
-      setResult({ ...target, failed: true });
+      setResult({ ...target, failure });
     }
     function pump() {
       if (!ready || closed || pending) return;
@@ -94,28 +94,30 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       clearTimeout(timeout);
       const rendered = pending;
       pending = undefined;
-      loadedBytes = rendered.bytes;
-      if (request.current.thumbnails === rendered.thumbnails && !rendered.thumbnails.has(rendered.slide)
-        && (data.thumb instanceof Blob || rendered.thumbnailOnly)) {
-        rendered.thumbnails.set(rendered.slide, data.thumb instanceof Blob ? URL.createObjectURL(data.thumb) : null);
-        updateThumbnails(value => value + 1);
-      }
+      const blob = data.png instanceof ArrayBuffer && data.png.byteLength > 0
+        ? new Blob([data.png], { type: "image/png" }) : null;
       if (rendered.thumbnailOnly) {
+        if (request.current.thumbnails === rendered.thumbnails) {
+          rendered.thumbnails.set(rendered.slide, blob ? URL.createObjectURL(blob) : null);
+          updateThumbnails(value => value + 1);
+        }
         pump();
         return;
       }
-      completed = rendered;
-      if (!(data.image instanceof Blob)) {
-        fail(completed);
+      if (!blob) {
+        fail(rendered, "render-failed");
         return;
       }
+      loadedBytes = rendered.bytes;
+      completed = rendered;
       if (isSameSlide(completed, request.current)) {
         if (url) URL.revokeObjectURL(url);
-        url = URL.createObjectURL(data.image);
+        url = URL.createObjectURL(blob);
         setResult({ ...completed, url });
       }
       pump();
     };
+    channel.port1.onmessageerror = () => fail(pending ?? request.current, "message-error");
     const endpoint = frame.current;
     function connect() {
       if (!endpoint?.contentWindow) return;
@@ -138,7 +140,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   }
 
   useEffect(() => {
-    if (result?.failed && !isSameSlide(result, request.current)) {
+    if (result?.failure && !isSameSlide(result, request.current)) {
       retry();
       return;
     }
@@ -153,8 +155,10 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       sandbox="allow-scripts" hidden />
     {children || <div className="taoffice-ppt-slide" aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
     {current?.url ? <img key={current.url} src={current.url} alt={description} data-testid="taoffice-ppt-preview"
-      data-image-ready={decoded === current.url} onLoad={() => setDecoded(current.url)} /> : current?.failed ? <>
-      <p role="alert" className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
+      data-image-ready={decoded === current.url} onLoad={() => setDecoded(current.url)}
+      onError={() => setResult(value => value?.url === current.url
+        ? { ...value, url: undefined, failure: "image-decode" } : value)} /> : current?.failure ? <>
+      <p role="alert" data-render-error={current.failure} className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
       <Button onClick={retry}>{label("重试", "Retry")}</Button>
     </> : <p role="status" className="taoffice-ppt-feedback">{label("正在渲染幻灯片…", "Rendering slide…")}</p>}
     </div>}
