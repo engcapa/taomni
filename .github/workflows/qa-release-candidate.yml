@@ -1,0 +1,150 @@
+name: QA Signed Release Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      head:
+        description: Exact source SHA of the artifact-only producer
+        required: true
+        type: string
+      package_run:
+        description: Successful four-target Release Bundle run
+        required: true
+        type: string
+      version:
+        description: Version embedded in the candidate installers
+        required: true
+        default: '0.6.2'
+        type: string
+      modules:
+        description: Comma-separated module slugs built by the producer
+        required: true
+        default: taoffice-pdf,taoffice-excel,taoffice-word,taoffice-project,taoffice-ppt,taoffice-visio,taoffice-video,taoffice-image
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    name: Verify candidate assets and rehearse the complete signed catalog
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CANDIDATE_SOURCE: ${{ inputs.head }}
+      CANDIDATE_RUN: ${{ inputs.package_run }}
+      VERSION: ${{ inputs.version }}
+      TAG: v${{ inputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate the source and artifact-only inputs
+        env:
+          INPUT_MODULES: ${{ inputs.modules }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { validateTestVersion } from './scripts/resolve-release-build.mjs';
+          const source = process.env.CANDIDATE_SOURCE;
+          if (!/^[a-f0-9]{40}$/.test(source) || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== source) {
+            throw new Error('The checkout must match the exact candidate source');
+          }
+          if (!/^[1-9][0-9]*$/.test(process.env.CANDIDATE_RUN)) throw new Error('Invalid package producer run');
+          if (!process.env.VERSION) throw new Error('Choose the embedded candidate version');
+          validateTestVersion(process.env.VERSION, '');
+          const modules = process.env.INPUT_MODULES.split(',').map(value => value.trim());
+          if (!modules.length || new Set(modules).size !== modules.length
+              || modules.some(value => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))) {
+            throw new Error('Choose unique module slugs');
+          }
+          appendFileSync(process.env.GITHUB_ENV, `MODULE_SELECTION=${JSON.stringify(modules)}\n`);
+          NODE
+      - name: Verify candidate selection and catalog contracts
+        run: |
+          node --test scripts/verify-release-candidate.test.mjs scripts/compose-modules-manifest.test.mjs scripts/stage-published-module-catalog.test.mjs scripts/verify-updater-signatures.test.mjs
+          python3 -m unittest discover -s .github/scripts -p test_candidate_rehearsal.py
+      - name: Select immutable assets from the matching producer
+        id: candidate
+        run: |
+          mkdir release-candidate
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > release-candidate/producer.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/artifacts?per_page=100" > release-candidate/artifacts.json
+          git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$TAG" "refs/tags/$TAG^{}" > release-candidate/tag-refs.txt
+          node scripts/verify-release-candidate.mjs select release-candidate
+      - uses: ./.github/actions/stage-core-updater
+        with:
+          version: ${{ inputs.version }}
+          candidate_run: ${{ inputs.package_run }}
+          core_artifacts: ${{ steps.candidate.outputs.core_artifacts }}
+      - name: Download the original updater receipt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.updater_artifact }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.package_run }}
+          path: release-candidate/updater
+      - name: Download the original signed module packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.candidate.outputs.module_artifacts }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.package_run }}
+          path: signed-module-artifacts
+          merge-multiple: false
+      - name: Verify source, package hashes, updater bindings and macOS identities
+        env:
+          MACOS_SIGNING_CERT_SHA1: ${{ vars.MACOS_SIGNING_CERT_SHA1 }}
+        run: node scripts/verify-release-candidate.mjs verify release-candidate
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the catalog verifier before providing its signing key
+        run: |
+          cargo test --manifest-path scripts/plugin-package/Cargo.toml --lib --locked
+          cargo build --manifest-path scripts/plugin-package/Cargo.toml --bin taomni-plugin-package --release --locked
+      - name: Verify the published catalog and compose the candidate delta
+        run: |
+          node scripts/stage-published-module-catalog.mjs carried-module-catalog > release-candidate/carried-catalog.txt
+          scripts/plugin-package/target/release/taomni-plugin-package --verify-catalog-signature carried-module-catalog
+          node scripts/fetch-published-module-assets.mjs carried-module-catalog carried-module-catalog
+          export MODULES_PUBLISHED_CATALOG=carried-module-catalog/modules.json
+          export MODULE_UPDATED_AT="$(git show -s --format=%cI "$CANDIDATE_SOURCE")"
+          node scripts/compose-modules-manifest.mjs signed-module-artifacts changed-module-catalog --delta
+          scripts/plugin-package/target/release/taomni-plugin-package --prepare-catalog-update carried-module-catalog changed-module-catalog module-assets > release-candidate/module-uploads.json
+          cp changed-module-catalog/SHA256SUMS module-assets/SHA256SUMS
+          scripts/plugin-package/target/release/taomni-plugin-package --verify-release-roster module-assets carried-module-catalog
+      - name: Sign the verified complete candidate catalog
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: scripts/plugin-package/target/release/taomni-plugin-package --sign-catalog module-assets
+      - name: Verify the signed catalog and changed package checksums
+        run: |
+          scripts/plugin-package/target/release/taomni-plugin-package --verify-catalog module-assets
+          (cd module-assets && sha256sum --check --strict SHA256SUMS)
+          printf '%s\n' "$CANDIDATE_SOURCE" > release-candidate/source-sha.txt
+          printf '%s/%s\n' "$ImageOS" "$ImageVersion" > release-candidate/runner-image.txt
+      - name: Retain the signed candidate and original verification records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-candidate-catalog-${{ github.run_id }}
+          path: |
+            release-candidate/
+            module-assets/modules.json*
+            module-assets/SHA256SUMS
+            carried-module-catalog/modules.json*
+            changed-module-catalog/modules.json
+          if-no-files-found: warn
+          retention-days: 30
