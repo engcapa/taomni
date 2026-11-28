@@ -1,0 +1,496 @@
+{
+  "schema": "taoffice.original-application.windows-native.v1",
+  "verifiedUtc": "2026-11-28T20:40:49.589829+00:00",
+  "productSourceBaselineSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+  "productSourceSha256": "11dedc4650e18c9e4174b40f1c9e45f72a9f6787096b3d9479c0fc2504abf3a0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "nativeIdentity": {
+    "identifier": "com.taomni.app.qa",
+    "binary_sha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+    "source_sha256": "11dedc4650e18c9e4174b40f1c9e45f72a9f6787096b3d9479c0fc2504abf3a0",
+    "profile": "release"
+  },
+  "runnerRevisions": [
+    "b10f4ca8e137498d54497a70f818af914c23339addb4bb8329b7ac5070be711c",
+    "cf4edba267761cdc44c21c9ced74f8d7998ee9064aa9de32e1e2b97242688499"
+  ],
+  "originalRunnerSummaries": [
+    "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full\\run-20261129-030707-974735900\\summary.json",
+    "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\summary.json",
+    "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-control-recovery\\run-20261129-041716-028597700\\summary.json",
+    "C:\\tqa\\m4-resume\\windows-native-receiver-verification\\run-20261129-042906-864430900\\summary.json",
+    "C:\\tqa\\m4-resume\\windows-native-visio-cancel-completion\\run-20261129-043459-663276500\\summary.json"
+  ],
+  "localNativeReview": "C:\\tqa\\m4-resume\\windows-native-final-reviewed.json",
+  "wps": {
+    "rawReceipt": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\native-windows-readback.json",
+    "files": [
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\revised.docx",
+          "name": "revised.docx",
+          "sha256": "5cf9e7d477efa4658620955b33b4cc540aadc7e3ed8d97b5f84c25211915acf1",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-022",
+          "caseDigest": "5bedd5aeb306d9eec91654632c0363c36c00edd799aab01a6c00061f17957593",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-receiver-verification\\run-20261129-042906-864430900\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-042906-864430900",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-receiver-verification\\run-20261129-042906-864430900\\platform-workspaces\\TC-TAOFFICE-022-w0-ya2uk3ip\\file-open-4a9f302fe4\\revised.docx"
+        },
+        "application": "KWPS.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:36.3517795Z",
+        "text": "Planning notes\rPilot moves to Tuesday & Wednesday\rManager approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Waiting for approval\r\u0007\r\u0007\f\rFollow-up\rKeep the next page unchanged.\r",
+        "pages": 2,
+        "status": "passed",
+        "sha256After": "5cf9e7d477efa4658620955b33b4cc540aadc7e3ed8d97b5f84c25211915acf1",
+        "finishedUtc": "2026-11-28T20:38:37.4864401Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\accepted-doc.docx",
+          "name": "accepted-doc.docx",
+          "sha256": "b25f50478ffbeb46273b7efccf3720b1bcbc80a0b981ee79278917706deae322",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-054",
+          "caseDigest": "8e3bfbfa1ec415481c8ea9b90f14101db865873b4002ab719d4b9d7055ac467e",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-040408-648783300",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\platform-workspaces\\TC-TAOFFICE-054-w0-u76x706c\\file-open-17cc296c29\\accepted-doc.docx"
+        },
+        "application": "KWPS.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:37.5271665Z",
+        "text": "Planning notes\rConverted DOC review\rOwner approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Reviewed\r\u0007\r\u0007Follow-up\rKeep the next page unchanged.\r",
+        "pages": 1,
+        "status": "passed",
+        "sha256After": "b25f50478ffbeb46273b7efccf3720b1bcbc80a0b981ee79278917706deae322",
+        "finishedUtc": "2026-11-28T20:38:37.7510516Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\accepted-odt.docx",
+          "name": "accepted-odt.docx",
+          "sha256": "c2c5e43f24d8f6aadebd2390c0c860d2b6364250d15d6beb3b8109e45460ec39",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-054",
+          "caseDigest": "8e3bfbfa1ec415481c8ea9b90f14101db865873b4002ab719d4b9d7055ac467e",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-040408-648783300",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\platform-workspaces\\TC-TAOFFICE-054-w0-u76x706c\\file-open-17cc296c29\\accepted-odt.docx"
+        },
+        "application": "KWPS.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:37.7544869Z",
+        "text": "Planning notes\rConverted ODT review\rOwner approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Reviewed\r\u0007\r\u0007\r\f\rFollow-up\rKeep the next page unchanged.\r",
+        "pages": 2,
+        "status": "passed",
+        "sha256After": "c2c5e43f24d8f6aadebd2390c0c860d2b6364250d15d6beb3b8109e45460ec39",
+        "finishedUtc": "2026-11-28T20:38:37.9090589Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\accepted-rtf.docx",
+          "name": "accepted-rtf.docx",
+          "sha256": "c4275da5ea8036bd5d2174fd6edbf78048ea9a75850f1b080bdb51aed7dd92d7",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-054",
+          "caseDigest": "8e3bfbfa1ec415481c8ea9b90f14101db865873b4002ab719d4b9d7055ac467e",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-040408-648783300",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\platform-workspaces\\TC-TAOFFICE-054-w0-u76x706c\\file-open-17cc296c29\\accepted-rtf.docx"
+        },
+        "application": "KWPS.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:37.9129700Z",
+        "text": "Planning notes\rConverted RTF review\rOwner approval is required.\rTask\r\u0007Status\r\u0007\r\u0007Pilot\r\u0007Reviewed\r\u0007\r\u0007Follow-up\rKeep the next page unchanged.\r",
+        "pages": 1,
+        "status": "passed",
+        "sha256After": "c4275da5ea8036bd5d2174fd6edbf78048ea9a75850f1b080bdb51aed7dd92d7",
+        "finishedUtc": "2026-11-28T20:38:38.1189041Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\edited.xlsx",
+          "name": "edited.xlsx",
+          "sha256": "c73ff498198a58d22c2cfa360b74ff31281395ef02911dff7e3930eee255c8d9",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-020",
+          "caseDigest": "064dd30c7ca53bd80e9a112698069f904a35b7757eaec8bd13b6c3c9f62a2680",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full\\run-20261129-030707-974735900\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-030707-974735900",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full\\run-20261129-030707-974735900\\platform-workspaces\\TC-TAOFFICE-020-w0-gjxgkle4\\file-open-0e412200f3\\edited.xlsx"
+        },
+        "application": "KET.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:40.5030941Z",
+        "sheets": [
+          {
+            "name": "Totals",
+            "A1": {
+              "formula": "Product",
+              "value": "Product",
+              "text": "Product"
+            },
+            "A2": {
+              "formula": "Mechanical Keyboard",
+              "value": "Mechanical Keyboard",
+              "text": "Mechanical Keyboard"
+            },
+            "B2": {
+              "formula": "15.5",
+              "value": 15.5,
+              "text": "15.5"
+            },
+            "C2": {
+              "formula": "=B2*2",
+              "value": 31.0,
+              "text": "31"
+            },
+            "D2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "E2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            }
+          },
+          {
+            "name": "Inventory",
+            "A1": {
+              "formula": "Region",
+              "value": "Region",
+              "text": "Region"
+            },
+            "A2": {
+              "formula": "上海",
+              "value": "上海",
+              "text": "上海"
+            },
+            "B2": {
+              "formula": "TRUE",
+              "value": true,
+              "text": "TRUE"
+            },
+            "C2": {
+              "formula": "46353",
+              "value": 46353.0,
+              "text": "########"
+            },
+            "D2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "E2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            }
+          },
+          {
+            "name": "Internal",
+            "A1": {
+              "formula": "Hidden worksheet",
+              "value": "Hidden worksheet",
+              "text": "Hidden worksheet"
+            },
+            "A2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "B2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "C2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "D2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "E2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            }
+          }
+        ],
+        "status": "passed",
+        "sha256After": "c73ff498198a58d22c2cfa360b74ff31281395ef02911dff7e3930eee255c8d9",
+        "finishedUtc": "2026-11-28T20:38:41.3987777Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\recalculated.xlsx",
+          "name": "recalculated.xlsx",
+          "sha256": "d0a70329497c6135455a4d4c3592997c310d5ca0caf7afd761cfa749958f7a5e",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-036",
+          "caseDigest": "f48e88b4aa219f242cf3ab658e4a4d78b5c4e3ee617618d415fe4b80197c4ec7",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full\\run-20261129-030707-974735900\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-030707-974735900",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full\\run-20261129-030707-974735900\\platform-workspaces\\TC-TAOFFICE-036-w0-6dw7d-p9\\file-open-6aeec0d196\\recalculated.xlsx"
+        },
+        "application": "KET.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:41.4023053Z",
+        "sheets": [
+          {
+            "name": "Totals",
+            "A1": {
+              "formula": "Product",
+              "value": "Product",
+              "text": "Product"
+            },
+            "A2": {
+              "formula": "Keyboard",
+              "value": "Keyboard",
+              "text": "Keyboard"
+            },
+            "B2": {
+              "formula": "15.5",
+              "value": 15.5,
+              "text": "15.5"
+            },
+            "C2": {
+              "formula": "=B2*2",
+              "value": 31.0,
+              "text": "31"
+            },
+            "D2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "E2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            }
+          },
+          {
+            "name": "Inventory",
+            "A1": {
+              "formula": "Region",
+              "value": "Region",
+              "text": "Region"
+            },
+            "A2": {
+              "formula": "上海",
+              "value": "上海",
+              "text": "上海"
+            },
+            "B2": {
+              "formula": "TRUE",
+              "value": true,
+              "text": "TRUE"
+            },
+            "C2": {
+              "formula": "46353",
+              "value": 46353.0,
+              "text": "########"
+            },
+            "D2": {
+              "formula": "=SUM(Totals!C2:C3)",
+              "value": 47.0,
+              "text": "47"
+            },
+            "E2": {
+              "formula": "=IF(D2>40,\"Review\",\"Ready\")",
+              "value": "Review",
+              "text": "Review"
+            }
+          },
+          {
+            "name": "Internal",
+            "A1": {
+              "formula": "Hidden worksheet",
+              "value": "Hidden worksheet",
+              "text": "Hidden worksheet"
+            },
+            "A2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "B2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "C2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "D2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            },
+            "E2": {
+              "formula": "",
+              "value": null,
+              "text": ""
+            }
+          }
+        ],
+        "status": "passed",
+        "sha256After": "d0a70329497c6135455a4d4c3592997c310d5ca0caf7afd761cfa749958f7a5e",
+        "finishedUtc": "2026-11-28T20:38:41.5185156Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\revised.pptx",
+          "name": "revised.pptx",
+          "sha256": "bd57ff6206e4a71c98335f1be4db02cae83973c0fdd59e5cb86bff9b8b420ace",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-040",
+          "caseDigest": "938dbc3e567774cb55198b9570264dea817f93f206b6cbc186acb6b67ae6d4fe",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full\\run-20261129-030707-974735900\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-030707-974735900",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full\\run-20261129-030707-974735900\\platform-workspaces\\TC-TAOFFICE-040-w0-egks8q5a\\file-open-ab0dbf2d24\\revised.pptx"
+        },
+        "application": "KWPP.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:43.5062320Z",
+        "slides": [
+          {
+            "text": "Updated quarterly review\nPilot moves with approval\nWorkstream",
+            "index": 1
+          },
+          {
+            "text": "Delivery appendix\nUnchanged second slide",
+            "index": 2
+          }
+        ],
+        "status": "passed",
+        "sha256After": "bd57ff6206e4a71c98335f1be4db02cae83973c0fdd59e5cb86bff9b8b420ace",
+        "finishedUtc": "2026-11-28T20:38:43.8620334Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\ppt-import.pptx",
+          "name": "ppt-import.pptx",
+          "sha256": "320d9df2bbecb68babdadfffc4be8bfca01eb0cf28acd05bfc1dc1ebcd874fd5",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-060",
+          "caseDigest": "f65f9e34ca6348be5d260ae94179cda7bf5b7a02100067019aff1998e71e11b7",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-040408-648783300",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\platform-workspaces\\TC-TAOFFICE-060-w0-0niwalfq\\file-open-ca0d27f527\\ppt-import.pptx"
+        },
+        "application": "KWPP.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:43.8729847Z",
+        "slides": [
+          {
+            "text": "Slide 1\nQuarterly review\rPilot moves with approval\rWorkstream\rStatus\rRelease\rReady",
+            "index": 1
+          },
+          {
+            "text": "Slide 2\nDelivery appendix\rUnchanged second slide",
+            "index": 2
+          }
+        ],
+        "status": "passed",
+        "sha256After": "320d9df2bbecb68babdadfffc4be8bfca01eb0cf28acd05bfc1dc1ebcd874fd5",
+        "finishedUtc": "2026-11-28T20:38:43.9741906Z"
+      },
+      {
+        "input": {
+          "file": "C:\\tqa\\m4-resume\\office-wps-97b5cdbd2\\odp-import.pptx",
+          "name": "odp-import.pptx",
+          "sha256": "b8f4f8b82ed9f97fead114ead70b8a24095a02195b4d689bf87de80b7311306f",
+          "sourceSha": "97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5",
+          "nativeBinarySha256": "a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49",
+          "caseId": "TC-TAOFFICE-060",
+          "caseDigest": "f65f9e34ca6348be5d260ae94179cda7bf5b7a02100067019aff1998e71e11b7",
+          "summary": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\summary.json",
+          "runnerReceiptId": "receipt-run-20261129-040408-648783300",
+          "originalNativeOutput": "C:\\tqa\\m4-resume\\windows-native-97b5cdbd2-full-recovery\\run-20261129-040408-648783300\\platform-workspaces\\TC-TAOFFICE-060-w0-0niwalfq\\file-open-ca0d27f527\\odp-import.pptx"
+        },
+        "application": "KWPP.Application",
+        "version": "12.0",
+        "readOnly": true,
+        "startedUtc": "2026-11-28T20:38:43.9769746Z",
+        "slides": [
+          {
+            "text": "Reviewed ODP import\nPilot moves with approval\nWorkstream",
+            "index": 1
+          },
+          {
+            "text": "Delivery appendix\nUnchanged second slide\n",
+            "index": 2
+          }
+        ],
+        "status": "passed",
+        "sha256After": "b8f4f8b82ed9f97fead114ead70b8a24095a02195b4d689bf87de80b7311306f",
+        "finishedUtc": "2026-11-28T20:38:44.0598010Z"
+      }
+    ]
+  },
+  "visio": {
+    "rawReceipt": "C:\\tqa\\m4-resume\\office-project-visio\\native-058\\readback.json",
+    "caseDigest": "7ca1946e9bd6abc917f02b4133b526c805305bf6031c58fc00f43aa90e34cdf5",
+    "summary": "C:\\tqa\\m4-resume\\windows-native-visio-cancel-completion\\run-20261129-043459-663276500\\summary.json",
+    "files": [
+      {
+        "path": "C:\\tqa\\m4-resume\\windows-native-visio-cancel-completion\\run-20261129-043459-663276500\\platform-workspaces\\TC-TAOFFICE-058-w0-e9bfsynj\\file-open-01e27af613\\visio-routing.vsdx",
+        "sha256": "9faef0d45c3c54f562716c40e65920a62c4490ce9f9bada46eae8e2920e02ecc",
+        "pages": 2,
+        "text": "Delivery",
+        "pinX": 6.0,
+        "fill": "RGB(242,239,215)",
+        "line": "RGB(30,58,95)",
+        "applicationVersion": "16.0",
+        "pageExport": "C:\\tqa\\m4-resume\\office-project-visio\\native-058\\visio-routing-page2.png",
+        "afterSha256": "9faef0d45c3c54f562716c40e65920a62c4490ce9f9bada46eae8e2920e02ecc",
+        "passed": true
+      },
+      {
+        "path": "C:\\tqa\\m4-resume\\windows-native-visio-cancel-completion\\run-20261129-043459-663276500\\platform-workspaces\\TC-TAOFFICE-058-w0-e9bfsynj\\file-open-01e27af613\\revised.vsdx",
+        "sha256": "4120f61340c26bb789ae4ccaa785dee2ea63f769057d22909f5bf37dbbbda63c",
+        "pages": 2,
+        "text": "Release confirmed",
+        "pinX": 4.25,
+        "fill": "RGB(242,239,215)",
+        "line": "RGB(30,58,95)",
+        "applicationVersion": "16.0",
+        "pageExport": "C:\\tqa\\m4-resume\\office-project-visio\\native-058\\revised-page2.png",
+        "afterSha256": "4120f61340c26bb789ae4ccaa785dee2ea63f769057d22909f5bf37dbbbda63c",
+        "passed": true
+      }
+    ]
+  },
+  "scope": "Read-only application reopen of actual successful Native dialog exports. Content, page/slide counts, calculations, diagram positions/colors and unchanged hashes; WPS pixel equivalence is not claimed.",
+  "openGaps": [
+    "Microsoft Project COM activation returned 0x80080005 before opening XML."
+  ]
+}

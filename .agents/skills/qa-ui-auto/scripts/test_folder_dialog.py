@@ -2,6 +2,8 @@ import json
 import subprocess
 import unittest
 import threading
+import os
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -56,6 +58,18 @@ class FolderDialogContracts(unittest.TestCase):
         with patch.object(folder_dialog.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "permission denied")):
             with self.assertRaisesRegex(StepError, "permission denied"):
                 folder_dialog.command("xdotool", "search")
+
+    def test_picker_decodes_real_unicode_output_independently_of_the_windows_locale(self):
+        with TemporaryDirectory() as directory:
+            log = Path(directory) / "picker.log"
+            expected = {"path": "图纸/审批.vsdx"}
+            stdout = json.dumps(expected, ensure_ascii=False).encode("utf-8")
+            stderr = "所属选择器已关闭\n".encode("utf-8")
+            child = f"import sys; sys.stdout.buffer.write({stdout!r}); sys.stderr.buffer.write({stderr!r})"
+            with patch.object(subprocess, "_text_encoding", return_value="ascii"):
+                result = folder_dialog.run_picker([sys.executable, "-c", child], dict(os.environ), log)
+            self.assertEqual(json.loads(result.stdout), expected)
+            self.assertEqual(log.read_text(encoding="utf-8"), "所属选择器已关闭\n")
 
     def test_unsupported_desktop_fails_before_os_input(self):
         with patch.dict(folder_dialog.os.environ, {"DISPLAY": "", "GDK_BACKEND": "x11"}), patch.object(folder_dialog, "command") as command:

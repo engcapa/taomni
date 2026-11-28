@@ -1,5 +1,19 @@
 # TaOffice M4 验证记录
 
+## 2026-11-29 本机收口与原应用读回
+
+Windows Browser 的完整选集为 94 通过、008 缺 SSH/SFTP 夹具跳过。Windows Native 的完整 101 项选集及逐项复验合计覆盖 100 项通过、同一 008 跳过。受测产品基线为 `97b5cdbd2f2c9da92fcd50a8346e1ed9416973a5`；后续只改 QA 工作流、测试辅助器、用例及记录，产品内容指纹保持不变。QA 二进制为 `a907fabdaa86c68dc8a376dffbf56964dab84e9cb7e9e22c766a614c15adbd49`，独立身份为 `com.taomni.app.qa`、release 配置；它包含 QA 所需的 legacy provider，不能代替核心安装包依赖清点。
+
+Native 原轮 `receipt-run-20261129-030707-974735900` 为 87 通过、13 失败、1 跳过：4 项首页挂载超时，7 项选择器中文日志解码失败，058 缺 `numpy`，手机 013 在隔离后的工具缓存中找不到固定版本 Chromium。修正后台进程的 UTF-8 控制台、固定 Playwright 缓存位置，并补齐 requirements-ci.txt 中的 numpy/PyMuPDF 后，`receipt-run-20261129-040408-648783300` 为 10 通过、3 失败；同构建独立复验 `receipt-run-20261129-041716-028597700` 为 1 通过、2 失败。原始失败均保留。
+
+其余失败暴露 Windows 辅助器把同一所属 Edit 暂时隐藏或禁用当作丢失归属。辅助器改为在固定所属窗口、PID、父子关系及 Edit 类型不变时有界等待，归属变化立即拒绝，永久不可用 5 秒终止，不重新寻找输入目标或重发字符。PowerShell 和 Python 的辅助器输出明确使用 UTF-8。真实 Win32 控件验证覆盖暂时禁用后恢复、错误父窗口、错误 PID、永久禁用及字段内容未改动；旧辅助器在暂时禁用场景失败，修正后四项均通过。另有 33 项选择器契约通过。
+
+`receipt-run-20261129-042906-864430900` 的 Markdown、Word、文件夹选择器通过；实际日志记录到同一输入框恢复后继续完成。Visio 已通过 PDF 质量检查，取消 VSDX 保存后仍有合法的短暂 busy 状态，058 第 42 步改为在 5 秒内等待同一保存按钮恢复启用。草稿、原件摘要、实际另存与重开要求保留；`receipt-run-20261129-043459-663276500` 随后完整通过。用例步骤数量和规则映射不变。
+
+独立复核索引 `C:/tqa/m4-resume/windows-native-final-reviewed.json` 验证五轮原始签名、工件摘要、产品指纹、条件和同一二进制，明确列出旧、新 runner 指纹以及 058 的失败用例修订，不将旧结果改标为新 runner 执行。新辅助器实际覆盖 007/022/058/UIC-001，其余为同产品、相同用例及二进制的原始执行。最终 GitHub 各平台仍须使用冻结后的源码、用例与 runner。
+
+本轮实际 Native 导出的 9 份 DOCX/XLSX/PPTX 已由 WPS 只读重开，正文/表格、计算值、页数和两页演示文稿内容符合预期；打开前后摘要相同。Microsoft Visio 16.0.14334.21048 又只读重开 Native 058 的原件与 VSDX 副本，读到两页、`Release confirmed`、PinX 4.25 和保留的 RGB 颜色，摘要未变，并导出图纸图片。此项是实际系统另存输出的读回；WPS 的逐像素外观等价不在本项范围。Project COM 的 `0x80080005` 缺口继续保留。[逐文件原应用回执](taoffice-research/office-windows-native-97b5cdbd2.json)
+
 ## 2026-11-29 Windows 输入复验与大媒体边界
 
 发布预检采用仅工件版本 `0.6.2` 验证已发布 `0.6.1` 的真实升级，仓库产品版本暂不变。现有生产晋级入口要求候选等于 package.json 版本，并校验目标 tag 的来源；不能用这个入口预演一个不同版本的测试工件。新增 `qa-release-candidate.yml` 从完整源码 SHA、成功 Release Bundle、固定工件 ID 和嵌入版本选择候选，复用现有核心/模块验签器及固定 macOS 证书检查，合并已验签的公开目录并保持 legacyUpgrade，再签署完整候选目录。工作流仅有 contents/actions 读取权限，结果作为 Actions 工件保存。它不代替发布审批、真实安装或各 G1–G11 平台验收。新增范围为 QA 工作流及其权限/执行顺序契约，不改变产品输入、API、模块清单或运行时用例；保留完整 TaOffice、ui-contract、crash-regression 及实际安装验收。
