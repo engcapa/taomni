@@ -14,6 +14,10 @@ Linux 候选构建改用 thin LTO、单 codegen unit、`opt-level=s` 和符号�
 
 这批变化只调整构建与打包，未新增界面入口；保留完整 TaOffice、ui-contract 和 crash-regression、G9 安装件清点及实际安装用例。真实 SquashFS 的 3 项测试、26 项发布工作流/依赖测试和 8 项 QA 构建身份测试通过。新候选的实际体积、启动和平台回执仍未生成，不将预计压缩收益当作门禁通过。
 
+`19d5561f3` 的 Windows Browser 首轮回执 `receipt-run-20261129-010557-359115600` 为 61 通过、33 失败、1 跳过。33 项均在 setup 或第一个 open 动作发生首页超时或连接被拒绝；保留开发服务器不响应、重启、进程栈及 CPU 观察。相同源码、runner 和逐用例摘要的 33 项在 `receipt-run-20261129-012512-599631300` 全部通过，合计覆盖 94 项通过，008 缺夹具跳过。原轮和复跑独立保留，不生成替代 runner 回执。
+
+签名脚本另经实际 shell 管线测试，发现默认 Tauri 配置的版本字段是 `../package.json`，不能作为签名的应用版本。默认值改读 package.json 的实际版本，同时保留工作流 SemVer 覆盖。修改前默认版本断言失败，修正草案及实际脚本的 4 项测试覆盖默认版本、覆盖版本、压缩失败停止签名、缺少密钥时停止处理。尚未派发带错误版本签名的正式候选包。
+
 ## 2026-11-28 Windows 接续与媒体定位
 
 交接源码为 `d6982d54153c7d5a591fcd8754c4d8de4e43af21`。本次机器的实际工作树为 `C:/code/person/taomni`，没有交接中的 D 盘与本地归档。原始 GitHub ZIP 重新下载至 `C:/tqa/m4-resume/hosted/<run>/raw/<artifact-id>.zip`；每项下载另存 UTC 时间、ZIP SHA-256、源码、工件目录、选集、runner 镜像、构建身份、原始 `runner_receipt.json` 与 `summary.json`。交接代理在本机超时，Git for Windows 的 engcapa 凭据和 GitHub 直连可用。
