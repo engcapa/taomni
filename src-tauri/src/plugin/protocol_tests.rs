@@ -173,3 +173,19 @@ fn cors_allows_only_exact_renderer_and_configured_development_origins() {
             .contains_key("Access-Control-Allow-Origin")
     );
 }
+
+#[test]
+fn only_explicit_module_documents_receive_a_sandboxed_html_response() {
+    let document = mime(Path::new("frontend/renderer.sandbox.html"));
+    assert_eq!(document, "text/html; charset=utf-8");
+    let response = response(StatusCode::OK, Vec::new(), document, None);
+    assert_eq!(
+        response.headers()["Content-Security-Policy"],
+        "sandbox allow-scripts"
+    );
+    assert_eq!(response.headers()["X-Content-Type-Options"], "nosniff");
+    assert_eq!(
+        mime(Path::new("frontend/readme.html")),
+        "application/octet-stream"
+    );
+}

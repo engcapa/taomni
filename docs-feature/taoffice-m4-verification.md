@@ -18,6 +18,8 @@ PowerPoint 0.1.2 在左侧显示按顺序编号的真实幻灯片缩略图，右
 
 PowerPoint 0.1.3 先交付当前页画布，再由同一隔离渲染器为可见缩略图编码。模块通过 `MessagePort` 传输 PNG 字节，由宿主窗口创建图片 URL。主画布解码失败提供重试，缩略图解码失败显示页标题。039 和 040 等待两张缩略图真正解码后验证导航和另存。039/040 及已登记的旧格式导入 059/060 共用模块的四目标签名构建矩阵。
 
+PowerPoint 0.1.4 将隔离渲染器随模块签名为独立 HTML。Linux WebKitGTK 上的回执将旧 `srcdoc` 流程的失败定位为握手超时。新流程在独立文档执行脚本后由框架主动建立 `MessagePort`。039 和 040 通过真实幻灯片画面及框架访问结果验证此路径。[Linux 回执](https://github.com/engcapa/taomni/actions/runs/46146706786)
+
 ## Word 与 PowerPoint 语料往返
 
 在 Linux x86_64 使用产品提交 `adc72e2760a950bdeb624dbefaf4d8adda751244` 的 Word 0.2.0 和 PowerPoint 0.1.0 读写实现。样本固定于 Apache POI 的 `f63b77bb7497d950073969f9d418f2270dd87edd`。每份输入均比对了 Git blob 身份，原件、输出的 SHA-256 以及逐文件结果列于回执中。 [Word 语料](https://github.com/apache/poi/tree/f63b77bb7497d950073969f9d418f2270dd87edd/test-data/document) · [PowerPoint 语料](https://github.com/apache/poi/tree/f63b77bb7497d950073969f9d418f2270dd87edd/test-data/slideshow) · [逐文件回执](taoffice-research/office-roundtrip-f63b77b.csv)

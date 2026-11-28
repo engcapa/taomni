@@ -106,6 +106,11 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', name: tabindex, equals: '-1'}
 - assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-normal iframe').src.endsWith('/slide-engine.sandbox.html') &&
+      document.querySelector('.taoffice-ppt-normal iframe').sandbox.contains('allow-scripts') &&
+      document.querySelector('.taoffice-ppt-normal iframe').contentDocument === null
 - screenshot: ppt-normal-view.png
 - assert_no_runtime_errors: null
 verification:
@@ -177,6 +182,13 @@ verification:
     - {step: 86, expectation: The other thumbnail is outside the Tab sequence.}
     - {step: 87, expectation: The slide position returns to the first slide.}
     results: [76, 77, 81, 82, 83, 85, 86, 87]
+  - id: preview-frame
+    requirement: PowerPoint starts rendering from the packaged sandbox document with an isolated origin.
+    actions: [12]
+    checkpoints:
+    - {step: 13, expectation: The first slide's PNG decodes.}
+    - {step: 88, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
+    results: [13, 88]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:

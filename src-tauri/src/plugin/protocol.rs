@@ -7,6 +7,7 @@ use tauri::http::{HeaderMap, Method, Request, Response, StatusCode, Uri};
 
 pub const SCHEME: &str = "taomni-plugin";
 const APP_PATH: &str = "/__taomni_plugins__";
+const SANDBOX_DOCUMENT_MIME: &str = "text/html; charset=utf-8";
 
 /// Packaged ESM remains on the renderer's own application origin. Tauri's
 /// resource hook is installed on every app WebView, including detached tabs.
@@ -236,6 +237,13 @@ fn valid_slug(value: &str) -> bool {
 }
 
 fn mime(path: &Path) -> &'static str {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".sandbox.html"))
+    {
+        return SANDBOX_DOCUMENT_MIME;
+    }
     match path.extension().and_then(|value| value.to_str()) {
         Some("js" | "mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
@@ -258,6 +266,9 @@ fn response(
         .header("X-Content-Type-Options", "nosniff")
         .header("Cache-Control", "no-store")
         .header("Vary", "Origin");
+    if content_type == SANDBOX_DOCUMENT_MIME {
+        builder = builder.header("Content-Security-Policy", "sandbox allow-scripts");
+    }
     if let Some(origin) = origin {
         builder = builder.header("Access-Control-Allow-Origin", origin);
     }

@@ -4,15 +4,19 @@ import { SlideNavigation } from "./SlideNavigation.jsx";
 const { React } = globalThis.__taomniHost;
 const { useEffect, useMemo, useRef, useState } = React;
 
-function sandboxDocument() {
+function navigateSandbox(frame) {
+  if (globalThis.__taomniHost.sandboxedModuleDocuments) {
+    frame.src = new URL(/* @vite-ignore */ "./slide-engine.sandbox.html", import.meta.url).href;
+    return;
+  }
+  // API 1 hosts released before the sandbox-document route can use the script asset.
   const script = new URL(/* @vite-ignore */ "./slide-engine.js", import.meta.url).href;
   const policy = "default-src 'none'; script-src " + script
     + "; img-src blob: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
-  return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'
+  frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'
     + policy + '"><script src="' + script + '"></script>';
 }
 
-const html = sandboxDocument();
 const TIMEOUT = 25_000;
 
 function isSameSlide(previous, next) {
@@ -37,8 +41,9 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   const [decoded, setDecoded] = useState(null);
 
   useEffect(() => {
-    const channel = new MessageChannel();
-    let ready = false;
+    const endpoint = frame.current;
+    if (!endpoint) return;
+    let port;
     let closed = false;
     let pending;
     let completed;
@@ -61,7 +66,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       setResult({ ...target, failure });
     }
     function pump() {
-      if (!ready || closed || pending) return;
+      if (!port || closed || pending) return;
       const desired = request.current;
       const thumbnailOnly = isSameSlide(completed, desired);
       const index = thumbnailOnly ? desired.visible.find(index => !desired.thumbnails.has(index)) : desired.slide;
@@ -70,7 +75,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       const changedSource = loadedBytes !== desired.bytes;
       const buffer = changedSource ? desired.bytes.slice().buffer : undefined;
       resetTimeout(pending);
-      channel.port1.postMessage(
+      port.postMessage(
         { id: sequence, index, width: desired.width, height: desired.height, bytes: buffer, thumbnailOnly },
         buffer ? [buffer] : [],
       );
@@ -79,17 +84,12 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       if (closed) return;
       closed = true;
       clearTimeout(timeout);
-      channel.port1.close();
-      channel.port2.close();
+      window.removeEventListener("message", connect);
+      port?.close();
       if (url) URL.revokeObjectURL(url);
     }
-    channel.port1.onmessage = ({ data }) => {
+    function receive({ data }) {
       if (closed) return;
-      if (data.ready === true && !ready) {
-        ready = true;
-        pump();
-        return;
-      }
       if (!pending || data.id !== pending.id) return;
       clearTimeout(timeout);
       const rendered = pending;
@@ -116,19 +116,21 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
         setResult({ ...completed, url });
       }
       pump();
-    };
-    channel.port1.onmessageerror = () => fail(pending ?? request.current, "message-error");
-    const endpoint = frame.current;
-    function connect() {
-      if (!endpoint?.contentWindow) return;
-      endpoint.contentWindow.postMessage("taoffice-ppt-renderer", "*", [channel.port2]);
     }
-    endpoint?.addEventListener("load", connect, { once: true });
-    endpoint?.setAttribute("srcdoc", html);
+    function connect(event) {
+      if (closed || port || event.source !== endpoint.contentWindow
+        || event.data !== "taoffice-ppt-renderer" || event.ports.length !== 1) return;
+      [port] = event.ports;
+      port.onmessage = receive;
+      port.onmessageerror = () => fail(pending ?? request.current, "message-error");
+      window.removeEventListener("message", connect);
+      pump();
+    }
+    window.addEventListener("message", connect);
     resetTimeout();
     connection.current = pump;
+    navigateSandbox(endpoint);
     return () => {
-      endpoint?.removeEventListener("load", connect);
       connection.current = null;
       close();
     };

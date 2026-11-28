@@ -2,7 +2,6 @@ import { PPTXViewer } from "pptxviewjs";
 
 let viewer;
 let canvas;
-let port;
 let working = false;
 let rendered;
 
@@ -46,28 +45,22 @@ async function render({ bytes, index, width, height, thumbnailOnly }) {
   return pngFromCanvas(thumbnailOnly ? thumbnailCanvas(canvas) : canvas);
 }
 
-function connect(event) {
-  if (event.source !== window.parent || event.data !== "taoffice-ppt-renderer" || event.ports.length !== 1) return;
-  window.removeEventListener("message", connect);
-  [port] = event.ports;
-  port.onmessage = async ({ data }) => {
-    if (working) return;
-    working = true;
-    try {
-      const png = await render(data);
-      // Transfer the bytes so object URLs are owned by the embedding WebView.
-      port.postMessage({ id: data.id, png }, [png]);
-    } catch {
-      port.postMessage({ id: data.id, failed: true });
-    } finally {
-      working = false;
-    }
-  };
-  port.postMessage({ ready: true });
-}
-
-window.addEventListener("message", connect);
+const { port1: port, port2: hostPort } = new MessageChannel();
+port.onmessage = async ({ data }) => {
+  if (working) return;
+  working = true;
+  try {
+    const png = await render(data);
+    // Transfer the bytes so object URLs are owned by the embedding WebView.
+    port.postMessage({ id: data.id, png }, [png]);
+  } catch {
+    port.postMessage({ id: data.id, failed: true });
+  } finally {
+    working = false;
+  }
+};
+window.parent.postMessage("taoffice-ppt-renderer", "*", [hostPort]);
 window.addEventListener("pagehide", () => {
-  port?.close();
+  port.close();
   viewer?.destroy();
 }, { once: true });

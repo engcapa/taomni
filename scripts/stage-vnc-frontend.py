@@ -31,7 +31,7 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
     if slug == "taoffice-video":
         expected.add("mediabunny-LICENSE.txt")
     if slug == "taoffice-ppt":
-        expected.update({"slide-engine.js", "PPTXViewJS-LICENSE.txt", "Chart.js-LICENSE.txt",
+        expected.update({"slide-engine.js", "slide-engine.sandbox.html", "PPTXViewJS-LICENSE.txt", "Chart.js-LICENSE.txt",
                          "JSZip-LICENSE.txt", "PptxGenJS-LICENSE.txt", "OfficeParser-LICENSE.txt",
                          "legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt"})
     if slug == "taoffice-visio":
