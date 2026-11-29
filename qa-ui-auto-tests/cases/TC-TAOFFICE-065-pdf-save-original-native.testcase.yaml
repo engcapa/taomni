@@ -1,0 +1,89 @@
+id: TC-TAOFFICE-065
+title: The signed PDF host saves two form revisions to the original path and preserves a conflicted draft
+description: Exercise the signed PdfCraft host, a real original-path save and the shared conflict dialog from an active form field.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-pdf, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-FOC-02, UI-FBK-03, UI-BTN-03, UI-KEY-04, UI-DLG-04, UI-DLG-06]
+timeout_sec: 250
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+- wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-document-save"]'
+- assert_disabled: '[data-testid="taoffice-document-save"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: First revision}
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-pdf-save-output"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
+- assert_disabled: '[data-testid="taoffice-document-save"]'
+- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Second revision}
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]', key: Space}
+- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-save-output"]'
+- wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', state: detached}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-document-save"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Second revision}
+- assert_visible: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]:checked'
+- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Unsaved PDF contact}
+- host_write_file: {path: '${fixture.file_open_root}/order-form.pdf', text: External write}
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Tab
+- assert_focus_on: '[data-testid="taoffice-document-conflict-copy"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Unsaved PDF contact}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', equals: External write}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: pdf-original-save
+    ui_standard: [UI-FBK-03, UI-BTN-03, UI-FOC-02, UI-KEY-04]
+    requirement: Keyboard and toolbar Save write the active PDF revision and retain its form values across reopen.
+    actions: [23, 29, 33]
+    checkpoints:
+    - {step: 20, expectation: Save is disabled on the clean original.}
+    - {step: 24, expectation: The original-path save reports success.}
+    - {step: 25, expectation: The edited field keeps focus after saving.}
+    - {step: 36, expectation: The reopened PDF contains the second text revision.}
+    - {step: 37, expectation: The checkbox remains selected.}
+    results: [20, 24, 25, 36, 37]
+  - id: pdf-save-conflict
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
+    requirement: An external write preserves the current PDF form revision and opens the window-local conflict actions.
+    actions: [39, 40, 43, 45]
+    checkpoints:
+    - {step: 42, expectation: View disk version gets initial focus.}
+    - {step: 44, expectation: Tab reaches the save-copy action.}
+    - {step: 47, expectation: Escape returns focus to the edited field.}
+    - {step: 48, expectation: The unsaved field value remains.}
+    - {step: 49, expectation: The path still contains the externally written bytes.}
+    results: [42, 44, 47, 48, 49]
+  visual:
+  - {check: Save status and conflict actions, method: automated, reason: The case checks the visible status and keyboard focus states.}
+  native:
+  - {check: Original-path PDF commit, method: automated, reason: The signed host writes two revisions and Explorer reopens the same local path.}

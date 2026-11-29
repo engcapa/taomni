@@ -1,5 +1,6 @@
 import { applyFormValue, loadForm, MAX_EXPORTED_BYTES, originalValue } from "./pdfForms.js";
 import { sameLayout } from "./pdfEditorState.js";
+import { pdfHostActions } from "./pdfHost.js";
 
 const { React } = globalThis.__taomniHost;
 const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
@@ -7,7 +8,7 @@ const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 const EMPTY_MARKUP = new Map();
 const EMPTY_LAYOUT = [];
 
-export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pages) {
+export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pages, engine, nativeWrite) {
   const [loaded, setLoaded] = useState(null);
   const [values, setValues] = useState(new Map());
   const saved = useRef(new Map());
@@ -18,14 +19,24 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [savedCopy, setSavedCopy] = useState(false);
+  const [requiresReload, setRequiresReload] = useState(false);
   const job = useRef(null);
   const live = useRef(null);
   const releaseDraft = useRef(null);
   const actions = useRef(null);
+  const nextRevision = useRef(0);
+  const attempt = useRef(null);
+  const saveFocus = useRef(null);
   const model = loaded?.pdf === pdf ? loaded : null;
-  const writable = Boolean(source.saveCopy && source.trackDraft);
-  const canEdit = writable && Boolean(model?.editable);
-  const canEditPages = writable && Boolean(model?.pageEditable);
+  const host = engine?.host;
+  const hostCanWrite = host && !host.info.signed && !host.info.readOnlyReason;
+  const writable = Boolean(source.saveCopy && source.trackDraft && !requiresReload && (!nativeWrite || hostCanWrite));
+  const canEdit = writable && Boolean(model && (host ? host.info.canFill : model.editable) && !model.signed);
+  const canAssemble = writable && Boolean(model && (host ? host.info.canAssemble : model.pageEditable) && !model.signed);
+  const canAnnotate = writable && Boolean(model && (host ? host.info.canAnnotate : model.pageEditable) && !model.signed);
+  const canEditPages = canAssemble || canAnnotate;
+  const original = Boolean(hostCanWrite && !host.info.encrypted && source.saveOriginal && (canEdit || canEditPages));
   const savedLayout = savedPages.current?.layout ?? pages;
   const formDirty = canEdit && model.fields.some((field) => {
     const original = originalValue(field);
@@ -50,9 +61,13 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     setMarkup(EMPTY_MARKUP);
     savedPages.current = null;
     setStatus("");
+    setSavedCopy(false);
+    setRequiresReload(false);
     setError("");
     setSaving(false);
     job.current = null;
+    attempt.current = null;
+    nextRevision.current = 0;
     if (!pdf) return;
     void loadForm(pdf).then((result) => {
       if (live.current === owner) setLoaded({ ...result, pdf });
@@ -64,66 +79,107 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     };
   }, [pdf, source]);
 
+  function changed() {
+    nextRevision.current++;
+    setError("");
+    setStatus("");
+  }
+
   function change(field, value) {
     if (job.current || !canEdit || !field.editable) return;
     setValues((previous) => new Map(previous).set(field.name, value));
     applyFormValue(pdf.annotationStorage, field, value);
     onPreviewChange();
-    setError("");
-    setStatus("");
+    changed();
   }
 
   function changeLayout(next) {
-    if (!canEditPages || job.current) return;
+    if (!canAssemble || job.current) return;
     setLayout(next);
-    setError("");
-    setStatus("");
+    changed();
   }
 
   function addMarkup(number, annotation) {
-    if (!canEditPages || job.current) return;
+    if (!canAnnotate || job.current) return;
     setMarkup((previous) => new Map(previous).set(number, [...(previous.get(number) ?? []), annotation]));
-    setError("");
-    setStatus("");
+    changed();
   }
 
+  const canUndoMarkup = (number) =>
+    (markup.get(number)?.length ?? 0) > (savedPages.current?.markup.get(number)?.length ?? 0);
   function undoMarkup(number) {
-    if (!canEditPages || job.current || !markup.get(number)?.length) return;
+    if (!canAnnotate || job.current || !canUndoMarkup(number)) return;
     const next = new Map(markup);
     const remaining = next.get(number).slice(0, -1);
     if (remaining.length) next.set(number, remaining);
     else next.delete(number);
     setMarkup(next.size ? next : EMPTY_MARKUP);
-    setError("");
-    setStatus("");
+    changed();
   }
 
-  function save() {
+  function save({ copy = false, keepError = false } = {}) {
     if (job.current) return job.current;
     if (!dirty || !writable) return Promise.resolve(false);
     const owner = live.current;
+    const writeOriginal = original && !copy;
+    const revision = nextRevision.current;
+    if (writeOriginal) saveFocus.current = document.activeElement;
     setSaving(true);
-    setError("");
+    if (!keepError) setError("");
     setStatus("");
     const task = (async () => {
       try {
-        let bytes = values.size ? await pdf.saveDocument() : await pdf.getData();
-        if (markup.size || !sameLayout(layout, pages)) {
-          const { savePdfPageEdits } = await import("./pdfPageEdits.js");
-          bytes = await savePdfPageEdits(bytes, layout, markup);
+        let bytes;
+        if (host) {
+          const baseline = original
+            ? { layout: savedLayout, values: saved.current, markup: savedPages.current?.markup ?? EMPTY_MARKUP }
+            : { layout: pages, values: EMPTY_MARKUP, markup: EMPTY_MARKUP };
+          const edits = pdfHostActions(baseline, { layout, values, markup }, model.fields);
+          bytes = await host.snapshot(edits, revision);
+        } else {
+          bytes = await compatibilityBytes(pdf, values, layout, pages, markup);
         }
         if (live.current !== owner) return false;
         if (bytes.length > MAX_EXPORTED_BYTES) throw new Error(label("PDF 副本超过 32 MiB。", "The PDF copy exceeds 32 MiB."));
+        if (writeOriginal) {
+          if (attempt.current?.revision !== revision) attempt.current = { revision, requestId: crypto.randomUUID() };
+          const request = attempt.current;
+          const receipt = await source.saveOriginal({ ...request, bytes });
+          if (live.current !== owner) return false;
+          if (receipt.requestId !== request.requestId || receipt.revision !== revision) {
+            throw new Error("uncertain: Invalid save confirmation");
+          }
+          let acknowledgementError = null;
+          try { await host.markSaved(); }
+          catch {
+            try { await host.markSaved(); }
+            catch (error) { acknowledgementError = error; }
+          }
+          if (live.current !== owner) return false;
+          if (acknowledgementError) {
+            setRequiresReload(true);
+            setError(label("原文件已保存。请重新打开 PDF 以继续编辑。", "The original was saved. Reopen the PDF to continue editing."));
+          }
+          attempt.current = null;
+          saved.current = new Map(values);
+          savedPages.current = { layout, markup };
+          setSavedCopy(false);
+          setStatus(label(`已保存 ${source.name}`, `Saved ${source.name}`));
+          return true;
+        }
         const path = await source.saveCopy(bytes);
         if (!path) return false;
         if (live.current === owner) {
-          saved.current = new Map(values);
-          savedPages.current = { layout, markup };
+          if (!original) {
+            saved.current = new Map(values);
+            savedPages.current = { layout, markup };
+          }
+          setSavedCopy(true);
           setStatus(label(`已保存副本 ${path}`, `Saved copy ${path}`));
         }
         return true;
       } catch (reason) {
-        if (live.current === owner) setError(label("保存失败，请重试。", "Could not save the copy. Try again.") + " " + String(reason));
+        if (live.current === owner && !keepError) setError(reason?.message ?? String(reason));
         throw reason;
       } finally {
         if (live.current === owner) {
@@ -137,7 +193,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   }
 
   function discard() {
-    if (job.current) return;
+    if (job.current || !model) return;
     for (const field of model.fields) {
       applyFormValue(pdf.annotationStorage, field, saved.current.get(field.name) ?? originalValue(field));
     }
@@ -145,6 +201,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     setLayout(savedPages.current?.layout ?? null);
     setMarkup(savedPages.current?.markup ?? EMPTY_MARKUP);
     onPreviewChange();
+    changed();
   }
 
   useLayoutEffect(() => {
@@ -152,6 +209,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     saveAction.current = dirty ? () => actions.current.save() : null;
     if (dirty && !releaseDraft.current) {
       releaseDraft.current = source.trackDraft({
+        saveMode: original ? "original" : "copy",
         save: () => actions.current.save(),
         discard: () => actions.current.discard(),
       });
@@ -162,6 +220,14 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   });
 
   useEffect(() => () => { saveAction.current = null; }, [saveAction]);
-  return { fields, values, dirty, error, status, saving, canEdit, canEditPages, change, save,
-    layout: layout ?? EMPTY_LAYOUT, markup, changeLayout, addMarkup, undoMarkup };
+  return { fields, values, dirty, error, status, savedCopy, saving, original, canEdit, canEditPages,
+    canAssemble, canAnnotate, canUndoMarkup, change, save, saveFocus: saveFocus.current,
+    clearError: () => setError(""), layout: layout ?? EMPTY_LAYOUT, markup, changeLayout, addMarkup, undoMarkup };
+}
+
+async function compatibilityBytes(pdf, values, layout, pages, markup) {
+  const bytes = values.size ? await pdf.saveDocument() : await pdf.getData();
+  if (!markup.size && sameLayout(layout, pages)) return bytes;
+  const { savePdfPageEdits } = await import("./pdfPageEdits.js");
+  return savePdfPageEdits(bytes, layout, markup);
 }

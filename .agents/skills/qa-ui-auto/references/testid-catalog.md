@@ -1618,6 +1618,7 @@
 - `[data-testid="taoffice-excel-save-copy"]` — interactive — F-FILEOPEN-1.taoffice-excel-save-copy
 - `[data-testid="taoffice-excel-copy-output"]` — display — F-FILEOPEN-1.taoffice-excel-copy-output
 - `[data-testid="taoffice-pdf-page"]` — display — F-FILEOPEN-1.taoffice-pdf-page
+- `[data-testid="taoffice-pdf-save-output"]` — display — F-FILEOPEN-1.taoffice-pdf-save-output
 - `[data-testid="taoffice-word-conversion"]` — display — F-FILEOPEN-1.taoffice-word-conversion
 - `[data-testid="taoffice-word-conversion-cancel"]` — interactive — F-FILEOPEN-1.taoffice-word-conversion-cancel
 - `[data-testid="taoffice-word-error"]` — display — F-FILEOPEN-1.taoffice-word-error

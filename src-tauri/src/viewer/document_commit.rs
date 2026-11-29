@@ -87,6 +87,7 @@ enum DocumentKind {
     Word,
     Excel,
     PowerPoint,
+    Pdf,
 }
 
 impl DocumentKind {
@@ -96,18 +97,32 @@ impl DocumentKind {
             ("taoffice-word", Some("docx")) => Ok(Self::Word),
             ("taoffice-excel", Some("xlsx")) => Ok(Self::Excel),
             ("taoffice-ppt", Some("pptx")) => Ok(Self::PowerPoint),
+            ("taoffice-pdf", Some("pdf")) => Ok(Self::Pdf),
             _ => Err("read_only: Original saving is unavailable for this format".into()),
         }
     }
 
     fn verify(self, bytes: &[u8]) -> Result<(), String> {
-        let archive = zip::ZipArchive::new(Cursor::new(bytes))
-            .map_err(|_| "read_only: Cannot verify this Office package")?;
         let main_part = match self {
             Self::Word => "word/document.xml",
             Self::Excel => "xl/workbook.xml",
             Self::PowerPoint => "ppt/presentation.xml",
+            // The signed PDF host checks the parsed document and reopens every
+            // candidate. The core only checks the file envelope and target.
+            Self::Pdf => {
+                let header = &bytes[..bytes.len().min(1024)];
+                let trailer = &bytes[bytes.len().saturating_sub(1024)..];
+                return if header.windows(5).any(|window| window == b"%PDF-")
+                    && trailer.windows(5).any(|window| window == b"%%EOF")
+                {
+                    Ok(())
+                } else {
+                    Err("read_only: Cannot verify the PDF file envelope".into())
+                };
+            }
         };
+        let archive = zip::ZipArchive::new(Cursor::new(bytes))
+            .map_err(|_| "read_only: Cannot verify this Office package")?;
         let mut content_types = false;
         let mut main = false;
         for name in archive.file_names() {

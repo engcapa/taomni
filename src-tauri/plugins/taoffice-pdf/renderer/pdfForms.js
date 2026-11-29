@@ -20,6 +20,7 @@ export async function loadForm(pdf) {
   const signed = Boolean(metadata.info.IsSignaturesPresent) || all.some((field) => field.type === "signature");
   return {
     fields,
+    signed,
     editable: (!permissions || permissions.has(PermissionFlag.FILL_INTERACTIVE_FORMS)) && !signed,
     pageEditable: !permissions && !signed && !metadata.info.IsXFAPresent,
   };

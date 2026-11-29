@@ -12,6 +12,21 @@ export default defineConfig({
   publicDir: false,
   plugins: [{
     name: "taoffice-pdf-assets",
+    enforce: "pre",
+    resolveId(id) {
+      if (id === "react" || id === "react-dom" || id === "react/jsx-runtime") return `\0taoffice-pdf:${id}`;
+    },
+    load(id) {
+      if (id === "\0taoffice-pdf:react") {
+        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef } = globalThis.__taomniHost.React;";
+      }
+      if (id === "\0taoffice-pdf:react-dom") {
+        return "export const { createPortal } = globalThis.__taomniHost.ReactDOM;";
+      }
+      if (id === "\0taoffice-pdf:react/jsx-runtime") {
+        return "export const { Fragment, jsx, jsxs } = globalThis.__taomniHost.jsxRuntime;";
+      }
+    },
     generateBundle(_options, output) {
       const entry = output["index.js"];
       if (!entry || entry.type !== "chunk" || entry.imports.length || Object.keys(output).length !== 1) {
@@ -51,6 +66,6 @@ export default defineConfig({
     },
   },
   oxc: {
-    jsx: { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" },
+    jsx: { runtime: "automatic" },
   },
 });

@@ -7,15 +7,19 @@ import { PdfForms } from "./PdfForms.jsx";
 import { PdfEditPanel } from "./PdfEditPanel.jsx";
 import { changePageLayout, originalPages } from "./pdfEditorState.js";
 import { usePdfForms } from "./usePdfForms.js";
+import { openPdfHost } from "./pdfHost.js";
+import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
+import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import styles from "./pdfViewer.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
 const { useCallback, useEffect, useMemo, useRef, useState } = React;
 
-export default function PdfViewer({ document: source, active }) {
+export default function PdfViewer({ document: source, active, api }) {
   const { locale } = i18n.useLocale();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
   const [pdf, setPdf] = useState(null);
+  const [nativeDocument, setNativeDocument] = useState(null);
   const [revision, retry] = useState(0);
   const [failure, setFailure] = useState("");
   const [challenge, setChallenge] = useState(null);
@@ -44,7 +48,9 @@ export default function PdfViewer({ document: source, active }) {
   const isMac = source.platform === "macos";
   const modifier = isMac ? "⌘" : "Ctrl";
   const pages = useMemo(() => originalPages(pdf?.numPages ?? 0), [pdf]);
-  const draft = usePdfForms(pdf, source, label, saveForm, updateFormPreview, pages);
+  const nativeWrite = Boolean(api?.native && source.saveCopy);
+  const engine = nativeDocument?.pdf === pdf ? nativeDocument : null;
+  const draft = usePdfForms(pdf, source, label, saveForm, updateFormPreview, pages, engine, nativeWrite);
   const pageCount = draft.layout.length;
   const currentPage = Math.min(page, pageCount || 1);
   const selected = draft.layout[currentPage - 1];
@@ -53,6 +59,9 @@ export default function PdfViewer({ document: source, active }) {
   useEffect(() => {
     let alive = true;
     let task;
+    let host;
+    let password;
+    const lifetime = new AbortController();
     setPdf(null);
     setFailure("");
     setChallenge(null);
@@ -64,12 +73,26 @@ export default function PdfViewer({ document: source, active }) {
       if (!alive) return;
       task = openPdf(new Uint8Array(bytes));
       task.onPassword = (submit, reason) => {
-        if (alive) setChallenge({ submit, incorrect: reason === PasswordResponses.INCORRECT_PASSWORD });
+        if (alive) setChallenge({
+          submit(value) { password = value; submit(value); },
+          incorrect: reason === PasswordResponses.INCORRECT_PASSWORD,
+        });
       };
       const opened = await task.promise;
       if (alive) {
         setChallenge(null);
         setPdf(opened);
+      }
+      if (!alive || !nativeWrite) return;
+      try {
+        const original = await opened.getData();
+        const opening = openPdfHost(api, { original, name: source.name, password, signal: lifetime.signal });
+        password = undefined;
+        host = await opening;
+        if (!alive) { host.close(); return; }
+        setNativeDocument({ pdf: opened, host });
+      } catch (error) {
+        if (alive) setNativeDocument({ pdf: opened, error: error?.message ?? String(error) });
       }
     }
     void load().catch((error) => {
@@ -77,9 +100,12 @@ export default function PdfViewer({ document: source, active }) {
     });
     return () => {
       alive = false;
+      password = undefined;
+      lifetime.abort();
+      host?.close();
       void task?.destroy().catch(() => {});
     };
-  }, [source, revision, cancelled]);
+  }, [source, revision, cancelled, api, nativeWrite]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setPreviewRevision(formRevision), 120);
@@ -135,12 +161,12 @@ export default function PdfViewer({ document: source, active }) {
     changeNavigation(null);
     searchReturnFocus.current?.focus();
   }
-  function onViewportKey(event) {
-    if (!active || !pdf || event.defaultPrevented || event.nativeEvent.isComposing
+  function onViewerKey(event) {
+    if (!active || !pdf || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
       || event.altKey || event.getModifierState("AltGraph")) return;
     const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (!mod) return;
-    if (event.key === "f" && !event.shiftKey) openSearch(event.currentTarget);
+    if (event.key === "f" && !event.shiftKey) openSearch(document.activeElement);
     else if (event.key === "s" && !event.shiftKey && saveForm.current) void saveForm.current().catch(() => {});
     else if (!scale) return;
     else if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") changeZoom(1);
@@ -152,9 +178,18 @@ export default function PdfViewer({ document: source, active }) {
   }
 
   const pageLabel = label("页码", "Page number");
-  return <div className="taoffice-pdf" data-testid="taoffice-pdf">
+  const conflict = draft.original && draft.error.startsWith("conflict:");
+  const readOnlyReason = engine?.error ?? engine?.host?.info.readOnlyReason
+    ?? (engine?.host?.info.signed ? label("PDF 已签名", "This PDF is signed") : "");
+  const saveOutput = draft.savedCopy ? navigation === "edit" ? "taoffice-pdf-edit-output" : "taoffice-pdf-copy-output"
+    : "taoffice-pdf-save-output";
+  return <div className="taoffice-pdf" data-testid="taoffice-pdf" onKeyDown={onViewerKey}>
     <style>{styles}</style>
     <div className="taoffice-pdf-toolbar" role="group" aria-label={label("PDF 工具栏", "PDF controls")}>
+      {draft.original && <Button data-testid="taoffice-document-save" variant="primary"
+        disabled={!draft.dirty} busy={draft.saving} onClick={() => void draft.save().catch(() => {})}>
+        {label("保存", "Save")}
+      </Button>}
       <button type="button" className="taomni-btn" data-testid="taoffice-pdf-previous"
         disabled={!pdf || currentPage <= 1} onClick={() => go(currentPage - 1)}>{label("上一页", "Previous page")}</button>
       <form onSubmit={(event) => {
@@ -206,6 +241,17 @@ export default function PdfViewer({ document: source, active }) {
         {label("编辑页面", "Edit pages")}
       </button>}
     </div>
+    {pdf && nativeWrite && !engine && <p role="status">{label("正在准备 PDF 编辑…", "Preparing PDF editing…")}</p>}
+    {readOnlyReason && <div className="taoffice-pdf-form-actions">
+      <p role="status">{readOnlyReason}</p>
+      <Button onClick={() => void source.openSystem().catch((reason) => setFailure(String(reason)))}>
+        {label("用系统应用打开", "Open in system app")}
+      </Button>
+    </div>}
+    {draft.saving && <p role="status">{label("正在保存 PDF…", "Saving PDF…")}</p>}
+    {draft.status && <p role="status" data-testid={saveOutput}>{draft.status}</p>}
+    {draft.error && !conflict && <p role="alert" className="taoffice-pdf-error">{draft.error}</p>}
+    {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
     {pageError && <p role="alert" data-testid="taoffice-pdf-page-error">
       {label("请输入文档范围内的页码。", "Enter a page number within the document.")}</p>}
     {pdf && navigation === "search" && <PdfSearch pdf={pdf} layout={draft.layout} label={label} input={searchInput}
@@ -213,14 +259,14 @@ export default function PdfViewer({ document: source, active }) {
       onClose={closeSearch} />}
     {pdf && navigation === "outline" && <PdfOutline pdf={pdf} label={label} onGo={goSource}
       onClose={() => { changeNavigation(null); outlineButton.current?.focus(); }} />}
-    {pdf && <PdfForms form={draft} source={source} label={label} active={active} expanded={navigation === "form"}
+    {pdf && <PdfForms form={draft} label={label} active={active} expanded={navigation === "form"}
       onPage={goSource}
       onClose={() => { changeNavigation(null); formButton.current?.focus(); }} />}
     {selected && navigation === "edit" && <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
       onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
-      onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} source={source} active={active} />}
+      onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active} />}
     <div className="taoffice-pdf-viewport" ref={viewport} tabIndex={0} aria-label={source.name}
-      data-testid="taoffice-pdf-viewport" onKeyDown={onViewportKey}>
+      data-testid="taoffice-pdf-viewport">
       {failure && <div className="taoffice-pdf-error">
         <p role="alert" data-testid="taoffice-pdf-error">{label("无法读取 PDF。", "Cannot read PDF.")} {failure}</p>
         <button type="button" className="taomni-btn" data-testid="taoffice-pdf-retry"

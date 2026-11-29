@@ -28,7 +28,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-form-toggle"]'
 - click: '[data-testid="taoffice-pdf-form-toggle"]'
-- wait_for: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
+- wait_for: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]:not([readonly])'
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Avery}
 - click: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]'
 - eval_readonly:
@@ -45,9 +45,11 @@ steps:
     trigger: '[data-testid="taoffice-pdf-save-copy"]'
 - wait_for: '[data-testid="taoffice-pdf-copy-output"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-copy-output"]', contains: filled-form.pdf}
-- wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', state: detached}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}

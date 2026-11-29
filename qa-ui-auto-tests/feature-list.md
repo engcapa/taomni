@@ -17434,6 +17434,9 @@ controls:
   - id: taoffice-pdf-page
     selector: '[data-testid="taoffice-pdf-page"]'
     kind: display
+  - id: taoffice-pdf-save-output
+    selector: '[data-testid="taoffice-pdf-save-output"]'
+    kind: display
   - id: taoffice-word-conversion
     selector: '[data-testid="taoffice-word-conversion"]'
     kind: display

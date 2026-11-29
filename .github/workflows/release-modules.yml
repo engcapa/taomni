@@ -167,7 +167,7 @@ jobs:
           entry = manifest['entry']
           package = ''
           if entry.get('host'):
-              cargo = manifest_path.parent / 'Cargo.toml'
+              cargo = manifest_path.parent / ('host/Cargo.toml' if slug == 'taoffice-pdf' else 'Cargo.toml')
               with cargo.open('rb') as stream:
                   package = tomllib.load(stream)['package']['name']
               if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', package):
@@ -226,11 +226,11 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
-        if: needs.source.outputs.package != ''
+        if: needs.source.outputs.package != '' && needs.source.outputs.slug != 'taoffice-pdf'
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-        if: needs.source.outputs.package != ''
+        if: needs.source.outputs.package != '' && needs.source.outputs.slug != 'taoffice-pdf'
         with:
           workspaces: src-tauri -> target
           shared-key: module-release-${{ needs.source.outputs.slug }}-${{ matrix.target }}-${{ matrix.os }}
@@ -259,8 +259,13 @@ jobs:
         uses: ./.github/actions/taoffice-media-runtime
         with:
           platform: ${{ matrix.platform }}
+      - name: Build the standalone TaOffice PDF host
+        if: needs.source.outputs.slug == 'taoffice-pdf'
+        uses: ./.github/actions/taoffice-pdf-host
+        with:
+          target: ${{ matrix.target }}
       - name: Build the module host without signing credentials
-        if: needs.source.outputs.package != ''
+        if: needs.source.outputs.package != '' && needs.source.outputs.slug != 'taoffice-pdf'
         run: cargo build --manifest-path src-tauri/Cargo.toml -p '${{ needs.source.outputs.package }}' --release --target '${{ matrix.target }}' --locked
       - name: Build the Windows VNC key helper
         if: needs.source.outputs.slug == 'vnc-client' && runner.os == 'Windows'
@@ -294,9 +299,12 @@ jobs:
           payload = pathlib.Path('unsigned-module')
           payload.mkdir()
           (payload / 'module.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
-          binaries = pathlib.Path('src-tauri/target') / os.environ['MODULE_TARGET'] / 'release'
+          target_dir = source / 'host/target' if slug == 'taoffice-pdf' else pathlib.Path('src-tauri/target')
+          binaries = target_dir / os.environ['MODULE_TARGET'] / 'release'
           if host:
               shutil.copyfile(binaries / host, payload / host)
+          if slug == 'taoffice-pdf':
+              shutil.copyfile(binaries / 'PdfCraft-NOTICES.txt', payload / 'PdfCraft-NOTICES.txt')
           stage_runtime(slug, os.environ['MODULE_PLATFORM'], binaries, payload)
           redirector.stage(slug, os.environ['MODULE_PLATFORM'], source, payload)
           if slug == 'vnc-client' and os.environ['MODULE_PLATFORM'] == 'windows-x86_64':

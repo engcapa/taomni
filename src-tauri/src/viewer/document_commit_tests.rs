@@ -1,6 +1,15 @@
 use super::*;
 use std::fs;
 
+#[test]
+fn pdf_original_save_requires_the_pdf_module_and_a_bounded_file_envelope() {
+    let kind = DocumentKind::of("taoffice-pdf", Path::new("form.PDF")).unwrap();
+    assert!(kind.verify(b"%PDF-1.7\n%%EOF\n").is_ok());
+    assert!(kind.verify(b"%PDF-1.7\ntruncated").is_err());
+    assert!(kind.verify(b"not a PDF").is_err());
+    assert!(DocumentKind::of("taoffice-word", Path::new("form.pdf")).is_err());
+}
+
 fn session(root: &Path) -> (Session, PathBuf) {
     let profile = root.join("profile");
     fs::create_dir(&profile).unwrap();
