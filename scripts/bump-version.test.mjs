@@ -61,6 +61,10 @@ test("bump-version workflow dropdown matches every stable module plus core and b
   assert.doesNotMatch(bumpWorkflow, /gh pr merge/);
 });
 
+test("bump-version workflow fetches locked dependencies before the offline bump", () => {
+  assert.match(bumpWorkflow, /cargo fetch --locked --manifest-path src-tauri\/Cargo\.toml[\s\S]*node scripts\/bump-version\.mjs/);
+});
+
 test("bumps core patch/minor/major/explicit and syncs Cargo.lock offline with --locked check", (t) => {
   const root = createRepoFixture(t);
   const calls = [];
