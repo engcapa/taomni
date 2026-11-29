@@ -97,7 +97,7 @@ steps:
     expect_truthy: true
 - assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
 - assert_enabled: '[data-testid="taoffice-word-ribbon-redo"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+y, macos_key: Meta+Shift+z}
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
 - eval_readonly:
     expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "已审阅"
     expect_truthy: true

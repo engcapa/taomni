@@ -35,7 +35,12 @@ steps:
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-word-editor"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- native_restart_app: {preserve_dirty_drafts: true}
+- native_restart_app:
+    preserve_dirty_drafts: true
+    expect_exit_confirmation:
+      title: Exit
+      message: There is 1 open tab. Exit Taomni and close it?
+      confirm_label: Exit
 - press: {selector: '[data-testid="side-tab-explorer"]', key: Enter}
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
