@@ -24,7 +24,7 @@ function isSameSlide(previous, next) {
     && previous.width === next.width && previous.height === next.height;
 }
 
-export function SlidePreview({ bytes, slide, width, height, description, label, titles, active, select, children }) {
+export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder, children }) {
   const frame = useRef(null);
   const thumbnails = useMemo(() => new Map(), [bytes]);
   const [visible, setVisible] = useState([]);
@@ -151,8 +151,8 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
 
   const current = isSameSlide(result, request.current) ? result : null;
   return <div className="taoffice-ppt-normal">
-    {titles && <SlideNavigation titles={titles} selected={slide} active={active} thumbnails={thumbnails}
-      width={width} height={height} select={select} observe={setVisible} label={label} />}
+    {titles && <SlideNavigation titles={titles} slideIds={slideIds} selected={slide} active={active} thumbnails={thumbnails}
+      width={width} height={height} select={select} reorder={reorder} observe={setVisible} label={label} />}
     <iframe key={attempt} ref={frame} title={label("幻灯片渲染引擎", "Slide rendering engine")}
       sandbox="allow-scripts" hidden />
     {children || <div className="taoffice-ppt-slide" aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>

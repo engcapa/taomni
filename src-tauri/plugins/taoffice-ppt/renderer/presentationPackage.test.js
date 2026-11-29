@@ -4,6 +4,7 @@ import { unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { createPresentation } from "./createPresentation.js";
 import { openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
+import { moveSlide, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 
 const bytes = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/ppt-review.pptx")));
 const decoder = new TextDecoder();
@@ -21,6 +22,21 @@ describe("PPTX presentation packages", () => {
     parts[name] = encoder.encode(xml(parts[name]).replace(first + second, second + first));
     const opened = openPresentation(zipSync(parts));
     expect(opened.slides.map((slide) => slide.visible[0])).toEqual(["Delivery appendix", "Quarterly review"]);
+  });
+
+  it("saves slide movement without changing the slide IDs, notes, or relationships", () => {
+    const opened = openPresentation(bytes);
+    const order = moveSlide(opened.slides, 0, 1);
+    const edits = new Map([[SLIDE_ORDER_EDIT, JSON.stringify(order.map(({ path }) => path))]]);
+    const reopened = openPresentation(savePresentationCopy(opened, edits));
+    expect(reopened.slides.map(({ path, relationshipId }) => [path, relationshipId]))
+      .toEqual(order.map(({ path, relationshipId }) => [path, relationshipId]));
+    expect(reopened.slides.map((slide) => slide.notes.text)).toEqual(order.map((slide) => slide.notes.text));
+    for (const [part, original] of Object.entries(opened.parts)) {
+      if (part !== opened.file) expect(reopened.parts[part], part).toEqual(original);
+    }
+    edits.set(SLIDE_ORDER_EDIT, JSON.stringify([order[0].path, order[0].path]));
+    expect(() => savePresentationCopy(opened, edits)).toThrow("slide order");
   });
 
   it("patches mixed-style runs and table-cell text without changing other package parts", () => {

@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, native-boundary, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-DLG-12, UI-FOC-02, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-FBK-03, UI-INP-06]
+ui_standard: [UI-BTN-03, UI-DLG-12, UI-FOC-02, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-FBK-03, UI-INP-06, UI-DND-05]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -122,10 +122,35 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
 - eval_readonly:
     expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-up"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
+- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Updated quarterly review"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: original-slide-order
+    ui_standard: [UI-DND-05, UI-FOC-02, UI-FBK-03]
+    requirement: The keyboard reorder keeps focus on the moved slide and the original PPTX retains the new order.
+    actions: [100, 103, 107, 110]
+    checkpoints:
+    - {step: 101, expectation: The moved slide has selection and focus in the first position.}
+    - {step: 102, expectation: The status bar shows the first position.}
+    - {step: 104, expectation: The save commits the new order to the original path.}
+    - {step: 108, expectation: The reopened original begins with the moved slide.}
+    - {step: 109, expectation: Its notes still belong to the same slide.}
+    - {step: 111, expectation: The other slide is available in the second position.}
+    results: [101, 102, 104, 108, 109, 111]
   - id: original-speaker-notes
     ui_standard: [UI-FBK-03, UI-INP-06]
     requirement: Save writes multiline notes to the original and preserves the second slide's notes.

@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-DND-01, UI-DND-05]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -154,10 +154,39 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
 - eval_readonly:
     expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
+- drag_to:
+    from: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+    to: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+    to_position: {x: 20, y: 8}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-label*="Delivery appendix"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-up"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-down"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-label*="Delivery appendix"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-label*="Quarterly review"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: reorder-slides
+    ui_standard: [UI-DND-01, UI-DND-05, UI-FOC-02]
+    requirement: Dragging or using the ribbon moves slides while keeping the selected slide focused and supporting undo.
+    actions: [128, 132, 135, 137]
+    checkpoints:
+    - {step: 129, expectation: The dragged appendix moves to the first position.}
+    - {step: 130, expectation: The review slide retains selection and focus in the second position.}
+    - {step: 131, expectation: The canvas still shows the selected review slide.}
+    - {step: 133, expectation: Move up focuses the review slide in its first position.}
+    - {step: 134, expectation: Restoring the initial order clears the unsaved change.}
+    - {step: 136, expectation: The keyboard command moves the slide down.}
+    - {step: 138, expectation: One undo restores the last order.}
+    - {step: 139, expectation: The original order is clean after undo.}
+    results: [129, 130, 131, 133, 134, 136, 138, 139]
   - id: speaker-notes
     ui_standard: [UI-INP-06, UI-KEY-04]
     requirement: The collapsible notes panel follows the selected slide and commits the composed text as one undoable edit.

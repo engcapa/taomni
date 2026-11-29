@@ -11,9 +11,11 @@ function SlideThumbnail({ url, title }) {
     onLoad={() => setDecoded(true)} onError={() => setDecoded(false)} />;
 }
 
-export function SlideNavigation({ titles, selected, thumbnails, width, height, active, select, observe, label }) {
+export function SlideNavigation({ titles, slideIds, selected, thumbnails, width, height, active, select, reorder, observe, label }) {
   const pane = useRef(null);
   const prefix = useRef({ text: "", time: 0 });
+  const dragged = useRef(null);
+  const [dropPosition, setDropPosition] = useState(null);
   useEffect(() => {
     const root = pane.current;
     if (!active || !root) { observe([]); return; }
@@ -28,7 +30,7 @@ export function SlideNavigation({ titles, selected, thumbnails, width, height, a
     }, { root, rootMargin: "64px 0px" });
     for (const button of root.children) observer.observe(button);
     return () => observer.disconnect();
-  }, [titles.length, active, observe]);
+  }, [titles.length, slideIds, active, observe]);
 
   useLayoutEffect(() => {
     if (active) pane.current?.children[selected]?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -60,14 +62,58 @@ export function SlideNavigation({ titles, selected, thumbnails, width, height, a
     select(next);
   }
 
+  function finishDrag() {
+    dragged.current = null;
+    setDropPosition(null);
+  }
+
+  function dropTarget(event, target) {
+    const from = dragged.current;
+    if (from == null || !active || !reorder || !event.dataTransfer) return null;
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    const position = event.clientY < top + height / 2 ? "before" : "after";
+    const insertion = target + (position === "after" ? 1 : 0);
+    const to = insertion - (from < insertion ? 1 : 0);
+    return { from, target, to, position };
+  }
+
   return <div ref={pane} className="taoffice-ppt-thumbnails" role="listbox" aria-orientation="vertical"
-    aria-label={label("幻灯片缩略图", "Slide thumbnails")} data-testid="taoffice-ppt-thumbnails" onKeyDown={keyDown}>
+    aria-label={label("幻灯片缩略图", "Slide thumbnails")} data-testid="taoffice-ppt-thumbnails"
+    data-reordering={dragged.current != null} onKeyDown={keyDown}>
     {titles.map((title, index) => {
       const number = index + 1;
       const name = label("第 " + number + " 张", "Slide " + number) + (title ? " · " + title : "");
       const url = thumbnails.get(index);
-      return <Button key={index} role="option" tabIndex={index === selected ? 0 : -1}
-        aria-selected={index === selected} aria-label={name} data-taomni-tooltip={name}
+      return <Button key={slideIds?.[index] ?? index} role="option" tabIndex={index === selected ? 0 : -1}
+        aria-selected={index === selected} aria-label={name} data-taomni-tooltip={dragged.current == null ? name : undefined}
+        draggable={active && !!reorder && titles.length > 1}
+        data-drop-position={dropPosition?.target === index ? dropPosition.position : undefined}
+        onDragStart={(event) => {
+          if (!active || !reorder || titles.length < 2) return;
+          dragged.current = index;
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", name);
+          setDropPosition({ target: -1 });
+        }}
+        onDragOver={(event) => {
+          const drop = dropTarget(event, index);
+          if (!drop) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = drop.to === drop.from ? "none" : "move";
+          const bounds = pane.current.getBoundingClientRect();
+          if (event.clientY < bounds.top + 24) pane.current.scrollTop -= 12;
+          else if (event.clientY > bounds.bottom - 24) pane.current.scrollTop += 12;
+          setDropPosition((previous) => previous?.target === drop.target && previous?.position === drop.position
+            ? previous : drop.to === drop.from ? null : drop);
+        }}
+        onDrop={(event) => {
+          const drop = dropTarget(event, index);
+          if (!drop) return;
+          event.preventDefault();
+          finishDrag();
+          reorder(drop.from, drop.to);
+        }}
+        onDragEnd={finishDrag}
         data-testid="taoffice-ppt-thumbnail" data-slide={number} onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           select(index);

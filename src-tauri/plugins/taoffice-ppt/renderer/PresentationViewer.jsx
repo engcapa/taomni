@@ -9,6 +9,7 @@ import { MAX_SLIDE_TEXT } from "./slideText.js";
 import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
 import { SpeakerNotes } from "./SpeakerNotes.jsx";
+import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import styles from "./presentationViewer.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -73,23 +74,31 @@ export default function PresentationViewer({ document: source, active }) {
 }
 
 function Presentation({ source, presentation, active, label, legacy }) {
-  const [slide, setSlide] = useState(0);
+  const [selectedSlide, setSelectedSlide] = useState(presentation.slides[0].path);
   const [mode, setMode] = useState("preview");
   const editButton = useRef(null);
   const newButton = useRef(null);
   const editField = useRef(null);
   const focusTarget = useRef(null);
+  const surface = useRef(null);
+  const focusReorderedSlide = useRef(false);
   const editHint = useId();
   const saveHint = useId();
   const draft = useDocumentDraft(source, (edits) => savePresentationCopy(presentation, edits), { concurrentEdits: true });
-  const page = presentation.slides[slide];
+  const order = draft.edits.get(SLIDE_ORDER_EDIT);
+  const slides = useMemo(() => slideOrder(presentation.slides, order), [presentation, order]);
+  const slideIds = useMemo(() => slides.map(({ path }) => path), [slides]);
+  const initialOrder = useMemo(() => JSON.stringify(presentation.slides.map(({ path }) => path)), [presentation]);
+  const slide = Math.max(0, slides.findIndex(({ path }) => path === selectedSlide));
+  const page = slides[slide];
   const note = page.notes;
-  const count = presentation.slides.length;
+  const count = slides.length;
   const canSave = Boolean(source.saveCopy);
   const saveOriginal = canSave && !legacy && presentation.editable && !!source.saveOriginal;
   const conflict = saveOriginal && draft.error.startsWith("conflict:");
   const canSaveCopy = draft.dirty || (legacy && !draft.output);
   const canEdit = canSave && presentation.editable && page.paragraphs.length > 0;
+  const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new";
   const pageStatus = label("第 " + (slide + 1) + " 张，共 " + count + " 张", "Slide " + (slide + 1) + " of " + count);
 
   useLayoutEffect(() => {
@@ -97,6 +106,12 @@ function Presentation({ source, presentation, active, label, legacy }) {
     focusTarget.current = null;
     if (target && !target.disabled) target.focus();
   }, [mode]);
+  useLayoutEffect(() => {
+    if (!active || !focusReorderedSlide.current) return;
+    focusReorderedSlide.current = false;
+    surface.current?.querySelector('[data-testid="taoffice-ppt-thumbnail"][aria-selected="true"]')
+      ?.focus({ preventScroll: true });
+  }, [active, order]);
 
   const [settledEdits, setSettledEdits] = useState(draft.edits);
   useEffect(() => {
@@ -107,11 +122,27 @@ function Presentation({ source, presentation, active, label, legacy }) {
   const renderEdits = mode === "edit" ? settledEdits : draft.edits;
   const preview = useMemo(() => {
     try {
-      return presentationPreviewBytes(presentation, renderEdits);
+      const edits = new Map(renderEdits);
+      if (order == null) edits.delete(SLIDE_ORDER_EDIT);
+      else edits.set(SLIDE_ORDER_EDIT, order);
+      return presentationPreviewBytes(presentation, edits);
     } catch {
       return null;
     }
-  }, [presentation, renderEdits]);
+  }, [presentation, renderEdits, order]);
+
+  function select(index) {
+    if (slides[index]) setSelectedSlide(slides[index].path);
+  }
+
+  function reorder(from, to) {
+    if (!canReorder) return;
+    const moved = moveSlide(slides, from, to);
+    if (moved !== slides) {
+      focusReorderedSlide.current = true;
+      draft.edit(SLIDE_ORDER_EDIT, JSON.stringify(moved.map(({ path }) => path)), initialOrder);
+    }
+  }
 
   function save() {
     void draft.save({ allowUnedited: legacy }).catch(() => {});
@@ -125,7 +156,7 @@ function Presentation({ source, presentation, active, label, legacy }) {
 
   const editReason = !presentation.editable ? label("此演示文稿受保护。", "This presentation is protected.")
     : !page.paragraphs.length ? label("此幻灯片没有可编辑的文本。", "This slide has no editable text.") : "";
-  const titles = presentation.slides.map(item => draft.edits.get(item.paragraphs[0]?.id) ?? item.visible[0] ?? "");
+  const titles = slides.map(item => draft.edits.get(item.paragraphs[0]?.id) ?? item.visible[0] ?? "");
   const slideTitle = titles[slide];
   const description = slideTitle ? pageStatus + " · " + slideTitle : pageStatus;
   const editor = mode === "edit" && <div className="taoffice-ppt-editor" aria-label={label("幻灯片文本", "Slide text")}>
@@ -137,7 +168,7 @@ function Presentation({ source, presentation, active, label, legacy }) {
     </label>)}
   </div>;
 
-  return <div className="taoffice-ppt-content" onKeyDown={(event) => {
+  return <div ref={surface} className="taoffice-ppt-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const editingNotes = event.target.closest('[data-testid="taoffice-ppt-notes-input"]');
     if (mode !== "new" && canSave && !editingNotes && documentHistoryShortcut(event, source.platform, draft)) return;
@@ -177,15 +208,21 @@ function Presentation({ source, presentation, active, label, legacy }) {
                   setMode("edit");
                 }
               }}>{label("编辑幻灯片文本", "Edit slide text")}</Button>
+            {canSave && presentation.canReorder && <>
+              <Button data-testid="taoffice-ppt-move-slide-up" disabled={!canReorder || slide === 0}
+                onClick={() => reorder(slide, slide - 1)}>{label("上移幻灯片", "Move slide up")}</Button>
+              <Button data-testid="taoffice-ppt-move-slide-down" disabled={!canReorder || slide === count - 1}
+                onClick={() => reorder(slide, slide + 1)}>{label("下移幻灯片", "Move slide down")}</Button>
+            </>}
           </>,
         }] },
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("导航", "Navigation"),
           content: <>
-            <Button disabled={mode === "new" || slide === 0} onClick={() => setSlide((value) => value - 1)}>
+            <Button disabled={mode === "new" || slide === 0} onClick={() => select(slide - 1)}>
               {label("上一张", "Previous slide")}
             </Button>
-            <Button disabled={mode === "new" || slide === count - 1} onClick={() => setSlide((value) => value + 1)}>
+            <Button disabled={mode === "new" || slide === count - 1} onClick={() => select(slide + 1)}>
               {label("下一张", "Next slide")}
             </Button>
           </>,
@@ -206,17 +243,18 @@ function Presentation({ source, presentation, active, label, legacy }) {
     {mode === "new" ? <NewPresentation source={source} active={active} label={label}
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
-        label={label} titles={titles} active={active} select={setSlide}>
+        label={label} titles={titles} slideIds={slideIds} active={active} select={select}
+        reorder={canReorder ? reorder : undefined}>
         {editor}
       </SlidePreview>
       <SpeakerNotes note={note} label={label} editable={canSave && presentation.editable && note.editable}
         value={draft.edits.get(note.key) ?? note.text} onEdit={(text) => draft.edit(note.key, text, note.text)} />
       <footer className="taoffice-ppt-statusbar">
         <Button data-testid="taoffice-ppt-prev" disabled={slide === 0}
-          onClick={() => setSlide((value) => value - 1)}>{label("上一张", "Previous slide")}</Button>
+          onClick={() => select(slide - 1)}>{label("上一张", "Previous slide")}</Button>
         <span aria-live="polite" data-testid="taoffice-ppt-position" className="taoffice-ppt-position">{pageStatus}</span>
         <Button data-testid="taoffice-ppt-next" disabled={slide === count - 1}
-          onClick={() => setSlide((value) => value + 1)}>{label("下一张", "Next slide")}</Button>
+          onClick={() => select(slide + 1)}>{label("下一张", "Next slide")}</Button>
       </footer>
       {mode === "preview" && <p className="taoffice-ppt-feedback">{label("静态预览。动画和部分嵌入对象请在 PowerPoint 中查看。",
         "Static preview. Open in PowerPoint for animations and some embedded objects.")}</p>}

@@ -1528,6 +1528,8 @@
 - `[data-testid="taoffice-ppt-paragraph"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph
 - `[data-testid="taoffice-ppt-position"]` — display — F-FILEOPEN-1.taoffice-ppt-position
 - `[data-testid="taoffice-ppt-prev"]` — interactive — F-FILEOPEN-1.taoffice-ppt-prev
+- `[data-testid="taoffice-ppt-move-slide-up"]` — interactive — F-FILEOPEN-1.taoffice-ppt-move-slide-up
+- `[data-testid="taoffice-ppt-move-slide-down"]` — interactive — F-FILEOPEN-1.taoffice-ppt-move-slide-down
 - `[data-testid="taoffice-ppt-notes-toggle"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-toggle
 - `[data-testid="taoffice-ppt-notes-input"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-input
 - `[data-testid="taoffice-ppt-preview"]` — display — F-FILEOPEN-1.taoffice-ppt-preview

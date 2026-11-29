@@ -82,6 +82,18 @@
   font-weight: 600;
 }
 
+.taoffice-ppt-thumbnails[data-reordering="true"] .taomni-btn {
+  cursor: grabbing;
+}
+
+.taoffice-ppt-thumbnails [data-drop-position="before"] {
+  box-shadow: inset 0 2px var(--taomni-accent);
+}
+
+.taoffice-ppt-thumbnails [data-drop-position="after"] {
+  box-shadow: inset 0 -2px var(--taomni-accent);
+}
+
 .taoffice-ppt-thumbnails :focus-visible {
   outline: 2px solid var(--taomni-focus-ring);
   outline-offset: -2px;

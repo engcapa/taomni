@@ -1,8 +1,9 @@
 import { unzipSync, zipSync } from "fflate";
 import { patchSlideText, slideParagraphs } from "./slideText.js";
 import { applyPresentationNotes, readPresentationNotes } from "./presentationNotes.js";
+import { applySlideOrder, slideIdList, slideRelationshipId, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import {
-  checkedRelationships, CONTENT_TYPES, decoder, DOC_RELATIONSHIPS, encoder, internalTarget,
+  checkedRelationships, CONTENT_TYPES, decoder, encoder, internalTarget,
   invalidPackage, MAX_XML_BYTES, parseXml, PRESENTATION_NS, relationshipOwner, relationshipPart, relationships, targetPath,
 } from "./presentationOpc.js";
 
@@ -42,10 +43,10 @@ function loadParts(bytes) {
 
 function presentationSlides(parts, file, root) {
   const namespace = root.namespaceURI;
-  const list = Array.from(root.children).find((element) => element.namespaceURI === namespace && element.localName === "sldIdLst");
+  const list = slideIdList(root);
   const ids = Array.from(list?.children ?? [], (element) => {
     if (element.namespaceURI !== namespace || element.localName !== "sldId") throw invalidPackage();
-    return DOC_RELATIONSHIPS.map((ns) => element.getAttributeNS(ns, "id")).find(Boolean);
+    return slideRelationshipId(element);
   });
   if (!ids.length || ids.length > MAX_SLIDES) throw new Error("PowerPoint preview supports presentations with 1–300 slides.");
   if (new Set(ids).size !== ids.length || ids.some((id) => !id)) throw invalidPackage();
@@ -57,7 +58,8 @@ function presentationSlides(parts, file, root) {
     seen.add(path);
     const xml = decoder.decode(parts[path]);
     const { paragraphs, visible } = slideParagraphs(xml);
-    return { path, xml, visible, paragraphs: paragraphs.map((paragraph) => ({ ...paragraph, id: index + "/" + paragraph.index })) };
+    return { path, relationshipId: id, xml, visible,
+      paragraphs: paragraphs.map((paragraph) => ({ ...paragraph, id: index + "/" + paragraph.index })) };
   });
 }
 
@@ -86,11 +88,13 @@ export function openPresentation(bytes) {
     width: Math.round(1440 * Math.min(1, aspect)),
     height: Math.round(1440 / Math.max(1, aspect)),
     editable: !hasSignature && !protectedPresentation,
+    canReorder: !hasSignature && !protectedPresentation && !root.getElementsByTagNameNS("*", "sectionLst").length,
   };
 }
 
 function changedParts(presentation, edits) {
   const parts = { ...presentation.parts };
+  applySlideOrder(parts, presentation, edits.get(SLIDE_ORDER_EDIT));
   for (const slide of presentation.slides) {
     const xml = patchSlideText(slide.xml, slide.paragraphs, edits);
     if (xml !== slide.xml) parts[slide.path] = encoder.encode(xml);
