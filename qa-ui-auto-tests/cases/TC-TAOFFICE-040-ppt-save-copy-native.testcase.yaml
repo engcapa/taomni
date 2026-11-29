@@ -117,11 +117,11 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-notes-input"]'
 - eval_readonly:
     expression: >-
-      document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value ===
+      document.querySelector('.taoffice-ppt-notes-body textarea').value ===
       '发言提纲\nRead back from the saved presentation'
 - press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
 - eval_readonly:
-    expression: document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value === 'Keep the appendix chart and its data.'
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
