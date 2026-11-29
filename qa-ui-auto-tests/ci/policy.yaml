@@ -40,6 +40,10 @@ smoke:
 - TC-TAOFFICE-034
 - TC-TAOFFICE-039
 - TC-TAOFFICE-040
+- TC-TAOFFICE-068
+- TC-TAOFFICE-069
+- TC-TAOFFICE-070
+- TC-TAOFFICE-071
 - TC-TAOFFICE-059
 - TC-TAOFFICE-060
 - TC-TAOFFICE-041
@@ -66,6 +70,10 @@ requires_plugin:
   TC-TAOFFICE-034: taoffice-pdf
   TC-TAOFFICE-039: taoffice-ppt
   TC-TAOFFICE-040: taoffice-ppt
+  TC-TAOFFICE-068: taoffice-ppt
+  TC-TAOFFICE-069: taoffice-ppt
+  TC-TAOFFICE-070: taoffice-word
+  TC-TAOFFICE-071: taoffice-word
   TC-TAOFFICE-059: taoffice-ppt
   TC-TAOFFICE-060: taoffice-ppt
   TC-TAOFFICE-041: taoffice-visio
