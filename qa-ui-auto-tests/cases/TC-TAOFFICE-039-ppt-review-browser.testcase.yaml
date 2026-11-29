@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-039
 title: Navigate, edit, and create PowerPoint presentations
-description: Render both slides from a real PPTX, replace text with the shared draft, retain it after cancelling close, and download edited and newly created decks.
+description: Render both slides from a real PPTX, replace text with the shared draft, retain it after cancelling close, and save an edited deck and a newly created deck.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
@@ -54,6 +54,9 @@ steps:
     filename: ppt-review - copy.pptx
     contains: ['ppt/slides/slide2.xml', 'ppt/charts/chart1.xml', 'ppt/notesSlides/notesSlide1.xml']
 - wait_for: '[data-testid="taoffice-ppt-output"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - press: {selector: '[data-testid="taoffice-ppt-new"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-ppt-new-title"]'
 - assert_disabled: '[data-testid="taoffice-ppt-new-save"]'
@@ -69,7 +72,7 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-new-output"]'
 - press: {selector: '[data-testid="taoffice-ppt-new-subtitle"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-ppt-new"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- assert_disabled: '[data-testid="taoffice-document-save"]'
 - click: 'button[aria-label="Cycle application theme"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: light}
 - click: '[data-testid="ribbon-settings"]'
@@ -149,13 +152,13 @@ verification:
   - id: R2
     ui_standard: [UI-FOC-02]
     requirement: Edit and new-presentation keyboard paths place and restore focus on their owning controls.
-    actions: [24, 28, 39, 49]
+    actions: [24, 28, 42, 52]
     checkpoints:
     - {step: 25, expectation: The title paragraph receives focus on entering edit mode.}
     - {step: 29, expectation: Escape restores focus to Edit slide text.}
-    - {step: 40, expectation: The new presentation title receives focus.}
-    - {step: 50, expectation: Escape restores focus to New presentation.}
-    results: [25, 29, 40, 50]
+    - {step: 43, expectation: The new presentation title receives focus.}
+    - {step: 53, expectation: Escape restores focus to New presentation.}
+    results: [25, 29, 43, 53]
   - id: R3
     ui_standard: [UI-DLG-04, UI-DLG-06]
     requirement: The dirty-close prompt focuses Cancel and Escape retains the edited presentation.
@@ -169,60 +172,60 @@ verification:
   - id: R4
     ui_standard: [UI-INP-01, UI-INP-06]
     requirement: The new deck title is labelled and IME composition can complete before the user saves it.
-    actions: [39, 43]
+    actions: [42, 46]
     checkpoints:
-    - {step: 42, expectation: A visible Title label wraps the title input.}
-    - {step: 44, expectation: Composing Enter creates no saved presentation.}
-    - {step: 45, expectation: The committed title enables explicit saving.}
-    - {step: 47, expectation: Explicit saving downloads a new presentation.}
-    results: [42, 44, 45, 47]
+    - {step: 45, expectation: A visible Title label wraps the title input.}
+    - {step: 47, expectation: Composing Enter creates no saved presentation.}
+    - {step: 48, expectation: The committed title enables explicit saving.}
+    - {step: 50, expectation: Explicit saving downloads a new presentation.}
+    results: [45, 47, 48, 50]
   - id: R5
     ui_standard: [UI-FND-03a, UI-FND-13]
     requirement: The open deck adopts the current theme and UI font size while its controls and slide status remain readable at both endpoints.
-    actions: [52, 56, 60, 63]
+    actions: [55, 59, 63, 66]
     checkpoints:
-    - {step: 53, expectation: The app switches to light appearance.}
-    - {step: 58, expectation: Slide status uses the compact font token.}
-    - {step: 59, expectation: Light status text meets the 4.5 to 1 contrast minimum.}
-    - {step: 61, expectation: The app switches to dark appearance.}
-    - {step: 65, expectation: Slide status uses the large font token.}
-    - {step: 66, expectation: Dark status text meets the 4.5 to 1 contrast minimum.}
-    - {step: 67, expectation: Each toolbar button fits in the viewport with a minimum target size.}
-    results: [53, 58, 59, 61, 65, 66, 67]
+    - {step: 56, expectation: The app switches to light appearance.}
+    - {step: 61, expectation: Slide status uses the compact font token.}
+    - {step: 62, expectation: Light status text meets the 4.5 to 1 contrast minimum.}
+    - {step: 64, expectation: The app switches to dark appearance.}
+    - {step: 68, expectation: Slide status uses the large font token.}
+    - {step: 69, expectation: Dark status text meets the 4.5 to 1 contrast minimum.}
+    - {step: 70, expectation: Each toolbar button fits in the viewport with a minimum target size.}
+    results: [56, 61, 62, 64, 68, 69, 70]
   - id: R6
     ui_standard: [UI-LST-03, UI-LST-05]
     requirement: The thumbnail pane shows rendered slide miniatures and keeps the single focus stop, selection and large canvas synchronized.
-    actions: [78, 80, 84]
+    actions: [81, 83, 87]
     checkpoints:
-    - {step: 76, expectation: The first slide thumbnail's PNG decodes.}
-    - {step: 77, expectation: The second slide thumbnail's PNG decodes.}
-    - {step: 81, expectation: End focuses the last thumbnail.}
-    - {step: 82, expectation: The last slide is selected.}
-    - {step: 83, expectation: The large canvas displays Delivery appendix.}
-    - {step: 85, expectation: Up returns focus to the first slide.}
-    - {step: 86, expectation: The other thumbnail is outside the Tab sequence.}
-    - {step: 87, expectation: The slide position returns to the first slide.}
-    results: [76, 77, 81, 82, 83, 85, 86, 87]
+    - {step: 79, expectation: The first slide thumbnail's PNG decodes.}
+    - {step: 80, expectation: The second slide thumbnail's PNG decodes.}
+    - {step: 84, expectation: End focuses the last thumbnail.}
+    - {step: 85, expectation: The last slide is selected.}
+    - {step: 86, expectation: The large canvas displays Delivery appendix.}
+    - {step: 88, expectation: Up returns focus to the first slide.}
+    - {step: 89, expectation: The other thumbnail is outside the Tab sequence.}
+    - {step: 90, expectation: The slide position returns to the first slide.}
+    results: [79, 80, 84, 85, 86, 88, 89, 90]
   - id: preview-frame
     requirement: PowerPoint starts rendering from the packaged sandbox document with an isolated origin.
     actions: [12]
     checkpoints:
     - {step: 13, expectation: The first slide's PNG decodes.}
-    - {step: 88, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
-    results: [13, 88]
+    - {step: 91, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
+    results: [13, 91]
   - id: document-ribbon-history
     ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
-    actions: [91, 94, 99, 101, 106, 109]
+    actions: [94, 97, 102, 104, 109, 112]
     checkpoints:
-    - {step: 93, expectation: Right Arrow activates View.}
-    - {step: 95, expectation: Home focuses the first ribbon tab.}
-    - {step: 98, expectation: The unavailable history command is disabled.}
-    - {step: 102, expectation: Undo keeps focus on the same editable field.}
-    - {step: 104, expectation: Undo returns to saved content and clears the dirty indicator.}
-    - {step: 107, expectation: Redo restores the Chinese text.}
-    - {step: 110, expectation: Quick Access Undo restores the previously saved text.}
-    results: [93, 95, 98, 102, 104, 107, 110]
+    - {step: 96, expectation: Right Arrow activates View.}
+    - {step: 98, expectation: Home focuses the first ribbon tab.}
+    - {step: 101, expectation: The unavailable history command is disabled.}
+    - {step: 105, expectation: Undo keeps focus on the same editable field.}
+    - {step: 107, expectation: Undo returns to saved content and clears the dirty indicator.}
+    - {step: 110, expectation: Redo restores the Chinese text.}
+    - {step: 113, expectation: Quick Access Undo restores the previously saved text.}
+    results: [96, 98, 101, 105, 107, 110, 113]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:

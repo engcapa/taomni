@@ -44,9 +44,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
 - fill: {selector: '[data-testid="taoffice-excel-column-width"]', value: '24'}
 - press: {selector: '[data-testid="taoffice-excel-apply-width"]', key: Enter}
-- eval_readonly:
-    expression: document.querySelector(".taoffice-excel-grid tbody tr:nth-child(2) td:nth-child(3)")?.style.width === "168px"
-    expect_truthy: true
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: ArrowRight}
 - assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-view"]'
 - press: {selector: '[data-testid="taoffice-excel-freeze"]', key: Enter}
@@ -86,4 +84,4 @@ verification:
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:
-  - {check: Save a copy and reopen the result, method: external, reason: TC-TAOFFICE-064 exercises the signed Excel module and native system chooser.}
+  - {check: Save and reopen the original with formatting, method: external, reason: TC-TAOFFICE-064 exercises original-path saving with the signed Excel module.}

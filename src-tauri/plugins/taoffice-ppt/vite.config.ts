@@ -35,11 +35,14 @@ export default defineConfig({
     name: "taoffice-ppt-preview-bundle",
     enforce: "pre",
     resolveId(id) {
-      if (id === "react" || id === "react/jsx-runtime") return "\0taoffice-ppt:" + id;
+      if (id === "react" || id === "react-dom" || id === "react/jsx-runtime") return "\0taoffice-ppt:" + id;
     },
     load(id) {
       if (id === "\0taoffice-ppt:react") {
-        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useMemo } = globalThis.__taomniHost.React;";
+        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef } = globalThis.__taomniHost.React;";
+      }
+      if (id === "\0taoffice-ppt:react-dom") {
+        return "export const { createPortal } = globalThis.__taomniHost.ReactDOM;";
       }
       if (id === "\0taoffice-ppt:react/jsx-runtime") {
         return "export const { Fragment, jsx, jsxs } = globalThis.__taomniHost.jsxRuntime;";

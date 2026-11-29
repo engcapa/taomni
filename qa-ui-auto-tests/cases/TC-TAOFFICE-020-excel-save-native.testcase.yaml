@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-020
 title: Save edited XLSX cells through the signed Excel host and reopen the copy
-description: Install the signed module, protect a table heading, edit table data, cancel the save shortcut's desktop dialog, then save and reopen with the table and formula intact.
+description: Install the signed module, protect a table heading, edit table data, cancel the copy chooser, then save and reopen a copy with the table and formula intact.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
@@ -41,8 +41,8 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]:focus'
 - dblclick: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - fill: {selector: '[data-testid="taoffice-excel-input"]', value: '15.5'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Control+s, macos_key: Meta+s}
-- native_file_dialog: {kind: save, action: cancel}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-excel-save-copy"]'}
 - wait_for: '[data-testid="taoffice-excel-save-copy"]:enabled'
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: '15.5'}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
@@ -53,9 +53,10 @@ steps:
     trigger: '[data-testid="taoffice-excel-save-copy"]'
 - wait_for: '[data-testid="taoffice-excel-copy-output"]'
 - assert_text: {selector: '[data-testid="taoffice-excel-copy-output"]', contains: edited.xlsx}
-- wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', state: detached}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
@@ -88,14 +89,14 @@ verification:
     - id: R1
       ui_standard: [UI-INP-07, UI-FOC-02, UI-KEY-04]
       requirement: Cell editing owns keyboard input until a commit moves the selection or Escape restores the selected cell.
-      actions: [59, 61, 63, 64, 67, 68]
+      actions: [60, 62, 64, 65, 68, 69]
       checkpoints:
-        - {step: 60, expectation: Left Arrow selects the reopened B2.}
-        - {step: 62, expectation: The native WebView focuses the editor inside B2.}
-        - {step: 65, expectation: Escape restores B2 focus.}
-        - {step: 66, expectation: Cancelling preserves the saved number.}
-        - {step: 69, expectation: Shift+Enter selects the row above.}
-      results: [60, 62, 65, 66, 69]
+        - {step: 61, expectation: Left Arrow selects the reopened B2.}
+        - {step: 63, expectation: The native WebView focuses the editor inside B2.}
+        - {step: 66, expectation: Escape restores B2 focus.}
+        - {step: 67, expectation: Cancelling preserves the saved number.}
+        - {step: 70, expectation: Shift+Enter selects the row above.}
+      results: [61, 63, 66, 67, 70]
   visual:
     - {check: Active worksheet cell, method: automated, reason: The editor belongs to the selected gridcell and keyboard navigation restores visible focus.}
   native:

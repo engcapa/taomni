@@ -1,6 +1,7 @@
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
+import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { MAX_PRESENTATION_BYTES, openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { convertLegacyPresentation } from "./legacyPresentation.js";
@@ -83,6 +84,8 @@ function Presentation({ source, presentation, active, label, legacy }) {
   const page = presentation.slides[slide];
   const count = presentation.slides.length;
   const canSave = Boolean(source.saveCopy);
+  const saveOriginal = canSave && !legacy && presentation.editable && !!source.saveOriginal;
+  const conflict = saveOriginal && draft.error.startsWith("conflict:");
   const canSaveCopy = draft.dirty || (legacy && !draft.output);
   const canEdit = canSave && presentation.editable && page.paragraphs.length > 0;
   const pageStatus = label("第 " + (slide + 1) + " 张，共 " + count + " 张", "Slide " + (slide + 1) + " of " + count);
@@ -111,6 +114,7 @@ function Presentation({ source, presentation, active, label, legacy }) {
   function save() {
     void draft.save({ allowUnedited: legacy }).catch(() => {});
   }
+  const copyLabel = legacy ? label("保存 PPTX 副本…", "Save PPTX copy…") : label("另存副本…", "Save a copy…");
 
   function returnToPreview(trigger) {
     focusTarget.current = trigger;
@@ -149,8 +153,10 @@ function Presentation({ source, presentation, active, label, legacy }) {
   }}>
     <DocumentRibbon name={source.name} platform={source.platform} label={label}
       draft={draft} canSave={canSave && canSaveCopy && mode !== "new"} onSave={save}
-      saveLabel={legacy ? label("保存 PPTX 副本…", "Save PPTX copy…") : label("保存副本…", "Save a copy…")}
-      saveTestId="taoffice-ppt-save" testId="taoffice-ppt-ribbon"
+      saveLabel={saveOriginal ? label("保存", "Save") : copyLabel}
+      saveTestId={saveOriginal ? "taoffice-document-save" : "taoffice-ppt-save"} testId="taoffice-ppt-ribbon"
+      copy={saveOriginal && <Button data-testid="taoffice-ppt-save" disabled={!draft.dirty || draft.saving || mode === "new"}
+        onClick={() => void draft.save({ copy: true }).catch(() => {})}>{copyLabel}</Button>}
       groupsByTab={[
         { id: "home", label: label("开始", "Home"), groups: [{
           label: label("幻灯片", "Slides"),
@@ -191,7 +197,8 @@ function Presentation({ source, presentation, active, label, legacy }) {
         : legacy ? label("可将转换结果另存为独立 PPTX 文件。", "You can save the conversion as a separate PPTX file.")
         : label("更改幻灯片文本后即可保存副本。", "Edit slide text to enable saving a copy.")}
     </p>}
-    {draft.error && <p className="taoffice-ppt-feedback" role="alert">{label("无法保存演示文稿副本。", "Could not save the presentation copy.")}</p>}
+    {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
+    {draft.error && !conflict && <p className="taoffice-ppt-feedback" role="alert">{draft.error}</p>}
     {draft.output && <p className="taoffice-ppt-feedback" role="status" data-testid="taoffice-ppt-output">{draft.output}</p>}
     {mode === "new" ? <NewPresentation source={source} active={active} label={label}
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>

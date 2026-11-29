@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-064
-title: Excel edits through the formula bar and saves formatting, column widths and frozen panes
-description: Verify the packaged workbook engine, keyboard selection and the explicit save workflow.
+title: Excel saves formatting, column widths and frozen panes to the original XLSX
+description: Verify the packaged workbook engine, keyboard selection and the original-path save workflow.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05]
+ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-FBK-03]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -47,32 +47,26 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
 - fill: {selector: '[data-testid="taoffice-excel-column-width"]', value: '24'}
 - press: {selector: '[data-testid="taoffice-excel-apply-width"]', key: Enter}
-- eval_readonly:
-    expression: document.querySelector(".taoffice-excel-grid tbody tr:nth-child(2) td:nth-child(3)")?.style.width === "168px"
-    expect_truthy: true
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: ArrowRight}
 - assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-view"]'
 - press: {selector: '[data-testid="taoffice-excel-freeze"]', key: Enter}
 - wait_for: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-view"]', key: Home}
-- native_file_dialog:
-    kind: save
-    action: choose
-    path: ${fixture.file_open_root}/formatted.xlsx
-    trigger: '[data-testid="taoffice-excel-save-copy"]'
-- wait_for: '[data-testid="taoffice-excel-copy-output"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- assert_visible: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: '[data-testid="explorer-file-row"][data-name="formatted.xlsx"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="formatted.xlsx"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
-- eval_readonly:
-    expression: document.querySelector(".taoffice-excel-grid tbody tr:nth-child(2) td:nth-child(3)")?.style.width === "168px"
-    expect_truthy: true
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
 - wait_for: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
 - assert_no_runtime_errors: null
 verification:
@@ -100,7 +94,16 @@ verification:
     - {step: 42, expectation: Right Arrow selects the View ribbon tab.}
     - {step: 44, expectation: The leading row and column are marked frozen.}
     results: [32, 33, 35, 37, 40, 42, 44]
+  - id: original-save
+    ui_standard: [UI-FBK-03, UI-FOC-02]
+    requirement: Save writes the active workbook and leaves focus on the selected cell.
+    actions: [47, 56]
+    checkpoints:
+    - {step: 48, expectation: The ribbon reports that the workbook was saved.}
+    - {step: 49, expectation: The selected cell retains focus.}
+    - {step: 58, expectation: The formatted value is read from the reopened original workbook.}
+    results: [48, 49, 58]
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:
-  - {check: Save a copy and reopen the result, method: automated, reason: TC-TAOFFICE-064 exercises the signed Excel module and native system chooser.}
+  - {check: Save and reopen the original workbook, method: automated, reason: The signed Excel module writes the original path and reloads the saved worksheet.}
