@@ -1,5 +1,17 @@
 # TaOffice M4 验证记录
 
+## 2026-11-29 Media 0.3.2 的被动观察修正
+
+`7319666e5` 在 Ubuntu 22.04 的五个媒体失败均在同源码 [46198556673](https://github.com/engcapa/taomni/actions/runs/46198556673) 复现，包括不经过 MP4 转换的 WAV 与 WebM。核对 runner 实际安装的 WebKitGTK 2.50.4 源码发现：[`maxTimeSeekable`](https://github.com/WebKit/WebKit/blob/webkitgtk-2.50.4/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp#L932) 调用 [`recalculateDurationIfNeeded`](https://github.com/WebKit/WebKit/blob/webkitgtk-2.50.4/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp#L3151)，后者会把未知或无限时长缓存为当前位置。未完成 preroll 的管线尚不能提供有效时长；观察器在 `source-opened` / `loadstart` 读取 seekable 因而可能将时长改成 0，正好对应原始回执的状态。
+
+Media 0.3.2 的诊断只在已有当前帧且时长为有效正数后读取 seekable/buffered，未读取的区间记为 null，并以 timelineSampled 区分；元数据未就绪前也不读取时间位置。保留最多 48 条容器、MediaError、readyState、durationchange、seeked 及切源状态。使用上游同类 getter 副作用的回归测试，旧实现实际把未知时长改成 0；另外覆盖元数据前不访问不可用 getter 和就绪后真实时间区间、帧尺寸及错误。修复前为 2 失败、1 通过，修复后连同原媒体单测共 26 项通过，生产 Vite 构建和 QA audit 通过。
+
+003/005 保留实际 WAV 时长、原件摘要和恢复/停用，并保存元数据观察；025/026 保留五秒键盘 seek、真实播放和暂停，同时要求存在实际就绪后的区间采样。仍使用已有 UI-KEY-03/05/06 映射及控件，无新选择器。四目标 manifest、宿主版本和签名输入更新为 0.3.2；工作流源检查覆盖整个 frontend 目录。API 1、schema 1、空迁移、空备份和原权限保持兼容。Windows Browser/Native 和新的 GitHub 同源码回执仍待生成，未将这项修正登记为跨平台通过。
+
+原始 d698 的 Wayland 对照 [46197599762](https://github.com/engcapa/taomni/actions/runs/46197599762) 已收到全部 Native 分片：045/046 与 `7319666e5` 的 [46188054320](https://github.com/engcapa/taomni/actions/runs/46188054320) 在相同 ubuntu26/20261122.9.1 镜像上均出现设备无法解码，失败点相同。`C:/tqa/m4-resume/wayland-media-baseline-reviewed.json` 绑定两种源码的实际回执、用例摘要、包/构建身份与原始 ZIP；保留为已有 Wayland 解码缺口。另一个精确旧源码 Ubuntu 22.04 对照 [46202138088](https://github.com/engcapa/taomni/actions/runs/46202138088) 继续采集，最终结论须结合修正后的实际 WebKitGTK 执行。
+
+先前候选 `33572748f` 的正式 Linux 核心三包已验签，签名版本为 0.6.2。AppImage 为 94,870,200 字节，DEB 35,036,228 字节，RPM 35,036,916 字节。原始体积回执 `46199982759/15285867945.zip` 记录内置 runtime 自行解包成功；实际签名 AppImage 的 546 项字节、权限和链接再次独立清点，与 CI 的完整清单摘要 `ecc065b5a25b408de0c1a6fe379556841ff54c7f9a15e97c648c59277549f7fd` 一致，无 TaOffice 模块目录或宿主。这些是已核实的旧候选核心证据；Media 更新后仍需绑定最终候选包和平台记录。
+
 ## 2026-11-29 跨平台回执复核与测试输入修正
 
 `7319666e57092d875119ff4fcdb261bb42020396` 的主矩阵 [46187960856](https://github.com/engcapa/taomni/actions/runs/46187960856) 已收齐并独立核验 12 片原始签署回执。Linux 与 macOS 15 Browser 均为 95/95；macOS 15 Native 为 99 通过、1 失败，Linux Ubuntu 22.04 X11 Native 为 96 通过、5 失败。同源码 macOS 26 对照 [46187965005](https://github.com/engcapa/taomni/actions/runs/46187965005) 为 Browser 75/75、Native 81 通过、1 失败。两种 macOS 的小 WebM、Matroska 和 AVI 五秒 seek、实际 Space 推进、切走暂停均通过；两者唯一的 026 失败都在新增大 WebM 的第 35 步。`hosted/<run>/verified-receipts.json` 绑定原始 ZIP、下载 UTC、源码、选集、逐用例摘要、runner 镜像及构建身份；保留所有失败。

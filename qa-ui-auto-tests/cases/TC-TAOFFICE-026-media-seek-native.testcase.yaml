@@ -47,7 +47,7 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/rollout-replay.webm', sha256: '${fixture.taoffice_video_sha}'}
 - eval_readonly:
     expression: >-
-      document.querySelector('[data-testid\u003d"taoffice-media"]').dataset.mediaDiagnostics.includes('"event":"seeked"')
+      document.querySelector('[data-testid\u003d"taoffice-media"]').dataset.mediaDiagnostics.includes('"event":"seeked"') && document.querySelector('[data-testid\u003d"taoffice-media"]').dataset.mediaDiagnostics.includes('"timelineSampled":true')
 - media_playback_trace: {phase: seeked}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="rollout-large.webm"]'
@@ -78,7 +78,7 @@ verification:
     checkpoints:
     - {step: 22, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
     - {step: 24, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
-    - {step: 31, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
+    - {step: 31, expectation: The trace retains the actual seeked event and a timeline sampled after decoded metadata becomes available.}
     results: [22, 24, 31]
   - id: large-media-streaming
     ui_standard: [UI-KEY-06]

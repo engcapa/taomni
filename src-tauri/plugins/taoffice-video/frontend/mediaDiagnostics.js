@@ -1,5 +1,5 @@
 const { useCallback, useEffect, useRef } = globalThis.__taomniHost.React;
-const events = ["loadstart", "loadedmetadata", "loadeddata", "canplay", "seeking", "seeked", "play", "pause", "ended"];
+const events = ["loadstart", "durationchange", "loadedmetadata", "loadeddata", "canplay", "seeking", "seeked", "play", "pause", "ended"];
 
 function ranges(value) {
   return Array.from({ length: value?.length ?? 0 }, (_, index) => [value.start(index), value.end(index)]);
@@ -7,17 +7,24 @@ function ranges(value) {
 
 export function mediaSnapshot(player) {
   if (!player) return {};
+  const readyState = player.readyState;
+  const metadataReady = readyState >= 1;
+  const duration = metadataReady ? player.duration : null;
+  // WebKitGTK's maxTimeSeekable recalculates an unknown duration from the
+  // current position. Querying ranges before preroll can cache a zero length.
+  const timelineSampled = readyState >= 2 && Number.isFinite(duration) && duration > 0;
   return {
-    currentTime: player.currentTime,
-    duration: Number.isFinite(player.duration) ? player.duration : null,
-    readyState: player.readyState,
+    currentTime: metadataReady ? player.currentTime : null,
+    duration: Number.isFinite(duration) ? duration : null,
+    readyState,
     networkState: player.networkState,
     paused: player.paused,
     seeking: player.seeking,
-    seekable: ranges(player.seekable),
-    buffered: ranges(player.buffered),
-    width: player.videoWidth ?? 0,
-    height: player.videoHeight ?? 0,
+    timelineSampled,
+    seekable: timelineSampled ? ranges(player.seekable) : null,
+    buffered: timelineSampled ? ranges(player.buffered) : null,
+    width: metadataReady ? player.videoWidth ?? 0 : 0,
+    height: metadataReady ? player.videoHeight ?? 0 : 0,
     error: player.error ? { code: player.error.code, message: player.error.message } : null,
   };
 }

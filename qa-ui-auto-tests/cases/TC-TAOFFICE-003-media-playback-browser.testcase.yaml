@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-003
 title: An enabled TaOffice Media module decodes a WAV and recovers from a damaged file
-description: The browser module fixture provides the manifest and lifecycle. The player uses the production module ESM and the browser media decoder.
+description: The browser module fixture provides the manifest and lifecycle. The production renderer decodes the real WAV and retains passive metadata observations without sampling an unready timeline.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, media, taoffice-video]
@@ -31,6 +31,7 @@ steps:
     expression: Math.abs(document.querySelector("audio").duration - 2) < 0.05
     expect_truthy: true
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/sample.wav', sha256: '${fixture.taoffice_wav_sha}'}
+- media_playback_trace: {phase: metadata}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="damaged.wav"]'
 - wait_for: '[data-testid="taoffice-media-error"]'
