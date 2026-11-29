@@ -1,11 +1,12 @@
 id: TC-TAOFFICE-026
 title: Signed media plays and seeks a WebM in the native WebView
-description: Install the signed renderer and verify keyboard seek, real frame dimensions, background pause, and the unchanged media bytes.
+description: Install the signed renderer and verify keyboard seek, real frame dimensions, background pause, unchanged media bytes, and streaming above the preparation read budget with valid in-Segment EBML padding.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, media, native-boundary, taoffice-video]
 fixtures: [reset_db, file_open_files, taoffice_signed_media]
-timeout_sec: 210
+ui_standard: [UI-KEY-03, UI-KEY-05, UI-KEY-06]
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -30,7 +31,9 @@ steps:
     expression: document.querySelector('video').videoWidth === 160 && document.querySelector('video').videoHeight === 90 && Math.abs(document.querySelector('video').duration - 12) < 0.2
 - press: {selector: 'video[data-testid="taoffice-media-player"]', key: ArrowRight}
 - eval_readonly:
-    expression: document.querySelector('video').currentTime > 4.8 && document.querySelector('video').currentTime < 5.2
+    timeout_sec: 10
+    expression: >-
+      !document.querySelector('video').seeking && document.querySelector('video').currentTime > 4.8 && document.querySelector('video').currentTime < 5.2
 - press: {selector: 'video[data-testid="taoffice-media-player"]', key: Space}
 - eval_readonly:
     timeout_sec: 10
@@ -42,4 +45,54 @@ steps:
     expression: document.querySelector('video').paused === true
 - assert_count: {selector: 'video[data-testid="taoffice-media-player"]', equal: 1}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/rollout-replay.webm', sha256: '${fixture.taoffice_video_sha}'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-testid\u003d"taoffice-media"]').dataset.mediaDiagnostics.includes('"event":"seeked"')
+- media_playback_trace: {phase: seeked}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="rollout-large.webm"]'
+- wait_for: {selector: 'video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"][data-ready="true"][data-playback="stream"]', timeout_sec: 30}
+- eval_readonly:
+    expression: >-
+      document.querySelector('video[aria-label\u003d"rollout-large.webm"]').videoWidth === 160 && document.querySelector('video[aria-label\u003d"rollout-large.webm"]').videoHeight === 90 && Math.abs(document.querySelector('video[aria-label\u003d"rollout-large.webm"]').duration - 12) < 0.2
+- press: {selector: 'video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"]', key: Space}
+- eval_readonly:
+    timeout_sec: 10
+    expression: >-
+      document.querySelector('video[aria-label\u003d"rollout-large.webm"]').paused === false && document.querySelector('video[aria-label\u003d"rollout-large.webm"]').currentTime > 0.2
+- media_playback_trace: {phase: playing}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="rollout-large.webm"]'
+- eval_readonly:
+    expression: document.querySelector('video[aria-label\u003d"rollout-large.webm"]').paused === true
+- assert_count: {selector: 'video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"]', equal: 1}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/rollout-large.webm', sha256: '${fixture.taoffice_large_video_sha}'}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: media-seek-completion
+    ui_standard: [UI-KEY-03, UI-KEY-05, UI-KEY-06]
+    requirement: The focused player owns unmodified ArrowRight and Space, completes a real five-second seek, advances playback, and preserves the original bytes. Native compatibility preparation must retain the same keyboard behavior.
+    actions: [21, 23]
+    checkpoints:
+    - {step: 22, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
+    - {step: 24, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
+    - {step: 31, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
+    results: [22, 24, 31]
+  - id: large-media-streaming
+    ui_standard: [UI-KEY-06]
+    requirement: A valid WebM above the 32 MiB preparation read limit retains scoped streaming, Space playback, background pause, and its source hash.
+    actions: [34, 37, 40, 41]
+    checkpoints:
+    - {step: 35, expectation: The large WebM reaches ready state on the scoped stream path.}
+    - {step: 36, expectation: The decoded large WebM retains its 160 by 90 frame and 12-second duration.}
+    - {step: 38, expectation: Space advances the actual large-file player.}
+    - {step: 42, expectation: Switching to the browser tab pauses the same player.}
+    - {step: 43, expectation: Exactly one player owns the large file after switching back.}
+    - {step: 44, expectation: Streaming leaves the original large-file bytes unchanged.}
+    results: [35, 36, 38, 42, 43, 44]
+  visual:
+  - {check: Decoded media dimensions, method: automated, reason: The real video element reports its frame dimensions and duration.}
+  native:
+  - {check: Signed native playback, method: automated, reason: The real signed media package prepares the input and the packaged WebView seeks and plays it.}

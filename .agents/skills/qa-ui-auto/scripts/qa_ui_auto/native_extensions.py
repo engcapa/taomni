@@ -94,6 +94,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_explorer_files")(assert_explorer_files)
     from .file_open_observation import native as assert_file_open_bytes
     register_verb("assert_file_open_bytes")(assert_file_open_bytes)
+    from .media_playback_observation import native as media_playback_trace
+    register_verb("media_playback_trace")(media_playback_trace)
     from .file_dialog import run as native_file_dialog
     from .native_paste import run as native_paste
     from .export_quality import native as assert_export_quality

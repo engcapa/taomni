@@ -1,0 +1,66 @@
+{
+  "schema": "taoffice.original-application.visio.v1",
+  "verifiedUtc": "2026-11-28T18:49:07.649699+00:00",
+  "productSourceSha": "f9915b64df992bac501eb3846150d882535f50c4",
+  "moduleImplementationGitBlob": "37276eaa0ea75c39846807d44305de5c325d1384",
+  "application": {
+    "name": "Microsoft Visio",
+    "version": "16.0.14334.21048"
+  },
+  "fixture": {
+    "path": "qa-ui-auto-tests/fixtures/taoffice/visio-routing-office.vsdx",
+    "sha256": "9faef0d45c3c54f562716c40e65920a62c4490ce9f9bada46eae8e2920e02ecc",
+    "pages": 2,
+    "packageParts": 13
+  },
+  "edits": {
+    "page": 2,
+    "shape": 3,
+    "text": "Release confirmed",
+    "pinXInches": 4.25,
+    "fill": "RGB(17,34,51)",
+    "line": "RGB(2,3,4)"
+  },
+  "readback": [
+    {
+      "name": "visio-routing-valid.vsdx",
+      "sha256": "9faef0d45c3c54f562716c40e65920a62c4490ce9f9bada46eae8e2920e02ecc",
+      "pages": 2,
+      "text": "Delivery",
+      "pinX": 6.0,
+      "fill": "RGB(242,239,215)",
+      "line": "RGB(30,58,95)",
+      "fillValue": 28.0,
+      "lineValue": 25.0,
+      "afterSha256": "9faef0d45c3c54f562716c40e65920a62c4490ce9f9bada46eae8e2920e02ecc",
+      "passed": true
+    },
+    {
+      "name": "revised-valid.vsdx",
+      "sha256": "919f9c163e2a4c417b22a63492ca084772921be7b65dc65e6545dfb034360d8b",
+      "pages": 2,
+      "text": "Release confirmed",
+      "pinX": 4.25,
+      "fill": "RGB(17,34,51)",
+      "line": "RGB(2,3,4)",
+      "fillValue": 31.0,
+      "lineValue": 30.0,
+      "afterSha256": "919f9c163e2a4c417b22a63492ca084772921be7b65dc65e6545dfb034360d8b",
+      "passed": true
+    }
+  ],
+  "retainedFailure": {
+    "originalSha256": "a3d966535c274b42f47818228250ac7d5e40d3326fafa02e3ef938ff8c9a0a11",
+    "copySha256": "5052e5b83f14ee353d522fa4db39ccca23d568accc4762df196315f44dd83062",
+    "artifact": "https://github.com/engcapa/taomni/actions/runs/46152102300/artifacts/15267675035",
+    "originalAndCopyRejected": true,
+    "hresult": -2032466697,
+    "rawReceipt": "C:\\tqa\\m4-resume\\office-project-visio\\visio-readback.json"
+  },
+  "scope": "Existing unmodified production copy writer; read-only application reopen and native page export. Native save-dialog acceptance remains separately recorded.",
+  "rawReceipt": "C:/tqa/m4-resume/office-project-visio/visio-valid-edit-readback.json",
+  "nativePageExports": [
+    "C:/tqa/m4-resume/office-project-visio/visio-routing-valid-page2.png",
+    "C:/tqa/m4-resume/office-project-visio/revised-valid-page2.png"
+  ]
+}

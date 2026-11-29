@@ -24,3 +24,13 @@ WinRAR 6.11 created `records.RAR` with `-ma5 -m5 -s` and `legacy.rar` with `-ma4
 Microsoft PowerPoint on Windows exported legacy-review.ppt (PowerPoint 97–2003) and legacy-review.odp from ppt-review.pptx. Both have two slides with the quarterly review and delivery appendix.
 
 Visio fixture inputs and provenance are documented in [visio-sources.md](visio-sources.md).
+
+`visio-routing-office.vsdx` was created and reopened with Microsoft Visio 16.0
+build 14334.21048. It has two 8-by-4-inch pages, the original routing labels,
+three shapes per page, and explicit position/color constants. Creator metadata
+is Taomni QA. The native application accepted the complete package and a copy
+edited by TaOffice (second-page shape 3 text, PinX, fill and line color), with
+unchanged file hashes after read-only reopening. Cases 041/042/057/058 use these
+bytes under the visible name `visio-routing.vsdx`. The smaller original fixture
+remains a structural codec unit input; Microsoft Visio rejected that original
+and its saved copy because required package parts were missing or invalid.

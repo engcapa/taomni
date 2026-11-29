@@ -1,4 +1,6 @@
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
 Add-Type @"
 using System;
 using System.Collections.Generic;
@@ -157,13 +159,27 @@ public static class QaFolderDialog {
     }
 
     private static void CheckReceiver(IntPtr dialog, IntPtr edit, uint expectedPid) {
-        uint dialogPid, editPid;
-        GetWindowThreadProcessId(dialog, out dialogPid);
-        GetWindowThreadProcessId(edit, out editPid);
-        if (!Open(dialog) || dialogPid != expectedPid || editPid != expectedPid || !IsChild(dialog, edit)
-            || Class(edit) != "Edit" || !IsWindowVisible(edit) || !IsWindowEnabled(edit)) {
-            throw new InvalidOperationException("Native chooser lost its owned filename control");
-        }
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        bool waiting = false;
+        do {
+            uint dialogPid, editPid;
+            GetWindowThreadProcessId(dialog, out dialogPid);
+            GetWindowThreadProcessId(edit, out editPid);
+            bool open = Open(dialog), exists = IsWindow(edit), child = IsChild(dialog, edit);
+            string controlClass = Class(edit);
+            if (!open || !exists || dialogPid != expectedPid || editPid != expectedPid || !child || controlClass != "Edit") {
+                throw new InvalidOperationException(String.Format(
+                    "Native chooser lost its owned filename control: open={0}, exists={1}, child={2}, class={3}, dialogPid={4}, editPid={5}, expectedPid={6}",
+                    open, exists, child, controlClass, dialogPid, editPid, expectedPid));
+            }
+            if (IsWindowVisible(edit) && IsWindowEnabled(edit)) return;
+            // Autocomplete can temporarily disable or hide the same Edit.
+            // Wait only on this verified receiver; never reacquire or replay.
+            if (!waiting) Console.Error.WriteLine("Waiting for the same owned filename control to become visible and enabled");
+            waiting = true;
+            Thread.Sleep(10);
+        } while (DateTime.UtcNow < deadline);
+        throw new InvalidOperationException("Native chooser filename control stayed unavailable for 5 seconds");
     }
 
     private static void WaitForText(IntPtr dialog, IntPtr edit, uint pid, string expected) {

@@ -9,6 +9,13 @@ if (( ${#deb[@]} != 1 || ${#rpm[@]} != 1 || ${#image[@]} != 1 )); then
   echo "Expected one Debian, RPM and AppImage package in $bundle" >&2
   exit 1
 fi
+for package in "${deb[0]}" "${rpm[0]}" "${image[0]}"; do
+  bytes="$(stat -c %s "$package")"
+  if (( bytes > 100000000 )); then
+    echo "Core package $package is $bytes bytes; limit is 100000000" >&2
+    exit 1
+  fi
+done
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
@@ -34,6 +41,10 @@ for format in deb rpm appimage; do
   fi
   if grep -E '(^|/)taomni-sockscap-trace-launcher$' "$files"; then
     echo "The $format core package contains the SocksCap module trace launcher" >&2
+    exit 1
+  fi
+  if grep -Ei '(^|/)(plugins|taoffice-(pdf|excel|word|project|video|ppt|visio|image))(/|$)' "$files"; then
+    echo "The $format core package contains independently delivered module files" >&2
     exit 1
   fi
   echo "Verified $format core installer contents"

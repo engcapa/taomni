@@ -30,6 +30,10 @@ on:
         description: Release package targets to verify (all or comma-separated)
         type: string
         default: all
+      candidate_modules:
+        description: Optional module slugs for a read-only complete signed candidate catalog rehearsal with the release suite
+        type: string
+        default: ''
       first_release:
         description: Verify the pinned monolith upgrade using the signed module roster from the candidate build
         type: boolean
@@ -80,6 +84,18 @@ jobs:
           path: modular-gate-runs.json
           if-no-files-found: warn
           retention-days: 30
+
+  candidate-catalog:
+    name: Verify the release candidate and complete signed module catalog
+    needs: dispatch
+    if: ${{ inputs.suite == 'release' && inputs.package_run != '' && inputs.candidate_modules != '' }}
+    uses: ./.github/workflows/qa-release-candidate.yml
+    with:
+      head: ${{ needs.dispatch.outputs.head }}
+      package_run: ${{ inputs.package_run }}
+      version: ${{ inputs.package_version }}
+      modules: ${{ inputs.candidate_modules }}
+    secrets: inherit
 
   core-inventory:
     name: G9 core build inventory and G11 entrypoint inventory

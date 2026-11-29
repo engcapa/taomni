@@ -27,7 +27,7 @@ def command(*args: str, check: bool = True) -> str:
 
 def run_picker(argv: list[str], env: dict[str, str], log_path: Path) -> subprocess.CompletedProcess[str]:
     try:
-        result = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=60)
+        result = subprocess.run(argv, env=env, text=True, encoding="utf-8", capture_output=True, timeout=60)
     except subprocess.TimeoutExpired as error:
         output = error.stderr or error.stdout or ""
         if isinstance(output, bytes):

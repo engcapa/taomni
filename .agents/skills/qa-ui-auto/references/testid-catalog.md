@@ -1495,6 +1495,7 @@
 - `[data-testid="delimited-table"]` — display — F-FILEOPEN-1.delimited-table
 - `[data-testid="delimited-source"]` — interactive — F-FILEOPEN-1.delimited-source
 - `[data-testid="taoffice-media"]` — display — F-FILEOPEN-1.taoffice-media
+  ↳ `section[data-testid="taoffice-media"]` — alias
 - `[data-testid="archive-filter"]` — interactive — F-FILEOPEN-1.archive-filter
 - `[data-testid="archive-filter-clear"]` — interactive — F-FILEOPEN-1.archive-filter-clear
 - `[data-testid="archive-entry"]` — display — F-FILEOPEN-1.archive-entry
@@ -1512,6 +1513,7 @@
 - `[data-testid="archive-error"]` — display — F-FILEOPEN-1.archive-error
 - `[data-testid="taoffice-media-player"]` — interactive — F-FILEOPEN-1.taoffice-media-player
   ↳ `video[data-testid="taoffice-media-player"]` — alias
+  ↳ `video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"]` — alias
 - `[data-testid="taoffice-media-error"]` — display — F-FILEOPEN-1.taoffice-media-error
 - `[data-testid="taoffice-media-playback-mode"]` — interactive — F-FILEOPEN-1.taoffice-media-playback-mode
 - `[data-testid="taoffice-media-preparing"]` — display [optional] — F-FILEOPEN-1.taoffice-media-preparing
@@ -1547,6 +1549,7 @@
 - `[data-testid="taoffice-visio-shape-position"]` — interactive — F-FILEOPEN-1.taoffice-visio-shape-position
 - `.taoffice-visio-editor [role="alert"]` — display — F-FILEOPEN-1.taoffice-visio-shape-validation
 - `[data-testid="taoffice-visio-shape-text"]` — interactive — F-FILEOPEN-1.taoffice-visio-shape-text
+  ↳ `[data-testid="taoffice-visio-shape-text"]:enabled` — alias
 - `[data-testid="taoffice-visio-error"]` — display — F-FILEOPEN-1.taoffice-visio-error
 - `[data-testid="taoffice-visio-export"]` — interactive — F-FILEOPEN-1.taoffice-visio-export
 - `[data-testid="taoffice-visio-export-pdf"]` — interactive — F-FILEOPEN-1.taoffice-visio-export-pdf

@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-041
 title: Render Visio pages, search diagram text and export the selected page
-description: Recover from a damaged file and a system-open error, then render a two-page VSDX, navigate search results with keyboard and button controls, and download the matching SVG.
+description: Recover from a damaged file and a system-open error, then render a two-page Microsoft Visio-generated VSDX, navigate search results with keyboard and button controls, and download the matching SVG.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-visio, crash-regression]

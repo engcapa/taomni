@@ -86,6 +86,13 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"platform={os.environ['QA_CACHE_PLATFORM']}-{scope}\n")
           PY
+      - name: Match the Linux release core size profile
+        if: runner.os == 'Linux' && matrix.mode == 'native' && matrix.profile == 'release'
+        run: |
+          echo 'CARGO_PROFILE_RELEASE_LTO=thin' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_OPT_LEVEL=s' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_STRIP=symbols' >> "$GITHUB_ENV"
       - name: Native QA reusable runtime key
         id: reusable-key
         if: matrix.mode == 'native' && inputs.operation == 'build'

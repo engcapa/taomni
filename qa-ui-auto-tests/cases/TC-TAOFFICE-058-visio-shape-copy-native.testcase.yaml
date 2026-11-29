@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-058
 title: Save and reopen a signed Visio shape copy through the native dialog
-description: Edit a selected VSDX shape, export its edited page as PDF, verify draft and focus behavior, save a copy and keep the source intact.
+description: Edit an enabled field in a Microsoft Visio-generated VSDX, export its edited page as PDF, verify draft and focus behavior, save a copy and keep the source intact.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-visio, native-boundary, crash-regression]
@@ -34,9 +34,9 @@ steps:
 - select_option: {selector: '[data-testid="taoffice-visio-shape"]', value: '3'}
 - eval_readonly:
     expression: >-
-      document.querySelector('.taoffice-visio-fields textarea')?.value === "Delivery"
+      document.querySelector('.taoffice-visio-fields textarea')?.value === "Delivery\n"
     expect_truthy: true
-- fill: {selector: '[data-testid="taoffice-visio-shape-text"]', value: Release confirmed}
+- fill: {selector: '[data-testid="taoffice-visio-shape-text"]:enabled', value: Release confirmed}
 - fill: {selector: '[data-testid="taoffice-visio-shape-position"][data-field="PinX"]', value: '4.25'}
 - press: {selector: '[data-testid="taoffice-visio-shape-text"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-visio-edit-shapes"]'
@@ -62,7 +62,7 @@ steps:
     kind: save
     action: cancel
     trigger: '[data-testid="taoffice-visio-save-copy"]'
-- assert_enabled: '[data-testid="taoffice-visio-save-copy"]'
+- wait_for: {selector: '[data-testid="taoffice-visio-save-copy"]:enabled', timeout_sec: 5}
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/revised.vsdx', absent: true}
 - native_file_dialog:

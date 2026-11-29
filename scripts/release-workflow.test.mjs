@@ -10,6 +10,23 @@ import { test } from "node:test";
 const workflow = readFileSync(fileURLToPath(new URL("../.github/workflows/release.yml", import.meta.url)), "utf8").replace(/\r\n/g, "\n");
 const coreAction = readFileSync(new URL("../.github/actions/stage-core-updater/action.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const coreScript = coreAction.split("      run: |\n")[1];
+test("Linux AppImage size optimization retains payload verification and re-signs before collection", () => {
+  const entry = readFileSync(new URL("../.github/workflows/qa-ui-auto-entry.yml", import.meta.url), "utf8");
+  for (const setting of ["LTO=thin", "CODEGEN_UNITS=1", "OPT_LEVEL=s", "STRIP=symbols"]) {
+    assert(workflow.includes(`CARGO_PROFILE_RELEASE_${setting}`));
+    assert(entry.includes(`CARGO_PROFILE_RELEASE_${setting}`));
+  }
+  const build = workflow.split("  build:\n")[1].split("  build-macos:\n")[0];
+  assert(build.indexOf("Compact and re-sign") < build.indexOf("Verify Linux core installer contents"));
+  assert(build.indexOf("Verify Linux core installer contents") < build.indexOf("Collect workflow artifacts"));
+  const script = readFileSync(new URL("./compact-linux-release.sh", import.meta.url), "utf8");
+  assert(script.indexOf("scripts/linux_appimage.py") < script.indexOf("tauri signer sign"));
+  assert(script.indexOf("tauri signer sign") < script.indexOf("scripts/verify-updater-signatures.mjs"));
+  assert.match(script, /signer sign --app-version/);
+  assert.match(script, /TAURI_SIGNING_PRIVATE_KEY/);
+  assert.doesNotMatch(script, /--private-key\s/);
+});
+
 test("the Windows base excludes SocksCap and desktop installers retain their platform resources", () => {
   const config = (target = "") => JSON.parse(readFileSync(new URL(`../src-tauri/tauri${target}.conf.json`, import.meta.url), "utf8"));
   assert.deepEqual(config().bundle.resources, ["resources/licenses/*"]);

@@ -10,6 +10,20 @@ const drawing = editableVisio(bytes, pages);
 const page = drawing.pages[1];
 const shape = page.shapes[0];
 
+it("edits a Microsoft Visio package while preserving every other package part", () => {
+  const nativeBytes = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/visio-routing-office.vsdx")));
+  const native = editableVisio(nativeBytes, pages);
+  const target = native.pages[1].shapes.find(item => item.id === "3");
+  expect(target.fields.Text).toBe("Delivery\n");
+  const original = unzipSync(nativeBytes);
+  const desired = { Text: "Release confirmed", PinX: "4.25", FillForegnd: "#112233", LineColor: "#020304" };
+  const output = saveVisioCopy(native, new Map(Object.entries(desired).map(([field, value]) =>
+    [fieldKey(native.pages[1], target, field), value])));
+  const copy = unzipSync(output);
+  expect(Object.keys(copy).filter(path => Buffer.compare(copy[path], original[path]) !== 0)).toEqual([native.pages[1].path]);
+  expect(editableVisio(output, pages).pages[1].shapes.find(item => item.id === "3").fields).toMatchObject(desired);
+});
+
 function modify(path, transform) {
   const parts = unzipSync(bytes);
   parts[path] = new TextEncoder().encode(transform(new TextDecoder().decode(parts[path])));
