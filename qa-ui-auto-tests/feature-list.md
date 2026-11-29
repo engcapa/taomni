@@ -16880,6 +16880,7 @@ TC-TAOFFICE-017/018 覆盖 PDF 表单填写、关闭守卫、保存副本和原�
 TC-TAOFFICE-035/036 覆盖跨工作表重算、撤销输入和副本重开后的公式缓存。
 TC-TAOFFICE-019/020 覆盖 XLSX 表格列标题只读、数据行文字与数字编辑、输入校验、取消、保存副本、公式保留和原始文件摘要。
 TC-TAOFFICE-021/022 覆盖 DOCX 页面、页眉、正文混合格式和表格单元格编辑，以及共享关闭守卫、签名安装、原生另存和副本重开。
+TC-TAOFFICE-070/071 覆盖 Word 正文与页眉文本框的键盘和双击编辑、中文输入、正文选区恢复、锚点与宽度保留、原路径保存及重开。
 TC-TAOFFICE-023/024 覆盖 MSPDI 任务列表及甘特条、筛选、键盘重命名、原生保存和副本重开。
 TC-TAOFFICE-025/026 覆盖 WebM 解码、键盘定位完成、真实播放、离开标签暂停及原始媒体摘要。031/032 覆盖 Matroska 的同类行为。Media 0.3.2 在 macOS WKWebView 中通过签名宿主准备 MP4/H.264/AAC 播放副本；回执保留实际容器、解码状态、seeked 和切源历史。003/005 保留真实 WAV 时长及元数据记录，观察器只在已解码且时长有效后读取时间区间，避免 WebKitGTK 在加载初期将未知时长缓存为零。
 TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、资源分配、任务删除和保存重开。
@@ -17594,6 +17595,18 @@ controls:
   - id: taoffice-word-editor
     selector: '[data-testid="taoffice-word-editor"]'
     kind: display
+  - id: taoffice-word-textbox
+    selector: '[data-testid="taoffice-word-textbox"]'
+    kind: display
+  - id: taoffice-word-sheet
+    selector: '[data-testid="taoffice-word-sheet"]'
+    kind: display
+  - id: taoffice-word-textbox-select
+    selector: '[data-testid="taoffice-word-textbox-select"]'
+    kind: interactive
+  - id: taoffice-word-textbox-paragraph
+    selector: '[data-testid="taoffice-word-textbox-paragraph"]'
+    kind: interactive
   - id: taoffice-word-zoom-in
     selector: '[data-testid="taoffice-word-zoom-in"]'
     kind: interactive

@@ -10,6 +10,8 @@ export const MAX_PARAGRAPH_LENGTH = 4096;
 const isWord = (tag, name) => WORD_NS.has(tag?.uri) && tag.local === name;
 const TABLE_PATH = ["tbl", "tr", "tc"];
 const PARAGRAPH_MARKERS = new Set(["bookmarkStart", "bookmarkEnd", "proofErr", "commentRangeStart", "commentRangeEnd"]);
+const WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+const VML = "urn:schemas-microsoft-com:vml";
 
 function tableDepth(stack) {
   if (!isWord(stack[0], "document") || !isWord(stack[1], "body")) return -1;
@@ -19,7 +21,14 @@ function tableDepth(stack) {
   return ancestors.length / TABLE_PATH.length;
 }
 
-export function editableParagraphs(xml) {
+function boxParagraphDepth(stack) {
+  const shape = stack.at(-3);
+  if (!isWord(stack.at(-2), "txbxContent")) return -1;
+  const supported = (shape?.uri === WPS && shape.local === "txbx") || (shape?.uri === VML && shape.local === "textbox");
+  return supported ? 0 : -1;
+}
+
+export function editableParagraphs(xml, { insideTextBox = false } = {}) {
   const parser = new SaxesParser({ xmlns: true });
   const stack = [];
   const paragraphs = [];
@@ -35,7 +44,7 @@ export function editableParagraphs(xml) {
     if (isWord(tag, "p")) paragraphIndex++;
     if (stack.length === 2 && isWord(stack[0], "document") && isWord(tag, "body")) body = true;
     if (!paragraph && isWord(tag, "p")) {
-      const depth = tableDepth(stack);
+      const depth = insideTextBox ? boxParagraphDepth(stack) : tableDepth(stack);
       if (depth >= 0) paragraph = { depth: stack.length, index: paragraphIndex, tableDepth: depth, supported: true, spans: [] };
       return;
     }
@@ -76,7 +85,7 @@ export function editableParagraphs(xml) {
     stack.pop();
   });
   parser.write(xml).close();
-  if (!body) throw new Error("The DOCX package has no Word document body.");
+  if (!body && !insideTextBox) throw new Error("The DOCX package has no Word document body.");
   return paragraphs;
 }
 

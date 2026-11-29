@@ -1,6 +1,7 @@
 import { unzipSync, zipSync } from "fflate";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
-import { patchWordFormatting } from "./wordFormatting.js";
+import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
+import { defaultHeaderPaths, readWordTextBoxes } from "./wordTextBoxes.js";
 
 export const MAX_DOCX_BYTES = 16 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 64 * 1024 * 1024;
@@ -45,24 +46,44 @@ export function openDocx(bytes) {
   const paragraphs = editableParagraphs(xml);
   const protection = parts["word/settings.xml"] && /<[\w.-]*:?documentProtection\b/.test(decoder.decode(parts["word/settings.xml"]));
   const signed = [...names].some((name) => name.startsWith("_xmlsignatures/"));
-  return { bytes, parts, xml, editable: !protection && !signed, paragraphs: protection || signed ? [] : paragraphs };
+  const editable = !protection && !signed;
+  const headerPaths = editable && Object.keys(parts).some((path) => /^word\/header.*\.xml$/u.test(path))
+    ? defaultHeaderPaths(wordFormatting(xml), parts) : [];
+  const textBoxes = new Map();
+  if (editable) {
+    textBoxes.set(DOCX_DOCUMENT, readWordTextBoxes(xml, DOCX_DOCUMENT));
+    for (const path of new Set(headerPaths.filter((path) => path && parts[path]))) {
+      textBoxes.set(path, readWordTextBoxes(decoder.decode(parts[path]), path));
+    }
+  }
+  return { bytes, parts, xml, editable, paragraphs: editable ? paragraphs : [], textBoxes, headerPaths };
 }
 
-function editedXml(docx, edits) {
-  if (!edits.size) return docx.xml;
+function editedParts(docx, edits) {
+  if (!edits.size) return docx.parts;
   if (!docx.editable) throw new Error("The DOCX is protected.");
-  return patchWordFormatting(patchParagraphs(docx.xml, docx.paragraphs, edits), edits, docx.paragraphs);
+  const updates = {};
+  for (const [path, boxes] of docx.textBoxes) {
+    const body = path === DOCX_DOCUMENT;
+    const original = body ? docx.xml : decoder.decode(docx.parts[path]);
+    const targets = boxes.flatMap(({ fragments }) => fragments);
+    if (body) targets.push(...docx.paragraphs);
+    targets.sort((a, b) => a.spans[0].tagStart - b.spans[0].tagStart);
+    const text = patchParagraphs(original, targets, edits);
+    const xml = body ? patchWordFormatting(text, edits, docx.paragraphs) : text;
+    if (xml !== original) updates[path] = encoder.encode(xml);
+  }
+  return Object.keys(updates).length ? { ...docx.parts, ...updates } : docx.parts;
 }
 
 export function docxPreviewBytes(docx, edits) {
-  const xml = editedXml(docx, edits);
-  return zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(xml) }, { level: 0 });
+  return zipSync(editedParts(docx, edits), { level: 0 });
 }
 
 export function saveDocxCopy(docx, edits) {
-  const xml = editedXml(docx, edits);
-  if (xml === docx.xml) return docx.bytes;
-  const output = zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(xml) });
+  const parts = editedParts(docx, edits);
+  if (parts === docx.parts) return docx.bytes;
+  const output = zipSync(parts);
   if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 16 MiB.");
   return output;
 }

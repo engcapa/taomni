@@ -8,6 +8,14 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
   const { ns, children: wordChildren, child, attr, body, nodes: paragraphs, sectionLookup } = model;
   const indices = new Map(paragraphs.map((paragraph, index) => [paragraph, index]));
   const editable = new Map(document.paragraphs.map(paragraph => [paragraphs[paragraph.index], paragraph]));
+  const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
+  const boxContent = new Set(bodyBoxes.flatMap(({ blockIndices }) => blockIndices));
+  function bodyText(tag) {
+    for (let node = tag.parentElement; node; node = node.parentElement) {
+      if (indices.has(node)) return !boxContent.has(indices.get(node));
+    }
+    return true;
+  }
 
   function blocks(node) {
     return wordChildren(node).flatMap(item => {
@@ -17,7 +25,8 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
         const style = properties && attr(child(properties, "pStyle"), "val");
         const alignment = properties && attr(child(properties, "jc"), "val");
         const heading = /^(?:Title|Heading[1-6])$/i.test(style || "");
-        const text = paragraph?.text ?? Array.from(item.getElementsByTagNameNS(ns, "t"), tag => tag.textContent).join("");
+        const text = paragraph?.text ?? Array.from(item.getElementsByTagNameNS(ns, "t"))
+          .filter(bodyText).map((tag) => tag.textContent).join("");
         const block = { kind: "paragraph", paragraph, text, heading, section: sectionLookup.get(item),
           index: indices.get(item),
           align: ["center", "left", "right", "start", "end"].includes(alignment) ? alignment : undefined };
@@ -30,7 +39,7 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
         }
         let fragment = "";
         for (const tag of item.getElementsByTagNameNS(ns, "*")) {
-          if (tag.localName === "t") fragment += tag.textContent;
+          if (tag.localName === "t" && bodyText(tag)) fragment += tag.textContent;
           if (tag.localName === "br" && attr(tag, "type") === "page") {
             if (fragment) prefix.push({ ...block, text: fragment });
             prefix.push({ kind: "pageBreak", section: block.section });
@@ -79,8 +88,17 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
       page.push(block);
     }
   }
+  function anchors(block) {
+    return block.kind === "table" ? block.rows.flatMap((row) => row.flatMap((cell) => cell.blocks.flatMap(anchors))) : [block.index];
+  }
+  const textBoxes = pages.map((blocks, index) => {
+    const owning = new Set(blocks.flatMap(anchors));
+    const page = bodyBoxes.filter(({ anchor }) => owning.has(anchor));
+    const header = document.headerPaths?.[sections[index]];
+    return [...page, ...(document.textBoxes?.get(header) ?? [])];
+  });
   const formatting = paragraphs.map((_, index) => paragraphFormatting(model, index));
-  return { pages, sections, formatting, paper: wordPaperStyle(model, sections[0]) };
+  return { pages, sections, formatting, textBoxes, paper: wordPaperStyle(model, sections[0]) };
 }
 
 export function wordPaperStyle(model, section, edit) {

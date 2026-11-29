@@ -1671,6 +1671,10 @@
 - `.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]` — display — F-FILEOPEN-1.taoffice-word-landscape-paper
 - `[data-testid="taoffice-word-edit"]` — interactive — F-FILEOPEN-1.taoffice-word-edit
 - `[data-testid="taoffice-word-editor"]` — display — F-FILEOPEN-1.taoffice-word-editor
+- `[data-testid="taoffice-word-textbox"]` — display — F-FILEOPEN-1.taoffice-word-textbox
+- `[data-testid="taoffice-word-sheet"]` — display — F-FILEOPEN-1.taoffice-word-sheet
+- `[data-testid="taoffice-word-textbox-select"]` — interactive — F-FILEOPEN-1.taoffice-word-textbox-select
+- `[data-testid="taoffice-word-textbox-paragraph"]` — interactive — F-FILEOPEN-1.taoffice-word-textbox-paragraph
 - `[data-testid="taoffice-word-zoom-in"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-in
 - `[data-testid="taoffice-word-zoom-out"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-out
 - `[data-testid="taoffice-word-zoom-reset"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-reset
