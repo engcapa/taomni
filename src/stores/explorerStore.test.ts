@@ -36,9 +36,10 @@ describe("dedicated Explorer tab state", () => {
     expect(useExplorerStore.getState()).toMatchObject({ tabs: [], activeTabId: null });
   });
 
-  it("defers dirty viewer closure to the shared save/discard guard", async () => {
-    useExplorerStore.getState().openTab(viewer);
-    await useDocumentStore.getState().open("/docs/notes.txt");
+  it("defers dirty Markdown viewer closure to the shared save/discard guard", async () => {
+    const fileViewer = { path: "/docs/notes.md", kind: "markdown" as const };
+    useExplorerStore.getState().openTab({ ...viewer, fileViewer });
+    await useDocumentStore.getState().open(fileViewer.path);
     useDocumentStore.setState((state) => {
       const document = Object.values(state.documents)[0];
       if (!document) return state;
@@ -46,7 +47,7 @@ describe("dedicated Explorer tab state", () => {
     });
     useExplorerStore.getState().closeTab("viewer");
     expect(useExplorerStore.getState().tabs).toHaveLength(1);
-    expect(useDocumentStore.getState().closeRequest?.paths).toEqual(["/docs/notes.txt"]);
+    expect(useDocumentStore.getState().closeRequest?.paths).toEqual([fileViewer.path]);
     useDocumentStore.getState().closeRequest?.cancel?.();
     useDocumentStore.setState({ closeRequest: undefined });
     useExplorerStore.getState().closeTab("viewer");

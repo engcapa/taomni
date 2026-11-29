@@ -187,7 +187,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
           let draft = !readOnlyReason && !document.large ? readViewerDrafts()[key] : undefined;
           let backupDoc: ViewerDocument | null = null;
           let backupUpdatedAtMs = 0;
-          if (!readOnlyReason && !document.large && document.kind === "text") {
+          if (!readOnlyReason && !document.large) {
             try {
               const backups = await notepadBackupList();
               const match = backups.find((b) => b.docId === key || (b.path && documentPathKey(b.path) === key));

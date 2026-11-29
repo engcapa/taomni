@@ -17794,7 +17794,7 @@ controls:
   - id: viewer-close-dialog
     selector: '[data-testid="viewer-close-dialog"]'
     kind: display
-    note: Dirty named files use this confirmation. Untitled Notepad drafts close after recovery storage succeeds.
+    note: Viewers with explicit save or discard decisions use this confirmation. Local Notepad drafts close after recovery storage succeeds.
   - id: viewer-close-save
     selector: '[data-testid="viewer-close-save"]'
     kind: interactive

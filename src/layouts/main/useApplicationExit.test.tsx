@@ -2,6 +2,7 @@ import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tab } from "../../types";
 import type { ConfirmDialogOptions } from "../../components/sidebar/ConfirmDialog";
+import { confirmViewerExit } from "../../lib/openFile/closeGuard";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useApplicationExit } from "./useApplicationExit";
@@ -89,5 +90,15 @@ describe("useApplicationExit open-tab guard", () => {
     await act(async () => { await request(); });
     expect(confirmAppExit).toHaveBeenCalledTimes(1);
     expect(exitApp).not.toHaveBeenCalled();
+  });
+
+  it("passes existing Notepad tabs to the draft guard before asking to exit", async () => {
+    const fileViewer = { path: "C:\\notes\\new 2.txt", kind: "text" as const, mode: "taomni" as const };
+    useExplorerStore.getState().openTab({ id: "notepad", type: "file-viewer", title: "new 2.txt", closable: true, fileViewer });
+    const { confirmAppExit, request } = exitProbe([], true);
+    await act(async () => { await request(); });
+    expect(confirmViewerExit).toHaveBeenCalledWith([fileViewer]);
+    expect(vi.mocked(confirmViewerExit).mock.invocationCallOrder[0]).toBeLessThan(confirmAppExit.mock.invocationCallOrder[0]);
+    expect(exitApp).toHaveBeenCalledOnce();
   });
 });

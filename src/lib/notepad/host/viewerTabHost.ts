@@ -127,7 +127,7 @@ export const viewerTabHost: NotepadHostAdapter = {
         const matched = space.openTabs.filter(
           (t) => t.kind === "viewer" && t.fileViewer && keySet.has(documentPathKey(t.fileViewer.path)),
         );
-        guardViewerClose(matched.flatMap((tab) => tab.fileViewer ? [tab.fileViewer.path] : []), () => {
+        guardViewerClose(matched.flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : []), () => {
           for (const tab of matched) ws.closeWorkspaceTab(space.id, tab.id);
         });
       }

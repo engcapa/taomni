@@ -1,9 +1,9 @@
 id: TC-FILE-OPEN-001
-title: Explorer opens a shared text viewer, saves exact bytes and protects dirty close
+title: Explorer opens a shared text viewer, saves exact bytes and keeps a draft on close
 description: AC04/05/08/18/21. Real Explorer double-click and preview/edit entries share one canonical viewer. Edits, Save, Ctrl/Cmd+S,
-  dirty close/cancel/discard and reopen assert actual content, not only runtime-error absence. Browser byte oracle reads IndexedDB VFS
+  draft retention and reopen assert the restored text and original file bytes. Browser byte oracle reads IndexedDB VFS
   only; native disk effects are asserted independently in 002/003.
-ui_standard: [UI-DLG-04, UI-DLG-06]
+ui_standard: [UI-DST-05, UI-TAB-03]
 modes:
 - browser
 covers:
@@ -88,9 +88,16 @@ steps:
 
       '
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- assert_focus_on: '[data-testid="viewer-close-cancel"]'
-- press: Escape
-- assert_visible: '[data-testid="file-viewer"]'
+- wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: Unsaved close guard}
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/notes.txt
+    sha256: ${fixture.file_open_saved_sha}
+- dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
+- wait_for: '[data-testid="viewer-editor"] .cm-content'
+- assert_attribute: {selector: '[data-testid="file-viewer"]', name: data-dirty, equals: 'true'}
 - assert_items:
     selector: '[data-testid="viewer-editor"] .cm-line'
     equals:
@@ -99,20 +106,7 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_saved_sha}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="viewer-close-discard"]'
-- wait_for:
-    selector: '[data-testid="file-viewer"]'
-    state: detached
-- dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
-- wait_for: '[data-testid="viewer-editor"] .cm-content'
-- assert_items:
-    selector: '[data-testid="viewer-editor"] .cm-line'
-    equals:
-    - File open saved
-    - Second line
-    - 中文
-    - ''
+- assert_enabled: '[data-testid="viewer-save"]'
 - fill:
     selector: '[data-testid="viewer-editor"] .cm-content'
     value: 'Shortcut save once
@@ -172,43 +166,29 @@ verification:
     - 25
     - 26
   - id: R2
-    ui_standard: [UI-DLG-04, UI-DLG-06]
-    requirement: Cancel preserves dirty edits; discard does not write them; focused Ctrl/Cmd+S saves.
-    actions:
-    - 27
-    - 28
-    - 30
-    - 34
-    - 35
-    - 37
-    - 40
-    - 41
+    ui_standard: [UI-DST-05, UI-TAB-03]
+    requirement: Closing a named Notepad tab keeps unsaved edits without prompting. Reopen restores them and focused Ctrl/Cmd+S saves to the file.
+    actions: [27, 28, 34, 40, 41]
     checkpoints:
     - step: 29
-      expectation: The safe Cancel action has keyboard focus before Escape.
-    - step: 32
-      expectation: Cancel retains exact unsaved editor content.
+      expectation: The close button removes the dirty viewer tab.
+    - step: 30
+      expectation: Closing the Notepad tab shows no draft decision.
+    - step: 31
+      expectation: Explorer returns to the file browser.
     - step: 33
-      expectation: Cancelling close leaves saved disk-model bytes unchanged.
+      expectation: Closing leaves the previously saved bytes intact.
     - step: 36
-      expectation: Discard closes the actual viewer host.
-    - step: 39
-      expectation: Reopen reads the saved version rather than discarded draft.
+      expectation: Reopen marks the restored file as dirty.
+    - step: 37
+      expectation: Reopen shows the exact draft text.
     - step: 43
       expectation: Focused save chord writes exactly the edited text.
     - step: 45
       expectation: Entry and dirty-close lifecycle has no uncaught runtime errors.
     - step: 42
       expectation: After editing the line-terminated shortcut-save text, actual status cursor reports line2 column1.
-    results:
-    - 29
-    - 32
-    - 33
-    - 36
-    - 39
-    - 43
-    - 45
-    - 42
+    results: [29, 30, 31, 33, 36, 37, 42, 43, 45]
   - id: R3
     requirement: Binary errors keep a real system-app action; browser inability to launch the OS app is explicit and recoverable, not
       a silent blank page.

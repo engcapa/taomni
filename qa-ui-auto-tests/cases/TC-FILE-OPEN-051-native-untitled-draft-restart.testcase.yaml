@@ -1,5 +1,5 @@
 id: TC-FILE-OPEN-051
-title: Native Explorer keeps untitled drafts on tab close and application exit
+title: Native Explorer keeps named and untitled Notepad drafts at exit
 ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05, UI-WIN-02]
 covers: [F-EXPLORER-1, F-FILEOPEN-1, F-NOTEPAD-1]
 tags: [p0, file-open, notepad, draft, recovery, regression]
@@ -38,6 +38,17 @@ steps:
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path$="restored-draft.txt"][data-dirty="false"]'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
 - assert_no_runtime_errors: null
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'Latest unsaved 草稿'}
+- assert_attribute: {selector: '[data-testid="file-viewer"]', name: data-dirty, equals: 'true'}
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path$="restored-draft.txt"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Latest unsaved 草稿']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/restored-draft.txt', equals: 'Restart 草稿'}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -66,6 +77,17 @@ verification:
     - {step: 26, expectation: The unsaved marker disappears after the successful write.}
     - {step: 27, expectation: Closing and recovering the draft raised no runtime errors.}
     results: [15, 16, 17, 19, 20, 24, 25, 26, 27]
+  - id: R3
+    ui_standard: [UI-WIN-02, UI-DST-05]
+    requirement: Exiting with a named Notepad file shows only the standard open-tabs confirmation. The draft reopens as unsaved and the on-disk file keeps the explicit Save As contents.
+    actions: [28, 30]
+    checkpoints:
+    - {step: 29, expectation: The saved file has new unsaved edits.}
+    - {step: 31, expectation: The new process restores the same named file as dirty.}
+    - {step: 32, expectation: The reopened file contains the latest draft exactly.}
+    - {step: 33, expectation: The saved bytes have not changed.}
+    - {step: 34, expectation: Exiting and restoring the named draft raised no runtime errors.}
+    results: [31, 32, 33, 34]
   visual:
   - {check: Draft recovery feedback, method: automated, reason: The new process renders the active dirty tab and its content with no recovery banner.}
   native:
