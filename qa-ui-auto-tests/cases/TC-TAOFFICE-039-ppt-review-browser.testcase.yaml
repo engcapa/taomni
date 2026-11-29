@@ -131,15 +131,45 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_enabled: '[data-testid="taoffice-ppt-ribbon-redo"]'
-- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', key: Control+y, macos_key: Meta+Shift+z}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', name: value, equals: 已审阅}
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', key: Escape}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Enter}
+- assert_not_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Space}
+- assert_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value === 'Preserve this original speaker note.'
+- compose_text: {selector: '[data-testid="taoffice-ppt-notes-input"]', text: '演讲提纲', during_key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value === 'Keep the appendix chart and its data.'
+- press: {selector: '[data-testid="taoffice-ppt-prev"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value.includes('演讲提纲')
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value === 'Preserve this original speaker note.'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: speaker-notes
+    ui_standard: [UI-INP-06, UI-KEY-04]
+    requirement: The collapsible notes panel follows the selected slide and commits the composed text as one undoable edit.
+    actions: [115, 117, 120, 122, 124, 126]
+    checkpoints:
+    - {step: 116, expectation: The textarea is hidden when notes are collapsed.}
+    - {step: 118, expectation: Space reopens the notes panel.}
+    - {step: 121, expectation: The committed composition marks the presentation dirty.}
+    - {step: 123, expectation: The second slide shows its original note.}
+    - {step: 125, expectation: Returning to slide one shows its edited note.}
+    - {step: 127, expectation: One undo restores the original speaker note.}
+    results: [116, 118, 121, 123, 125, 127]
   - id: R1
     ui_standard: [UI-BTN-03]
     requirement: Save a copy stays disabled with a visible explanation until a slide has unsaved edits.

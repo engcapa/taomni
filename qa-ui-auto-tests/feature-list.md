@@ -17165,6 +17165,12 @@ controls:
   - id: taoffice-ppt-prev
     selector: '[data-testid="taoffice-ppt-prev"]'
     kind: interactive
+  - id: taoffice-ppt-notes-toggle
+    selector: '[data-testid="taoffice-ppt-notes-toggle"]'
+    kind: interactive
+  - id: taoffice-ppt-notes-input
+    selector: '[data-testid="taoffice-ppt-notes-input"]'
+    kind: interactive
   - id: taoffice-ppt-preview
     selector: '[data-testid="taoffice-ppt-preview"]'
     kind: display

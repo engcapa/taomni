@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, native-boundary, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-DLG-12, UI-FOC-02, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04]
+ui_standard: [UI-BTN-03, UI-DLG-12, UI-FOC-02, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-FBK-03, UI-INP-06]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -107,10 +107,34 @@ steps:
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', name: value, equals: Ready after review}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', key: Escape}
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: "发言提纲\nRead back from the saved presentation"}
+- press: {selector: '[data-testid="taoffice-ppt-notes-input"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value ===
+      '发言提纲\nRead back from the saved presentation'
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('[data-testid="taoffice-ppt-notes-input"]').value === 'Keep the appendix chart and its data.'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: original-speaker-notes
+    ui_standard: [UI-FBK-03, UI-INP-06]
+    requirement: Save writes multiline notes to the original and preserves the second slide's notes.
+    actions: [90, 91, 95, 98]
+    checkpoints:
+    - {step: 92, expectation: The save shortcut clears the current revision after commit.}
+    - {step: 97, expectation: Reopen reads back the multiline note on slide one.}
+    - {step: 99, expectation: Slide two still shows its original speaker note.}
+    results: [92, 97, 99]
   - id: R1
     ui_standard: [UI-BTN-03]
     requirement: Save a copy is available only while the current presentation has unsaved changes.

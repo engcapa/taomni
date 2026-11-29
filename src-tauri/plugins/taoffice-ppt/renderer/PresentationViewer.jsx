@@ -8,6 +8,7 @@ import { convertLegacyPresentation } from "./legacyPresentation.js";
 import { MAX_SLIDE_TEXT } from "./slideText.js";
 import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
+import { SpeakerNotes } from "./SpeakerNotes.jsx";
 import styles from "./presentationViewer.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -82,6 +83,7 @@ function Presentation({ source, presentation, active, label, legacy }) {
   const saveHint = useId();
   const draft = useDocumentDraft(source, (edits) => savePresentationCopy(presentation, edits), { concurrentEdits: true });
   const page = presentation.slides[slide];
+  const note = page.notes;
   const count = presentation.slides.length;
   const canSave = Boolean(source.saveCopy);
   const saveOriginal = canSave && !legacy && presentation.editable && !!source.saveOriginal;
@@ -137,7 +139,8 @@ function Presentation({ source, presentation, active, label, legacy }) {
 
   return <div className="taoffice-ppt-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (mode !== "new" && canSave && documentHistoryShortcut(event, source.platform, draft)) return;
+    const editingNotes = event.target.closest('[data-testid="taoffice-ppt-notes-input"]');
+    if (mode !== "new" && canSave && !editingNotes && documentHistoryShortcut(event, source.platform, draft)) return;
     if (mode === "edit" && event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -206,6 +209,8 @@ function Presentation({ source, presentation, active, label, legacy }) {
         label={label} titles={titles} active={active} select={setSlide}>
         {editor}
       </SlidePreview>
+      <SpeakerNotes note={note} label={label} editable={canSave && presentation.editable && note.editable}
+        value={draft.edits.get(note.key) ?? note.text} onEdit={(text) => draft.edit(note.key, text, note.text)} />
       <footer className="taoffice-ppt-statusbar">
         <Button data-testid="taoffice-ppt-prev" disabled={slide === 0}
           onClick={() => setSlide((value) => value - 1)}>{label("上一张", "Previous slide")}</Button>

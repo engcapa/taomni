@@ -47,6 +47,67 @@ describe("PPTX presentation packages", () => {
     expect(savePresentationCopy(opened, new Map())).toBe(bytes);
   });
 
+  it("updates only the speaker-notes part and preserves the slide number and other notes", () => {
+    const opened = openPresentation(bytes);
+    const note = opened.slides[0].notes;
+    expect(note).toMatchObject({ editable: true, text: "Preserve this original speaker note." });
+    const text = "发言提纲\nReview A & B";
+    const updated = openPresentation(savePresentationCopy(opened, new Map([[note.key, text]])));
+    expect(updated.slides[0].notes.text).toBe(text);
+    expect(xml(updated.parts[note.path])).toContain('type="slidenum"');
+    expect(xml(updated.parts[note.path])).toContain("Review A &amp; B");
+    for (const [part, original] of Object.entries(opened.parts)) {
+      if (part !== note.path) expect(updated.parts[part], part).toEqual(original);
+    }
+  });
+
+  it.each([true, false])("creates a notes slide with an existing master: %s", (keepMaster) => {
+    const parts = unzipSync(bytes);
+    const slideRels = "ppt/slides/_rels/slide1.xml.rels";
+    const notePath = "ppt/notesSlides/notesSlide1.xml";
+    const masterPath = "ppt/notesMasters/notesMaster1.xml";
+    const removeOverride = (name) => {
+      const path = "[Content_Types].xml";
+      parts[path] = encoder.encode(xml(parts[path]).replace(/<Override [^>]+\/>/gu, (entry) =>
+        entry.includes('PartName="/' + name + '"') ? "" : entry));
+    };
+    const removeRelationship = (path, type) => {
+      parts[path] = encoder.encode(xml(parts[path]).replace(/<Relationship [^>]+\/>/gu, (entry) =>
+        entry.includes("/" + type + '"') ? "" : entry));
+    };
+    removeRelationship(slideRels, "notesSlide");
+    removeOverride(notePath);
+    delete parts[notePath];
+    delete parts["ppt/notesSlides/_rels/notesSlide1.xml.rels"];
+    if (!keepMaster) {
+      removeRelationship("ppt/slides/_rels/slide2.xml.rels", "notesSlide");
+      removeRelationship("ppt/_rels/presentation.xml.rels", "notesMaster");
+      removeOverride("ppt/notesSlides/notesSlide2.xml");
+      removeOverride(masterPath);
+      delete parts["ppt/notesSlides/notesSlide2.xml"];
+      delete parts["ppt/notesSlides/_rels/notesSlide2.xml.rels"];
+      delete parts[masterPath];
+      delete parts["ppt/notesMasters/_rels/notesMaster1.xml.rels"];
+      parts["ppt/presentation.xml"] = encoder.encode(xml(parts["ppt/presentation.xml"])
+        .replace(/<p:notesMasterIdLst>.*?<\/p:notesMasterIdLst>/su, ""));
+    }
+    const opened = openPresentation(zipSync(parts));
+    const note = opened.slides[0].notes;
+    expect(note).toMatchObject({ editable: true, text: "" });
+    const text = " First note \nSecond line";
+    const updated = openPresentation(savePresentationCopy(opened, new Map([[note.key, text]])));
+    expect(updated.slides[0].notes.text).toBe(text);
+    expect(updated.notesMaster.path).toBe(masterPath);
+    expect(xml(updated.parts[slideRels])).toContain('Target="/' + notePath + '"');
+    const noteRels = xml(updated.parts["ppt/notesSlides/_rels/notesSlide1.xml.rels"]);
+    expect(noteRels).toContain('Target="/' + masterPath + '"');
+    expect(noteRels).toContain('Target="/ppt/slides/slide1.xml"');
+    expect(xml(updated.parts["[Content_Types].xml"])).toContain('PartName="/' + notePath + '"');
+    expect(updated.parts["ppt/slides/slide1.xml"]).toEqual(parts["ppt/slides/slide1.xml"]);
+    if (keepMaster) expect(updated.parts[masterPath]).toEqual(parts[masterPath]);
+    else expect(xml(updated.parts["ppt/notesMasters/_rels/notesMaster1.xml.rels"])).toContain('Target="/ppt/theme/theme1.xml"');
+  });
+
   it("filters external and root-escaping preview relationships without removing them from the saved copy", () => {
     const original = unzipSync(bytes);
     const name = "ppt/slides/_rels/slide1.xml.rels";

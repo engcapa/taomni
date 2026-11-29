@@ -101,7 +101,7 @@ export function slideParagraphs(xml) {
   return { paragraphs, visible };
 }
 
-function redistribute(spans, original, updated) {
+export function redistributeText(spans, original, updated) {
   if (spans.length === 1) return [updated];
   let offset = 0;
   const ranges = spans.map(({ text }) => {
@@ -148,7 +148,7 @@ export function patchSlideText(xml, paragraphs, edits) {
     const value = edits.get(paragraph.id);
     if (!validText(value)) throw new Error("Slide text must be a single line of at most 4096 characters.");
     if (value === paragraph.text) continue;
-    const replacement = redistribute(paragraph.spans, paragraph.text, value);
+    const replacement = redistributeText(paragraph.spans, paragraph.text, value);
     for (const [index, span] of paragraph.spans.entries()) {
       if (replacement[index] === span.text) continue;
       const closeTag = span.empty ? "</" + span.tagName + ">" : "";

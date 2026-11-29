@@ -31,6 +31,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.taoffice-ppt-notes {
+  border-block-start: 1px solid var(--taomni-divider);
+  background: var(--taomni-panel-bg);
+  padding: 2px 12px 4px;
+}
+
+.taoffice-ppt-notes-body textarea {
+  display: block;
+  width: 100%;
+  min-height: 3em;
+  resize: vertical;
+}
+
 .taoffice-ppt-normal {
   display: flex;
   flex: 1 1 0;
