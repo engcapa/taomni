@@ -1510,6 +1510,11 @@
 - `[data-testid="taoffice-ppt-conversion"]` — display — F-FILEOPEN-1.taoffice-ppt-conversion
 - `[data-testid="taoffice-ppt-conversion-cancel"]` — interactive — F-FILEOPEN-1.taoffice-ppt-conversion-cancel
 - `[data-testid="taoffice-ppt-retry"]` — interactive — F-FILEOPEN-1.taoffice-ppt-retry
+- `[data-testid="taoffice-ppt-ribbon"]` — display — F-FILEOPEN-1.taoffice-ppt-ribbon
+- `[data-testid="taoffice-ppt-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-undo
+- `[data-testid="taoffice-ppt-ribbon-redo"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-redo
+- `[data-testid="taoffice-ppt-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-home
+- `[data-testid="taoffice-ppt-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-view
 - `[data-testid="taoffice-ppt-edit"]` — interactive — F-FILEOPEN-1.taoffice-ppt-edit
 - `[data-testid="taoffice-ppt-error"]` — display — F-FILEOPEN-1.taoffice-ppt-error
 - `[data-testid="taoffice-ppt-new"]` — interactive — F-FILEOPEN-1.taoffice-ppt-new
@@ -1607,6 +1612,11 @@
 - `[data-testid="taoffice-word-error"]` — display — F-FILEOPEN-1.taoffice-word-error
 - `[data-testid="taoffice-word-retry"]` — interactive — F-FILEOPEN-1.taoffice-word-retry
 - `[data-testid="taoffice-word-preview"]` — display — F-FILEOPEN-1.taoffice-word-preview
+- `[data-testid="taoffice-word-ribbon"]` — display — F-FILEOPEN-1.taoffice-word-ribbon
+- `[data-testid="taoffice-word-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-undo
+- `[data-testid="taoffice-word-ribbon-redo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-redo
+- `[data-testid="taoffice-word-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-tab-home
+- `[data-testid="taoffice-word-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-tab-view
 - `[data-testid="taoffice-word-edit"]` — interactive — F-FILEOPEN-1.taoffice-word-edit
 - `[data-testid="taoffice-word-editor"]` — display — F-FILEOPEN-1.taoffice-word-editor
 - `[data-testid="taoffice-word-zoom-in"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-in

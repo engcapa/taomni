@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-word]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-FND-04]
+ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-FND-04, UI-TAB-02, UI-BTN-03, UI-KEY-04]
 timeout_sec: 140
 steps:
 - open: ${cfg.app.base_url}
@@ -80,6 +80,33 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-zoom-out"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '90%'}
 - assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-view"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', key: Home}
+- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-home"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-paragraph"][data-index="6"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+a, macos_key: Meta+a}
+- compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', text: 已审阅, during_key: Enter}
+- assert_enabled: '[data-testid="taoffice-word-ribbon-undo"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+z, macos_key: Meta+z}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="6"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "Waiting for approval"
+    expect_truthy: true
+- assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- assert_enabled: '[data-testid="taoffice-word-ribbon-redo"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+y, macos_key: Meta+Shift+z}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "已审阅"
+    expect_truthy: true
+- assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "Waiting for approval"
+    expect_truthy: true
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -120,6 +147,18 @@ verification:
     - {step: 43, expectation: Reset returns the page to its original scale.}
     - {step: 45, expectation: Zoom out changes the status bar to ninety percent.}
     results: [35, 37, 39, 41, 43, 45]
+  - id: document-ribbon-history
+    ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
+    requirement: The shared ribbon follows the selected panel and document history owns the platform's editing shortcuts.
+    actions: [47, 50, 55, 57, 62, 65]
+    checkpoints:
+    - {step: 49, expectation: Right Arrow activates View.}
+    - {step: 51, expectation: Home returns focus to the first ribbon tab.}
+    - {step: 58, expectation: Undo returns focus to the same editable field.}
+    - {step: 60, expectation: Undo returns to the last saved content and clears the dirty indicator.}
+    - {step: 63, expectation: Redo restores the Chinese text.}
+    - {step: 66, expectation: The quick access Undo command restores the previous text.}
+    results: [49, 51, 58, 60, 63, 66]
   visual:
   - {check: Word header and table, method: automated, reason: Browser assertions read the rendered page elements.}
   native:

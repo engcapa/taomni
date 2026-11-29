@@ -1,4 +1,6 @@
+import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
+import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { MAX_PRESENTATION_BYTES, openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { convertLegacyPresentation } from "./legacyPresentation.js";
@@ -77,7 +79,7 @@ function Presentation({ source, presentation, active, label, legacy }) {
   const focusTarget = useRef(null);
   const editHint = useId();
   const saveHint = useId();
-  const draft = useDocumentDraft(source, (edits) => savePresentationCopy(presentation, edits));
+  const draft = useDocumentDraft(source, (edits) => savePresentationCopy(presentation, edits), { concurrentEdits: true });
   const page = presentation.slides[slide];
   const count = presentation.slides.length;
   const canSave = Boolean(source.saveCopy);
@@ -123,15 +125,16 @@ function Presentation({ source, presentation, active, label, legacy }) {
   const editor = mode === "edit" && <div className="taoffice-ppt-editor" aria-label={label("幻灯片文本", "Slide text")}>
     {page.paragraphs.map((paragraph, index) => <label key={paragraph.id}>
       <span>{label("段落", "Paragraph")} {index + 1}</span>
-      <input ref={index === 0 ? editField : undefined} className="taomni-input" type="text" value={draft.edits.get(paragraph.id) ?? paragraph.text}
-        data-testid="taoffice-ppt-paragraph" disabled={draft.saving} maxLength={MAX_SLIDE_TEXT}
-        onChange={(event) => draft.edit(paragraph.id, event.target.value, paragraph.text)} />
+      <DocumentTextInput ref={index === 0 ? editField : undefined} className="taomni-input" type="text" value={draft.edits.get(paragraph.id) ?? paragraph.text}
+        data-testid="taoffice-ppt-paragraph" maxLength={MAX_SLIDE_TEXT}
+        onEdit={(value) => draft.edit(paragraph.id, value, paragraph.text)} />
     </label>)}
   </div>;
 
   return <div className="taoffice-ppt-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (mode === "edit" && event.key === "Escape" && !draft.saving) {
+    if (mode !== "new" && canSave && documentHistoryShortcut(event, source.platform, draft)) return;
+    if (mode === "edit" && event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       returnToPreview(editButton);
@@ -144,32 +147,41 @@ function Presentation({ source, presentation, active, label, legacy }) {
       save();
     }
   }}>
-    <div className="taoffice-ppt-toolbar" role="group" aria-label={label("演示文稿工具", "Presentation controls")}>
-      <Button data-testid="taoffice-ppt-prev" disabled={mode === "new" || slide === 0}
-        onClick={() => setSlide((value) => value - 1)}>{label("上一张", "Previous slide")}</Button>
-      <span aria-live="polite" data-testid="taoffice-ppt-position" className="taoffice-ppt-position">{pageStatus}</span>
-      <Button data-testid="taoffice-ppt-next" disabled={mode === "new" || slide === count - 1}
-        onClick={() => setSlide((value) => value + 1)}>{label("下一张", "Next slide")}</Button>
-      {canSave && <>
-        <Button ref={editButton} data-testid="taoffice-ppt-edit" aria-pressed={mode === "edit"}
-          aria-describedby={editReason ? editHint : undefined}
-          disabled={mode === "new" || (!canEdit && mode !== "edit") || draft.saving}
-          onClick={() => {
-            if (mode === "edit") returnToPreview(editButton);
-            else {
-              focusTarget.current = editField;
-              setMode("edit");
-            }
-          }}>{label("编辑幻灯片文本", "Edit slide text")}</Button>
-        <Button ref={newButton} data-testid="taoffice-ppt-new" aria-pressed={mode === "new"}
-          disabled={draft.dirty || draft.saving || mode === "new"} aria-describedby={draft.dirty ? saveHint : undefined}
-          onClick={() => setMode("new")}>{label("新建演示文稿…", "New presentation…")}</Button>
-        {mode !== "new" && <Button data-testid="taoffice-ppt-save" variant="primary" busy={draft.saving}
-          disabled={!canSaveCopy} aria-describedby={!canSaveCopy ? saveHint : undefined} onClick={save}>
-          {legacy ? label("保存 PPTX 副本…", "Save PPTX copy…") : label("保存副本…", "Save a copy…")}
-        </Button>}
-      </>}
-    </div>
+    <DocumentRibbon name={source.name} platform={source.platform} label={label}
+      draft={draft} canSave={canSave && canSaveCopy && mode !== "new"} onSave={save}
+      saveLabel={legacy ? label("保存 PPTX 副本…", "Save PPTX copy…") : label("保存副本…", "Save a copy…")}
+      saveTestId="taoffice-ppt-save" testId="taoffice-ppt-ribbon"
+      groupsByTab={[
+        { id: "home", label: label("开始", "Home"), groups: [{
+          label: label("幻灯片", "Slides"),
+          content: <>
+            <Button ref={newButton} data-testid="taoffice-ppt-new" aria-pressed={mode === "new"}
+              disabled={!canSave || draft.dirty || draft.saving || mode === "new"} aria-describedby={draft.dirty ? saveHint : undefined}
+              onClick={() => setMode("new")}>{label("新建演示文稿…", "New presentation…")}</Button>
+            <Button ref={editButton} data-testid="taoffice-ppt-edit" aria-pressed={mode === "edit"}
+              aria-describedby={editReason ? editHint : undefined}
+              disabled={mode === "new" || (!canEdit && mode !== "edit")}
+              onClick={() => {
+                if (mode === "edit") returnToPreview(editButton);
+                else {
+                  focusTarget.current = editField;
+                  setMode("edit");
+                }
+              }}>{label("编辑幻灯片文本", "Edit slide text")}</Button>
+          </>,
+        }] },
+        { id: "view", label: label("视图", "View"), groups: [{
+          label: label("导航", "Navigation"),
+          content: <>
+            <Button disabled={mode === "new" || slide === 0} onClick={() => setSlide((value) => value - 1)}>
+              {label("上一张", "Previous slide")}
+            </Button>
+            <Button disabled={mode === "new" || slide === count - 1} onClick={() => setSlide((value) => value + 1)}>
+              {label("下一张", "Next slide")}
+            </Button>
+          </>,
+        }] },
+      ]} />
     {legacy && mode !== "new" && <p className="taoffice-ppt-feedback" data-testid="taoffice-ppt-conversion">
       {label("已导入为 PPTX。请检查复杂版式、动画和嵌入对象。", "Imported as PPTX. Review complex layouts, animations and embedded objects.")}
     </p>}
@@ -187,6 +199,13 @@ function Presentation({ source, presentation, active, label, legacy }) {
         label={label} titles={titles} active={active} select={setSlide}>
         {editor}
       </SlidePreview>
+      <footer className="taoffice-ppt-statusbar">
+        <Button data-testid="taoffice-ppt-prev" disabled={slide === 0}
+          onClick={() => setSlide((value) => value - 1)}>{label("上一张", "Previous slide")}</Button>
+        <span aria-live="polite" data-testid="taoffice-ppt-position" className="taoffice-ppt-position">{pageStatus}</span>
+        <Button data-testid="taoffice-ppt-next" disabled={slide === count - 1}
+          onClick={() => setSlide((value) => value + 1)}>{label("下一张", "Next slide")}</Button>
+      </footer>
       {mode === "preview" && <p className="taoffice-ppt-feedback">{label("静态预览。动画和部分嵌入对象请在 PowerPoint 中查看。",
         "Static preview. Open in PowerPoint for animations and some embedded objects.")}</p>}
     </> : editor || <p className="taoffice-ppt-feedback" role="alert">{label("无法准备演示文稿预览。", "Could not prepare the presentation preview.")}</p>}

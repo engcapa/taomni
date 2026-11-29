@@ -16,14 +16,14 @@ export default defineConfig({
     name: "taoffice-word-host",
     enforce: "pre",
     resolveId(id) {
-      if (id === "react/jsx-runtime" || id === "lucide-react") return `\0taoffice-word:${id}`;
+      if (id === "react" || id === "react/jsx-runtime") return `\0taoffice-word:${id}`;
     },
     load(id) {
+      if (id === "\0taoffice-word:react") {
+        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useMemo } = globalThis.__taomniHost.React;";
+      }
       if (id === "\0taoffice-word:react/jsx-runtime") {
         return "export const { Fragment, jsx, jsxs } = globalThis.__taomniHost.jsxRuntime;";
-      }
-      if (id === "\0taoffice-word:lucide-react") {
-        return "export const { Loader2 } = globalThis.__taomniHost.icons;";
       }
     },
     writeBundle() {

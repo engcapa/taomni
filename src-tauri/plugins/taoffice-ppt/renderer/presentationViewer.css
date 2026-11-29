@@ -8,7 +8,7 @@
   color: var(--taomni-text);
 }
 
-.taoffice-ppt-toolbar,
+.taoffice-ppt-statusbar,
 .taoffice-ppt-actions {
   display: flex;
   flex-wrap: wrap;
@@ -16,12 +16,12 @@
   gap: 8px;
 }
 
-.taoffice-ppt-toolbar {
+.taoffice-ppt-statusbar {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--taomni-divider);
+  border-top: 1px solid var(--taomni-divider);
 }
 
-.taoffice-ppt-toolbar .taomni-btn[aria-pressed="true"] {
+.taoffice-ppt-statusbar .taomni-btn[aria-pressed="true"] {
   background: var(--taomni-selected);
   border-color: var(--taomni-selected-border);
 }

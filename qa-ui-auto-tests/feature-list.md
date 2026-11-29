@@ -17111,6 +17111,21 @@ controls:
   - id: taoffice-ppt-retry
     selector: '[data-testid="taoffice-ppt-retry"]'
     kind: interactive
+  - id: taoffice-ppt-ribbon
+    selector: '[data-testid="taoffice-ppt-ribbon"]'
+    kind: display
+  - id: taoffice-ppt-ribbon-undo
+    selector: '[data-testid="taoffice-ppt-ribbon-undo"]'
+    kind: interactive
+  - id: taoffice-ppt-ribbon-redo
+    selector: '[data-testid="taoffice-ppt-ribbon-redo"]'
+    kind: interactive
+  - id: taoffice-ppt-ribbon-tab-home
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]'
+    kind: interactive
+  - id: taoffice-ppt-ribbon-tab-view
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]'
+    kind: interactive
   - id: taoffice-ppt-edit
     selector: '[data-testid="taoffice-ppt-edit"]'
     kind: interactive
@@ -17401,6 +17416,21 @@ controls:
   - id: taoffice-word-preview
     selector: '[data-testid="taoffice-word-preview"]'
     kind: display
+  - id: taoffice-word-ribbon
+    selector: '[data-testid="taoffice-word-ribbon"]'
+    kind: display
+  - id: taoffice-word-ribbon-undo
+    selector: '[data-testid="taoffice-word-ribbon-undo"]'
+    kind: interactive
+  - id: taoffice-word-ribbon-redo
+    selector: '[data-testid="taoffice-word-ribbon-redo"]'
+    kind: interactive
+  - id: taoffice-word-ribbon-tab-home
+    selector: '[data-testid="taoffice-word-ribbon-tab-home"]'
+    kind: interactive
+  - id: taoffice-word-ribbon-tab-view
+    selector: '[data-testid="taoffice-word-ribbon-tab-view"]'
+    kind: interactive
   - id: taoffice-word-edit
     selector: '[data-testid="taoffice-word-edit"]'
     kind: interactive

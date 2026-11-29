@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-06, UI-LST-03, UI-LST-05]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -85,7 +85,7 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - assert_computed_style: {selector: '.taoffice-ppt-position', property: font-size, equals: '17px'}
 - assert_solid_text_contrast: {selector: '.taoffice-ppt-position', minimum: 4.5, composite_ancestors: true}
-- assert_element_geometry: {selector: '.taoffice-ppt-toolbar button', min_width: 24, min_height: 26, min_count: 5, viewport_margin: 0}
+- assert_element_geometry: {selector: '.taoffice-ribbon-panel:not([hidden]) button, .taoffice-ribbon-quick button, .taoffice-ppt-statusbar button', min_width: 24, min_height: 26, min_count: 5, viewport_margin: 0}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-damaged.pptx"]'
 - assert_text: {selector: '[data-testid="taoffice-ppt-error"]', contains: Could not open the PowerPoint file.}
@@ -112,6 +112,27 @@ steps:
       document.querySelector('.taoffice-ppt-normal iframe').sandbox.contains('allow-scripts') &&
       document.querySelector('.taoffice-ppt-normal iframe').contentDocument === null
 - screenshot: ppt-normal-view.png
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-view"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]', key: Home}
+- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-home"]'
+- press: {selector: '[data-testid="taoffice-ppt-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]'
+- assert_disabled: '[data-testid="taoffice-ppt-ribbon-redo"]'
+- fill: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', value: 已审阅}
+- assert_enabled: '[data-testid="taoffice-ppt-ribbon-undo"]'
+- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', key: Control+z, macos_key: Meta+z}
+- assert_focus_on: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_enabled: '[data-testid="taoffice-ppt-ribbon-redo"]'
+- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', name: value, equals: 已审阅}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -189,6 +210,19 @@ verification:
     - {step: 13, expectation: The first slide's PNG decodes.}
     - {step: 88, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
     results: [13, 88]
+  - id: document-ribbon-history
+    ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
+    requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
+    actions: [91, 94, 99, 101, 106, 109]
+    checkpoints:
+    - {step: 93, expectation: Right Arrow activates View.}
+    - {step: 95, expectation: Home focuses the first ribbon tab.}
+    - {step: 98, expectation: The unavailable history command is disabled.}
+    - {step: 102, expectation: Undo keeps focus on the same editable field.}
+    - {step: 104, expectation: Undo returns to saved content and clears the dirty indicator.}
+    - {step: 107, expectation: Redo restores the Chinese text.}
+    - {step: 110, expectation: Quick Access Undo restores the previously saved text.}
+    results: [93, 95, 98, 102, 104, 107, 110]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:

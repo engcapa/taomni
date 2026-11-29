@@ -7,23 +7,6 @@
   min-height: 0;
 }
 
-.taoffice-word-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px;
-  border-bottom: 1px solid var(--taomni-divider);
-}
-
-.taoffice-word-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--taomni-fs-title);
-  font-weight: 600;
-}
-
 .taoffice-word-preview {
   border: 0;
   flex: 1;

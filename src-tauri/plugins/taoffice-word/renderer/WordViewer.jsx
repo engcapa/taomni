@@ -3,6 +3,7 @@ import { WordEditingPage } from "./WordEditingPage.jsx";
 import { renderWordPreview } from "./wordPreview.js";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { useWordPreview } from "./useWordPreview.js";
 import styles from "./wordViewer.css?inline";
 
@@ -75,7 +76,7 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
   const previewFrame = useRef(null);
   const [zoom, setZoom] = useState(100);
   const conversionNote = useId();
-  const draft = useDocumentDraft(source, (edits) => saveDocxCopy(document, edits));
+  const draft = useDocumentDraft(source, (edits) => saveDocxCopy(document, edits), { concurrentEdits: true });
   const canEdit = !!source.saveCopy && document.paragraphs.length > 0;
 
   function applyPreviewZoom() {
@@ -114,6 +115,7 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
   }
   return <div className="taoffice-word-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (canEdit && documentHistoryShortcut(event, source.platform, draft)) return;
     if (editMode && event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -125,20 +127,28 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
       save();
     }
   }}>
-    <div className="taoffice-word-toolbar">
-      <span className="taoffice-word-name">{source.name}</span>
-      {canEdit && <>
-        <Button ref={toggle} data-testid="taoffice-word-edit"
-          aria-pressed={editMode}
-          onClick={() => editMode ? showPreview() : setEditMode(true)}>
-          {editMode ? label("返回阅读视图", "Return to reading view") : label("编辑文档", "Edit document")}
-        </Button>
-        <Button variant="primary" data-testid="taoffice-word-save" disabled={!draft.dirty}
-          busy={draft.saving} aria-describedby={legacy ? conversionNote : undefined} onClick={save}>
-          {legacy ? label("保存 DOCX 副本…", "Save DOCX copy…") : label("保存副本", "Save a copy")}
-        </Button>
-      </>}
-    </div>
+    <DocumentRibbon name={source.name} platform={source.platform} label={label}
+      draft={draft} canSave={canEdit && draft.dirty} onSave={save}
+      saveLabel={legacy ? label("保存 DOCX 副本…", "Save DOCX copy…") : label("保存副本…", "Save a copy…")}
+      saveTestId="taoffice-word-save" testId="taoffice-word-ribbon"
+      groupsByTab={[
+        { id: "home", label: label("开始", "Home"), groups: [{
+          label: label("编辑", "Editing"),
+          content: <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
+            disabled={!canEdit} aria-describedby={legacy ? conversionNote : undefined}
+            onClick={() => editMode ? showPreview() : setEditMode(true)}>
+            {editMode ? label("返回阅读视图", "Return to reading view") : label("编辑文档", "Edit document")}
+          </Button>,
+        }] },
+        { id: "view", label: label("视图", "View"), groups: [{
+          label: label("显示比例", "Zoom"),
+          content: <>
+            <Button disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 10))}>{label("缩小", "Zoom out")}</Button>
+            <Button onClick={() => setZoom(100)}>100%</Button>
+            <Button disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 10))}>{label("放大", "Zoom in")}</Button>
+          </>,
+        }] },
+      ]} />
     {legacy && <p id={conversionNote} className="taoffice-word-conversion" data-testid="taoffice-word-conversion">
       {label("分页、文本框和复杂布局可能在转换后变化。可将编辑结果保存为 DOCX 副本。",
         "Page breaks, text boxes, and complex layouts may change during conversion. Edits can be saved as a DOCX copy.")}
