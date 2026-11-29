@@ -39,7 +39,7 @@ steps:
     preserve_dirty_drafts: true
     expect_exit_confirmation:
       title: Exit
-      message: There is 1 open tab. Exit Taomni and close it?
+      message: There are 2 open tabs. Exit Taomni and close them?
       confirm_label: Exit
 - press: {selector: '[data-testid="side-tab-explorer"]', key: Enter}
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
