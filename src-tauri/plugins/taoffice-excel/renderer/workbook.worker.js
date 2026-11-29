@@ -16,6 +16,9 @@ self.onmessage = async ({ data }) => {
         break;
       case "view": output = session.view(input); break;
       case "apply": output = session.apply(input); break;
+      case "pasteSelection": output = session.pasteSelection(input); break;
+      case "findNext": output = session.findNext(input); break;
+      case "replaceText": output = session.replaceText(input); break;
       case "format": output = session.format(input); break;
       case "freeze": output = session.freeze(input); break;
       case "resize": output = session.resize(input); break;

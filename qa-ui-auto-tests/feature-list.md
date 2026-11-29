@@ -17410,6 +17410,36 @@ controls:
   - id: taoffice-excel-freeze
     selector: '[data-testid="taoffice-excel-freeze"]'
     kind: interactive
+  - id: taoffice-excel-leading-frozen-cell
+    selector: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
+    kind: display
+  - id: taoffice-excel-find
+    selector: '[data-testid="taoffice-excel-find"]'
+    kind: interactive
+  - id: taoffice-excel-replace
+    selector: '[data-testid="taoffice-excel-replace"]'
+    kind: interactive
+  - id: taoffice-excel-find-dialog
+    selector: '[data-testid="taoffice-excel-find-dialog"]'
+    kind: display
+  - id: taoffice-excel-find-input
+    selector: '[data-testid="taoffice-excel-find-input"]'
+    kind: interactive
+  - id: taoffice-excel-replacement
+    selector: '[data-testid="taoffice-excel-replacement"]'
+    kind: interactive
+  - id: taoffice-excel-find-close
+    selector: '[data-testid="taoffice-excel-find-close"]'
+    kind: interactive
+  - id: taoffice-excel-find-next
+    selector: '[data-testid="taoffice-excel-find-next"]'
+    kind: interactive
+  - id: taoffice-excel-replace-all
+    selector: '[data-testid="taoffice-excel-replace-all"]'
+    kind: interactive
+  - id: taoffice-excel-find-status
+    selector: '[data-testid="taoffice-excel-find-status"]'
+    kind: display
   - id: taoffice-excel-edit-cell
     selector: '[data-testid="taoffice-excel-edit-cell"]'
     kind: interactive

@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-FBK-03]
+ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-FBK-03, UI-KEY-02, UI-DLG-05]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -68,6 +68,27 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
 - wait_for: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+f, macos_key: Meta+f}
+- assert_focus_on: '[data-testid="taoffice-excel-find-input"]'
+- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: keyboard}
+- press: Enter
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
+- fill: {selector: '[data-testid="taoffice-excel-replacement"]', value: Mouse}
+- press: {selector: '[data-testid="taoffice-excel-replace-all"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Replaced text in 1 cell.'}
+- press: {selector: '[data-testid="taoffice-excel-find-input"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -103,6 +124,18 @@ verification:
     - {step: 49, expectation: The selected cell retains focus.}
     - {step: 58, expectation: The formatted value is read from the reopened original workbook.}
     results: [48, 49, 58]
+  - id: find-and-replace-save
+    ui_standard: [UI-KEY-02, UI-FOC-02, UI-DLG-05, UI-FBK-03]
+    requirement: Search and replace the active sheet text and reopen the updated original XLSX.
+    actions: [61, 64, 67, 69, 72, 80]
+    checkpoints:
+    - {step: 62, expectation: The platform shortcut focuses the search field.}
+    - {step: 65, expectation: Enter locates A2.}
+    - {step: 68, expectation: The dialog reports one replacement.}
+    - {step: 70, expectation: Escape restores focus to the opener.}
+    - {step: 73, expectation: The ribbon reports a clean saved revision.}
+    - {step: 81, expectation: The reopened original contains the replacement text.}
+    results: [62, 65, 68, 70, 73, 81]
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:

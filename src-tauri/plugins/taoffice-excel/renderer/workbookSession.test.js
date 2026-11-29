@@ -47,6 +47,22 @@ describe("BetterOffice workbook session", () => {
     expect(session.describe().revision).toBe(0);
   });
 
+  it("translates relative and mixed references in a copied rectangle and undoes the paste as one edit", () => {
+    const formula = "B2+$B$2+B$2+$B2";
+    session.pasteSelection({
+      revision: 0, sheetId, start: { row: 2, column: 5 },
+      copy: {
+        origin: { row: 1, column: 4 },
+        inputs: [[{ formula }, { value: { kind: "text", value: "0012" } }]],
+      },
+    });
+    expect(cell(2, 5).input).toBe("=C3+$B$2+C$2+$B3");
+    expect(cell(2, 6).typedValue).toEqual({ kind: "text", value: "0012" });
+    session.move({ revision: 1, direction: "undo" });
+    expect(cell(2, 5).input).toBe("");
+    expect(cell(2, 6).value).toBe("");
+  });
+
   it("reopens formatted, resized and frozen output while preserving workbook objects", () => {
     session.apply({ revision: 0, sheetId, start: { row: 1, column: 1 }, inputs: [["0.25"]] });
     session.format({ revision: 1, sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 1 }, format: "percent" });
@@ -68,5 +84,31 @@ describe("BetterOffice workbook session", () => {
     } finally {
       reopened.dispose();
     }
+  });
+
+  it("replaces matching text without modifying protected headings, formula cells or numbers", () => {
+    const find = { revision: 0, sheetId, query: "keyboard" };
+    const found = session.findNext({ ...find, cursor: { row: 0, column: 0 } });
+    expect(found.a1).toBe("A2");
+    expect(session.findNext({ ...find, cursor: { row: 1, column: 1 } }).a1).toBe("A2");
+    expect(session.findNext({ ...find, query: "No matching cell", cursor: { row: 0, column: 0 } })).toBeNull();
+    const result = session.replaceText({ ...find, replacement: "Mouse" });
+    expect(result.replaced).toBe(1);
+    expect(cell(1, 0).value).toBe("Mouse");
+    expect(cell(1, 1).input).toBe("12");
+    expect(cell(1, 2).input).toBe("=B2*2");
+    expect(session.replaceText({ revision: 1, sheetId, query: "Product", replacement: "Name" }).replaced).toBe(0);
+    expect(cell(0, 0).value).toBe("Product");
+    session.move({ revision: 1, direction: "undo" });
+    expect(cell(1, 0).value).toBe("Keyboard");
+  });
+
+  it("finds the next matching column and row before wrapping to the first match", () => {
+    session.apply({ revision: 0, sheetId, start: { row: 1, column: 4 },
+      inputs: [["Memo", "memo"], ["Memo", ""]] });
+    const find = { revision: 1, sheetId, query: "memo" };
+    expect(session.findNext({ ...find, cursor: { row: 1, column: 4 } }).a1).toBe("F2");
+    expect(session.findNext({ ...find, cursor: { row: 1, column: 5 } }).a1).toBe("E3");
+    expect(session.findNext({ ...find, cursor: { row: 2, column: 4 } }).a1).toBe("E2");
   });
 });

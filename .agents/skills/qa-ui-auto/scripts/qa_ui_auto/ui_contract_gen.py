@@ -25,6 +25,7 @@ def dialog_case(entry: dict) -> dict:
     panel = selector("panel")
     first = selector("first")
     last = selector("last")
+    modes = entry.get("modes", ["browser", "native"])
     steps = list(entry["open"])
     if not steps:
         raise ValueError(f"{slug} needs a product entry")
@@ -83,14 +84,17 @@ def dialog_case(entry: dict) -> dict:
     step("assert_no_runtime_errors", None)
     return {
         "id": PREFIX + slug, "title": entry["title"], "covers": entry["covers"],
-        "fixtures": entry["fixtures"], "modes": ["browser", "native"], "tags": ["ui-contract", "auto-generated"],
+        "fixtures": entry["fixtures"], "modes": modes,
+        "tags": ["ui-contract", "auto-generated", *entry.get("tags", [])],
         "ui_standard": sorted({rule for req in requirements for rule in req["ui_standard"]}),
         "steps": steps,
         "verification": {"review": "reviewed", "requirements": requirements,
                          "visual": [{"check": "Viewport fit", "method": "automated",
                                      "reason": "Measures the rendered dialog bounds."}],
                          "native": [{"check": "Packaged WebView", "method": "automated",
-                                     "reason": "Checks actual focus and geometry in the active desktop document."}]},
+                                     "reason": "Checks actual focus and geometry in the active desktop document."}]
+                         if "native" in modes else [{"check": "Packaged WebView", "method": "external",
+                                                      "reason": entry["native_evidence"]}]},
     }
 
 

@@ -1,5 +1,62 @@
 # Each entry reaches a private desktop control through its product UI.
 dialogs:
+  - slug: excel-find-browser
+    title: Excel Find and Replace keeps keyboard focus in the current workbook dialog
+    covers: [F-FILEOPEN-1]
+    fixtures: [reset_db, file_open_files]
+    modes: [browser]
+    native_evidence: TC-UIC-DLG-excel-find-native opens the same dialog in the signed Excel module.
+    tags: [taoffice-excel]
+    panel: taoffice-excel-find-dialog
+    heading: Find and Replace
+    first: taoffice-excel-find-input
+    last: taoffice-excel-replace-all
+    return_to: taoffice-excel-find
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-ui-contract-excel
+      - seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+      - seed_storage: {key: taomni.preview.taoffice-excel.workbook.v1, value: '${fixture.taoffice_workbook_model}'}
+      - reload_window: null
+      - &excel_explorer {click: '[data-testid="side-tab-explorer"]'}
+      - &excel_address_ready {wait_for: '[data-testid="explorer-tab"][data-active="true"]'}
+      - &excel_address_shortcut
+        press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+      - &excel_address_fill {fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}}
+      - &excel_address_enter {press: {selector: '[data-testid="explorer-address"]', key: Enter}}
+      - &excel_workbook_open {dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'}
+      - &excel_find_open {press: {selector: '[data-testid="taoffice-excel-find"]', key: Enter}}
+  - slug: excel-find-native
+    title: Signed Excel Find and Replace restores focus in the native workbook
+    covers: [F-FILEOPEN-1, F-Modules-1]
+    fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+    modes: [native]
+    tags: [taoffice-excel]
+    panel: taoffice-excel-find-dialog
+    heading: Find and Replace
+    first: taoffice-excel-find-input
+    last: taoffice-excel-replace-all
+    return_to: taoffice-excel-find
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-ui-contract-excel
+      - reload_window: null
+      - click: '[data-testid="ribbon-settings"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+      - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+      - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+      - click: '[data-testid="module-offline-submit"]'
+      - wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+      - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+      - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+      - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+      - *excel_explorer
+      - *excel_address_ready
+      - *excel_address_shortcut
+      - *excel_address_fill
+      - *excel_address_enter
+      - *excel_workbook_open
+      - *excel_find_open
   - slug: explorer-new-file
     title: Explorer New file keeps focus inside the form and returns to the New menu button
     covers: [F-EXPLORER-1]

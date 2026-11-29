@@ -1,11 +1,14 @@
 import { fromTsv } from "@betteroffice/xlsx/headless";
+import { Replace, Search } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { Worksheet } from "./Worksheet.jsx";
-import { COLUMNS, ROWS } from "./workbook.js";
+import { cellKey, COLUMNS, ROWS } from "./workbook.js";
 import { useWorkbookSession } from "./useWorkbookSession.js";
+import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -14,12 +17,15 @@ const ORIGIN = { row: 0, column: 0 };
 export function WorkbookWorkspace({ session, source, active, label }) {
   const id = React.useId();
   const cursors = React.useRef(new Map());
+  const clipboard = React.useRef(null);
   const [sheetIndex, setSheetIndex] = React.useState(0);
   const [cursor, setCursor] = React.useState(ORIGIN);
   const [selection, setSelection] = React.useState(null);
   const [columnWidth, setColumnWidth] = React.useState("12");
   const [range, setRange] = React.useState(null);
   const [projectionError, setProjectionError] = React.useState("");
+  const [find, setFind] = React.useState(null);
+  const [located, setLocated] = React.useState(null);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
   const row = Math.floor(cursor.row / ROWS) * ROWS;
@@ -58,6 +64,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const start = { row: Math.min(anchor.row, cursor.row), column: Math.min(anchor.column, cursor.column) };
   const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
   const frozen = !!visible?.window.frozenRows && !!visible?.window.frozenCols;
+  const findLabel = label("查找", "Find");
+  const replaceLabel = label("替换", "Replace");
+  const findChord = source.platform === "macos" ? "⌘F" : "Ctrl+F";
   const groups = [
     { id: "home", label: label("开始", "Home"), groups: [{
       label: label("数字", "Number"),
@@ -82,8 +91,16 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           data-testid="taoffice-excel-apply-width">{label("应用列宽", "Apply column width")}</Button>
       </form>,
     }, {
-      label: label("编辑", "Editing"), content: <Button disabled={groupDisabled}
-        onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>,
+      label: label("编辑", "Editing"), content: <>
+        <Button disabled={groupDisabled}
+          onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>
+        <IconButton data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
+          onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
+        <IconButton data-testid="taoffice-excel-replace" label={replaceLabel}
+          disabled={!permitted} onClick={(event) => setFind({ opener: event.currentTarget })}>
+          <Replace size={15} aria-hidden="true" />
+        </IconButton>
+      </>,
     }] },
     { id: "view", label: label("视图", "View"), groups: [{
       label: label("窗口", "Window"),
@@ -99,7 +116,29 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true,
     onSelect: (first) => setSelection(first),
     apply: (sheetId, _address, _original, input) => editor.apply(sheetId, cursor, [[input]]),
-    paste: (sheetId, start, text) => {
+    copy: (event, text, cells, first, last) => {
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", text);
+      const row = Math.min(first.row, last.row);
+      const column = Math.min(first.column, last.column);
+      const rows = Math.abs(first.row - last.row) + 1;
+      const columns = Math.abs(first.column - last.column) + 1;
+      const inputs = Array.from({ length: rows }, (_, vertical) => Array.from({ length: columns }, (_, horizontal) => {
+        const cell = cells.get(cellKey(row + vertical, column + horizontal));
+        return { value: cell?.typedValue ?? { kind: "empty" }, formula: cell?.formula };
+      }));
+      const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+      clipboard.current = { id, text, origin: { row, column }, inputs };
+      event.clipboardData.setData("application/x-taomni-workbook-selection", id);
+    },
+    paste: (sheetId, start, event) => {
+      const text = event.clipboardData.getData("text/plain");
+      const id = event.clipboardData.getData("application/x-taomni-workbook-selection");
+      const copy = clipboard.current;
+      if (id && copy?.id === id && copy.text === text) {
+        void editor.pasteSelection(sheetId, start, copy);
+        return;
+      }
       if (text) void editor.apply(sheetId, start, fromTsv(text));
     },
   };
@@ -111,6 +150,12 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         event.preventDefault();
         event.stopPropagation();
         save();
+        return;
+      }
+      if (!find && modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        event.stopPropagation();
+        setFind({ opener: document.activeElement });
         return;
       }
       if (!event.target.closest("input, textarea")) documentHistoryShortcut(event, source.platform, editor);
@@ -129,7 +174,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     <section id={`${id}-worksheet`} aria-labelledby={`${id}-sheet-${sheetIndex}`}
       role="tabpanel" className="taoffice-excel-panel">
       {visible && <Worksheet key={sheet.sheetId} range={visible} cursor={cursor} move={setCursor}
-        active={active} pending={pending} label={label} platform={source.platform} editor={gridEditor} />}
+        active={active} pending={pending} label={label} platform={source.platform} editor={gridEditor}
+        located={located} />}
     </section>
     <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
       {session.sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
@@ -138,6 +184,12 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
     {showConflict && <DocumentSaveConflict label={label} source={source} draft={editor} />}
+    {find && <WorkbookFindDialog editor={editor} sheetId={sheet.sheetId} label={label} returnFocus={find.opener}
+      onClose={() => setFind(null)} editable={permitted} cursor={cursor} onLocate={(point) => {
+        setSelection(null);
+        setCursor(point);
+        setLocated(point);
+      }} />}
     {editor.error && !showConflict && <p role="alert" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-error">{editor.error}</p>}
     {editor.output && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-output">
       {label("已保存副本", "Saved copy")} {editor.output}

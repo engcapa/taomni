@@ -186,3 +186,11 @@
 .taoffice-excel-enhanced :is(thead, [data-frozen-row]) [data-frozen-column] {
   z-index: var(--taomni-z-docked-overlay);
 }
+.taoffice-excel-find-fields,
+.taoffice-excel-find-fields label {
+  display: grid;
+  gap: var(--taomni-spacing-xs, 4px);
+}
+.taoffice-excel-find-fields {
+  gap: var(--taomni-spacing-sm, 8px);
+}

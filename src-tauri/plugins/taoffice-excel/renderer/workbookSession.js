@@ -1,9 +1,11 @@
-import { openWorkbook } from "@betteroffice/xlsx";
+import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
 import { unzipSync } from "fflate";
 import { COLUMNS, ROWS, columnName } from "./workbook.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
+const LAST_ROW = 1048575;
+const LAST_COLUMN = 16383;
 
 function packageParts(bytes) {
   if (!bytes.byteLength || bytes.byteLength > MAX_WORKBOOK_BYTES) {
@@ -53,7 +55,7 @@ function rectangle(topLeft, rows, columns) {
   const { row, column } = topLeft;
   if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0
     || rows < 1 || columns < 1 || rows * columns > MAX_BATCH_CELLS
-    || row + rows > 1048576 || column + columns > 16384) {
+    || row + rows > LAST_ROW + 1 || column + columns > LAST_COLUMN + 1) {
     throw new Error("The range exceeds the workbook editing limit.");
   }
   return { row: row + rows - 1, column: column + columns - 1 };
@@ -118,7 +120,7 @@ export class WorkbookSession {
       const columnIndex = column + horizontal;
       const tableMetadata = this.restrictedTableCell(sheetId, rowIndex, columnIndex);
       return { row: rowIndex, column: columnIndex, value: cell.displayText, input: this.handle.cell(index, rowIndex, columnIndex).input,
-        formula: cell.formula, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
+        formula: cell.formula, typedValue: cell.value, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
           (sheet) => sheet.sheetId === sheetId && sheet.editable) ? "input" : undefined };
     }));
     return { rows, columns, cells, frozenRows, frozenCols, columnWidths,
@@ -143,6 +145,87 @@ export class WorkbookSession {
       }
     }
     return this.applyBatch([{ op: "setCellInputs", target: rangeTarget(sheetId, start, end), inputs }]);
+  }
+
+  pasteSelection({ revision, sheetId, start, copy }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    const { origin, inputs } = copy;
+    const width = inputs[0]?.length ?? 0;
+    rectangle(origin, inputs.length, width);
+    rectangle(start, inputs.length, width);
+    const formulas = [];
+    const steps = [];
+    const targets = [];
+    inputs.forEach((line, row) => {
+      if (line.length !== width) throw new Error("Enter a rectangular cell range.");
+      line.forEach(({ value, formula }, column) => {
+        const point = { row: start.row + row, column: start.column + column };
+        if (this.restrictedTableCell(sheetId, point.row, point.column)) {
+          throw new Error("The range contains a table heading or total.");
+        }
+        const target = rangeTarget(sheetId, point, point);
+        if (formula) {
+          targets.push(target);
+          formulas.push({ formula,
+            from: { row: origin.row + row, col: origin.column + column },
+            to: { row: point.row, col: point.column } });
+        } else {
+          steps.push({ op: "setCellValues", target, values: [[value]] });
+        }
+      });
+    });
+    translateFormulasOn(this.handle, formulas).forEach((result, index) => {
+      if (!result.ok) throw new Error("Cannot translate a copied formula: " + result.error);
+      steps.push({ op: "setFormulas", target: targets[index], formulas: [[result.formula]] });
+    });
+    return this.applyBatch(steps);
+  }
+
+  findText({ revision, sheetId, query, range, limit = 500 }) {
+    this.checkRevision(revision, false);
+    this.sheetIndex(sheetId);
+    if (typeof query !== "string" || !query.length || query.length > 512) {
+      throw new Error("Enter a search term of up to 512 characters.");
+    }
+    return checkedResult(this.handle.findText({ text: query, sheetIds: [sheetId], range, limit }));
+  }
+
+  findNext({ revision, sheetId, query, cursor: { row, column } }) {
+    const blocks = [
+      [{ row, column: column + 1 }, { row, column: LAST_COLUMN }],
+      [{ row: row + 1, column: 0 }, { row: LAST_ROW, column: LAST_COLUMN }],
+      [{ row: 0, column: 0 }, { row: row - 1, column: LAST_COLUMN }],
+      [{ row, column: 0 }, { row, column }],
+    ];
+    for (const [start, end] of blocks) {
+      if (start.row > end.row || start.column > end.column) continue;
+      const range = rangeTarget(sheetId, start, end);
+      const { matches } = this.findText({ revision, sheetId, query, range, limit: 1 });
+      if (matches.length) return matches[0].cell;
+    }
+    return null;
+  }
+
+  replaceText({ revision, sheetId, query, replacement }) {
+    this.checkRevision(revision);
+    const { matches, truncated } = this.findText({ revision, sheetId, query });
+    if (truncated) throw new Error("Narrow the search before replacing more than 500 matches.");
+    if (typeof replacement !== "string" || replacement.length > 32767) throw new Error("The replacement is too long.");
+    const literal = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+    const steps = [];
+    for (const { cell } of matches) {
+      if (this.restrictedTableCell(sheetId, cell.row, cell.col)) continue;
+      const point = { row: cell.row, column: cell.col };
+      const target = rangeTarget(sheetId, point, point);
+      const original = checkedResult(this.handle.readCells({ ranges: [target] })).ranges[0].cells[0][0];
+      if (original.formula || original.value.kind !== "text") continue;
+      const value = original.value.value.replace(literal, () => replacement);
+      if (value === original.value.value) continue;
+      if (value.length > 32767) throw new Error("A replaced cell would exceed 32,767 characters.");
+      steps.push({ op: "setCellValues", target, values: [[{ kind: "text", value }]] });
+    }
+    return { state: steps.length ? this.applyBatch(steps) : this.state(), replaced: steps.length };
   }
 
   format({ revision, sheetId, start, end, format }) {
@@ -220,8 +303,8 @@ export class WorkbookSession {
     return bytes;
   }
 
-  checkRevision(revision) {
-    if (this.readOnly) throw new Error("This workbook bears a digital signature.");
+  checkRevision(revision, writing = true) {
+    if (writing && this.readOnly) throw new Error("This workbook bears a digital signature.");
     if (revision !== this.revision) throw new Error("Refresh the current worksheet revision before trying again.");
   }
 

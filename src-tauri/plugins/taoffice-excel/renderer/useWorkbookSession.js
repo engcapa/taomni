@@ -30,10 +30,11 @@ export function useWorkbookSession(session, source) {
     const task = session.call(name, { ...parameters, revision: current.current.revision })
       .then((updated) => {
         if (!mounted.current) return false;
-        current.current = updated;
-        setState(updated);
+        const state = updated.state ?? updated;
+        current.current = state;
+        setState(state);
         setOutput("");
-        return true;
+        return updated.state ? updated : true;
       }).catch((failure) => {
         if (mounted.current) setError(failure.message);
         return false;
@@ -115,6 +116,11 @@ export function useWorkbookSession(session, source) {
   return {
     revision: state.revision, canUndo: state.canUndo && !busy, canRedo: state.canRedo && !busy,
     busy, saving, dirty, error, output, permitted, apply, clear, save, saveFocus: saveOpener.current,
+    pasteSelection: (sheetId, start, copy) => applyOperation("pasteSelection", { sheetId, start, copy }),
+    findNext: (sheetId, query, cursor) =>
+      session.call("findNext", { sheetId, query, cursor, revision: current.current.revision }),
+    replaceText: (sheetId, query, replacement) =>
+      applyOperation("replaceText", { sheetId, query, replacement }),
     format: (sheetId, start, end, format) => applyOperation("format", { sheetId, start, end, format }),
     freeze: (sheetId, frozen) => applyOperation("freeze", { sheetId, frozen }),
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),

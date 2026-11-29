@@ -1610,6 +1610,16 @@
 - `[data-testid="taoffice-excel-column-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-column-width
 - `[data-testid="taoffice-excel-apply-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-apply-width
 - `[data-testid="taoffice-excel-freeze"]` — interactive — F-FILEOPEN-1.taoffice-excel-freeze
+- `tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]` — display — F-FILEOPEN-1.taoffice-excel-leading-frozen-cell
+- `[data-testid="taoffice-excel-find"]` — interactive — F-FILEOPEN-1.taoffice-excel-find
+- `[data-testid="taoffice-excel-replace"]` — interactive — F-FILEOPEN-1.taoffice-excel-replace
+- `[data-testid="taoffice-excel-find-dialog"]` — display — F-FILEOPEN-1.taoffice-excel-find-dialog
+- `[data-testid="taoffice-excel-find-input"]` — interactive — F-FILEOPEN-1.taoffice-excel-find-input
+- `[data-testid="taoffice-excel-replacement"]` — interactive — F-FILEOPEN-1.taoffice-excel-replacement
+- `[data-testid="taoffice-excel-find-close"]` — interactive — F-FILEOPEN-1.taoffice-excel-find-close
+- `[data-testid="taoffice-excel-find-next"]` — interactive — F-FILEOPEN-1.taoffice-excel-find-next
+- `[data-testid="taoffice-excel-replace-all"]` — interactive — F-FILEOPEN-1.taoffice-excel-replace-all
+- `[data-testid="taoffice-excel-find-status"]` — display — F-FILEOPEN-1.taoffice-excel-find-status
 - `[data-testid="taoffice-excel-edit-cell"]` — interactive — F-FILEOPEN-1.taoffice-excel-edit-cell
 - `[data-testid="taoffice-excel-cell-editor"]` — display — F-FILEOPEN-1.taoffice-excel-cell-editor
 - `[data-testid="taoffice-excel-input"]` — interactive — F-FILEOPEN-1.taoffice-excel-input

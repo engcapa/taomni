@@ -5,7 +5,7 @@ import { CellEdit } from "./CellEdit.jsx";
 const { React } = globalThis.__taomniHost;
 const { useLayoutEffect, useMemo, useRef, useState } = React;
 
-export function Worksheet({ range, cursor, move, active, pending, label, platform, editor }) {
+export function Worksheet({ range, cursor, move, active, pending, label, platform, editor, located }) {
   const { window, start } = range;
   const current = useRef(null);
   const grid = useRef(null);
@@ -35,6 +35,12 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     }
   }, [cursor, range, active, editing]);
 
+  useLayoutEffect(() => {
+    if (!located || !active || pending || located !== cursor) return;
+    setAnchor(null);
+    current.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [located, cursor, active, pending]);
+
   function select(next, extend = false) {
     const inWindow = next.row >= start.row && next.row < start.row + rowCount
       && next.column >= start.column && next.column < start.column + columnCount;
@@ -60,6 +66,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       return;
     }
     if (mod && event.key.toLowerCase() === "c") {
+      if (editor.copy) return;
       event.preventDefault();
       event.stopPropagation();
       setClipboardError(false);
@@ -162,10 +169,14 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     <div className="taoffice-excel-grid">
       <table role="grid" aria-label={label("工作表单元格", "Worksheet cells")} aria-busy={pending}
         aria-rowcount={window.rows + 1} aria-colcount={window.columns + 1} aria-readonly={!editor.permitted} aria-multiselectable="true"
-        tabIndex={-1} onKeyDown={onGridKey} onPaste={(event) => {
+        tabIndex={-1} onKeyDown={onGridKey} onCopy={(event) => {
+          if (!editing && active && !pending && editor.copy) {
+            editor.copy(event, tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor);
+          }
+        }} onPaste={(event) => {
           if (editing || !active || pending || !editor.paste) return;
           event.preventDefault();
-          void editor.paste(range.sheet, cursor, event.clipboardData.getData("text/plain"));
+          void editor.paste(range.sheet, cursor, event);
         }} onBlur={(event) => {
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) restoreFocus.current = false;
         }} ref={grid} data-testid="taoffice-excel-grid">

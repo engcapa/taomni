@@ -125,7 +125,10 @@ def setup(ctx: Any) -> None:
         files["damaged.pdf"] = b"This is not a PDF."
         ctx.values["taoffice_pdf_sha"] = hashlib.sha256(files["report.pdf"]).hexdigest()
         ctx.values["taoffice_locked_pdf_sha"] = hashlib.sha256(files["locked.pdf"]).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-015", "TC-TAOFFICE-016", "TC-TAOFFICE-019", "TC-TAOFFICE-020", "TC-TAOFFICE-063", "TC-TAOFFICE-064"}:
+    if ctx.case_id in {
+        "TC-TAOFFICE-015", "TC-TAOFFICE-016", "TC-TAOFFICE-019", "TC-TAOFFICE-020",
+        "TC-TAOFFICE-063", "TC-TAOFFICE-064", "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
+    }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id in {"TC-TAOFFICE-035", "TC-TAOFFICE-036"}:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))

@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05]
+ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-KEY-02, UI-DLG-05]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -55,6 +55,41 @@ steps:
     filename: quarterly - copy.xlsx
     contains: ['xl/styles.xml', 'xl/workbook.xml']
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=B2+$B$2+B$2+$B2'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: Control+c, macos_key: Meta+c}
+- click: '[data-testid="taoffice-excel-cell"][data-address="F3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+v, macos_key: Meta+v}
+- wait_for: '[data-testid="taoffice-excel-formula"][value="=C3+$B$2+C$2+$B3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+z, macos_key: Meta+z}
+- wait_for: '[data-testid="taoffice-excel-formula"][value=""]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+f, macos_key: Meta+f}
+- assert_focus_on: '[data-testid="taoffice-excel-find-input"]'
+- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: keyboard}
+- press: Enter
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
+- press: Escape
+- assert_not_visible: '[data-testid="taoffice-excel-find-dialog"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="F3"]'
+- wait_for: '[data-testid="taoffice-excel-cell-address"][value="A2"]'
+- press: {selector: '[data-testid="taoffice-excel-replace"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: keyboard}
+- fill: {selector: '[data-testid="taoffice-excel-replacement"]', value: Mouse}
+- press: {selector: '[data-testid="taoffice-excel-replace-all"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Replaced text in 1 cell.'}
+- press: {selector: '[data-testid="taoffice-excel-find-close"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', key: Control+z, macos_key: Meta+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Keyboard}
+- press: {selector: '[data-testid="taoffice-excel-find"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: Keyboard}
+- press: {selector: '[data-testid="taoffice-excel-find-next"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
+- press: {selector: '[data-testid="taoffice-excel-find-close"]', key: Enter}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -81,6 +116,27 @@ verification:
     - {step: 35, expectation: Right Arrow selects the View ribbon tab.}
     - {step: 37, expectation: The leading row and column are marked frozen.}
     results: [25, 26, 28, 30, 33, 35, 37]
+  - id: copy-mixed-formulas
+    ui_standard: [UI-FOC-02]
+    requirement: Copy and paste shifts relative formula coordinates while retaining anchored rows and columns, with one undo.
+    actions: [47, 49, 51]
+    checkpoints:
+    - {step: 50, expectation: The destination formula contains the shifted relative reference and the retained absolute reference.}
+    - {step: 52, expectation: Undo removes the pasted formula in the current cell.}
+    results: [50, 52]
+  - id: find-and-replace
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-DLG-05]
+    requirement: The shortcut searches forward from the active cell and the ribbon replaces matching text as one undoable action.
+    actions: [53, 56, 58, 62, 65, 67, 69]
+    checkpoints:
+    - {step: 54, expectation: The keyboard shortcut focuses the search field.}
+    - {step: 57, expectation: Enter locates A2 after wrapping from F3.}
+    - {step: 60, expectation: Escape restores focus to the opener.}
+    - {step: 61, expectation: The Name box shows A2 as the active cell.}
+    - {step: 66, expectation: The dialog reports that one text cell changed.}
+    - {step: 68, expectation: The replacement is visible in cell A2.}
+    - {step: 70, expectation: One undo restores the original value.}
+    results: [54, 57, 60, 61, 66, 68, 70]
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:
