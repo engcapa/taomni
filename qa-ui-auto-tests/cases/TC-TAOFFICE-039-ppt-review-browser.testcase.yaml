@@ -25,7 +25,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
 - assert_disabled: '[data-testid="taoffice-ppt-prev"]'
 - assert_disabled: '[data-testid="taoffice-ppt-save"]'
-- assert_text: {selector: '[data-testid="taoffice-ppt-save-hint"]', contains: Edit slide text to enable saving a copy.}
+- assert_text: {selector: '[data-testid="taoffice-ppt-save-hint"]', contains: Edit the presentation to enable saving a copy.}
 - eval_readonly:
     expression: >-
       document.querySelector('.taoffice-ppt-slide img').naturalWidth >= 960

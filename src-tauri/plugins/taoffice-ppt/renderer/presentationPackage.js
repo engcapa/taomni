@@ -8,10 +8,10 @@ import {
 } from "./presentationOpc.js";
 
 export const MAX_PRESENTATION_BYTES = 24 * 1024 * 1024;
+export const MAX_SLIDES = 300;
 const MAX_COPY_BYTES = 32 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 96 * 1024 * 1024;
 const MAX_PARTS = 4096;
-const MAX_SLIDES = 300;
 const PRES_KIND = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
 
 function archive(parts, level) {
@@ -63,8 +63,14 @@ function presentationSlides(parts, file, root) {
   });
 }
 
-export function openPresentation(bytes) {
+export function openPresentation(bytes, sharedParts) {
   const parts = loadParts(bytes);
+  if (sharedParts) {
+    for (const [path, bytes] of Object.entries(parts)) {
+      const base = sharedParts[path];
+      if (base?.length === bytes.length && bytes.every((value, index) => value === base[index])) parts[path] = base;
+    }
+  }
   const contentTypes = parseXml(parts["[Content_Types].xml"], "Types", [CONTENT_TYPES]);
   const rootLinks = checkedRelationships(relationships(parts, "_rels/.rels"));
   const file = [...rootLinks.values()].map((link) => internalTarget("", link, "officeDocument")).find(Boolean);
@@ -83,7 +89,7 @@ export function openPresentation(bytes) {
   const aspect = width > 0 && height > 0 ? width / height : 16 / 9;
   if (!Number.isFinite(aspect) || aspect > 8 || aspect < 1 / 8) throw invalidPackage();
   return {
-    bytes, parts, file, notesMaster: master,
+    bytes: sharedParts ? null : bytes, parts, file, notesMaster: master,
     slides: slides.map((slide, index) => ({ ...slide, notes: notes[index] })),
     width: Math.round(1440 * Math.min(1, aspect)),
     height: Math.round(1440 / Math.max(1, aspect)),
@@ -120,7 +126,7 @@ export function presentationPreviewBytes(presentation, edits) {
 }
 
 export function savePresentationCopy(presentation, edits) {
-  if (!edits.size) return presentation.bytes;
+  if (!edits.size && presentation.bytes) return presentation.bytes;
   if (!presentation.editable) throw new Error("This presentation is read-only.");
   const parts = changedParts(presentation, edits);
   applyPresentationNotes(parts, presentation, edits);

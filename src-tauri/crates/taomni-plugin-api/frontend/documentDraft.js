@@ -34,11 +34,17 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
   }
 
   function edit(id, value, original) {
-    if (task.current && !concurrentEdits) return;
     const next = new Map(history.snapshot().value);
     if (original === value) next.delete(id);
     else next.set(id, value);
-    if (history.change(next)) onMutation();
+    replaceEdits(next);
+  }
+
+  function replaceEdits(next) {
+    if (task.current && !concurrentEdits) return false;
+    if (!history.change(next)) return false;
+    onMutation();
+    return true;
   }
 
   function moveHistory(direction) {
@@ -212,7 +218,7 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
   }, [dirty, revision, revisionOffset, saving, source]);
 
   return {
-    edits, revision, dirty, saving, error, output, draftError, edit, save,
+    edits, revision, dirty, saving, error, output, draftError, edit, replaceEdits, save,
     clearError: () => setError(""), saveFocus: saveFocus.current,
     canUndo: history.canUndo, canRedo: history.canRedo,
     undo: () => moveHistory("undo"), redo: () => moveHistory("redo"),

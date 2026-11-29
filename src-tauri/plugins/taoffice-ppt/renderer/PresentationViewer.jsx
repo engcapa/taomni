@@ -3,13 +3,16 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
-import { MAX_PRESENTATION_BYTES, openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
+import { MAX_PRESENTATION_BYTES, MAX_SLIDES, openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { convertLegacyPresentation } from "./legacyPresentation.js";
 import { MAX_SLIDE_TEXT } from "./slideText.js";
 import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
 import { SpeakerNotes } from "./SpeakerNotes.jsx";
 import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
+import { slideLayouts } from "./presentationStructure.js";
+import { draftPresentation, useSlideStructure } from "./useSlideStructure.js";
+import { SlideStructureControls } from "./SlideStructureControls.jsx";
 import styles from "./presentationViewer.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -73,18 +76,19 @@ export default function PresentationViewer({ document: source, active }) {
   </section>;
 }
 
-function Presentation({ source, presentation, active, label, legacy }) {
-  const [selectedSlide, setSelectedSlide] = useState(presentation.slides[0].path);
+function Presentation({ source, presentation: base, active, label, legacy }) {
+  const [selectedSlide, setSelectedSlide] = useState(base.slides[0].path);
   const [mode, setMode] = useState("preview");
   const editButton = useRef(null);
   const newButton = useRef(null);
   const editField = useRef(null);
   const focusTarget = useRef(null);
   const surface = useRef(null);
-  const focusReorderedSlide = useRef(false);
+  const focusSlide = useRef(false);
   const editHint = useId();
   const saveHint = useId();
-  const draft = useDocumentDraft(source, (edits) => savePresentationCopy(presentation, edits), { concurrentEdits: true });
+  const draft = useDocumentDraft(source, (edits) => savePresentationCopy(draftPresentation(base, edits), edits), { concurrentEdits: true });
+  const presentation = draftPresentation(base, draft.edits);
   const order = draft.edits.get(SLIDE_ORDER_EDIT);
   const slides = useMemo(() => slideOrder(presentation.slides, order), [presentation, order]);
   const slideIds = useMemo(() => slides.map(({ path }) => path), [slides]);
@@ -99,6 +103,13 @@ function Presentation({ source, presentation, active, label, legacy }) {
   const canSaveCopy = draft.dirty || (legacy && !draft.output);
   const canEdit = canSave && presentation.editable && page.paragraphs.length > 0;
   const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new";
+  const permitted = canSave && presentation.canReorder;
+  const layouts = useMemo(() => permitted ? slideLayouts(presentation) : [], [permitted, presentation]);
+  const structure = useSlideStructure({ draft, edits: draft.edits, presentation, slide: page.path, active, permitted,
+    paused: mode !== "preview" || draft.saving, focusSelection(path, focus) {
+      focusSlide.current = focus;
+      setSelectedSlide(path);
+    }, label });
   const pageStatus = label("第 " + (slide + 1) + " 张，共 " + count + " 张", "Slide " + (slide + 1) + " of " + count);
 
   useLayoutEffect(() => {
@@ -107,11 +118,11 @@ function Presentation({ source, presentation, active, label, legacy }) {
     if (target && !target.disabled) target.focus();
   }, [mode]);
   useLayoutEffect(() => {
-    if (!active || !focusReorderedSlide.current) return;
-    focusReorderedSlide.current = false;
+    if (!active || !focusSlide.current) return;
+    focusSlide.current = false;
     surface.current?.querySelector('[data-testid="taoffice-ppt-thumbnail"][aria-selected="true"]')
       ?.focus({ preventScroll: true });
-  }, [active, order]);
+  }, [active, order, presentation, selectedSlide]);
 
   const [settledEdits, setSettledEdits] = useState(draft.edits);
   useEffect(() => {
@@ -119,7 +130,7 @@ function Presentation({ source, presentation, active, label, legacy }) {
     const timer = setTimeout(() => setSettledEdits(draft.edits), 400);
     return () => clearTimeout(timer);
   }, [mode, draft.edits]);
-  const renderEdits = mode === "edit" ? settledEdits : draft.edits;
+  const renderEdits = mode === "edit" && draftPresentation(base, settledEdits) === presentation ? settledEdits : draft.edits;
   const preview = useMemo(() => {
     try {
       const edits = new Map(renderEdits);
@@ -136,10 +147,10 @@ function Presentation({ source, presentation, active, label, legacy }) {
   }
 
   function reorder(from, to) {
-    if (!canReorder) return;
+    if (!canReorder || structure.pending) return;
     const moved = moveSlide(slides, from, to);
     if (moved !== slides) {
-      focusReorderedSlide.current = true;
+      focusSlide.current = true;
       draft.edit(SLIDE_ORDER_EDIT, JSON.stringify(moved.map(({ path }) => path)), initialOrder);
     }
   }
@@ -208,6 +219,9 @@ function Presentation({ source, presentation, active, label, legacy }) {
                   setMode("edit");
                 }
               }}>{label("编辑幻灯片文本", "Edit slide text")}</Button>
+            {permitted && mode === "preview" && <SlideStructureControls active={active} slide={page.path} count={count}
+              layouts={layouts} busy={structure.pending || draft.saving} limit={MAX_SLIDES}
+              change={structure.change} label={label} platform={source.platform} />}
             {canSave && presentation.canReorder && <>
               <Button data-testid="taoffice-ppt-move-slide-up" disabled={!canReorder || slide === 0}
                 onClick={() => reorder(slide, slide - 1)}>{label("上移幻灯片", "Move slide up")}</Button>
@@ -233,18 +247,20 @@ function Presentation({ source, presentation, active, label, legacy }) {
     </p>}
     {canSave && mode !== "new" && editReason && <p id={editHint} className="taoffice-ppt-feedback">{editReason}</p>}
     {canSave && mode !== "new" && <p id={saveHint} className="taoffice-ppt-feedback" data-testid="taoffice-ppt-save-hint">
-      {draft.dirty ? label("保存文本修改后即可新建演示文稿。", "Save the text edits to create a new presentation.")
+      {draft.dirty ? label("保存修改后即可新建演示文稿。", "Save your edits to create a new presentation.")
         : legacy ? label("可将转换结果另存为独立 PPTX 文件。", "You can save the conversion as a separate PPTX file.")
-        : label("更改幻灯片文本后即可保存副本。", "Edit slide text to enable saving a copy.")}
+        : label("修改幻灯片后即可保存副本。", "Edit the presentation to enable saving a copy.")}
     </p>}
+    {structure.error && <p className="taoffice-ppt-feedback" role="alert">{structure.error}</p>}
     {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
     {draft.error && !conflict && <p className="taoffice-ppt-feedback" role="alert">{draft.error}</p>}
     {draft.output && <p className="taoffice-ppt-feedback" role="status" data-testid="taoffice-ppt-output">{draft.output}</p>}
     {mode === "new" ? <NewPresentation source={source} active={active} label={label}
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
-        label={label} titles={titles} slideIds={slideIds} active={active} select={select}
-        reorder={canReorder ? reorder : undefined}>
+        label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
+        changeStructure={permitted && mode === "preview" ? structure.change : undefined}
+        reorder={canReorder && !structure.pending ? reorder : undefined}>
         {editor}
       </SlidePreview>
       <SpeakerNotes note={note} label={label} editable={canSave && presentation.editable && note.editable}

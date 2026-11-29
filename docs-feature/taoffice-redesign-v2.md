@@ -415,6 +415,8 @@ V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离
 
 改动用例为每条规则填写 `ui_standard`、requirement、step 与可观察断言，更新 `qa-ui-auto-tests/feature-list.md` 及对应 testid 条目。优先沿用现有 `taoffice-excel-edit-cell`、`taoffice-excel-save-copy`、`file-viewer`，计划为当前原路径按钮和冲突入口补 `taoffice-document-save`、`taoffice-document-save-conflict`。用户文档表面使用现有内容样式作用域。若实现产生新例外，在规范 §9 登记表面、范围和验证。 [验收规范](ui-standard/ENFORCEMENT.md)
 
+PPT 新建、复制与删除页对应 UI-BTN-03、UI-TIP-02、UI-LST-05、UI-FOC-02 和 UI-PAT-15。版式选择器在发起窗口内显示演示文稿登记的版式，Escape 回到触发按钮。页操作由缩略图焦点或功能区按钮发起，完成后选择新页或删除位置前的页。操作完成前用户改变焦点时保留其焦点。复制页保留源页的正文、备注与图表关系，备注使用独立部件。
+
 ### 8.3 发布边界
 
 核心-only zip 修复走核心安装包和 `latest.json`，带入最后验证的模块目录。仅模块变化发布各平台 `.taomni-plugin`、`.minisig`、`SHA256SUMS`、签名目录与原 `legacyUpgrade` 名册。首批原路径保存同时涉及核心与模块，使用同源候选包验证，依据各自签名门发布两个清单。发布后仍应兼容旧核心上的副本模式。稳定提升单独核对 `TC-TAOFFICE-005`、各模块签名包用例和目录规则。 [发布规则](../AGENTS.md) · [模块发布](../.github/workflows/release-modules.yml)

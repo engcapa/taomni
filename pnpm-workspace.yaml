@@ -1,6 +1,7 @@
 packages:
   - .
   - src-tauri/plugins/taoffice-excel
+  - src-tauri/plugins/taoffice-ppt
 
 allowBuilds:
   cpu-features: false

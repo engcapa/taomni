@@ -1,0 +1,85 @@
+id: TC-TAOFFICE-068
+title: Insert, delete and duplicate slides in the PowerPoint ribbon and thumbnail list
+description: Use the registered layout picker, restore a deleted page with history, and save a duplicate with its speaker notes.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt, crash-regression]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-LST-05, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 45}
+- press: {selector: '[data-testid="taoffice-ppt-insert-slide"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-slide-layouts"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-slide-layout"]'
+- press: {selector: '[data-testid="taoffice-ppt-slide-layout"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-insert-slide"]'
+- press: {selector: '[data-testid="taoffice-ppt-insert-slide"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-slide-layout"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 2 of 3}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: Delete}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: Control+d, macos_key: Meta+d}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"][aria-selected="true"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 3 of 3}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'"}
+- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_disabled: '[data-testid="taoffice-document-save"]'
+- screenshot: duplicated-slide.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: layout-picker-focus
+    ui_standard: [UI-FOC-02, UI-PAT-15]
+    requirement: The keyboard opens a registered layout, Escape returns to the trigger, and choosing a layout focuses the inserted slide.
+    actions: [12, 15, 17, 18]
+    checkpoints:
+    - {step: 14, expectation: The first registered layout receives keyboard focus.}
+    - {step: 16, expectation: Escape returns focus to New slide.}
+    - {step: 20, expectation: The newly inserted slide has keyboard focus.}
+    results: [14, 16, 20]
+  - id: thumbnail-selection-and-history
+    ui_standard: [UI-FOC-02, UI-LST-05, UI-PAT-15]
+    requirement: Deleting moves selection and focus to the preceding slide. Undo restores the page and redo removes it again. The platform duplicate shortcut creates and selects an independent slide with the original content and notes.
+    actions: [22, 26, 28, 31]
+    checkpoints:
+    - {step: 24, expectation: The preceding slide receives focus after deletion.}
+    - {step: 27, expectation: Undo restores the number of thumbnails.}
+    - {step: 33, expectation: The duplicated slide receives focus.}
+    - {step: 36, expectation: The duplicate shows the appendix notes.}
+    results: [24, 27, 33, 36]
+  - id: saved-slide-availability
+    ui_standard: [UI-BTN-03]
+    requirement: The saved revision clears the dirty marker and disables the save action.
+    actions: [37]
+    checkpoints:
+    - {step: 38, expectation: The saved revision clears the unsaved state.}
+    - {step: 39, expectation: The save action is disabled with a clean draft.}
+    results: [38, 39]
+  visual:
+  - {check: The selected duplicate displays its canvas and notes, method: automated, reason: The case checks the decoded canvas and captures the selected slide.}
+  native:
+  - {check: Signed engine and original path write, method: not-applicable, reason: TC-TAOFFICE-069 covers the native boundary.}

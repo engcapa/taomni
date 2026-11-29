@@ -50,7 +50,8 @@ jobs:
               ;;
             taoffice-ppt)
               dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js scripts/rust-wasm-notices.py
-                src-tauri/crates/taomni-plugin-api/frontend/documentConversion.js src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm)
+                src-tauri/crates/taomni-plugin-api/frontend/documentConversion.js src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm
+                src-tauri/plugins/taoffice-ppt/package.json)
               ;;
             taoffice-project) dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js) ;;
             *) echo 'Unknown module frontend' >&2; exit 1 ;;

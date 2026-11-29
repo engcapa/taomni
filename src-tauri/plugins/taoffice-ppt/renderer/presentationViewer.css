@@ -31,6 +31,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+.taoffice-ppt-layout-picker {
+  position: fixed;
+  z-index: var(--taomni-z-popover);
+  display: grid;
+  gap: 4px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 6px;
+  background: var(--taomni-card-bg);
+  color: var(--taomni-text);
+  box-sizing: border-box;
+}
+
+.taoffice-ppt-layout-picker .taomni-btn {
+  justify-content: start;
+  min-height: 24px;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
+
+.taoffice-ppt-structure-status {
+  max-width: 20ch;
+  font-size: var(--taomni-fs-caption);
+  color: var(--taomni-text-muted);
+}
+
 .taoffice-ppt-notes {
   border-block-start: 1px solid var(--taomni-divider);
   background: var(--taomni-panel-bg);

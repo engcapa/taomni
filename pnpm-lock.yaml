@@ -312,6 +312,12 @@ importers:
         specifier: 0.6.1
         version: 0.6.1
 
+  src-tauri/plugins/taoffice-ppt:
+    dependencies:
+      '@betteroffice/pptx':
+        specifier: 0.6.1
+        version: 0.6.1
+
 packages:
 
   '@adobe/css-tools@4.5.0':
@@ -360,6 +366,9 @@ packages:
         optional: true
       '@betteroffice/fonts-intl':
         optional: true
+
+  '@betteroffice/pptx@0.6.1':
+    resolution: {integrity: sha512-bq8Js9wCIezSRKXf95/yBlT2Wn7oOiZLqIVFXLPfv7S6uVVwwGXYI2ELNMbCreHmagYfJXHduL7wp7zDfH9nbw==}
 
   '@betteroffice/xlsx@0.6.1':
     resolution: {integrity: sha512-KxN1EA/QuBd8pQgxyNUS7ASqicUOREp/MV5lkLOYzzFD8RsxsPymI5RAJ+xnFFNlbLYUzjYqzy+tUQPJxafpJQ==}
@@ -2566,6 +2575,13 @@ snapshots:
   '@betteroffice/fonts@0.5.0':
     dependencies:
       '@betteroffice/fonts-latin': 0.5.0
+
+  '@betteroffice/pptx@0.6.1':
+    dependencies:
+      '@betteroffice/fonts': 0.5.0
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
 
   '@betteroffice/xlsx@0.6.1':
     dependencies:

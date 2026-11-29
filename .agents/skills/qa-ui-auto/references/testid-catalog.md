@@ -1529,6 +1529,11 @@
 - `[data-testid="taoffice-ppt-position"]` — display — F-FILEOPEN-1.taoffice-ppt-position
 - `[data-testid="taoffice-ppt-prev"]` — interactive — F-FILEOPEN-1.taoffice-ppt-prev
 - `[data-testid="taoffice-ppt-move-slide-up"]` — interactive — F-FILEOPEN-1.taoffice-ppt-move-slide-up
+- `[data-testid="taoffice-ppt-insert-slide"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-slide
+- `[data-testid="taoffice-ppt-slide-layouts"]` — display — F-FILEOPEN-1.taoffice-ppt-slide-layouts
+- `[data-testid="taoffice-ppt-slide-layout"]` — interactive — F-FILEOPEN-1.taoffice-ppt-slide-layout
+- `[data-testid="taoffice-ppt-duplicate-slide"]` — interactive — F-FILEOPEN-1.taoffice-ppt-duplicate-slide
+- `[data-testid="taoffice-ppt-delete-slide"]` — interactive — F-FILEOPEN-1.taoffice-ppt-delete-slide
 - `[data-testid="taoffice-ppt-move-slide-down"]` — interactive — F-FILEOPEN-1.taoffice-ppt-move-slide-down
 - `[data-testid="taoffice-ppt-notes-toggle"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-toggle
 - `[data-testid="taoffice-ppt-notes-input"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-input

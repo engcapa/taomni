@@ -28,19 +28,22 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
     if slug == "taoffice-pdf":
         directories.update({"pdfjs", "pdfjs/cmaps", "pdfjs/iccs", "pdfjs/standard_fonts", "pdfjs/wasm"})
         expected.update({"pdfjs/LICENSE", "pdfjs/pdf.worker.mjs", "pdf-lib-LICENSE.md"})
-    if slug == "taoffice-excel":
+    if slug in {"taoffice-excel", "taoffice-ppt"}:
         directories.add("BetterOffice-LICENSES")
         expected.update({
-            "workbook.worker.txt", "xlsx-wasm.wasm", "BetterOffice-LICENSE",
+            "BetterOffice-LICENSE",
             "BetterOffice-LICENSES/MIT-ruzstd.txt", "BetterOffice-LICENSES/MIT-twox-hash.txt",
             "BetterOffice-LICENSES/MIT-wuff.txt",
         })
+    if slug == "taoffice-excel":
+        expected.update({"workbook.worker.txt", "xlsx-wasm.wasm"})
     if slug == "taoffice-video":
         expected.add("mediabunny-LICENSE.txt")
     if slug == "taoffice-ppt":
         expected.update({"slide-engine.js", "slide-engine.sandbox.html", "PPTXViewJS-LICENSE.txt", "Chart.js-LICENSE.txt",
                          "JSZip-LICENSE.txt", "PptxGenJS-LICENSE.txt", "OfficeParser-LICENSE.txt",
-                         "legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt"})
+                         "legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt",
+                         "slide-structure.worker.txt", "presentation-wasm.wasm"})
     if slug == "taoffice-visio":
         expected.update({"visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt"})
     if slug == "taoffice-image":

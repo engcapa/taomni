@@ -11,7 +11,8 @@ function SlideThumbnail({ url, title }) {
     onLoad={() => setDecoded(true)} onError={() => setDecoded(false)} />;
 }
 
-export function SlideNavigation({ titles, slideIds, selected, thumbnails, width, height, active, select, reorder, observe, label }) {
+export function SlideNavigation({ titles, slideIds, selected, thumbnails, width, height, active, select, reorder, observe, label,
+  platform, changeStructure }) {
   const pane = useRef(null);
   const prefix = useRef({ text: "", time: 0 });
   const dragged = useRef(null);
@@ -38,9 +39,21 @@ export function SlideNavigation({ titles, slideIds, selected, thumbnails, width,
 
   function keyDown(event) {
     if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
-      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      || event.altKey || event.shiftKey) return;
     const current = Number(event.target.closest("[data-slide]")?.dataset.slide) - 1;
     if (!Number.isInteger(current)) return;
+    const mac = platform === "macos";
+    const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    const plain = !event.metaKey && !event.ctrlKey;
+    const duplicate = mod && event.key.toLowerCase() === "d";
+    const remove = (plain && event.key === "Delete") || (mac && mod && event.key === "Backspace");
+    if (changeStructure && current === selected && (duplicate || remove)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) changeStructure(duplicate ? "duplicate" : "delete");
+      return;
+    }
+    if (!plain) return;
     const list = pane.current;
     const step = Math.max(1, Math.floor(list.clientHeight / Math.max(1, list.children[current].offsetHeight)));
     const byKey = { ArrowUp: current - 1, ArrowDown: current + 1, Home: 0, End: titles.length - 1,
