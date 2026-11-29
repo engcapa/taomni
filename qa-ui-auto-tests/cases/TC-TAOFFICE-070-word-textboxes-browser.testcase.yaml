@@ -24,7 +24,9 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Shift+End}
 - press: {selector: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Body textbox note"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-word-textbox-paragraph"]'
-- compose_text: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', text: '正文文本框已更新', during_key: Enter}
+- press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Control+a, macos_key: Meta+a}
+- compose_text: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', text: '正文文本框已更新'}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
 - eval_readonly:
@@ -51,16 +53,17 @@ verification:
   - id: anchored-box-edit
     ui_standard: [UI-INP-06, UI-LST-05, UI-FOC-02, UI-PAT-15]
     requirement: Enter edits the selected drawing. Chinese composition changes the box text, Escape restores the full body selection, and history preserves the source box width and the neighboring box.
-    actions: [15, 17, 18, 23, 25]
+    actions: [15, 17, 18, 20, 25, 27]
     checkpoints:
     - {step: 16, expectation: The box editing field receives focus.}
-    - {step: 19, expectation: Escape restores the body field focus.}
-    - {step: 20, expectation: The body selection covers the same text.}
-    - {step: 22, expectation: The box has the original page-relative position and width.}
-    - {step: 24, expectation: Undo restores the original box text.}
-    - {step: 26, expectation: Redo restores the composed text.}
-    - {step: 27, expectation: The other drawing still has its original text.}
-    results: [16, 19, 20, 22, 24, 26, 27]
+    - {step: 19, expectation: A committed composition marks the document unsaved.}
+    - {step: 21, expectation: Escape restores the body field focus.}
+    - {step: 22, expectation: The body selection covers the same text.}
+    - {step: 24, expectation: The box has the original page-relative position and width.}
+    - {step: 26, expectation: Undo restores the original box text.}
+    - {step: 28, expectation: Redo restores the composed text.}
+    - {step: 29, expectation: The other drawing still has its original text.}
+    results: [16, 19, 21, 22, 24, 26, 28, 29]
   visual:
   - {check: The edited box retains its source position on the paper, method: automated, reason: The case reads the bounding box and captures the Word page.}
   native:
