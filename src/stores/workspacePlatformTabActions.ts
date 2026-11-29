@@ -43,9 +43,9 @@ export function createWorkspaceTabActions(
     });
   },
   closeWorkspaceTab: (workspaceId, tabId) => {
-    const path = get().getWorkspace(workspaceId)?.openTabs.find((tab) => tab.id === tabId)?.fileViewer?.path;
-    if (path && viewerHasChanges(path) && !isDirtyCloseBypassed(path)) {
-      guardViewerClose([path], () => get().closeWorkspaceTab(workspaceId, tabId));
+    const viewer = get().getWorkspace(workspaceId)?.openTabs.find((tab) => tab.id === tabId)?.fileViewer;
+    if (viewer && viewerHasChanges(viewer.path) && !isDirtyCloseBypassed(viewer.path)) {
+      guardViewerClose([viewer], () => get().closeWorkspaceTab(workspaceId, tabId));
       return;
     }
     set((state) => {

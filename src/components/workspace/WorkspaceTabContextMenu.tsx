@@ -29,7 +29,7 @@ export function WorkspaceTabContextMenu({ workspace, tab, x, y, onClose }: Props
     : null;
   const closeTabs = (others: boolean) => {
     const closing = workspace.openTabs.filter((item) => item.closable && (!others || item.id !== tab.id));
-    guardViewerClose(closing.flatMap((item) => item.fileViewer ? [item.fileViewer.path] : []), () => {
+    guardViewerClose(closing.flatMap((item) => item.fileViewer ? [item.fileViewer] : []), () => {
       for (const item of closing) store.closeWorkspaceTab(workspace.id, item.id);
     });
   };

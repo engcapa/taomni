@@ -101,6 +101,18 @@ describe("viewer closing and application exit", () => {
     expect(notepadBackupWrite).toHaveBeenCalledWith(expect.objectContaining({ docId: draftPath, content: "exit draft" }));
   });
 
+  it("keeps unsaved edits to an existing Notepad file at application exit", async () => {
+    const store = useDocumentStore.getState();
+    await store.open(path);
+    store.edit(path, "unsaved named draft");
+
+    const exit = confirmViewerExit([{ path, kind: "text", mode: "taomni", source: "local" }]);
+    expect(useDocumentStore.getState().closeRequest).toBeUndefined();
+    await expect(exit).resolves.toBe(true);
+    expect(localStorage.getItem("taomni.viewer.drafts.v1")).toContain("unsaved named draft");
+    expect(useDocumentStore.getState().documents[path]).toMatchObject({ savedContent: "old", dirty: true });
+  });
+
   it("defers mutation until save/discard and preserves cancel", async () => {
     await useDocumentStore.getState().open(path); useDocumentStore.getState().edit(path, "mine");
     const proceed = vi.fn(), cancel = vi.fn();

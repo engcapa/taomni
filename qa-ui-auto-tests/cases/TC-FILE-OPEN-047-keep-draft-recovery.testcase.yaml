@@ -1,16 +1,15 @@
 id: TC-FILE-OPEN-047
-title: Keep-draft recovery persists and restores small and oversized unsaved buffers
+title: Notepad closes and restores small and oversized drafts automatically
 description: >-
-  Regression for the reported defect where closing a dirty Notepad-backed file and
-  choosing 保留草稿/Keep draft closed the tab without a recoverable draft. Two real
-  flows run against the file-open fixture: a small buffer that must land in the
+  Regression for closing a dirty Notepad file without a draft confirmation.
+  Two flows run against the file-open fixture. A small buffer must land in the
   bounded localStorage draft and restore after reopen and a document reload, and a
   730 KB buffer above the localStorage cap that must fall back to the native
   Notepad snapshot (browser stub backup store in browser mode), restore after reopen
   and survive a reload, while the original on-disk bytes stay untouched. Browser
   evidence reads the IndexedDB VFS; native evidence uses real host bytes and the
   packaged WebView localStorage/app-data snapshot.
-ui_standard: [UI-FBK-01]
+ui_standard: [UI-FBK-01, UI-DST-05, UI-TAB-03]
 modes:
 - browser
 - native
@@ -64,11 +63,11 @@ steps:
     name: data-dirty
     equals: 'true'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - assert_localstorage:
     key: taomni.viewer.drafts.v1
     contains: KEEP-DRAFT-SMALL
@@ -97,11 +96,11 @@ steps:
 # Close the restored small draft so the file browser tab returns; the fixture
 # directory is restored by the session and the large file row is browsable.
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- click: '[data-testid="viewer-close-discard"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 # Oversized buffer (730 KB, above the 512 KiB localStorage cap): the native
 # Notepad snapshot must take over so the draft stays recoverable.
 - wait_for: '[data-testid="explorer-file-row"][data-name="draft-large.txt"]'
@@ -118,11 +117,11 @@ steps:
     name: data-dirty
     equals: 'true'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/draft-large.txt
     sha256: ${fixture.file_open_draft_large_sha}
@@ -163,14 +162,17 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: A small unsaved buffer kept as a draft is stored in localStorage, closes its viewport tab and restores after reopening the same file, without touching disk.
-    actions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    ui_standard: [UI-DST-05, UI-TAB-03]
+    requirement: Closing the small draft stores it in localStorage without prompting. Reopening the same file restores the draft with the saved bytes intact.
+    actions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 23]
     checkpoints:
+    - {step: 18, expectation: The dirty editor closes.}
+    - {step: 19, expectation: No draft decision appears.}
     - {step: 21, expectation: The small draft was written to the persisted localStorage drafts.}
     - {step: 24, expectation: Reopening the file announced the restored changes in an accessible status.}
     - {step: 25, expectation: The restored buffer contains the kept marker.}
     - {step: 26, expectation: The original disk bytes are unchanged.}
-    results: [24, 25, 26]
+    results: [18, 19, 21, 24, 25, 26]
   - id: R2
     requirement: The small draft survives a document reload and still hides the host file bytes until an explicit save.
     actions: [27]
@@ -180,10 +182,12 @@ verification:
     - {step: 30, expectation: The host file bytes stayed original after the reload.}
     results: [28, 29, 30]
   - id: R3
-    ui_standard: [UI-FBK-01]
-    requirement: A 730 KB buffer above the localStorage cap is kept through a native Notepad snapshot, restores after reopen and after a reload, and never writes the host file.
-    actions: [31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 50, 53, 55, 56]
+    ui_standard: [UI-FBK-01, UI-DST-05, UI-TAB-03]
+    requirement: Closing a draft above the localStorage cap keeps a native Notepad snapshot without prompting. Recovery works after reopen and reload with the host file intact.
+    actions: [31, 36, 38, 39, 40, 42, 47, 49, 50, 53, 55, 56]
     checkpoints:
+    - {step: 43, expectation: The oversized draft tab closes.}
+    - {step: 44, expectation: No draft decision appears for the oversized buffer.}
     - {step: 46, expectation: The oversized buffer was closed with the disk bytes unchanged.}
     - {step: 48, expectation: Reopening announced recovery of the oversized buffer.}
     - {step: 51, expectation: The restored oversized buffer contains the kept marker.}
@@ -194,7 +198,7 @@ verification:
     - {step: 59, expectation: The informational notice expires while the editor stays open.}
     - {step: 60, expectation: The active tab still displays its unsaved marker.}
     - {step: 62, expectation: The workflow raised no uncaught runtime errors.}
-    results: [46, 48, 51, 52, 54, 57, 58, 59, 60, 62]
+    results: [43, 44, 46, 48, 51, 52, 54, 57, 58, 59, 60, 62]
   visual:
   - check: Reopened editor and dirty tab after the recovery notification expires.
     method: manual

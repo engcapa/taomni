@@ -6,8 +6,8 @@ import { listQueryTabs } from "../../lib/queryRegistry";
 import { t as tr } from "../../lib/i18n";
 import { saveBackupSettingsBeforeExit } from "../../stores/backupSettingsStore";
 import { confirmViewerExit } from "../../lib/openFile/closeGuard";
-import { useDocumentStore } from "../../stores/documentStore";
 import { useExplorerStore } from "../../stores/explorerStore";
+import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 
 
 export interface UseApplicationExitContext {
@@ -51,8 +51,12 @@ export function useApplicationExit(context: UseApplicationExitContext) {
     exitRequestInFlightRef.current = true;
     void (async () => {
       try {
-        if (Object.values(useDocumentStore.getState().documents).some((document) => document.dirty)
-          && !(await confirmViewerExit())) return;
+        const openTabs = [
+          ...tabsRef.current,
+          ...useExplorerStore.getState().tabs,
+          ...useWorkspacePlatformStore.getState().workspaces.flatMap((workspace) => workspace.openTabs),
+        ];
+        if (!(await confirmViewerExit(openTabs.flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : [])))) return;
         if (!(await confirmExitWithOpenTabs())) return;
         if (!await saveBackupSettingsBeforeExit(() => confirmAppExit({
           title: tr("backupUnified.unsavedTitle"),
@@ -82,7 +86,7 @@ export function useApplicationExit(context: UseApplicationExitContext) {
         exitRequestInFlightRef.current = false;
       }
     })();
-  }, [confirmAppExit, confirmExitWithOpenTabs]);
+  }, [confirmAppExit, confirmExitWithOpenTabs, exitRequestInFlightRef, tabsRef]);
 
   useEffect(() => {
     const appWindow = getCurrentWindow();

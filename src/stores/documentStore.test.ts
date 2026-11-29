@@ -170,18 +170,17 @@ describe("shared document owner", () => {
     expect(stored[path]).toBeUndefined();
   });
 
-  it("persists an oversized keep-draft as a native backup and restores it on reopen", async () => {
-    await get().open(path);
+  it.each([path, "/docs/source.md"])("restores an oversized draft of %s from the native backup", async (file) => {
+    await get().open(file);
     const oversized = "x".repeat(MAX_LOCALSTORAGE_DRAFT_CHARS + 10);
-    get().edit(path, oversized);
-    await get().persistRecoveryDrafts([path]);
-    expect(notepadBackupWrite).toHaveBeenCalledWith(expect.objectContaining({ docId: path, path, content: oversized }));
-    expect((JSON.parse(localStorage.getItem(VIEWER_DRAFTS_KEY) ?? "{}") as Record<string, unknown>)[path]).toBeUndefined();
-    get().release(path);
+    get().edit(file, oversized);
+    await get().persistRecoveryDrafts([file]);
+    expect(notepadBackupWrite).toHaveBeenCalledWith(expect.objectContaining({ docId: file, path: file, content: oversized }));
+    expect((JSON.parse(localStorage.getItem(VIEWER_DRAFTS_KEY) ?? "{}") as Record<string, unknown>)[file]).toBeUndefined();
+    get().release(file);
     expect(notepadBackupPrune).not.toHaveBeenCalled();
-    await get().open(path);
-    expect(document().content).toBe(oversized);
-    expect(document().restored).toBe(true);
+    await get().open(file);
+    expect(get().documents[file]).toMatchObject({ content: oversized, restored: true });
   });
 
   it("falls back to a native backup when localStorage rejects the keep-draft write", async () => {

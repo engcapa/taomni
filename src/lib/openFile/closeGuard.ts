@@ -1,4 +1,5 @@
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
+import type { FileViewerTabInfo } from "../../types";
 import { alertAppDialog, formatUnknownError } from "../appDialogs";
 import { getLocale } from "../i18n";
 import { documentPathKey, isUntitledKey } from "./pathIdentity";
@@ -42,7 +43,7 @@ export function isDirtyCloseBypassed(path: string): boolean {
   return dirtyCloseBypass.has(documentPathKey(path));
 }
 
-async function keepUntitledDraftsAndClose(paths: string[], proceed: () => void, cancel?: () => void): Promise<void> {
+async function keepDraftsAndClose(paths: string[], proceed: () => void, cancel?: () => void): Promise<void> {
   for (const path of paths) pendingDraftCloses.add(path);
   try {
     for (;;) {
@@ -73,26 +74,41 @@ async function keepUntitledDraftsAndClose(paths: string[], proceed: () => void, 
   proceed();
 }
 
-/** Defer tab removal until drafts are recoverable and other edits are resolved. */
-export function guardViewerClose(paths: string[], proceed: () => void, cancel?: () => void): void {
-  const store = useDocumentStore.getState();
-  const targets = [...new Map(paths.map((path) => [documentPathKey(path), path]))]
-    .filter(([key]) => !dirtyCloseBypass.has(key));
-  const dirty = targets.filter(([, path]) => viewerHasChanges(path, store));
-  if (!dirty.length) { proceed(); return; }
-  if (store.closeRequest || targets.some(([key]) => pendingDraftCloses.has(key))) { cancel?.(); return; }
+function isLocalNotepadViewer(viewer: FileViewerTabInfo): boolean {
+  if (viewer.readOnlyReason || (viewer.source && viewer.source !== "local")) return false;
+  return viewer.mode === "notepad" || viewer.mode === "source"
+    || viewer.kind === "text" || viewer.kind === "source" || viewer.kind === "binary";
+}
 
-  const untitled = targets.filter(([key]) => isUntitledKey(key)).map(([key]) => key);
-  const decisions = dirty.filter(([key]) => !isUntitledKey(key));
+/** Defer tab removal until drafts are recoverable and other edits are resolved. */
+export function guardViewerClose(targets: readonly (FileViewerTabInfo | string)[], proceed: () => void, cancel?: () => void): void {
+  const store = useDocumentStore.getState();
+  const paths = new Map<string, string>();
+  const drafts = new Set<string>();
+  for (const target of targets) {
+    const path = typeof target === "string" ? target : target.path;
+    const key = documentPathKey(path);
+    if (dirtyCloseBypass.has(key)) continue;
+    paths.set(key, path);
+    if (!store.moduleDrafts[key] && (isUntitledKey(key) || typeof target !== "string" && isLocalNotepadViewer(target))) {
+      drafts.add(key);
+    }
+  }
+  const dirty = [...paths].filter(([, path]) => viewerHasChanges(path, store));
+  if (!dirty.length) { proceed(); return; }
+  if (store.closeRequest || [...drafts].some((key) => pendingDraftCloses.has(key))) { cancel?.(); return; }
+
+  const decisions = dirty.filter(([key]) => !drafts.has(key));
+  const draftPaths = [...drafts];
   const guardedProceed = () => {
-    const keys = [...untitled, ...decisions.map(([key]) => key)];
+    const keys = [...draftPaths, ...decisions.map(([key]) => key)];
     keys.forEach((key) => dirtyCloseBypass.add(key));
     try { proceed(); } finally { keys.forEach((key) => dirtyCloseBypass.delete(key)); }
   };
   const finish = () => {
     const { documents } = useDocumentStore.getState();
-    if (untitled.some((key) => documents[key]?.dirty)) {
-      void keepUntitledDraftsAndClose(untitled, guardedProceed, cancel);
+    if (draftPaths.some((key) => documents[key]?.dirty)) {
+      void keepDraftsAndClose(draftPaths, guardedProceed, cancel);
     } else {
       guardedProceed();
     }
@@ -103,9 +119,12 @@ export function guardViewerClose(paths: string[], proceed: () => void, cancel?: 
     finish();
   }
 }
-export function confirmViewerExit(): Promise<boolean> {
+export function confirmViewerExit(viewers: readonly FileViewerTabInfo[] = []): Promise<boolean> {
   const store = useDocumentStore.getState();
+  const dirtyDocuments = Object.values(store.documents).filter((document) => document.dirty);
+  const moduleDrafts = Object.values(store.moduleDrafts);
+  if (!dirtyDocuments.length && !moduleDrafts.length) return Promise.resolve(true);
   store.flushDrafts();
-  return new Promise((resolve) => guardViewerClose([...Object.values(store.documents), ...Object.values(store.moduleDrafts ?? {})].map((document) => document.path),
+  return new Promise((resolve) => guardViewerClose([...dirtyDocuments.map((document) => document.path), ...moduleDrafts.map((draft) => draft.path), ...viewers],
     () => resolve(true), () => resolve(false)));
 }
