@@ -182,6 +182,99 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
 .ribbon-more-pop .mi:hover{background:var(--chrome-alt);}
 .ribbon-more-pop .mi:disabled{opacity:.4;cursor:not-allowed;}
 .ribbon-more-pop .mi-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:10px 0;}
+/* ---- quick access toolbar ---- */
+.qat{display:flex;align-items:center;gap:2px;margin-left:2px;}
+.qat .qbtn{width:24px;height:24px;border-radius:5px;border:1px solid transparent;background:none;color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.qat .qbtn:hover{background:var(--chrome-alt);border-color:var(--border);}
+.qat .qbtn:disabled{opacity:.38;cursor:not-allowed;}
+.qat .qbtn svg{width:13px;height:13px;}
+.qat-menu{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;z-index:140;display:none;width:200px;}
+.qat-menu[data-open="true"]{display:block;}
+.qat-menu .qm-title{font-size:10px;color:var(--text-muted);padding:4px 7px 2px;}
+.qat-menu label{display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 7px;border-radius:4px;cursor:pointer;color:var(--text);}
+.qat-menu label:hover{background:var(--chrome-alt);}
+/* file tab (Backstage entry) */
+.rtab.file-tab{color:#fff;background:#217346;border-radius:5px 5px 0 0;font-weight:600;margin-right:4px;}
+.rtab.file-tab:hover{background:#1a5c38;}
+/* column / row resize handles */
+.col-resize{position:absolute;right:-3px;top:0;width:7px;height:100%;cursor:col-resize;z-index:6;}
+.row-resize{position:absolute;left:0;bottom:-3px;width:100%;height:7px;cursor:row-resize;z-index:6;}
+/* page-break preview mode */
+.grid-wrap.pagebreak td.pb-v{border-right:2px dashed #2f6fed !important;}
+.grid-wrap.pagebreak tr.pb-h td{border-bottom:2px dashed #2f6fed !important;}
+.pb-watermark{position:absolute;color:var(--text-muted);opacity:.55;font-size:11px;pointer-events:none;z-index:1;}
+.grid-wrap.no-gridlines td.cell{border-right-color:transparent;border-bottom-color:transparent;}
+.grid-wrap.no-headers thead{display:none;}
+.grid-wrap.no-headers td.rowhdr{display:none;}
+tr[data-frozen-row="true"] td{background:var(--surface);}
+/* statusbar view buttons */
+.viewbtns{display:flex;gap:2px;align-items:center;}
+.viewbtns button{height:20px;padding:0 8px;border-radius:4px;border:1px solid transparent;background:none;color:var(--text-2);font-size:11px;cursor:pointer;}
+.viewbtns button[data-on="true"]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent);}
+.viewbtns button:hover{border-color:var(--border);}
+/* ---- Backstage ---- */
+.backstage{position:fixed;inset:0;background:var(--surface);z-index:400;display:none;}
+.backstage[data-open="true"]{display:flex;}
+.bs-nav{width:200px;flex:none;background:#217346;color:#fff;display:flex;flex-direction:column;padding:0 0 12px;}
+.bs-nav .bs-back{display:flex;align-items:center;gap:8px;padding:12px 16px;font-size:13px;cursor:pointer;border:none;background:none;color:#fff;text-align:left;}
+.bs-nav .bs-back:hover{background:rgba(255,255,255,.12);}
+.bs-nav .bs-item{display:flex;align-items:center;gap:9px;padding:9px 16px;font-size:12.5px;cursor:pointer;border:none;background:none;color:#e8f2ec;text-align:left;width:100%;}
+.bs-nav .bs-item:hover{background:rgba(255,255,255,.12);color:#fff;}
+.bs-nav .bs-item[data-active="true"]{background:rgba(255,255,255,.18);color:#fff;font-weight:600;}
+.bs-nav .bs-item svg{width:14px;height:14px;flex:none;}
+.bs-nav .bs-foot{margin-top:auto;padding:10px 16px;font-size:10.5px;color:rgba(255,255,255,.65);line-height:1.5;}
+.bs-content{flex:1;overflow:auto;padding:24px 32px;}
+.bs-section{display:none;max-width:860px;}
+.bs-section[data-active="true"]{display:block;}
+.bs-section h2{margin:0 0 4px;font-size:17px;}
+.bs-section .bs-sub{font-size:12px;color:var(--text-2);margin:0 0 18px;}
+.bs-cards{display:flex;gap:12px;flex-wrap:wrap;}
+.bs-card{width:150px;border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface);cursor:pointer;text-align:left;}
+.bs-card:hover{border-color:var(--accent);}
+.bs-card:disabled{opacity:.45;cursor:not-allowed;}
+.bs-card .bs-thumb{height:86px;border:1px solid var(--border);border-radius:5px;background:var(--chrome-alt);margin-bottom:8px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;}
+.bs-card .bs-name{font-size:12.5px;font-weight:600;}
+.bs-card .bs-desc{font-size:11px;color:var(--text-muted);margin-top:2px;}
+.bs-list{border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.bs-row{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:var(--surface);border-bottom:1px solid var(--border);font-size:12.5px;color:var(--text);cursor:pointer;text-align:left;}
+.bs-row:last-child{border-bottom:none;}
+.bs-row:hover:not(:disabled){background:var(--chrome-alt);}
+.bs-row:disabled{opacity:.5;cursor:not-allowed;}
+.bs-row .bs-tag{margin-left:auto;font-size:10.5px;color:var(--text-muted);}
+.bs-field{margin-bottom:14px;}
+.bs-field label{display:block;font-size:11.5px;color:var(--text-2);margin-bottom:4px;}
+.bs-field input[type=text], .bs-field select{height:30px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font-size:12.5px;padding:0 8px;width:280px;}
+.bs-actions{display:flex;gap:8px;margin-top:16px;}
+.print-preview{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;}
+.print-page{border:1px solid var(--border-strong);background:#fff;box-shadow:var(--shadow-md);overflow:hidden;position:relative;color:#111;}
+.print-page table{border-collapse:collapse;font-size:11px;}
+.print-page th,.print-page td{border:1px solid #cbd5e1;padding:3px 7px;text-align:left;white-space:nowrap;}
+.print-page th{background:#eef2fb;font-weight:600;}
+.print-page .pp-foot{position:absolute;bottom:6px;width:100%;text-align:center;font-size:10px;color:#64748b;}
+.bs-note{font-size:11.5px;color:var(--text-muted);background:var(--chrome-alt);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-top:14px;line-height:1.6;}
+/* generic popovers */
+.menupop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;z-index:140;display:none;width:180px;}
+.menupop[data-open="true"]{display:block;}
+.menupop button{width:100%;text-align:left;padding:6px 9px;border:none;background:none;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:7px;}
+.menupop button:hover{background:var(--chrome-alt);}
+.menupop button[data-on="true"]{color:var(--accent);font-weight:600;}
+.menupop .sep{height:1px;background:var(--border);margin:4px 2px;}
+.fmtpop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:12px;z-index:140;display:none;width:230px;}
+.fmtpop[data-open="true"]{display:block;}
+.fmtpop label{display:block;font-size:11px;color:var(--text-2);margin-bottom:3px;}
+.fmtpop input{width:100%;height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font-size:12px;padding:0 8px;margin-bottom:8px;}
+.fmtpop .frow{display:flex;justify-content:flex-end;gap:6px;}
+/* sheet tab rename input */
+.stab input{width:84px;height:20px;border:1px solid var(--accent);border-radius:4px;font-size:11.5px;padding:0 4px;background:var(--surface);color:var(--text);}
+@media print{
+  body>*{visibility:hidden !important;}
+  #backstage, #backstage *{visibility:visible !important;}
+  #backstage{position:absolute !important;inset:0 !important;}
+  #backstage .bs-nav{display:none !important;}
+  #backstage .bs-section{display:none !important;}
+  #backstage #bs-print{display:block !important;}
+  #backstage .bs-actions, #backstage .bs-print-settings{display:none !important;}
+}
 @media (max-width:1180px){
   .ribbon .rgroup:nth-child(n+4){display:none;}
   .ribbon-more{display:inline-flex;}
@@ -192,6 +285,14 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
 
 <div class="titlebar">
   <div class="appicon">X</div>
+  <div class="qat" id="qatBar" aria-label="快速访问工具栏">
+    <button class="qbtn" id="qatSave" title="保存 Ctrl/⌘+S" aria-label="保存"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg></button>
+    <button class="qbtn" id="qatUndo" title="撤销" aria-label="撤销" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button>
+    <button class="qbtn" id="qatRedo" title="重做" aria-label="重做" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-redo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button>
+    <button class="qbtn" id="qatPrint" title="打印预览" aria-label="打印预览" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /> <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /> <rect width="12" height="8" x="6" y="14" rx="1" /></svg></button>
+    <button class="qbtn" id="qatNew" title="新建" aria-label="新建" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M9 15h6" /> <path d="M12 18v-6" /></svg></button>
+    <button class="qbtn" id="qatMore" title="自定义快速访问工具栏" aria-label="自定义快速访问工具栏" aria-expanded="false" aria-haspopup="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+  </div>
   <div class="filemeta">
     <div class="name">业务台账.xlsx</div>
     <div class="path" id="pathLabel">/Users/jhambrick/Documents/Taomni/财务/业务台账.xlsx</div>
@@ -206,10 +307,14 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
 </div>
 
 <div class="ribbon-tabs" id="ribbonTabs" role="tablist">
+  <button class="rtab file-tab" data-tab="file" role="tab" aria-selected="false">文件</button>
   <button class="rtab" data-tab="start" data-active="true" role="tab" aria-selected="true">开始</button>
   <button class="rtab" data-tab="insert" role="tab" aria-selected="false">插入</button>
   <button class="rtab" data-tab="formula" role="tab" aria-selected="false">公式</button>
   <button class="rtab" data-tab="data" role="tab" aria-selected="false">数据</button>
+  <button class="rtab" data-tab="pagelayout" role="tab" aria-selected="false">页面布局</button>
+  <button class="rtab" data-tab="review" role="tab" aria-selected="false">审阅</button>
+  <button class="rtab" data-tab="view" role="tab" aria-selected="false">视图</button>
 </div>
 
 <button class="ribbon-more" id="ribbonMoreBtn" aria-expanded="false" aria-haspopup="true">更多</button>
@@ -289,9 +394,9 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled aria-label="插入单元格 · 分别交付" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M21 9H3" /> <path d="M21 15H3" /></svg><div class="ttip">插入单元格 · 分别交付</div></button>
-      <button class="rbtn tooltip-host" disabled aria-label="删除单元格 · 分别交付" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /></svg><div class="ttip">删除单元格 · 分别交付</div></button>
-      <button class="rbtn tooltip-host" disabled aria-label="格式（行高列宽） · 分别交付" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /> <path d="m14.5 12.5 2-2" /> <path d="m11.5 9.5 2-2" /> <path d="m8.5 6.5 2-2" /> <path d="m17.5 15.5 2-2" /></svg><div class="ttip">格式（行高列宽） · 分别交付</div></button>
+      <button class="rbtn tooltip-host" id="btnInsertRow2" aria-label="插入行"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M21 9H3" /> <path d="M21 15H3" /></svg><div class="ttip">插入行（在选区上方）</div></button>
+      <button class="rbtn tooltip-host" id="btnDeleteRow2" aria-label="删除行"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /></svg><div class="ttip">删除行（删除选区所在行）</div></button>
+      <button class="rbtn tooltip-host" id="btnRowColFormat" aria-label="行高列宽"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /> <path d="m14.5 12.5 2-2" /> <path d="m11.5 9.5 2-2" /> <path d="m8.5 6.5 2-2" /> <path d="m17.5 15.5 2-2" /></svg><div class="ttip">行高列宽</div></button>
     </div>
     <div class="label">单元格</div>
   </div>
@@ -305,12 +410,6 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
       <button class="rbtn tooltip-host" id="btnExcelReplace" aria-label="替换"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a1 1 0 0 1 1-1" /> <path d="M15 10a1 1 0 0 1-1-1" /> <path d="M21 4a1 1 0 0 0-1-1" /> <path d="M21 9a1 1 0 0 1-1 1" /> <path d="m3 7 3 3 3-3" /> <path d="M6 10V5a2 2 0 0 1 2-2h2" /> <rect x="3" y="14" width="7" height="7" rx="1" /></svg><div class="ttip">替换</div></button>
     </div>
     <div class="label">编辑</div>
-  </div>
-  <div class="rgroup">
-    <div class="rrow">
-      <button class="rbtn tooltip-host" id="btnFreeze" aria-label="冻结首行首列"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5" /> <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg><div class="ttip">冻结首行首列</div></button>
-    </div>
-    <div class="label">视图（简化自「视图」选项卡）</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
@@ -361,10 +460,12 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled aria-label="插入行 · 分别交付" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M21 9H3" /> <path d="M21 15H3" /></svg><div class="ttip">插入行 · 分别交付</div></button>
-      <button class="rbtn tooltip-host" disabled aria-label="插入列 · 分别交付" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-columns-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /> <path d="M15 3v18" /></svg><div class="ttip">插入列 · 分别交付</div></button>
+      <button class="rbtn tooltip-host" id="btnInsertRow" aria-label="插入行"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M21 9H3" /> <path d="M21 15H3" /></svg><div class="ttip">插入行（在选区上方）</div></button>
+      <button class="rbtn tooltip-host" id="btnInsertCol" aria-label="插入列"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-columns-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /> <path d="M15 3v18" /></svg><div class="ttip">插入列（在选区左侧）</div></button>
+      <button class="rbtn tooltip-host" id="btnDeleteRow" aria-label="删除行"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <path d="M8 12h8" /></svg>删除行<div class="ttip">删除行（删除选区所在行）</div></button>
+      <button class="rbtn tooltip-host" id="btnDeleteCol" aria-label="删除列"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <path d="M8 12h8" /></svg>删除列<div class="ttip">删除列（删除选区所在列）</div></button>
     </div>
-    <div class="label">单元格（行/列，分别交付）</div>
+    <div class="label">单元格</div>
   </div>
 </div>
 
@@ -430,6 +531,122 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
   </div>
 </div>
 
+<div class="ribbon" id="ribbon-pagelayout" data-panel="pagelayout" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="主题颜色 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /> <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /></svg><div class="ttip">主题颜色 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="主题字体 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-type" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16" /> <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" /> <path d="M9 20h6" /></svg><div class="ttip">主题字体 · 后续增量</div></button>
+    </div>
+    <div class="label">主题</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="pgMargins" style="width:76px;" title="页边距">
+        <option value="narrow">窄边距</option>
+        <option value="normal" selected>常规边距</option>
+        <option value="wide">宽边距</option>
+      </select>
+      <select class="rselect" id="pgOrient" style="width:64px;" title="纸张方向">
+        <option value="portrait" selected>纵向</option>
+        <option value="landscape">横向</option>
+      </select>
+      <select class="rselect" id="pgPaper" style="width:64px;" title="纸张大小">
+        <option value="A4" selected>A4</option>
+        <option value="A3">A3</option>
+        <option value="Letter">Letter</option>
+      </select>
+      <button class="rbtn tooltip-host" disabled aria-label="打印区域 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /> <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /> <rect width="12" height="8" x="6" y="14" rx="1" /></svg><div class="ttip">打印区域 · 后续增量</div></button>
+    </div>
+    <div class="label">页面设置</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="pgFitW" style="width:76px;" disabled title="调整比例 · 后续增量">
+        <option>宽度：自动</option>
+      </select>
+      <select class="rselect" id="pgFitH" style="width:76px;" disabled title="调整比例 · 后续增量">
+        <option>高度：自动</option>
+      </select>
+    </div>
+    <div class="label">调整比例（后续增量）</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnGridlines" data-on="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-grid-3x3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /> <path d="M9 3v18" /> <path d="M15 3v18" /></svg>网格线</button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnShowHeaders" data-on="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg>标题</button>
+    </div>
+    <div class="label">工作表选项</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="置于顶层 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /> <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /> <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></svg><div class="ttip">置于顶层 · 后续增量</div></button>
+    </div>
+    <div class="label">排列（后续增量）</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-review" data-panel="review" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="拼写检查 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-spell-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 15-5.5 5.5L12 18" /> <path d="m4 16 6-12 5.115 10.23" /> <path d="M6 12h8" /></svg><div class="ttip">拼写检查 · 后续增量</div></button>
+    </div>
+    <div class="label">校对</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="新建批注 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-circle-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /> <path d="M8 12h8" /> <path d="M12 8v8" /></svg><div class="ttip">新建批注 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="显示批注 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-square-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /> <path d="M7 11h10" /> <path d="M7 15h6" /> <path d="M7 7h8" /></svg><div class="ttip">显示批注 · 后续增量</div></button>
+    </div>
+    <div class="label">批注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="修订 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-git-pull-request" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3" /> <circle cx="6" cy="6" r="3" /> <path d="M13 6h3a2 2 0 0 1 2 2v7" /> <line x1="6" x2="6" y1="9" y2="21" /></svg><div class="ttip">修订 · 后续增量</div></button>
+    </div>
+    <div class="label">更改</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="保护工作表 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /></svg><div class="ttip">保护工作表 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="共享工作簿 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg><div class="ttip">共享工作簿 · 后续增量</div></button>
+    </div>
+    <div class="label">保护</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-view" data-panel="view" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnViewNormal" data-on="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg>普通视图</button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnViewPageBreak" data-on="false"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg>分页预览</button>
+      <button class="rbtn tooltip-host" disabled aria-label="页面布局视图 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></svg><div class="ttip">页面布局视图 · 后续增量</div></button>
+    </div>
+    <div class="label">工作簿视图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnGridlines2" data-on="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-grid-3x3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /> <path d="M9 3v18" /> <path d="M15 3v18" /></svg>网格线</button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnShowFxBar" data-on="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-sigma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2" /></svg>编辑栏</button>
+      <button class="rbtn tooltip-host" disabled aria-label="标尺 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /> <path d="m14.5 12.5 2-2" /> <path d="m11.5 9.5 2-2" /> <path d="m8.5 6.5 2-2" /> <path d="m17.5 15.5 2-2" /></svg><div class="ttip">标尺 · 后续增量</div></button>
+    </div>
+    <div class="label">显示</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnFreeze" aria-label="冻结窗格"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5" /> <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></svg>冻结窗格</button>
+      <button class="rbtn tooltip-host" disabled aria-label="拆分窗口 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-columns-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M12 3v18" /></svg><div class="ttip">拆分窗口 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="并排查看 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg><div class="ttip">并排查看 · 后续增量</div></button>
+    </div>
+    <div class="label">窗口</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="录制宏 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-circle-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <circle cx="12" cy="12" r="1" /></svg><div class="ttip">录制宏 · 后续增量</div></button>
+    </div>
+    <div class="label">宏</div>
+  </div>
+</div>
+
 <div class="fxbar">
   <input type="text" id="nameBox" value="A1">
   <div class="fx-icon"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-sigma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2" /></svg></div>
@@ -463,6 +680,12 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
   <span id="selSummary">已选 A1</span>
   <div class="sep"></div>
   <span id="aggSummary">求和: —  平均值: —  计数: 0</span>
+  <div class="sep"></div>
+  <span id="viewInfo" style="display:none">分页预览 · 每页 4 列 × 9 行</span>
+  <div class="viewbtns" role="group" aria-label="视图切换">
+    <button id="sbViewNormal" data-on="true">普通视图</button>
+    <button id="sbViewPageBreak" data-on="false">分页预览</button>
+  </div>
   <div class="zoomctl">
     <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;"><path d="M5 12h14" /></svg>
     <input type="range" id="zoomRange" min="70" max="140" value="100">
@@ -478,8 +701,10 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
   <button id="ctxPaste"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>粘贴</button>
   <button id="ctxClear"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></svg>清空内容</button>
   <div class="sep"></div>
-  <button disabled id="ctxInsertRow" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M21 9H3" /> <path d="M21 15H3" /></svg>插入行（分别交付）</button>
-  <button disabled id="ctxDeleteRow" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /></svg>删除行（分别交付）</button>
+  <button id="ctxInsertRow"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M21 9H3" /> <path d="M21 15H3" /></svg>插入行</button>
+  <button id="ctxDeleteRow"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /></svg>删除行</button>
+  <button id="ctxInsertCol"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-columns-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /> <path d="M15 3v18" /></svg>插入列</button>
+  <button id="ctxDeleteCol"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /></svg>删除列</button>
 </div>
 
 <div class="modal-mask" id="conflictMask">
@@ -533,10 +758,147 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
   </div>
 </div>
 
+<div class="ctxmenu" id="sheetCtxMenu">
+  <button id="sheetCtxRename"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>重命名</button>
+  <button id="sheetCtxDelete"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-trash-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>删除工作表</button>
+  <button id="sheetCtxDuplicate"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>复制工作表</button>
+  <div class="sep"></div>
+  <button id="sheetCtxNew"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /> <path d="M12 5v14" /></svg>新建工作表</button>
+</div>
+
+<div class="modal-mask" id="confirmMask">
+  <div class="modal" style="width:340px;">
+    <h3 id="confirmTitle">确认删除</h3>
+    <p id="confirmMsg"></p>
+    <div class="row">
+      <button class="btn" id="confirmCancel">取消</button>
+      <button class="btn danger" id="confirmOk">删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="menupop" id="freezePop">
+  <button data-freeze="row">冻结首行</button>
+  <button data-freeze="col">冻结首列</button>
+  <button data-freeze="both">冻结首行首列</button>
+  <button data-freeze="panes">冻结拆分窗格（选区处）</button>
+  <div class="sep"></div>
+  <button data-freeze="none">取消冻结</button>
+</div>
+
+<div class="fmtpop" id="fmtPop">
+  <label>列宽（像素，应用于选中列）</label>
+  <input type="number" id="fmtColW" min="32" max="320" step="1" value="96">
+  <label>行高（像素，应用于选中行）</label>
+  <input type="number" id="fmtRowH" min="16" max="120" step="1" value="24">
+  <div class="frow">
+    <button class="btn" id="fmtAutoCol">最适合列宽</button>
+    <button class="btn" id="fmtAutoRow">最适合行高</button>
+    <button class="btn primary" id="fmtApply">应用</button>
+  </div>
+</div>
+
+<div class="qat-menu" id="qatMenu">
+  <div class="qm-title">自定义快速访问工具栏</div>
+  <label><input type="checkbox" data-qat="qatSave" checked> 保存</label>
+  <label><input type="checkbox" data-qat="qatUndo" checked> 撤销</label>
+  <label><input type="checkbox" data-qat="qatRedo" checked> 重做</label>
+  <label><input type="checkbox" data-qat="qatPrint"> 打印预览</label>
+  <label><input type="checkbox" data-qat="qatNew"> 新建</label>
+</div>
+
+<div class="backstage" id="backstage" data-open="false" role="dialog" aria-label="文件">
+  <nav class="bs-nav" aria-label="文件导航">
+    <button class="bs-back" id="bsBack"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7" /> <path d="M19 12H5" /></svg>返回</button>
+    <button class="bs-item" data-bs="new" data-active="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M9 15h6" /> <path d="M12 18v-6" /></svg>新建</button>
+    <button class="bs-item" data-bs="open"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></svg>打开</button>
+    <button class="bs-item" data-bs="save"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg>保存</button>
+    <button class="bs-item" data-bs="saveas"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg>另存为</button>
+    <button class="bs-item" data-bs="print"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /> <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /> <rect width="12" height="8" x="6" y="14" rx="1" /></svg>打印</button>
+    <button class="bs-item" data-bs="export"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /> <path d="M12 15V3" /></svg>导出</button>
+    <button class="bs-item" data-bs="share"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-share-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /> <circle cx="6" cy="12" r="3" /> <circle cx="18" cy="19" r="3" /> <path d="m8.59 13.51 6.83 3.98" /> <path d="m15.41 6.51-6.82 3.98" /></svg>共享</button>
+    <button class="bs-item" data-bs="close"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg>关闭</button>
+    <div class="bs-foot">业务台账.xlsx<br>原型 Backstage · 仅演示文件级流程；CSV 导出为真实下载，其余为演示。</div>
+  </nav>
+  <div class="bs-content">
+    <section class="bs-section" id="bs-new" data-active="true">
+      <h2>新建</h2>
+      <p class="bs-sub">从空白工作簿或模板开始。模板为后续增量。</p>
+      <div class="bs-cards">
+        <button class="bs-card" id="bsNewBlank"><div class="bs-thumb">空白工作簿</div><div class="bs-name">空白工作簿</div><div class="bs-desc">新建一个空白工作表</div></button>
+        <button class="bs-card" disabled title="后续增量"><div class="bs-thumb">月度预算</div><div class="bs-name">月度预算</div><div class="bs-desc">后续增量</div></button>
+        <button class="bs-card" disabled title="后续增量"><div class="bs-thumb">发票</div><div class="bs-name">发票</div><div class="bs-desc">后续增量</div></button>
+        <button class="bs-card" disabled title="后续增量"><div class="bs-thumb">项目计划</div><div class="bs-name">项目计划</div><div class="bs-desc">后续增量</div></button>
+      </div>
+    </section>
+    <section class="bs-section" id="bs-open">
+      <h2>打开</h2>
+      <p class="bs-sub">最近使用的文件。原型仅含当前文件。</p>
+      <div class="bs-list">
+        <button class="bs-row" id="bsOpenCurrent"><span>业务台账.xlsx</span><span class="bs-tag">当前文件 · /财务/</span></button>
+        <button class="bs-row" disabled><span>成本分析.xlsx</span><span class="bs-tag">后续增量</span></button>
+        <button class="bs-row" disabled><span>季度报表.xlsx</span><span class="bs-tag">后续增量</span></button>
+        <button class="bs-row" disabled><span>预算草案.xlsx</span><span class="bs-tag">后续增量</span></button>
+      </div>
+      <div class="bs-actions"><button class="btn" id="bsBrowse" disabled title="后续增量：原型不提供真实文件选择器">浏览…</button></div>
+    </section>
+    <section class="bs-section" id="bs-save">
+      <h2>保存</h2>
+      <p class="bs-sub">将当前修改写回原路径。</p>
+      <div class="bs-field"><label>当前文件</label><input type="text" value="业务台账.xlsx" readonly></div>
+      <div class="bs-actions"><button class="btn primary" id="bsDoSave">保存</button></div>
+      <div class="bs-note">保存走现有原路径保存流程：未保存修改将写回 /Users/jhambrick/Documents/Taomni/财务/业务台账.xlsx；磁盘冲突时仍弹冲突处理框。</div>
+    </section>
+    <section class="bs-section" id="bs-saveas">
+      <h2>另存为</h2>
+      <p class="bs-sub">以副本保存当前工作簿。</p>
+      <div class="bs-field"><label>文件名</label><input type="text" id="bsSaveAsName" value="业务台账-副本.xlsx"></div>
+      <div class="bs-field"><label>格式</label><select id="bsSaveAsFmt"><option value="xlsx">Excel 工作簿 (*.xlsx)</option><option value="csv">CSV (逗号分隔) (*.csv)</option><option value="pdf" disabled>PDF (*.pdf) · 后续增量</option></select></div>
+      <div class="bs-actions"><button class="btn primary" id="bsDoSaveAs">保存副本</button></div>
+    </section>
+    <section class="bs-section" id="bs-print">
+      <h2>打印</h2>
+      <p class="bs-sub">当前工作表的打印预览。设置会实时反映到预览。</p>
+      <div class="bs-print-settings" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;">
+        <div class="bs-field" style="margin:0"><label>方向</label><select id="bsPrintOrient" style="width:120px"><option value="portrait">纵向</option><option value="landscape">横向</option></select></div>
+        <div class="bs-field" style="margin:0"><label>纸张</label><select id="bsPrintPaper" style="width:120px"><option value="A4">A4</option><option value="A3">A3</option><option value="Letter">Letter</option></select></div>
+        <div class="bs-field" style="margin:0"><label>页边距</label><select id="bsPrintMargins" style="width:120px"><option value="narrow">窄</option><option value="normal" selected>常规</option><option value="wide">宽</option></select></div>
+        <div class="bs-field" style="margin:0"><label>缩放</label><select id="bsPrintScale" style="width:120px"><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option></select></div>
+      </div>
+      <div class="bs-actions" style="margin:0 0 14px"><button class="btn primary" id="bsDoPrint">打印</button></div>
+      <div class="print-preview" id="bsPrintPreview"></div>
+    </section>
+    <section class="bs-section" id="bs-export">
+      <h2>导出</h2>
+      <p class="bs-sub">将当前工作表导出为其他格式。</p>
+      <div class="bs-list">
+        <button class="bs-row" id="bsExportCsv"><span>导出为 CSV</span><span class="bs-tag">下载当前工作表</span></button>
+        <button class="bs-row" disabled><span>导出为 PDF</span><span class="bs-tag">后续增量</span></button>
+        <button class="bs-row" disabled><span>导出为 XLSX 副本</span><span class="bs-tag">后续增量</span></button>
+      </div>
+    </section>
+    <section class="bs-section" id="bs-share">
+      <h2>共享</h2>
+      <p class="bs-sub">与他人共享此工作簿。云端协同为后续增量。</p>
+      <div class="bs-list">
+        <button class="bs-row" disabled><span>复制链接</span><span class="bs-tag">后续增量</span></button>
+        <button class="bs-row" disabled><span>通过邮件发送</span><span class="bs-tag">后续增量</span></button>
+        <button class="bs-row" disabled><span>邀请协作者</span><span class="bs-tag">后续增量</span></button>
+      </div>
+    </section>
+    <section class="bs-section" id="bs-close">
+      <h2>关闭</h2>
+      <p class="bs-sub">关闭当前窗口。未保存的修改将按现有流程确认。</p>
+      <div class="bs-actions"><button class="btn primary" id="bsDoClose">关闭窗口</button><button class="btn" id="bsCancelClose">取消</button></div>
+    </section>
+  </div>
+</div>
+
 <script>
 // ================= ribbon tab switching =================
 document.querySelectorAll('.rtab').forEach(tab=>{
   tab.addEventListener('click', ()=>{
+    if(tab.dataset.tab==='file'){ openBackstage('new'); return; }
     document.querySelectorAll('.rtab').forEach(t=>{
       t.setAttribute('data-active','false');
       t.setAttribute('aria-selected','false');
@@ -636,8 +998,15 @@ function markSaved(){
   document.getElementById('savestate').title='最后保存：'+t;
 }
 
-const COLS=8, ROWS=18;
-const colLetter=i=>String.fromCharCode(65+i);
+const COLS=8, ROWS=18; // 初始网格尺寸；每张工作表自带 rows/cols，可插入/删除行列
+const PAGE_COLS=4, PAGE_ROWS=9; // 分页预览：每页 4 列 × 9 行
+const MAX_ROWS=50, MAX_COLS=26; // 原型网格上限
+let viewMode='normal'; // normal | pagebreak
+let showGridlines=true, showHeaders=true, showFxBar=true;
+const pageSetup={orientation:'portrait', paper:'A4', margins:'normal', scale:'100'};
+const colLetter=i=>numToCol(i+1);
+function sumColW(sheet, from, to){ let s=0; for(let i=from;i<to;i++) s+=sheet.colW[i]||96; return s; }
+function sumRowH(sheet, from, to){ let s=0; for(let i=from;i<to;i++) s+=sheet.rowH[i]||24; return s; }
 
 function buildSheet(name, {readonly=false, withFilter=true}={}){
   const data={};
@@ -667,7 +1036,7 @@ function buildSheet(name, {readonly=false, withFilter=true}={}){
   }
   styles['8_0']={bold:true};
   styles['8_2']={bold:true, fill:'#fdf6ec'};
-  return {name, readonly, withFilter, data, frozen:false, filters:{}, numFmt:{}, styles, undoStack:[], redoStack:[]};
+  return {name, readonly, withFilter, data, rows:ROWS, cols:COLS, colW:{}, rowH:{}, freeze:{rows:0,cols:0}, filters:{}, numFmt:{}, styles, undoStack:[], redoStack:[]};
 }
 
 function buildCostSheet(){
@@ -686,8 +1055,26 @@ function buildCostSheet(){
   const styles={};
   for(let c=0;c<6;c++) styles['0_'+c]={bold:true, fill:'#eef2fb'};
   styles['6_1']={color:'#1f8a4c', bold:true};
-  return {name:'成本分析', readonly:false, withFilter:true, data, frozen:false, filters:{}, numFmt:{1:'currency',2:'currency'}, styles, undoStack:[], redoStack:[]};
+  return {name:'成本分析', readonly:false, withFilter:true, data, rows:ROWS, cols:COLS, colW:{}, rowH:{}, freeze:{rows:0,cols:0}, filters:{}, numFmt:{1:'currency',2:'currency'}, styles, undoStack:[], redoStack:[]};
 }
+
+function buildEmptySheet(name){
+  const data={};
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) data[r+'_'+c]='';
+  return {name, readonly:false, withFilter:false, data, rows:ROWS, cols:COLS, colW:{}, rowH:{}, freeze:{rows:0,cols:0}, filters:{}, numFmt:{}, styles:{}, undoStack:[], redoStack:[]};
+}
+function nextBlankSheetName(){
+  let n=1;
+  while(sheets.some(s=>s.name==='Sheet'+n)) n++;
+  return 'Sheet'+n;
+}
+function uniqueName(base){
+  if(!sheets.some(s=>s.name===base)) return base;
+  let n=2;
+  while(sheets.some(s=>s.name===base+' ('+n+')')) n++;
+  return base+' ('+n+')';
+}
+function findSheetByName(name){ return sheets.find(s=>s.name===name) || null; }
 
 const sheets=[
   buildSheet('台账'),
@@ -701,25 +1088,77 @@ let dragSelecting=false;
 let clipboard=null; // {w,h,cells:[[...]],origin:{r,c}}
 let savedSnapshot=JSON.stringify(sheets.map(s=>s.data));
 
-function computeFormula(sheet, r, c){
+// ---- 通用 A1 引用解析：$C$9 / C9 / 台账!C9 / '成本分析'!A1 ----
+function parseA1Ref(token){
+  const m=/^(?:('[^']+'|[^!]+)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)$/.exec(String(token).trim());
+  if(!m) return null;
+  return {sheet: m[1] ? m[1].replace(/^'|'$/g,'') : null, col: colToNum(m[3].toUpperCase()), row: +m[5]};
+}
+function numericOf(raw){
+  const n=parseFloat(String(raw).replace(/[￥,%]/g,'').replace(/,/g,''));
+  return isNaN(n) ? NaN : n;
+}
+function cellNumeric(sheet, r, c, depth){
+  const raw=sheet.data[r+'_'+c];
+  if(raw===undefined || raw==='' || raw===null) return NaN;
+  if(typeof raw==='string' && raw.startsWith('=')) return evaluateFormula(sheet, r, c, depth||0).num;
+  return numericOf(raw);
+}
+// 通用公式求值：SUM/AVERAGE/COUNT 区域、单引用、除法（占比）、跨表引用。
+// 旧版只硬编码了 =SUM(C2:C7)、=C2/$C$9、=台账!C9 三个特例；新版按同一语义通用化，
+// 样例数据的计算结果与旧版一致，插入/删除行列后引用范围由 adjustFormulas 平移。
+function evaluateFormula(sheet, r, c, depth){
+  const raw=sheet.data[r+'_'+c];
+  const d=(depth||0)+1;
+  if(d>4) return {text:raw, num:NaN};
+  let m=/^=(SUM|AVERAGE|COUNT)\(([^:()]+):([^:()]+)\)$/i.exec(raw);
+  if(m){
+    const fn=m[1].toUpperCase();
+    const a=parseA1Ref(m[2]), b=parseA1Ref(m[3]);
+    if(a && b){
+      const target=a.sheet ? findSheetByName(a.sheet) : sheet;
+      if(target){
+        const r1=Math.min(a.row,b.row), r2=Math.max(a.row,b.row);
+        const c1=Math.min(a.col,b.col), c2=Math.max(a.col,b.col);
+        let sum=0, cnt=0;
+        for(let rr=r1; rr<=r2; rr++) for(let cc=c1; cc<=c2; cc++){
+          const v=cellNumeric(target, rr-1, cc-1, d);
+          if(!isNaN(v)){ sum+=v; cnt++; }
+        }
+        if(fn==='COUNT') return {text:String(cnt), num:cnt};
+        const val= fn==='SUM' ? sum : (cnt ? sum/cnt : 0);
+        return {text:formatNumber(sheet, r, c, val), num:val};
+      }
+    }
+    return {text:raw, num:NaN};
+  }
+  m=/^=([^\/]+)\/([^\/]+)$/.exec(raw);
+  if(m){
+    const a=parseA1Ref(m[1]), b=parseA1Ref(m[2]);
+    if(a && b){
+      const ta=a.sheet ? findSheetByName(a.sheet) : sheet;
+      const tb=b.sheet ? findSheetByName(b.sheet) : sheet;
+      if(ta && tb){
+        const av=cellNumeric(ta, a.row-1, a.col-1, d), bv=cellNumeric(tb, b.row-1, b.col-1, d);
+        if(!isNaN(av) && !isNaN(bv) && bv!==0){ const ratio=av/bv; return {text:(ratio*100).toFixed(1)+'%', num:ratio}; }
+      }
+    }
+    return {text:raw, num:NaN};
+  }
+  const ref=parseA1Ref(raw.slice(1));
+  if(ref){
+    const target=ref.sheet ? findSheetByName(ref.sheet) : sheet;
+    if(target && ref.row>=1 && ref.row<=target.rows && ref.col>=1 && ref.col<=target.cols){
+      return {text:computeFormula(target, ref.row-1, ref.col-1, d), num:cellNumeric(target, ref.row-1, ref.col-1, d)};
+    }
+    return {text:raw, num:NaN};
+  }
+  return {text:raw, num:NaN};
+}
+function computeFormula(sheet, r, c, depth){
   const raw=sheet.data[r+'_'+c];
   if(typeof raw!=='string' || !raw.startsWith('=')) return raw;
-  try{
-    if(raw==='=SUM(C2:C7)'){
-      let s=0; for(let rr=1;rr<=6;rr++) s+=parseFloat(sheets[0].data[rr+'_2']||0);
-      return formatNumber(sheet, r, c, s);
-    }
-    if(raw==='=C2/$C$9'){
-      const c2=parseFloat(sheets[0].data['1_2']||0);
-      let total=0; for(let rr=1;rr<=6;rr++) total+=parseFloat(sheets[0].data[rr+'_2']||0);
-      return total ? (c2/total*100).toFixed(1)+'%' : '0%';
-    }
-    if(raw==='=台账!C9'){
-      let s=0; for(let rr=1;rr<=6;rr++) s+=parseFloat(sheets[0].data[rr+'_2']||0);
-      return formatNumber(sheet, r, c, s);
-    }
-  }catch(e){}
-  return raw;
+  return evaluateFormula(sheet, r, c, depth||0).text;
 }
 function formatNumber(sheet, r, c, val){
   const fmt = sheet.numFmt[c];
@@ -734,25 +1173,29 @@ function renderGrid(){
   const sheet=sheets[activeSheetIdx];
   const wrap=document.getElementById('gridWrap');
   const panel=document.getElementById('shortcutsPanel');
-  let html='<table class="grid" role="grid" aria-label="工作表网格"><thead><tr><th class="corner"></th>';
-  for(let c=0;c<COLS;c++){
-    html+='<th class="colhdr" data-col="'+c+'">'+colLetter(c);
+  let html='<table class="grid" role="grid" aria-label="工作表网格"><colgroup><col style="width:'+(showHeaders?36:0)+'px">';
+  for(let c=0;c<sheet.cols;c++) html+='<col data-col="'+c+'" style="width:'+(sheet.colW[c]||96)+'px">';
+  html+='</colgroup><thead><tr><th class="corner"></th>';
+  for(let c=0;c<sheet.cols;c++){
+    html+='<th class="colhdr" data-col="'+c+'" style="width:'+(sheet.colW[c]||96)+'px">'+colLetter(c)+'<span class="col-resize" data-col="'+c+'" title="拖动调整列宽"></span>';
     if(sheet.withFilter){
       html+='<button class="filter-btn tooltip-host" data-col="'+c+'" data-active="'+(sheet.filters[c]?'true':'false')+'" aria-label="筛选列 '+colLetter(c)+'"><svg xmlns=\"http://www.w3.org/2000/svg\" class=\"lucide lucide-filter\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\" /></svg></button>';
     }
     html+='</th>';
   }
   html+='</tr></thead><tbody>';
-  for(let r=0;r<ROWS;r++){
-    const frozenRow = sheet.frozen && r===0;
-    html+='<tr'+(frozenRow?' data-frozen-row="true"':'')+'>';
-    html+='<td class="rowhdr">'+(r+1)+'</td>';
-    for(let c=0;c<COLS;c++){
+  for(let r=0;r<sheet.rows;r++){
+    const frozenRow = r<sheet.freeze.rows;
+    const rowH = sheet.rowH[r]||24;
+    const rowTop = (showHeaders?24:0) + sumRowH(sheet, 0, r);
+    html+='<tr'+(frozenRow?' data-frozen-row="true"':'')+((viewMode==='pagebreak' && (r+1)%PAGE_ROWS===0)?' class="pb-h"':'')+'>';
+    html+='<td class="rowhdr" data-row="'+r+'"'+(frozenRow?' style="top:'+rowTop+'px;height:'+rowH+'px"':' style="height:'+rowH+'px"')+'>'+(r+1)+'<span class="row-resize" data-row="'+r+'" title="拖动调整行高"></span></td>';
+    for(let c=0;c<sheet.cols;c++){
       if(sheet.filters[c] && r>0){
         const val=sheet.data[r+'_'+c];
         if(sheet.filters[c].length && !sheet.filters[c].includes(val)) { html+='<td class="cell" data-r="'+r+'" data-c="'+c+'" role="gridcell" aria-selected="false" style="display:none"></td>'; continue; }
       }
-      const frozenCol = sheet.frozen && c===0;
+      const frozenCol = c<sheet.freeze.cols;
       const raw=sheet.data[r+'_'+c]||'';
       const isFormula = typeof raw==='string' && raw.startsWith('=');
       const display = (showRawFormula && isFormula) ? raw : computeFormula(sheet,r,c);
@@ -764,7 +1207,11 @@ function renderGrid(){
       if(st.fill) inlineStyle+='background:'+st.fill+';';
       if(st.border) inlineStyle+=st.border+';';
       if(st.align) inlineStyle+='text-align:'+st.align+' !important;';
-      html+='<td class="cell'+(sheet.readonly?' readonly':'')+'" data-r="'+r+'" data-c="'+c+'" role="gridcell" aria-selected="false"'+(frozenCol?' data-frozen-col="true"':'')+'>';
+      let tdStyle='height:'+rowH+'px;';
+      if(frozenRow) tdStyle+='top:'+rowTop+'px;';
+      if(frozenCol) tdStyle+='left:'+((showHeaders?36:0)+sumColW(sheet, 0, c))+'px;';
+      if(frozenRow&&frozenCol) tdStyle+='z-index:6;';
+      html+='<td class="cell'+(sheet.readonly?' readonly':'')+((viewMode==='pagebreak' && (c+1)%PAGE_COLS===0)?' pb-v':'')+'" data-r="'+r+'" data-c="'+c+'" role="gridcell" aria-selected="false"'+(frozenCol?' data-frozen-col="true"':'')+' style="'+tdStyle+'">';
       html+='<input class="cell-input" data-type="'+(isFormula?'formula':'text')+'" data-numeric="'+(isNumeric||isFormula?'true':'false')+'" value="'+String(display).replace(/"/g,'&quot;')+'" '+(sheet.readonly?'readonly':'')+' data-r="'+r+'" data-c="'+c+'" style="'+inlineStyle+'">';
       html+='</td>';
     }
@@ -773,6 +1220,7 @@ function renderGrid(){
   html+='</tbody></table>';
   wrap.innerHTML=html;
   wrap.appendChild(panel);
+  if(viewMode==='pagebreak') renderPageWatermarks(sheet);
   bindGridEvents();
   applySelectionVisual();
   document.getElementById('readonlyBanner').setAttribute('data-show', sheet.readonly ? 'true':'false');
@@ -782,6 +1230,8 @@ function renderGrid(){
     : '/Users/jhambrick/Documents/Taomni/财务/业务台账.xlsx';
   setDisabled('btnUndo', sheet.undoStack.length===0);
   setDisabled('btnRedo', sheet.redoStack.length===0);
+  syncFreezeBtn();
+  syncQAT();
 }
 
 function bindGridEvents(){
@@ -816,11 +1266,106 @@ function bindGridEvents(){
   document.querySelectorAll('.filter-btn').forEach(btn=>{
     btn.addEventListener('click', e=>{ e.stopPropagation(); openFilterPopover(btn, +btn.dataset.col); });
   });
+  // ---- column / row header: click selects whole column / row ----
+  document.querySelectorAll('th.colhdr').forEach(th=>{
+    th.addEventListener('mousedown', e=>{
+      if(e.target.closest('.filter-btn') || e.target.closest('.col-resize')) return;
+      const c=+th.dataset.col;
+      selStart={r:0,c}; selEnd={r:sheet.rows-1,c};
+      applySelectionVisual(); syncNameFormula();
+    });
+  });
+  document.querySelectorAll('td.rowhdr').forEach(td=>{
+    td.addEventListener('mousedown', e=>{
+      if(e.target.closest('.row-resize')) return;
+      const r=+td.dataset.row;
+      selStart={r,c:0}; selEnd={r,c:sheet.cols-1};
+      applySelectionVisual(); syncNameFormula();
+    });
+  });
+  bindResizeHandles();
+}
+// ---- column width / row height drag ----
+function renderPageWatermarks(sheet){
+  const wrap=document.getElementById('gridWrap');
+  const nColPages=Math.ceil(sheet.cols/PAGE_COLS);
+  const nRowPages=Math.ceil(sheet.rows/PAGE_ROWS);
+  const offX=showHeaders?36:0, offY=showHeaders?24:0;
+  for(let pr=0; pr<nRowPages; pr++) for(let pc=0; pc<nColPages; pc++){
+    const w=document.createElement('div');
+    w.className='pb-watermark';
+    w.textContent='第 '+(pr*nColPages+pc+1)+' 页';
+    w.style.left=Math.max(0, offX+sumColW(sheet, 0, Math.min(sheet.cols,(pc+1)*PAGE_COLS))-64)+'px';
+    w.style.top=Math.max(0, offY+sumRowH(sheet, 0, Math.min(sheet.rows,(pr+1)*PAGE_ROWS))-18)+'px';
+    wrap.appendChild(w);
+  }
+}
+function bindResizeHandles(){
+  const sheet=sheets[activeSheetIdx];
+  document.querySelectorAll('.col-resize').forEach(h=>{
+    h.addEventListener('mousedown', e=>{
+      e.preventDefault(); e.stopPropagation();
+      const c=+h.dataset.col;
+      const startX=e.clientX, startW=sheet.colW[c]||96;
+      const colEl=document.querySelector('col[data-col="'+c+'"]');
+      const th=document.querySelector('th.colhdr[data-col="'+c+'"]');
+      function onMove(ev){
+        const w=Math.max(32, Math.min(320, startW+ev.clientX-startX));
+        if(colEl) colEl.style.width=w+'px';
+        if(th) th.style.width=w+'px';
+      }
+      function onUp(ev){
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        const w=Math.max(32, Math.min(320, startW+ev.clientX-startX));
+        sheet.colW[c]=w;
+        setDirty(true);
+        logAction('已调整列 '+colLetter(c)+' 宽度为 '+w+'px');
+        renderGrid();
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  });
+  document.querySelectorAll('.row-resize').forEach(h=>{
+    h.addEventListener('mousedown', e=>{
+      e.preventDefault(); e.stopPropagation();
+      const r=+h.dataset.row;
+      const startY=e.clientY, startH=sheet.rowH[r]||24;
+      function onMove(ev){
+        const hh=Math.max(16, Math.min(120, startH+ev.clientY-startY));
+        document.querySelectorAll('td[data-r="'+r+'"]').forEach(td=>{ td.style.height=hh+'px'; });
+        const rh=document.querySelector('td.rowhdr[data-row="'+r+'"]');
+        if(rh) rh.style.height=hh+'px';
+      }
+      function onUp(ev){
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        const hh=Math.max(16, Math.min(120, startH+ev.clientY-startY));
+        sheet.rowH[r]=hh;
+        setDirty(true);
+        logAction('已调整第 '+(r+1)+' 行高度为 '+hh+'px');
+        renderGrid();
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  });
 }
 
+// 撤销快照覆盖数据、样式、数字格式、筛选、列宽、行高与行列数（插入/删除行列会移动这些），
+// 冻结状态与视图不进撤销（与 Office 一致）。
+function snapshotSheet(sheet){
+  return JSON.stringify({data:sheet.data, styles:sheet.styles, numFmt:sheet.numFmt, filters:sheet.filters, colW:sheet.colW, rowH:sheet.rowH, rows:sheet.rows, cols:sheet.cols});
+}
+function restoreSheet(sheet, snap){
+  const o=JSON.parse(snap);
+  sheet.data=o.data; sheet.styles=o.styles; sheet.numFmt=o.numFmt; sheet.filters=o.filters;
+  sheet.colW=o.colW; sheet.rowH=o.rowH; sheet.rows=o.rows; sheet.cols=o.cols;
+}
 function pushSheetUndo(){
   const sheet=sheets[activeSheetIdx];
-  sheet.undoStack.push(JSON.stringify(sheet.data));
+  sheet.undoStack.push(snapshotSheet(sheet));
   if(sheet.undoStack.length>50) sheet.undoStack.shift();
   sheet.redoStack=[];
   setDirty(true);
@@ -864,8 +1409,9 @@ function commitCell(r,c,val){
 }
 
 function moveSelection(dr,dc){
-  let r=Math.min(ROWS-1, Math.max(0, selStart.r+dr));
-  let c=Math.min(COLS-1, Math.max(0, selStart.c+dc));
+  const sheet=sheets[activeSheetIdx];
+  let r=Math.min(sheet.rows-1, Math.max(0, selStart.r+dr));
+  let c=Math.min(sheet.cols-1, Math.max(0, selStart.c+dc));
   selStart={r,c}; selEnd={r,c};
   applySelectionVisual(); syncNameFormula();
   const td=document.querySelector('td.cell[data-r="'+r+'"][data-c="'+c+'"]');
@@ -911,7 +1457,8 @@ document.addEventListener('keydown', e=>{
     e.preventDefault();
     const [dr,dc]=arrowMap[e.key];
     if(e.shiftKey){
-      selEnd={r:Math.min(ROWS-1,Math.max(0,selEnd.r+dr)), c:Math.min(COLS-1,Math.max(0,selEnd.c+dc))};
+      const sh=sheets[activeSheetIdx];
+      selEnd={r:Math.min(sh.rows-1,Math.max(0,selEnd.r+dr)), c:Math.min(sh.cols-1,Math.max(0,selEnd.c+dc))};
       applySelectionVisual();
     } else {
       moveSelection(dr,dc);
@@ -1010,19 +1557,19 @@ function doPaste(){
   for(let dr=0; dr<clipboard.h; dr++){
     for(let dc=0; dc<clipboard.w; dc++){
       const r=selStart.r+dr, c=selStart.c+dc;
-      if(r<ROWS && c<COLS) sheet.data[r+'_'+c]=translateFormula(clipboard.cells[dr][dc], dRow, dCol);
+      if(r<sheet.rows && c<sheet.cols) sheet.data[r+'_'+c]=translateFormula(clipboard.cells[dr][dc], dRow, dCol);
     }
   }
   renderGrid();
-  selEnd={r:Math.min(ROWS-1,selStart.r+clipboard.h-1), c:Math.min(COLS-1,selStart.c+clipboard.w-1)};
+  selEnd={r:Math.min(sheet.rows-1,selStart.r+clipboard.h-1), c:Math.min(sheet.cols-1,selStart.c+clipboard.w-1)};
   applySelectionVisual();
   toast('已粘贴到 '+colLetter(selStart.c)+(selStart.r+1));
 }
 function doUndo(){
   const sheet=sheets[activeSheetIdx];
   if(!sheet.undoStack.length) return;
-  sheet.redoStack.push(JSON.stringify(sheet.data));
-  sheet.data=JSON.parse(sheet.undoStack.pop());
+  sheet.redoStack.push(snapshotSheet(sheet));
+  restoreSheet(sheet, sheet.undoStack.pop());
   renderGrid(); applySelectionVisual();
   syncDirtyFromSnapshot();
   toast('已撤销');
@@ -1030,8 +1577,8 @@ function doUndo(){
 function doRedo(){
   const sheet=sheets[activeSheetIdx];
   if(!sheet.redoStack.length) return;
-  sheet.undoStack.push(JSON.stringify(sheet.data));
-  sheet.data=JSON.parse(sheet.redoStack.pop());
+  sheet.undoStack.push(snapshotSheet(sheet));
+  restoreSheet(sheet, sheet.redoStack.pop());
   renderGrid(); applySelectionVisual();
   syncDirtyFromSnapshot();
   toast('已重做');
@@ -1101,7 +1648,7 @@ document.getElementById('btnSort').addEventListener('click', e=>{
   pop.className='sortpop'; pop.setAttribute('data-open','true');
   const rect=e.currentTarget.getBoundingClientRect();
   pop.style.left=rect.left+'px'; pop.style.top=(rect.bottom+4)+'px';
-  const headers=Array.from({length:COLS},(_,c)=>sheet.data['0_'+c]||colLetter(c));
+  const headers=Array.from({length:sheet.cols},(_,c)=>sheet.data['0_'+c]||colLetter(c));
   pop.innerHTML = '<label>排序列</label><select id="sortCol">'+headers.map((h,c)=>'<option value="'+c+'">'+h+'</option>').join('')+'</select>'+
     '<div class="srow"><button data-dir="asc" data-on="true" id="sortAsc">升序</button><button data-dir="desc" id="sortDesc">降序</button></div>'+
     '<div class="frow"><button class="rbtn" id="sortCancel" style="width:auto;padding:0 8px;font-size:11px;">取消</button><button class="rbtn" id="sortApply" style="width:auto;padding:0 8px;font-size:11px;color:var(--accent);">应用</button></div>';
@@ -1115,7 +1662,7 @@ document.getElementById('btnSort').addEventListener('click', e=>{
     const col=+pop.querySelector('#sortCol').value;
     pushSheetUndo();
     const rows=[];
-    for(let r=1;r<=6;r++){ const row={}; for(let c=0;c<COLS;c++) row[c]=sheet.data[r+'_'+c]; rows.push(row); }
+    for(let r=1;r<=6;r++){ const row={}; for(let c=0;c<sheet.cols;c++) row[c]=sheet.data[r+'_'+c]; rows.push(row); }
     rows.sort((a,b)=>{
       const av=a[col], bv=b[col];
       const an=parseFloat(av), bn=parseFloat(bv);
@@ -1124,7 +1671,7 @@ document.getElementById('btnSort').addEventListener('click', e=>{
       else cmp = String(av).localeCompare(String(bv));
       return dir==='asc' ? cmp : -cmp;
     });
-    rows.forEach((row,i)=>{ for(let c=0;c<COLS;c++) sheet.data[(i+1)+'_'+c]=row[c]; });
+    rows.forEach((row,i)=>{ for(let c=0;c<sheet.cols;c++) sheet.data[(i+1)+'_'+c]=row[c]; });
     renderGrid();
     pop.remove();
     toast('已按“'+headers[col]+'”'+(dir==='asc'?'升序':'降序')+'排序');
@@ -1154,6 +1701,641 @@ document.getElementById('ctxCopy').addEventListener('click', ()=>{ doCopy(); ctx
 document.getElementById('ctxPaste').addEventListener('click', ()=>{ doPaste(); ctxMenu.setAttribute('data-open','false'); });
 document.getElementById('ctxClear').addEventListener('click', ()=>{ clearSelection(); ctxMenu.setAttribute('data-open','false'); });
 
+// ================= insert / delete rows & columns =================
+// 一维映射平移（colW / rowH / numFmt / filters，键为行号或列号）
+function shiftMapKeys(map, at, count, isDelete, delEnd){
+  const out={};
+  Object.keys(map).forEach(k=>{
+    const n=+k;
+    if(isDelete){
+      if(n>=at && n<=delEnd) return;
+      out[n>delEnd ? n-count : n]=map[k];
+    } else {
+      out[n>=at ? n+count : n]=map[k];
+    }
+  });
+  return out;
+}
+// 二维映射平移（data / styles，键为 'r_c'）
+function shiftGridKeys(map, kind, at, count, isDelete, delEnd){
+  const out={};
+  Object.keys(map).forEach(k=>{
+    const p=k.split('_');
+    let r=+p[0], c=+p[1];
+    if(kind==='row'){
+      if(isDelete){ if(r>=at && r<=delEnd) return; if(r>delEnd) r-=count; }
+      else if(r>=at) r+=count;
+    } else {
+      if(isDelete){ if(c>=at && c<=delEnd) return; if(c>delEnd) c-=count; }
+      else if(c>=at) c+=count;
+    }
+    out[r+'_'+c]=map[k];
+  });
+  return out;
+}
+function editBlocked(){
+  const sheet=sheets[activeSheetIdx];
+  if(sheet.readonly){ toast('只读工作表不支持此操作'); return true; }
+  return false;
+}
+function selRowRange(){ return [Math.min(selStart.r,selEnd.r), Math.max(selStart.r,selEnd.r)]; }
+function selColRange(){ return [Math.min(selStart.c,selEnd.c), Math.max(selStart.c,selEnd.c)]; }
+function insertRowsAt(at, count){
+  const sheet=sheets[activeSheetIdx];
+  if(editBlocked()) return;
+  if(sheet.rows+count>MAX_ROWS){ toast('原型行数上限 '+MAX_ROWS+' 行'); return; }
+  pushSheetUndo();
+  sheet.data=shiftGridKeys(sheet.data,'row',at,count,false);
+  sheet.styles=shiftGridKeys(sheet.styles,'row',at,count,false);
+  sheet.rowH=shiftMapKeys(sheet.rowH,at,count,false);
+  for(let r=at;r<at+count;r++) for(let c=0;c<sheet.cols;c++) sheet.data[r+'_'+c]='';
+  sheet.rows+=count;
+  adjustFormulas(activeSheetIdx,'row',at,count,false);
+  if(selStart.r>=at){ selStart.r+=count; selEnd.r+=count; }
+  renderGrid(); applySelectionVisual(); syncNameFormula();
+  toast('已在第 '+(at+1)+' 行上方插入 '+count+' 行');
+}
+function insertColsAt(at, count){
+  const sheet=sheets[activeSheetIdx];
+  if(editBlocked()) return;
+  if(sheet.cols+count>MAX_COLS){ toast('原型列数上限 '+MAX_COLS+' 列'); return; }
+  pushSheetUndo();
+  sheet.data=shiftGridKeys(sheet.data,'col',at,count,false);
+  sheet.styles=shiftGridKeys(sheet.styles,'col',at,count,false);
+  sheet.colW=shiftMapKeys(sheet.colW,at,count,false);
+  sheet.numFmt=shiftMapKeys(sheet.numFmt,at,count,false);
+  sheet.filters=shiftMapKeys(sheet.filters,at,count,false);
+  for(let c=at;c<at+count;c++) for(let r=0;r<sheet.rows;r++) sheet.data[r+'_'+c]='';
+  sheet.cols+=count;
+  adjustFormulas(activeSheetIdx,'col',at,count,false);
+  if(selStart.c>=at){ selStart.c+=count; selEnd.c+=count; }
+  renderGrid(); applySelectionVisual(); syncNameFormula();
+  toast('已在 '+colLetter(at)+' 列左侧插入 '+count+' 列');
+}
+function deleteRowsRange(r1, r2){
+  const sheet=sheets[activeSheetIdx];
+  if(editBlocked()) return;
+  const count=r2-r1+1;
+  if(sheet.rows-count<1){ toast('至少保留一行'); return; }
+  pushSheetUndo();
+  sheet.data=shiftGridKeys(sheet.data,'row',r1,count,true,r2);
+  sheet.styles=shiftGridKeys(sheet.styles,'row',r1,count,true,r2);
+  sheet.rowH=shiftMapKeys(sheet.rowH,r1,count,true,r2);
+  sheet.rows-=count;
+  adjustFormulas(activeSheetIdx,'row',r1,count,true,r2);
+  selStart.r=Math.min(selStart.r, sheet.rows-1); selEnd.r=Math.min(selEnd.r, sheet.rows-1);
+  renderGrid(); applySelectionVisual(); syncNameFormula();
+  toast('已删除第 '+(r1+1)+'–'+(r2+1)+' 行');
+}
+function deleteColsRange(c1, c2){
+  const sheet=sheets[activeSheetIdx];
+  if(editBlocked()) return;
+  const count=c2-c1+1;
+  if(sheet.cols-count<1){ toast('至少保留一列'); return; }
+  pushSheetUndo();
+  sheet.data=shiftGridKeys(sheet.data,'col',c1,count,true,c2);
+  sheet.styles=shiftGridKeys(sheet.styles,'col',c1,count,true,c2);
+  sheet.colW=shiftMapKeys(sheet.colW,c1,count,true,c2);
+  sheet.numFmt=shiftMapKeys(sheet.numFmt,c1,count,true,c2);
+  sheet.filters=shiftMapKeys(sheet.filters,c1,count,true,c2);
+  sheet.cols-=count;
+  adjustFormulas(activeSheetIdx,'col',c1,count,true,c2);
+  selStart.c=Math.min(selStart.c, sheet.cols-1); selEnd.c=Math.min(selEnd.c, sheet.cols-1);
+  renderGrid(); applySelectionVisual(); syncNameFormula();
+  toast('已删除 '+colLetter(c1)+'–'+colLetter(c2)+' 列');
+}
+// ---- 公式引用平移（Excel 语义） ----
+// 插入：在插入点及之后的引用整体平移；删除：落在删除区间的单引用变 #REF!，
+// 区域端点落在删除区间内时按 Excel 规则收拢（起点→删除区首行/首列，终点→删除区前一行/前一列），
+// 收拢后起点大于终点则整个区域变 #REF!。绝对引用（$）同样平移。
+function shiftSingleForEdit(token, kind, at, count, isDelete, delEnd){
+  const m=/^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$/.exec(token);
+  if(!m) return token;
+  const R1=at+1, R2=delEnd+1; // 1-based
+  if(kind==='row'){
+    const row=+m[4];
+    if(isDelete){
+      if(row>=R1 && row<=R2) return '#REF!';
+      if(row>R2) return m[1]+m[2]+m[3]+(row-count);
+      return token;
+    }
+    if(row>=R1) return m[1]+m[2]+m[3]+(row+count);
+    return token;
+  }
+  const col=colToNum(m[2].toUpperCase());
+  if(isDelete){
+    if(col>=R1 && col<=R2) return '#REF!';
+    if(col>R2) return m[1]+numToCol(col-count)+m[3]+m[4];
+    return token;
+  }
+  if(col>=R1) return m[1]+numToCol(col+count)+m[3]+m[4];
+  return token;
+}
+function shiftRangeForEdit(prefix, startTok, endTok, kind, at, count, isDelete, delEnd){
+  function endValue(tok, isStart){
+    const m=/^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$/.exec(tok);
+    if(!m) return {tok, val:0};
+    const R1=at+1, R2=delEnd+1;
+    if(kind==='row'){
+      const row=+m[4];
+      if(isDelete){
+        if(row>=R1 && row<=R2){ const v=isStart?R1:R1-1; return {tok: m[1]+m[2]+m[3]+v, val:v}; }
+        if(row>R2) return {tok: m[1]+m[2]+m[3]+(row-count), val: row-count};
+        return {tok, val:row};
+      }
+      if(row>=R1) return {tok: m[1]+m[2]+m[3]+(row+count), val: row+count};
+      return {tok, val:row};
+    }
+    const col=colToNum(m[2].toUpperCase());
+    if(isDelete){
+      if(col>=R1 && col<=R2){ const v=isStart?R1:R1-1; return {tok: m[1]+numToCol(v)+m[3]+m[4], val:v}; }
+      if(col>R2) return {tok: m[1]+numToCol(col-count)+m[3]+m[4], val: col-count};
+      return {tok, val:col};
+    }
+    if(col>=R1) return {tok: m[1]+numToCol(col+count)+m[3]+m[4], val: col+count};
+    return {tok, val:col};
+  }
+  const s=endValue(startTok, true), e=endValue(endTok, false);
+  if(s.val > e.val) return '#REF!';
+  return prefix+s.tok+':'+e.tok;
+}
+function shiftFormulaSegmentForEdit(seg, targetSheet, isTargetSheet, kind, at, count, isDelete, delEnd){
+  const refRe=/((?:'[^']+'|[A-Za-z0-9_\u4e00-\u9fa5()]+)!)?(\$?[A-Za-z]{1,3}\$?\d+)(?::(\$?[A-Za-z]{1,3}\$?\d+))?/g;
+  return seg.replace(refRe, (match, prefix, start, end, offset, whole)=>{
+    const before=whole[offset-1];
+    const after=whole[offset+match.length];
+    if(before && /[A-Za-z0-9_$]/.test(before) && before!=='!') return match;
+    if(after && /[A-Za-z0-9_(!]/.test(after)) return match;
+    if(prefix){
+      const pname=prefix.slice(0,-1).replace(/^'|'$/g,'');
+      if(pname!==targetSheet) return match; // 指向其他表的引用不动
+    } else if(!isTargetSheet){
+      return match; // 无前缀引用只属于引用所在表
+    }
+    if(end) return shiftRangeForEdit(prefix||'', start, end, kind, at, count, isDelete, delEnd);
+    return (prefix||'')+shiftSingleForEdit(start, kind, at, count, isDelete, delEnd);
+  });
+}
+// 插入/删除行列后平移所有相关公式：本表内无前缀引用 + 各表内指向本表的带表名前缀引用。
+// 引用字符串（公式里的 "..."）不参与平移，沿用 translateFormula 的走查方式。
+function adjustFormulas(sheetIdx, kind, at, count, isDelete, delEnd){
+  const targetName=sheets[sheetIdx].name;
+  sheets.forEach((sh, si)=>{
+    Object.keys(sh.data).forEach(k=>{
+      const v=sh.data[k];
+      if(typeof v!=='string' || !v.startsWith('=')) return;
+      let out='', i=0;
+      while(i<v.length){
+        if(v[i]==='"'){
+          let j=i+1;
+          while(j<v.length){
+            if(v[j]==='"'){
+              if(v[j+1]==='"'){ j+=2; continue; }
+              j++; break;
+            }
+            j++;
+          }
+          out+=v.slice(i,j);
+          i=j;
+        } else {
+          const q=v.indexOf('"', i);
+          const e=q===-1?v.length:q;
+          out+=shiftFormulaSegmentForEdit(v.slice(i,e), targetName, si===sheetIdx, kind, at, count, isDelete, delEnd);
+          i=e;
+        }
+      }
+      sh.data[k]=out;
+    });
+  });
+}
+document.getElementById('btnInsertRow').addEventListener('click', ()=>insertRowsAt(Math.min(selStart.r,selEnd.r), 1));
+document.getElementById('btnInsertRow2').addEventListener('click', ()=>insertRowsAt(Math.min(selStart.r,selEnd.r), 1));
+document.getElementById('btnInsertCol').addEventListener('click', ()=>insertColsAt(Math.min(selStart.c,selEnd.c), 1));
+document.getElementById('btnDeleteRow').addEventListener('click', ()=>{ const [r1,r2]=selRowRange(); deleteRowsRange(r1,r2); });
+document.getElementById('btnDeleteRow2').addEventListener('click', ()=>{ const [r1,r2]=selRowRange(); deleteRowsRange(r1,r2); });
+document.getElementById('btnDeleteCol').addEventListener('click', ()=>{ const [c1,c2]=selColRange(); deleteColsRange(c1,c2); });
+document.getElementById('ctxInsertRow').addEventListener('click', ()=>{ insertRowsAt(Math.min(selStart.r,selEnd.r), 1); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxDeleteRow').addEventListener('click', ()=>{ const [r1,r2]=selRowRange(); deleteRowsRange(r1,r2); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxInsertCol').addEventListener('click', ()=>{ insertColsAt(Math.min(selStart.c,selEnd.c), 1); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxDeleteCol').addEventListener('click', ()=>{ const [c1,c2]=selColRange(); deleteColsRange(c1,c2); ctxMenu.setAttribute('data-open','false'); });
+
+// ================= sheet management =================
+let sheetCtxIdx=0;
+let confirmAction=null;
+function askConfirm(title, msg, okLabel, action){
+  document.getElementById('confirmTitle').textContent=title;
+  document.getElementById('confirmMsg').textContent=msg;
+  document.getElementById('confirmOk').textContent=okLabel;
+  confirmAction=action;
+  document.getElementById('confirmMask').setAttribute('data-open','true');
+}
+document.getElementById('confirmCancel').addEventListener('click', ()=>{ document.getElementById('confirmMask').setAttribute('data-open','false'); confirmAction=null; });
+document.getElementById('confirmOk').addEventListener('click', ()=>{ document.getElementById('confirmMask').setAttribute('data-open','false'); if(confirmAction){ const a=confirmAction; confirmAction=null; a(); } });
+function addSheet(){
+  const name=nextBlankSheetName();
+  const sh=buildEmptySheet(name);
+  sheets.push(sh);
+  activeSheetIdx=sheets.length-1;
+  selStart={r:0,c:0}; selEnd={r:0,c:0};
+  renderTabs(); renderGrid(); syncNameFormula();
+  setDirty(true);
+  toast('已新建工作表「'+name+'」');
+}
+function renameRefUpdate(oldName, newName){
+  const esc=oldName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const re=new RegExp("('"+esc+"'|"+esc+")!","g");
+  const replacement = /[\s'!]/.test(newName) ? "'"+newName+"'!" : newName+"!";
+  sheets.forEach(s=>{
+    Object.keys(s.data).forEach(k=>{
+      const v=s.data[k];
+      if(typeof v==='string' && v.startsWith('=')) s.data[k]=v.replace(re, replacement);
+    });
+  });
+}
+function startRenameSheet(idx, btn){
+  const sheet=sheets[idx];
+  const oldName=sheet.name;
+  btn.innerHTML='<input type="text" value="'+oldName.replace(/"/g,'&quot;')+'">';
+  const input=btn.querySelector('input');
+  input.focus(); input.select();
+  let done=false;
+  function commit(ok){
+    if(done) return; done=true;
+    const v=input.value.trim();
+    if(!ok || !v){ renderTabs(); return; }
+    if(v!==oldName){
+      if(sheets.some((s,i)=>i!==idx && s.name===v)){ toast('已存在同名工作表「'+v+'」'); renderTabs(); return; }
+      renameRefUpdate(oldName, v);
+      sheet.name=v;
+      setDirty(true);
+      toast('工作表已重命名为「'+v+'」');
+    }
+    renderTabs();
+  }
+  input.addEventListener('keydown', e=>{
+    e.stopPropagation();
+    if(e.key==='Enter') commit(true);
+    if(e.key==='Escape') commit(false);
+  });
+  input.addEventListener('blur', ()=>commit(true));
+  input.addEventListener('click', e=>e.stopPropagation());
+  input.addEventListener('dblclick', e=>e.stopPropagation());
+}
+function invalidateSheetRefs(name){
+  const esc=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const re=new RegExp("('"+esc+"'|"+esc+")!\\$?[A-Za-z]{1,3}\\$?\\d+(?::\\$?[A-Za-z]{1,3}\\$?\\d+)?","g");
+  sheets.forEach(s=>{
+    Object.keys(s.data).forEach(k=>{
+      const v=s.data[k];
+      if(typeof v==='string' && v.startsWith('=')) s.data[k]=v.replace(re, '#REF!');
+    });
+  });
+}
+function deleteSheet(idx){
+  if(sheets.length<=1){ toast('至少保留一张工作表'); return; }
+  const name=sheets[idx].name;
+  askConfirm('删除工作表', '确定删除工作表「'+name+'」吗？引用该表的公式将变为 #REF!。', '删除', ()=>{
+    invalidateSheetRefs(name);
+    sheets.splice(idx,1);
+    if(activeSheetIdx>idx) activeSheetIdx--;
+    else if(activeSheetIdx===idx) activeSheetIdx=Math.max(0, Math.min(idx, sheets.length-1));
+    selStart={r:0,c:0}; selEnd={r:0,c:0};
+    renderTabs(); renderGrid(); syncNameFormula();
+    setDirty(true);
+    toast('已删除工作表「'+name+'」');
+  });
+}
+function duplicateSheet(idx){
+  const src=sheets[idx];
+  const copy=JSON.parse(JSON.stringify(src));
+  copy.name=uniqueName(src.name+' 副本');
+  copy.undoStack=[]; copy.redoStack=[];
+  sheets.splice(idx+1, 0, copy);
+  activeSheetIdx=idx+1;
+  selStart={r:0,c:0}; selEnd={r:0,c:0};
+  renderTabs(); renderGrid(); syncNameFormula();
+  setDirty(true);
+  toast('已复制工作表「'+copy.name+'」');
+}
+const sheetCtxMenu=document.getElementById('sheetCtxMenu');
+function openSheetCtxMenu(x,y){
+  sheetCtxMenu.style.left=Math.min(x, window.innerWidth-170)+'px';
+  sheetCtxMenu.style.top=Math.min(y, window.innerHeight-190)+'px';
+  sheetCtxMenu.setAttribute('data-open','true');
+}
+document.addEventListener('click', e=>{ if(!sheetCtxMenu.contains(e.target)) sheetCtxMenu.setAttribute('data-open','false'); });
+document.getElementById('sheetCtxRename').addEventListener('click', ()=>{ sheetCtxMenu.setAttribute('data-open','false'); const btn=document.querySelector('.stab[data-idx="'+sheetCtxIdx+'"]'); if(btn) startRenameSheet(sheetCtxIdx, btn); });
+document.getElementById('sheetCtxDelete').addEventListener('click', ()=>{ sheetCtxMenu.setAttribute('data-open','false'); deleteSheet(sheetCtxIdx); });
+document.getElementById('sheetCtxDuplicate').addEventListener('click', ()=>{ sheetCtxMenu.setAttribute('data-open','false'); duplicateSheet(sheetCtxIdx); });
+document.getElementById('sheetCtxNew').addEventListener('click', ()=>{ sheetCtxMenu.setAttribute('data-open','false'); addSheet(); });
+
+// ================= freeze panes popover =================
+const freezePop=document.getElementById('freezePop');
+function syncFreezeBtn(){
+  const sheet=sheets[activeSheetIdx];
+  const on=sheet.freeze.rows>0||sheet.freeze.cols>0;
+  const btn=document.getElementById('btnFreeze');
+  btn.setAttribute('data-on', on?'true':'false');
+  btn.setAttribute('aria-label', on?('冻结窗格：已冻结 '+sheet.freeze.rows+' 行 '+sheet.freeze.cols+' 列'):'冻结窗格');
+}
+function setFreeze(rows, cols, label){
+  const sheet=sheets[activeSheetIdx];
+  sheet.freeze={rows, cols};
+  renderGrid();
+  syncFreezeBtn();
+  toast(label);
+}
+document.getElementById('btnFreeze').addEventListener('click', e=>{
+  e.stopPropagation();
+  const sheet=sheets[activeSheetIdx];
+  freezePop.querySelectorAll('button').forEach(b=>{
+    const k=b.dataset.freeze;
+    let on=false;
+    if(k==='row') on=sheet.freeze.rows===1&&sheet.freeze.cols===0;
+    if(k==='col') on=sheet.freeze.rows===0&&sheet.freeze.cols===1;
+    if(k==='both') on=sheet.freeze.rows===1&&sheet.freeze.cols===1;
+    if(k==='none') on=sheet.freeze.rows===0&&sheet.freeze.cols===0;
+    b.setAttribute('data-on', on?'true':'false');
+  });
+  const r=e.currentTarget.getBoundingClientRect();
+  freezePop.style.left=r.left+'px'; freezePop.style.top=(r.bottom+4)+'px';
+  freezePop.setAttribute('data-open', freezePop.getAttribute('data-open')==='true'?'false':'true');
+});
+freezePop.querySelectorAll('button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    const k=b.dataset.freeze;
+    freezePop.setAttribute('data-open','false');
+    if(k==='row') setFreeze(1,0,'已冻结首行');
+    else if(k==='col') setFreeze(0,1,'已冻结首列');
+    else if(k==='both') setFreeze(1,1,'已冻结首行首列');
+    else if(k==='panes') setFreeze(Math.min(selStart.r,selEnd.r), Math.min(selStart.c,selEnd.c), '已冻结拆分窗格（'+colLetter(Math.min(selStart.c,selEnd.c))+(Math.min(selStart.r,selEnd.r)+1)+' 处）');
+    else setFreeze(0,0,'已取消冻结');
+  });
+});
+document.addEventListener('click', e=>{
+  if(freezePop.getAttribute('data-open')==='true' && !freezePop.contains(e.target) && e.target.id!=='btnFreeze') freezePop.setAttribute('data-open','false');
+});
+
+// ================= view mode / gridlines / headers / formula bar =================
+function setViewMode(mode){
+  viewMode=mode;
+  const wrap=document.getElementById('gridWrap');
+  wrap.classList.toggle('pagebreak', mode==='pagebreak');
+  document.getElementById('viewInfo').style.display= mode==='pagebreak' ? '' : 'none';
+  [['btnViewNormal','normal'],['btnViewPageBreak','pagebreak'],['sbViewNormal','normal'],['sbViewPageBreak','pagebreak']].forEach(([id,m])=>{
+    document.getElementById(id).setAttribute('data-on', m===mode?'true':'false');
+  });
+  renderGrid();
+  toast(mode==='pagebreak' ? '已切换到分页预览' : '已切换到普通视图');
+}
+document.getElementById('btnViewNormal').addEventListener('click', ()=>setViewMode('normal'));
+document.getElementById('btnViewPageBreak').addEventListener('click', ()=>setViewMode('pagebreak'));
+document.getElementById('sbViewNormal').addEventListener('click', ()=>setViewMode('normal'));
+document.getElementById('sbViewPageBreak').addEventListener('click', ()=>setViewMode('pagebreak'));
+function syncGridToggles(){
+  const wrap=document.getElementById('gridWrap');
+  wrap.classList.toggle('no-gridlines', !showGridlines);
+  wrap.classList.toggle('no-headers', !showHeaders);
+  document.querySelector('.fxbar').style.display= showFxBar ? '' : 'none';
+  [['btnGridlines',showGridlines],['btnGridlines2',showGridlines],['btnShowHeaders',showHeaders],['btnShowFxBar',showFxBar]].forEach(([id,on])=>{
+    const b=document.getElementById(id);
+    if(b) b.setAttribute('data-on', on?'true':'false');
+  });
+}
+function toggleGridlines(){
+  showGridlines=!showGridlines; syncGridToggles(); renderGrid();
+  toast(showGridlines?'已显示网格线':'已隐藏网格线');
+}
+function toggleHeaders(){
+  showHeaders=!showHeaders; syncGridToggles(); renderGrid();
+  toast(showHeaders?'已显示行列标题':'已隐藏行列标题');
+}
+function toggleFxBar(){
+  showFxBar=!showFxBar; syncGridToggles();
+  toast(showFxBar?'已显示编辑栏':'已隐藏编辑栏');
+}
+document.getElementById('btnGridlines').addEventListener('click', toggleGridlines);
+document.getElementById('btnGridlines2').addEventListener('click', toggleGridlines);
+document.getElementById('btnShowHeaders').addEventListener('click', toggleHeaders);
+document.getElementById('btnShowFxBar').addEventListener('click', toggleFxBar);
+
+// ================= row height / column width popover =================
+const fmtPop=document.getElementById('fmtPop');
+document.getElementById('btnRowColFormat').addEventListener('click', e=>{
+  e.stopPropagation();
+  const sheet=sheets[activeSheetIdx];
+  const [c1]=selColRange(); const [r1]=selRowRange();
+  document.getElementById('fmtColW').value=sheet.colW[c1]||96;
+  document.getElementById('fmtRowH').value=sheet.rowH[r1]||24;
+  const r=e.currentTarget.getBoundingClientRect();
+  fmtPop.style.left=r.left+'px'; fmtPop.style.top=(r.bottom+4)+'px';
+  fmtPop.setAttribute('data-open', fmtPop.getAttribute('data-open')==='true'?'false':'true');
+});
+document.getElementById('fmtApply').addEventListener('click', ()=>{
+  const sheet=sheets[activeSheetIdx];
+  if(editBlocked()){ fmtPop.setAttribute('data-open','false'); return; }
+  pushSheetUndo();
+  const w=Math.max(32, Math.min(320, +document.getElementById('fmtColW').value||96));
+  const h=Math.max(16, Math.min(120, +document.getElementById('fmtRowH').value||24));
+  const [c1,c2]=selColRange(), [r1,r2]=selRowRange();
+  for(let c=c1;c<=c2;c++) sheet.colW[c]=w;
+  for(let r=r1;r<=r2;r++) sheet.rowH[r]=h;
+  fmtPop.setAttribute('data-open','false');
+  renderGrid(); applySelectionVisual();
+  toast('已设置列宽 '+w+'px、行高 '+h+'px');
+});
+document.getElementById('fmtAutoCol').addEventListener('click', ()=>{
+  const sheet=sheets[activeSheetIdx];
+  if(editBlocked()) return;
+  pushSheetUndo();
+  const [c1,c2]=selColRange();
+  for(let c=c1;c<=c2;c++) delete sheet.colW[c];
+  renderGrid(); toast('已恢复最适合列宽');
+});
+document.getElementById('fmtAutoRow').addEventListener('click', ()=>{
+  const sheet=sheets[activeSheetIdx];
+  if(editBlocked()) return;
+  pushSheetUndo();
+  const [r1,r2]=selRowRange();
+  for(let r=r1;r<=r2;r++) delete sheet.rowH[r];
+  renderGrid(); toast('已恢复最适合行高');
+});
+document.addEventListener('click', e=>{
+  if(fmtPop.getAttribute('data-open')==='true' && !fmtPop.contains(e.target) && e.target.id!=='btnRowColFormat') fmtPop.setAttribute('data-open','false');
+});
+
+// ================= page setup (ribbon ↔ backstage print, two-way sync) =================
+function syncPageSetupUI(){
+  document.getElementById('pgMargins').value=pageSetup.margins;
+  document.getElementById('pgOrient').value=pageSetup.orientation;
+  document.getElementById('pgPaper').value=pageSetup.paper;
+  document.getElementById('bsPrintOrient').value=pageSetup.orientation;
+  document.getElementById('bsPrintPaper').value=pageSetup.paper;
+  document.getElementById('bsPrintMargins').value=pageSetup.margins;
+  document.getElementById('bsPrintScale').value=pageSetup.scale;
+}
+['pgMargins','pgOrient','pgPaper'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', e=>{
+    if(id==='pgMargins') pageSetup.margins=e.target.value;
+    if(id==='pgOrient') pageSetup.orientation=e.target.value;
+    if(id==='pgPaper') pageSetup.paper=e.target.value;
+    syncPageSetupUI();
+    renderPrintPreview();
+  });
+});
+
+// ================= print preview / CSV export / backstage / QAT =================
+function usedRange(sheet){
+  let maxR=0, maxC=0;
+  Object.keys(sheet.data).forEach(k=>{
+    const v=sheet.data[k];
+    if(v!==undefined && v!=='' && v!==null){
+      const p=k.split('_'); maxR=Math.max(maxR,+p[0]); maxC=Math.max(maxC,+p[1]);
+    }
+  });
+  return {rows:maxR+1, cols:maxC+1};
+}
+function renderPrintPreview(){
+  const sheet=sheets[activeSheetIdx];
+  const box=document.getElementById('bsPrintPreview');
+  if(!box) return;
+  const ur=usedRange(sheet);
+  const portrait=pageSetup.orientation==='portrait';
+  const pageCols=portrait?5:8, pageRows=portrait?12:9;
+  const nColPages=Math.max(1, Math.ceil(ur.cols/pageCols));
+  const nRowPages=Math.max(1, Math.ceil(ur.rows/pageRows));
+  const total=nColPages*nRowPages;
+  const paperW={A4:210,A3:297,Letter:216}[pageSetup.paper];
+  const paperH={A4:297,A3:420,Letter:279}[pageSetup.paper];
+  const w=portrait?paperW:paperH, h=portrait?paperH:paperW;
+  const pad={narrow:12,normal:24,wide:40}[pageSetup.margins];
+  const scale=+pageSetup.scale/100;
+  const dispW=portrait?420:560;
+  const dispH=Math.round(dispW*h/w);
+  let html='';
+  let pageNo=0;
+  for(let pr=0; pr<nRowPages; pr++) for(let pc=0; pc<nColPages; pc++){
+    pageNo++;
+    const r0=pr*pageRows, c0=pc*pageCols;
+    html+='<div class="print-page" style="width:'+dispW+'px;height:'+dispH+'px;padding:'+pad+'px;font-size:'+Math.round(11*scale)+'px">';
+    html+='<table><tbody>';
+    for(let r=r0;r<Math.min(r0+pageRows,ur.rows);r++){
+      html+='<tr>';
+      for(let c=c0;c<Math.min(c0+pageCols,ur.cols);c++){
+        const raw=sheet.data[r+'_'+c];
+        const val=(typeof raw==='string'&&raw.startsWith('='))?computeFormula(sheet,r,c):(raw||'');
+        html+='<td>'+String(val).replace(/</g,'&lt;')+'</td>';
+      }
+      html+='</tr>';
+    }
+    html+='</tbody></table>';
+    html+='<div class="pp-foot">第 '+pageNo+' 页，共 '+total+' 页 · '+sheet.name+' · '+pageSetup.paper+' '+(portrait?'纵向':'横向')+'</div>';
+    html+='</div>';
+  }
+  box.innerHTML=html;
+}
+function sheetToCsv(sheet){
+  const lines=[];
+  for(let r=0;r<sheet.rows;r++){
+    const cells=[];
+    for(let c=0;c<sheet.cols;c++){
+      const raw=sheet.data[r+'_'+c];
+      let v=(typeof raw==='string'&&raw.startsWith('='))?computeFormula(sheet,r,c):(raw||'');
+      v=String(v);
+      if(/[",\n]/.test(v)) v='"'+v.replace(/"/g,'""')+'"';
+      cells.push(v);
+    }
+    lines.push(cells.join(','));
+  }
+  return '\uFEFF'+lines.join('\r\n');
+}
+function downloadCsv(filename){
+  const sheet=sheets[activeSheetIdx];
+  const blob=new Blob([sheetToCsv(sheet)], {type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+  toast('已导出 '+filename);
+}
+const backstage=document.getElementById('backstage');
+function openBackstage(section){
+  backstage.setAttribute('data-open','true');
+  showBsSection(section||'new');
+  if(section==='print') renderPrintPreview();
+}
+function closeBackstage(){ backstage.setAttribute('data-open','false'); }
+function showBsSection(name){
+  document.querySelectorAll('.bs-item').forEach(b=>b.setAttribute('data-active', b.dataset.bs===name?'true':'false'));
+  document.querySelectorAll('.bs-section').forEach(s=>s.setAttribute('data-active', s.id==='bs-'+name?'true':'false'));
+  if(name==='print') renderPrintPreview();
+}
+document.querySelectorAll('.bs-item').forEach(b=>{
+  b.addEventListener('click', ()=>showBsSection(b.dataset.bs));
+});
+document.getElementById('bsBack').addEventListener('click', closeBackstage);
+document.getElementById('bsNewBlank').addEventListener('click', ()=>{
+  sheets.length=0;
+  sheets.push(buildEmptySheet('Sheet1'));
+  activeSheetIdx=0; selStart={r:0,c:0}; selEnd={r:0,c:0};
+  savedSnapshot=JSON.stringify(sheets.map(s=>s.data));
+  closeBackstage(); renderTabs(); renderGrid(); syncNameFormula(); setDirty(false);
+  toast('已新建空白工作簿');
+});
+document.getElementById('bsOpenCurrent').addEventListener('click', ()=>{ closeBackstage(); toast('已打开当前文件'); });
+document.getElementById('bsDoSave').addEventListener('click', ()=>{ closeBackstage(); doSave(); });
+document.getElementById('bsDoSaveAs').addEventListener('click', ()=>{
+  const fmt=document.getElementById('bsSaveAsFmt').value;
+  const name=document.getElementById('bsSaveAsName').value.trim()||'业务台账-副本.xlsx';
+  closeBackstage();
+  if(fmt==='csv'){ downloadCsv(name.replace(/\.xlsx?$/i,'')+'.csv'); return; }
+  toast('已另存为副本 '+name+'（原型演示）');
+});
+document.getElementById('bsDoPrint').addEventListener('click', ()=>{ window.print(); });
+document.getElementById('bsExportCsv').addEventListener('click', ()=>{ downloadCsv(sheets[activeSheetIdx].name+'.csv'); });
+document.getElementById('bsDoClose').addEventListener('click', ()=>{ closeBackstage(); requestClose(); });
+document.getElementById('bsCancelClose').addEventListener('click', closeBackstage);
+['bsPrintOrient','bsPrintPaper','bsPrintMargins','bsPrintScale'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', e=>{
+    if(id==='bsPrintOrient') pageSetup.orientation=e.target.value;
+    if(id==='bsPrintPaper') pageSetup.paper=e.target.value;
+    if(id==='bsPrintMargins') pageSetup.margins=e.target.value;
+    if(id==='bsPrintScale') pageSetup.scale=e.target.value;
+    syncPageSetupUI();
+    renderPrintPreview();
+  });
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape' && backstage.getAttribute('data-open')==='true') closeBackstage();
+});
+
+// ---- quick access toolbar ----
+function syncQAT(){
+  setDisabled('qatUndo', document.getElementById('btnUndo').disabled);
+  setDisabled('qatRedo', document.getElementById('btnRedo').disabled);
+}
+document.getElementById('qatSave').addEventListener('click', ()=>doSave());
+document.getElementById('qatUndo').addEventListener('click', doUndo);
+document.getElementById('qatRedo').addEventListener('click', doRedo);
+document.getElementById('qatPrint').addEventListener('click', ()=>openBackstage('print'));
+document.getElementById('qatNew').addEventListener('click', ()=>openBackstage('new'));
+const qatMenu=document.getElementById('qatMenu');
+document.getElementById('qatMore').addEventListener('click', e=>{
+  e.stopPropagation();
+  const r=e.currentTarget.getBoundingClientRect();
+  qatMenu.style.left=r.left+'px'; qatMenu.style.top=(r.bottom+4)+'px';
+  qatMenu.setAttribute('data-open', qatMenu.getAttribute('data-open')==='true'?'false':'true');
+});
+qatMenu.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+  cb.addEventListener('change', ()=>{
+    document.getElementById(cb.dataset.qat).style.display= cb.checked ? '' : 'none';
+  });
+});
+document.addEventListener('click', e=>{
+  if(qatMenu.getAttribute('data-open')==='true' && !qatMenu.contains(e.target) && e.target.id!=='qatMore') qatMenu.setAttribute('data-open','false');
+});
+
 // ---- sheet tabs ----
 function renderTabs(){
   const wrap=document.getElementById('sheetTabs');
@@ -1168,8 +2350,14 @@ function renderTabs(){
       renderTabs(); renderGrid(); syncNameFormula();
       if(sheets[activeSheetIdx].readonly) toast('XLSM 只读查看：不提供写入入口');
     });
+    btn.addEventListener('dblclick', ()=>{ startRenameSheet(+btn.dataset.idx, btn); });
+    btn.addEventListener('contextmenu', e=>{
+      e.preventDefault();
+      sheetCtxIdx=+btn.dataset.idx;
+      openSheetCtxMenu(e.clientX, e.clientY);
+    });
   });
-  wrap.querySelector('.stab-add').addEventListener('click', ()=>toast('新增工作表 · 原型未实现'));
+  wrap.querySelector('.stab-add').addEventListener('click', ()=>{ addSheet(); });
 }
 
 // ---- save / conflict / close ----
@@ -1197,11 +2385,12 @@ document.getElementById('conflictViewDisk').addEventListener('click', ()=>{ docu
 document.getElementById('conflictSaveAs').addEventListener('click', ()=>{ document.getElementById('conflictMask').setAttribute('data-open','false'); simulateConflict=false; toast('已另存为副本（原型演示）'); });
 document.getElementById('conflictOverwrite').addEventListener('click', ()=>{ toast('覆盖保存为后续增量，首批不提供强制覆盖'); });
 
-document.getElementById('closeBtn').addEventListener('click', ()=>{
+function requestClose(){
   const dirty=document.getElementById('savestate').getAttribute('data-dirty')==='true';
   if(dirty) document.getElementById('closeMask').setAttribute('data-open','true');
   else toast('窗口已关闭（原型演示）');
-});
+}
+document.getElementById('closeBtn').addEventListener('click', requestClose);
 document.getElementById('closeCancel').addEventListener('click', ()=>document.getElementById('closeMask').setAttribute('data-open','false'));
 document.getElementById('closeDiscard').addEventListener('click', ()=>{ document.getElementById('closeMask').setAttribute('data-open','false'); toast('未保存修改已放弃，窗口已关闭（原型演示）'); });
 document.getElementById('closeSave').addEventListener('click', e=>{
@@ -1225,20 +2414,16 @@ document.getElementById('closeSave').addEventListener('click', e=>{
   });
 });
 
-document.getElementById('btnFreeze').addEventListener('click', ()=>{
-  const sheet=sheets[activeSheetIdx];
-  sheet.frozen=!sheet.frozen;
-  renderGrid();
-  toast(sheet.frozen ? '已冻结首行首列' : '已取消冻结');
-});
+// 冻结窗格：见「冻结窗格 popover」一节（btnFreeze 改为弹出菜单）
 
 document.getElementById('nameBox').addEventListener('keydown', e=>{
   if(e.isComposing || e.keyCode===229) return; // IME guard
   if(e.key==='Enter'){
     const m=/^([A-Za-z])(\d+)$/.exec(e.target.value.trim());
     if(m){
-      const c=m[1].toUpperCase().charCodeAt(0)-65, r=+m[2]-1;
-      if(c>=0&&c<COLS&&r>=0&&r<ROWS){ selStart={r,c}; selEnd={r,c}; applySelectionVisual(); syncNameFormula(); }
+      const c=colToNum(m[1].toUpperCase())-1, r=+m[2]-1;
+      const sh=sheets[activeSheetIdx];
+      if(c>=0&&c<sh.cols&&r>=0&&r<sh.rows){ selStart={r,c}; selEnd={r,c}; applySelectionVisual(); syncNameFormula(); }
     }
   }
 });
@@ -1350,9 +2535,10 @@ document.getElementById('btnExcelReplace').addEventListener('click', openFindRep
 document.getElementById('xlsFindReplaceClose').addEventListener('click', ()=>findReplaceMask.setAttribute('data-open','false'));
 function findNextCell(query, fromR, fromC){
   const sheet=sheets[activeSheetIdx];
-  for(let i=0;i<ROWS*COLS;i++){
-    let idx=(fromR*COLS+fromC+i+1)%(ROWS*COLS);
-    let r=Math.floor(idx/COLS), c=idx%COLS;
+  const total=sheet.rows*sheet.cols;
+  for(let i=0;i<total;i++){
+    let idx=(fromR*sheet.cols+fromC+i+1)%total;
+    let r=Math.floor(idx/sheet.cols), c=idx%sheet.cols;
     const val=String(sheet.data[r+'_'+c]||'');
     if(val.includes(query)) return {r,c};
   }
@@ -1376,7 +2562,7 @@ document.getElementById('xlsReplaceAll').addEventListener('click', ()=>{
   if(!q){ toast('请输入查找内容'); return; }
   pushSheetUndo();
   let count=0;
-  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+  for(let r=0;r<sheet.rows;r++) for(let c=0;c<sheet.cols;c++){
     const val=sheet.data[r+'_'+c];
     if(typeof val==='string' && val.includes(q) && !val.startsWith('=')){
       sheet.data[r+'_'+c]=val.split(q).join(rep);

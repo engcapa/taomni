@@ -195,19 +195,143 @@ button{font-family:inherit;}
   .ribbon .rgroup:nth-child(n+4){display:none;}
   .ribbon-more{display:inline-flex;}
 }
+/* ================= Office 365 完善（文件/快速访问工具栏/放映/浏览/备注页/动画窗格） ================= */
+.filetab{font-size:12px;font-weight:600;padding:6px 14px 8px;color:#fff;background:var(--accent);border:none;border-radius:6px 6px 0 0;cursor:pointer;margin-right:4px;}
+.filetab:hover{opacity:.88;}
+
+.qat{display:flex;align-items:center;gap:2px;padding:2px 6px 2px 2px;border-right:1px solid var(--border);flex:none;}
+.qatbtn{width:26px;height:26px;border-radius:5px;border:1px solid transparent;background:none;color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.qatbtn:hover{background:var(--chrome-alt);border-color:var(--border);}
+.qatbtn:disabled{opacity:.38;cursor:not-allowed;}
+.qatbtn svg{width:13px;height:13px;}
+.qat-pop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:8px;z-index:160;display:none;width:220px;}
+.qat-pop[data-open="true"]{display:block;}
+.qat-pop-title{font-size:10.5px;color:var(--text-muted);padding:2px 6px 6px;}
+.qat-opt{display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 7px;border-radius:4px;cursor:pointer;color:var(--text);}
+.qat-opt:hover{background:var(--chrome-alt);}
+.qat-opt-disabled{opacity:.55;cursor:not-allowed;}
+
+#backstage{position:fixed;inset:0;z-index:400;background:var(--chrome);display:none;flex-direction:column;}
+#backstage[data-open="true"]{display:flex;}
+.bs-topbar{height:44px;flex:none;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--border);}
+.bs-back{border:none;background:none;color:var(--accent);font-size:13px;cursor:pointer;padding:6px 8px;border-radius:5px;}
+.bs-back:hover{background:var(--accent-bg);}
+.bs-title{font-size:13px;font-weight:600;}
+.bs-body{flex:1;display:flex;min-height:0;}
+.bs-nav{width:200px;flex:none;background:var(--accent);padding:14px 0;display:flex;flex-direction:column;gap:2px;}
+.bs-navbtn{display:block;width:100%;text-align:left;padding:9px 20px;border:none;background:none;color:rgba(255,255,255,.85);font-size:13px;cursor:pointer;}
+.bs-navbtn:hover{background:rgba(255,255,255,.12);color:#fff;}
+.bs-navbtn[data-active="true"]{background:rgba(255,255,255,.18);color:#fff;font-weight:600;}
+.bs-nav-close{margin-top:auto;}
+.bs-content{flex:1;overflow-y:auto;padding:24px 32px;}
+.bs-pane h2{margin:0 0 16px;font-size:18px;}
+.bs-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;}
+.bs-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);cursor:pointer;color:var(--text);}
+.bs-card:hover:not(:disabled){border-color:var(--accent);}
+.bs-card:disabled{opacity:.55;cursor:not-allowed;}
+.bs-card-title{font-size:13px;font-weight:600;}
+.bs-card-desc{font-size:11.5px;color:var(--text-muted);}
+.bs-badge{font-size:10px;color:var(--warning);border:1px solid var(--warning);border-radius:4px;padding:1px 5px;white-space:nowrap;}
+.bs-list{display:flex;flex-direction:column;gap:8px;max-width:560px;}
+.bs-item{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 14px;border:1px solid var(--border);border-radius:7px;background:var(--surface);cursor:pointer;color:var(--text);}
+.bs-item:hover:not(:disabled){border-color:var(--accent);}
+.bs-item:disabled{opacity:.55;cursor:not-allowed;}
+.bs-item-title{font-size:13px;font-weight:600;}
+.bs-item-desc{font-size:11.5px;color:var(--text-muted);}
+.bs-text{font-size:12.5px;color:var(--text-2);line-height:1.6;max-width:560px;}
+.bs-print{display:flex;gap:24px;align-items:flex-start;}
+.bs-print-settings{display:flex;flex-direction:column;gap:10px;width:200px;flex:none;}
+.bs-print-settings label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--text-2);}
+.bs-print-settings input,.bs-print-settings select{height:28px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);padding:0 8px;font-size:12px;}
+.bs-print-preview{flex:1;display:grid;gap:16px;overflow-y:auto;max-height:calc(100vh - 150px);}
+.pp-page{display:flex;flex-direction:column;gap:4px;align-items:center;}
+.pp-num{font-size:11px;color:var(--text-muted);}
+
+#showOverlay{position:fixed;inset:0;background:#000;z-index:500;display:none;align-items:center;justify-content:center;flex-direction:column;cursor:pointer;}
+#showOverlay[data-open="true"]{display:flex;}
+.show-stage{display:flex;align-items:center;justify-content:center;}
+.show-bar{position:absolute;bottom:16px;left:0;right:0;display:flex;justify-content:space-between;padding:0 24px;color:rgba(255,255,255,.7);font-size:12px;pointer-events:none;}
+@keyframes showFade{from{opacity:0;}to{opacity:1;}}
+@keyframes showPush{from{opacity:0;transform:translateX(60px);}to{opacity:1;transform:translateX(0);}}
+
+#sorterView{flex:1;display:none;flex-direction:column;min-height:0;background:var(--bg);overflow:hidden;}
+.sorter-head{display:flex;align-items:center;gap:14px;padding:12px 16px;font-size:12.5px;color:var(--text-2);flex:none;}
+.sorter-hint{color:var(--text-muted);font-size:11.5px;}
+.sorter-grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding:4px 16px 16px;overflow-y:auto;align-content:start;}
+.sorter-cell{border:2px solid transparent;border-radius:8px;padding:6px;cursor:pointer;background:var(--surface);box-shadow:var(--shadow-sm);}
+.sorter-cell[data-active="true"]{border-color:var(--accent);}
+.sorter-cell.dragover{outline:2px dashed var(--accent);}
+.sorter-meta{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--text-2);}
+.sorter-num{font-weight:700;color:var(--text);}
+.sorter-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sorter-empty{color:var(--text-muted);}
+.sorter-hidden{margin-left:auto;color:var(--warning);border:1px solid var(--warning);border-radius:4px;padding:0 4px;font-size:10px;flex:none;}
+
+#notesPageView{flex:1;display:none;flex-direction:column;min-height:0;background:var(--bg);overflow:auto;padding:16px;align-items:center;}
+.np-head{width:640px;max-width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:12px;color:var(--text-2);}
+.np-nav{display:flex;gap:6px;}
+.np-body{width:640px;max-width:100%;display:flex;flex-direction:column;gap:12px;}
+.np-slide{display:flex;justify-content:center;}
+.np-notes label{display:block;font-size:11.5px;color:var(--text-2);margin-bottom:4px;}
+.np-notes textarea{width:100%;height:180px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:13px;padding:10px;resize:vertical;font-family:inherit;}
+
+.anim-row{display:flex;align-items:center;gap:6px;padding:5px 6px;border:1px solid var(--border);border-radius:5px;margin-bottom:6px;font-size:11.5px;background:var(--surface);}
+.anim-num{color:var(--accent);font-size:10px;flex:none;}
+.anim-desc{flex:1;color:var(--text-2);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.anim-del{border:none;background:none;color:var(--text-muted);font-size:14px;cursor:pointer;padding:0 4px;border-radius:4px;flex:none;}
+.anim-del:hover{color:var(--danger);background:var(--chrome-alt);}
+.anim-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:8px 0;}
+
+.static-slide{position:relative;width:720px;height:405px;overflow:hidden;border-radius:3px;box-shadow:var(--shadow-md);flex:none;background:var(--surface);}
+.ss-title{position:absolute;top:36px;left:48px;right:48px;font-size:26px;font-weight:700;}
+.ss-body{position:absolute;top:108px;left:48px;right:48px;bottom:48px;font-size:15px;line-height:1.6;color:var(--text-2);}
+.ss-col{position:absolute;top:108px;bottom:48px;width:290px;font-size:13px;line-height:1.55;color:var(--text-2);}
+.ss-quote{position:absolute;left:70px;right:70px;top:150px;font-size:22px;font-style:italic;color:var(--text-2);text-align:center;line-height:1.6;}
+.ss-locked{position:absolute;left:220px;top:230px;width:280px;height:90px;border:1.5px dashed var(--border-strong);border-radius:5px;background:var(--chrome-alt);display:flex;align-items:center;padding:10px 14px;color:var(--text-muted);font-size:12px;}
+.ss-shape{position:absolute;border:1.5px solid var(--accent-border);border-radius:5px;background:rgba(47,111,237,.07);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--text);}
+.ss-conn{position:absolute;inset:0;pointer-events:none;}
+.thumb-hidden{position:absolute;right:4px;top:4px;font-size:9px;color:var(--warning);background:var(--surface);border:1px solid var(--warning);border-radius:3px;padding:0 3px;z-index:2;}
+
+@media print{
+  body>*:not(#backstage){display:none !important;}
+  #backstage{position:static !important;display:block !important;background:#fff !important;}
+  #backstage .bs-nav,#backstage .bs-topbar,#bsPrintBtn,#bsPrintSettings{display:none !important;}
+  #backstage .bs-content{padding:0;}
+  .pp-page{box-shadow:none !important;page-break-after:always;}
+  .bs-print-preview{max-height:none !important;overflow:visible !important;}
+}
 </style>
 </head>
 <body>
 
 <div class="titlebar">
   <div class="appicon">P</div>
+  <div class="qat" id="qat">
+    <button class="qatbtn" id="qatSave" title="保存 Ctrl/⌘+S" aria-label="保存"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg></button>
+    <button class="qatbtn" id="qatUndo" disabled aria-label="撤销" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button>
+    <button class="qatbtn" id="qatRedo" disabled aria-label="重做" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-redo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button>
+    <button class="qatbtn" id="qatNew" title="新建幻灯片" aria-label="新建幻灯片" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-plus-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M14 19h6" /> <path d="M17 16v6" /></svg></button>
+    <button class="qatbtn" id="qatShowStart" title="从头开始放映 F5" aria-label="从头开始放映" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg></button>
+    <button class="qatbtn" id="qatShowCurrent" title="从当前幻灯片开始放映 Shift+F5" aria-label="从当前幻灯片开始放映" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg></button>
+    <button class="qatbtn" id="qatCustomizeBtn" title="自定义快速访问工具栏" aria-label="自定义快速访问工具栏"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+  </div>
+  <div class="qat-pop" id="qatPop">
+    <div class="qat-pop-title">自定义快速访问工具栏</div>
+    <label class="qat-opt"><input type="checkbox" data-qat="save" checked> 保存</label>
+    <label class="qat-opt"><input type="checkbox" data-qat="undo" checked> 撤销</label>
+    <label class="qat-opt"><input type="checkbox" data-qat="redo" checked> 重做</label>
+    <label class="qat-opt"><input type="checkbox" data-qat="new"> 新建幻灯片</label>
+    <label class="qat-opt"><input type="checkbox" data-qat="showStart"> 从头开始放映</label>
+    <label class="qat-opt"><input type="checkbox" data-qat="showCurrent"> 从当前幻灯片开始放映</label>
+    <label class="qat-opt qat-opt-disabled"><input type="checkbox" disabled> 快速打印 · 后续增量</label>
+  </div>
   <div class="filemeta">
     <div class="name">季度复盘演示.pptx</div>
     <div class="path">/Users/jhambrick/Documents/Taomni/演示/季度复盘演示.pptx</div>
   </div>
   <div class="savestate" id="savestate" data-dirty="false"><span class="dot"></span><span id="savestateText">已保存</span></div>
   <div class="spacer"></div>
-  <div class="scopebadge">v2.3 首批原型 · PPT（备注/新增页/复制重排/母版/动画/切换/连接器）</div>
+  <div class="scopebadge">v2.3 首批原型 · PPT · Office 365 完善版（文件/放映/浏览/备注页/动画窗格）</div>
   <button class="iconbtn" id="historyBtn" title="操作历史" aria-label="操作历史"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></svg></button>
   <button class="iconbtn" id="shortcutsBtn" title="快捷键一览" aria-label="快捷键一览"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01" /> <path d="M12 12h.01" /> <path d="M14 8h.01" /> <path d="M16 12h.01" /> <path d="M18 8h.01" /> <path d="M6 8h.01" /> <path d="M7 16h10" /> <path d="M8 12h.01" /> <rect width="20" height="16" x="2" y="4" rx="2" /></svg></button>
   <button class="iconbtn" id="themeBtn" aria-label="切换浅色/深色"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-sun-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v2" /> <path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715" /> <path d="M16 12a4 4 0 0 0-4-4" /> <path d="m19 5-1.256 1.256" /> <path d="M20 12h2" /></svg></button>
@@ -215,11 +339,15 @@ button{font-family:inherit;}
 </div>
 
 <div class="ribbon-tabs" id="ribbonTabs" role="tablist">
+  <button class="filetab" id="fileTab" aria-label="文件">文件</button>
   <button class="rtab" data-tab="start" data-active="true" role="tab" aria-selected="true">开始</button>
   <button class="rtab" data-tab="insert" role="tab" aria-selected="false">插入</button>
   <button class="rtab" data-tab="design" role="tab" aria-selected="false">设计</button>
   <button class="rtab" data-tab="transition" role="tab" aria-selected="false">切换</button>
   <button class="rtab" data-tab="animation" role="tab" aria-selected="false">动画</button>
+  <button class="rtab" data-tab="slideshow" role="tab" aria-selected="false">幻灯片放映</button>
+  <button class="rtab" data-tab="review" role="tab" aria-selected="false">审阅</button>
+  <button class="rtab" data-tab="view" role="tab" aria-selected="false">视图</button>
 </div>
 
 <button class="ribbon-more" id="ribbonMoreBtn" aria-expanded="false" aria-haspopup="true">更多</button>
@@ -405,7 +533,98 @@ button{font-family:inherit;}
   </div>
 </div>
 
-<div class="main-layout">
+<div class="ribbon" id="ribbon-slideshow" data-panel="slideshow" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnShowFromStart"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg>从头开始<div class="ttip">从头开始放映 · F5</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnShowFromCurrent"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg>从当前幻灯片开始<div class="ttip">从当前幻灯片开始放映 · Shift+F5</div></button>
+    </div>
+    <div class="label">开始放映</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="排练计时 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></svg><div class="ttip">排练计时 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="录制幻灯片放映 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /> <rect x="2" y="6" width="14" height="12" rx="2" /></svg><div class="ttip">录制幻灯片放映 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="设置幻灯片放映 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /> <circle cx="12" cy="12" r="3" /></svg><div class="ttip">设置幻灯片放映 · 后续增量</div></button>
+    </div>
+    <div class="label">设置</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnHideSlide" aria-label="隐藏幻灯片"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></svg><div class="ttip">隐藏幻灯片（放映时跳过）</div></button>
+    </div>
+    <div class="label">幻灯片</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-review" data-panel="review" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="拼写检查 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-spell-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 15-5.5 5.5L12 18" /> <path d="m4 16 6-12 5.115 10.23" /> <path d="M6 12h8" /></svg><div class="ttip">拼写检查 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="同义词库 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg><div class="ttip">同义词库 · 后续增量</div></button>
+    </div>
+    <div class="label">校对</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="翻译 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-languages" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6" /> <path d="m4 14 6-6 2-3" /> <path d="M2 5h12" /> <path d="M7 2h1" /> <path d="m22 22-5-10-5 10" /> <path d="M14 18h6" /></svg><div class="ttip">翻译 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="语言 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></svg><div class="ttip">语言 · 后续增量</div></button>
+    </div>
+    <div class="label">语言</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="新建批注 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-square-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /> <path d="M8 12h8" /> <path d="M12 8v8" /></svg><div class="ttip">新建批注 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="上一条批注 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg><div class="ttip">上一条批注 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="下一条批注 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg><div class="ttip">下一条批注 · 后续增量</div></button>
+    </div>
+    <div class="label">批注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="比较 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-git-compare" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3" /> <circle cx="6" cy="6" r="3" /> <path d="M13 6h3a2 2 0 0 1 2 2v7" /> <path d="M11 18H8a2 2 0 0 1-2-2V9" /></svg><div class="ttip">比较 · 后续增量</div></button>
+    </div>
+    <div class="label">比较</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-view" data-panel="view" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnViewNormal"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-layout-template" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="7" x="3" y="3" rx="1" /> <rect width="9" height="7" x="3" y="14" rx="1" /> <rect width="5" height="7" x="16" y="14" rx="1" /></svg>普通视图<div class="ttip">普通视图</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnViewSorter"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-layout-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /></svg>幻灯片浏览<div class="ttip">幻灯片浏览</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnViewNotes"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-notebook-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg>备注页<div class="ttip">备注页</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="阅读视图 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg><div class="ttip">阅读视图 · 后续增量</div></button>
+    </div>
+    <div class="label">演示文稿视图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnViewMaster"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-layout-template" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="7" x="3" y="3" rx="1" /> <rect width="9" height="7" x="3" y="14" rx="1" /> <rect width="5" height="7" x="16" y="14" rx="1" /></svg>幻灯片母版<div class="ttip">幻灯片母版 · 首批</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="讲义母版 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-rows-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M21 9H3" /> <path d="M21 15H3" /></svg><div class="ttip">讲义母版 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="备注母版 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-notebook-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></svg><div class="ttip">备注母版 · 后续增量</div></button>
+    </div>
+    <div class="label">母版视图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="标尺 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /> <path d="m14.5 12.5 2-2" /> <path d="m11.5 9.5 2-2" /> <path d="m8.5 6.5 2-2" /> <path d="m17.5 15.5 2-2" /></svg><div class="ttip">标尺 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="网格线 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-grid-3x3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /> <path d="M9 3v18" /> <path d="M15 3v18" /></svg><div class="ttip">网格线 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="参考线 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3" /> <path d="M9 5l3-3 3 3" /> <path d="M15 19l-3 3-3-3" /> <path d="M19 9l3 3-3 3" /> <path d="M2 12h20" /> <path d="M12 2v20" /></svg><div class="ttip">参考线 · 后续增量</div></button>
+    </div>
+    <div class="label">显示</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnZoomFit"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-maximize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3" /> <path d="M21 8V5a2 2 0 0 0-2-2h-3" /> <path d="M3 16v3a2 2 0 0 0 2 2h3" /> <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>适应窗口<div class="ttip">缩放恢复 100%</div></button>
+      <button class="rbtn tooltip-host" id="btnZoomIn" aria-label="放大"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-zoom-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" /> <path d="M11 8v6" /> <path d="M8 11h6" /></svg><div class="ttip">放大</div></button>
+      <button class="rbtn tooltip-host" id="btnZoomOut" aria-label="缩小"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-zoom-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" /> <path d="M8 11h6" /></svg><div class="ttip">缩小</div></button>
+    </div>
+    <div class="label">显示比例</div>
+  </div>
+</div>
+
+<div class="main-layout" id="mainLayout">
   <div class="thumb-rail" id="thumbRail"></div>
 
   <div class="center-col">
@@ -437,6 +656,11 @@ button{font-family:inherit;}
   </div>
 
   <div class="side-panel" id="sidePanel">
+    <div class="sp-section" id="animPaneSection" style="display:none;">
+      <h4>动画窗格</h4>
+      <div id="animPaneList"></div>
+      <button class="btn" id="btnClearAnims" style="width:100%;height:28px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);cursor:pointer;font-size:12px;">全部清除</button>
+    </div>
     <div class="sp-section" id="animSection" style="display:none;">
       <h4>动画</h4>
       <label>作用对象</label>
@@ -468,6 +692,19 @@ button{font-family:inherit;}
   </div>
 </div>
 
+<div id="sorterView" style="display:none;">
+  <div class="sorter-head"><span>幻灯片浏览</span><span id="sorterCount"></span><span class="sorter-hint">单击选中 · 双击进入普通视图 · 拖拽重排</span></div>
+  <div class="sorter-grid" id="sorterGrid"></div>
+</div>
+
+<div id="notesPageView" style="display:none;">
+  <div class="np-head"><span id="npCounter"></span><span class="np-nav"><button class="btn" id="npPrev">上一页</button><button class="btn" id="npNext">下一页</button></span></div>
+  <div class="np-body">
+    <div class="np-slide" id="npSlide"></div>
+    <div class="np-notes"><label for="npNotesText">演讲备注</label><textarea id="npNotesText" placeholder="为当前幻灯片添加演讲备注…"></textarea></div>
+  </div>
+</div>
+
 <div class="ctxmenu" id="ctxMenu">
   <button id="ctxDup"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-copy-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="15" x2="15" y1="12" y2="18" /> <line x1="12" x2="18" y1="15" y2="15" /> <rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>复制幻灯片</button>
   <button id="ctxDel"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-trash-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>删除幻灯片</button>
@@ -485,7 +722,8 @@ button{font-family:inherit;}
   <div class="sep"></div>
   <div class="viewtabs">
     <button class="viewtab" data-view="normal" data-active="true">普通视图</button>
-    <button class="viewtab" data-view="master">母版视图</button>
+    <button class="viewtab" data-view="sorter" data-active="false">幻灯片浏览</button>
+    <button class="viewtab" data-view="notes" data-active="false">备注页</button>
   </div>
   <div class="zoomctl">
     <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;"><path d="M5 12h14" /></svg>
@@ -512,6 +750,9 @@ button{font-family:inherit;}
     <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Ctrl/⌘+D</td><td style="color:var(--text-2);">复制幻灯片</td></tr>
     <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Delete</td><td style="color:var(--text-2);">删除幻灯片 / 形状</td></tr>
     <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">方向键</td><td style="color:var(--text-2);">切换上/下一页</td></tr>
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">F5</td><td style="color:var(--text-2);">从头开始放映</td></tr>
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Shift+F5</td><td style="color:var(--text-2);">从当前幻灯片开始放映</td></tr>
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Esc</td><td style="color:var(--text-2);">退出放映 / 关闭 Backstage</td></tr>
   </table>
 </div>
 
@@ -539,6 +780,92 @@ button{font-family:inherit;}
   </div>
 </div>
 
+
+<div id="backstage" data-open="false">
+  <div class="bs-topbar"><button class="bs-back" id="bsBackBtn" aria-label="返回">← 返回</button><span class="bs-title">季度复盘演示.pptx</span></div>
+  <div class="bs-body">
+    <nav class="bs-nav">
+      <button class="bs-navbtn" data-bs="new" data-active="true">新建</button>
+      <button class="bs-navbtn" data-bs="open">打开</button>
+      <button class="bs-navbtn" data-bs="save">保存</button>
+      <button class="bs-navbtn" data-bs="saveas">另存为</button>
+      <button class="bs-navbtn" data-bs="print">打印</button>
+      <button class="bs-navbtn" data-bs="export">导出</button>
+      <button class="bs-navbtn" data-bs="share">共享</button>
+      <button class="bs-navbtn bs-nav-close" data-bs="close">关闭</button>
+    </nav>
+    <div class="bs-content">
+      <div class="bs-pane" data-pane="new">
+        <h2>新建</h2>
+        <div class="bs-cards">
+          <button class="bs-card" id="bsNewBlank"><span class="bs-card-title">空白演示文稿</span><span class="bs-card-desc">创建一个新的空白演示文稿</span></button>
+          <button class="bs-card" id="bsNewSample"><span class="bs-card-title">恢复示例演示文稿</span><span class="bs-card-desc">回到本原型的 7 页示例内容</span></button>
+          <button class="bs-card" disabled><span class="bs-card-title">最近使用的模板</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-card" disabled><span class="bs-card-title">联机模板</span><span class="bs-badge">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-pane" data-pane="open" style="display:none">
+        <h2>打开</h2>
+        <div class="bs-list">
+          <button class="bs-item" id="bsOpenCurrent"><span class="bs-item-title">季度复盘演示.pptx</span><span class="bs-item-desc">/Users/jhambrick/Documents/Taomni/演示/ · 当前文件</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">2026-Q3-复盘.pptx</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">产品发布会-终版.pptx</span><span class="bs-badge">后续增量</span></button>
+        </div>
+        <button class="btn" disabled style="margin-top:12px;">浏览… · 后续增量</button>
+      </div>
+      <div class="bs-pane" data-pane="save" style="display:none">
+        <h2>保存</h2>
+        <p class="bs-text" id="bsSaveInfo"></p>
+        <p class="bs-text">按原路径保存（DEC-03）：Ctrl/⌘+S 写回当前文件，保存前先备份原件。</p>
+        <button class="btn primary" id="bsSaveNow">保存</button>
+      </div>
+      <div class="bs-pane" data-pane="saveas" style="display:none">
+        <h2>另存为</h2>
+        <div class="bs-list">
+          <button class="bs-item" id="bsSaveAsCopy"><span class="bs-item-title">另存为副本</span><span class="bs-item-desc">以新文件名保存一份副本，原文件保持不变</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">另存为 PDF</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">另存为其他格式</span><span class="bs-badge">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-pane" data-pane="print" style="display:none">
+        <h2>打印</h2>
+        <div class="bs-print">
+          <div class="bs-print-settings" id="bsPrintSettings">
+            <label>份数 <input type="number" id="printCopies" min="1" max="99" value="1"></label>
+            <label>打印范围 <select id="printRange"><option value="all">全部幻灯片</option><option value="current">当前幻灯片</option><option value="custom">自定义范围</option></select></label>
+            <input type="text" id="printRangeCustom" placeholder="例如 1,3-5" style="display:none">
+            <label>每页幻灯片数 <select id="printPerPage"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="6">6</option></select></label>
+            <button class="btn primary" id="bsPrintBtn">打印</button>
+            <span id="printCount" class="bs-text"></span>
+          </div>
+          <div class="bs-print-preview" id="printPreview"></div>
+        </div>
+      </div>
+      <div class="bs-pane" data-pane="export" style="display:none">
+        <h2>导出</h2>
+        <div class="bs-list">
+          <button class="bs-item" disabled><span class="bs-item-title">创建 PDF/XPS 文档</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">更改文件类型</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">创建视频</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">打包演示文稿</span><span class="bs-badge">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-pane" data-pane="share" style="display:none">
+        <h2>共享</h2>
+        <div class="bs-list">
+          <button class="bs-item" disabled><span class="bs-item-title">通过电子邮件发送</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">共享链接</span><span class="bs-badge">后续增量</span></button>
+          <button class="bs-item" disabled><span class="bs-item-title">邀请他人</span><span class="bs-badge">后续增量</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="showOverlay" data-open="false">
+  <div class="show-stage" id="showStage"></div>
+  <div class="show-bar"><span>单击或按 → 翻页 · Esc 退出</span><span id="showNum"></span></div>
+</div>
 
 <script>
 // ================= ribbon tab switching =================
@@ -996,9 +1323,7 @@ document.getElementById('btnMasterView').addEventListener('click', ()=> setMaste
 document.getElementById('btnExitMaster').addEventListener('click', ()=> setMasterOpen(false));
 document.querySelectorAll('.viewtab').forEach(vt=>{
   vt.addEventListener('click', ()=>{
-    document.querySelectorAll('.viewtab').forEach(x=>x.setAttribute('data-active','false'));
-    vt.setAttribute('data-active','true');
-    setMasterOpen(vt.dataset.view==='master');
+    setView(vt.dataset.view);
   });
 });
 function setMasterOpen(open){
@@ -1197,6 +1522,7 @@ document.getElementById('slideCanvas').addEventListener('contextmenu', e=>{
 // ================= keyboard shortcuts =================
 window.addEventListener('keydown', e=>{
   if(e.isComposing || e.keyCode===229) return; // IME guard
+  if(showOpen) return; // 放映期间由放映键盘处理接管
   const mod=e.ctrlKey||e.metaKey;
   if(mod && e.key.toLowerCase()==='s'){ e.preventDefault(); doSave(); }
   if(mod && e.key.toLowerCase()==='d'){ e.preventDefault(); dupSlide(); }
@@ -1282,6 +1608,369 @@ render();
   window.addEventListener('resize', ()=>{ if(window.innerWidth>1180) closeMore(); });
   document.addEventListener('keydown', e=>{ if(e.key==='Escape' && pop.getAttribute('data-open')==='true') closeMore(); });
 })();
+// ================= Office 365 完善：静态幻灯片渲染（放映/浏览/备注页/打印共用） =================
+function staticSlideHTML(s){
+  let inner='';
+  const bg=s.bg||'var(--surface)';
+  if(s.layout==='title'||s.layout==='titlebody'||s.layout==='twocol'){
+    inner+='<div class="ss-title">'+esc(s.title||'')+'</div>';
+  }
+  if(s.layout==='titlebody'){
+    inner+='<div class="ss-body">'+esc(s.body||'').replace(/\n/g,'<br>')+'</div>';
+  }
+  if(s.layout==='twocol'){
+    const lines=(s.body||'').split('\n');
+    inner+='<div class="ss-col" style="left:48px">'+esc(lines[0]||'')+'</div>';
+    inner+='<div class="ss-col" style="left:382px">'+esc(lines[1]||'')+'</div>';
+  }
+  if(s.layout==='quote'){
+    inner+='<div class="ss-quote">'+esc(s.body||'')+'</div>';
+  }
+  if(s.lockedEmbed){
+    inner+='<div class="ss-locked">内嵌电子表格对象（原样保留，不可编辑）</div>';
+  }
+  if(s.shapes && s.shapes.length){
+    if(s.shapes.length>=2){
+      const a=s.shapes[0], b=s.shapes[1];
+      inner+='<svg class="ss-conn" width="720" height="405"><line x1="'+(a.x+a.w)+'" y1="'+(a.y+a.h/2)+'" x2="'+b.x+'" y2="'+(b.y+b.h/2)+'" stroke="var(--accent)" stroke-width="2"/></svg>';
+    }
+    s.shapes.forEach(sh=>{
+      inner+='<div class="ss-shape" style="left:'+sh.x+'px;top:'+sh.y+'px;width:'+sh.w+'px;height:'+sh.h+'px">'+esc(sh.text)+'</div>';
+    });
+  }
+  return '<div class="static-slide" style="background:'+bg+'">'+inner+'</div>';
+}
+function scaledSlideHTML(s, scale){
+  return '<div style="width:'+Math.round(720*scale)+'px;height:'+Math.round(405*scale)+'px;overflow:hidden;flex:none"><div style="transform:scale('+scale+');transform-origin:top left">'+staticSlideHTML(s)+'</div></div>';
+}
+
+// ================= Office 365 完善：视图切换（普通/浏览/备注页） =================
+var currentView='normal';
+var showOpen=false;
+var INITIAL_SLIDES=JSON.stringify(slides);
+
+function setView(v){
+  currentView=v;
+  if(v!=='normal' && masterOpen) setMasterOpen(false);
+  document.getElementById('mainLayout').style.display = v==='normal' ? 'flex' : 'none';
+  document.getElementById('sorterView').style.display = v==='sorter' ? 'flex' : 'none';
+  document.getElementById('notesPageView').style.display = v==='notes' ? 'flex' : 'none';
+  document.querySelectorAll('.viewtab').forEach(x=>x.setAttribute('data-active', x.dataset.view===v ? 'true':'false'));
+  [['btnViewNormal','normal'],['btnViewSorter','sorter'],['btnViewNotes','notes']].forEach(([id,vv])=>{
+    const b=document.getElementById(id); if(b) b.setAttribute('data-on', v===vv?'true':'false');
+  });
+  if(v==='sorter') renderSorter();
+  if(v==='notes') renderNotesPage();
+  logAction('已切换到'+({normal:'普通视图',sorter:'幻灯片浏览',notes:'备注页'})[v]);
+}
+
+// ================= Office 365 完善：幻灯片浏览视图 =================
+function renderSorter(){
+  const grid=document.getElementById('sorterGrid');
+  grid.innerHTML='';
+  slides.forEach((s,i)=>{
+    const cell=document.createElement('div');
+    cell.className='sorter-cell';
+    cell.draggable=true;
+    cell.dataset.idx=i;
+    cell.tabIndex=0;
+    cell.setAttribute('data-active', i===activeIdx?'true':'false');
+    cell.innerHTML=scaledSlideHTML(s,0.3)+'<div class="sorter-meta"><span class="sorter-num">'+(i+1)+'</span>'+(s.title?'<span class="sorter-title">'+esc(s.title)+'</span>':'<span class="sorter-title sorter-empty">（空白）</span>')+(s.hidden?'<span class="sorter-hidden">已隐藏</span>':'')+'</div>';
+    cell.addEventListener('click', ()=>{ activeIdx=i; selectedPh=null; render(); });
+    cell.addEventListener('dblclick', ()=>{ activeIdx=i; setView('normal'); render(); });
+    cell.addEventListener('keydown', e=>{ if(e.key==='Enter'){ activeIdx=i; setView('normal'); render(); } });
+    cell.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain', i); });
+    cell.addEventListener('dragover', e=>{ e.preventDefault(); cell.classList.add('dragover'); });
+    cell.addEventListener('dragleave', ()=>cell.classList.remove('dragover'));
+    cell.addEventListener('drop', e=>{
+      e.preventDefault(); cell.classList.remove('dragover');
+      const from=+e.dataTransfer.getData('text/plain');
+      if(from===i) return;
+      const moved=slides.splice(from,1)[0];
+      slides.splice(i,0,moved);
+      activeIdx=i; markChanged(); render();
+      toast('已重排幻灯片顺序');
+    });
+    grid.appendChild(cell);
+  });
+  document.getElementById('sorterCount').textContent='共 '+slides.length+' 张幻灯片';
+}
+
+// ================= Office 365 完善：备注页视图 =================
+function renderNotesPage(){
+  const s=slides[activeIdx];
+  document.getElementById('npSlide').innerHTML=scaledSlideHTML(s, 0.85);
+  document.getElementById('npCounter').textContent='幻灯片 '+(activeIdx+1)+' / '+slides.length+' · '+(s.title||'（无标题）');
+  const ta=document.getElementById('npNotesText');
+  if(document.activeElement!==ta) ta.value=s.notes||'';
+}
+document.getElementById('npNotesText').addEventListener('input', e=>{
+  slides[activeIdx].notes=e.target.value;
+  document.getElementById('notesText').value=e.target.value;
+  markChanged();
+});
+document.getElementById('npPrev').addEventListener('click', ()=>{ if(activeIdx>0){ activeIdx--; selectedPh=null; render(); } });
+document.getElementById('npNext').addEventListener('click', ()=>{ if(activeIdx<slides.length-1){ activeIdx++; selectedPh=null; render(); } });
+
+// ================= Office 365 完善：动画窗格 =================
+function animTargetLabel(key){
+  if(key==='title') return '标题';
+  if(key==='body') return '正文';
+  if(key==='body2') return '右栏';
+  const sh=slides[activeIdx].shapes.find(x=>x.id===key);
+  return sh?('形状：'+sh.text):key;
+}
+function renderAnimPane(){
+  const list=document.getElementById('animPaneList');
+  if(!list) return;
+  const s=slides[activeIdx];
+  const entries=Object.keys(s.anims||{}).filter(k=>s.anims[k] && s.anims[k]!=='none');
+  if(!entries.length){
+    list.innerHTML='<div class="anim-empty">当前幻灯片没有动画</div>';
+    return;
+  }
+  list.innerHTML='';
+  entries.forEach(k=>{
+    const row=document.createElement('div');
+    row.className='anim-row';
+    row.innerHTML='<span class="anim-num">▶</span><span class="anim-desc">'+esc(animTargetLabel(k))+' · '+esc(effLabel(s.anims[k]))+'</span>';
+    const del=document.createElement('button');
+    del.className='anim-del'; del.textContent='×'; del.title='删除此动画'; del.setAttribute('aria-label','删除'+animTargetLabel(k)+'的动画');
+    del.addEventListener('click', ()=>{
+      delete slides[activeIdx].anims[k];
+      markChanged(); renderCanvas();
+      toast('已删除动画：'+animTargetLabel(k));
+    });
+    row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+document.getElementById('btnClearAnims').addEventListener('click', ()=>{
+  slides[activeIdx].anims={};
+  markChanged(); renderCanvas();
+  toast('已清除当前幻灯片的全部动画');
+});
+
+// ================= Office 365 完善：幻灯片放映 =================
+function visibleIndices(){ return slides.map((s,i)=>i).filter(i=>!slides[i].hidden); }
+var showOrder=[], showPos=0;
+function startShow(fromIdx){
+  showOrder=visibleIndices();
+  if(!showOrder.length){ toast('没有可放映的幻灯片'); return; }
+  let pos=showOrder.indexOf(fromIdx);
+  if(pos<0) pos=0;
+  showPos=pos;
+  showOpen=true;
+  document.getElementById('showOverlay').setAttribute('data-open','true');
+  renderShowSlide();
+  logAction('已开始幻灯片放映');
+}
+function renderShowSlide(){
+  const idx=showOrder[showPos];
+  const s=slides[idx];
+  const stage=document.getElementById('showStage');
+  const scale=Math.min((window.innerWidth-40)/720, (window.innerHeight-80)/405);
+  stage.innerHTML='<div style="width:'+Math.round(720*scale)+'px;height:'+Math.round(405*scale)+'px;overflow:hidden;flex:none"><div class="show-anim" style="transform:scale('+scale+');transform-origin:top left">'+staticSlideHTML(s)+'</div></div>';
+  const animEl=stage.querySelector('.show-anim');
+  const eff=s.trans||'none';
+  if(eff==='fade'){ animEl.style.animation='showFade .5s ease-out'; }
+  else if(eff==='push'){ animEl.style.animation='showPush .5s ease-out'; }
+  document.getElementById('showNum').textContent=(showPos+1)+' / '+showOrder.length;
+}
+function showNext(){
+  if(showPos<showOrder.length-1){ showPos++; renderShowSlide(); }
+  else { endShow(); toast('放映结束'); }
+}
+function showPrev(){ if(showPos>0){ showPos--; renderShowSlide(); } }
+function endShow(){
+  showOpen=false;
+  document.getElementById('showOverlay').setAttribute('data-open','false');
+}
+document.getElementById('showOverlay').addEventListener('click', ()=>showNext());
+document.getElementById('btnShowFromStart').addEventListener('click', ()=>startShow(0));
+document.getElementById('btnShowFromCurrent').addEventListener('click', ()=>startShow(activeIdx));
+window.addEventListener('resize', ()=>{ if(showOpen) renderShowSlide(); });
+document.getElementById('btnHideSlide').addEventListener('click', ()=>{
+  const s=slides[activeIdx];
+  s.hidden=!s.hidden;
+  document.getElementById('btnHideSlide').setAttribute('data-on', s.hidden?'true':'false');
+  markChanged(); render();
+  toast(s.hidden?'已隐藏当前幻灯片（放映时跳过）':'已取消隐藏当前幻灯片');
+});
+
+// ================= Office 365 完善：放映键盘（F5 / 方向键 / Esc） =================
+window.addEventListener('keydown', e=>{
+  if(e.isComposing || e.keyCode===229) return; // IME guard
+  if(showOpen){
+    if(e.key==='Escape'){ e.preventDefault(); endShow(); }
+    else if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='PageDown'||e.key===' '||e.key==='Enter'){ e.preventDefault(); showNext(); }
+    else if(e.key==='ArrowLeft'||e.key==='ArrowUp'||e.key==='PageUp'){ e.preventDefault(); showPrev(); }
+    else if(e.key==='Home'){ e.preventDefault(); showPos=0; renderShowSlide(); }
+    else if(e.key==='End'){ e.preventDefault(); showPos=showOrder.length-1; renderShowSlide(); }
+    return;
+  }
+  const tag=document.activeElement && document.activeElement.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') return;
+  if(e.key==='F5'){ e.preventDefault(); startShow(e.shiftKey?activeIdx:0); }
+  if(e.key==='Escape'){
+    const bs=document.getElementById('backstage');
+    if(bs.getAttribute('data-open')==='true'){ e.preventDefault(); closeBackstage(); }
+  }
+});
+
+// ================= Office 365 完善：文件选项卡 + Backstage =================
+function openBackstage(pane){
+  document.getElementById('backstage').setAttribute('data-open','true');
+  switchBsPane(pane||'new');
+}
+function closeBackstage(){
+  document.getElementById('backstage').setAttribute('data-open','false');
+}
+function switchBsPane(name){
+  document.querySelectorAll('.bs-navbtn').forEach(b=>b.setAttribute('data-active', b.dataset.bs===name?'true':'false'));
+  document.querySelectorAll('.bs-pane').forEach(p=>{ p.style.display = p.dataset.pane===name ? 'block':'none'; });
+  if(name==='print') renderPrintPreview();
+  if(name==='save') syncBsSaveInfo();
+}
+function requestClose(){
+  const dirty=document.getElementById('savestate').getAttribute('data-dirty')==='true';
+  if(dirty) document.getElementById('closeMask').setAttribute('data-open','true');
+  else toast('窗口已关闭（原型演示）');
+}
+function syncBsSaveInfo(){
+  const saved=document.getElementById('savestate').getAttribute('data-dirty')!=='true';
+  document.getElementById('bsSaveInfo').textContent='文件：季度复盘演示.pptx　·　'+slides.length+' 张幻灯片　·　'+(saved?'已保存':'有未保存的修改');
+}
+document.getElementById('fileTab').addEventListener('click', ()=>openBackstage('new'));
+document.getElementById('bsBackBtn').addEventListener('click', closeBackstage);
+document.querySelectorAll('.bs-navbtn').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    if(b.dataset.bs==='close'){ closeBackstage(); requestClose(); return; }
+    switchBsPane(b.dataset.bs);
+  });
+});
+document.getElementById('bsNewBlank').addEventListener('click', ()=>{
+  slideSeq++;
+  slides.length=0;
+  slides.push({id:slideSeq, layout:'titlebody', title:'', body:'', notes:'', trans:'none', anims:{}, shapes:[], bg:null});
+  activeIdx=0; selectedPh=null;
+  markChanged(); render(); closeBackstage();
+  toast('已新建空白演示文稿');
+});
+document.getElementById('bsNewSample').addEventListener('click', ()=>{
+  const initial=JSON.parse(INITIAL_SLIDES);
+  slides.length=0; initial.forEach(s=>slides.push(s));
+  slideSeq=Math.max.apply(null, slides.map(s=>s.id));
+  activeIdx=0; selectedPh=null;
+  markChanged(); render(); closeBackstage();
+  toast('已恢复示例演示文稿（季度复盘）');
+});
+document.getElementById('bsOpenCurrent').addEventListener('click', ()=>{ closeBackstage(); toast('已打开当前演示文稿'); });
+document.getElementById('bsSaveNow').addEventListener('click', ()=>{ closeBackstage(); doSave(); });
+document.getElementById('bsSaveAsCopy').addEventListener('click', ()=>{ closeBackstage(); toast('已另存为副本（原型演示）'); });
+
+// ================= Office 365 完善：Backstage 打印预览 =================
+function parsePrintRange(){
+  const mode=document.getElementById('printRange').value;
+  if(mode==='all') return slides.map((s,i)=>i);
+  if(mode==='current') return [activeIdx];
+  const txt=document.getElementById('printRangeCustom').value.trim();
+  const out=[];
+  txt.split(',').forEach(part=>{
+    const m=part.trim().match(/^(\d+)(?:-(\d+))?$/);
+    if(!m) return;
+    const a=+m[1], b=m[2]?+m[2]:a;
+    for(let n=Math.min(a,b); n<=Math.max(a,b); n++){ if(n>=1 && n<=slides.length) out.push(n-1); }
+  });
+  return out.length?out:slides.map((s,i)=>i);
+}
+function renderPrintPreview(){
+  const idxs=parsePrintRange();
+  const per=+document.getElementById('printPerPage').value;
+  const prev=document.getElementById('printPreview');
+  prev.style.gridTemplateColumns='repeat('+per+', 1fr)';
+  prev.innerHTML=idxs.map(i=>'<div class="pp-page">'+scaledSlideHTML(slides[i],0.5)+'<div class="pp-num">第 '+(i+1)+' 页</div></div>').join('');
+  document.getElementById('printCount').textContent='共 '+idxs.length+' 页 · '+document.getElementById('printCopies').value+' 份';
+}
+document.getElementById('printRange').addEventListener('change', e=>{
+  document.getElementById('printRangeCustom').style.display = e.target.value==='custom' ? 'block':'none';
+  renderPrintPreview();
+});
+document.getElementById('printRangeCustom').addEventListener('input', renderPrintPreview);
+document.getElementById('printPerPage').addEventListener('change', renderPrintPreview);
+document.getElementById('printCopies').addEventListener('input', renderPrintPreview);
+document.getElementById('bsPrintBtn').addEventListener('click', ()=>{ window.print(); });
+
+// ================= Office 365 完善：快速访问工具栏 =================
+const QAT_CMDS={save:'qatSave', undo:'qatUndo', redo:'qatRedo', new:'qatNew', showStart:'qatShowStart', showCurrent:'qatShowCurrent'};
+document.getElementById('qatSave').addEventListener('click', ()=>doSave());
+document.getElementById('qatUndo').addEventListener('click', pptUndoClick);
+document.getElementById('qatRedo').addEventListener('click', pptRedoClick);
+document.getElementById('qatNew').addEventListener('click', e=>openLayoutPop(e.currentTarget));
+document.getElementById('qatShowStart').addEventListener('click', ()=>startShow(0));
+document.getElementById('qatShowCurrent').addEventListener('click', ()=>startShow(activeIdx));
+const qatPop=document.getElementById('qatPop');
+document.getElementById('qatCustomizeBtn').addEventListener('click', e=>{
+  e.stopPropagation();
+  const r=e.currentTarget.getBoundingClientRect();
+  qatPop.style.left=r.left+'px'; qatPop.style.top=(r.bottom+4)+'px';
+  qatPop.setAttribute('data-open', qatPop.getAttribute('data-open')==='true'?'false':'true');
+});
+document.querySelectorAll('#qatPop input[type=checkbox][data-qat]').forEach(cb=>{
+  cb.addEventListener('change', ()=>{
+    const btn=document.getElementById(QAT_CMDS[cb.dataset.qat]);
+    if(btn) btn.style.display = cb.checked ? '' : 'none';
+    logAction('快速访问工具栏：'+(cb.checked?'已显示':'已隐藏')+cb.parentElement.textContent.trim());
+  });
+});
+document.addEventListener('click', e=>{
+  if(!qatPop.contains(e.target) && e.target.id!=='qatCustomizeBtn') qatPop.setAttribute('data-open','false');
+});
+
+// ================= Office 365 完善：视图 ribbon 按钮 =================
+document.getElementById('btnViewNormal').addEventListener('click', ()=>setView('normal'));
+document.getElementById('btnViewSorter').addEventListener('click', ()=>setView('sorter'));
+document.getElementById('btnViewNotes').addEventListener('click', ()=>setView('notes'));
+document.getElementById('btnViewMaster').addEventListener('click', ()=>{ setView('normal'); setMasterOpen(true); });
+function setZoom(pct){
+  zoomRange.value=pct;
+  zoomRange.dispatchEvent(new Event('input'));
+}
+document.getElementById('btnZoomFit').addEventListener('click', ()=>{ setZoom(100); toast('已适应窗口（100%）'); });
+document.getElementById('btnZoomIn').addEventListener('click', ()=>setZoom(Math.min(140, +zoomRange.value+20)));
+document.getElementById('btnZoomOut').addEventListener('click', ()=>setZoom(Math.max(60, +zoomRange.value-20)));
+
+// ================= Office 365 完善：与既有渲染的同步包装（只追加，不改原有行为） =================
+const _origRender=render;
+render=function(){
+  _origRender();
+  renderSorter();
+  renderNotesPage();
+  markHiddenThumbs();
+  const hb=document.getElementById('btnHideSlide');
+  if(hb) hb.setAttribute('data-on', slides[activeIdx].hidden?'true':'false');
+};
+const _origRenderCanvas=renderCanvas;
+renderCanvas=function(){ _origRenderCanvas(); renderAnimPane(); };
+const _origOpenSidePanel=openSidePanel;
+openSidePanel=function(which){ _origOpenSidePanel(which); document.getElementById('animPaneSection').style.display = which==='anim' ? 'block':'none'; };
+const _origSetDisabled=setDisabled;
+setDisabled=function(id, flag){
+  _origSetDisabled(id, flag);
+  const map={btnUndo:'qatUndo', btnRedo:'qatRedo'};
+  const qid=map[id];
+  if(qid){ const q=document.getElementById(qid); if(q){ q.disabled=flag; q.setAttribute('aria-disabled', flag?'true':'false'); } }
+};
+function markHiddenThumbs(){
+  document.querySelectorAll('#thumbRail .thumb').forEach(th=>{
+    const i=+th.dataset.idx;
+    let badge=th.querySelector('.thumb-hidden');
+    if(slides[i] && slides[i].hidden){
+      if(!badge){ badge=document.createElement('span'); badge.className='thumb-hidden'; badge.textContent='已隐藏'; th.appendChild(badge); }
+    } else if(badge){ badge.remove(); }
+  });
+}
+renderAnimPane();
 </script>
 
 

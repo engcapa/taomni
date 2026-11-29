@@ -181,6 +181,72 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 .ribbon-more-pop .mi:hover{background:var(--chrome-alt);}
 .ribbon-more-pop .mi:disabled{opacity:.4;cursor:not-allowed;}
 .ribbon-more-pop .mi-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:10px 0;}
+/* ===== quick access toolbar ===== */
+.qat{display:flex;align-items:center;gap:2px;margin-left:2px;}
+.qat .rbtn{width:26px;height:26px;}
+.qat-pop{position:fixed;z-index:160;width:230px;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;display:none;}
+.qat-pop[data-open="true"]{display:block;}
+.qat-pop .mg-title{font-size:10px;color:var(--text-muted);padding:5px 7px 2px;}
+.qat-pop label{display:flex;align-items:center;gap:7px;padding:5px 8px;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;}
+.qat-pop label:hover{background:var(--chrome-alt);}
+/* ===== backstage ===== */
+.backstage{position:fixed;inset:0;background:var(--chrome);z-index:400;display:none;flex-direction:column;}
+.backstage[data-open="true"]{display:flex;}
+.bs-head{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--border);}
+.bs-head .bs-back{border:none;background:none;color:var(--accent);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:4px;}
+.bs-head .bs-title{font-size:13px;font-weight:600;}
+.bs-body{flex:1;display:flex;min-height:0;}
+.bs-nav{width:200px;flex:none;background:var(--chrome-alt);border-right:1px solid var(--border);padding:10px 0;overflow-y:auto;}
+.bs-nav button{display:block;width:100%;text-align:left;padding:9px 18px;border:none;background:none;font-size:12.5px;color:var(--text);cursor:pointer;border-left:3px solid transparent;}
+.bs-nav button:hover{background:var(--chrome);}
+.bs-nav button[data-active="true"]{background:var(--surface);border-left-color:var(--accent);color:var(--accent);font-weight:600;}
+.bs-nav button:disabled{opacity:.4;cursor:not-allowed;}
+.bs-content{flex:1;overflow:auto;padding:24px 28px;}
+.bs-panel{display:none;max-width:760px;}
+.bs-panel[data-open="true"]{display:block;}
+.bs-panel h2{margin:0 0 4px;font-size:17px;}
+.bs-panel .bs-sub{font-size:12px;color:var(--text-muted);margin:0 0 18px;}
+.bs-list{display:flex;flex-direction:column;gap:8px;}
+.bs-item{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);cursor:pointer;font-size:12.5px;color:var(--text);}
+.bs-item:hover{border-color:var(--accent-border);}
+.bs-item:disabled{opacity:.45;cursor:not-allowed;}
+.bs-item .bs-ic{width:32px;height:32px;flex:none;border-radius:6px;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;}
+.bs-item b{display:block;font-size:13px;margin-bottom:2px;}
+.bs-item span{color:var(--text-2);font-size:11.5px;line-height:1.5;}
+.bs-item .bs-tag{margin-left:auto;flex:none;font-size:10.5px;color:var(--text-muted);}
+.print-preview{border:1px solid var(--border-strong);background:#e8ebef;padding:18px 0;overflow:auto;max-height:52vh;}
+.print-page{width:560px;min-height:780px;margin:0 auto;background:#fff;box-shadow:var(--shadow-md);padding:52px 46px;font-size:12.5px;line-height:1.7;color:#0f172a;}
+.print-page h1{font-size:17px;margin:0 0 4px;}
+.print-page .meta-line{font-size:10.5px;color:#64748b;margin-bottom:16px;}
+.print-page table{border-collapse:collapse;width:100%;font-size:11.5px;margin:12px 0;}
+.print-page th,.print-page td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;}
+.print-page th{background:#f1f5f9;}
+/* ===== navigation pane ===== */
+.navpane{width:220px;flex:none;background:var(--chrome);border-right:1px solid var(--border);overflow-y:auto;padding:10px 12px;display:none;}
+.navpane[data-open="true"]{display:block;}
+.navpane h4{margin:2px 0 8px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;}
+.navpane h4 button{border:none;background:none;color:var(--text-muted);cursor:pointer;font-size:14px;padding:2px 6px;border-radius:4px;}
+.navpane input{width:100%;height:26px;border:1px solid var(--border);border-radius:5px;padding:0 8px;font-size:11.5px;background:var(--surface);color:var(--text);margin-bottom:8px;}
+.nav-item{display:block;width:100%;text-align:left;padding:5px 8px;border:none;background:none;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.nav-item:hover{background:var(--chrome-alt);}
+.nav-item.h1{font-weight:700;}
+.nav-item.h2{padding-left:20px;color:var(--text-2);}
+.nav-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:12px 0;}
+/* ===== view modes ===== */
+.canvas-wrap[data-view="reading"]{padding:20px 0 60px;}
+.canvas-wrap[data-view="reading"] .page{width:600px;min-height:0;box-shadow:none;border-left:1px solid var(--border);border-right:1px solid var(--border);border-radius:0;}
+.canvas-wrap[data-view="web"]{padding:0;}
+.canvas-wrap[data-view="web"] .page{width:100%;max-width:none;min-height:100%;box-shadow:none;border-radius:0;padding:48px 72px;}
+.viewbtns{display:flex;align-items:center;gap:2px;}
+.viewbtn{display:flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;border:1px solid transparent;background:none;color:var(--text-2);cursor:pointer;font-size:11px;}
+.viewbtn:hover{background:var(--chrome-alt);}
+.viewbtn[data-on="true"]{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-border);}
+.viewbtn svg{width:12px;height:12px;}
+/* ===== table picker ===== */
+.tablepicker{display:grid;grid-template-columns:repeat(8,26px);gap:3px;margin:6px 0 4px;}
+.tablepicker .tp-cell{width:26px;height:20px;border:1px solid var(--border-strong);border-radius:2px;background:var(--surface);cursor:pointer;}
+.tablepicker .tp-cell.on{background:var(--accent-bg);border-color:var(--accent);}
+.rtab.file-tab{color:var(--accent);font-weight:600;}
 @media (max-width:1180px){
   .ribbon .rgroup:nth-child(n+4){display:none;}
   .ribbon-more{display:inline-flex;}
@@ -191,6 +257,16 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 
 <div class="titlebar">
   <div class="appicon">W</div>
+  <div class="qat" id="qat">
+    <button class="rbtn tooltip-host" id="qatSave" aria-label="保存"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg><div class="ttip">保存 Ctrl/⌘+S</div></button>
+    <button class="rbtn tooltip-host" id="qatUndo" aria-label="撤销" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg><div class="ttip">撤销</div></button>
+    <button class="rbtn tooltip-host" id="qatRedo" aria-label="重做" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-redo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg><div class="ttip">重做</div></button>
+    <button class="rbtn tooltip-host" id="qatNew" aria-label="新建" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M9 15h6" /> <path d="M12 18v-6" /></svg><div class="ttip">新建</div></button>
+    <button class="rbtn tooltip-host" id="qatOpen" aria-label="打开" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.2 3.9A2 2 0 0 0 7.52 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg><div class="ttip">打开</div></button>
+    <button class="rbtn tooltip-host" id="qatPrint" aria-label="打印预览" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg><div class="ttip">打印预览</div></button>
+    <button class="rbtn" id="qatMore" aria-label="自定义快速访问工具栏" aria-haspopup="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+  </div>
+  <div class="qat-pop" id="qatPop" role="menu" aria-label="自定义快速访问工具栏"></div>
   <div class="filemeta">
     <div class="name">季度回顾合同.docx</div>
     <div class="path">/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx</div>
@@ -205,10 +281,14 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 </div>
 
 <div class="ribbon-tabs" id="ribbonTabs" role="tablist">
+  <button class="rtab file-tab" data-tab="file" role="tab" aria-selected="false">文件</button>
   <button class="rtab" data-tab="start" data-active="true" role="tab" aria-selected="true">开始</button>
   <button class="rtab" data-tab="insert" role="tab" aria-selected="false">插入</button>
+  <button class="rtab" data-tab="design" role="tab" aria-selected="false">设计</button>
   <button class="rtab" data-tab="layout" role="tab" aria-selected="false">布局</button>
+  <button class="rtab" data-tab="refs" role="tab" aria-selected="false">引用</button>
   <button class="rtab" data-tab="review" role="tab" aria-selected="false">审阅</button>
+  <button class="rtab" data-tab="view" role="tab" aria-selected="false">视图</button>
 </div>
 
 <button class="ribbon-more" id="ribbonMoreBtn" aria-expanded="false" aria-haspopup="true">更多</button>
@@ -280,8 +360,8 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
       <button class="rbtn tooltip-host" id="btnAlignLeft2" aria-label="左对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M15 12H3" /> <path d="M17 19H3" /></svg><div class="ttip">左对齐</div></button>
       <button class="rbtn tooltip-host" id="btnAlignCenter2" aria-label="居中"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-center" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M17 12H7" /> <path d="M19 19H5" /></svg><div class="ttip">居中</div></button>
       <button class="rbtn tooltip-host" id="btnAlignRight2" aria-label="右对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M21 12H9" /> <path d="M21 19H7" /></svg><div class="ttip">右对齐</div></button>
-      <button class="rbtn tooltip-host" disabled aria-label="项目符号 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /></svg><div class="ttip">项目符号 · 后续增量</div></button>
-      <button class="rbtn tooltip-host" disabled aria-label="编号 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list-ordered" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5h10" /> <path d="M11 12h10" /> <path d="M11 19h10" /> <path d="M4 4h1v5" /> <path d="M4 9h2" /> <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg><div class="ttip">编号 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" id="btnBullets" aria-label="项目符号"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /></svg><div class="ttip">项目符号</div></button>
+      <button class="rbtn tooltip-host" id="btnNumbering" aria-label="编号"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list-ordered" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5h10" /> <path d="M11 12h10" /> <path d="M11 19h10" /> <path d="M4 4h1v5" /> <path d="M4 9h2" /> <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg><div class="ttip">编号</div></button>
     </div>
     <div class="label">段落</div>
   </div>
@@ -325,7 +405,7 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled aria-label="表格 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg><div class="ttip">表格 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" id="btnInsertTable" aria-label="表格"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg><div class="ttip">插入表格</div></button>
     </div>
     <div class="label">表格</div>
   </div>
@@ -421,7 +501,169 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
   </div>
 </div>
 
+<div class="ribbon" id="ribbon-design" data-panel="design" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="主题 · 后续增量" aria-disabled="true">主题<div class="ttip">主题 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="变体 · 后续增量" aria-disabled="true">变体<div class="ttip">变体 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="颜色 · 后续增量" aria-disabled="true">颜色<div class="ttip">颜色 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="字体 · 后续增量" aria-disabled="true">字体<div class="ttip">字体 · 后续增量</div></button>
+    </div>
+    <div class="label">文档格式</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="页面颜色 · 后续增量" aria-disabled="true">页面颜色<div class="ttip">页面颜色 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="水印 · 后续增量" aria-disabled="true">水印<div class="ttip">水印 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="页面边框 · 后续增量" aria-disabled="true">页面边框<div class="ttip">页面边框 · 后续增量</div></button>
+    </div>
+    <div class="label">页面背景</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-refs" data-panel="refs" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="目录 · 后续增量" aria-disabled="true">目录<div class="ttip">目录 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="更新目录 · 后续增量" aria-disabled="true">更新目录<div class="ttip">更新目录 · 后续增量</div></button>
+    </div>
+    <div class="label">目录</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="插入脚注 · 后续增量" aria-disabled="true">插入脚注<div class="ttip">插入脚注 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="插入尾注 · 后续增量" aria-disabled="true">插入尾注<div class="ttip">插入尾注 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="下一条脚注 · 后续增量" aria-disabled="true">下一条脚注<div class="ttip">下一条脚注 · 后续增量</div></button>
+    </div>
+    <div class="label">脚注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="插入引文 · 后续增量" aria-disabled="true">插入引文<div class="ttip">插入引文 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="书目 · 后续增量" aria-disabled="true">书目<div class="ttip">书目 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="题注 · 后续增量" aria-disabled="true">题注<div class="ttip">题注 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="交叉引用 · 后续增量" aria-disabled="true">交叉引用<div class="ttip">交叉引用 · 后续增量</div></button>
+    </div>
+    <div class="label">引文与书目</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-view" data-panel="view" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="viewPage" data-on="true" aria-label="页面视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg>页面视图<div class="ttip">页面视图</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="viewReading" data-on="false" aria-label="阅读视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg>阅读视图<div class="ttip">阅读视图</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="viewWeb" data-on="false" aria-label="Web 版式"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></svg>Web 版式<div class="ttip">Web 版式</div></button>
+    </div>
+    <div class="label">视图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnNavPane" data-on="false" aria-label="导航窗格"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-panel-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /></svg>导航窗格<div class="ttip">导航窗格</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="标尺 · 后续增量" aria-disabled="true">标尺<div class="ttip">标尺 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="网格线 · 后续增量" aria-disabled="true">网格线<div class="ttip">网格线 · 后续增量</div></button>
+    </div>
+    <div class="label">显示</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="新建窗口 · 后续增量" aria-disabled="true">新建窗口<div class="ttip">新建窗口 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="全部重排 · 后续增量" aria-disabled="true">全部重排<div class="ttip">全部重排 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="拆分 · 后续增量" aria-disabled="true">拆分<div class="ttip">拆分 · 后续增量</div></button>
+    </div>
+    <div class="label">窗口</div>
+  </div>
+</div>
+
+<div class="backstage" id="backstage" role="dialog" aria-label="文件">
+  <div class="bs-head">
+    <button class="bs-back" id="bsBack">‹ 返回</button>
+    <span class="bs-title">季度回顾合同.docx</span>
+    <span style="font-size:11.5px;color:var(--text-muted)">/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx</span>
+  </div>
+  <div class="bs-body">
+    <div class="bs-nav" id="bsNav">
+      <button data-bs="new" data-active="false">新建</button>
+      <button data-bs="open" data-active="false">打开</button>
+      <button data-bs="save" data-active="false">保存</button>
+      <button data-bs="saveas" data-active="false">另存为</button>
+      <button data-bs="print" data-active="false">打印</button>
+      <button data-bs="export" data-active="false">导出</button>
+      <button data-bs="share" data-active="false">共享</button>
+      <button data-bs="close" data-active="false">关闭</button>
+    </div>
+    <div class="bs-content">
+      <div class="bs-panel" data-bs-panel="new" data-open="false">
+        <h2>新建</h2>
+        <p class="bs-sub">从空白文档或模板开始</p>
+        <div class="bs-list">
+          <button class="bs-item" id="bsNewBlank"><span class="bs-ic">空</span><span><b>空白文档</b><span>新建一个空白 Word 文档</span></span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">合</span><span><b>合同模板</b><span>采购框架合同模板</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">报</span><span><b>报告模板</b><span>季度回顾报告模板</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="open" data-open="false">
+        <h2>打开</h2>
+        <p class="bs-sub">最近使用的文档</p>
+        <div class="bs-list">
+          <button class="bs-item" data-recent="季度回顾合同.docx"><span class="bs-ic">W</span><span><b>季度回顾合同.docx</b><span>…/合同/季度回顾合同.docx · 当前文档</span></span></button>
+          <button class="bs-item" data-recent="采购框架合同-副本.docx"><span class="bs-ic">W</span><span><b>采购框架合同-副本.docx</b><span>…/合同/采购框架合同-副本.docx</span></span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">浏</span><span><b>浏览…</b><span>从本地或云端选择文件</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="save" data-open="false">
+        <h2>保存</h2>
+        <p class="bs-sub">季度回顾合同.docx · 保存状态见标题栏</p>
+        <div class="bs-list">
+          <button class="bs-item" id="bsSaveNow"><span class="bs-ic">✓</span><span><b>保存</b><span>Ctrl/⌘+S · 写回原路径</span></span></button>
+          <button class="bs-item" id="bsSaveAs2"><span class="bs-ic">⧉</span><span><b>另存为副本</b><span>原文件路径与未保存状态保持不变</span></span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="saveas" data-open="false">
+        <h2>另存为</h2>
+        <p class="bs-sub">选择副本格式</p>
+        <div class="bs-list">
+          <button class="bs-item" id="bsSaveAsDocx"><span class="bs-ic">W</span><span><b>Word 文档（.docx）</b><span>与当前文档相同格式</span></span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">P</span><span><b>PDF（.pdf）</b><span>固定版式，不可编辑</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">T</span><span><b>纯文本（.txt）</b><span>仅保留文字，不保留格式</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="print" data-open="false">
+        <h2>打印</h2>
+        <p class="bs-sub">份数与页面范围为原型演示；预览复用本文档内容</p>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+          <label style="font-size:12px;color:var(--text-2)">份数 <input type="number" id="bsPrintCopies" value="1" min="1" max="99" style="width:56px;height:26px;border:1px solid var(--border);border-radius:5px;padding:0 6px;background:var(--surface);color:var(--text);"></label>
+          <select class="rselect" id="bsPrintPages"><option>打印全部页面</option><option>打印当前页</option></select>
+          <button class="btn primary" id="bsPrintBtn">打印</button>
+        </div>
+        <div class="print-preview"><div class="print-page" id="printPage"></div></div>
+      </div>
+      <div class="bs-panel" data-bs-panel="export" data-open="false">
+        <h2>导出</h2>
+        <p class="bs-sub">将文档导出为其他格式</p>
+        <div class="bs-list">
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">P</span><span><b>创建 PDF/XPS 文档</b><span>导出为不可编辑的固定版式文件</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">W</span><span><b>更改文件类型</b><span>另存为 .doc / .rtf / .odt 等格式</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="share" data-open="false">
+        <h2>共享</h2>
+        <p class="bs-sub">与他人协作前请先保存</p>
+        <div class="bs-list">
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">邮</span><span><b>通过电子邮件发送</b><span>以附件形式发送本文档</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">链</span><span><b>共享链接</b><span>生成可查看的链接（需云端）</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="body-area">
+  <div class="navpane" id="navPane" aria-label="导航窗格">
+    <h4>导航 <button id="navPaneClose" aria-label="关闭导航窗格">×</button></h4>
+    <input type="text" id="navSearch" placeholder="搜索标题…">
+    <div id="navList"></div>
+  </div>
   <div class="canvas-wrap">
     <div class="page" id="page">
       <div class="findbar" id="findbar">
@@ -493,7 +735,14 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
   <div class="sep"></div>
   <span id="wordCount">— 字</span>
   <div class="sep"></div>
+  <span>中文（中国）</span>
+  <div class="sep"></div>
   <span style="display:flex;align-items:center;gap:4px;"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-check-circle-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;color:var(--success)"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg> 原格式保留</span>
+  <div class="viewbtns" role="group" aria-label="视图">
+    <button class="viewbtn" id="sbViewPage" data-on="true" aria-label="页面视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg>页面视图</button>
+    <button class="viewbtn" id="sbViewReading" data-on="false" aria-label="阅读视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg>阅读视图</button>
+    <button class="viewbtn" id="sbViewWeb" data-on="false" aria-label="Web 版式"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></svg>Web 版式</button>
+  </div>
   <div class="zoomctl">
     <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;"><path d="M5 12h14" /></svg>
     <input type="range" id="zoomRange" min="60" max="150" value="100">
@@ -559,10 +808,24 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
   </div>
 </div>
 
+<div class="modal-mask" id="tablePickerMask">
+  <div class="modal" style="width:340px;">
+    <h3>插入表格</h3>
+    <p>在光标处插入表格，单元格可直接编辑。在下方网格中点选行列数。</p>
+    <div class="tablepicker" id="tablePicker"></div>
+    <p id="tablePickerLabel" style="margin:0 0 14px;">1 × 1 表格</p>
+    <div class="row">
+      <button class="btn" id="tablePickerCancel">取消</button>
+      <button class="btn primary" id="tablePickerInsert">插入表格</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // ================= ribbon tab switching =================
 document.querySelectorAll('.rtab').forEach(tab=>{
   tab.addEventListener('click', ()=>{
+    if(tab.dataset.tab==='file'){ openBackstage('new'); return; }
     document.querySelectorAll('.rtab').forEach(t=>{
       t.setAttribute('data-active','false');
       t.setAttribute('aria-selected','false');
@@ -1034,10 +1297,10 @@ function findTextNodeAtOffset(root, offset){
   return null;
 }
 page.addEventListener('input', e=>{
-  if(e.target.closest && e.target.closest('.editable-block')){ markChanged(); updateWordCount(); }
+  if(e.target.closest && (e.target.closest('.editable-block') || e.target.closest('td[contenteditable]'))){ markChanged(); updateWordCount(); }
 }, true);
 page.addEventListener('focusout', e=>{
-  if(e.target.closest && e.target.closest('.editable-block')) commitUndoPoint();
+  if(e.target.closest && (e.target.closest('.editable-block') || e.target.closest('td[contenteditable]'))) commitUndoPoint();
 }, true);
 
 // ================= table cell edit =================
@@ -1155,7 +1418,7 @@ tb.addEventListener('dblclick', e=>{
   content.setAttribute('contenteditable','true');
   content.focus();
 });
-tb.querySelector('.tb-content').addEventListener('input', markChanged);
+tb.querySelector('.tb-content').addEventListener('input', ()=>{ markChanged(); updateWordCount(); });
 tb.querySelector('.tb-content').addEventListener('blur', ()=>{
   tb.setAttribute('data-editing','false');
   tb.querySelector('.tb-content').setAttribute('contenteditable','false');
@@ -1333,6 +1596,236 @@ zoomRange.addEventListener('input', ()=>{
   window.addEventListener('resize', ()=>{ if(window.innerWidth>1180) closeMore(); });
   document.addEventListener('keydown', e=>{ if(e.key==='Escape' && pop.getAttribute('data-open')==='true') closeMore(); });
 })();
+// ================= quick access toolbar =================
+const QAT_CMDS=[
+  {id:'save', label:'保存', btn:'qatSave', on:true},
+  {id:'undo', label:'撤销', btn:'qatUndo', on:true},
+  {id:'redo', label:'重做', btn:'qatRedo', on:true},
+  {id:'new', label:'新建', btn:'qatNew', on:false},
+  {id:'open', label:'打开', btn:'qatOpen', on:false},
+  {id:'print', label:'打印预览', btn:'qatPrint', on:false},
+];
+const qatPop=document.getElementById('qatPop');
+qatPop.innerHTML='<div class="mg-title">自定义快速访问工具栏</div>'+QAT_CMDS.map(c=>'<label><input type="checkbox" data-qat="'+c.id+'"'+(c.on?' checked':'')+'> '+c.label+'</label>').join('');
+qatPop.querySelectorAll('input[data-qat]').forEach(cb=>{
+  cb.addEventListener('change', ()=>{
+    const cmd=QAT_CMDS.find(c=>c.id===cb.dataset.qat);
+    document.getElementById(cmd.btn).style.display = cb.checked ? '' : 'none';
+  });
+});
+document.getElementById('qatMore').addEventListener('click', e=>{
+  e.stopPropagation();
+  const r=e.currentTarget.getBoundingClientRect();
+  qatPop.style.left=r.left+'px'; qatPop.style.top=(r.bottom+4)+'px';
+  qatPop.setAttribute('data-open', qatPop.getAttribute('data-open')==='true' ? 'false':'true');
+});
+document.addEventListener('click', e=>{ if(!qatPop.contains(e.target) && e.target.id!=='qatMore') qatPop.setAttribute('data-open','false'); });
+document.getElementById('qatSave').addEventListener('click', ()=>doSave());
+document.getElementById('qatUndo').addEventListener('click', ()=>document.getElementById('btnUndo').click());
+document.getElementById('qatRedo').addEventListener('click', ()=>document.getElementById('btnRedo').click());
+document.getElementById('qatNew').addEventListener('click', ()=>openBackstage('new'));
+document.getElementById('qatOpen').addEventListener('click', ()=>openBackstage('open'));
+document.getElementById('qatPrint').addEventListener('click', ()=>openBackstage('print'));
+function mirrorQatDisabled(){
+  [['btnUndo','qatUndo'],['btnRedo','qatRedo']].forEach(([src,dst])=>{
+    const s=document.getElementById(src), d=document.getElementById(dst);
+    d.disabled=s.disabled; d.setAttribute('aria-disabled', s.disabled?'true':'false');
+  });
+}
+new MutationObserver(mirrorQatDisabled).observe(document.getElementById('btnUndo'), {attributes:true, attributeFilter:['disabled']});
+new MutationObserver(mirrorQatDisabled).observe(document.getElementById('btnRedo'), {attributes:true, attributeFilter:['disabled']});
+mirrorQatDisabled();
+
+// ================= backstage =================
+const backstage=document.getElementById('backstage');
+function openBackstage(panel){
+  backstage.setAttribute('data-open','true');
+  switchBsPanel(panel || 'new');
+}
+function closeBackstage(){ backstage.setAttribute('data-open','false'); }
+function switchBsPanel(name){
+  document.querySelectorAll('#bsNav button').forEach(b=>b.setAttribute('data-active', b.dataset.bs===name ? 'true':'false'));
+  document.querySelectorAll('.bs-panel').forEach(p=>p.setAttribute('data-open', p.dataset.bsPanel===name ? 'true':'false'));
+  if(name==='print') buildPrintPreview();
+}
+document.getElementById('bsBack').addEventListener('click', closeBackstage);
+document.querySelectorAll('#bsNav button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    if(b.dataset.bs==='close'){ closeBackstage(); document.getElementById('closeBtn').click(); return; }
+    switchBsPanel(b.dataset.bs);
+  });
+});
+document.getElementById('bsNewBlank').addEventListener('click', ()=>{ closeBackstage(); toast('已新建空白文档（原型演示）'); });
+document.querySelectorAll('[data-recent]').forEach(b=>{
+  b.addEventListener('click', ()=>{ closeBackstage(); toast('已打开 '+b.dataset.recent+'（原型演示）'); });
+});
+document.getElementById('bsSaveNow').addEventListener('click', ()=>{ doSave(()=>{ closeBackstage(); }); });
+document.getElementById('bsSaveAs2').addEventListener('click', ()=>{ closeBackstage(); saveAsMask.setAttribute('data-open','true'); });
+document.getElementById('bsSaveAsDocx').addEventListener('click', ()=>{ closeBackstage(); saveAsMask.setAttribute('data-open','true'); });
+document.getElementById('bsPrintBtn').addEventListener('click', ()=>{
+  const copies=document.getElementById('bsPrintCopies').value || 1;
+  toast('已发送打印任务：'+copies+' 份（原型演示）');
+});
+function buildPrintPreview(){
+  const pp=document.getElementById('printPage');
+  pp.innerHTML='';
+  const src=document.getElementById('page');
+  pp.appendChild(src.querySelector('h1.doctitle').cloneNode(true));
+  pp.appendChild(src.querySelector('.meta-line').cloneNode(true));
+  document.querySelectorAll('#docParagraphs .editable-block').forEach(b=>{
+    const c=b.cloneNode(true); c.removeAttribute('contenteditable'); pp.appendChild(c);
+  });
+  const tbl=document.querySelector('table.doctable').cloneNode(true);
+  tbl.querySelectorAll('[contenteditable]').forEach(n=>n.removeAttribute('contenteditable'));
+  pp.appendChild(tbl);
+  document.querySelectorAll('#docParagraphs2 .editable-block').forEach(b=>{
+    const c=b.cloneNode(true); c.removeAttribute('contenteditable'); pp.appendChild(c);
+  });
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && backstage.getAttribute('data-open')==='true') closeBackstage(); });
+// ================= view modes =================
+const canvasWrap=document.querySelector('.canvas-wrap');
+function setViewMode(mode){
+  const pageEl2=document.getElementById('page');
+  const orient=document.getElementById('pageOrient').value;
+  if(mode==='page'){ canvasWrap.removeAttribute('data-view'); pageEl2.style.width=orient==='landscape'?'900px':'640px'; pageEl2.style.minHeight=orient==='landscape'?'640px':'900px'; }
+  else if(mode==='reading'){ canvasWrap.setAttribute('data-view','reading'); pageEl2.style.width='600px'; pageEl2.style.minHeight=''; }
+  else if(mode==='web'){ canvasWrap.setAttribute('data-view','web'); pageEl2.style.width='100%'; pageEl2.style.minHeight=''; }
+  [['viewPage','page'],['viewReading','reading'],['viewWeb','web']].forEach(([id,m])=>{
+    document.getElementById(id).setAttribute('data-on', m===mode?'true':'false');
+  });
+  [['sbViewPage','page'],['sbViewReading','reading'],['sbViewWeb','web']].forEach(([id,m])=>{
+    document.getElementById(id).setAttribute('data-on', m===mode?'true':'false');
+  });
+  toast(mode==='page'?'已切换到页面视图':mode==='reading'?'已切换到阅读视图':'已切换到 Web 版式');
+}
+document.getElementById('viewPage').addEventListener('click', ()=>setViewMode('page'));
+document.getElementById('viewReading').addEventListener('click', ()=>setViewMode('reading'));
+document.getElementById('viewWeb').addEventListener('click', ()=>setViewMode('web'));
+document.getElementById('sbViewPage').addEventListener('click', ()=>setViewMode('page'));
+document.getElementById('sbViewReading').addEventListener('click', ()=>setViewMode('reading'));
+document.getElementById('sbViewWeb').addEventListener('click', ()=>setViewMode('web'));
+
+// ================= navigation pane =================
+const navPane=document.getElementById('navPane');
+const navList=document.getElementById('navList');
+function collectHeadings(){
+  const items=[];
+  const title=document.querySelector('h1.doctitle');
+  if(title && title.textContent.trim()) items.push({el:title, text:title.textContent.trim(), level:1});
+  document.querySelectorAll('#docParagraphs .editable-block, #docParagraphs2 .editable-block').forEach(b=>{
+    if(b.classList.contains('p-style-title')) items.push({el:b, text:b.textContent.trim(), level:1});
+    else if(b.classList.contains('p-style-heading2')) items.push({el:b, text:b.textContent.trim(), level:2});
+  });
+  return items.filter(i=>i.text);
+}
+function buildNav(){
+  const q=(document.getElementById('navSearch').value || '').trim();
+  const items=collectHeadings().filter(i=>!q || i.text.includes(q));
+  if(!items.length){ navList.innerHTML='<div class="nav-empty">'+(q?'没有匹配的标题':'文档中暂无标题')+'</div>'; return; }
+  navList.innerHTML='';
+  items.forEach(i=>{
+    const b=document.createElement('button');
+    b.type='button'; b.className='nav-item h'+i.level; b.textContent=i.text;
+    b.addEventListener('click', ()=>{ i.el.scrollIntoView({block:'center'}); if(i.el.focus) i.el.focus(); });
+    navList.appendChild(b);
+  });
+}
+function setNavPane(open){
+  navPane.setAttribute('data-open', open?'true':'false');
+  document.getElementById('btnNavPane').setAttribute('data-on', open?'true':'false');
+  if(open) buildNav();
+}
+document.getElementById('btnNavPane').addEventListener('click', ()=>setNavPane(navPane.getAttribute('data-open')!=='true'));
+document.getElementById('navPaneClose').addEventListener('click', ()=>setNavPane(false));
+document.getElementById('navSearch').addEventListener('input', buildNav);
+let navRebuildTimer=null;
+page.addEventListener('input', ()=>{
+  if(navPane.getAttribute('data-open')!=='true') return;
+  clearTimeout(navRebuildTimer);
+  navRebuildTimer=setTimeout(buildNav, 300);
+});
+document.getElementById('paraStyle').addEventListener('change', ()=>{ if(navPane.getAttribute('data-open')==='true') setTimeout(buildNav, 0); });
+
+// ================= bullets / numbering =================
+function currentBlock(){
+  const sel=window.getSelection();
+  let node=sel.anchorNode;
+  while(node && !(node.classList && node.classList.contains('editable-block'))) node=node.parentNode;
+  return node || null;
+}
+function syncListState(){
+  const on=(cmd)=>{ try{ return document.queryCommandState(cmd); }catch(e){ return false; } };
+  document.getElementById('btnBullets').setAttribute('data-on', on('insertUnorderedList')?'true':'false');
+  document.getElementById('btnNumbering').setAttribute('data-on', on('insertOrderedList')?'true':'false');
+}
+function applyList(cmd, label){
+  if(!currentBlock()){ toast('请先在段落中点击以选中位置'); return; }
+  document.execCommand(cmd);
+  commitUndoPoint();
+  updateWordCount();
+  syncListState();
+  toast(label);
+}
+document.getElementById('btnBullets').addEventListener('click', ()=>applyList('insertUnorderedList','已应用项目符号'));
+document.getElementById('btnNumbering').addEventListener('click', ()=>applyList('insertOrderedList','已应用编号'));
+document.addEventListener('selectionchange', ()=>{
+  const sel=window.getSelection();
+  if(!sel.anchorNode) return;
+  let n=sel.anchorNode;
+  while(n && !(n.classList && n.classList.contains('editable-block'))) n=n.parentNode;
+  if(n) syncListState();
+});
+
+// ================= insert table =================
+const tablePickerMask=document.getElementById('tablePickerMask');
+const tablePicker=document.getElementById('tablePicker');
+const tablePickerLabel=document.getElementById('tablePickerLabel');
+let tpRows=1, tpCols=1;
+for(let r=0;r<6;r++) for(let c=0;c<8;c++){
+  const cell=document.createElement('div');
+  cell.className='tp-cell'; cell.dataset.r=r+1; cell.dataset.c=c+1;
+  cell.addEventListener('mouseenter', ()=>{
+    tpRows=r+1; tpCols=c+1;
+    tablePicker.querySelectorAll('.tp-cell').forEach(x=>{
+      x.classList.toggle('on', +x.dataset.r<=tpRows && +x.dataset.c<=tpCols);
+    });
+    tablePickerLabel.textContent=tpRows+' × '+tpCols+' 表格';
+  });
+  cell.addEventListener('click', ()=>{ insertTableAtCursor(tpRows, tpCols); tablePickerMask.setAttribute('data-open','false'); });
+  tablePicker.appendChild(cell);
+}
+function insertTableAtCursor(rows, cols){
+  const block=currentBlock();
+  const table=document.createElement('table');
+  table.className='doctable';
+  for(let r=0;r<rows;r++){
+    const tr=document.createElement('tr');
+    for(let c=0;c<cols;c++){
+      const td=document.createElement('td');
+      td.contentEditable='true';
+      td.innerHTML='<br>';
+      td.addEventListener('input', ()=>{ markChanged(); updateWordCount(); });
+      td.addEventListener('blur', commitUndoPoint);
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+  if(block && block.parentNode) block.parentNode.insertBefore(table, block.nextSibling);
+  else document.getElementById('docParagraphs').appendChild(table);
+  commitUndoPoint();
+  updateWordCount();
+  table.querySelector('td').focus();
+  toast('已插入 '+rows+' × '+cols+' 表格');
+}
+document.getElementById('btnInsertTable').addEventListener('click', ()=>{
+  tpRows=1; tpCols=1;
+  tablePicker.querySelectorAll('.tp-cell').forEach(x=>x.classList.remove('on'));
+  tablePickerLabel.textContent='1 × 1 表格';
+  tablePickerMask.setAttribute('data-open','true');
+});
+document.getElementById('tablePickerCancel').addEventListener('click', ()=>tablePickerMask.setAttribute('data-open','false'));
+document.getElementById('tablePickerInsert').addEventListener('click', ()=>{ insertTableAtCursor(tpRows, tpCols); tablePickerMask.setAttribute('data-open','false'); });
 </script>
 </body>
 </html>
