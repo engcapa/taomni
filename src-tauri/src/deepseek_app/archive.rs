@@ -78,7 +78,11 @@ fn decode(bytes: Vec<u8>) -> Result<Vec<Value>, String> {
         if file.enclosed_name().is_none() {
             return Err("archive: unsafe ZIP entry path".into());
         }
-        if file.name().ends_with(".json") {
+        if file
+            .name()
+            .map_err(|_| "archive: invalid ZIP member name")?
+            .ends_with(".json")
+        {
             candidates.push(index);
         }
     }
