@@ -17,6 +17,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function loadMetadata(player) {
   Object.defineProperties(player, {
+    readyState: { value: 4, configurable: true },
     duration: { value: 8, configurable: true },
     videoWidth: { value: 160, configurable: true },
   });
