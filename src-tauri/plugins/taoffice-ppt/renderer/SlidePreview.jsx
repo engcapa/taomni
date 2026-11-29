@@ -157,7 +157,9 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   const current = isSameSlide(result, request.current) ? result : null;
   const image = current?.url ?? (slideId && result?.slideId === slideId && !current?.failure ? result?.url : null);
   useEffect(() => {
-    if (!transition || !image || decoded !== image || !previewImage.current || transition === previewedTransition?.request) return;
+    // The previous image can remain visible while this revision renders.
+    if (!transition || !current?.url || decoded !== current.url || !previewImage.current
+      || transition === previewedTransition?.request) return;
     const target = previewImage.current;
     const effect = transition.effect;
     const reduceMotion = target.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -167,7 +169,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       : [{ opacity: .3 }, { opacity: 1 }];
     const animation = target.animate(frames, { duration: 200, easing: "ease-out" });
     return () => animation.cancel();
-  }, [transition, image, decoded]);
+  }, [transition, current?.url, decoded]);
   const transitionPlayed = transition && previewedTransition?.request === transition && previewedTransition.image === image;
   const content = image ? <img ref={previewImage} key={image} src={image} alt={description} data-testid="taoffice-ppt-preview"
     data-transition-preview={transitionPlayed ? transition.effect : undefined}
