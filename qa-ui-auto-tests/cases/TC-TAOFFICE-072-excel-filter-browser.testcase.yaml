@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-excel, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-TAB-02, UI-BTN-03, UI-TIP-02, UI-CHK-01, UI-FOC-02, UI-LST-05, UI-PAT-15, UI-POP-01, UI-POP-03]
-timeout_sec: 240
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -62,6 +62,17 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="false"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Control+z, macos_key: Meta+z}
 - wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
+- press: {selector: '[data-testid="taoffice-excel-sheet"]:nth-of-type(1)', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"]'
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-filter-value"][value="Keyboard"]'
+- press: {selector: '[data-testid="taoffice-excel-filter-value"][value="Keyboard"]', key: Space}
+- press: {selector: '[data-testid="taoffice-excel-filter-apply"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
+- assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', equals: Monitor}
+- screenshot: structured-table-filter.png
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Home}
 - assert_download:
     trigger: '[data-testid="taoffice-excel-save-copy"]'
@@ -103,6 +114,16 @@ verification:
     - {step: 48, expectation: Focus returns to the same column with the criterion cleared.}
     - {step: 50, expectation: Undo restores the applied criterion.}
     results: [47, 48, 50]
+  - id: structured-table-header-filter
+    ui_standard: [UI-TIP-02, UI-CHK-01, UI-FOC-02, UI-LST-05]
+    requirement: The named filter in the table heading applies a value criterion to the Totals sheet and returns focus to the same heading.
+    actions: [51, 53, 55, 56]
+    checkpoints:
+    - {step: 57, expectation: The QuarterlyTotals header shows an active criterion.}
+    - {step: 58, expectation: The table criterion hides the full Keyboard row.}
+    - {step: 59, expectation: Focus returns to the named table filter.}
+    - {step: 60, expectation: Monitor remains in its original row.}
+    results: [57, 58, 59, 60]
   visual:
   - {check: The active column filter shows its applied state and preserves row numbers., method: automated, reason: The case checks the active trigger and captures the filtered grid.}
   native:

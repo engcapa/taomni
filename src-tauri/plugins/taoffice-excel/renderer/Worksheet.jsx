@@ -33,7 +33,6 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const displayRows = Array.from({ length: rowCount }, (_, offset) => start.row + offset)
     .filter((row) => !hiddenRows.has(row));
   const activeRow = hiddenRows.has(cursor.row) ? (displayRows.find((row) => row > cursor.row) ?? displayRows.at(-1)) : cursor.row;
-  const filterRegion = window.autoFilter?.region;
 
   useLayoutEffect(() => {
     if (active && !pending && activeRow !== undefined && activeRow !== cursor.row) {
@@ -133,17 +132,24 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     return style;
   }
 
-  function columnFilter(column) {
-    if (!editor.filter || !filterRegion || column < filterRegion.start.column || column > filterRegion.end.column) return null;
-    const filtered = window.autoFilter.columns.includes(column - filterRegion.start.column);
-    const expanded = editor.filter.request?.column === column;
-    const name = (filtered ? label("已筛选列", "Filtered column") : label("筛选列", "Filter column")) + " " + columnName(column);
+  function columnFilter(column, filter = window.autoFilter) {
+    const region = filter?.region;
+    if (!editor.filter || !region || column < region.start.column || column > region.end.column) return null;
+    const filtered = filter.columns.includes(column - region.start.column);
+    const request = editor.filter.request;
+    const expanded = request?.column === column && request.tableKey === filter.key;
+    const name = (filtered ? label("已筛选列", "Filtered column") : label("筛选列", "Filter column")) + " "
+      + columnName(column) + (filter.name ? " · " + filter.name : "");
+    const disabled = editor.filter.disabled || !filter.editable;
     return <IconButton className="taomni-btn taoffice-excel-column-filter" label={name}
-      hint={editor.filter.disabled && !window.autoFilter.editable ? editor.filter.reason : name}
-      aria-disabled={editor.filter.disabled || undefined} aria-haspopup="dialog" aria-expanded={expanded}
-      aria-controls={expanded ? editor.filter.request.panelId : undefined} data-filtered={filtered}
-      data-testid="taoffice-excel-column-filter" data-column={columnName(column)}
-      onClick={(event) => { if (!editor.filter.disabled) editor.filter.open(column, event.currentTarget); }}>
+      hint={disabled && !filter.editable ? editor.filter.reason : name}
+      aria-disabled={disabled || undefined} aria-haspopup="dialog" aria-expanded={expanded}
+      aria-controls={expanded ? request.panelId : undefined} data-filtered={filtered}
+      data-testid="taoffice-excel-column-filter" data-column={columnName(column)} data-table={filter.name}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!disabled) editor.filter.open(column, event.currentTarget, filter.key);
+      }}>
       {filtered ? <Filter size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
     </IconButton>;
   }
@@ -226,6 +232,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
               const column = start.column + columnOffset;
               const key = cellKey(row, column);
               const focused = row === activeRow && column === cursor.column;
+              const table = window.tableFilters?.find(({ region }) => region
+                && row === region.start.row && column >= region.start.column && column <= region.end.column);
               return <td key={key} role="gridcell" aria-colindex={column + 2}
                 style={columnStyle(columnOffset)} data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cells.get(key)?.editType}
@@ -242,7 +250,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                 onDoubleClick={() => {
                   if (focused && editable) startEdit();
                 }}>
-                {focused && editPlace === "cell" && input ? input : cells.get(key)?.value}
+                {table ? <div className="taoffice-excel-column-title">{cells.get(key)?.value}{columnFilter(column, table)}</div>
+                  : focused && editPlace === "cell" && input ? input : cells.get(key)?.value}
               </td>;
             })}
           </tr>;

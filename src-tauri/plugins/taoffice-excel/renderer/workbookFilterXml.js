@@ -4,14 +4,21 @@ const namespaces = new Set([
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
   "http://purl.oclc.org/ooxml/spreadsheetml/main",
 ]);
+const packageRelationships = new Set(["http://schemas.openxmlformats.org/package/2006/relationships"]);
+const tableRelationships = new Set([
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships/table",
+]);
+const relationshipNamespaces = new Set([...tableRelationships].map((uri) => uri.slice(0, -6)));
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
 
-function inspect(bytes, rootName, childName) {
+function inspect(bytes, rootName, childName, allowedNamespaces = namespaces) {
   const xml = decoder.decode(bytes);
   const parser = new SaxesParser({ xmlns: true });
   const stack = [];
   const children = [];
+  let root;
   let namespace;
   let prefix;
   let start;
@@ -19,7 +26,8 @@ function inspect(bytes, rootName, childName) {
   parser.on("opentagstart", () => { start = xml.lastIndexOf("<", parser.position - 1); });
   parser.on("opentag", (tag) => {
     if (!stack.length) {
-      if (tag.local !== rootName || !namespaces.has(tag.uri)) throw new Error("Invalid workbook XML part.");
+      if (tag.local !== rootName || !allowedNamespaces.has(tag.uri)) throw new Error("Invalid workbook XML part.");
+      root = { tag };
       namespace = tag.uri;
       prefix = tag.prefix ? tag.prefix + ":" : "";
     }
@@ -36,7 +44,7 @@ function inspect(bytes, rootName, childName) {
     if (node) node.end = parser.position;
   });
   parser.write(xml).close();
-  return { xml, namespace, prefix, children };
+  return { xml, namespace, prefix, children, root };
 }
 
 const attr = (node, name) => node.tag.attributes[name]?.value;
@@ -44,13 +52,14 @@ const is = (node, name, namespace) => node?.tag.uri === namespace && node.tag.lo
 const attrOnly = (node, names) => Object.values(node.tag.attributes).every(({ uri, local }) =>
   uri === "http://www.w3.org/2000/xmlns/" || (!uri && names.includes(local)));
 
-export function readWorksheetFilter(bytes) {
-  const { children, namespace } = inspect(bytes, "worksheet", "autoFilter");
+export function readWorkbookFilter(bytes, type = "worksheet") {
+  const { children, namespace, root } = inspect(bytes, type, "autoFilter");
   if (!children.length) return null;
   const filter = children[0];
   const criteria = new Map();
   const range = attr(filter, "ref");
-  const unsupported = { range, criteria, editable: false };
+  const scope = type === "table" ? { name: attr(root, "name"), tableRange: attr(root, "ref") } : {};
+  const unsupported = { ...scope, range, criteria, editable: false };
   if (children.length !== 1 || !range || !attrOnly(filter, ["ref"])) return unsupported;
   for (const column of filter.children) {
     const relative = attr(column, "colId");
@@ -70,15 +79,35 @@ export function readWorksheetFilter(bytes) {
     if (!values.length) return unsupported;
     criteria.set(index, values);
   }
-  return { range, criteria, editable: true };
+  return { ...scope, range, criteria, editable: true };
+}
+
+export function linkedTableParts(base, sheetPart) {
+  const sheet = /^xl\/worksheets\/(sheet\d+\.xml)$/u.exec(sheetPart ?? "");
+  const relationships = sheet && base["xl/worksheets/_rels/" + sheet[1] + ".rels"];
+  if (!relationships) return [];
+  const { children: lists, namespace } = inspect(base[sheetPart], "worksheet", "tableParts");
+  if (lists.length !== 1) return [];
+  const ids = new Set(lists[0].children.filter((node) => is(node, "tablePart", namespace)).map((node) =>
+    Object.values(node.tag.attributes).find(({ uri, local }) => relationshipNamespaces.has(uri) && local === "id")?.value)
+    .filter(Boolean));
+  const { children } = inspect(relationships, "Relationships", "Relationship", packageRelationships);
+  const parts = new Set();
+  for (const relationship of children) {
+    if (!ids.has(attr(relationship, "Id")) || !tableRelationships.has(attr(relationship, "Type"))
+      || ![undefined, "Internal"].includes(attr(relationship, "TargetMode"))) continue;
+    const target = /^(?:\.\.\/|\/xl\/)tables\/(table\d+\.xml)$/u.exec(attr(relationship, "Target") ?? "");
+    if (target && base["xl/tables/" + target[1]]) parts.add("xl/tables/" + target[1]);
+  }
+  return [...parts];
 }
 
 const escapedAttribute = (text) => text.replace(/[&"<\t\r\n]/gu, (character) => ({
   "&": "&amp;", '"': "&quot;", "<": "&lt;", "\t": "&#9;", "\r": "&#13;", "\n": "&#10;",
 })[character]);
 
-export function writeWorksheetFilter(bytes, filter) {
-  const { xml, prefix, children } = inspect(bytes, "worksheet", "autoFilter");
+export function writeWorkbookFilter(bytes, filter) {
+  const { xml, prefix, children } = inspect(bytes, filter.type, "autoFilter");
   if (children.length !== 1 || attr(children[0], "ref") !== filter.range) {
     throw new Error("The saved worksheet does not contain the expected AutoFilter range.");
   }

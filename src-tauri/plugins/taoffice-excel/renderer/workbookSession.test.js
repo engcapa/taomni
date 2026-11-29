@@ -112,6 +112,39 @@ describe("BetterOffice workbook session", () => {
     expect(session.findNext({ ...find, cursor: { row: 2, column: 4 } }).a1).toBe("E2");
   });
 
+  it("filters an existing table and preserves other workbook parts on save and reopen", () => {
+    const view = (workbook) => workbook.view({ sheetId, row: 0, column: 0 });
+    const [table] = view(session).tableFilters;
+    expect(table).toMatchObject({ editable: true, name: "QuarterlyTotals", range: "A1:C3" });
+    const filter = { sheetId, tableKey: table.key, column: 0 };
+    expect(session.filterValues({ ...filter, revision: 0 })).toEqual({ values: ["Keyboard", "Monitor"], current: null });
+    session.applyColumnFilter({ ...filter, revision: 0, selected: ["Monitor"] });
+    expect(view(session).hiddenRows).toEqual([1]);
+    session.move({ revision: 1, direction: "undo" });
+    expect(view(session).hiddenRows).toEqual([]);
+    session.move({ revision: 2, direction: "redo" });
+    expect(view(session).hiddenRows).toEqual([1]);
+
+    const saved = session.save({ revision: 3 });
+    const base = unzipSync(original);
+    const candidate = unzipSync(saved);
+    for (const part of ["xl/worksheets/sheet2.xml", "xl/worksheets/_rels/sheet1.xml.rels"]) {
+      expect(candidate[part]).toEqual(base[part]);
+    }
+    const tableXml = new TextDecoder().decode(candidate[table.key]);
+    expect(tableXml).toContain('<filterColumn colId="0"><filters><filter val="Monitor"/></filters></filterColumn>');
+    expect(tableXml).toContain('<tableColumn id="1" name="Product"/>');
+    const reopened = new WorkbookSession(saved);
+    try {
+      expect(view(reopened).hiddenRows).toEqual([1]);
+      expect(reopened.filterValues({ ...filter, revision: 0 }).current).toEqual(["Monitor"]);
+      reopened.applyColumnFilter({ ...filter, revision: 0, selected: null });
+      expect(view(reopened).hiddenRows).toEqual([]);
+    } finally {
+      reopened.dispose();
+    }
+  });
+
   it("filters complete rows, undoes a column criterion, and reopens the saved criteria", () => {
     const sheetId = "sheet:1";
     const first = { row: 0, column: 0 };

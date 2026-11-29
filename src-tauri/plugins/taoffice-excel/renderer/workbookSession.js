@@ -132,6 +132,7 @@ export class WorkbookSession {
     }));
     return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
+      tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
       ...this.state() };
   }
@@ -271,20 +272,20 @@ export class WorkbookSession {
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
     const filters = this.states[this.position].filters;
     const change = this.autoFilters.toggle(filters, sheetId, index, start, end);
-    return this.applyFilter(filters, sheetId, change);
+    return this.applyFilter(filters, change);
   }
 
-  filterValues({ revision, sheetId, column }) {
+  filterValues({ revision, sheetId, column, tableKey }) {
     const index = this.checkFilterSheet(revision, sheetId);
-    const { current, values } = this.autoFilters.values(this.states[this.position].filters, sheetId, index, column);
+    const { current, values } = this.autoFilters.values(this.states[this.position].filters, sheetId, index, column, tableKey);
     return { current, values };
   }
 
-  applyColumnFilter({ revision, sheetId, column, selected }) {
+  applyColumnFilter({ revision, sheetId, column, selected, tableKey }) {
     const index = this.checkFilterSheet(revision, sheetId);
     const filters = this.states[this.position].filters;
-    const change = this.autoFilters.set(filters, sheetId, index, column, selected);
-    return change ? this.applyFilter(filters, sheetId, change) : this.state();
+    const change = this.autoFilters.set(filters, sheetId, index, column, selected, tableKey);
+    return change ? this.applyFilter(filters, change) : this.state();
   }
 
   checkFilterSheet(revision, sheetId) {
@@ -294,10 +295,10 @@ export class WorkbookSession {
     return index;
   }
 
-  applyFilter(filters, sheetId, { filter, ops }) {
+  applyFilter(filters, { filter, ops }) {
     const engineChanged = !!ops.length && this.handle.applyOps(ops).applied;
     if (ops.length && !engineChanged) throw new Error("The workbook rejected the AutoFilter change.");
-    this.advance({ filters: new Map(filters).set(sheetId, filter), engineChanged });
+    this.advance({ filters: new Map(filters).set(filter.key, filter), engineChanged });
     return this.state();
   }
 
@@ -340,7 +341,8 @@ export class WorkbookSession {
     if (warnings.length) throw new Error("Excel package changes need review before saving.");
     const candidate = packageParts(bytes);
     const { styles, filters } = this.states[this.position];
-    const scopes = new Set([...filters.keys()].map((sheetId) => this.sheetIndex(sheetId)));
+    const scopes = new Set([...filters.values()].filter((filter) => filter.type === "worksheet")
+      .map((filter) => this.sheetIndex(filter.key)));
     const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
     for (const part of changed) {
       if (this.base[part] && candidate[part] && samePart(this.base[part], candidate[part])) continue;

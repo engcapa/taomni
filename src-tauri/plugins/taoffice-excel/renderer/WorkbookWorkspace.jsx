@@ -140,11 +140,12 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true,
     onSelect: (first) => setSelection(first),
     filter: {
-      request: filterRequest, disabled: !permitted || !autoFilter?.editable || editor.busy || editor.saving || pending,
+      request: filterRequest, disabled: !permitted || editor.busy || editor.saving || pending,
       reason: permitted ? filterUnavailable : label("此工作表只读。", "This worksheet is read only."),
-      open: (column, opener) => {
+      open: (column, opener, tableKey) => {
         if (opener === filterRequest?.opener) closeFilter(false);
-        else setFilterRequest({ sheetId: sheet.sheetId, column, opener, revision: editor.revision, panelId: id + "-column-filter" });
+        else setFilterRequest({ sheetId: sheet.sheetId, column, opener, tableKey,
+          revision: editor.revision, panelId: id + "-column-filter" });
       },
     },
     apply: (sheetId, _address, _original, input) => editor.apply(sheetId, cursor, [[input]]),
@@ -219,9 +220,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
     {showConflict && <DocumentSaveConflict label={label} source={source} draft={editor} />}
-    {active && filterRequest && <WorkbookColumnFilter key={filterRequest.column} request={filterRequest} label={label}
-      onClose={closeFilter} onLoad={(request) => editor.filterValues(request.sheetId, request.column, request.revision)}
-      onApply={(request, selected) => editor.applyColumnFilter(request.sheetId, request.column, selected, request.revision)} />}
+    {active && filterRequest && <WorkbookColumnFilter key={(filterRequest.tableKey ?? "") + ":" + filterRequest.column}
+      request={filterRequest} label={label} onClose={closeFilter} onLoad={editor.filterValues}
+      onApply={editor.applyColumnFilter} />}
     {find && <WorkbookFindDialog editor={editor} sheetId={sheet.sheetId} label={label} returnFocus={find.opener}
       onClose={() => setFind(null)} editable={permitted} cursor={cursor} onLocate={(point) => {
         setSelection(null);

@@ -1,5 +1,5 @@
 import { columnName } from "./workbook.js";
-import { readWorksheetFilter, writeWorksheetFilter } from "./workbookFilterXml.js";
+import { linkedTableParts, readWorkbookFilter, writeWorkbookFilter } from "./workbookFilterXml.js";
 
 const MAX_FILTER_CELLS = 4096;
 const valueKey = (value) => value === null ? null : value.toLowerCase();
@@ -13,12 +13,13 @@ function point(text) {
   return { row: Number(row) - 1, column };
 }
 
-function bounds(range) {
+function bounds(range, limit = MAX_FILTER_CELLS) {
+  if (!range) return null;
   const [first, last, extra] = range.split(":");
   const start = point(first);
   const end = point(last ?? first);
   if (extra || !start || !end || end.row >= 1048576 || end.column >= 16384 || start.row >= end.row
-    || start.column > end.column || (end.row - start.row + 1) * (end.column - start.column + 1) > MAX_FILTER_CELLS) return null;
+    || start.column > end.column || (end.row - start.row + 1) * (end.column - start.column + 1) > limit) return null;
   return { start, end };
 }
 
@@ -35,7 +36,39 @@ export class WorkbookAutoFilters {
     this.handle = handle;
     this.base = base;
     this.parts = new Map(sheets.map(({ source, anchor }) => [anchor.sheet.sheetId, source?.part]));
+    this.tables = new Map(sheets.map(({ source, anchor, tables }) => [
+      anchor.sheet.sheetId, this.readTableFilters(source?.part, tables),
+    ]));
     this.originals = new Map();
+  }
+
+  readTableFilters(sheetPart, tables) {
+    if (!tables.length) return [];
+    const linked = new Map();
+    try {
+      for (const part of linkedTableParts(this.base, sheetPart)) {
+        const filter = readWorkbookFilter(this.base[part], "table");
+        if (filter) linked.set(filter.name, { ...filter, part });
+      }
+    } catch {
+      // The rest of the worksheet can still open with its original table parts.
+      linked.clear();
+    }
+    return tables.flatMap((table) => {
+      const full = bounds(table.anchor.a1, Infinity);
+      if (!full) return [];
+      const filter = linked.get(table.name);
+      const range = filter?.tableRange === table.anchor.a1 && table.headerRows === 1 ? filter.range : null;
+      const dataEnd = { ...full.end, row: full.end.row - table.totalsRows };
+      const expected = address(full.start) + ":" + address(dataEnd);
+      const region = bounds(range);
+      const criteria = filter?.criteria ?? new Map();
+      return [{
+        part: filter?.part, key: filter?.part ?? table.id, type: "table", name: table.name, range, full, criteria,
+        editable: !!filter?.editable && range === expected && !!region
+          && [...criteria.keys()].every((column) => column <= region.end.column - region.start.column),
+      }];
+    });
   }
 
   original(sheetId, index) {
@@ -45,7 +78,7 @@ export class WorkbookAutoFilters {
     let filter;
     if (part && this.base[part] && /^xl\/worksheets\/sheet\d+\.xml$/u.test(part)) {
       try {
-        filter = range ? readWorksheetFilter(this.base[part]) : null;
+        filter = range ? readWorkbookFilter(this.base[part]) : null;
       } catch {
         // Other workbook features can still read and preserve this part.
       }
@@ -53,7 +86,8 @@ export class WorkbookAutoFilters {
     const region = filter?.range && bounds(filter.range);
     const editable = filter !== undefined && ((!filter && !range) || (filter?.editable && region && filter.range === range
       && [...filter.criteria.keys()].every((column) => column <= region.end.column - region.start.column)));
-    const original = { part, range: range ?? null, editable: !!editable, criteria: filter?.criteria ?? new Map() };
+    const original = { part, key: sheetId, type: "worksheet", range: range ?? null,
+      editable: !!editable, criteria: filter?.criteria ?? new Map() };
     this.originals.set(sheetId, original);
     return original;
   }
@@ -62,11 +96,37 @@ export class WorkbookAutoFilters {
     return edits.get(sheetId) ?? this.original(sheetId, index);
   }
 
+  tableFilters(edits, sheetId) {
+    return this.tables.get(sheetId).map((table) => edits.get(table.key) ?? table);
+  }
+
+  overlaps(other, region) {
+    const rows = other.full ?? bounds(other.range, Infinity);
+    return rows && rows.start.row <= region.end.row && region.start.row <= rows.end.row;
+  }
+
+  editable(filter, peers, region) {
+    return filter.editable && (!region || !peers.some((peer) => this.overlaps(peer, region)));
+  }
+
   project(edits, sheetId, index) {
     const filter = this.current(edits, sheetId, index);
+    return this.projectFilter(filter, this.tableFilters(edits, sheetId));
+  }
+
+  projectTables(edits, sheetId, index) {
+    const tables = this.tableFilters(edits, sheetId);
+    const sheet = this.current(edits, sheetId, index);
+    return tables.filter((table) => table.range)
+      .map((table) => this.projectFilter(table, [sheet, ...tables.filter((peer) => peer !== table)]));
+  }
+
+  projectFilter(filter, peers) {
+    const region = bounds(filter.range, Infinity) ?? filter.full ?? null;
     return {
-      editable: filter.editable, range: filter.range,
-      region: filter.range ? bounds(filter.range) : null,
+      key: filter.type === "table" ? filter.key : undefined,
+      name: filter.name,
+      editable: this.editable(filter, peers, region), range: filter.range, region,
       columns: [...filter.criteria.keys()],
     };
   }
@@ -95,7 +155,11 @@ export class WorkbookAutoFilters {
     const current = this.current(edits, sheetId, index);
     if (!current.editable) throw new Error("The worksheet AutoFilter is read only.");
     const range = current.range ? null : this.selectionRange(index, start, end);
-    if (range && !bounds(range)) throw new Error("Select a filter range with a heading and up to 4,096 cells.");
+    const region = bounds(current.range ?? range);
+    if (!region) throw new Error("Select a filter range with a heading and up to 4,096 cells.");
+    if (!this.editable(current, this.tableFilters(edits, sheetId), region)) {
+      throw new Error("This range overlaps a table. Use its header filters for these rows.");
+    }
     const visibility = current.range ? this.rowOperations(index, current, new Map()) : { ops: [], hidden: new Set() };
     return {
       filter: { ...current, range, criteria: new Map(), hidden: visibility.hidden },
@@ -103,10 +167,13 @@ export class WorkbookAutoFilters {
     };
   }
 
-  values(edits, sheetId, index, column) {
-    const filter = this.current(edits, sheetId, index);
-    const region = filter.range && bounds(filter.range);
-    if (!filter.editable || !region || !Number.isSafeInteger(column)
+  values(edits, sheetId, index, column, tableKey) {
+    const sheet = this.current(edits, sheetId, index);
+    const tables = this.tableFilters(edits, sheetId);
+    const filter = tableKey === undefined ? sheet : tables.find((table) => table.key === tableKey);
+    const region = bounds(filter?.range);
+    const peers = tableKey === undefined ? tables : [sheet, ...tables.filter((table) => table !== filter)];
+    if (!region || !this.editable(filter, peers, region) || !Number.isSafeInteger(column)
       || column < region.start.column || column > region.end.column) throw new Error("The column filter is unavailable.");
     const relative = column - region.start.column;
     const rows = this.readRows(index, region);
@@ -119,8 +186,8 @@ export class WorkbookAutoFilters {
     return { filter, relative, current, values: [...observed.values()] };
   }
 
-  set(edits, sheetId, index, column, selected) {
-    const { filter, relative, current, values } = this.values(edits, sheetId, index, column);
+  set(edits, sheetId, index, column, selected, tableKey) {
+    const { filter, relative, current, values } = this.values(edits, sheetId, index, column, tableKey);
     let next = null;
     if (selected !== null) {
       if (!Array.isArray(selected) || !selected.length || !selected.every((value) => values.includes(value))
@@ -159,7 +226,7 @@ export class WorkbookAutoFilters {
 
   stage(candidate, edits) {
     for (const filter of edits.values()) {
-      if (filter.range) candidate[filter.part] = writeWorksheetFilter(candidate[filter.part], filter);
+      if (filter.range) candidate[filter.part] = writeWorkbookFilter(candidate[filter.part], filter);
     }
   }
 }

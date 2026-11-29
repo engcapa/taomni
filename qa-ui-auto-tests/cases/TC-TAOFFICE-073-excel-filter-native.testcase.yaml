@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-excel, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
 ui_standard: [UI-TAB-02, UI-BTN-03, UI-TIP-02, UI-CHK-01, UI-FOC-02, UI-LST-05, UI-PAT-15, UI-POP-01, UI-POP-03, UI-FBK-03]
-timeout_sec: 240
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -74,6 +74,27 @@ steps:
 - assert_visible: '[data-testid="taoffice-excel-filter-value"][value="Paris"]:checked'
 - assert_visible: '[data-testid="taoffice-excel-filter-value"][value="上海"]:not(:checked)'
 - press: Escape
+- press: {selector: '[data-testid="taoffice-excel-sheet"]:nth-of-type(1)', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"]'
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-filter-value"][value="Keyboard"]'
+- press: {selector: '[data-testid="taoffice-excel-filter-value"][value="Keyboard"]', key: Space}
+- press: {selector: '[data-testid="taoffice-excel-filter-apply"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
+- assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
+- assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-filter-value"]'
+- assert_visible: '[data-testid="taoffice-excel-filter-value"][value="Monitor"]:checked'
+- assert_visible: '[data-testid="taoffice-excel-filter-value"][value="Keyboard"]:not(:checked)'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -110,6 +131,17 @@ verification:
     - {step: 64, expectation: The persisted criterion selects Paris.}
     - {step: 65, expectation: The other source value remains unchecked.}
     results: [54, 61, 64, 65]
+  - id: structured-table-filter-original
+    ui_standard: [UI-FOC-02, UI-LST-05, UI-FBK-03]
+    requirement: The signed module saves and reopens the original table criterion and the excluded row.
+    actions: [69, 72, 75, 79, 82, 86]
+    checkpoints:
+    - {step: 76, expectation: The original-path commit completes.}
+    - {step: 81, expectation: The excluded table row stays hidden after reopening.}
+    - {step: 84, expectation: The original table reopens with Monitor selected.}
+    - {step: 85, expectation: Keyboard remains unchecked.}
+    - {step: 87, expectation: Escape returns focus to the table heading filter.}
+    results: [76, 81, 84, 85, 87]
   visual:
   - {check: The active filter leaves the matching row visible and skips the original hidden row number., method: automated, reason: The case asserts visible cells and captures the worksheet.}
   native:
