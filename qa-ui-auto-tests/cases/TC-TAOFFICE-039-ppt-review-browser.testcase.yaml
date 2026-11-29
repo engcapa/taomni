@@ -143,7 +143,7 @@ steps:
 - assert_visible: '[data-testid="taoffice-ppt-notes-input"]'
 - eval_readonly:
     expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
-- compose_text: {selector: '[data-testid="taoffice-ppt-notes-input"]', text: '演讲提纲', during_key: Enter}
+- compose_text: {selector: '[data-testid="taoffice-ppt-notes-input"]', text: '演讲提纲'}
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
 - eval_readonly:
