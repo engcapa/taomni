@@ -10,6 +10,8 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   const buttons = React.useRef(new Map());
   const consumed = React.useRef(null);
   const returnTo = React.useRef(null);
+  const composing = React.useRef(false);
+  const imeEscape = React.useRef(false);
   const [extent, setExtent] = React.useState(null);
   const [selected, setSelected] = React.useState(null);
   const [editing, setEditing] = React.useState(null);
@@ -37,6 +39,8 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   }, [requested, extent, active, boxes]);
 
   React.useLayoutEffect(() => {
+    composing.current = false;
+    imeEscape.current = false;
     if (editingBox) input.current?.focus({ preventScroll: true });
     else if (returnTo.current) {
       buttons.current.get(returnTo.current)?.focus({ preventScroll: true });
@@ -50,6 +54,13 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   function start(box) {
     setSelected(box.id);
     setEditing(box.id);
+  }
+
+  function finish(event, box) {
+    event.preventDefault();
+    event.stopPropagation();
+    returnTo.current = box.id;
+    setEditing(null);
   }
 
   function navigate(event, box, index) {
@@ -73,6 +84,8 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
         const name = objectLabel + " · " + (text || box.name || index + 1);
         return <div key={box.id} style={box.style} className="taoffice-ppt-canvas-box"
           data-editing={editingBox === box.id}
+          onCompositionStartCapture={() => { composing.current = true; }}
+          onCompositionEndCapture={() => { composing.current = false; }}
           onBlur={(event) => {
             if (editingBox === box.id && !event.currentTarget.contains(event.relatedTarget)) setEditing(null);
           }}>
@@ -82,13 +95,20 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
               maxLength={MAX_SLIDE_TEXT} value={draft.edits.get(id) ?? original}
               onEdit={(value) => draft.edit(id, value.replace(/[\r\n\t]+/gu, " "), original)}
               onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) {
+                  imeEscape.current = true;
+                  return;
+                }
+                imeEscape.current = false;
                 if (event.key === "Enter") event.preventDefault();
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                event.stopPropagation();
-                returnTo.current = box.id;
-                setEditing(null);
+                if (event.key === "Escape") finish(event, box);
+              }} onKeyUp={(event) => {
+                // WebKitGTK can consume Escape's press while an editable
+                // control is focused and still deliver its release.
+                const consumedByIme = imeEscape.current;
+                imeEscape.current = false;
+                if (event.key === "Escape" && !consumedByIme && !composing.current
+                  && !event.nativeEvent.isComposing && event.keyCode !== 229) finish(event, box);
               }} />
           )) : <Button variant="ghost" className="taoffice-ppt-canvas-box-target" ref={(node) => {
             if (node) buttons.current.set(box.id, node);

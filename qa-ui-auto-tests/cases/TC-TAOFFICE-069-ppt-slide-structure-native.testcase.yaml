@@ -55,7 +55,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-insert-textbox"]', key: Enter}
 - wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
-- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: '实机交付文本框'}
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: '实机交付文本框', method: paste}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]'
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]', key: Control+s, macos_key: Meta+s}
