@@ -80,7 +80,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-zoom-out"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '90%'}
 - assert_no_runtime_errors: null
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: End}
 - assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-view"]'
 - assert_attribute: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', key: Home}
@@ -152,7 +152,7 @@ verification:
     requirement: The shared ribbon follows the selected panel and document history owns the platform's editing shortcuts.
     actions: [47, 50, 55, 57, 62, 65]
     checkpoints:
-    - {step: 49, expectation: Right Arrow activates View.}
+    - {step: 49, expectation: End activates View at the end of the ribbon.}
     - {step: 51, expectation: Home returns focus to the first ribbon tab.}
     - {step: 58, expectation: Undo returns focus to the same editable field.}
     - {step: 60, expectation: Undo restores the text exported to the copy and the original still has unsaved changes.}

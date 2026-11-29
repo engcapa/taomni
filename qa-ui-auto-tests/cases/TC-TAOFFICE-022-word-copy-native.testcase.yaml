@@ -88,7 +88,7 @@ steps:
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-out"]', key: Enter}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', contains: '90%'}
 - assert_no_runtime_errors: null
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-home"]', key: End}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-view"]'
 - assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-view"]', key: Home}
@@ -131,7 +131,7 @@ verification:
     requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
     actions: [59, 62, 67, 69, 74, 77]
     checkpoints:
-    - {step: 61, expectation: Right Arrow activates View.}
+    - {step: 61, expectation: End activates View at the end of the ribbon.}
     - {step: 63, expectation: Home focuses the first ribbon tab.}
     - {step: 66, expectation: The unavailable history command is disabled.}
     - {step: 70, expectation: Undo keeps focus on the same editable field.}

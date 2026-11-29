@@ -1656,6 +1656,12 @@
 - `[data-testid="taoffice-word-ribbon-redo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-redo
 - `[data-testid="taoffice-word-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-tab-home
 - `[data-testid="taoffice-word-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-tab-view
+- `[data-testid="taoffice-word-ribbon-tab-layout"]` — display — F-FILEOPEN-1.taoffice-word-ribbon-tab-layout
+- `[data-testid="taoffice-word-orientation"]` — interactive — F-FILEOPEN-1.taoffice-word-orientation
+- `[data-testid="taoffice-word-line-spacing"]` — interactive — F-FILEOPEN-1.taoffice-word-line-spacing
+- `[data-testid="taoffice-word-indent-increase"]` — interactive — F-FILEOPEN-1.taoffice-word-indent-increase
+- `[data-testid="taoffice-word-indent-decrease"]` — interactive — F-FILEOPEN-1.taoffice-word-indent-decrease
+- `.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]` — display — F-FILEOPEN-1.taoffice-word-landscape-paper
 - `[data-testid="taoffice-word-edit"]` — interactive — F-FILEOPEN-1.taoffice-word-edit
 - `[data-testid="taoffice-word-editor"]` — display — F-FILEOPEN-1.taoffice-word-editor
 - `[data-testid="taoffice-word-zoom-in"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-in

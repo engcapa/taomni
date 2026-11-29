@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-DLG-04, UI-DLG-06]
+ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-DLG-04, UI-DLG-06, UI-TAB-02, UI-BTN-03]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -32,6 +32,17 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Word save writes this paragraph}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-layout"]'
+- select_option: {selector: '[data-testid="taoffice-word-orientation"]', value: landscape}
+- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
+- select_option: {selector: '[data-testid="taoffice-word-line-spacing"]', value: '360'}
+- wait_for: '.taoffice-word-line[style*="line-height: 1.5"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
+- wait_for: '.taoffice-word-line[style*="margin-inline-start: 0.25in"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- press: {selector: '[data-testid="taoffice-word-indent-decrease"]', key: Enter}
+- wait_for: '.taoffice-word-line:not([style*="margin-inline-start"]):has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
@@ -45,6 +56,9 @@ steps:
       document.querySelector('.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning')
     expect_truthy: true
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
+- wait_for: '.taoffice-word-line[style*="line-height: 1.5"][style*="margin-inline-start: 0.25in"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- assert_visible: '[data-testid="taoffice-word-editor"]'
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Keep this draft after the conflict}
 - host_write_file: {path: '${fixture.file_open_root}/planning-notes.docx', text: 'New external disk version'}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
@@ -65,24 +79,37 @@ verification:
   - id: save-original
     ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
     requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [23, 25, 30]
+    actions: [23, 36, 41]
     checkpoints:
-    - {step: 26, expectation: The revision is clean after the Save acknowledgement.}
-    - {step: 27, expectation: The edited paragraph retains focus.}
-    - {step: 32, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [26, 27, 32]
+    - {step: 37, expectation: The revision is clean after the Save acknowledgement.}
+    - {step: 38, expectation: The edited paragraph retains focus.}
+    - {step: 43, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
+    results: [37, 38, 43]
   - id: conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
     requirement: A concurrent physical write opens a two-action conflict dialog and preserves the current revision.
-    actions: [35, 36, 40, 42]
+    actions: [49, 50, 54, 56]
     checkpoints:
-    - {step: 38, expectation: The disk version action takes initial focus.}
-    - {step: 39, expectation: The dialog offers only view and copy actions.}
-    - {step: 41, expectation: Tab moves to the Save a copy action.}
-    - {step: 44, expectation: Escape returns focus to the original paragraph.}
-    - {step: 45, expectation: Physical disk bytes still match the external edit.}
-    - {step: 46, expectation: Taomni still tracks the unsaved edit.}
-    results: [38, 39, 41, 44, 45, 46]
+    - {step: 52, expectation: The disk version action takes initial focus.}
+    - {step: 53, expectation: The dialog offers only view and copy actions.}
+    - {step: 55, expectation: Tab moves to the Save a copy action.}
+    - {step: 58, expectation: Escape returns focus to the original paragraph.}
+    - {step: 59, expectation: Physical disk bytes still match the external edit.}
+    - {step: 60, expectation: Taomni still tracks the unsaved edit.}
+    results: [52, 53, 55, 58, 59, 60]
+  - id: word-section-layout
+    ui_standard: [UI-TAB-02, UI-BTN-03]
+    requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
+    actions: [25, 27, 29, 31, 33, 44]
+    checkpoints:
+    - {step: 26, expectation: Right Arrow focuses Layout from Home.}
+    - {step: 28, expectation: The visible paper uses landscape dimensions.}
+    - {step: 30, expectation: The active paragraph uses 1.5-line spacing.}
+    - {step: 32, expectation: The active paragraph moves 0.25 inches inward.}
+    - {step: 34, expectation: Decrease Indent returns the paragraph to its original position.}
+    - {step: 45, expectation: The original file reopens in landscape.}
+    - {step: 46, expectation: The reopened paragraph retains both its spacing and indentation.}
+    results: [26, 28, 30, 32, 34, 45, 46]
   visual:
   - {check: The conflict dialog exposes its two actions, method: automated, reason: The case checks initial focus and forward tab navigation.}
   native:

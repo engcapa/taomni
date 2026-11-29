@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-word]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-TAB-02, UI-BTN-03]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -31,6 +31,17 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Word save writes this paragraph}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-layout"]'
+- select_option: {selector: '[data-testid="taoffice-word-orientation"]', value: landscape}
+- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
+- select_option: {selector: '[data-testid="taoffice-word-line-spacing"]', value: '360'}
+- wait_for: '.taoffice-word-line[style*="line-height: 1.5"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
+- wait_for: '.taoffice-word-line[style*="margin-inline-start: 0.25in"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- press: {selector: '[data-testid="taoffice-word-indent-decrease"]', key: Enter}
+- wait_for: '.taoffice-word-line:not([style*="margin-inline-start"]):has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
@@ -43,6 +54,9 @@ steps:
       document.querySelector('.taoffice-word-preview').contentDocument?.body?.textContent.includes('Word save writes this paragraph') &&
       document.querySelector('.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning')
     expect_truthy: true
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
+- wait_for: '.taoffice-word-line[style*="line-height: 1.5"][style*="margin-inline-start: 0.25in"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -50,12 +64,25 @@ verification:
   - id: save-original
     ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
     requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [16, 18, 23]
+    actions: [16, 29, 34]
     checkpoints:
-    - {step: 19, expectation: The revision is clean after the Save acknowledgement.}
-    - {step: 20, expectation: The edited paragraph retains focus.}
-    - {step: 25, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [19, 20, 25]
+    - {step: 30, expectation: The revision is clean after the Save acknowledgement.}
+    - {step: 31, expectation: The edited paragraph retains focus.}
+    - {step: 36, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
+    results: [30, 31, 36]
+  - id: word-section-layout
+    ui_standard: [UI-TAB-02, UI-BTN-03]
+    requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
+    actions: [18, 20, 22, 24, 26, 37]
+    checkpoints:
+    - {step: 19, expectation: Right Arrow focuses Layout from Home.}
+    - {step: 21, expectation: The visible paper uses landscape dimensions.}
+    - {step: 23, expectation: The active paragraph uses 1.5-line spacing.}
+    - {step: 25, expectation: The active paragraph moves 0.25 inches inward.}
+    - {step: 27, expectation: Decrease Indent returns the paragraph to its original position.}
+    - {step: 38, expectation: The original file reopens in landscape.}
+    - {step: 39, expectation: The reopened paragraph retains both its spacing and indentation.}
+    results: [19, 21, 23, 25, 27, 38, 39]
   visual:
   - {check: The saved revision renders as clean, method: automated, reason: The ribbon status is visible before reopening the original.}
   native:

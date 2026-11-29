@@ -17548,6 +17548,24 @@ controls:
   - id: taoffice-word-ribbon-tab-view
     selector: '[data-testid="taoffice-word-ribbon-tab-view"]'
     kind: interactive
+  - id: taoffice-word-ribbon-tab-layout
+    selector: '[data-testid="taoffice-word-ribbon-tab-layout"]'
+    kind: display
+  - id: taoffice-word-orientation
+    selector: '[data-testid="taoffice-word-orientation"]'
+    kind: interactive
+  - id: taoffice-word-line-spacing
+    selector: '[data-testid="taoffice-word-line-spacing"]'
+    kind: interactive
+  - id: taoffice-word-indent-increase
+    selector: '[data-testid="taoffice-word-indent-increase"]'
+    kind: interactive
+  - id: taoffice-word-indent-decrease
+    selector: '[data-testid="taoffice-word-indent-decrease"]'
+    kind: interactive
+  - id: taoffice-word-landscape-paper
+    selector: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
+    kind: display
   - id: taoffice-word-edit
     selector: '[data-testid="taoffice-word-edit"]'
     kind: interactive

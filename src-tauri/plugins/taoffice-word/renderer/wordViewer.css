@@ -97,3 +97,9 @@
 .taoffice-word > .taoffice-word-loading {
   margin: 8px;
 }
+
+.taoffice-word-layout-control {
+  display: grid;
+  gap: 4px;
+  font-size: var(--taomni-fs-small);
+}

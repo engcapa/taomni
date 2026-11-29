@@ -1,5 +1,6 @@
 import { unzipSync, zipSync } from "fflate";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
+import { patchWordFormatting } from "./wordFormatting.js";
 
 export const MAX_DOCX_BYTES = 16 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 64 * 1024 * 1024;
@@ -44,16 +45,22 @@ export function openDocx(bytes) {
   const paragraphs = editableParagraphs(xml);
   const protection = parts["word/settings.xml"] && /<[\w.-]*:?documentProtection\b/.test(decoder.decode(parts["word/settings.xml"]));
   const signed = [...names].some((name) => name.startsWith("_xmlsignatures/"));
-  return { bytes, parts, xml, paragraphs: protection || signed ? [] : paragraphs };
+  return { bytes, parts, xml, editable: !protection && !signed, paragraphs: protection || signed ? [] : paragraphs };
+}
+
+function editedXml(docx, edits) {
+  if (!edits.size) return docx.xml;
+  if (!docx.editable) throw new Error("The DOCX is protected.");
+  return patchWordFormatting(patchParagraphs(docx.xml, docx.paragraphs, edits), edits, docx.paragraphs);
 }
 
 export function docxPreviewBytes(docx, edits) {
-  const xml = patchParagraphs(docx.xml, docx.paragraphs, edits);
+  const xml = editedXml(docx, edits);
   return zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(xml) }, { level: 0 });
 }
 
 export function saveDocxCopy(docx, edits) {
-  const xml = patchParagraphs(docx.xml, docx.paragraphs, edits);
+  const xml = editedXml(docx, edits);
   if (xml === docx.xml) return docx.bytes;
   const output = zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(xml) });
   if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 16 MiB.");

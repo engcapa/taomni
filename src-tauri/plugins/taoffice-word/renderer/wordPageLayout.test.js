@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { openDocx, saveDocxCopy } from "./docxPackage.js";
+import { indentKey, orientationKey, paragraphFormatting, patchWordFormatting, sectionPaper, spacingKey, wordFormatting } from "./wordFormatting.js";
 import { editableParagraphs } from "./wordXml.js";
 import { wordPageLayout } from "./wordPageLayout.js";
 
@@ -31,5 +34,37 @@ describe("Word editing page", () => {
     expect(pages.map(page => page.map(p => p.text))).toEqual([["End"], ["Start"], ["Last", "Tail"]]);
     expect(pages[1][0].paragraph).toBeUndefined();
     expect(pages[2][0].paragraph.id).toBe(0);
+  });
+
+  it("changes a section's orientation and a single paragraph's spacing and indentation", () => {
+    const bytes = new Uint8Array(readFileSync("qa-ui-auto-tests/fixtures/taoffice/planning-notes.docx"));
+    const document = openDocx(bytes);
+    const paragraph = document.paragraphs[1];
+    const updated = openDocx(saveDocxCopy(document, new Map([
+      [orientationKey(0), "landscape"], [spacingKey(paragraph.index), "360"], [indentKey(paragraph.index), "360"],
+      [paragraph.id, "Updated body"],
+    ])));
+    const model = wordFormatting(updated.xml);
+    expect(sectionPaper(model, 0)).toMatchObject({ base: "landscape", width: 15840, height: 12240 });
+    expect(paragraphFormatting(model, paragraph.index)).toMatchObject({ line: 360, indent: 360 });
+    expect(updated.paragraphs[1].text).toBe("Updated body");
+    expect(paragraphFormatting(model, document.paragraphs[2].index)).toMatchObject({ line: null, indent: 0 });
+    for (const [name, content] of Object.entries(document.parts)) {
+      if (name !== "word/document.xml") expect(updated.parts[name], name).toEqual(content);
+    }
+  });
+
+  it("targets only the section containing the selected paragraph", () => {
+    const xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+      + '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr><w:r><w:t>First</w:t></w:r></w:p>'
+      + '<w:p><w:r><w:t>Second</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>'
+      + "</w:body></w:document>";
+    const paragraphs = editableParagraphs(xml);
+    const model = wordFormatting(xml);
+    expect(wordPageLayout({ xml, paragraphs }, model).sections).toEqual([0, 1]);
+    const section = paragraphFormatting(model, paragraphs[1].index).section;
+    const changed = wordFormatting(patchWordFormatting(xml, new Map([[orientationKey(section), "landscape"]]), paragraphs));
+    expect(sectionPaper(changed, 0)).toMatchObject({ base: "portrait", width: 11906, height: 16838 });
+    expect(sectionPaper(changed, 1)).toMatchObject({ base: "landscape", width: 15840, height: 12240 });
   });
 });

@@ -1,5 +1,7 @@
 import { docxPreviewBytes, saveDocxCopy } from "./docxPackage.js";
 import { WordEditingPage } from "./WordEditingPage.jsx";
+import { wordLayoutTab } from "./WordLayoutRibbon.jsx";
+import { wordFormatting } from "./wordFormatting.js";
 import { renderWordPreview } from "./wordPreview.js";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
@@ -9,7 +11,7 @@ import { useWordPreview } from "./useWordPreview.js";
 import styles from "./wordViewer.css?inline";
 
 const { React, i18n, icons } = globalThis.__taomniHost;
-const { useEffect, useId, useRef, useState } = React;
+const { useEffect, useId, useMemo, useRef, useState } = React;
 
 export default function WordViewer({ document: source, active }) {
   const { locale } = i18n.useLocale();
@@ -78,6 +80,8 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
   const [zoom, setZoom] = useState(100);
   const conversionNote = useId();
   const draft = useDocumentDraft(source, (edits) => saveDocxCopy(document, edits), { concurrentEdits: true });
+  const model = useMemo(() => wordFormatting(document.xml), [document]);
+  const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
   const canEdit = !!source.saveCopy && document.paragraphs.length > 0;
   const saveOriginal = canEdit && !!source.saveOriginal && !legacy;
   const conflict = saveOriginal && draft.error.startsWith("conflict:");
@@ -156,6 +160,7 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
             </Button>}
           </>,
         }] : [] },
+        wordLayoutTab({ model, paragraph: selectedParagraph, draft, canEdit, label }),
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("显示比例", "Zoom"),
           content: <>
@@ -178,7 +183,8 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
     {!canEdit && !source.readOnly && <p className="taoffice-word-feedback" role="status">
       {label("此文档没有可编辑的段落。", "This document has no editable paragraphs.")}
     </p>}
-    {editMode ? <WordEditingPage document={document} draft={draft} editor={editor} label={label} zoom={zoom / 100} /> : <>
+    {editMode ? <WordEditingPage document={document} model={model} draft={draft} editor={editor} label={label}
+      zoom={zoom / 100} selectParagraph={setSelectedParagraph} /> : <>
       {previewing && <p className="taoffice-word-feedback" role="status">{label("正在更新预览…", "Updating preview…")}</p>}
       <iframe ref={previewFrame} onLoad={applyPreviewZoom} className="taoffice-word-preview" data-testid="taoffice-word-preview" sandbox="allow-same-origin"
         title={label("Word 页面预览", "Word page preview")} srcDoc={preview} />
