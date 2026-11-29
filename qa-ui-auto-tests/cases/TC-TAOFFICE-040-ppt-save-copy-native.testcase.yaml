@@ -93,20 +93,20 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]', key: Home}
 - assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-home"]'
 - press: {selector: '[data-testid="taoffice-ppt-edit"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]'
+- wait_for: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]'
 - assert_disabled: '[data-testid="taoffice-ppt-ribbon-undo"]'
-- fill: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', value: 已审阅, method: paste}
+- fill: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', value: 已审阅, method: paste}
 - assert_enabled: '[data-testid="taoffice-ppt-ribbon-undo"]'
 - press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', key: Control+z, macos_key: Meta+z}
-- assert_focus_on: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
+- assert_focus_on: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', name: value, equals: Ready after review}
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_enabled: '[data-testid="taoffice-ppt-ribbon-redo"]'
-- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', key: Control+y, macos_key: Meta+Shift+z}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', key: Control+y, macos_key: Meta+Shift+z}
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', name: value, equals: 已审阅}
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', name: value, equals: Ready after review}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
