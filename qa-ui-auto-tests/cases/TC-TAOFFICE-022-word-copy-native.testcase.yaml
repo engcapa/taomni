@@ -66,54 +66,48 @@ steps:
     expression: >-
       document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('article p:nth-of-type(3) > span:last-child')?.style.fontWeight === 'bold' &&
       document.querySelector('iframe.taoffice-word-preview').contentDocument?.body?.textContent.includes('Manager approval is required.')
-- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '110%'}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-in"]', key: Enter}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', contains: '110%'}
 - eval_readonly:
     expression: document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.style.zoom === "1.1"
     expect_truthy: true
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
 - eval_readonly:
     expression: >-
-      document.querySelector('.taoffice-word-sheet')?.style.zoom === '1.1' &&
-      document.querySelectorAll('.taoffice-word-sheet').length === 2 &&
-      document.querySelector('.taoffice-word-sheet:last-child label:last-child textarea')?.value === 'Keep the next page unchanged.' &&
-      document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === 'Waiting for approval'
+      document.activeElement.closest('.module-document')?.querySelectorAll('.taoffice-word-sheet').length === 2 &&
+      document.activeElement.closest('.module-document')?.querySelector('.taoffice-word-sheet')?.style.zoom === '1.1'
     expect_truthy: true
-- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:first-child textarea', key: Tab}
-- assert_focus_on: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea'
-- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-word-edit"]'
-- press: {selector: '[data-testid="taoffice-word-zoom-reset"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '100%'}
-- press: {selector: '[data-testid="taoffice-word-zoom-out"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '90%'}
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet:last-child label:last-child textarea', name: value, equals: 'Keep the next page unchanged.'}
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 'Waiting for approval'}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:first-child textarea', key: Tab}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea', key: Escape}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', key: Enter}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', contains: '100%'}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-out"]', key: Enter}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', contains: '90%'}
 - assert_no_runtime_errors: null
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-view"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', key: Home}
-- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-home"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-paragraph"][data-index="6"]'
-- assert_disabled: '[data-testid="taoffice-word-ribbon-undo"]'
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', value: 已审阅}
-- assert_enabled: '[data-testid="taoffice-word-ribbon-undo"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+z, macos_key: Meta+z}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="6"]'
-- eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "Waiting for approval"
-    expect_truthy: true
-- assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
-- assert_enabled: '[data-testid="taoffice-word-ribbon-redo"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+y, macos_key: Meta+Shift+z}
-- eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "已审阅"
-    expect_truthy: true
-- assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "Waiting for approval"
-    expect_truthy: true
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-view"]'
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-view"]', key: Home}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-home"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]'
+- assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-undo"]'
+- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', value: 已审阅, method: paste}
+- assert_enabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-undo"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+z, macos_key: Meta+z}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]'
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 'Waiting for approval'}
+- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- assert_enabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-redo"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 已审阅}
+- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 'Waiting for approval'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -121,28 +115,30 @@ verification:
   - id: RPAGE
     ui_standard: [UI-FND-04, UI-FOC-02]
     requirement: The document zoom carries between reading and editing and editable table cells follow reading order.
-    actions: [43, 46, 48, 50, 52, 54]
+    actions: [43, 46, 50, 52, 54, 56]
     checkpoints:
     - {step: 45, expectation: The rendered document page is enlarged by ten percent.}
-    - {step: 47, expectation: Zoom is retained and the table and follow-up text remain on their respective pages.}
-    - {step: 49, expectation: Tab moves from the first table cell to the next cell in the same row.}
-    - {step: 51, expectation: Escape returns to the editing mode button.}
-    - {step: 53, expectation: Reset returns the page to its original scale.}
-    - {step: 55, expectation: Zoom out changes the status bar to ninety percent.}
-    results: [45, 47, 49, 51, 53, 55]
+    - {step: 47, expectation: The editor retains both pages at the selected zoom.}
+    - {step: 48, expectation: The continuation paragraph remains on the second page.}
+    - {step: 49, expectation: The second row preserves the edited cell value.}
+    - {step: 51, expectation: Tab moves from the first table cell to the next cell in the same row.}
+    - {step: 53, expectation: Escape returns to the editing mode button.}
+    - {step: 55, expectation: Reset returns the page to its original scale.}
+    - {step: 57, expectation: Zoom out changes the status bar to ninety percent.}
+    results: [45, 47, 48, 49, 51, 53, 55, 57]
   - id: document-ribbon-history
     ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
-    actions: [57, 60, 65, 67, 72, 75]
+    actions: [59, 62, 67, 69, 74, 77]
     checkpoints:
-    - {step: 59, expectation: Right Arrow activates View.}
-    - {step: 61, expectation: Home focuses the first ribbon tab.}
-    - {step: 64, expectation: The unavailable history command is disabled.}
-    - {step: 68, expectation: Undo keeps focus on the same editable field.}
-    - {step: 70, expectation: Undo returns to saved content and clears the dirty indicator.}
-    - {step: 73, expectation: Redo restores the Chinese text.}
-    - {step: 76, expectation: Quick Access Undo restores the previously saved text.}
-    results: [59, 61, 64, 68, 70, 73, 76]
+    - {step: 61, expectation: Right Arrow activates View.}
+    - {step: 63, expectation: Home focuses the first ribbon tab.}
+    - {step: 66, expectation: The unavailable history command is disabled.}
+    - {step: 70, expectation: Undo keeps focus on the same editable field.}
+    - {step: 72, expectation: Undo returns to saved content and clears the dirty indicator.}
+    - {step: 75, expectation: Redo restores the Chinese text.}
+    - {step: 78, expectation: Quick Access Undo restores the previously saved text.}
+    results: [61, 63, 66, 70, 72, 75, 78]
   visual:
   - {check: Word paper and table cell positions, method: automated, reason: The editing surface retains the selected zoom and the second-row cell.}
   native:
