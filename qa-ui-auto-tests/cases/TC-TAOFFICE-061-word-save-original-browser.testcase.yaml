@@ -1,0 +1,62 @@
+id: TC-TAOFFICE-061
+title: Word saves DOCX changes to the original path
+description: Use the platform Save shortcut and reopen the same document from Explorer to read the edited package.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [p0, file-open, taoffice, taoffice-word]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage:
+    key: taomni.preview.modules.taoffice-word.v1
+    value: '{"lifecycle":"enabled","values":[]}'
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning') &&
+      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('table')?.textContent.includes('Pilot')
+    timeout_sec: 20
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Word save writes this paragraph}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-word-preview"]', state: detached}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-word-preview').contentDocument?.body?.textContent.includes('Word save writes this paragraph') &&
+      document.querySelector('.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning')
+    expect_truthy: true
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: save-original
+    ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
+    requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
+    actions: [16, 18, 23]
+    checkpoints:
+    - {step: 19, expectation: The revision is clean after the Save acknowledgement.}
+    - {step: 20, expectation: The edited paragraph retains focus.}
+    - {step: 25, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
+    results: [19, 20, 25]
+  visual:
+  - {check: The saved revision renders as clean, method: automated, reason: The ribbon status is visible before reopening the original.}
+  native:
+  - {check: The Save shortcut writes physical bytes, method: external, reason: TC-TAOFFICE-062 exercises the signed Word module and native commit.}

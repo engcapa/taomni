@@ -124,6 +124,7 @@ export interface ProxyTestTabInfo {
 
 export interface FileViewerTabInfo {
   path: string;
+  originalPath?: string;
   kind: import("../lib/openFile/classifyFile").FileKind;
   mode?: "taomni" | "source" | "notepad";
   readOnlyReason?: string;

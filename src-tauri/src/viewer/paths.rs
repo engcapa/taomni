@@ -217,6 +217,47 @@ impl ScopedRoot {
         }
     }
 
+    pub(super) fn is_current(&self) -> Result<bool, String> {
+        let held = self
+            .directory
+            .try_clone()
+            .and_then(same_file::Handle::from_file)
+            .map_err(|error| io_error("identify open directory", error))?;
+        let current = same_file::Handle::from_path(&self.path)
+            .map_err(|error| io_error("identify current directory", error))?;
+        Ok(held == current)
+    }
+
+    pub(super) fn replace_sibling(&self, staged: &str, target: &str) -> io::Result<()> {
+        let staged = file_name(staged).map_err(io::Error::other)?;
+        let target = file_name(target).map_err(io::Error::other)?;
+        #[cfg(unix)]
+        {
+            use std::{ffi::CString, os::fd::AsRawFd};
+            let staged = CString::new(staged)?;
+            let target = CString::new(target)?;
+            let directory = self.directory.as_raw_fd();
+            // Both names resolve against the same opened directory even if an
+            // unrelated process moves a parent directory during the commit.
+            if unsafe { libc::renameat(directory, staged.as_ptr(), directory, target.as_ptr()) }
+                != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        }
+        #[cfg(windows)]
+        {
+            fs::rename(self.path.join(staged), self.path.join(target))
+        }
+    }
+
+    pub(super) fn sync_directory(&self) -> io::Result<()> {
+        #[cfg(unix)]
+        self.directory.sync_all()?;
+        Ok(())
+    }
+
     pub fn create_directory(&self, name: &str) -> Result<(), String> {
         let relative = safe_relative(name)?.join(".taomni-directory-probe");
         #[cfg(unix)]

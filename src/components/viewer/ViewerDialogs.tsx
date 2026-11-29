@@ -18,7 +18,9 @@ export function ViewerCloseDialog() {
 
 function CloseDecision({ request }: { request: ViewerCloseRequest }) {
   const label = useViewerLabels();
-  const savesCopy = useDocumentStore((state) => request.paths.some((path) => state.moduleDrafts[documentPathKey(path)]));
+  const moduleDocs = useDocumentStore((state) => state.moduleDrafts);
+  const moduleDrafts = request.paths.map((path) => moduleDocs[documentPathKey(path)]).filter(Boolean);
+  const savesCopy = moduleDrafts.some((draft) => draft.saveMode !== "original");
   const [pending, setPending] = useState<"draft" | "save" | null>(null);
   const running = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +70,7 @@ function CloseDecision({ request }: { request: ViewerCloseRequest }) {
         request.paths.forEach(discardViewerChanges);
         finish();
       }}>{label("放弃更改", "Discard changes")}</Button>
-      {!savesCopy && <Button data-testid="viewer-close-keep-draft" disabled={!!pending} busy={pending === "draft"}
+      {!moduleDrafts.length && <Button data-testid="viewer-close-keep-draft" disabled={!!pending} busy={pending === "draft"}
         onClick={() => void persist("draft")}>{label("保留草稿", "Keep draft")}</Button>}
       <Button data-testid="viewer-close-cancel" disabled={!!pending} onClick={cancel}>{label("取消", "Cancel")}</Button>
       <Button variant="primary" data-testid="viewer-close-save" disabled={!!pending} busy={pending === "save"}

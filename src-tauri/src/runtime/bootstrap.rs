@@ -78,12 +78,20 @@ fn construct(
         vault.clone(),
         leases.clone(),
     )?);
+    let core = Arc::new(CoreState::new(
+        paths.clone(),
+        db,
+        notes,
+        vault,
+        leases.clone(),
+    ));
     let plugins = Arc::new(
         crate::plugin::PluginRegistry::with_services(paths.plugins.clone(), services)
             .with_module_cleanup(crate::sockscap::ModuleCleanup::new(
                 &legacy.sockscap,
                 &paths.data,
             ))
+            .with_module_cleanup(core.document_edits.clone())
             .with_module_cleanup(crate::mail::archive::ModuleCleanup::new(
                 &legacy.mail.mail_archive,
             )),
@@ -97,7 +105,6 @@ fn construct(
         .map_err(|e| e.to_string())?,
         paths.plugins.join(".downloads"),
     ));
-    let core = Arc::new(CoreState::new(paths, db, notes, vault, leases.clone()));
     let observer: Arc<dyn crate::terminal::observation::TerminalObserver> =
         legacy.mobile.broker.clone();
     core.terminal

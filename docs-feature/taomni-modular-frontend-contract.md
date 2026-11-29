@@ -29,6 +29,8 @@ TaOffice PDF 与 TaOffice Media 声明了独立版本和四个包平台，两者
 
 核心直接依赖 `zip` 9.9.0，启用 `deflate-flate2`。`archive-compat` 回归（TC-TAOFFICE-051/052）分别校验同一 ZIP 中 Stored 成员、Deflate 成员及源包的 SHA-256，并验证取消后恢复。模块包、备份、DeepSeek 附件和 LSP 的 ZIP 路径使用同一核心版本。Windows 上 `tauri-plugin-updater` 2.11.0 仍解析到 `zip` 4.6.1，Windows 专用别名保留它的 Deflate 支持。工作区锁文件中的 Calamine、Excel 宿主及其它 9.x 消费者同步解析到 9.9.0。
 
+本地 Word 查看器通过可选的 `document.saveOriginal` 提交字节。核心用窗口、活动模块版本和同一打开句柄的文件身份与摘要建立租约。模块只提交请求 ID、编辑修订和候选字节。旧模块与非本地来源仍可使用其清单允许的查看和副本接口。Word 清单为原件备份声明 `plugins/taoffice-word/data/document-versions`。已有数据使用 schema 1，首次原路径提交时按文档建立版本目录。TC-TAOFFICE-061/062 覆盖原路径回读和保留冲突草稿，TC-TAOFFICE-021/022 覆盖独立副本与原稿脏状态。
+
 解压任务由当前应用配置持有。查看器显示准备、提取、校验、提交和终态，支持键盘取消、恢复和清除暂存文件。任务编号、输出目标和进度随查看器重开恢复，原生应用重启后会发现未完成的任务。已完成成员保存在目标目录下的独立暂存区，恢复时检查源压缩包和目的地的文件系统身份、源包的 SHA-256，以及暂存文件的大小和 SHA-256。固实格式重新遍历解码流。已校验结果通过一次禁止覆盖的重命名发布。TC-TAOFFICE-051/052 进入纯核心崩溃回归，并通过 UI-BTN-03、UI-FBK-04、UI-A11Y-03 和 UI-PAT-09 核对操作和进度。
 
 PDF 工具栏使用应用按钮和字号。文档区域聚焦时，Windows/Linux 使用 Ctrl+F、Ctrl+=、Ctrl+-、Ctrl+0，macOS 使用 ⌘F、⌘=、⌘-、⌘0。查找输入接受 Enter 和 ↑/↓，在匹配页之间移动时保留输入焦点。Esc 回到原按钮或文档区域。按钮提示显示对应平台键位。TC-TAOFFICE-007 覆盖 UI-FND-13、UI-PAT-05/15 和 UI-ZOOM-02/03，TC-TAOFFICE-008 在原生 WebView 中验证查找、大纲跳转及缩放。媒体模块播放地址被 WebView 拒绝时，通过同一文档授权读取上限为 32 MiB 的本地 Blob，再尝试播放一次。

@@ -48,6 +48,7 @@ mod tunnel;
 mod update;
 mod vault;
 mod viewer;
+mod viewer_document_edit;
 mod vnc;
 mod voice;
 mod webview_recovery;
@@ -208,34 +209,8 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "sdk_remove_workspace_binding"
         | "sdk_analyze_workspace"
         | "sdk_resolve_workspace" => sdk::handle(invoke),
-        "viewer_stat"
-        | "viewer_tiff_preview"
-        | "viewer_archive_list"
-        | "viewer_archive_preview"
-        | "viewer_archive_extract"
-        | "viewer_archive_job_status"
-        | "viewer_archive_job_start"
-        | "viewer_archive_job_cancel"
-        | "viewer_archive_job_resume"
-        | "viewer_archive_job_discard"
-        | "viewer_media_open"
-        | "viewer_document_read"
-        | "viewer_document_save_copy"
-        | "viewer_media_close"
-        | "viewer_read_text"
-        | "viewer_read_bytes"
-        | "viewer_write_text"
-        | "viewer_read_text_chunk"
-        | "viewer_save_pasted_image"
-        | "viewer_html_open"
-        | "viewer_html_close"
-        | "viewer_markdown_image"
-        | "viewer_markdown_image_cancel"
-        | "viewer_drawio_renderer_url"
-        | "viewer_create_temp"
-        | "viewer_release_temp"
-        | "viewer_temp_allocate"
-        | "viewer_temp_release" => viewer::handle(invoke),
+        command if viewer::handles(command) => viewer::handle(invoke),
+        command if viewer_document_edit::handles(command) => viewer_document_edit::handle(invoke),
         command if notepad::handles(command) => notepad::handle(invoke),
         command if workspace::handles(command) => workspace::handle(invoke),
         "workspace_test_results" => test_results::handle(invoke),

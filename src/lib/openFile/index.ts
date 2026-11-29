@@ -206,6 +206,7 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
       const id = `explorer-viewer-${crypto.randomUUID()}`;
       const viewer: FileViewerTabInfo = {
         path,
+        originalPath: input.path,
         kind: (readOnlyReason && kind === "source") || (mode === "notepad" && !provider) ? "text" : kind,
         mode: resolvedViewerMode,
         readOnlyReason,
@@ -251,6 +252,7 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     }
     const viewer: FileViewerTabInfo = {
       path,
+      originalPath: input.path,
       kind: (readOnlyReason && kind === "source") || (mode === "notepad" && !provider) ? "text" : kind,
       mode: mode === "source" ? "source" : mode === "notepad" ? "notepad" : "taomni",
       readOnlyReason,

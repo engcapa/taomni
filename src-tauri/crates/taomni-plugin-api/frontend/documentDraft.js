@@ -15,6 +15,8 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
   const task = useRef(null);
   const latest = useRef(null);
   const scope = useRef(null);
+  const attempted = useRef(null);
+  const saveFocus = useRef(null);
   const { value: edits, revision } = history.snapshot();
   const dirty = history.dirty;
 
@@ -39,24 +41,41 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
     return changed;
   }
 
-  function save({ allowUnedited = false } = {}) {
+  function save({ allowUnedited = false, copy = false, keepError = false } = {}) {
     if (task.current) return task.current;
     const snapshot = history.snapshot();
     const session = scope.current;
-    if (!session || !source.saveCopy || (!allowUnedited && !history.dirty)) return Promise.resolve(false);
+    const original = !copy && source.saveOriginal;
+    if (!session || (!original && !source.saveCopy) || (!allowUnedited && !history.dirty)) return Promise.resolve(false);
+    if (original) saveFocus.current = document.activeElement;
     setSaving(true);
-    setError("");
+    if (!keepError) setError("");
 
     const work = Promise.resolve().then(async () => {
       const bytes = await createCopy(snapshot.value);
       if (scope.current !== session) return false;
+      if (original) {
+        if (attempted.current?.revision !== snapshot.revision) {
+          attempted.current = { revision: snapshot.revision, requestId: crypto.randomUUID() };
+        }
+        const request = attempted.current;
+        const receipt = await original({ ...request, bytes });
+        if (scope.current !== session) return false;
+        if (receipt.requestId !== request.requestId || receipt.revision !== request.revision) {
+          throw new Error("uncertain: Invalid save confirmation");
+        }
+        attempted.current = null;
+        history.acknowledge(snapshot);
+        setOutput("");
+        return !history.dirty;
+      }
       const path = await source.saveCopy(bytes);
       if (scope.current !== session || !path) return false;
-      history.acknowledge(snapshot);
+      if (!source.saveOriginal) history.acknowledge(snapshot);
       setOutput(path);
-      return !history.dirty;
+      return !!source.saveOriginal || !history.dirty;
     }).catch((failure) => {
-      if (scope.current === session) setError(String(failure));
+      if (scope.current === session && !keepError) setError(failure?.message ?? String(failure));
       throw failure;
     }).finally(() => {
       if (task.current === work) task.current = null;
@@ -73,6 +92,7 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
     return () => {
       scope.current = null;
       task.current = null;
+      attempted.current = null;
     };
   }, [source]);
 
@@ -89,6 +109,7 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
   useLayoutEffect(() => {
     if (!dirty || !source.trackDraft) return;
     return source.trackDraft({
+      saveMode: source.saveOriginal ? "original" : "copy",
       save: () => latest.current.save(),
       discard: () => latest.current.discard(),
     });
@@ -96,6 +117,7 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
 
   return {
     edits, revision, dirty, saving, error, output, edit, save,
+    clearError: () => setError(""), saveFocus: saveFocus.current,
     canUndo: history.canUndo, canRedo: history.canRedo,
     undo: () => moveHistory("undo"), redo: () => moveHistory("redo"),
   };

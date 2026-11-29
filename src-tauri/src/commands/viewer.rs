@@ -5,7 +5,7 @@ use crate::viewer::{
 };
 use tauri::{Manager, State, Window};
 
-async fn on_worker<T: Send + 'static>(
+pub(super) async fn on_worker<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(operation)

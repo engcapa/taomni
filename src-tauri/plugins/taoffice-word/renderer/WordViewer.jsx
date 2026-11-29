@@ -4,6 +4,7 @@ import { renderWordPreview } from "./wordPreview.js";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
+import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { useWordPreview } from "./useWordPreview.js";
 import styles from "./wordViewer.css?inline";
 
@@ -78,6 +79,9 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
   const conversionNote = useId();
   const draft = useDocumentDraft(source, (edits) => saveDocxCopy(document, edits), { concurrentEdits: true });
   const canEdit = !!source.saveCopy && document.paragraphs.length > 0;
+  const saveOriginal = canEdit && !!source.saveOriginal && !legacy;
+  const conflict = saveOriginal && draft.error.startsWith("conflict:");
+  const copyLabel = legacy ? label("保存 DOCX 副本…", "Save DOCX copy…") : label("另存副本…", "Save a copy…");
 
   function applyPreviewZoom() {
     const page = previewFrame.current?.contentDocument?.body;
@@ -129,17 +133,20 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
   }}>
     <DocumentRibbon name={source.name} platform={source.platform} label={label}
       draft={draft} canSave={canEdit && draft.dirty} onSave={save}
-      saveLabel={legacy ? label("保存 DOCX 副本…", "Save DOCX copy…") : label("保存副本…", "Save a copy…")}
-      saveTestId="taoffice-word-save" testId="taoffice-word-ribbon"
+      saveLabel={saveOriginal ? label("保存", "Save") : copyLabel}
+      saveTestId={canEdit ? saveOriginal ? "taoffice-document-save" : "taoffice-word-save" : undefined}
+      copy={saveOriginal && <Button data-testid="taoffice-word-save" disabled={!draft.dirty || draft.saving}
+        onClick={() => void draft.save({ copy: true }).catch(() => {})}>{copyLabel}</Button>}
+      testId="taoffice-word-ribbon"
       groupsByTab={[
-        { id: "home", label: label("开始", "Home"), groups: [{
+        { id: "home", label: label("开始", "Home"), groups: canEdit ? [{
           label: label("编辑", "Editing"),
           content: <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
             disabled={!canEdit} aria-describedby={legacy ? conversionNote : undefined}
             onClick={() => editMode ? showPreview() : setEditMode(true)}>
             {editMode ? label("返回阅读视图", "Return to reading view") : label("编辑文档", "Edit document")}
           </Button>,
-        }] },
+        }] : [] },
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("显示比例", "Zoom"),
           content: <>
@@ -153,7 +160,8 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
       {label("分页、文本框和复杂布局可能在转换后变化。可将编辑结果保存为 DOCX 副本。",
         "Page breaks, text boxes, and complex layouts may change during conversion. Edits can be saved as a DOCX copy.")}
     </p>}
-    {(draft.error || previewError) && <p className="taoffice-word-feedback" role="alert">{draft.error || previewError}</p>}
+    {conflict && <DocumentSaveConflict source={source} draft={draft} label={label} />}
+    {!conflict && (draft.error || previewError) && <p className="taoffice-word-feedback" role="alert">{draft.error || previewError}</p>}
     {draft.output && <p className="taoffice-word-feedback" role="status" data-testid="taoffice-word-output">{draft.output}</p>}
     {!canEdit && !source.readOnly && <p className="taoffice-word-feedback" role="status">
       {label("此文档没有可编辑的段落。", "This document has no editable paragraphs.")}

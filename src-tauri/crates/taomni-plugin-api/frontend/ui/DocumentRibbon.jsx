@@ -6,7 +6,7 @@ import styles from "./documentRibbon.css?inline";
 
 const { React } = globalThis.__taomniHost;
 
-export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, saveLabel, groupsByTab, saveTestId, testId }) {
+export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, saveLabel, groupsByTab, saveTestId, copy, testId }) {
   const id = React.useId();
   const [tab, setTab] = React.useState(groupsByTab[0].id);
   const [expanded, setExpanded] = React.useState(true);
@@ -29,10 +29,10 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
     <style>{styles}</style>
     <div className="taoffice-ribbon-header">
       <div className="taoffice-ribbon-quick" role="group" aria-label={label("快速访问工具栏", "Quick Access Toolbar")} aria-describedby={`${id}-availability`}>
-        <IconButton className="taoffice-ribbon-icon" label={saveLabel} hint={`${saveLabel} (${command}S)`}
+        {saveTestId && <IconButton className="taoffice-ribbon-icon" label={saveLabel} hint={`${saveLabel} (${command}S)`}
           disabled={!canSave || draft.saving} aria-busy={draft.saving} aria-describedby={`${id}-state`} onClick={onSave}>
           {draft.saving ? <Loader2 size={15} aria-hidden="true" className="animate-spin" /> : <Save size={15} aria-hidden="true" />}
-        </IconButton>
+        </IconButton>}
         <IconButton className="taoffice-ribbon-icon" label={undo} hint={`${undo} (${command}Z)`}
           disabled={!draft.canUndo} onClick={draft.undo} data-testid={`${testId}-undo`}>
           <Undo2 size={15} aria-hidden="true" />
@@ -63,10 +63,11 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
     </div>
     {groupsByTab.map((entry) => <div key={entry.id} className="taoffice-ribbon-panel" role="tabpanel"
       id={`${id}-panel-${entry.id}`} aria-labelledby={`${id}-${entry.id}`} hidden={!expanded || entry.id !== selected.id}>
-      {entry.id === "home" && <div className="taoffice-ribbon-group" role="group" aria-label={label("文件", "File")}>
+      {entry.id === "home" && saveTestId && <div className="taoffice-ribbon-group" role="group" aria-label={label("文件", "File")}>
         <div>
           <Button data-testid={saveTestId} disabled={!canSave} busy={draft.saving} onClick={onSave}
             aria-describedby={`${id}-state`}>{saveLabel}</Button>
+          {copy}
         </div>
         <span aria-hidden="true">{label("文件", "File")}</span>
       </div>}

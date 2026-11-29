@@ -35,6 +35,7 @@ pub(crate) mod services;
 pub use quiescence::QuiescenceGuard;
 mod core_access;
 pub(crate) mod data_contract;
+mod document_access;
 pub(crate) mod retained_data;
 mod signed_catalog;
 mod snapshot_barrier;

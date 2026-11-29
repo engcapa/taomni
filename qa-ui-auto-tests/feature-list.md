@@ -17416,6 +17416,18 @@ controls:
   - id: taoffice-word-preview
     selector: '[data-testid="taoffice-word-preview"]'
     kind: display
+  - id: taoffice-document-save
+    selector: '[data-testid="taoffice-document-save"]'
+    kind: interactive
+  - id: taoffice-document-save-conflict
+    selector: '[data-testid="taoffice-document-save-conflict"]'
+    kind: display
+  - id: taoffice-document-conflict-view
+    selector: '[data-testid="taoffice-document-conflict-view"]'
+    kind: interactive
+  - id: taoffice-document-conflict-copy
+    selector: '[data-testid="taoffice-document-conflict-copy"]'
+    kind: interactive
   - id: taoffice-word-ribbon
     selector: '[data-testid="taoffice-word-ribbon"]'
     kind: display

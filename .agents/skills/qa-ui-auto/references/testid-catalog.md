@@ -1612,6 +1612,10 @@
 - `[data-testid="taoffice-word-error"]` — display — F-FILEOPEN-1.taoffice-word-error
 - `[data-testid="taoffice-word-retry"]` — interactive — F-FILEOPEN-1.taoffice-word-retry
 - `[data-testid="taoffice-word-preview"]` — display — F-FILEOPEN-1.taoffice-word-preview
+- `[data-testid="taoffice-document-save"]` — interactive — F-FILEOPEN-1.taoffice-document-save
+- `[data-testid="taoffice-document-save-conflict"]` — display — F-FILEOPEN-1.taoffice-document-save-conflict
+- `[data-testid="taoffice-document-conflict-view"]` — interactive — F-FILEOPEN-1.taoffice-document-conflict-view
+- `[data-testid="taoffice-document-conflict-copy"]` — interactive — F-FILEOPEN-1.taoffice-document-conflict-copy
 - `[data-testid="taoffice-word-ribbon"]` — display — F-FILEOPEN-1.taoffice-word-ribbon
 - `[data-testid="taoffice-word-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-undo
 - `[data-testid="taoffice-word-ribbon-redo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-redo

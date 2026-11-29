@@ -23,7 +23,7 @@ export function WordEditingPage({ document, draft, editor, label, zoom }) {
         onKeyDown={event => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) event.preventDefault();
         }}
-        onEdit={text => draft.edit(paragraph.id, text.replace(/[\r\n\t]+/g, " "), paragraph.text)} />
+        onEdit={text => draft.edit(paragraph.id, text.replace(/[\r\n]+$/, "").replace(/[\r\n\t]+/g, " "), paragraph.text)} />
     </label>;
   }
   return <div className="taoffice-word-edit-surface" data-testid="taoffice-word-editor">

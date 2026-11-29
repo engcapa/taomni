@@ -1,6 +1,6 @@
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDocumentHistory } from "./documentHistory.js";
 
 let useDocumentDraft;
@@ -9,6 +9,7 @@ beforeAll(async () => {
   vi.stubGlobal("__taomniHost", { React });
   ({ useDocumentDraft } = await import("./documentDraft.js"));
 });
+afterAll(() => vi.unstubAllGlobals());
 
 describe("document history", () => {
   it("allocates fresh revisions across undo, redo and a new branch", () => {
@@ -33,6 +34,25 @@ describe("document history", () => {
 });
 
 describe("document save snapshots", () => {
+  it("keeps the original dirty after saving a copy and retries the same original request", async () => {
+    const source = {
+      saveCopy: vi.fn().mockResolvedValue("/tmp/copy.docx"),
+      saveOriginal: vi.fn().mockRejectedValueOnce(new Error("busy: Retry"))
+        .mockImplementation(async ({ requestId, revision }) => ({ requestId, revision })),
+    };
+    const { result } = renderHook(() => useDocumentDraft(source, () => new Uint8Array([1])));
+    act(() => result.current.edit("paragraph", "draft", "original"));
+    await act(async () => { await expect(result.current.save({ copy: true })).resolves.toBe(true); });
+    expect(result.current.dirty).toBe(true);
+    expect(source.saveOriginal).not.toHaveBeenCalled();
+
+    await act(async () => { await expect(result.current.save()).rejects.toThrow("busy: Retry"); });
+    expect(result.current.dirty).toBe(true);
+    await act(async () => { await expect(result.current.save()).resolves.toBe(true); });
+    expect(source.saveOriginal.mock.calls[0][0]).toEqual(source.saveOriginal.mock.calls[1][0]);
+    expect(result.current.dirty).toBe(false);
+  });
+
   it("coalesces save requests and acknowledges only the serialized revision", async () => {
     let finish;
     const source = { saveCopy: vi.fn(() => new Promise((resolve) => { finish = resolve; })) };

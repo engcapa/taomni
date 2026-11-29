@@ -34,18 +34,18 @@ steps:
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Waiting for approval}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: '[data-testid="viewer-close-dialog"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - native_file_dialog:
     kind: save
     action: cancel
-    trigger: '[data-testid="viewer-close-save"]'
-- wait_for: '[data-testid="viewer-close-save"]:enabled'
-- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+    trigger: '[data-testid="taoffice-word-save"]'
 - native_file_dialog:
     kind: save
     action: choose
     path: ${fixture.file_open_root}/revised.docx
-    trigger: '[data-testid="viewer-close-save"]'
-- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+    trigger: '[data-testid="taoffice-word-save"]'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}

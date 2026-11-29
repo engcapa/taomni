@@ -15,6 +15,7 @@ import { useNotepadStore } from "./notepadStore";
 export interface ViewerCloseRequest { paths: string[]; proceed: () => void; cancel?: () => void }
 export interface ModuleDocumentDraft {
   path: string;
+  saveMode?: "original" | "copy";
   save: () => Promise<boolean>;
   discard: () => void;
 }
