@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<title>TaOffice PPT 原型 · 季度复盘演示.pptx</title>
+<script src="/vendor/lucide/dist/umd/lucide.min.js"></script>
+<style>
+:root[data-theme="light"]{
+  --bg:#f5f6f8; --surface:#ffffff; --chrome:#ffffff; --chrome-alt:#f0f1f3;
+  --border:#e1e3e8; --border-strong:#c9ccd3;
+  --text:#1f2328; --text-2:#5b616b; --text-muted:#8a909b;
+  --accent:#2f6fed; --accent-bg:rgba(47,111,237,.10); --accent-border:rgba(47,111,237,.45);
+  --danger:#d9363e; --warning:#c77700; --success:#1f8a4c;
+  --shadow-sm:0 1px 2px rgba(20,20,30,.06); --shadow-md:0 4px 14px rgba(20,20,30,.10); --shadow-lg:0 12px 32px rgba(20,20,30,.16);
+}
+:root[data-theme="dark"]{
+  --bg:#1b1c1e; --surface:#242528; --chrome:#242528; --chrome-alt:#2b2d31;
+  --border:#3a3d42; --border-strong:#4b4f56;
+  --text:#e8e9eb; --text-2:#a8acb3; --text-muted:#797f88;
+  --accent:#5b8df5; --accent-bg:rgba(91,141,245,.16); --accent-border:rgba(91,141,245,.5);
+  --danger:#ef5a60; --warning:#dd9a35; --success:#49b374;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow-md:0 4px 14px rgba(0,0,0,.4); --shadow-lg:0 12px 32px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+body{background:var(--bg);color:var(--text);font-size:13px;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+button{font-family:inherit;}
+
+.titlebar{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--chrome);border-bottom:1px solid var(--border);}
+.titlebar .appicon{width:20px;height:20px;border-radius:5px;background:#d9363e;display:flex;align-items:center;justify-content:center;color:#fff;flex:none;font-size:12px;font-weight:700;}
+.filemeta{display:flex;flex-direction:column;line-height:1.15;min-width:0;}
+.filemeta .name{font-size:12.5px;font-weight:600;white-space:nowrap;}
+.filemeta .path{font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px;}
+.savestate{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-2);margin-left:6px;padding:2px 9px;border-radius:9999px;background:var(--chrome-alt);border:1px solid var(--border);}
+.savestate .dot{width:6px;height:6px;border-radius:50%;background:var(--text-muted);}
+.savestate[data-dirty="true"] .dot{background:var(--warning);}
+.savestate[data-dirty="false"] .dot{background:var(--success);}
+.titlebar .spacer{flex:1;}
+.iconbtn{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.iconbtn:hover{border-color:var(--border-strong);color:var(--text);}
+.iconbtn svg{width:14px;height:14px;}
+.iconbtn.close:hover{background:var(--danger-bg,rgba(217,54,62,.08));color:var(--danger);border-color:var(--danger);}
+.scopebadge{font-size:10.5px;color:var(--text-muted);border:1px dashed var(--border-strong);border-radius:6px;padding:3px 8px;}
+
+.ribbon-tabs{display:flex;gap:2px;padding:4px 12px 0;background:var(--chrome);border-bottom:1px solid var(--border);}
+.rtab{font-size:12px;padding:6px 12px 8px;color:var(--text-2);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;}
+.rtab[data-active="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;}
+
+.ribbon{display:flex;align-items:stretch;gap:0;padding:6px 10px;background:var(--chrome);border-bottom:1px solid var(--border);overflow-x:auto;}
+.rgroup{display:flex;flex-direction:column;align-items:center;gap:4px;padding:2px 10px;border-right:1px solid var(--border);min-width:fit-content;}
+.rgroup:last-child{border-right:none;}
+.rgroup .rrow{display:flex;gap:3px;align-items:center;}
+.rgroup .label{font-size:10px;color:var(--text-muted);margin-top:1px;}
+.rbtn{width:28px;height:26px;border-radius:5px;border:1px solid transparent;background:none;color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;}
+.rbtn svg{width:14px;height:14px;}
+.rbtn:hover{background:var(--chrome-alt);border-color:var(--border);}
+.rbtn[data-on="true"]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent);}
+.rbtn:disabled{opacity:.38;cursor:not-allowed;}
+.rbtn-wide{width:auto;padding:0 9px;gap:5px;font-size:12px;}
+.rsplit{display:flex;}
+.rsplit .rbtn{border-radius:5px 0 0 5px;}
+.rsplit .rcaret{width:16px;height:26px;border-radius:0 5px 5px 0;border:1px solid transparent;background:none;color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.rsplit .rcaret:hover{background:var(--chrome-alt);border-color:var(--border);}
+.rsplit .rcaret svg{width:10px;height:10px;}
+.rselect{height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font-size:11.5px;padding:0 6px;}
+.swatch{width:22px;height:22px;border-radius:5px;border:2px solid transparent;cursor:pointer;}
+.swatch[data-on="true"]{border-color:var(--text);}
+.bgswatch{width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);cursor:pointer;}
+.bgswatch:hover{border-color:var(--accent);}
+
+.colorpop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:8px;z-index:140;display:none;grid-template-columns:repeat(6,1fr);gap:5px;width:160px;}
+.colorpop[data-open="true"]{display:grid;}
+.colorpop .cswatch{width:20px;height:20px;border-radius:4px;border:1px solid var(--border);cursor:pointer;}
+.colorpop .cswatch:hover{border-color:var(--text);transform:scale(1.08);}
+
+.history-panel{position:absolute;top:44px;right:52px;width:260px;max-height:320px;overflow-y:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow-lg);padding:10px;display:none;z-index:150;}
+.history-panel[data-open="true"]{display:block;}
+.history-panel h4{margin:0 0 8px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;}
+.history-panel .hclear{font-size:10.5px;color:var(--text-muted);cursor:pointer;background:none;border:none;}
+.history-panel .hclear:hover{color:var(--accent);}
+.history-item{display:flex;gap:8px;padding:5px 2px;font-size:11.5px;border-bottom:1px solid var(--border);}
+.history-item:last-child{border-bottom:none;}
+.history-item .htime{color:var(--text-muted);font-family:'SF Mono',Consolas,monospace;flex:none;width:44px;}
+.history-item .hmsg{color:var(--text-2);}
+.history-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:10px 0;}
+.savebusy{display:none;width:13px;height:13px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:savespin .6s linear infinite;}
+@keyframes savespin{to{transform:rotate(360deg);}}
+.tooltip-host{position:relative;}
+.tooltip-host .ttip{position:absolute;top:110%;left:50%;transform:translateX(-50%);background:#1f2328;color:#fff;font-size:10.5px;padding:4px 8px;border-radius:5px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:50;}
+.tooltip-host:hover .ttip{opacity:1;}
+
+.main-layout{flex:1;display:flex;min-height:0;}
+.thumb-rail{width:168px;flex:none;background:var(--chrome);border-right:1px solid var(--border);overflow-y:auto;padding:10px 8px;}
+.thumb{width:100%;aspect-ratio:16/9;background:var(--surface);border:2px solid transparent;border-radius:6px;margin-bottom:8px;position:relative;cursor:pointer;box-shadow:var(--shadow-sm);overflow:hidden;}
+.thumb[data-active="true"]{border-color:var(--accent);}
+.thumb .tnum{position:absolute;left:-18px;top:2px;font-size:10px;color:var(--text-muted);width:16px;text-align:right;}
+.thumb .tcontent{position:absolute;inset:0;padding:6px 8px;font-size:5px;color:var(--text);overflow:hidden;}
+.thumb .ttitle{font-size:7px;font-weight:700;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.thumb .tbody{font-size:5px;color:var(--text-2);line-height:1.3;}
+.thumb.dragover{outline:2px dashed var(--accent);}
+.thumb-wrap{display:flex;align-items:flex-start;gap:4px;}
+.thumb-outer{position:relative;}
+
+.ctxmenu{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:4px;z-index:90;display:none;min-width:140px;}
+.ctxmenu[data-open="true"]{display:block;}
+.ctxmenu button{width:100%;text-align:left;padding:6px 10px;border:none;background:none;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:7px;}
+.ctxmenu button:hover{background:var(--chrome-alt);}
+.ctxmenu button svg{width:12px;height:12px;}
+
+.center-col{flex:1;display:flex;flex-direction:column;min-width:0;}
+.canvas-outer{flex:1;display:flex;align-items:center;justify-content:center;background:var(--bg);overflow:auto;position:relative;}
+.slide-canvas{width:720px;height:405px;background:var(--surface);box-shadow:var(--shadow-md);position:relative;border-radius:3px;overflow:hidden;flex:none;}
+.slide-canvas .ph{position:absolute;outline:none;border-radius:3px;border:1.5px dashed transparent;padding:4px 6px;}
+.slide-canvas .ph[data-selected="true"]{border-color:var(--accent-border);}
+.slide-canvas .ph[data-editing="true"]{border-style:solid;border-color:var(--accent);background:rgba(47,111,237,.03);}
+.ph-title{font-size:26px;font-weight:700;top:36px;left:48px;right:48px;}
+.ph-body{font-size:15px;line-height:1.6;top:108px;left:48px;right:48px;bottom:48px;color:var(--text-2);}
+.ph-col{top:108px;bottom:48px;width:290px;font-size:13px;line-height:1.55;color:var(--text-2);}
+.anim-tag{position:absolute;top:-16px;left:0;font-size:9px;color:var(--accent);background:var(--surface);padding:0 4px;border-radius:3px;display:none;}
+.ph[data-selected="true"] .anim-tag[data-has="true"]{display:block;}
+
+.shape{position:absolute;border:1.5px solid var(--accent-border);border-radius:5px;background:rgba(47,111,237,.07);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--text);cursor:move;}
+.shape[data-selected="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg);}
+.connector-svg{position:absolute;inset:0;pointer-events:none;}
+
+.transition-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40;}
+.transition-flash[data-play="push"]{animation:pushTrans .5s ease-out;}
+.transition-flash[data-play="fade"]{animation:fadeTrans .5s ease-out;}
+@keyframes fadeTrans{0%{opacity:.9;}100%{opacity:0;}}
+@keyframes pushTrans{0%{opacity:.9;transform:translateX(0);}100%{opacity:0;transform:translateX(-40px);}}
+
+.notes-panel{flex:none;border-top:1px solid var(--border);background:var(--chrome);transition:height .15s;}
+.notes-head{display:flex;align-items:center;gap:6px;padding:5px 12px;font-size:11.5px;color:var(--text-2);cursor:pointer;}
+.notes-head svg{width:12px;height:12px;}
+.notes-body{padding:0 12px 10px;}
+.notes-body textarea{width:100%;height:56px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font-size:12px;padding:6px 8px;resize:none;font-family:inherit;}
+
+.side-panel{width:220px;flex:none;background:var(--chrome);border-left:1px solid var(--border);overflow-y:auto;display:none;}
+.side-panel[data-open="true"]{display:block;}
+.sp-section{padding:12px;border-bottom:1px solid var(--border);}
+.sp-section h4{margin:0 0 8px;font-size:12px;}
+.sp-section label{display:block;font-size:11px;color:var(--text-2);margin-bottom:4px;}
+.sp-section select, .sp-section input[type=text]{width:100%;height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font-size:11.5px;padding:0 6px;margin-bottom:10px;}
+.effect-list{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;}
+.effect-opt{display:flex;align-items:center;gap:6px;font-size:11.5px;padding:4px 6px;border-radius:5px;cursor:pointer;}
+.effect-opt:hover{background:var(--chrome-alt);}
+.effect-opt input{margin:0;}
+
+.layoutpop{position:absolute;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow-md);padding:10px;z-index:80;display:none;grid-template-columns:repeat(2,1fr);gap:8px;width:220px;}
+.layoutpop[data-open="true"]{display:grid;}
+.layout-opt{border:1px solid var(--border);border-radius:5px;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;font-size:10px;color:var(--text-2);background:var(--chrome-alt);}
+.layout-opt:hover{border-color:var(--accent);color:var(--accent);}
+.layout-opt .lshape{width:34px;height:22px;background:var(--surface);border:1px solid var(--border-strong);border-radius:2px;position:relative;}
+
+.statusbar{height:26px;flex:none;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--chrome);border-top:1px solid var(--border);font-size:11px;color:var(--text-2);}
+.statusbar .sep{width:1px;height:12px;background:var(--border);}
+.viewtabs{display:flex;gap:4px;}
+.viewtab{font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid transparent;color:var(--text-2);cursor:pointer;background:none;}
+.viewtab[data-active="true"]{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-border);}
+.zoomctl{display:flex;align-items:center;gap:6px;margin-left:auto;}
+
+.master-view{position:absolute;inset:0;background:var(--surface);padding:30px;display:none;flex-direction:column;}
+.master-view[data-open="true"]{display:flex;}
+.master-view .m-title{font-size:22px;font-weight:700;border:1px dashed var(--border-strong);padding:10px;border-radius:5px;margin-bottom:14px;}
+.master-view .m-body{flex:1;border:1px dashed var(--border-strong);border-radius:5px;padding:14px;font-size:14px;color:var(--text-2);}
+.master-ctl{display:flex;gap:10px;align-items:center;margin-bottom:14px;font-size:11.5px;}
+.master-ctl select{height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);}
+
+.toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%) translateY(10px);background:#1f2328;color:#fff;font-size:12px;padding:8px 16px;border-radius:7px;box-shadow:var(--shadow-lg);opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;z-index:200;}
+.toast[data-show="true"]{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <div class="appicon">P</div>
+  <div class="filemeta">
+    <div class="name">季度复盘演示.pptx</div>
+    <div class="path">/Users/jhambrick/Documents/Taomni/演示/季度复盘演示.pptx</div>
+  </div>
+  <div class="savestate" id="savestate" data-dirty="false"><span class="dot"></span><span id="savestateText">已保存</span></div>
+  <div class="spacer"></div>
+  <div class="scopebadge">v2.3 首批原型 · PPT（备注/新增页/复制重排/母版/动画/切换/连接器）</div>
+  <button class="iconbtn" id="historyBtn" title="操作历史"><i data-lucide="history"></i></button>
+  <button class="iconbtn" id="shortcutsBtn" title="快捷键一览"><i data-lucide="keyboard"></i></button>
+  <button class="iconbtn" id="themeBtn"><i data-lucide="sun-moon"></i></button>
+  <button class="iconbtn close" id="closeBtn" title="关闭窗口"><i data-lucide="x"></i></button>
+</div>
+
+<div class="ribbon-tabs" id="ribbonTabs">
+  <button class="rtab" data-tab="start" data-active="true">开始</button>
+  <button class="rtab" data-tab="insert">插入</button>
+  <button class="rtab" data-tab="design">设计</button>
+  <button class="rtab" data-tab="transition">切换</button>
+  <button class="rtab" data-tab="animation">动画</button>
+</div>
+
+<div class="ribbon" id="ribbon-start" data-panel="start">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnSave"><i data-lucide="save" id="saveIcon"></i><span class="savebusy" id="saveBusy"></span><div class="ttip">保存 Ctrl/⌘+S</div></button>
+      <button class="rbtn" id="btnUndo" disabled><i data-lucide="undo-2"></i></button>
+      <button class="rbtn" id="btnRedo" disabled><i data-lucide="redo-2"></i></button>
+    </div>
+    <div class="label">保存 / 撤销</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnNewSlide"><i data-lucide="file-plus-2"></i></button>
+        <button class="rcaret" id="btnNewSlideCaret"><i data-lucide="chevron-down"></i></button>
+        <div class="ttip">基于已知版式新增页 · v2.3 新增</div>
+      </div>
+      <button class="rbtn tooltip-host" id="btnDupSlide"><i data-lucide="copy-plus"></i><div class="ttip">复制幻灯片 · v2.3 新增</div></button>
+      <button class="rbtn tooltip-host" id="btnDelSlide"><i data-lucide="trash-2"></i><div class="ttip">删除幻灯片</div></button>
+    </div>
+    <div class="label">幻灯片</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnPptPaste"><i data-lucide="clipboard"></i><div class="ttip">粘贴</div></button>
+      <button class="rbtn tooltip-host" id="btnPptCopy"><i data-lucide="copy"></i><div class="ttip">复制</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="paintbrush"></i><div class="ttip">格式刷 · 后续增量</div></button>
+    </div>
+    <div class="label">剪贴板</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn" id="btnBold"><i data-lucide="bold"></i></button>
+      <button class="rbtn" id="btnItalic"><i data-lucide="italic"></i></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="underline"></i><div class="ttip">下划线 · 后续增量</div></button>
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnTextColor" style="position:relative;">
+          <i data-lucide="baseline"></i>
+          <span id="textColorBar" style="position:absolute;bottom:3px;left:5px;right:5px;height:2.5px;background:#1f2328;border-radius:1px;"></span>
+        </button>
+        <button class="rcaret" id="btnTextColorCaret"><i data-lucide="chevron-down"></i></button>
+        <div class="ttip">文字颜色</div>
+      </div>
+    </div>
+    <div class="label">字体</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnAlignLeft"><i data-lucide="align-horizontal-justify-start"></i><div class="ttip">左对齐</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignCenter"><i data-lucide="align-horizontal-justify-center"></i><div class="ttip">水平居中</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignRight"><i data-lucide="align-horizontal-justify-end"></i><div class="ttip">右对齐</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="list"></i><div class="ttip">项目符号 · 后续增量</div></button>
+    </div>
+    <div class="label">段落</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnAddTextbox"><i data-lucide="square-plus"></i><div class="ttip">独立新增文本框 · v2.3 新增</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="hexagon"></i><div class="ttip">形状快速样式 · 后续增量</div></button>
+    </div>
+    <div class="label">绘图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="search"></i><div class="ttip">查找 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="replace"></i><div class="ttip">替换 · 后续增量</div></button>
+    </div>
+    <div class="label">编辑</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="package"></i><div class="ttip">嵌入对象 · 保留性验收</div></button>
+    </div>
+    <div class="label">嵌入对象</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnSimConflict"><i data-lucide="alert-triangle"></i>模拟外部修改</button>
+    </div>
+    <div class="label">原型演示（非 Office 标准功能）</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-insert" data-panel="insert" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="file-plus-2"></i><div class="ttip">新建幻灯片 · 见「开始」标签</div></button>
+    </div>
+    <div class="label">幻灯片</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="table"></i><div class="ttip">表格 · 后续增量</div></button>
+    </div>
+    <div class="label">表格</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="image"></i><div class="ttip">图片 · 嵌入对象优先保留性验收</div></button>
+    </div>
+    <div class="label">图像</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnAddShape"><i data-lucide="hexagon"></i><div class="ttip">形状 · v2.3 新增</div></button>
+      <button class="rbtn tooltip-host" id="btnAddConnector"><i data-lucide="spline"></i><div class="ttip">连接器 · v2.3 新增</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="network"></i><div class="ttip">SmartArt · 保留性验收</div></button>
+    </div>
+    <div class="label">插图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="message-square-text"></i><div class="ttip">批注 · 后续增量</div></button>
+    </div>
+    <div class="label">批注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnAddTextbox2"><i data-lucide="square-plus"></i><div class="ttip">文本框 · v2.3 新增</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="pi"></i><div class="ttip">符号 · 后续增量</div></button>
+    </div>
+    <div class="label">文本</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="film"></i><div class="ttip">媒体（音频/视频） · 后续增量</div></button>
+    </div>
+    <div class="label">媒体</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-design" data-panel="design" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnMasterView"><i data-lucide="layout-template"></i>幻灯片母版 · v2.3 新增</button>
+    </div>
+    <div class="label">母版（v2.3 新增）</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="swatch" data-color="#2f6fed" style="background:#2f6fed" title="蓝"></button>
+      <button class="swatch" data-color="#1f8a4c" style="background:#1f8a4c" title="绿"></button>
+      <button class="swatch" data-color="#c0392b" style="background:#c0392b" title="红"></button>
+    </div>
+    <div class="label">变体（主题强调色）</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="bgswatch" data-bg="#ffffff" style="background:#ffffff" title="默认"></button>
+      <button class="bgswatch" data-bg="#f0f4fb" style="background:#f0f4fb" title="浅蓝"></button>
+      <button class="bgswatch" data-bg="#fdf6ec" style="background:#fdf6ec" title="米黄"></button>
+      <button class="bgswatch" data-bg="#1f2328" style="background:#1f2328" title="深色"></button>
+    </div>
+    <div class="label">自定义（设置背景格式）</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-transition" data-panel="transition" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="transEffect2" style="width:110px;">
+        <option value="none">无</option>
+        <option value="fade">淡入淡出</option>
+        <option value="push">推入</option>
+      </select>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnPreviewTrans2"><i data-lucide="play"></i>预览</button>
+    </div>
+    <div class="label">切换到此幻灯片（v2.3 新增）</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-animation" data-panel="animation" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnAnimPanel"><i data-lucide="sparkles"></i>添加动画 · v2.3 新增</button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnPreviewAnim2"><i data-lucide="play"></i>预览</button>
+    </div>
+    <div class="label">动画（v2.3 新增）</div>
+  </div>
+</div>
+
+<div class="main-layout">
+  <div class="thumb-rail" id="thumbRail"></div>
+
+  <div class="center-col">
+    <div class="canvas-outer">
+      <div class="slide-canvas" id="slideCanvas">
+        <div class="transition-flash" id="transFlash"></div>
+        <div class="master-view" id="masterView">
+          <div class="master-ctl">
+            <span>标题字号</span>
+            <select id="masterTitleSize">
+              <option value="22">22px</option>
+              <option value="26" selected>26px</option>
+              <option value="32">32px</option>
+            </select>
+            <button class="btn" id="btnExitMaster" style="height:26px;padding:0 10px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:11.5px;cursor:pointer;">返回普通视图</button>
+          </div>
+          <div class="m-title" id="masterTitlePreview">母版标题占位（样式继承到全部版式）</div>
+          <div class="m-body">母版正文占位 — 修改标题字号后，所有普通视图页面的标题继承此样式（原型简化演示）。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes-panel" id="notesPanel">
+      <div class="notes-head" id="notesHead"><i data-lucide="chevron-down" id="notesChevron"></i> 备注（v2.3 新增：支持编辑）</div>
+      <div class="notes-body" id="notesBody">
+        <textarea id="notesText" placeholder="为当前幻灯片添加演讲备注…"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="side-panel" id="sidePanel">
+    <div class="sp-section" id="animSection" style="display:none;">
+      <h4>动画</h4>
+      <label>作用对象</label>
+      <select id="animTarget">
+        <option value="title">标题</option>
+        <option value="body">正文</option>
+        <option value="shape1">形状一</option>
+        <option value="shape2">形状二</option>
+      </select>
+      <div class="effect-list">
+        <label class="effect-opt"><input type="radio" name="effect" value="none" checked> 无</label>
+        <label class="effect-opt"><input type="radio" name="effect" value="appear"> 出现</label>
+        <label class="effect-opt"><input type="radio" name="effect" value="fade"> 淡入</label>
+        <label class="effect-opt"><input type="radio" name="effect" value="fly"> 飞入</label>
+        <label class="effect-opt"><input type="radio" name="effect" value="zoom"> 缩放</label>
+      </div>
+      <button class="btn" id="btnPreviewAnim" style="width:100%;height:28px;border-radius:5px;border:1px solid var(--border);background:var(--accent);color:#fff;cursor:pointer;font-size:12px;">▶ 预览动画</button>
+    </div>
+    <div class="sp-section" id="transSection" style="display:none;">
+      <h4>切换</h4>
+      <label>当前幻灯片切换效果</label>
+      <select id="transEffect">
+        <option value="none">无</option>
+        <option value="fade">淡入淡出</option>
+        <option value="push">推入</option>
+      </select>
+      <button class="btn" id="btnPreviewTrans" style="width:100%;height:28px;border-radius:5px;border:1px solid var(--border);background:var(--accent);color:#fff;cursor:pointer;font-size:12px;">▶ 预览切换</button>
+    </div>
+  </div>
+</div>
+
+<div class="ctxmenu" id="ctxMenu">
+  <button id="ctxDup"><i data-lucide="copy-plus"></i>复制幻灯片</button>
+  <button id="ctxDel"><i data-lucide="trash-2"></i>删除幻灯片</button>
+</div>
+
+<div class="layoutpop" id="layoutPop">
+  <div class="layout-opt" data-layout="title"><div class="lshape"></div>标题</div>
+  <div class="layout-opt" data-layout="titlebody"><div class="lshape"></div>标题+内容</div>
+  <div class="layout-opt" data-layout="twocol"><div class="lshape"></div>两栏内容</div>
+  <div class="layout-opt" data-layout="blank"><div class="lshape"></div>空白</div>
+</div>
+
+<div class="statusbar">
+  <span id="slideCounter">幻灯片 1/5</span>
+  <div class="sep"></div>
+  <div class="viewtabs">
+    <button class="viewtab" data-view="normal" data-active="true">普通视图</button>
+    <button class="viewtab" data-view="master">母版视图</button>
+  </div>
+  <div class="zoomctl">
+    <i data-lucide="minus" style="width:11px;height:11px;"></i>
+    <input type="range" id="zoomRange" min="60" max="140" value="100">
+    <i data-lucide="plus" style="width:11px;height:11px;"></i>
+    <span id="zoomLabel">100%</span>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="history-panel" id="historyPanel">
+  <h4><span>操作历史</span><button class="hclear" id="historyClear">清空</button></h4>
+  <div id="historyList"><div class="history-empty">暂无操作记录</div></div>
+</div>
+
+<div class="colorpop" id="textColorPop"></div>
+
+<div class="shortcuts-panel" id="shortcutsPanel" style="position:absolute;top:44px;right:16px;width:260px;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow-lg);padding:14px;display:none;z-index:150;">
+  <h4 style="margin:0 0 8px;font-size:12.5px;">常用快捷键</h4>
+  <table style="width:100%;font-size:11.5px;border-collapse:collapse;">
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Ctrl/⌘+S</td><td style="color:var(--text-2);">保存</td></tr>
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Ctrl/⌘+Z / Shift+Z</td><td style="color:var(--text-2);">撤销 / 重做</td></tr>
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Ctrl/⌘+D</td><td style="color:var(--text-2);">复制幻灯片</td></tr>
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">Delete</td><td style="color:var(--text-2);">删除幻灯片 / 形状</td></tr>
+    <tr><td style="padding:3px 0;color:var(--text-2);font-family:monospace;">方向键</td><td style="color:var(--text-2);">切换上/下一页</td></tr>
+  </table>
+</div>
+
+<div class="modal-mask" id="conflictMask" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;">
+  <div class="modal" style="width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;">
+    <h3 style="margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;"><i data-lucide="alert-triangle" style="width:15px;height:15px;color:var(--warning)"></i>检测到磁盘版本变化</h3>
+    <p style="margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动，也可以改为另存副本。</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+      <button class="btn" id="conflictSaveAs" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">另存为副本</button>
+      <button class="btn danger" id="conflictOverwrite" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--danger);background:var(--danger);color:#fff;font-size:12px;cursor:pointer;">仍然覆盖保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="closeMask" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;">
+  <div class="modal" style="width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;">
+    <h3 style="margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;"><i data-lucide="alert-triangle" style="width:15px;height:15px;color:var(--warning)"></i>关闭前确认</h3>
+    <p style="margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">当前演示文稿有未保存的修改，关闭前请选择如何处理。</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+      <button class="btn" id="closeCancel" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">取消</button>
+      <button class="btn" id="closeDiscard" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">不保存并关闭</button>
+      <button class="btn primary" id="closeSave" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-size:12px;cursor:pointer;">保存并关闭</button>
+    </div>
+  </div>
+</div>
+
+
+<script>
+function __safeLucide(){
+  if(typeof lucide!=='undefined' && lucide.createIcons){ lucide.createIcons(); }
+  else { setTimeout(__safeLucide, 50); }
+}
+__safeLucide();
+
+// ================= ribbon tab switching =================
+document.querySelectorAll('.rtab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.rtab').forEach(t=>t.setAttribute('data-active','false'));
+    tab.setAttribute('data-active','true');
+    const target=tab.dataset.tab;
+    document.querySelectorAll('.ribbon').forEach(panel=>{
+      panel.style.display = panel.dataset.panel===target ? 'flex' : 'none';
+    });
+    if(target==='transition'){ document.getElementById('transEffect2').value = slides[activeIdx].trans || 'none'; }
+  });
+});
+
+// ================= insert tab: textbox / shape / connector =================
+document.getElementById('btnAddTextbox2').addEventListener('click', ()=> document.getElementById('btnAddTextbox').click());
+document.getElementById('btnAddShape').addEventListener('click', ()=>{
+  const s=slides[activeIdx];
+  const id='shape'+Date.now();
+  const n=s.shapes.length;
+  s.shapes.push({id, x:120+n*40, y:200+n*30, w:120, h:54, text:'形状 '+(n+1)});
+  markChanged(); renderCanvas();
+  toast('已新增形状，可拖拽移动');
+});
+
+// ================= home tab clipboard (shape copy/paste) =================
+let pptShapeClipboard=null;
+document.getElementById('btnPptCopy').addEventListener('click', ()=>{
+  const s=slides[activeIdx];
+  if(!selectedPh || !selectedPh.startsWith('shape')){ toast('请先选中一个形状'); return; }
+  const sh=s.shapes.find(x=>x.id===selectedPh);
+  if(sh){ pptShapeClipboard={...sh}; toast('已复制形状'); }
+});
+document.getElementById('btnPptPaste').addEventListener('click', ()=>{
+  if(!pptShapeClipboard){ toast('剪贴板为空'); return; }
+  const s=slides[activeIdx];
+  const id='shape'+Date.now();
+  s.shapes.push({...pptShapeClipboard, id, x:pptShapeClipboard.x+20, y:pptShapeClipboard.y+20});
+  markChanged(); renderCanvas();
+  toast('已粘贴形状');
+});
+document.getElementById('btnAddConnector').addEventListener('click', ()=>{
+  const s=slides[activeIdx];
+  if(s.shapes.length<2){ toast('至少需要两个形状才能生成连接器，已为你新增一个'); 
+    const id='shape'+Date.now();
+    s.shapes.push({id, x:400, y:220, w:120, h:54, text:'形状 '+(s.shapes.length+1)});
+  }
+  markChanged(); renderCanvas();
+  toast('已在前两个形状之间绘制连接器');
+});
+
+// ================= design tab: master view shortcut + accent color =================
+// 母版按钮已直接位于设计标签页（真实 Office 结构），无需转发
+// ================= slide background swatches =================
+document.querySelectorAll('.bgswatch').forEach(sw=>{
+  sw.addEventListener('click', ()=>{
+    slides[activeIdx].bg = sw.dataset.bg==='#ffffff' ? null : sw.dataset.bg;
+    markChanged(); renderCanvas();
+    toast('已设置当前幻灯片背景');
+  });
+});
+
+// ================= text color popover =================
+const PPT_COLORS=['#1f2328','#d9363e','#c77700','#1f8a4c','#2f6fed','#6b3fa0','#5b616b','#ffffff'];
+function buildColorPop(pop, colors, onPick){
+  pop.innerHTML = colors.map(c=>'<div class="cswatch" data-color="'+c+'" style="background:'+c+'"></div>').join('');
+  pop.querySelectorAll('.cswatch').forEach(sw=>{
+    sw.addEventListener('click', ()=>{ onPick(sw.dataset.color); pop.setAttribute('data-open','false'); });
+  });
+}
+function openColorPop(pop, anchor){
+  const r=anchor.getBoundingClientRect();
+  pop.style.left=r.left+'px'; pop.style.top=(r.bottom+4)+'px';
+  pop.setAttribute('data-open', pop.getAttribute('data-open')==='true' ? 'false':'true');
+}
+const textColorPop=document.getElementById('textColorPop');
+buildColorPop(textColorPop, PPT_COLORS, color=>{
+  if(!selectedPh){ toast('请先选中标题、正文或形状'); return; }
+  const el = selectedPh.startsWith('shape') ? document.querySelector('.shape[data-id="'+selectedPh+'"]') : document.querySelector('.ph[data-key="'+selectedPh+'"]');
+  if(el) el.style.color=color;
+  document.getElementById('textColorBar').style.background=color;
+  markChanged();
+  toast('已应用文字颜色');
+});
+document.getElementById('btnTextColorCaret').addEventListener('click', e=>{ e.stopPropagation(); openColorPop(textColorPop, e.currentTarget); });
+document.getElementById('btnTextColor').addEventListener('click', ()=>{
+  if(!selectedPh){ toast('请先选中标题、正文或形状'); return; }
+  const el = selectedPh.startsWith('shape') ? document.querySelector('.shape[data-id="'+selectedPh+'"]') : document.querySelector('.ph[data-key="'+selectedPh+'"]');
+  if(el) el.style.color=document.getElementById('textColorBar').style.background;
+  markChanged();
+});
+document.addEventListener('click', e=>{
+  if(!textColorPop.contains(e.target) && e.target.id!=='btnTextColorCaret') textColorPop.setAttribute('data-open','false');
+});
+
+// ================= object alignment (shapes only) =================
+function alignSelectedShape(mode){
+  if(!selectedPh || !selectedPh.startsWith('shape')){ toast('请先选中一个形状'); return; }
+  const s=slides[activeIdx];
+  const sh=s.shapes.find(x=>x.id===selectedPh);
+  if(!sh) return;
+  const canvasWidth=720;
+  if(mode==='left') sh.x=24;
+  else if(mode==='center') sh.x=Math.round((canvasWidth-sh.w)/2);
+  else if(mode==='right') sh.x=canvasWidth-sh.w-24;
+  markChanged(); renderCanvas();
+  toast('已对齐形状');
+}
+document.getElementById('btnAlignLeft').addEventListener('click', ()=>alignSelectedShape('left'));
+document.getElementById('btnAlignCenter').addEventListener('click', ()=>alignSelectedShape('center'));
+document.getElementById('btnAlignRight').addEventListener('click', ()=>alignSelectedShape('right'));
+
+document.querySelectorAll('.swatch').forEach(sw=>{
+  sw.addEventListener('click', ()=>{
+    document.querySelectorAll('.swatch').forEach(x=>x.setAttribute('data-on','false'));
+    sw.setAttribute('data-on','true');
+    const color=sw.dataset.color;
+    document.documentElement.style.setProperty('--accent', color);
+    document.documentElement.style.setProperty('--accent-border', color+'73');
+    toast('已应用主题强调色');
+  });
+});
+
+// ================= transition tab =================
+document.getElementById('transEffect2').addEventListener('change', e=>{
+  slides[activeIdx].trans = e.target.value;
+  document.getElementById('transEffect').value = e.target.value;
+  markChanged();
+});
+document.getElementById('btnPreviewTrans2').addEventListener('click', ()=> document.getElementById('btnPreviewTrans').click());
+
+// ================= animation tab =================
+// 动画面板按钮已直接位于动画标签页（真实 Office 结构），其自身点击事件在下方统一绑定
+document.getElementById('btnPreviewAnim2').addEventListener('click', ()=>{
+  if(document.getElementById('animSection').style.display!=='block'){
+    document.getElementById('btnAnimPanel').click();
+  }
+  document.getElementById('btnPreviewAnim').click();
+});
+
+let actionHistory=[];
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.setAttribute('data-show','true');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer=setTimeout(()=>t.setAttribute('data-show','false'),2200);
+  logAction(msg);
+}
+function logAction(msg){
+  const now=new Date();
+  const time=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  actionHistory.unshift({time, msg});
+  if(actionHistory.length>30) actionHistory.pop();
+  renderHistory();
+}
+function renderHistory(){
+  const list=document.getElementById('historyList');
+  if(!list) return;
+  if(!actionHistory.length){ list.innerHTML='<div class="history-empty">暂无操作记录</div>'; return; }
+  list.innerHTML=actionHistory.map(h=>'<div class="history-item"><span class="htime">'+h.time+'</span><span class="hmsg">'+h.msg.replace(/</g,'&lt;')+'</span></div>').join('');
+}
+const historyPanel=document.getElementById('historyPanel');
+document.getElementById('historyBtn').addEventListener('click', ()=>{
+  historyPanel.setAttribute('data-open', historyPanel.getAttribute('data-open')==='true' ? 'false':'true');
+});
+document.getElementById('historyClear').addEventListener('click', ()=>{
+  actionHistory=[]; renderHistory(); toast('已清空操作历史');
+});
+let lastSavedAt=null;
+function showSaveBusy(){
+  document.getElementById('saveIcon').style.display='none';
+  document.getElementById('saveBusy').style.display='inline-block';
+}
+function hideSaveBusy(){
+  document.getElementById('saveIcon').style.display='';
+  document.getElementById('saveBusy').style.display='none';
+}
+function markSaved(){
+  lastSavedAt=new Date();
+  const t=String(lastSavedAt.getHours()).padStart(2,'0')+':'+String(lastSavedAt.getMinutes()).padStart(2,'0');
+  document.getElementById('savestate').title='最后保存：'+t;
+}
+
+let slideSeq=7;
+const slides=[
+  {id:1, layout:'title', title:'2026 年 Q4 产品复盘', body:'', notes:'开场：感谢各团队本季度的配合。', trans:'none', anims:{}, shapes:[], bg:null},
+  {id:2, layout:'titlebody', title:'TaOffice 首批范围回顾', body:'Word 文本框编辑　Excel XLSM 查看\\nPowerPoint 备注 / 新增页 / 复制重排\\n母版、动画、切换、连接器编辑', notes:'逐项过一遍 v2.3 新增范围，强调风险提示。', trans:'fade', anims:{title:'fade'}, bg:'#f0f4fb',
+    shapes:[
+      {id:'shape1', x:70, y:260, w:140, h:60, text:'核心保存'},
+      {id:'shape2', x:420, y:260, w:140, h:60, text:'模块前端'}
+    ]},
+  {id:3, layout:'twocol', title:'风险与依赖', body:'左栏：PPT 上游复核需求\\n右栏：Excel 双引擎一致性验证', notes:'左右栏分别讲解两项最大的工程风险。', trans:'push', anims:{}, shapes:[], bg:null},
+  {id:4, layout:'quote', title:'', body:'"设计不是为了好看，而是为了让范围边界清晰可验收。"', notes:'引用页，用于强调设计文档的核心原则。', trans:'none', anims:{}, shapes:[], bg:'#fdf6ec'},
+  {id:5, layout:'blank', title:'', body:'', notes:'空白页，留给现场演示或手绘补充。', trans:'none', anims:{}, shapes:[], bg:null},
+  {id:6, layout:'titlebody', title:'后续规划（§9）', body:'Word 列表/表格/图片/修订/批注\\nExcel 图表/透视表/格式写入\\nPDF 数字签名 / PDF-A', notes:'说明这些项目暂无 TASK 编号。', trans:'none', anims:{}, shapes:[], bg:null},
+  {id:7, layout:'titlebody', title:'嵌入对象示例（保留性验收）', body:'本页模拟一个内嵌电子表格对象\\n首批不提供编辑，仅保证原样保留', notes:'用于向评审展示“保留性验收”在 PPT 里的实际呈现方式。', trans:'none', anims:{}, shapes:[], bg:null, lockedEmbed:true},
+];
+let activeIdx=0;
+let selectedPh=null; // 'title' | 'body' | shapeId
+let masterOpen=false;
+
+function layoutLabel(l){
+  return {title:'标题', titlebody:'标题+内容', twocol:'两栏内容', blank:'空白'}[l] || l;
+}
+
+function renderThumbs(){
+  const rail=document.getElementById('thumbRail');
+  rail.innerHTML = slides.map((s,i)=>
+    '<div class="thumb-wrap"><div class="thumb-outer" style="width:100%;">'+
+    '<div class="thumb" draggable="true" data-idx="'+i+'" data-active="'+(i===activeIdx?'true':'false')+'" style="background:'+(s.bg||'var(--surface)')+'">'+
+      '<div class="tcontent">'+
+        (s.title ? '<div class="ttitle">'+esc(s.title)+'</div>' : '<div class="ttitle" style="color:var(--text-muted)">（空白）</div>')+
+        '<div class="tbody">'+esc((s.body||'').split('\\n')[0]||'')+'</div>'+
+      '</div>'+
+    '</div></div></div>'
+  ).join('');
+  rail.querySelectorAll('.thumb').forEach(th=>{
+    const i=+th.dataset.idx;
+    th.addEventListener('click', ()=>{ activeIdx=i; selectedPh=null; render(); });
+    th.addEventListener('contextmenu', e=>{ e.preventDefault(); activeIdx=i; render(); openCtxMenu(e.clientX, e.clientY); });
+    th.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain', i); });
+    th.addEventListener('dragover', e=>{ e.preventDefault(); th.classList.add('dragover'); });
+    th.addEventListener('dragleave', ()=> th.classList.remove('dragover'));
+    th.addEventListener('drop', e=>{
+      e.preventDefault(); th.classList.remove('dragover');
+      const from=+e.dataTransfer.getData('text/plain');
+      const to=i;
+      if(from===to) return;
+      const [moved]=slides.splice(from,1);
+      slides.splice(to,0,moved);
+      activeIdx=to;
+      markChanged();
+      render();
+      toast('已重排幻灯片顺序');
+    });
+  });
+}
+function esc(s){ return (s||'').replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+const ctxMenu=document.getElementById('ctxMenu');
+function openCtxMenu(x,y){
+  ctxMenu.style.left=x+'px'; ctxMenu.style.top=y+'px';
+  ctxMenu.setAttribute('data-open','true');
+}
+document.addEventListener('click', e=>{ if(!ctxMenu.contains(e.target)) ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxDup').addEventListener('click', ()=>{ dupSlide(); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxDel').addEventListener('click', ()=>{ delSlide(); ctxMenu.setAttribute('data-open','false'); });
+
+function renderCanvas(){
+  const s=slides[activeIdx];
+  const canvas=document.getElementById('slideCanvas');
+  // remove previous dynamic nodes but keep transFlash + masterView
+  canvas.querySelectorAll('.ph,.shape,.connector-svg,.lockedobj-ppt,.quote-block').forEach(n=>n.remove());
+  canvas.style.background = s.bg || 'var(--surface)';
+
+  if(s.layout==='title' || s.layout==='titlebody' || s.layout==='twocol'){
+    const titleDiv=makePlaceholder('title','ph-title', s.title, '在此输入标题');
+    canvas.appendChild(titleDiv);
+  }
+  if(s.layout==='titlebody'){
+    const bodyDiv=makePlaceholder('body','ph-body', s.body, '在此输入正文');
+    canvas.appendChild(bodyDiv);
+  }
+  if(s.layout==='twocol'){
+    const lines=(s.body||'').split('\\n');
+    const left=makePlaceholder('body','ph-col', lines[0]||'', '左栏内容');
+    left.style.left='48px';
+    canvas.appendChild(left);
+    const right=makePlaceholder('body2','ph-col', lines[1]||'', '右栏内容');
+    right.style.left='382px';
+    canvas.appendChild(right);
+  }
+  if(s.layout==='quote'){
+    const q=document.createElement('div');
+    q.className='quote-block';
+    q.style.cssText='position:absolute;left:70px;right:70px;top:150px;font-size:22px;font-style:italic;color:var(--text-2);text-align:center;line-height:1.6;';
+    q.textContent=s.body||'';
+    canvas.appendChild(q);
+  }
+  if(s.lockedEmbed){
+    const lo=document.createElement('div');
+    lo.className='lockedobj-ppt';
+    lo.style.cssText='position:absolute;left:220px;top:230px;width:280px;height:90px;border:1.5px dashed var(--border-strong);border-radius:5px;background:var(--chrome-alt);display:flex;align-items:center;gap:8px;padding:10px 14px;color:var(--text-muted);font-size:12px;cursor:not-allowed;';
+    lo.innerHTML='<i data-lucide="lock" style="width:14px;height:14px;flex:none;"></i><span>内嵌电子表格对象（原样保留，不可编辑）</span>';
+    canvas.appendChild(lo);
+  }
+
+  if(s.shapes && s.shapes.length){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('class','connector-svg');
+    canvas.appendChild(svg);
+    s.shapes.forEach(sh=>{
+      const div=document.createElement('div');
+      div.className='shape'; div.dataset.id=sh.id;
+      div.style.left=sh.x+'px'; div.style.top=sh.y+'px'; div.style.width=sh.w+'px'; div.style.height=sh.h+'px';
+      div.textContent=sh.text;
+      div.setAttribute('data-selected', selectedPh===sh.id ? 'true':'false');
+      bindShapeDrag(div, sh);
+      canvas.appendChild(div);
+    });
+    drawConnector(svg, s.shapes);
+  }
+  updateAnimTags();
+}
+
+function makePlaceholder(key, cls, text, placeholderText){
+  const div=document.createElement('div');
+  div.className='ph '+cls;
+  div.dataset.key=key;
+  div.contentEditable='false';
+  div.setAttribute('data-selected', selectedPh===key ? 'true':'false');
+  div.innerHTML = '<span class="anim-tag" data-has="false"></span>' + (text ? esc(text).replace(/\\n/g,'<br>') : '<span style="color:var(--text-muted)">'+placeholderText+'</span>');
+  div.addEventListener('click', e=>{ e.stopPropagation(); selectedPh=key; renderCanvas(); syncSidePanelTarget(key); });
+  div.addEventListener('dblclick', e=>{
+    e.stopPropagation();
+    div.setAttribute('data-editing','true');
+    div.contentEditable='true';
+    if(div.querySelector('span[style]')) div.innerHTML='<span class="anim-tag" data-has="false"></span>';
+    div.focus();
+  });
+  div.addEventListener('blur', ()=>{
+    div.setAttribute('data-editing','false');
+    div.contentEditable='false';
+    const s=slides[activeIdx];
+    const txt=div.textContent.trim();
+    if(key==='title') s.title=txt;
+    else if(key==='body') { if(s.layout==='twocol'){ const parts=(s.body||'').split('\\n'); parts[0]=txt; s.body=parts.join('\\n'); } else s.body=txt; }
+    else if(key==='body2'){ const parts=(s.body||'').split('\\n'); parts[1]=txt; s.body=parts.join('\\n'); }
+    markChanged(); renderThumbs();
+  });
+  return div;
+}
+
+function bindShapeDrag(div, shapeData){
+  div.addEventListener('click', e=>{ e.stopPropagation(); selectedPh=shapeData.id; renderCanvas(); syncSidePanelTarget(shapeData.id); });
+  let dragging=false, sx=0, sy=0, ox=0, oy=0;
+  div.addEventListener('mousedown', e=>{
+    dragging=true; sx=e.clientX; sy=e.clientY; ox=shapeData.x; oy=shapeData.y;
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e=>{
+    if(!dragging) return;
+    shapeData.x=ox+(e.clientX-sx); shapeData.y=oy+(e.clientY-sy);
+    div.style.left=shapeData.x+'px'; div.style.top=shapeData.y+'px';
+    const svg=div.parentElement.querySelector('.connector-svg');
+    if(svg) drawConnector(svg, slides[activeIdx].shapes);
+  });
+  window.addEventListener('mouseup', ()=>{ if(dragging){dragging=false; markChanged();} });
+}
+
+function drawConnector(svg, shapes){
+  if(shapes.length<2) { svg.innerHTML=''; return; }
+  const a=shapes[0], b=shapes[1];
+  const ax=a.x+a.w, ay=a.y+a.h/2, bx=b.x, by=b.y+b.h/2;
+  svg.innerHTML = '<line x1="'+ax+'" y1="'+ay+'" x2="'+bx+'" y2="'+by+'" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)"></line>'+
+    '<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="var(--accent)"></path></marker></defs>';
+}
+
+function updateAnimTags(){
+  const s=slides[activeIdx];
+  document.querySelectorAll('.ph').forEach(div=>{
+    const key=div.dataset.key;
+    const eff=s.anims[key];
+    const tag=div.querySelector('.anim-tag');
+    if(tag){
+      tag.setAttribute('data-has', eff && eff!=='none' ? 'true':'false');
+      tag.textContent = eff && eff!=='none' ? ('动画: '+effLabel(eff)) : '';
+    }
+  });
+}
+function effLabel(e){ return {appear:'出现',fade:'淡入',fly:'飞入',zoom:'缩放'}[e]||e; }
+
+function render(){
+  renderThumbs();
+  renderCanvas();
+  document.getElementById('notesText').value = slides[activeIdx].notes || '';
+  document.getElementById('slideCounter').textContent = '幻灯片 '+(activeIdx+1)+'/'+slides.length;
+  document.getElementById('transEffect').value = slides[activeIdx].trans || 'none';
+  __safeLucide();
+}
+
+document.getElementById('slideCanvas').addEventListener('click', ()=>{ selectedPh=null; renderCanvas(); });
+
+// ---- notes ----
+let notesOpen=true;
+document.getElementById('notesHead').addEventListener('click', ()=>{
+  notesOpen=!notesOpen;
+  document.getElementById('notesBody').style.display = notesOpen ? 'block':'none';
+  document.getElementById('notesChevron').setAttribute('data-lucide', notesOpen?'chevron-down':'chevron-right');
+  __safeLucide();
+});
+document.getElementById('notesText').addEventListener('input', e=>{
+  slides[activeIdx].notes = e.target.value;
+  markChanged();
+});
+
+// ---- new slide layout popover ----
+const layoutPop=document.getElementById('layoutPop');
+function openLayoutPop(anchor){
+  const r=anchor.getBoundingClientRect();
+  layoutPop.style.left=r.left+'px'; layoutPop.style.top=(r.bottom+6)+'px'; layoutPop.style.position='fixed';
+  layoutPop.setAttribute('data-open','true');
+}
+document.getElementById('btnNewSlide').addEventListener('click', e=>openLayoutPop(e.currentTarget));
+document.getElementById('btnNewSlideCaret').addEventListener('click', e=>openLayoutPop(e.currentTarget));
+document.querySelectorAll('.layout-opt').forEach(opt=>{
+  opt.addEventListener('click', ()=>{
+    const layout=opt.dataset.layout;
+    slideSeq++;
+    const ns={id:slideSeq, layout, title: layout==='blank'?'':'新标题', body: layout==='blank'?'':'新内容占位', notes:'', trans:'none', anims:{}, shapes:[]};
+    slides.splice(activeIdx+1,0,ns);
+    activeIdx=activeIdx+1;
+    layoutPop.setAttribute('data-open','false');
+    markChanged(); render();
+    toast('已基于“'+layoutLabel(layout)+'”版式新增页');
+  });
+});
+document.addEventListener('click', e=>{
+  if(!layoutPop.contains(e.target) && e.target.id!=='btnNewSlide' && e.target.id!=='btnNewSlideCaret') layoutPop.setAttribute('data-open','false');
+});
+
+function dupSlide(){
+  const copy=JSON.parse(JSON.stringify(slides[activeIdx]));
+  slideSeq++; copy.id=slideSeq;
+  slides.splice(activeIdx+1,0,copy);
+  activeIdx=activeIdx+1;
+  markChanged(); render();
+  toast('已复制当前幻灯片');
+}
+function delSlide(){
+  if(slides.length<=1){ toast('至少保留一张幻灯片'); return; }
+  slides.splice(activeIdx,1);
+  activeIdx=Math.max(0, activeIdx-1);
+  markChanged(); render();
+  toast('已删除幻灯片');
+}
+document.getElementById('btnDupSlide').addEventListener('click', dupSlide);
+document.getElementById('btnDelSlide').addEventListener('click', delSlide);
+document.getElementById('btnAddTextbox').addEventListener('click', ()=>{
+  const s=slides[activeIdx];
+  const id='tb'+Date.now();
+  s.shapes.push({id, x:280, y:160, w:150, h:48, text:'新文本框'});
+  markChanged(); renderCanvas();
+  toast('已独立新增文本框');
+});
+
+// ---- master view ----
+const masterView=document.getElementById('masterView');
+document.getElementById('btnMasterView').addEventListener('click', ()=> setMasterOpen(true));
+document.getElementById('btnExitMaster').addEventListener('click', ()=> setMasterOpen(false));
+document.querySelectorAll('.viewtab').forEach(vt=>{
+  vt.addEventListener('click', ()=>{
+    document.querySelectorAll('.viewtab').forEach(x=>x.setAttribute('data-active','false'));
+    vt.setAttribute('data-active','true');
+    setMasterOpen(vt.dataset.view==='master');
+  });
+});
+function setMasterOpen(open){
+  masterOpen=open;
+  masterView.setAttribute('data-open', open?'true':'false');
+  document.querySelectorAll('.viewtab').forEach(vt=> vt.setAttribute('data-active', (vt.dataset.view==='master')===open ? 'true':'false'));
+}
+document.getElementById('masterTitleSize').addEventListener('change', e=>{
+  document.getElementById('masterTitlePreview').style.fontSize=e.target.value+'px';
+  markChanged();
+  toast('母版标题字号已更新，普通视图标题样式将继承（原型演示）');
+});
+
+// ---- side panel: animation / transition ----
+const sidePanel=document.getElementById('sidePanel');
+function openSidePanel(which){
+  sidePanel.setAttribute('data-open','true');
+  document.getElementById('animSection').style.display = which==='anim' ? 'block':'none';
+  document.getElementById('transSection').style.display = which==='trans' ? 'block':'none';
+}
+document.getElementById('btnAnimPanel').addEventListener('click', ()=>{
+  if(sidePanel.getAttribute('data-open')==='true' && document.getElementById('animSection').style.display==='block'){
+    sidePanel.setAttribute('data-open','false');
+  } else openSidePanel('anim');
+});
+// 旧的侧栏切换面板入口（btnTransPanel）已移除：切换标签页自身的下拉+预览控件（transEffect2/btnPreviewTrans2）
+// 已提供等效且更贴近真实 Office 的操作方式
+function syncSidePanelTarget(key){
+  if(sidePanel.getAttribute('data-open')==='true' && document.getElementById('animSection').style.display==='block'){
+    document.getElementById('animTarget').value=key;
+    const eff=slides[activeIdx].anims[key] || 'none';
+    document.querySelector('input[name=effect][value="'+eff+'"]').checked=true;
+  }
+}
+document.getElementById('animTarget').addEventListener('change', e=>{
+  const eff=slides[activeIdx].anims[e.target.value] || 'none';
+  document.querySelector('input[name=effect][value="'+eff+'"]').checked=true;
+});
+document.querySelectorAll('input[name=effect]').forEach(r=>{
+  r.addEventListener('change', ()=>{
+    const target=document.getElementById('animTarget').value;
+    slides[activeIdx].anims[target]=r.value;
+    markChanged(); renderCanvas();
+  });
+});
+document.getElementById('btnPreviewAnim').addEventListener('click', ()=>{
+  const target=document.getElementById('animTarget').value;
+  const eff=slides[activeIdx].anims[target] || 'none';
+  let el = target.startsWith('shape') ? document.querySelector('.shape[data-id="'+target+'"]') : document.querySelector('.ph[data-key="'+target+'"]');
+  if(!el){ toast('当前版式无此对象'); return; }
+  if(eff==='none'){ toast('未设置动画效果'); return; }
+  const anims={appear:'opacity .3s ease-out', fade:'opacity .5s ease-in-out', fly:'transform .4s ease-out, opacity .4s', zoom:'transform .35s ease-out'};
+  el.style.transition='none';
+  if(eff==='fly'){ el.style.transform='translateX(-40px)'; el.style.opacity='0'; }
+  else if(eff==='zoom'){ el.style.transform='scale(.7)'; el.style.opacity='0'; }
+  else { el.style.opacity='0'; }
+  requestAnimationFrame(()=>{
+    el.style.transition=anims[eff];
+    el.style.transform='none'; el.style.opacity='1';
+  });
+  toast('预览动画：'+effLabel(eff));
+});
+document.getElementById('transEffect').addEventListener('change', e=>{
+  slides[activeIdx].trans=e.target.value; markChanged();
+});
+document.getElementById('btnPreviewTrans').addEventListener('click', ()=>{
+  const eff=slides[activeIdx].trans;
+  const flash=document.getElementById('transFlash');
+  if(eff==='none'){ toast('当前切换效果为“无”'); return; }
+  flash.removeAttribute('data-play');
+  requestAnimationFrame(()=>flash.setAttribute('data-play', eff));
+  toast('预览切换：'+(eff==='fade'?'淡入淡出':'推入'));
+});
+
+// ---- save / theme / zoom ----
+const savestateEl=document.getElementById('savestate');
+const savestateText=document.getElementById('savestateText');
+function markChanged(){
+  savestateEl.setAttribute('data-dirty','true'); savestateText.textContent='未保存';
+  if(typeof pushPptUndo==='function') pushPptUndo();
+}
+function doSave(){
+  if(typeof pptSimulateConflict!=='undefined' && pptSimulateConflict){ document.getElementById('conflictMask').style.display='flex'; return; }
+  showSaveBusy();
+  setTimeout(()=>{
+    hideSaveBusy();
+    savestateEl.setAttribute('data-dirty','false'); savestateText.textContent='已保存';
+    markSaved();
+    toast('已保存到原路径');
+  }, 420);
+}
+document.getElementById('btnSave').addEventListener('click', doSave);
+window.addEventListener('keydown', e=>{
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod && e.key.toLowerCase()==='s'){ e.preventDefault(); doSave(); }
+});
+document.getElementById('btnBold').addEventListener('click', ()=>document.execCommand('bold'));
+document.getElementById('btnItalic').addEventListener('click', ()=>document.execCommand('italic'));
+
+let dark=false;
+document.getElementById('themeBtn').addEventListener('click', ()=>{
+  dark=!dark;
+  document.documentElement.setAttribute('data-theme', dark?'dark':'light');
+  toast(dark?'已切换为深色主题':'已切换为浅色主题');
+});
+
+const zoomRange=document.getElementById('zoomRange');
+zoomRange.addEventListener('input', ()=>{
+  document.getElementById('zoomLabel').textContent=zoomRange.value+'%';
+  document.getElementById('slideCanvas').style.transform='scale('+(zoomRange.value/100)+')';
+});
+
+// ================= shortcuts panel =================
+document.getElementById('shortcutsBtn').addEventListener('click', ()=>{
+  const p=document.getElementById('shortcutsPanel');
+  p.style.display = p.style.display==='block' ? 'none':'block';
+});
+
+// ================= real undo/redo via slide snapshots =================
+let pptUndoStack=[], pptRedoStack=[];
+function snapshotSlides(){ return JSON.stringify({slides, activeIdx}); }
+function restoreSlides(snap){
+  const obj=JSON.parse(snap);
+  slides.length=0; obj.slides.forEach(s=>slides.push(s));
+  activeIdx=obj.activeIdx;
+  render();
+}
+let lastSlidesSnapshot=snapshotSlides();
+function pushPptUndo(){
+  const cur=snapshotSlides();
+  if(cur!==lastSlidesSnapshot){
+    pptUndoStack.push(lastSlidesSnapshot);
+    if(pptUndoStack.length>50) pptUndoStack.shift();
+    pptRedoStack=[];
+    lastSlidesSnapshot=cur;
+    document.getElementById('btnUndo').disabled=false;
+    document.getElementById('btnRedo').disabled=true;
+  }
+}
+
+// ================= close / conflict modals =================
+let pptSimulateConflict=false;
+document.getElementById('closeBtn').addEventListener('click', ()=>{
+  const dirty=document.getElementById('savestate').getAttribute('data-dirty')==='true';
+  if(dirty) document.getElementById('closeMask').style.display='flex';
+  else toast('窗口已关闭（原型演示）');
+});
+document.getElementById('closeCancel').addEventListener('click', ()=>document.getElementById('closeMask').style.display='none');
+document.getElementById('closeDiscard').addEventListener('click', ()=>{ document.getElementById('closeMask').style.display='none'; toast('未保存修改已放弃，窗口已关闭（原型演示）'); });
+document.getElementById('closeSave').addEventListener('click', ()=>{ document.getElementById('closeMask').style.display='none'; doSave(); });
+document.getElementById('conflictSaveAs').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; toast('已另存为副本（原型演示）'); });
+document.getElementById('conflictOverwrite').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; savestateEl.setAttribute('data-dirty','false'); savestateText.textContent='已保存'; toast('已覆盖保存'); });
+document.getElementById('btnSimConflict').addEventListener('click', ()=>{
+  pptSimulateConflict=true;
+  toast('已模拟磁盘外部修改：下一次保存将触发冲突处理');
+});
+
+// ================= right-click context menu on canvas objects =================
+document.getElementById('slideCanvas').addEventListener('contextmenu', e=>{
+  if(e.target.closest('.ph') || e.target.closest('.shape')){
+    e.preventDefault();
+    openCtxMenu(e.clientX, e.clientY);
+  }
+});
+
+// ================= keyboard shortcuts =================
+window.addEventListener('keydown', e=>{
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod && e.key.toLowerCase()==='s'){ e.preventDefault(); doSave(); }
+  if(mod && e.key.toLowerCase()==='d'){ e.preventDefault(); dupSlide(); }
+  if(mod && !e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); pptUndoClick(); }
+  if(mod && e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); pptRedoClick(); }
+  if(e.key==='ArrowDown' && activeIdx<slides.length-1 && document.activeElement.tagName!=='TEXTAREA'){ activeIdx++; selectedPh=null; render(); }
+  if(e.key==='ArrowUp' && activeIdx>0 && document.activeElement.tagName!=='TEXTAREA'){ activeIdx--; selectedPh=null; render(); }
+});
+function pptUndoClick(){
+  if(!pptUndoStack.length) return;
+  pptRedoStack.push(snapshotSlides());
+  const snap=pptUndoStack.pop();
+  restoreSlides(snap);
+  lastSlidesSnapshot=snap;
+  document.getElementById('btnUndo').disabled = pptUndoStack.length===0;
+  document.getElementById('btnRedo').disabled = false;
+  toast('已撤销');
+}
+function pptRedoClick(){
+  if(!pptRedoStack.length) return;
+  pptUndoStack.push(snapshotSlides());
+  const snap=pptRedoStack.pop();
+  restoreSlides(snap);
+  lastSlidesSnapshot=snap;
+  document.getElementById('btnRedo').disabled = pptRedoStack.length===0;
+  document.getElementById('btnUndo').disabled = false;
+  toast('已重做');
+}
+document.getElementById('btnUndo').addEventListener('click', pptUndoClick);
+document.getElementById('btnRedo').addEventListener('click', pptRedoClick);
+
+render();
+</script>
+
+
+</body>
+</html>
