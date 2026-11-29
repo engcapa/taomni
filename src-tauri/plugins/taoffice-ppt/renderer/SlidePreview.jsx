@@ -26,8 +26,10 @@ function isSameSlide(previous, next) {
 }
 
 export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder,
-  platform, changeStructure, canvas, children }) {
+  platform, changeStructure, canvas, transition, children }) {
   const frame = useRef(null);
+  const previewImage = useRef(null);
+  const [previewedTransition, setPreviewedTransition] = useState(null);
   const thumbnails = useMemo(() => new Map(), [bytes]);
   const [visible, setVisible] = useState([]);
   const [, updateThumbnails] = useState(0);
@@ -154,7 +156,21 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
 
   const current = isSameSlide(result, request.current) ? result : null;
   const image = current?.url ?? (slideId && result?.slideId === slideId && !current?.failure ? result?.url : null);
-  const content = image ? <img key={image} src={image} alt={description} data-testid="taoffice-ppt-preview"
+  useEffect(() => {
+    if (!transition || !image || decoded !== image || !previewImage.current || transition === previewedTransition?.request) return;
+    const target = previewImage.current;
+    const effect = transition.effect;
+    const reduceMotion = target.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setPreviewedTransition({ request: transition, image });
+    if (reduceMotion) return;
+    const frames = effect === "push" ? [{ transform: "translateX(8px)", opacity: .65 }, { transform: "translateX(0)", opacity: 1 }]
+      : [{ opacity: .3 }, { opacity: 1 }];
+    const animation = target.animate(frames, { duration: 200, easing: "ease-out" });
+    return () => animation.cancel();
+  }, [transition, image, decoded]);
+  const transitionPlayed = transition && previewedTransition?.request === transition && previewedTransition.image === image;
+  const content = image ? <img ref={previewImage} key={image} src={image} alt={description} data-testid="taoffice-ppt-preview"
+    data-transition-preview={transitionPlayed ? transition.effect : undefined}
     data-image-ready={current?.url === image && decoded === image} onLoad={() => setDecoded(image)}
     onError={() => setResult(value => value?.url === image
       ? { ...value, url: undefined, failure: "image-decode" } : value)} /> : current?.failure ? <>

@@ -16889,6 +16889,7 @@ TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布�
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
 TC-TAOFFICE-074 覆盖加密 PDF 表单原路径保存、密码拒绝、权限保留和同路径读回。
+TC-TAOFFICE-075/076 覆盖 PPT 切换功能区、当前页效果预览、撤销重做和同路径重开。
 TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复与 SVG 导出。
 TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放器的恢复操作。
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
@@ -17133,6 +17134,15 @@ controls:
     kind: interactive
   - id: taoffice-ppt-ribbon-tab-insert
     selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]'
+    kind: interactive
+  - id: taoffice-ppt-ribbon-tab-transition
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]'
+    kind: interactive
+  - id: taoffice-ppt-transition-effect
+    selector: '[data-testid="taoffice-ppt-transition-effect"]'
+    kind: interactive
+  - id: taoffice-ppt-transition-preview
+    selector: '[data-testid="taoffice-ppt-transition-preview"]'
     kind: interactive
   - id: taoffice-ppt-insert-textbox
     selector: '[data-testid="taoffice-ppt-insert-textbox"]'

@@ -317,3 +317,13 @@
 .taoffice-ppt-actions {
   justify-content: end;
 }
+.taoffice-ppt-transition-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.taoffice-ppt-transition-controls select {
+  min-inline-size: 9ch;
+}

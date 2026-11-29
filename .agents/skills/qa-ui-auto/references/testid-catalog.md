@@ -1516,6 +1516,9 @@
 - `[data-testid="taoffice-ppt-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-home
 - `[data-testid="taoffice-ppt-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-view
 - `[data-testid="taoffice-ppt-ribbon-tab-insert"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-insert
+- `[data-testid="taoffice-ppt-ribbon-tab-transition"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-transition
+- `[data-testid="taoffice-ppt-transition-effect"]` — interactive — F-FILEOPEN-1.taoffice-ppt-transition-effect
+- `[data-testid="taoffice-ppt-transition-preview"]` — interactive — F-FILEOPEN-1.taoffice-ppt-transition-preview
 - `[data-testid="taoffice-ppt-insert-textbox"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-textbox
 - `[data-testid="taoffice-ppt-canvas-box"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-box
 - `[data-testid="taoffice-ppt-canvas-text"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-text

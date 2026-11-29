@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createPresentation } from "./createPresentation.js";
 import { openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { moveSlide, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
+import { slideTransitionKey } from "./presentationTransitions.js";
 
 const bytes = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/ppt-review.pptx")));
 const decoder = new TextDecoder();
@@ -13,6 +14,41 @@ const encoder = new TextEncoder();
 function xml(data) { return decoder.decode(data); }
 
 describe("PPTX presentation packages", () => {
+  it("saves the selected transition without changing sibling slides, timing, or advance settings", () => {
+    const parts = unzipSync(bytes);
+    const target = "ppt/slides/slide2.xml";
+    const existing = '<p:transition spd="slow" advClick="0" advTm="1500"><p:fade/></p:transition>';
+    const timing = '<p:timing><p:tnLst/></p:timing>';
+    parts[target] = encoder.encode(xml(parts[target]).replace("</p:sld>", existing + timing + "</p:sld>"));
+    const original = openPresentation(zipSync(parts));
+    const key = slideTransitionKey(target);
+    expect(original.slides[1].transition).toBe("fade");
+    const edited = openPresentation(savePresentationCopy(original, new Map([[key, "push"]])));
+    expect(edited.slides[1].transition).toBe("push");
+    expect(edited.slides[1].xml).toBe(original.slides[1].xml.replace("<p:fade/>", '<p:push dir="l"/>'));
+    for (const [part, source] of Object.entries(original.parts)) {
+      if (part !== target) expect(edited.parts[part], part).toEqual(source);
+    }
+    const cleared = openPresentation(savePresentationCopy(edited, new Map([[key, "none"]])));
+    expect(cleared.slides[1].transition).toBe("none");
+    expect(cleared.slides[1].xml).toContain('<p:transition spd="slow" advClick="0" advTm="1500"></p:transition>' + timing);
+  });
+
+  it("adds a transition before slide timing and protects unrelated legacy effects", () => {
+    const parts = unzipSync(bytes);
+    const target = "ppt/slides/slide2.xml";
+    const timing = '<p:timing><p:tnLst/></p:timing>';
+    parts[target] = encoder.encode(xml(parts[target]).replace("</p:sld>", timing + "</p:sld>"));
+    const key = slideTransitionKey(target);
+    const original = openPresentation(zipSync(parts));
+    const edited = openPresentation(savePresentationCopy(original, new Map([[key, "fade"]])));
+    expect(edited.slides[1].xml).toContain("<p:transition><p:fade/></p:transition>" + timing);
+    parts[target] = encoder.encode(edited.slides[1].xml.replace("<p:fade/>", "<p:checker/>"));
+    const legacy = openPresentation(zipSync(parts));
+    expect(legacy.slides[1].transition).toBe("other");
+    expect(() => savePresentationCopy(legacy, new Map([[key, "fade"]]))).toThrow("unsupported features");
+  });
+
   it("preserves presentation order from OPC relationships", () => {
     const parts = unzipSync(bytes);
     const name = "ppt/presentation.xml";

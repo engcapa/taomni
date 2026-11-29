@@ -15,6 +15,7 @@ import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js"
 import { slideLayouts } from "./presentationStructure.js";
 import { draftPresentation, useSlideStructure } from "./useSlideStructure.js";
 import { SlideStructureControls } from "./SlideStructureControls.jsx";
+import { SlideTransitions } from "./SlideTransitions.jsx";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import styles from "./presentationViewer.css?inline";
 
@@ -94,6 +95,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canvasHint = useId();
   const draft = useDocumentDraft(source, (edits) => savePresentationCopy(draftPresentation(base, edits), edits), { concurrentEdits: true });
   const presentation = draftPresentation(base, draft.edits);
+  const [transitionPreview, setTransitionPreview] = useState(null);
   const order = draft.edits.get(SLIDE_ORDER_EDIT);
   const slides = useMemo(() => slideOrder(presentation.slides, order), [presentation, order]);
   const slideIds = useMemo(() => slides.map(({ path }) => path), [slides]);
@@ -256,6 +258,12 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             {canvasReason && <span role="status" id={canvasHint} className="taoffice-ppt-structure-status">{canvasReason}</span>}
           </>,
         }] },
+        { id: "transition", label: label("切换", "Transitions"), groups: [{
+          label: label("切换到此幻灯片", "Transition to this slide"),
+          content: <SlideTransitions slide={page} draft={draft} editable={!canvasUnavailable}
+            canPreview={mode === "preview" && active} label={label}
+            onPreview={(effect) => setTransitionPreview({ path: page.path, effect })} />,
+        }] },
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("导航", "Navigation"),
           content: <>
@@ -286,6 +294,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
         canvas={permitTextBoxes ? { boxes, draft, requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
+        transition={active && transitionPreview?.path === page.path ? transitionPreview : null}
         changeStructure={permitted && mode === "preview" ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>
         {editor}

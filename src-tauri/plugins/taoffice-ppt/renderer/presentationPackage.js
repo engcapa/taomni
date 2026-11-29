@@ -2,6 +2,7 @@ import { unzipSync, zipSync } from "fflate";
 import { patchSlideText, slideParagraphs } from "./slideText.js";
 import { applyPresentationNotes, readPresentationNotes } from "./presentationNotes.js";
 import { applySlideOrder, slideIdList, slideRelationshipId, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
+import { changeSlideTransition, readSlideTransition, slideTransitionKey } from "./presentationTransitions.js";
 import {
   checkedRelationships, CONTENT_TYPES, decoder, encoder, internalTarget,
   invalidPackage, MAX_XML_BYTES, parseXml, PRESENTATION_NS, relationshipOwner, relationshipPart, relationships, targetPath,
@@ -58,7 +59,7 @@ function presentationSlides(parts, file, root) {
     seen.add(path);
     const xml = decoder.decode(parts[path]);
     const { paragraphs, visible } = slideParagraphs(xml);
-    return { path, relationshipId: id, xml, visible,
+    return { path, relationshipId: id, xml, visible, transition: readSlideTransition(xml).value,
       paragraphs: paragraphs.map((paragraph) => ({ ...paragraph, id: index + "/" + paragraph.index })) };
   });
 }
@@ -100,11 +101,13 @@ export function openPresentation(bytes, sharedParts) {
   };
 }
 
-function changedParts(presentation, edits) {
+function changedParts(presentation, edits, { writeTransitions = false } = {}) {
   const parts = { ...presentation.parts };
   applySlideOrder(parts, presentation, edits.get(SLIDE_ORDER_EDIT));
   for (const slide of presentation.slides) {
-    const xml = patchSlideText(slide.xml, slide.paragraphs, edits);
+    let xml = patchSlideText(slide.xml, slide.paragraphs, edits);
+    const transition = writeTransitions && edits.get(slideTransitionKey(slide.path));
+    if (transition) xml = changeSlideTransition(xml, transition);
     if (xml !== slide.xml) parts[slide.path] = encoder.encode(xml);
   }
   return parts;
@@ -130,7 +133,7 @@ export function presentationPreviewBytes(presentation, edits) {
 export function savePresentationCopy(presentation, edits) {
   if (!edits.size && presentation.bytes) return presentation.bytes;
   if (!presentation.editable) throw new Error("This presentation is read-only.");
-  const parts = changedParts(presentation, edits);
+  const parts = changedParts(presentation, edits, { writeTransitions: true });
   applyPresentationNotes(parts, presentation, edits);
   const output = archive(parts, 6);
   if (output.length > MAX_COPY_BYTES) throw new Error("The presentation copy exceeds 32 MiB.");
