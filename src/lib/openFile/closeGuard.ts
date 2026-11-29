@@ -1,7 +1,10 @@
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
-import { documentPathKey } from "./pathIdentity";
+import { alertAppDialog, formatUnknownError } from "../appDialogs";
+import { getLocale } from "../i18n";
+import { documentPathKey, isUntitledKey } from "./pathIdentity";
 
 const dirtyCloseBypass = new Set<string>();
+const pendingDraftCloses = new Set<string>();
 
 export function trackModuleDocumentDraft(draft: ModuleDocumentDraft): () => void {
   const key = documentPathKey(draft.path);
@@ -34,30 +37,71 @@ export function discardViewerChanges(path: string) {
   else state.discard(path);
 }
 
-/** Consume the one-shot bypass while a close action re-enters its store API. */
-export function consumeDirtyCloseBypass(path: string): boolean {
-  return dirtyCloseBypass.delete(documentPathKey(path));
+/** A resolved close can re-enter tab APIs while its callback is running. */
+export function isDirtyCloseBypassed(path: string): boolean {
+  return dirtyCloseBypass.has(documentPathKey(path));
 }
 
-/** Synchronous store removal APIs defer the actual mutation until the shared
- * document owner has explicitly saved or discarded every dirty document. */
+async function keepUntitledDraftsAndClose(paths: string[], proceed: () => void, cancel?: () => void): Promise<void> {
+  for (const path of paths) pendingDraftCloses.add(path);
+  try {
+    for (;;) {
+      const store = useDocumentStore.getState();
+      const drafts = paths.map((path) => store.documents[path]).filter((document) => document?.dirty);
+      if (!drafts.length) break;
+      await store.persistRecoveryDrafts(drafts.map((draft) => draft.path), { showInlineError: false });
+      // The editor can still receive input while the native write is pending.
+      const current = useDocumentStore.getState().documents;
+      const changed = paths.some((path) => current[path]?.dirty && current[path].revision !== store.documents[path]?.revision);
+      if (!changed) break;
+    }
+  } catch (error) {
+    cancel?.();
+    const detail = formatUnknownError(error);
+    const zh = getLocale() === "zh-CN";
+    void alertAppDialog({
+      title: zh ? "无法保留草稿" : "Could not keep the draft",
+      message: zh
+        ? `草稿仍保持打开。请重试关闭，或使用「另存为」保存内容。\n\n${detail}`
+        : `The draft is still open. Try closing it again or use Save As to keep its contents.\n\n${detail}`,
+      tone: "error",
+    });
+    return;
+  } finally {
+    for (const path of paths) pendingDraftCloses.delete(path);
+  }
+  proceed();
+}
+
+/** Defer tab removal until drafts are recoverable and other edits are resolved. */
 export function guardViewerClose(paths: string[], proceed: () => void, cancel?: () => void): void {
   const store = useDocumentStore.getState();
-  const dirty = [...new Set(paths)].filter((path) => {
-    const key = documentPathKey(path);
-    return !dirtyCloseBypass.has(key) && viewerHasChanges(path, store);
-  });
+  const targets = [...new Map(paths.map((path) => [documentPathKey(path), path]))]
+    .filter(([key]) => !dirtyCloseBypass.has(key));
+  const dirty = targets.filter(([, path]) => viewerHasChanges(path, store));
   if (!dirty.length) { proceed(); return; }
-  if (store.closeRequest) { cancel?.(); return; }
-  // The selected close action has already resolved the dirty-document choice.
-  // Keep the bypass scoped to the synchronous close callback so a retained
-  // draft can close its tab without turning the dialog into a second prompt.
+  if (store.closeRequest || targets.some(([key]) => pendingDraftCloses.has(key))) { cancel?.(); return; }
+
+  const untitled = targets.filter(([key]) => isUntitledKey(key)).map(([key]) => key);
+  const decisions = dirty.filter(([key]) => !isUntitledKey(key));
   const guardedProceed = () => {
-    const keys = dirty.map(documentPathKey);
+    const keys = [...untitled, ...decisions.map(([key]) => key)];
     keys.forEach((key) => dirtyCloseBypass.add(key));
     try { proceed(); } finally { keys.forEach((key) => dirtyCloseBypass.delete(key)); }
   };
-  useDocumentStore.setState({ closeRequest: { paths: dirty, proceed: guardedProceed, cancel } });
+  const finish = () => {
+    const { documents } = useDocumentStore.getState();
+    if (untitled.some((key) => documents[key]?.dirty)) {
+      void keepUntitledDraftsAndClose(untitled, guardedProceed, cancel);
+    } else {
+      guardedProceed();
+    }
+  };
+  if (decisions.length) {
+    useDocumentStore.setState({ closeRequest: { paths: decisions.map(([, path]) => path), proceed: finish, cancel } });
+  } else {
+    finish();
+  }
 }
 export function confirmViewerExit(): Promise<boolean> {
   const store = useDocumentStore.getState();

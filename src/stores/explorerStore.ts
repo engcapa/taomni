@@ -72,8 +72,9 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
 
   closeTabs: (ids) => {
     const requested = new Set(ids);
-    const closing = get().tabs.filter((tab) => requested.has(tab.id));
-    if (!closing.length) return;
+    const targets = () => get().tabs.filter((tab) => requested.has(tab.id));
+    const viewerPaths = () => targets().flatMap((tab) => tab.fileViewer ? [tab.fileViewer.path] : []);
+    if (!targets().length) return;
     const proceed = () => set((state) => {
       const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
       const tabs = state.tabs.filter((tab) => !requested.has(tab.id));
@@ -82,7 +83,8 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
         : state.activeTabId;
       return { tabs, activeTabId: tabs.some((tab) => tab.id === activeTabId) ? activeTabId : null };
     });
-    guardViewerClose(closing.flatMap((tab) => tab.fileViewer ? [tab.fileViewer.path] : []), proceed);
+    // Save As can change a pending tab's path while the draft snapshot is written.
+    guardViewerClose(viewerPaths(), () => guardViewerClose(viewerPaths(), proceed));
   },
 
   updateExplorerPath: (id, path, title) => set((state) => ({

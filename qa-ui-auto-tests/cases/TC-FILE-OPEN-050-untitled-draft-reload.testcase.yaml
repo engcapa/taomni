@@ -1,6 +1,6 @@
 id: TC-FILE-OPEN-050
-title: Explorer reloads an untitled draft into the active editor without a recovery banner
-ui_standard: [UI-FBK-07]
+title: Explorer closes an untitled draft without confirmation and restores its text
+ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05]
 covers: [F-EXPLORER-1, F-FILEOPEN-1, F-NOTEPAD-1]
 tags: [p0, file-open, notepad, draft, recovery, regression]
 modes: [browser]
@@ -25,6 +25,16 @@ steps:
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
 - screenshot: explorer-restored-untitled.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="notepad-menu-file"]'
+- click: '[data-testid="notepad-menu-item-file.close"]'
+- wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
+- reload_window: null
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
+- assert_count: {selector: '[data-testid="viewer-draft-restored"]', equal: 0}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -41,6 +51,19 @@ verification:
     - {step: 16, expectation: The draft still contains both original lines.}
     - {step: 18, expectation: The reload and tab switches raised no runtime errors.}
     results: [9, 10, 11, 12, 15, 16, 18]
+  - id: R2
+    ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05]
+    requirement: File > Close removes the untitled tab without confirmation and its persisted draft restores the exact unsaved text on startup.
+    actions: [19, 20, 24]
+    checkpoints:
+    - {step: 21, expectation: File > Close removes the editor without another action.}
+    - {step: 22, expectation: No save or discard choice is shown for the untitled draft.}
+    - {step: 23, expectation: The file browser becomes active after the editor closes.}
+    - {step: 25, expectation: Startup restores the closed tab as an untitled dirty editor.}
+    - {step: 26, expectation: Both lines of the closed draft survived.}
+    - {step: 27, expectation: No disk-file recovery notice appears above the restored untitled editor.}
+    - {step: 28, expectation: Closing and recovering the draft raised no runtime errors.}
+    results: [21, 22, 23, 25, 26, 27, 28]
   visual:
   - {check: Draft editor and tab status, method: automated, reason: The recovered content and the active tab's unsaved indicator are asserted together.}
   native:
