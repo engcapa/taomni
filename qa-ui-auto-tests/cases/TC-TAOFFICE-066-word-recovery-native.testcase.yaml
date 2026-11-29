@@ -36,7 +36,6 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-word-editor"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - native_restart_app:
-    preserve_dirty_drafts: true
     expect_exit_confirmation:
       title: Exit
       message: There are 2 open tabs. Exit Taomni and close them?
