@@ -1,10 +1,10 @@
-# TaOffice 重设计方案 v2.5
+# TaOffice 重设计方案 v2.6
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.5 | v2.3 | `feat/taoffice-document-modules @ a8858804b` | 2026-11-29 |
+| v2.6 | v2.3 | `feat/taoffice-document-modules @ a8858804b` | 2026-11-29 |
 
-- 本文原位修订 v2.4。本次修订把 D3 改为采用 PdfCraft（代码级集成，taoffice-pdf 新增签名 Rust 宿主），替代 pdf.js + @cantoo/pdf-lib 作主路线（用户 2026-11-29 定案；taoffice 各模块为独立插件，PDF 模块可自带 Rust 宿主）。版本号以上表为唯一权威来源，正文不再另立版本；v2.1/v2.2 记录的基线 `627c5b98e` 只作历史溯源。
+- 本文原位修订 v2.5。本次修订把 PDF 纳入原路径保存范围（DEC-03 扩展）：前端与 PdfCraft 宿主配合，仍用当前 taomni 前端技术栈实现（用户 2026-11-29 定案）。版本号以上表为唯一权威来源，正文不再另立版本；v2.1/v2.2 记录的基线 `627c5b98e` 只作历史溯源。
 - 配套原型：[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [恢复与草稿状态原型](taoffice-prototype-recovery.html)。原型是设计产物，不是实现，也不证明任何验收。
 - 交付对象为 Windows、macOS、Linux 的 Taomni 桌面端。设计状态为可实施。核心原路径保存与 Office 三件套同期交付，Excel 的功能和界面操作以桌面 Excel 为对齐参照。
 - 设计目标是在 Taomni 中完成 Office 365 / WPS 的常用桌面工作流。打开文件，在页面、网格或画布中修改内容，撤销或重做，保存成原格式，再用原应用继续工作。Office 三件套是体验主线，PDF、图像、Project、Visio、媒体和核心归档按各自的工作流交付。
@@ -19,7 +19,7 @@
 | Word 改合同、通知和表格 | 页面内选区、直接输入、段落和字符格式、撤销、查找、文本框、页面设置 | 在页面内跨行选择并输入中文，拆分或合并普通正文段落，在已有表格单元格编辑，切换粗体和内置段落样式。一次粘贴或一次 IME 提交可一次撤销，查找定位到正文。选中现有文本框后双击或按 Enter 进入文字编辑，改字后保留原锚点和文字宽度，Esc 退出不改动正文选区。改纸张方向、1.5 倍行距和段落缩进后页面即时重排。以上各保存一次，用 Word 或 WPS 重开同一路径读到新正文、新文本框文字和新的版面参数，未编辑的图形、表格和文本框保持原样。 | 保留性验收：修订与批注文本、复杂域、SmartArt、嵌入对象、艺术字、页眉页脚、符号。后续增量：列表、表格增删行、图片与形状插入、拼写检查、限制编辑。 |
 | Excel 更新业务台账 | 活动单元格、公式栏、区域复制粘贴、撤销、冻结、筛选、排序、数字格式与查找替换 | 工作表标签、行列标题和公式栏同步。支持区域选择、键盘移动、F2/双击、矩形纯文本粘贴、清空范围及批量撤销。基本值类型和公式分开处理，复制公式时遵守相对、绝对和混合引用规则，跨表依赖结果在编辑后可见。对所选区域应用货币或百分比数字格式、调整所选列宽、冻结首行首列、按列启用自动筛选并按该列升降序排序、用查找替换改单元格文本。筛选后隐藏行与筛选条件一致，排序后表格区域、引用与合计行仍指向正确单元格。以上各保存一次，用 Excel 或 WPS 重开同一个 XLSX 读到格式、列宽、冻结位置、筛选条件与排序结果。 | 保留性验收：既有透视表、结构化表与合并单元格的对象随原包保留（透视表编辑深度待核实）。条件格式与图表由 BetterOffice XLSX 引擎提供，以回归语料为准。后续增量：透视表新建和刷新、切片器、迷你图、行高、行列插入删除、更多格式与验证规则、查找替换的格式与公式匹配。 |
 | PowerPoint 修改现成演示稿 | 普通视图的缩略图、画布、选区、备注、母版、切换、动画和撤销 | 在画布双击定位已有文本框，输入、撤销并保留格式，对受支持的普通形状做移动和缩放。左侧选页、主画布与状态栏同步，键盘可编辑选中对象。缩略图拖拽重排页、Ctrl/⌘+D 复制页、Delete 删除页；基于已登记版式新增页并写标题与正文；从「插入」新增独立文本框并输入；为页设切换效果、为对象设动画；在两个形状之间画连接器；在备注区写演讲备注；把已有母版版式套用到当前页。以上各保存一次，用 PowerPoint 或 WPS 重开同一路径，读到文字、位置、页序、备注、新增文本框、切换与动画标记，连接器两端仍附着，母版引用仍指向原母版部件。 | 保留性验收：嵌入对象、SmartArt、批注文本、符号、图片与媒体对象。后续增量：表格、形状快速样式、图片与媒体插入、查找替换、放映导出与节管理。 |
-| PDF 查阅并整理 | 搜索定位、表单、高亮/批注、旋转或重排页面 | 巩固当前文本搜索、原生表单、标注、合并拆分和页面操作。对表单值、页面顺序及标注坐标做读回验收。加密文件解密后可编辑并写回；涂黑与清理按 PdfCraft 能力提供。 | 数字签名及 PDF/A 另立范围。正文重排属于 Word 工作流。OCR 文字层按实施验证后单列。 |
+| PDF 查阅并整理 | 搜索定位、表单、高亮/批注、旋转或重排页面 | 巩固当前文本搜索、原生表单、标注、合并拆分和页面操作。对表单值、页面顺序及标注坐标做读回验收。加密文件解密后可编辑并写回；涂黑与清理按 PdfCraft 能力提供。按 Ctrl/⌘+S 写回原路径。 | 数字签名及 PDF/A 另立范围。正文重排属于 Word 工作流。OCR 文字层按实施验证后单列。 |
 
 参照已核对官方键盘和使用说明。Word 的编辑单位是当前选区，Excel 的 F2、Enter 与 Shift+Enter 都取决于单元格和编辑状态，PowerPoint 的普通视图区分缩略图与画布焦点，WPS 在 Windows 用 Ctrl+S、在 macOS 用 ⌘S。Microsoft 365 的 AutoSave 面向 OneDrive/SharePoint，TaOffice 的本地手动保存与崩溃草稿恢复采用分开的状态和命令。[Word 键盘](https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word) · [Excel 键盘](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel) · [PowerPoint 普通视图](https://support.microsoft.com/en-us/powerpoint/training/choose-the-right-view-for-the-task-in-powerpoint) · [PowerPoint 键盘](https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations) · [WPS Docs](https://help.wps.com/c/wps-docs) · [WPS Sheets 粘贴](https://help.wps.com/c/wps-sheets-quick-start/2101962058915512321-wps-sheets-copy-paste-and-cut-feature-guide) · [WPS Slides 保存](https://help.wps.com/c/wps-slides-quick-start/2104502262621130753-wps-slides-save-and-save-as-feature-guide) · [Microsoft AutoSave](https://support.microsoft.com/en-us/office/collab-files/what-is-autosave)
 
@@ -29,7 +29,7 @@
 
 1. 从资源管理器或最近文件打开到同一查看器。当前文件范围有保存能力时显示对应命令，已签名、保护或解析边界之外的内容显示原因和「用系统应用打开」入口。可编辑锚点和只读内容由每个格式会话检测。
 2. 编辑后把标签记为未保存。正文/网格/画布先处理选区和输入。快捷键、菜单和工具栏调用同一命令，IME 组词期间暂缓提交。一次粘贴、一次段落格式或一次拖拽完成作为一个撤销单位。系统保存对话框取消后回到原选区或触发器。
-3. 普通本地 DOCX/XLSX/PPTX 按 Ctrl/⌘+S 原路径保存。保存成功更新当前文档基线，检测到磁盘版本变化时保留当前草稿，只提供「查看磁盘版本」「另存副本」两个出口。「仍然覆盖保存」不在首批，强制覆盖会绕过提交前摘要复查，属后续增量，首批不得实现。另存成功后显示副本名和「打开副本」。当前本地文档的原路径、基线和未保存状态继续以原件为准。只支持副本的会话用最后一次成功副本记录保存位置。
+3. 普通本地 DOCX/XLSX/PPTX/PDF 按 Ctrl/⌘+S 原路径保存。保存成功更新当前文档基线，检测到磁盘版本变化时保留当前草稿，只提供「查看磁盘版本」「另存副本」两个出口。「仍然覆盖保存」不在首批，强制覆盖会绕过提交前摘要复查，属后续增量，首批不得实现。另存成功后显示副本名和「打开副本」。当前本地文档的原路径、基线和未保存状态继续以原件为准。只支持副本的会话用最后一次成功副本记录保存位置。
 4. 关闭或退出统一进入查看器的未保存确认。保存成功或用户明确丢弃后关闭。已启用可恢复草稿的模块还提供「保留草稿」，以落盘确认作为关闭条件。停用或切换版本时由核心在撤销文档会话前完成同一决策。
 
 | 操作及焦点 | Windows/Linux | macOS | 菜单与结果 |
@@ -67,7 +67,7 @@
 | BetterOffice XLSX | npm `@betteroffice/xlsx` 0.6.1 / Apache-2.0，JS core 支持框架无关的 WASM 接入。发布了 `initWasm/openWorkbook/openWorkbookSession`、单元格编辑（`editCell/editCells`）、版本化编辑批次（`readCells/validateEdits/applyEdits`）、Canvas 绘制（`displayList/paintDisplayList`）、打印与 PNG 导出、编辑提案（`propose`）与结构化导出。公式编辑后重算其依赖项；图表可移动/缩放、条件格式、自动筛选、冻结窗格、合并单元格、超链接、定义名称均在引擎能力内；透视表编辑深度未在公开接口中证实，待核实。自报 XLSX SSIM 0.7661、重算准确率 99.60%，以实际回归语料为准。 | D2 主路线。Taomni 控制网格交互、公式栏、剪贴板命令、生命周期和写入权限；UI 自研，React 组件在实施中评估是否可用，不默认采用。calamine + IronCalc + 手术式保存降为兼容回退。 [XLSX 0.6.1](https://registry.npmjs.org/@betteroffice%2Fxlsx/0.6.1) · [XLSX 接口](https://github.com/openooxml/betteroffice/blob/45e96dc3df6c1ec800822d584763fec6cd1f7981/packages/xlsx/README.md) · [XLSX React](https://registry.npmjs.org/@betteroffice%2Fxlsx-react/0.6.1) |
 | BetterOffice 的 React、字体及基准 | React 组件另行发布，含第三方 UI 依赖。DOCX、PPTX npm tarball 分别约 13.68、5.66 MB，解包分别 37.31、14.69 MB。基础字体包依赖 Latin，CJK 完整可选包解包约 57.63 MB。上游 SSIM 测的是特定字体与文档上的渲染，保存、IME、WebView 资源加载需要自己的证据。 | 在 Vite 中只引用运行时所需的导出，字体、WASM 和许可进入模块签名 inventory。可分发的 CJK 字体按实际覆盖和排版测量选取。禁止运行时 CDN。最终大小以每个目标签名 `.taomni-plugin` 文件为准。 [DOCX React](https://registry.npmjs.org/@betteroffice%2Fdocx-react/0.6.1) · [PPTX React](https://registry.npmjs.org/@betteroffice%2Fpptx-react/0.6.1) · [字体包](https://registry.npmjs.org/@betteroffice%2Ffonts/0.5.0) · [CJK 包](https://registry.npmjs.org/@betteroffice%2Ffonts-cjk/0.5.0) · [基准方法](https://github.com/openooxml/betteroffice/blob/45e96dc3df6c1ec800822d584763fec6cd1f7981/scripts/office-quality/README.md) |
 | Univer Sheets 1.6.2 / IronCalc（回退） | Univer Apache-2.0，IronCalc MIT OR Apache-2.0。v2.2 前为 D2 主路线，v2.4 起退出主路线，仅作兼容回退：calamine 0.38.0、IronCalc 0.9.1 与手术式保存保留已验证的数据通路。 | BetterOffice XLSX 回归不通过或输入超出其能力时，降级到 calamine + IronCalc + 手术式保存的兼容模式；Univer UI 不再接入。 [IronCalc](https://github.com/ironcalc/IronCalc) |
-| PdfCraft | 纯 Rust PDF 工作台，MIT OR Apache-2.0，alpha，v0.21.1（2026-09-30 创建，未上 crates.io，只能 git pin）。页面整理、合并/拆分、批注、表单（含沙箱 JS）、加密（RC4～AES-256）、涂黑、清理、数字签名、OCR（内置 ocrs）、增量保存与原子写强；983 个 pdf.js 测试文件 963 个干净、0 崩溃、往返 958 个成功（上游自述 + CI 证据）。正文编辑弱，尤其 CJK/RTL；OCR 拉丁文以外薄弱；渲染目前借用 hayro（hayro 主 crate 许可证未证实）。 | D3 主路线。代码级集成：taoffice-pdf 新增签名 Rust 宿主，PdfCraft 作依赖；OCR 只用内置 ocrs，tesseract 外接路径关闭（触 sidecar 红线）；渲染是否沿用 pdf.js 还是随 PdfCraft，以实施验证为准。taoffice 各模块为独立插件，PDF 模块自带宿主不影响其他模块。 [PdfCraft](https://github.com/storytold/pdfcraft) |
+| PdfCraft | 纯 Rust PDF 工作台，MIT OR Apache-2.0，alpha，v0.21.1（2026-09-30 创建，未上 crates.io，只能 git pin）。页面整理、合并/拆分、批注、表单（含沙箱 JS）、加密（RC4～AES-256）、涂黑、清理、数字签名、OCR（内置 ocrs）、增量保存与原子写强；983 个 pdf.js 测试文件 963 个干净、0 崩溃、往返 958 个成功（上游自述 + CI 证据）。正文编辑弱，尤其 CJK/RTL；OCR 拉丁文以外薄弱；渲染目前借用 hayro（hayro 主 crate 许可证未证实）。 | D3 主路线。代码级集成：taoffice-pdf 新增签名 Rust 宿主，PdfCraft 作依赖；OCR 只用内置 ocrs，tesseract 外接路径关闭（触 sidecar 红线）；渲染是否沿用 pdf.js 还是随 PdfCraft，以实施验证为准。taoffice 各模块为独立插件，PDF 模块自带宿主不影响其他模块。原路径保存按 DEC-03（v2.6 扩展），前端仍用当前 taomni 技术栈实现，与宿主通过模块命令配合。 [PdfCraft](https://github.com/storytold/pdfcraft) |
 | pdf.js / @cantoo/pdf-lib（回退） | 仓库已有渲染 Worker、字体、写表单和页面操作链路。pdf-lib 无法编辑加密文件（加载即拒，写侧也无加密），且不能改页面正文。 | PdfCraft 回归不通过或输入超出其能力时，降级到现有 pdf.js + @cantoo/pdf-lib 的兼容模式；渲染仍以 pdf.js 为准。保留原签名语义，签名文件采用只读入口。 [PDF.js](https://github.com/mozilla/pdf.js) · [@cantoo/pdf-lib](https://www.npmjs.com/package/@cantoo/pdf-lib) |
 | 核心 zip | crates.io 当天最新非撤回版为 9.9.0，声明 Rust 1.89。公开记录分别给出 9.0.5 与 9.0.0 的修复线。当前锁文件同时含 4.6.1、9.8.2，以及构建/传递依赖的 2.4.2。 | 以 9.9.0 为本轮直接依赖候选，按实际依赖树和功能开关复核锁文件。测试覆盖读取、提取、备份、模块验证及已支持的编解码。AES 作为后续单项功能启用。 [crate 发布](https://crates.io/crates/zip/9.9.0) · [CVE-2026-115905](https://osv.dev/vulnerability/CVE-2026-115905) · [CVE-2026-115906](https://osv.dev/vulnerability/CVE-2026-115906) · [锁文件](../src-tauri/Cargo.lock) |
 
@@ -90,7 +90,7 @@ flowchart LR
     C --> I["核心关闭守卫、窗口命令和草稿入口"]
 ~~~
 
-`ModuleDocumentPane` 继续是文档读取、另存、系统打开和生命周期的宿主。模块通过现有签名协议加载 React、Worker、WASM 与相对资源，复用宿主 React、共享 `Button/SectionTabs/IconButton/ConfirmDialog`、应用主题和当前窗口的 Portal。核心处理窗口、文件存取及平台差异，DOCX/PPTX/XLSX 模型与计算留在各自模块；Excel 兼容回退时 XLSX 计算仍走签名 Rust 宿主。PDF 的文档操作走新增的签名 Rust 宿主（PdfCraft），渲染仍以 pdf.js 为准（见 §5）。模块间只共享不含格式依赖的会话和 UI 契约，任何共享 OPC 工具放在 `src-tauri/crates/` 下按需引用。[模块前端契约](taomni-modular-frontend-contract.md) · [共享控件](../src-tauri/crates/taomni-plugin-api/frontend/ui)
+`ModuleDocumentPane` 继续是文档读取、另存、系统打开和生命周期的宿主。模块通过现有签名协议加载 React、Worker、WASM 与相对资源，复用宿主 React、共享 `Button/SectionTabs/IconButton/ConfirmDialog`、应用主题和当前窗口的 Portal。核心处理窗口、文件存取及平台差异，DOCX/PPTX/XLSX 模型与计算留在各自模块；Excel 兼容回退时 XLSX 计算仍走签名 Rust 宿主。PDF 的文档操作与原路径保存走新增的签名 Rust 宿主（PdfCraft），前端（当前 taomni 技术栈）与宿主通过模块命令配合，渲染仍以 pdf.js 为准（见 §5）。模块间只共享不含格式依赖的会话和 UI 契约，任何共享 OPC 工具放在 `src-tauri/crates/` 下按需引用。[模块前端契约](taomni-modular-frontend-contract.md) · [共享控件](../src-tauri/crates/taomni-plugin-api/frontend/ui)
 
 每个活跃编辑器由 `docSessionId + epoch` 标识，单调 `revision` 表示已应用的操作，`savedRevision` 表示最后确认写入的编辑位置。加载、提交编辑、刷新布局、保存和恢复均绑定会话。跨标签、关闭、升级或撤销模块会递增 epoch 并释放 Worker、端口、图片 URL、文档租约及 Excel 宿主会话。输入中的撤销用格式引擎原生历史或 Taomni 的批次逆操作，文档层只维护一份历史，使用保存位置或状态身份判定撤销后的脏状态。
 
@@ -134,7 +134,7 @@ flowchart LR
 
 ### 4.3 原路径保存与本地恢复
 
-该能力由核心增量提供，核心与模块可分别发布。仅向当前用户打开、证实可写的普通本地 DOCX、XLSX、PPTX 文档暴露。临时提供方继续以只读会话显示，兼容模式以会话声明的保存能力为准。PDF、Visio、Project 等保留其格式对应的「另存副本／导出」入口。
+该能力由核心增量提供，核心与模块可分别发布。仅向当前用户打开、证实可写的普通本地 DOCX、XLSX、PPTX、PDF 文档暴露。临时提供方继续以只读会话显示，兼容模式以会话声明的保存能力为准。Visio、Project 等保留其格式对应的「另存副本／导出」入口。
 
 - **授权**。拟在本地打开入口登记原生 `documentLease`，固化 profile、窗口、模块 slug/版本、源 canonical 位置、文件和父目录身份及源字节 SHA-256。文件身份、摘要和模块初始读取来自同一打开的句柄。核心从当前查看器的本地来源建立租约，只有持有此租约且原生模组状态匹配的文档会话可以发布。直接传路径的读取/另存命令按原契约运行，不能冒用成原路径保存。应用数据保护、临时来源、符号链接/reparse point、多别名以及不支持安全替换的文件系统须有拒绝或副本回退。
 - **提交**。复用 `workspace/atomic_write.rs` 的有界原子写和提交前摘要复查，补充文件/目录身份检查与同一文件的进程内串行化。覆盖前持久化原件备份及事务记录，记录旧、预期的新摘要和请求 ID。目标同目录暂存、同步，经过最后一次源校验再原子替换。Windows 的共享锁占用返回可重试状态。Unix 以提交前复查、原子替换及提交后读回界定保障范围，非协作的外部写入仍可能发生在边界内。结果不确定或进程中途退出后，比对这笔事务的旧、新摘要及实际磁盘摘要，再提供确认、重试或恢复。
@@ -189,7 +189,7 @@ stateDiagram-v2
 | 二次确认 | 点「恢复」后就地展开确认区，文案固定为「恢复会覆盖当前磁盘文件，当前未保存草稿保留为草稿。」，确认按钮为「恢复并重新打开」。 |
 | 键盘与读屏 | Tab 顺序为备份列表 → 另存该备份 → 取消 → 恢复；备份项可聚焦并朗读时间、摘要与来源；禁用控件的理由由关联文字和可聚焦上下文提供。 |
 
-备份生命周期如下。`dataSchemaVersion` 与 `backupPaths` 取模块清单，备份内容仍由核心在受限写入中生成；首批三个模块需在清单登记该路径，并同步迁移与备份夹具。
+备份生命周期如下。`dataSchemaVersion` 与 `backupPaths` 取模块清单，备份内容仍由核心在受限写入中生成；首批四个模块需在清单登记该路径，并同步迁移与备份夹具。
 
 | 项目 | 规则 |
 | --- | --- |
@@ -199,7 +199,7 @@ stateDiagram-v2
 | 跨 profile 隔离 | 备份目录、事务记录与恢复列表按 profile 分区，索引不跨 profile 复用；切换 profile 不显示也不清理其它 profile 的备份。 |
 | 崩溃后发现 | 启动或打开文档时，核心读取未完成事务记录，把记录的旧、新摘要与实际磁盘摘要比对：等于新摘要记为已提交，等于旧摘要记为未开始，两者都不等记为结果不确定且不自动写回。 |
 | 恢复写入 | 与保存共用同一受限写入：以当前磁盘摘要为前置条件，暂存、同步、替换前再次复查，替换后读回摘要；恢复不新增第二条写入路径。 |
-| 入口范围 | 只对当前用户打开、证实可写的普通本地 DOCX/XLSX/PPTX 提供；只读、签名、临时来源、符号链接/reparse point 与租约失效的会话不显示入口。 |
+| 入口范围 | 只对当前用户打开、证实可写的普通本地 DOCX/XLSX/PPTX/PDF 提供；只读、签名、临时来源、符号链接/reparse point 与租约失效的会话不显示入口。 |
 
 失败与边界：
 
@@ -254,16 +254,16 @@ stateDiagram-v2
 - 停用或切换模块版本时，核心在撤销 `docSessionId + epoch` 前完成同一决策；选择保留时先写完草稿再释放会话与租约，旧版本草稿仍保留并由新版本按 schema 兼容读，读不了时只读展示，不自动升级写入。
 - 未声明该能力的模块不显示「保留草稿」，关闭语义与 §1.1 第 4 点一致；不得用内存回调冒充已落盘。
 
-**模块能力矩阵**。当前 Word/PPT 共用 `useDocumentDraft`，Excel/PDF 各自持有草稿与保存状态；首批把 Word、Excel、PPT 统一到同一草稿日志，PDF 维持副本语义。
+**模块能力矩阵**。当前 Word/PPT 共用 `useDocumentDraft`，Excel/PDF 各自持有草稿与保存状态；首批把 Word、Excel、PPT、PDF 统一到同一草稿日志。
 
 | 模块 | 首批可恢复草稿 | 依据与差异 |
 | --- | --- | --- |
 | Word | 提供 | 模块前端已用 `useDocumentDraft` 注册保存与丢弃；新增版本化操作日志即可复用关闭守卫，`formatVersion` 由模块定义并随模块版本迁移。 |
 | Excel | 提供 | 编辑集合与公式状态在 BetterOffice XLSX 会话（兼容回退时为签名 Rust 宿主会话）；草稿由会话按 `revision` 导出操作批次，核心只持久化描述与操作体，恢复时先重开工作模型再回放。 |
 | PPT | 提供 | 与 Word 共用 `useDocumentDraft`；隔离 iframe 只提供选中页、形状与文本的稳定 ID，草稿记录操作，不保存渲染位图或页面截图。 |
-| PDF | 不提供 | 保持 §4.3 的只读/副本语义；表单草稿与保存状态由 `usePdfForms` 自持，首批不接入原路径保存，也不接入该草稿日志。 |
+| PDF | 提供 | 前端（当前 taomni 技术栈）与 PdfCraft 宿主配合：文档操作与保存走宿主会话，草稿由会话按 `revision` 导出操作批次，核心只持久化描述与操作体，恢复时先重开工作模型再回放；表单草稿由 `usePdfForms` 自持，接入时与宿主会话对齐。 |
 
-首批三个模块统一提供可恢复草稿；差异只在草稿记录的生成方（Word/PPT 在模块前端，Excel 在 BetterOffice 会话，兼容回退时在签名宿主）与回放失败时的降级（只读查看）。
+首批四个模块统一提供可恢复草稿；差异只在草稿记录的生成方（Word/PPT 在模块前端，Excel 在 BetterOffice 会话，兼容回退时在签名宿主，PDF 在 PdfCraft 宿主会话）与回放失败时的降级（只读查看）。
 
 **清理与配额**：
 
@@ -307,7 +307,7 @@ Excel 以 Microsoft 365 桌面 Excel 为主参照，WPS Sheets 补充中文界�
 | --- | --- | --- |
 | 归档依赖升级 | 独立 CORE 变更。锁定经审核的 zip 9.x，先延续原 deflate 能力，验证 core viewer、插件包验签读取、备份恢复、DeepSeek、LSP。Windows updater 的传递版本与调用路径单独核查，按上游可升级性记录。 | 以实际 `cargo tree` 和产品路径记录依赖处置结果。安全回归断言拒绝无效归档、错误时无发布、合法归档仍可读。 [Cargo 配置](../src-tauri/Cargo.toml) · [回归基线](taomni-modular-frontend-contract.md) |
 | 归档功能 | 原有列表/解压之外，先交付 ZIP 新建和独立副本，随后交付 7z 新建及在副本增删成员。AES 为独立功能，默认关闭，启用时校验密码、读取回验、关闭后的任务清理与失败恢复。复用归档状态、暂存和取消契约。 | RAR 保持读取和提取能力。优先放通 APK/JAR 到 ZIP 查看，再独立加入 CAB/LZH 和 ISO 读取。按库的实际编码支持显示可读范围。现有 256 MiB 展开量和 4,096 条目作为可配置默认值，保留输入、单条目及资源安全边界。 [归档实现](../src-tauri/src/viewer/archive.rs) · [cab](https://crates.io/crates/cab) · [delharc](https://crates.io/crates/delharc) · [hadris-iso](https://crates.io/crates/hadris-iso) |
-| PDF | 接入 PdfCraft（代码级，新增签名 Rust 宿主）：页面整理、合并/拆分、表单（含沙箱 JS）、标注、加密文件编辑与写回、涂黑、清理、OCR（仅内置 ocrs）、增量保存与原子写。验证旋转页标注坐标、多选页重排、合并/拆分、表单与密码的保存边界。签名保护提示进入插件页面。 | 用户打开原应用可读回表单和标注，区分独立 PDF 标注与绘入页面的结果。正文编辑（尤其 CJK）与拉丁文以外 OCR 为已知短板，按实际语料验收；渲染是否沿用 pdf.js 以实施验证为准；tesseract 外接路径关闭。 [PDF 页面操作](../src-tauri/plugins/taoffice-pdf/renderer/pdfPageEdits.js) |
+| PDF | 接入 PdfCraft（代码级，新增签名 Rust 宿主）：页面整理、合并/拆分、表单（含沙箱 JS）、标注、加密文件编辑与写回、涂黑、清理、OCR（仅内置 ocrs）、增量保存与原子写。验证旋转页标注坐标、多选页重排、合并/拆分、表单与密码的保存边界。签名保护提示进入插件页面。原路径保存按 DEC-03（v2.6 扩展）：前端（当前 taomni 技术栈）与宿主配合，Ctrl/⌘+S 写回原路径，复用 §4.3 的租约、冲突与备份机制。 | 用户打开原应用可读回表单和标注，区分独立 PDF 标注与绘入页面的结果。正文编辑（尤其 CJK）与拉丁文以外 OCR 为已知短板，按实际语料验收；渲染是否沿用 pdf.js 以实施验证为准；tesseract 外接路径关闭。 [PDF 页面操作](../src-tauri/plugins/taoffice-pdf/renderer/pdfPageEdits.js) |
 | Image | 用 `image-rs + photon-rs` 的可用子集做旋转、裁剪及像素标注。首批导出 PNG/JPEG，从可完整解码的像素源建立撤销历史。 | PSD/RAW 的图层与原始传感器数据用于预览。HEIC 以现有解码入口为主，编码在完成专利和分发核查后单列。常用位图目前由核心路由，若扩展到 PNG/JPEG 的编辑入口，保留核心默认预览，通过显式模块动作或设置启用。 [图像查看器](../src-tauri/plugins/taoffice-image/renderer/ImageViewer.jsx) |
 | Project | 保留 mpxj-rs 导入 MPP/MPX/MSPDI 和现有调度，先补多日历例外、手动任务边界及依赖变化时的明确反馈。 | 以 MSPDI XML 输出，在 Microsoft Project 核对日期、关键路径、前置、资源和原有基线。当前 COM 激活环境缺口保留在互操作台账。 [调度实现](../src-tauri/plugins/taoffice-project/renderer/projectSchedule.js) · [历史回执](taoffice-m4-verification.md#project-交换格式语料) |
 | Visio | libvisio WASM 依语料改进现有 SVG 渲染与简单形状写入。增加复杂 Master、连接器或 EMF 的保留与保真提示。 | 显示可编辑对象范围和系统应用/SVG/PDF 出口。 [Visio 查看器](../src-tauri/plugins/taoffice-visio/renderer/VisioViewer.jsx) |
@@ -315,7 +315,7 @@ Excel 以 Microsoft 365 桌面 Excel 为主参照，WPS Sheets 补充中文界�
 
 ## 6. 实施顺序
 
-开发完成可以按工作包验收。首批 Office 增强版在同一候选版本验收核心编辑、原路径保存、同格式往返和实际签名包。原路径写入的核心契约是首批三个模块生产启用的共同依赖，语料与交互实现可先使用已有副本发布通路验证。zip 升级作为独立的核心变更优先推进，PDF 和后续模块按自身包边界落地。
+开发完成可以按工作包验收。首批 Office 增强版在同一候选版本验收核心编辑、原路径保存、同格式往返和实际签名包。原路径写入的核心契约是首批四个模块生产启用的共同依赖，语料与交互实现可先使用已有副本发布通路验证。zip 升级作为独立的核心变更优先推进，后续模块按自身包边界落地。
 
 | 任务 | 代码所有者与直接交付 | 依赖和验收 |
 | --- | --- | --- |
@@ -325,7 +325,7 @@ Excel 以 Microsoft 365 桌面 Excel 为主参照，WPS Sheets 补充中文界�
 | TASK-04 Excel | `taoffice-excel/renderer/`（`Worksheet.jsx`、`useWorkbookEdits.js`、`CellEdit.jsx`）与 `module.json`。接入 BetterOffice XLSX 0.6.1 会话（Worker 内 WASM）：阶段一覆盖区域导航、输入/粘贴、公式和撤销；阶段二实现数字格式、列宽、冻结、按区域筛选与排序、清空范围、查找替换及其 `autoFilter`/`sortState`/`cols` 写入，条件格式与图表由引擎提供；透视表待核实后单列。calamine + IronCalc（`src/sessions.rs`、`src/workbook_copy/`）保留作兼容回退，前端与回退宿主分别测。 | TASK-02 的修订号契约。候选包集成依赖 TASK-03。AC-01/03、V-01/V-02/V-03/V-04/V-05。 |
 | TASK-05 Word | `taoffice-word/renderer/`（`WordViewer.jsx`、`wordXml.js`、`wordPageLayout.js`、`useWordPreview.js`）、`vite.config.ts` 和 `module.json`。将选区、IME、格式和布局接入 0.6.1 的编辑会话，增加文本框编辑与页面设置，保留兼容编辑。 | TASK-02，生产启用依赖 TASK-03。AC-01/04、V-01 至 V-05。 |
 | TASK-06 PPT | `taoffice-ppt/renderer/`（`PresentationViewer.jsx`、`presentationPackage.js`、`SlidePreview.jsx`、`SlideNavigation.jsx`）、`vite.config.ts` 和 `module.json`。接入文本/普通形状编辑与签名隔离渲染，增加备注、新增/复制/删除/重排页、母版套用、切换、动画和连接器，保持缩略图和现有兼容模式。 | TASK-02，生产启用依赖 TASK-03。AC-01/05、V-01 至 V-05。 |
-| TASK-07 PDF 和后续模块 | §5 各模块独立制定变更和案例。PDF 接入 PdfCraft（新增签名 Rust 宿主，git pin + craft-libs 依赖审计 + 称重），语料补齐可先开始。ZIP/7z 创建及加密在 TASK-01 后独立发布。 | AC-06/07/08、V-02/V-03/V-04/V-06。 |
+| TASK-07 PDF 和后续模块 | §5 各模块独立制定变更和案例。PDF 接入 PdfCraft（新增签名 Rust 宿主，git pin + craft-libs 依赖审计 + 称重），并接入原路径保存（DEC-03 扩展，前端仍用当前技术栈，与宿主通过模块命令配合）；语料补齐可先开始。ZIP/7z 创建及加密在 TASK-01 后独立发布。 | AC-01/02/06/07/08、V-02/V-03/V-04/V-06。 |
 | TASK-08 联调及发版 | 变更模块的 `module.json`、签名前端资产清单、四平台包、数据/备份/迁移夹具、feature-list、testid 目录、Browser/Native 用例和核心兼容契约。 | 首批 03–06 均就绪后集成，按 §8 上传回执并更新发布记录。V-02 至 V-06。 |
 
 ## 7. 决策记录
@@ -334,7 +334,7 @@ Excel 以 Microsoft 365 桌面 Excel 为主参照，WPS Sheets 补充中文界�
 | --- | --- | --- | --- |
 | DEC-01 引擎和自研界面 | D1 的 BetterOffice 主路径直接进入正式实现。采用框架无关 core 和 Taomni 编辑命令、布局与控件。基线包、可验证格式操作及兼容回退属于同一个交付任务。 | D1 用户已定，接入边界为本轮设计决定。 [BetterOffice 证据](#3-上游复核与选型) | AC-04/05，TASK-05/06，V-02/04/05 |
 | DEC-02 Excel | D2 改为 BetterOffice XLSX 作主路线，保留其全部 Excel 功能（公式计算、图表、条件格式、筛选、冻结、验证规则等，以回归语料为准；透视表编辑深度待核实），不只限于网格编辑。Taomni 自研窗口、功能区、公式栏和命令语义；React 组件在实施中评估是否可用，不默认采用。calamine + IronCalc + 手术式保存降为兼容回退，Univer 退出 D2。 | 2026-11-29 用户定案：BetterOffice 作 D2 主选，保留全部 Excel 功能。 | AC-03，TASK-04，V-01/02/03/04/05 |
-| DEC-03 首批保存 | v2.1 已提出原件备份并保护只读来源。线框 v1 对照了 A 先发同格式副本和 B 同批交付原路径保存。选定 B，普通本地 DOCX/XLSX/PPTX 的 Ctrl/⌘+S 写回当前路径，另存副本始终为独立命令。核心冲突检查、失败恢复和原件备份是交付组成部分。 | 2026-11-29 用户选择 B。对照线框为 1320×660、Excel 本地工作簿，§1.1/§4.3 为当前行为。 | AC-01/02，TASK-02/03/04/05/06，V-01/02/03/04 |
+| DEC-03 首批保存 | v2.1 已提出原件备份并保护只读来源。线框 v1 对照了 A 先发同格式副本和 B 同批交付原路径保存。选定 B，普通本地 DOCX/XLSX/PPTX/PDF 的 Ctrl/⌘+S 写回当前路径，另存副本始终为独立命令。核心冲突检查、失败恢复和原件备份是交付组成部分。 | 2026-11-29 用户选择 B；同日用户决定 PDF 纳入原路径保存（v2.6 扩展），前端与 PdfCraft 宿主配合，仍用当前 taomni 前端技术栈实现。对照线框为 1320×660、Excel 本地工作簿，§1.1/§4.3 为当前行为。 | AC-01/02，TASK-02/03/04/05/06/07，V-01/02/03/04 |
 | DEC-04 归档 | 保留 D7 的先升级再启用 ZIP/7z 创建和加密，RAR 用于提取，配置默认值延续现有。原来把安全依赖和全部归档功能塞进同一阶段，本轮拆成可单独交付的批次。 | D7 用户已定，发布批次为本轮设计决定。 [版本证据](#3-上游复核与选型) | AC-07，TASK-01/07，V-01/06 |
 | DEC-05 其它格式 | D3 PDF 改为 PdfCraft 代码级集成（taoffice-pdf 新增签名 Rust 宿主），pdf.js + @cantoo/pdf-lib 降为兼容回退；D4 Visio 沿用 libvisio WASM；D5 图像像素编辑、HEIC 编码单列；D6 Project 用 mpxj-rs 读、MSPDI 写；D9 视频及可选轨道增强。 | D3 用户已定（2026-11-29，代码级使用；taoffice 各模块为独立插件），D6 用户已定，D4/D5/D9 沿用 v2.1 的推荐。 | AC-06/08，TASK-07，V-02/03/04 |
 | DEC-06 协同和发布 | D8 的 Loro 只跟踪。D10 沿用 `media` 与候选状态，正式目录提升独立验收。D11 逐个签名包称重，100 MB 门禁继续沿用。 | 沿用 v2.1 推荐，按当前 schema、目录及回执要求细化。 | TASK-08，V-05/06 |
@@ -352,7 +352,7 @@ Excel 以 Microsoft 365 桌面 Excel 为主参照，WPS Sheets 补充中文界�
 
 | ID | 操作与可观察结果 | 工作包及验证 |
 | --- | --- | --- |
-| AC-01 原路径和副本 | 对三个干净的本地样本分别执行 §1 首批的各项操作，再按 Ctrl/⌘+S。重开同一路径读到编辑值。未改 OPC 部件摘要一致；§4.2.1 登记的首次保存受控例外（`word/document.xml` 属性序重排、页眉/页脚重新序列化、`docProps/core.xml` 时间戳）逐项列出，保存后自校验输出与授权清单一致，不得只引用引擎自报的保留计数。备份摘要等于保存前文件。继续编辑再点「另存副本」，取消后选区与状态正确，成功时得到新路径且原文件仍显示待保存。远程、归档、附件和签名样本保持适用的只读操作。 | TASK-02/03/04/05/06 · V-01/02/03/04 |
+| AC-01 原路径和副本 | 对四个干净的本地样本（DOCX、XLSX、PPTX、PDF）分别执行 §1 首批的各项操作，再按 Ctrl/⌘+S。重开同一路径读到编辑值。未改 OPC 部件摘要一致（PDF 样本按增量保存核对未改字节）；§4.2.1 登记的首次保存受控例外（`word/document.xml` 属性序重排、页眉/页脚重新序列化、`docProps/core.xml` 时间戳）逐项列出，保存后自校验输出与授权清单一致，不得只引用引擎自报的保留计数。备份摘要等于保存前文件。继续编辑再点「另存副本」，取消后选区与状态正确，成功时得到新路径且原文件仍显示待保存。远程、归档、附件和签名样本保持适用的只读操作。 | TASK-02/03/04/05/06/07 · V-01/02/03/04 |
 | AC-02 事务与恢复 | 两个窗口编辑同一文件，在一次保存后第二个提交返回冲突。冲突对话框只有「查看磁盘版本」与「另存副本」两个出口，强制覆盖不在首批、不得写入原路径。外部修改、版本切换、锁定、提交前失败和超限均保留草稿与当时的磁盘版本。替换后中断则在重启时依据实际摘要核对事务结果。指定备份的恢复流程、失败边界与入口范围见 AC-09。 | TASK-02/03 · V-01/02/03 |
 | AC-03 Excel | 输入公式和类型明确的值，Shift 扩展选区，F2 后通过公式栏定位，跨范围粘贴，Enter 完成并移动，撤销/重做后选择与值一致。相对、绝对、混合引用及跨表结果在引擎、界面和原应用一致。对区域设货币与百分比格式、调列宽、冻结首行首列、按列筛选并升降序排序、查找替换、清空范围；保存后重开，格式、列宽、冻结位置、筛选条件与隐藏行、排序结果均可读，合计行与跨表引用仍指向正确单元格。条件格式与图表的保存后重开与原应用一致；透视表能力以核实结论为准。超边界、损坏或受保护区域拒绝整批改动。 | TASK-02/04 · V-01/02/03/04/05 |
 | AC-04 Word | 在有同段多 run、页眉、表格、图片和文本框的样本中选区输入中文、拆分段落、设粗体、改现有表格单元格并按 Ctrl/⌘+Z 回退。双击文本框改字、Esc 回正文原选区；改纸张方向、行距与缩进后页面重排，撤销按一次操作回退。保存后 Word/WPS 读到最终正文、文本框文字和版面参数，未涉及的部件及复杂对象保持原值。 | TASK-02/05 · V-01/02/03/04/05 |
