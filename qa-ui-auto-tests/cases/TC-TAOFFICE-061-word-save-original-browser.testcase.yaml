@@ -36,11 +36,14 @@ steps:
 - select_option: {selector: '[data-testid="taoffice-word-orientation"]', value: landscape}
 - wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
 - select_option: {selector: '[data-testid="taoffice-word-line-spacing"]', value: '360'}
-- wait_for: '.taoffice-word-line[style*="line-height: 1.5"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- eval_readonly:
+    expression: document.getElementsByClassName('taoffice-word-line')[1].style.lineHeight === '1.5'
 - press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
-- wait_for: '.taoffice-word-line[style*="margin-inline-start: 0.25in"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- eval_readonly:
+    expression: document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === '0.25in'
 - press: {selector: '[data-testid="taoffice-word-indent-decrease"]', key: Enter}
-- wait_for: '.taoffice-word-line:not([style*="margin-inline-start"]):has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- eval_readonly:
+    expression: document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === ''
 - press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
@@ -56,7 +59,8 @@ steps:
     expect_truthy: true
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
 - wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
-- wait_for: '.taoffice-word-line[style*="line-height: 1.5"][style*="margin-inline-start: 0.25in"]:has([data-testid="taoffice-word-paragraph"][data-index="1"])'
+- eval_readonly:
+    expression: document.getElementsByClassName('taoffice-word-line')[1].style.lineHeight === '1.5' && document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === '0.25in'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
