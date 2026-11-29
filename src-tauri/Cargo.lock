@@ -11158,7 +11158,7 @@ dependencies = [
 
 [[package]]
 name = "taomni"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "aes 0.9.3",
  "aes-gcm 0.10.3",
