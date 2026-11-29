@@ -36,7 +36,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   const canAssemble = writable && Boolean(model && (host ? host.info.canAssemble : model.pageEditable) && !model.signed);
   const canAnnotate = writable && Boolean(model && (host ? host.info.canAnnotate : model.pageEditable) && !model.signed);
   const canEditPages = canAssemble || canAnnotate;
-  const original = Boolean(hostCanWrite && !host.info.encrypted && source.saveOriginal && (canEdit || canEditPages));
+  const original = Boolean(hostCanWrite && source.saveOriginal && (canEdit || canEditPages));
   const savedLayout = savedPages.current?.layout ?? pages;
   const formDirty = canEdit && model.fields.some((field) => {
     const original = originalValue(field);

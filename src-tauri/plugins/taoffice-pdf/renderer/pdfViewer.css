@@ -175,3 +175,13 @@
 .taoffice-pdf-markup-layer:focus-visible .taoffice-pdf-markup-cursor { visibility: visible; }
 
 .taoffice-pdf-annotation-list { max-height: 7rem; margin: 0; overflow: auto; overflow-wrap: anywhere; }
+.taoffice-pdf-security {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 8px;
+  border-top: 1px solid var(--taomni-card-border);
+  color: var(--taomni-text-muted);
+  font-size: var(--taomni-fs-small);
+}

@@ -16888,6 +16888,7 @@ TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
+TC-TAOFFICE-074 覆盖加密 PDF 表单原路径保存、密码拒绝、权限保留和同路径读回。
 TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复与 SVG 导出。
 TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放器的恢复操作。
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
@@ -17911,6 +17912,9 @@ controls:
     kind: interactive
   - id: taoffice-pdf-password-status
     selector: '[data-testid="taoffice-pdf-password-status"]'
+    kind: display
+  - id: taoffice-pdf-security
+    selector: '[data-testid="taoffice-pdf-security"]'
     kind: display
   - id: taoffice-pdf-unlock
     selector: '[data-testid="taoffice-pdf-unlock"]'

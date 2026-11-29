@@ -147,6 +147,7 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/locked.pdf', sha256: '${fixture.taoffice_locked_pdf_sha}'}
+- assert_not_visible: '[data-testid="taoffice-document-save"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

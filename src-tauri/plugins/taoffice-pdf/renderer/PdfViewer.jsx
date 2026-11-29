@@ -11,6 +11,7 @@ import { usePdfForms } from "./usePdfForms.js";
 import { openPdfHost } from "./pdfHost.js";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { LockKeyhole } from "lucide-react";
 import styles from "./pdfViewer.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -320,5 +321,8 @@ export default function PdfViewer({ document: source, active, api }) {
           viewportWidth={zoom ? 0 : viewportWidth} label={label} />}
       </div>
     </div>
+    {engine?.host?.info.encrypted && <p role="status" className="taoffice-pdf-security" data-testid="taoffice-pdf-security">
+      <LockKeyhole size={14} aria-hidden="true" />{label("已加密 · 已解锁", "Encrypted · Unlocked")}
+    </p>}
   </div>;
 }

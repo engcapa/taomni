@@ -1776,6 +1776,7 @@
 - `[data-testid="taoffice-pdf-retry"]` — interactive — F-FILEOPEN-1.taoffice-pdf-retry
 - `[data-testid="taoffice-pdf-password"]` — interactive — F-FILEOPEN-1.taoffice-pdf-password
 - `[data-testid="taoffice-pdf-password-status"]` — display — F-FILEOPEN-1.taoffice-pdf-password-status
+- `[data-testid="taoffice-pdf-security"]` — display — F-FILEOPEN-1.taoffice-pdf-security
 - `[data-testid="taoffice-pdf-unlock"]` — interactive — F-FILEOPEN-1.taoffice-pdf-unlock
 - `[data-testid="taoffice-pdf-password-cancel"]` — interactive — F-FILEOPEN-1.taoffice-pdf-password-cancel
 - `[data-testid="taoffice-pdf-password-open"]` — interactive — F-FILEOPEN-1.taoffice-pdf-password-open

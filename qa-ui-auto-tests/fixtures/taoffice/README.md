@@ -4,6 +4,9 @@ WinRAR 6.11 created `records.RAR` with `-ma5 -m5 -s` and `legacy.rar` with `-ma4
 
 `quarterly.xlsx` includes the `QuarterlyTotals` spreadsheet table over `Totals!A1:C3`. Row 1 matches the table column metadata. Rows 2 and 3 hold text and numeric data plus formulas with cached results. The browser fixture mirrors the edit restrictions. The native case saves and reopens a copy and checks the original header.
 
+
+`locked-order-form.pdf` is an AES-128 copy of `order-form.pdf` created with pypdf 6.9.1. Its fixture passwords are `open-order` and `owner-order`. The user password permits printing, form filling and screen reader access. The case checks that the saved PDF still requires a password, preserves those permissions and carries the updated Contact value.
+
 - `planning-notes.docx` is a two-page Word fixture with a header, footer, an italic paragraph with a bold run, and a table. The cases edit the mixed-format paragraph and a table cell, then verify the styled run and surrounding document.
 - LibreOffice Writer 24.2.7.2 exported `legacy-notes.doc`, `legacy-notes.odt` and `legacy-notes.rtf` from `planning-notes.docx`. Each fixture has the same body, table and second-page text. The DOC export uses the Microsoft Word 97 filter.
 - `rollout.mppx` is an MSPDI fixture with a summary task, a milestone, a predecessor and one resource assignment. Native coverage opens these bytes as `rollout.xml`.
