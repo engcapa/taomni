@@ -41,6 +41,22 @@ class FillPasteTest(unittest.TestCase):
             self.assertTrue(record["clipboardRetained"])
             self.assertEqual(record["bytes"], len(SOURCE.encode("utf-8")))
 
+    def test_wkwebview_selects_all_through_appkit_before_pasting(self):
+        with TemporaryDirectory() as directory:
+            ctx = SimpleNamespace(session=Mock(transport="macOS WKWebView bridge"),
+                                  case_dir=Path(directory))
+            calls = Mock()
+            with patch.object(host_clipboard, "set_text"), \
+                    patch.object(host_clipboard, "get_text", return_value=SOURCE), \
+                    patch("qa_ui_auto.native_paste.select_all") as select, \
+                    patch("qa_ui_auto.native_paste.run") as paste:
+                calls.attach_mock(select, "select")
+                calls.attach_mock(paste, "paste")
+                _do_fill(ctx, ARGS)
+            self.assertEqual([call[0] for call in calls.mock_calls], ["select", "paste"])
+            select.assert_called_once_with(ctx, {"selector": ".cm-content"})
+            ctx.session.press_combo.assert_not_called()
+
     def test_native_clipboard_mismatch_never_pastes_or_falls_back(self):
         with TemporaryDirectory() as directory:
             ctx = SimpleNamespace(session=Mock(), case_dir=Path(directory))

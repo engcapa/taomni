@@ -95,9 +95,9 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
 - click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: Control+c, macos_key: Meta+c}
+- native_copy: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]'}
 - click: '[data-testid="taoffice-excel-cell"][data-address="F3"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+v, macos_key: Meta+v}
+- native_paste: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]'}
 - wait_for: '[data-testid="taoffice-excel-formula"][value="=C3+$B$2+C$2+$B3"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+z, macos_key: Meta+z}
 - wait_for: '[data-testid="taoffice-excel-formula"][value=""]'

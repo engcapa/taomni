@@ -240,6 +240,10 @@ executable. Uses X11/Mutter/Win32 input/System Events; permissions/ambiguous
 ownership fail, with no synthetic ClipboardEvent fallback. Seed the real OS
 clipboard with `host_clipboard` first and assert content/disk afterwards.
 
+`native_copy: {selector}` uses the same focused window and delivers Ctrl+C
+or Cmd+C. Pair it with `native_paste` to verify a system clipboard round trip.
+The transport is recorded in native-copy.jsonl.
+
 `assert_markdown_artifact: {kind: source|pasted-image|html|png|docx|markdown|absent, path, source, timeout_sec?}`
 is native-only, run-root confined and independent of viewer IPC. Checks saved
 source hashes; pasted PNG pixels; HTML embedded image pixels; nonblank PNG;
