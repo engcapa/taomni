@@ -1,0 +1,151 @@
+import { fromTsv } from "@betteroffice/xlsx/headless";
+import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
+import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
+import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
+import { Worksheet } from "./Worksheet.jsx";
+import { COLUMNS, ROWS } from "./workbook.js";
+import { useWorkbookSession } from "./useWorkbookSession.js";
+
+const { React } = globalThis.__taomniHost;
+const EMPTY_EDITS = new Map();
+const ORIGIN = { row: 0, column: 0 };
+
+export function WorkbookWorkspace({ session, source, active, label }) {
+  const id = React.useId();
+  const cursors = React.useRef(new Map());
+  const [sheetIndex, setSheetIndex] = React.useState(0);
+  const [cursor, setCursor] = React.useState(ORIGIN);
+  const [selection, setSelection] = React.useState(null);
+  const [columnWidth, setColumnWidth] = React.useState("12");
+  const [range, setRange] = React.useState(null);
+  const [projectionError, setProjectionError] = React.useState("");
+  const editor = useWorkbookSession(session, source);
+  const sheet = session.sheets[sheetIndex];
+  const row = Math.floor(cursor.row / ROWS) * ROWS;
+  const column = Math.floor(cursor.column / COLUMNS) * COLUMNS;
+  const pending = range?.sheet !== sheet.sheetId || range?.start.row !== row || range?.start.column !== column
+    || range?.window.revision !== editor.revision;
+  const visible = range?.sheet === sheet.sheetId ? range : null;
+
+  React.useEffect(() => {
+    let current = true;
+    setProjectionError("");
+    void session.call("view", { sheetId: sheet.sheetId, row, column }).then((window) => {
+      if (current) setRange({ sheet: sheet.sheetId, start: { row, column }, window });
+    }).catch((failure) => {
+      if (current) setProjectionError(failure.message);
+    });
+    return () => { current = false; };
+  }, [session, sheet.sheetId, row, column, editor.revision]);
+
+  function chooseSheet(index) {
+    if (index === sheetIndex) return;
+    cursors.current.set(sheetIndex, cursor);
+    setSheetIndex(index);
+    setCursor(cursors.current.get(index) ?? ORIGIN);
+    setSelection(null);
+  }
+
+  const showConflict = !!source.openDiskVersion && editor.error.startsWith("conflict:");
+  const permitted = editor.permitted && sheet.editable;
+  const copyLabel = label("另存副本…", "Save a copy…");
+  const saveLabel = source.saveOriginal ? label("保存", "Save") : copyLabel;
+  const copy = () => { void editor.save({ copy: true }).catch(() => {}); };
+  const save = () => { void editor.save().catch(() => {}); };
+  const groupDisabled = !permitted || editor.busy || pending;
+  const anchor = selection ?? cursor;
+  const start = { row: Math.min(anchor.row, cursor.row), column: Math.min(anchor.column, cursor.column) };
+  const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
+  const frozen = !!visible?.window.frozenRows && !!visible?.window.frozenCols;
+  const groups = [
+    { id: "home", label: label("开始", "Home"), groups: [{
+      label: label("数字", "Number"),
+      content: <>
+        <Button disabled={groupDisabled} data-testid="taoffice-excel-currency"
+          onClick={() => void editor.format(sheet.sheetId, start, end, "currency")}>{label("货币格式", "Currency format")}</Button>
+        <Button disabled={groupDisabled} data-testid="taoffice-excel-percent"
+          onClick={() => void editor.format(sheet.sheetId, start, end, "percent")}>{label("百分比格式", "Percent format")}</Button>
+      </>,
+    }, {
+      label: label("单元格", "Cells"),
+      content: <form className="taoffice-excel-dimensions" onSubmit={(event) => {
+        event.preventDefault();
+        void editor.resize(sheet.sheetId, start.column, end.column, Number(columnWidth));
+      }}>
+        <label>{label("列宽", "Column width")}
+          <input className="taomni-input" type="number" min={3} max={60} step={0.25}
+            data-testid="taoffice-excel-column-width" disabled={groupDisabled}
+            value={columnWidth} onChange={(event) => setColumnWidth(event.target.value)} />
+        </label>
+        <Button type="submit" disabled={groupDisabled || !columnWidth}
+          data-testid="taoffice-excel-apply-width">{label("应用列宽", "Apply column width")}</Button>
+      </form>,
+    }, {
+      label: label("编辑", "Editing"), content: <Button disabled={groupDisabled}
+        onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>,
+    }] },
+    { id: "view", label: label("视图", "View"), groups: [{
+      label: label("窗口", "Window"),
+      content: <Button disabled={groupDisabled} data-testid="taoffice-excel-freeze"
+        aria-pressed={frozen} onClick={() => void editor.freeze(sheet.sheetId, !frozen)}>
+        {frozen ? label("取消冻结", "Unfreeze panes") : label("冻结首行和首列", "Freeze first row and column")}
+      </Button>,
+    }],
+    },
+  ];
+
+  const gridEditor = {
+    ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true,
+    onSelect: (first) => setSelection(first),
+    apply: (sheetId, _address, _original, input) => editor.apply(sheetId, cursor, [[input]]),
+    paste: (sheetId, start, text) => {
+      if (text) void editor.apply(sheetId, start, fromTsv(text));
+    },
+  };
+  return <div className="taoffice-excel taoffice-excel-enhanced" data-testid="taoffice-excel"
+    onKeyDown={(event) => {
+      if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      const modifier = source.platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s" && editor.dirty) {
+        event.preventDefault();
+        event.stopPropagation();
+        save();
+        return;
+      }
+      if (!event.target.closest("input, textarea")) documentHistoryShortcut(event, source.platform, editor);
+    }}>
+    <DocumentRibbon name={source.name} platform={source.platform} label={label}
+      draft={editor} canSave={editor.dirty && !editor.busy} onSave={save} saveLabel={saveLabel}
+      saveTestId={editor.permitted ? source.saveOriginal ? "taoffice-document-save" : "taoffice-excel-save-copy" : undefined}
+      copy={editor.permitted && source.saveOriginal && <Button data-testid="taoffice-excel-save-copy"
+        disabled={!editor.dirty || editor.busy || editor.saving} onClick={copy}>{copyLabel}</Button>}
+      groupsByTab={groups} testId="taoffice-excel-ribbon" />
+    {!permitted && <p className="taoffice-excel-feedback" role="status" data-testid="taoffice-excel-readonly">
+      {label("此工作表只读。", "This worksheet is read only.")}
+    </p>}
+    {projectionError && <p role="alert" className="taoffice-excel-feedback">{projectionError}</p>}
+    {!visible && !projectionError && <p role="status" className="taoffice-excel-feedback">{label("正在读取工作表…", "Reading worksheet…")}</p>}
+    <section id={`${id}-worksheet`} aria-labelledby={`${id}-sheet-${sheetIndex}`}
+      role="tabpanel" className="taoffice-excel-panel">
+      {visible && <Worksheet key={sheet.sheetId} range={visible} cursor={cursor} move={setCursor}
+        active={active} pending={pending} label={label} platform={source.platform} editor={gridEditor} />}
+    </section>
+    <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
+      {session.sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
+        type="button" className="taomni-section-tab" {...sectionTab(sheetIndex === index)}
+        aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet"
+        onClick={() => chooseSheet(index)}>{entry.name}</button>)}
+    </SectionTabs>
+    {showConflict && <DocumentSaveConflict label={label} source={source} draft={editor} />}
+    {editor.error && !showConflict && <p role="alert" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-error">{editor.error}</p>}
+    {editor.output && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-output">
+      {label("已保存副本", "Saved copy")} {editor.output}
+    </p>}
+    {editor.revision > 0 && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-calculation">
+      {pending ? label("正在计算公式…", "Calculating formulas…") : visible?.window.recalculated
+        ? label("公式已重算。", "Formulas recalculated.")
+        : label("部分公式保留了缓存结果。", "Some formulas retain cached results.")}
+    </p>}
+  </div>;
+}

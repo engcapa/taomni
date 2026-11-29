@@ -17377,6 +17377,39 @@ controls:
   - id: taoffice-excel-readonly
     selector: '[data-testid="taoffice-excel-readonly"]'
     kind: display
+  - id: taoffice-excel-ribbon
+    selector: '[data-testid="taoffice-excel-ribbon"]'
+    kind: display
+  - id: taoffice-excel-compatibility
+    selector: '[data-testid="taoffice-excel-compatibility"]'
+    kind: display
+  - id: taoffice-excel-ribbon-tab-home
+    selector: '[data-testid="taoffice-excel-ribbon-tab-home"]'
+    kind: interactive
+  - id: taoffice-excel-ribbon-tab-view
+    selector: '[data-testid="taoffice-excel-ribbon-tab-view"]'
+    kind: interactive
+  - id: taoffice-excel-ribbon-undo
+    selector: '[data-testid="taoffice-excel-ribbon-undo"]'
+    kind: interactive
+  - id: taoffice-excel-ribbon-redo
+    selector: '[data-testid="taoffice-excel-ribbon-redo"]'
+    kind: interactive
+  - id: taoffice-excel-currency
+    selector: '[data-testid="taoffice-excel-currency"]'
+    kind: interactive
+  - id: taoffice-excel-percent
+    selector: '[data-testid="taoffice-excel-percent"]'
+    kind: interactive
+  - id: taoffice-excel-column-width
+    selector: '[data-testid="taoffice-excel-column-width"]'
+    kind: interactive
+  - id: taoffice-excel-apply-width
+    selector: '[data-testid="taoffice-excel-apply-width"]'
+    kind: interactive
+  - id: taoffice-excel-freeze
+    selector: '[data-testid="taoffice-excel-freeze"]'
+    kind: interactive
   - id: taoffice-excel-edit-cell
     selector: '[data-testid="taoffice-excel-edit-cell"]'
     kind: interactive

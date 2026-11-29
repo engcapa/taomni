@@ -306,6 +306,12 @@ importers:
         specifier: ^8.21.3
         version: 8.21.3
 
+  src-tauri/plugins/taoffice-excel:
+    dependencies:
+      '@betteroffice/xlsx':
+        specifier: 0.6.1
+        version: 0.6.1
+
 packages:
 
   '@adobe/css-tools@4.5.0':
@@ -340,6 +346,23 @@ packages:
   '@babel/runtime@7.29.7':
     resolution: {integrity: sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==}
     engines: {node: '>=6.9.0'}
+
+  '@betteroffice/fonts-latin@0.5.0':
+    resolution: {integrity: sha512-5UJ1dXI16BP6CpyX+JDJgLb4zrKLIkjts6GUj+mGiSTHMJ2yv4EYn/Ln3zRkOVrJD/I9365+5ORJtwwqi/3U2Q==}
+
+  '@betteroffice/fonts@0.5.0':
+    resolution: {integrity: sha512-Oa4J36vIht33HG9FMZ+JYpxeE7mqUc9osCCdQSBBoYe1+LuD0K6loT5FZ0AF+i/YamA1D8M/6sXnzcZOBzGUaQ==}
+    peerDependencies:
+      '@betteroffice/fonts-cjk': ^0
+      '@betteroffice/fonts-intl': ^0
+    peerDependenciesMeta:
+      '@betteroffice/fonts-cjk':
+        optional: true
+      '@betteroffice/fonts-intl':
+        optional: true
+
+  '@betteroffice/xlsx@0.6.1':
+    resolution: {integrity: sha512-KxN1EA/QuBd8pQgxyNUS7ASqicUOREp/MV5lkLOYzzFD8RsxsPymI5RAJ+xnFFNlbLYUzjYqzy+tUQPJxafpJQ==}
 
   '@borewit/text-codec@0.2.3':
     resolution: {integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==}
@@ -2537,6 +2560,19 @@ snapshots:
   '@babel/helper-validator-identifier@7.29.7': {}
 
   '@babel/runtime@7.29.7': {}
+
+  '@betteroffice/fonts-latin@0.5.0': {}
+
+  '@betteroffice/fonts@0.5.0':
+    dependencies:
+      '@betteroffice/fonts-latin': 0.5.0
+
+  '@betteroffice/xlsx@0.6.1':
+    dependencies:
+      '@betteroffice/fonts': 0.5.0
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
 
   '@borewit/text-codec@0.2.3': {}
 

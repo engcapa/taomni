@@ -1,0 +1,239 @@
+import { openWorkbook } from "@betteroffice/xlsx";
+import { unzipSync } from "fflate";
+import { COLUMNS, ROWS, columnName } from "./workbook.js";
+
+export const MAX_WORKBOOK_BYTES = 16 << 20;
+export const MAX_BATCH_CELLS = 4096;
+
+function packageParts(bytes) {
+  if (!bytes.byteLength || bytes.byteLength > MAX_WORKBOOK_BYTES) {
+    throw new Error("Workbook preview is limited to 16 MiB.");
+  }
+  const names = new Set();
+  let expanded = 0;
+  return unzipSync(bytes, { filter(part) {
+    if (part.name.endsWith("/")) return false;
+    if (names.has(part.name) || part.name.split("/").some((segment) => !segment || segment === "..")
+      || /[:\\\x00]/.test(part.name)) throw new Error("Invalid workbook package part.");
+    names.add(part.name);
+    expanded += part.originalSize;
+    if (names.size > 8192 || expanded > 128 << 20) throw new Error("Expanded workbook exceeds preview limits.");
+    return true;
+  } });
+}
+
+function samePart(a, b) {
+  if (a.length === b.length && a.every((value, index) => value === b[index])) return true;
+  // The engine normalizes the line break following the XML declaration.
+  // Compare that serialization change only after checking both byte streams.
+  if (Math.abs(a.length - b.length) > 2 || a[0] !== 60 || b[0] !== 60) return false;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    const normalize = (part) => decoder.decode(part).replace(/^(<\?xml\s[^?]*\?>)\r?\n/u, "$1");
+    return normalize(a) === normalize(b);
+  } catch {
+    return false;
+  }
+}
+
+function checkedResult(result) {
+  if (!result.ok) throw new Error(result.failures?.map((failure) => failure.code).join(", ") || "The workbook rejected this operation.");
+  return result;
+}
+
+function address(row, column) {
+  return columnName(column) + (row + 1);
+}
+
+function rangeTarget(sheetId, start, end) {
+  return { sheetId, range: { kind: "rowCol", start: { row: start.row, col: start.column }, end: { row: end.row, col: end.column } } };
+}
+
+function rectangle(topLeft, rows, columns) {
+  const { row, column } = topLeft;
+  if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0
+    || rows < 1 || columns < 1 || rows * columns > MAX_BATCH_CELLS
+    || row + rows > 1048576 || column + columns > 16384) {
+    throw new Error("The range exceeds the workbook editing limit.");
+  }
+  return { row: row + rows - 1, column: column + columns - 1 };
+}
+
+function decodeAddress(value) {
+  const match = /^([A-Z]+)(\d+)$/.exec(value);
+  if (!match) throw new Error("Invalid workbook range address.");
+  return {
+    row: Number(match[2]) - 1,
+    column: Array.from(match[1]).reduce((index, char) => index * 26 + char.charCodeAt(0) - 64, 0) - 1,
+  };
+}
+
+export class WorkbookSession {
+  constructor(bytes) {
+    this.base = packageParts(bytes);
+    this.handle = openWorkbook(bytes);
+    this.revision = 0;
+    this.states = [{ identity: 0, styles: false }];
+    this.position = 0;
+    try {
+      const catalog = checkedResult(this.handle.readCells({ ranges: [] }));
+      this.version = catalog.version;
+      this.sheets = catalog.sheets.filter(({ visibility, kind }) => (!visibility || visibility === "visible") && kind === "worksheet");
+      this.readOnly = Object.keys(this.base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/"));
+      const structure = this.handle.exportStructured({ maxCells: 4096, maxBytes: 4 << 20 });
+      if (!structure.ok || !this.sheets.length) throw new Error("The workbook has no accessible worksheet model.");
+      this.tableHeaders = structure.content.sheets.flatMap((sheet) => sheet.tables.map((table) => {
+        const [start, end = start] = table.anchor.a1.split(":").map(decodeAddress);
+        return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
+      }));
+    } catch (failure) {
+      this.dispose();
+      throw failure;
+    }
+  }
+
+  describe() {
+    return { sheets: this.sheets, readOnly: this.readOnly, ...this.state() };
+  }
+
+  dispose() { this.handle.dispose(); }
+
+  state() {
+    const { canUndo, canRedo } = this.handle.historyState();
+    return { revision: this.revision, identity: this.states[this.position].identity, canUndo, canRedo };
+  }
+
+  view({ sheetId, row, column }) {
+    const index = this.sheetIndex(sheetId);
+    const { usedRange } = this.handle.selectionData(index, 0, 0, "usedRange");
+    const rows = Math.max(ROWS, (usedRange?.bottom ?? 0) + 1, row + 1);
+    const columns = Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
+    const end = rectangle({ row, column }, Math.min(ROWS, rows - row), Math.min(COLUMNS, columns - column));
+    const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
+    const { frozenRows, frozenCols } = this.handle.sheetInfoFor(index);
+    const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
+      Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));
+    const cells = ranges[0].cells.flatMap((line, offset) => line.map((cell, horizontal) => {
+      const rowIndex = row + offset;
+      const columnIndex = column + horizontal;
+      const tableMetadata = this.restrictedTableCell(sheetId, rowIndex, columnIndex);
+      return { row: rowIndex, column: columnIndex, value: cell.displayText, input: this.handle.cell(index, rowIndex, columnIndex).input,
+        formula: cell.formula, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
+          (sheet) => sheet.sheetId === sheetId && sheet.editable) ? "input" : undefined };
+    }));
+    return { rows, columns, cells, frozenRows, frozenCols, columnWidths,
+      recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
+      ...this.state() };
+  }
+
+  apply({ revision, sheetId, start, inputs }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    if (!Array.isArray(inputs) || !Array.isArray(inputs[0])) throw new Error("Enter a rectangular cell range.");
+    const rows = inputs.length;
+    const columns = inputs[0].length;
+    const end = rectangle(start, rows, columns);
+    for (let row = 0; row < rows; row++) {
+      if (inputs[row].length !== columns) throw new Error("Enter a rectangular cell range.");
+      for (let column = 0; column < columns; column++) {
+        if (typeof inputs[row][column] !== "string" || inputs[row][column].length > 32767
+          || this.restrictedTableCell(sheetId, start.row + row, start.column + column)) {
+          throw new Error("The range contains a table heading, total or invalid input.");
+        }
+      }
+    }
+    return this.applyBatch([{ op: "setCellInputs", target: rangeTarget(sheetId, start, end), inputs }]);
+  }
+
+  format({ revision, sheetId, start, end, format }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (!["automatic", "currency", "percent"].includes(format)) throw new Error("Choose a supported number format.");
+    const style = format === "percent" ? { type: "custom", pattern: "0%" } : format;
+    return this.applyBatch([{ op: "setNumberFormat", target: rangeTarget(sheetId, start, end), format: style }], true);
+  }
+
+  freeze({ revision, sheetId, frozen }) {
+    this.checkRevision(revision);
+    const index = this.sheetIndex(sheetId);
+    const pane = frozen ? { rows: 1, cols: 1, top_left: { row: 1, col: 1 } } : null;
+    const result = this.handle.applyOps([{ type: "setFreezePane", sheet: index, pane }]);
+    if (result.applied) this.advance();
+    return this.state();
+  }
+
+  resize({ revision, sheetId, first, last, width }) {
+    this.checkRevision(revision);
+    const index = this.sheetIndex(sheetId);
+    if (!Number.isFinite(width) || width < 3 || width > 60) throw new Error("Enter a column width between 3 and 60.");
+    rectangle({ row: 0, column: first }, 1, last - first + 1);
+    const operations = Array.from({ length: last - first + 1 }, (_, offset) => (
+      { type: "setColWidth", sheet: index, col: first + offset, width }
+    ));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  applyBatch(steps, styles = false) {
+    const request = { expectVersion: this.version, steps };
+    checkedResult(this.handle.validateEdits(request));
+    const result = checkedResult(this.handle.applyEdits(request));
+    if (result.receipts?.some((receipt) => receipt.changed) || this.handle.historyState().undoDepth > this.position) {
+      this.advance(styles);
+    }
+    return this.state();
+  }
+
+  advance(styles = false) {
+    const previous = this.states[this.position];
+    this.position++;
+    this.states.length = this.position;
+    this.states.push({ identity: ++this.revision, styles: previous.styles || styles });
+    this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
+  }
+
+  move({ revision, direction }) {
+    this.checkRevision(revision);
+    if (direction !== "undo" && direction !== "redo") throw new Error("Invalid history command.");
+    const result = this.handle[direction]();
+    if (result.applied) {
+      this.position += direction === "undo" ? -1 : 1;
+      this.revision++;
+      this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
+    }
+    return this.state();
+  }
+
+  save({ revision }) {
+    this.checkRevision(revision);
+    const { bytes, warnings } = this.handle.saveWithWarnings();
+    if (warnings.length) throw new Error("Excel package changes need review before saving.");
+    const candidate = packageParts(bytes);
+    const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
+    for (const part of changed) {
+      if (this.base[part] && candidate[part] && samePart(this.base[part], candidate[part])) continue;
+      if (/^xl\/worksheets\/sheet\d+\.xml$/.test(part) || part === "xl/sharedStrings.xml") continue;
+      if (part === "xl/styles.xml" && this.states[this.position].styles) continue;
+      throw new Error("The workbook could not preserve package part " + part + ".");
+    }
+    return bytes;
+  }
+
+  checkRevision(revision) {
+    if (this.readOnly) throw new Error("This workbook bears a digital signature.");
+    if (revision !== this.revision) throw new Error("Refresh the current worksheet revision before trying again.");
+  }
+
+  sheetIndex(sheetId) {
+    const index = this.handle.sheetInfo().sheetIds.indexOf(sheetId);
+    if (index < 0 || !this.sheets.some((sheet) => sheet.sheetId === sheetId)) throw new Error("The worksheet is unavailable.");
+    return index;
+  }
+
+  restrictedTableCell(sheetId, row, column) {
+    return this.tableHeaders.some(({ sheetId: id, start, end, headers, totals }) => id === sheetId
+      && start.column <= column && column <= end.column && start.row <= row && row <= end.row
+      && (row < start.row + headers || row > end.row - totals));
+  }
+}

@@ -37,9 +37,9 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM(Totals!C2:C3)'}
 - press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowLeft}
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '12'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+z, macos_key: Meta+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '12'}
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '24'}
 - assert_disabled: '[data-testid="taoffice-excel-save-copy"]'
 - press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}

@@ -142,3 +142,47 @@
 .taoffice-excel-feedback button {
   margin-inline-end: 8px;
 }
+
+.taoffice-excel-enhanced .taoffice-excel-sheets {
+  border-top: 1px solid var(--taomni-card-border);
+  border-bottom: 0;
+  background: var(--taomni-card-bg);
+}
+
+.taoffice-excel-enhanced .taoffice-excel-formula {
+  background: var(--taomni-card-bg);
+  border-bottom: 1px solid var(--taomni-card-border);
+}
+
+.taoffice-excel-formula .taoffice-excel-name-box {
+  flex: none;
+  width: 9ch;
+  text-align: center;
+}
+
+.taoffice-excel-dimensions,
+.taoffice-excel-dimensions label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.taoffice-excel-dimensions input {
+  width: 7ch;
+}
+
+.taoffice-excel-enhanced [data-frozen-row] > * {
+  position: sticky;
+  top: 27px;
+  background: var(--taomni-card-bg);
+  z-index: var(--taomni-z-sticky);
+}
+
+.taoffice-excel-enhanced [data-frozen-column] {
+  position: sticky;
+  background: var(--taomni-card-bg);
+}
+
+.taoffice-excel-enhanced :is(thead, [data-frozen-row]) [data-frozen-column] {
+  z-index: var(--taomni-z-docked-overlay);
+}

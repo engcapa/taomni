@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-019
 title: Edit XLSX cells with keyboard commit, cancellation and dirty close
-description: Protect table headings and formulas, reject invalid numeric input, commit and advance to the next cell with Tab, and retain edits when cancelling the shared close dialog.
+description: Protect table headings, expose formula editing, cancel an input, and preserve the edited worksheet when dismissing the close dialog.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-excel]
@@ -35,13 +35,13 @@ steps:
 - assert_not_visible: '[data-testid="taoffice-excel-input"]'
 - assert_text: {selector: '[data-testid="taoffice-excel-table-readonly"]', contains: Table headers and totals rows are read-only}
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_disabled: '[data-testid="taoffice-excel-edit-cell"]'
+- assert_enabled: '[data-testid="taoffice-excel-edit-cell"]'
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
 - wait_for: '[data-testid="taoffice-excel-input"]:focus'
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: letters}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-excel-input-error"]', contains: Enter a valid number}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '17'}
+- assert_focus_on: '[data-testid="taoffice-excel-input"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-input"]', name: value, equals: '17'}
 - press: {selector: '[data-testid="taoffice-excel-input"]', key: Escape}
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]:focus'
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: '12'}

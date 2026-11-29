@@ -39,7 +39,8 @@ jobs:
             screenshot) dependencies=(vite-plugins/screenshotOcr.ts scripts/stage-vnc-frontend.py) ;;
             sockscap) dependencies=(src/lib/sockscap src/lib/sockscap.ts src/lib/sessionPaths.ts src/lib/sockscapPreflight.ts) ;;
             rdp-server|vnc-server|servers) dependencies=(vite-plugins/serverSettings.ts src/lib/servers) ;;
-            taoffice-pdf|taoffice-excel) dependencies=() ;;
+            taoffice-pdf) dependencies=() ;;
+            taoffice-excel) dependencies=(src-tauri/plugins/taoffice-excel/package.json) ;;
             taoffice-image) dependencies=(src-tauri/plugins/taoffice-image/heif-wasm scripts/rust-wasm-notices.py) ;;
             taoffice-visio) dependencies=(src-tauri/plugins/taoffice-visio/wasm src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js) ;;
             taoffice-video) dependencies=(src-tauri/plugins/taoffice-video/frontend) ;;
@@ -55,7 +56,7 @@ jobs:
             *) echo 'Unknown module frontend' >&2; exit 1 ;;
           esac
           case "$MODULE_SLUG" in
-            mail|mfa|rdp-client|sockscap|vnc-client|taoffice-video|taoffice-ppt|taoffice-visio|taoffice-image|taoffice-word) dependencies+=(src-tauri/crates/taomni-plugin-api/frontend/ui) ;;
+            mail|mfa|rdp-client|sockscap|vnc-client|taoffice-video|taoffice-ppt|taoffice-visio|taoffice-image|taoffice-word|taoffice-excel) dependencies+=(src-tauri/crates/taomni-plugin-api/frontend/ui) ;;
           esac
           case "$MODULE_SLUG" in
             mail|mfa|sockscap|vnc-client) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;

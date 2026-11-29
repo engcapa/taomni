@@ -1599,6 +1599,17 @@
 - `[data-testid="taoffice-excel-formula"]` — display — F-FILEOPEN-1.taoffice-excel-formula
 - `[data-testid="taoffice-excel-error"]` — display — F-FILEOPEN-1.taoffice-excel-error
 - `[data-testid="taoffice-excel-readonly"]` — display — F-FILEOPEN-1.taoffice-excel-readonly
+- `[data-testid="taoffice-excel-ribbon"]` — display — F-FILEOPEN-1.taoffice-excel-ribbon
+- `[data-testid="taoffice-excel-compatibility"]` — display — F-FILEOPEN-1.taoffice-excel-compatibility
+- `[data-testid="taoffice-excel-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-home
+- `[data-testid="taoffice-excel-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-view
+- `[data-testid="taoffice-excel-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-undo
+- `[data-testid="taoffice-excel-ribbon-redo"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-redo
+- `[data-testid="taoffice-excel-currency"]` — interactive — F-FILEOPEN-1.taoffice-excel-currency
+- `[data-testid="taoffice-excel-percent"]` — interactive — F-FILEOPEN-1.taoffice-excel-percent
+- `[data-testid="taoffice-excel-column-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-column-width
+- `[data-testid="taoffice-excel-apply-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-apply-width
+- `[data-testid="taoffice-excel-freeze"]` — interactive — F-FILEOPEN-1.taoffice-excel-freeze
 - `[data-testid="taoffice-excel-edit-cell"]` — interactive — F-FILEOPEN-1.taoffice-excel-edit-cell
 - `[data-testid="taoffice-excel-cell-editor"]` — display — F-FILEOPEN-1.taoffice-excel-cell-editor
 - `[data-testid="taoffice-excel-input"]` — interactive — F-FILEOPEN-1.taoffice-excel-input

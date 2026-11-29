@@ -13,6 +13,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const [anchor, setAnchor] = useState(null);
   const [clipboardError, setClipboardError] = useState(false);
   const [draft, setDraft] = useState(null);
+  const [nameInput, setNameInput] = useState(null);
+  const [editPlace, setEditPlace] = useState("cell");
   const editing = draft !== null;
   const cells = useMemo(() => new Map(window.cells.map((cell) => {
     const address = columnName(cell.column) + (cell.row + 1);
@@ -22,6 +24,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const selected = cells.get(cellKey(cursor.row, cursor.column));
   const address = columnName(cursor.column) + (cursor.row + 1);
   const editable = editor.permitted && !editor.saving && !pending && !!selected?.editType;
+  const editInput = selected?.input ?? selected?.value ?? "";
   const rowCount = Math.min(ROWS, window.rows - start.row);
   const columnCount = Math.min(COLUMNS, window.columns - start.column);
 
@@ -38,7 +41,13 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     setAnchor(extend && inWindow ? (anchor ?? cursor) : null);
     restoreFocus.current = true;
     if (!inWindow) grid.current?.focus();
+    editor.onSelect?.(extend && inWindow ? (anchor ?? cursor) : next, next);
     move(next);
+  }
+
+  function startEdit(place = "cell") {
+    setEditPlace(place);
+    setDraft(editInput);
   }
 
   function onGridKey(event) {
@@ -47,7 +56,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     if (editable && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === "F2") {
       event.preventDefault();
       event.stopPropagation();
-      setDraft(selected.value);
+      startEdit();
       return;
     }
     if (mod && event.key.toLowerCase() === "c") {
@@ -55,6 +64,12 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       event.stopPropagation();
       setClipboardError(false);
       void navigator.clipboard.writeText(tsv(cells, anchor ?? cursor, cursor)).catch(() => setClipboardError(true));
+      return;
+    }
+    if (editor.clear && (event.key === "Delete" || event.key === "Backspace") && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      void editor.clear(range.sheet, anchor ?? cursor, cursor);
       return;
     }
     if (event.key === "Tab" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) return;
@@ -76,13 +91,66 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     if (event) select(moveInSheet(event, cursor, window));
   }
 
+  function commitAddress(value) {
+    const match = /^([a-z]{1,3})([1-9][0-9]{0,6})$/i.exec(value.trim());
+    if (!match) return;
+    const column = [...match[1].toUpperCase()].reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1;
+    const row = Number(match[2]) - 1;
+    if (column >= 16384 || row >= 1048576) return;
+    setNameInput(null);
+    select({ row, column });
+  }
+
+  function columnStyle(offset) {
+    if (!window.columnWidths) return undefined;
+    const width = window.columnWidths[offset] + "px";
+    const frozen = start.column + offset < window.frozenCols;
+    const style = { width, minWidth: width, maxWidth: width };
+    if (frozen) style.left = `calc(6ch + ${window.columnWidths.slice(0, offset).reduce((total, value) => total + value, 0)}px)`;
+    return style;
+  }
+
+  const input = editing && editable && <CellEdit key={address} type={selected.editType} address={address}
+    value={draft} onChange={setDraft} label={label} platform={platform} onCancel={endEdit}
+    onSave={() => { void editor.save().catch(() => {}); }}
+    onCommit={(value, event, focusCell) => {
+      const finish = (applied) => {
+        if (applied) endEdit(event, focusCell);
+        return applied;
+      };
+      const result = editor.apply(range.sheet, address, selected.original ?? selected.value, value);
+      return result instanceof Promise ? result.then(finish) : finish(result);
+    }} />;
+
   return <>
     <div className="taoffice-excel-formula">
-      <span className="taomni-mono" data-testid="taoffice-excel-cell-address">{address}</span>
-      <input className="taomni-input" readOnly aria-label={label("单元格内容或公式", "Cell value or formula")}
-        data-testid="taoffice-excel-formula" value={draft ?? (selected?.formula ? `=${selected.formula}` : (selected?.value ?? ""))} />
+      {editor.formulaBar ? <input className="taomni-input taomni-mono taoffice-excel-name-box"
+        data-testid="taoffice-excel-cell-address" aria-label={label("名称框", "Name box")}
+        value={nameInput ?? address} onChange={(event) => setNameInput(event.target.value)} onBlur={() => setNameInput(null)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commitAddress(event.currentTarget.value);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            setNameInput(null);
+            current.current?.focus();
+          }
+        }} /> : <span className="taomni-mono" data-testid="taoffice-excel-cell-address">{address}</span>}
+      {editing && editPlace === "formula" ? input : <input className="taomni-input" readOnly
+        aria-label={label("单元格内容或公式", "Cell value or formula")}
+        data-testid="taoffice-excel-formula" value={draft ?? (selected?.formula ? `=${selected.formula}` : (selected?.value ?? ""))}
+        onDoubleClick={() => { if (editor.formulaBar && editable && !editing) startEdit("formula"); }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (editor.formulaBar && editable && !editing && (event.key === "Enter" || event.key === "F2")) {
+            event.preventDefault();
+            startEdit("formula");
+          }
+        }} />}
       {editor.permitted && !editing && <button type="button" className="taomni-btn" disabled={!editable}
-        title={label("编辑单元格 (F2)", "Edit cell (F2)")} data-testid="taoffice-excel-edit-cell" onClick={() => setDraft(selected.value)}>{label("编辑单元格", "Edit cell")}</button>}
+        title={label("编辑单元格 (F2)", "Edit cell (F2)")} data-testid="taoffice-excel-edit-cell" onClick={() => startEdit()}>{label("编辑单元格", "Edit cell")}</button>}
     </div>
     {selected?.truncated && <p className="taoffice-excel-feedback" role="status">
       {label("单元格内容过长，查看器显示前 960 个字符。", "This cell preview shows the first 960 characters.")}
@@ -94,20 +162,27 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     <div className="taoffice-excel-grid">
       <table role="grid" aria-label={label("工作表单元格", "Worksheet cells")} aria-busy={pending}
         aria-rowcount={window.rows + 1} aria-colcount={window.columns + 1} aria-readonly={!editor.permitted} aria-multiselectable="true"
-        tabIndex={-1} onKeyDown={onGridKey} onBlur={(event) => {
+        tabIndex={-1} onKeyDown={onGridKey} onPaste={(event) => {
+          if (editing || !active || pending || !editor.paste) return;
+          event.preventDefault();
+          void editor.paste(range.sheet, cursor, event.clipboardData.getData("text/plain"));
+        }} onBlur={(event) => {
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) restoreFocus.current = false;
         }} ref={grid} data-testid="taoffice-excel-grid">
         <thead><tr aria-rowindex={1}><th aria-colindex={1} aria-label={label("行号", "Row number")} />
           {Array.from({ length: columnCount }, (_, offset) => <th key={offset} scope="col"
+            style={columnStyle(offset)} data-frozen-column={start.column + offset < window.frozenCols || undefined}
             aria-colindex={start.column + offset + 2}>{columnName(start.column + offset)}</th>)}</tr></thead>
         <tbody>{Array.from({ length: rowCount }, (_, rowOffset) => {
           const row = start.row + rowOffset;
-          return <tr key={row} aria-rowindex={row + 2}><th scope="row" aria-colindex={1}>{row + 1}</th>
+          return <tr key={row} aria-rowindex={row + 2} data-frozen-row={row < window.frozenRows || undefined}>
+            <th scope="row" aria-colindex={1}>{row + 1}</th>
             {Array.from({ length: columnCount }, (_, columnOffset) => {
               const column = start.column + columnOffset;
               const key = cellKey(row, column);
               const focused = row === cursor.row && column === cursor.column;
               return <td key={key} role="gridcell" aria-colindex={column + 2}
+                style={columnStyle(columnOffset)} data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cells.get(key)?.editType}
                 aria-selected={inRange(row, column)} tabIndex={focused ? 0 : -1} ref={focused ? current : null}
                 data-testid="taoffice-excel-cell" data-address={`${columnName(column)}${row + 1}`}
@@ -120,16 +195,9 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                   select({ row, column }, event.shiftKey);
                 }}
                 onDoubleClick={() => {
-                  if (focused && editable) setDraft(selected.value);
+                  if (focused && editable) startEdit();
                 }}>
-                {focused && editing && editable ? <CellEdit key={address} type={selected.editType} address={address}
-                  value={draft} onChange={setDraft} label={label} platform={platform} onCancel={endEdit}
-                  onSave={() => { void editor.save().catch(() => {}); }}
-                  onCommit={(value, event, focusCell) => {
-                    if (!editor.apply(range.sheet, address, selected.original ?? selected.value, value)) return false;
-                    endEdit(event, focusCell);
-                    return true;
-                  }} /> : cells.get(key)?.value}
+                {focused && editPlace === "cell" && input ? input : cells.get(key)?.value}
               </td>;
             })}
           </tr>;

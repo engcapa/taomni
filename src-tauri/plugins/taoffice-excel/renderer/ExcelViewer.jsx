@@ -1,13 +1,44 @@
 import { legacyWorkbookFormat, openWorkbook, ROWS, COLUMNS } from "./workbook.js";
 import { Worksheet } from "./Worksheet.jsx";
 import { useWorkbookEdits } from "./useWorkbookEdits.js";
+import { WorkbookWorkspace } from "./WorkbookWorkspace.jsx";
+import { openWorkbookWorker } from "./openWorkbookWorker.js";
 import styles from "./workbook.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useId, useRef, useState } = React;
 const ORIGIN = { row: 0, column: 0 };
 
-export default function ExcelViewer({ document: source, active, api }) {
+export default function ExcelViewer(props) {
+  const { document: source, active } = props;
+  const { locale } = i18n.useLocale();
+  const label = (zh, en) => locale === "zh-CN" ? zh : en;
+  const [opened, setOpened] = useState(null);
+
+  useEffect(() => {
+    if (source.extension !== "xlsx") return;
+    const controller = new AbortController();
+    void openWorkbookWorker(source, controller.signal).then((session) => {
+      if (controller.signal.aborted) session.close();
+      else setOpened({ source, session });
+    }).catch((failure) => {
+      if (!controller.signal.aborted) setOpened({ source, failure });
+    });
+    return () => controller.abort();
+  }, [source]);
+
+  if (source.extension !== "xlsx") return <CompatibilityWorkbook {...props} />;
+  if (opened?.source !== source) return <p role="status">{label("正在打开工作簿…", "Opening workbook…")}</p>;
+  if (!opened.session) return <CompatibilityWorkbook {...props} fallback={
+    label("此工作簿使用兼容阅读和编辑。", "This workbook is using compatibility editing.")
+  } />;
+  return <div className="taoffice-excel">
+    <style>{styles}</style>
+    <WorkbookWorkspace session={opened.session} source={source} active={active} label={label} />
+  </div>;
+}
+
+function CompatibilityWorkbook({ document: source, active, api, fallback }) {
   const { locale } = i18n.useLocale();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
   const prefix = useId();
@@ -103,6 +134,7 @@ export default function ExcelViewer({ document: source, active, api }) {
     }
   }}>
     <style>{styles}</style>
+    {fallback && book && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-compatibility">{fallback}</p>}
     {failure ? <div className="taoffice-excel-feedback" role="alert" data-testid="taoffice-excel-error">
       <p>{label("无法打开工作簿。", "Could not open the workbook.")} {failure}</p>
       <button className="taomni-btn" type="button" onClick={() => setRetry((value) => value + 1)}>{label("重试", "Retry")}</button>

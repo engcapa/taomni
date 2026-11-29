@@ -1,0 +1,35 @@
+import { initWasm } from "@betteroffice/xlsx";
+import { WorkbookSession } from "./workbookSession.js";
+
+let session;
+
+self.onmessage = async ({ data }) => {
+  const { id, operation, input } = data;
+  try {
+    let output;
+    switch (operation) {
+      case "open":
+        if (session) throw new Error("The worker already owns a workbook.");
+        await initWasm(new Uint8Array(input.wasm), { png: false });
+        session = new WorkbookSession(new Uint8Array(input.bytes));
+        output = session.describe();
+        break;
+      case "view": output = session.view(input); break;
+      case "apply": output = session.apply(input); break;
+      case "format": output = session.format(input); break;
+      case "freeze": output = session.freeze(input); break;
+      case "resize": output = session.resize(input); break;
+      case "history": output = session.move(input); break;
+      case "save": {
+        const bytes = session.save(input);
+        const buffer = bytes.slice().buffer;
+        self.postMessage({ id, output: buffer }, [buffer]);
+        return;
+      }
+      default: throw new Error("Unknown workbook operation.");
+    }
+    self.postMessage({ id, output });
+  } catch (failure) {
+    self.postMessage({ id, error: failure?.message ?? String(failure) });
+  }
+};
