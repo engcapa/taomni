@@ -94,6 +94,8 @@ export function openPresentation(bytes, sharedParts) {
     width: Math.round(1440 * Math.min(1, aspect)),
     height: Math.round(1440 / Math.max(1, aspect)),
     editable: !hasSignature && !protectedPresentation,
+    widthEmu: width > 0 ? width : 12192000,
+    heightEmu: height > 0 ? height : 6858000,
     canReorder: !hasSignature && !protectedPresentation && !root.getElementsByTagNameNS("*", "sectionLst").length,
   };
 }

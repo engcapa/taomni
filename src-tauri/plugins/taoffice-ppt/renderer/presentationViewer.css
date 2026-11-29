@@ -217,6 +217,74 @@
   object-fit: contain;
 }
 
+.taoffice-ppt-canvas {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.taoffice-ppt-canvas-objects {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.taoffice-ppt-canvas-box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+
+.taoffice-ppt-canvas-box .taoffice-ppt-canvas-box-target {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+}
+
+.taoffice-ppt-canvas-box .taoffice-ppt-canvas-box-target:hover {
+  background: transparent;
+  border: 1px dashed var(--taomni-selected-border);
+}
+
+.taoffice-ppt-canvas-box .taoffice-ppt-canvas-box-target[aria-pressed="true"] {
+  border: 2px solid var(--taomni-selected-border);
+}
+
+.taoffice-ppt-canvas-box .taoffice-ppt-canvas-box-target:focus-visible {
+  outline: 2px solid var(--taomni-focus-ring);
+  outline-offset: 2px;
+}
+
+.taoffice-ppt-canvas-box[data-editing="true"] {
+  z-index: var(--taomni-z-content);
+  overflow: auto;
+  outline: 2px solid var(--taomni-focus-ring);
+  background: var(--taomni-card-bg);
+}
+
+.taoffice-ppt-canvas-box textarea {
+  flex: 1;
+  min-height: 1.5em;
+  width: 100%;
+  padding: 4px;
+  resize: none;
+  background: var(--taomni-card-bg);
+  color: var(--taomni-text);
+  font: inherit;
+}
+
 .taoffice-ppt-feedback {
   padding: 4px 12px;
   font-size: var(--taomni-fs-small);

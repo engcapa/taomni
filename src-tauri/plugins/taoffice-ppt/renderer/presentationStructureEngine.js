@@ -1,13 +1,18 @@
 import { initWasm, openPresentation } from "@betteroffice/pptx";
 
-export async function editSlideStructure(wasm, bytes, { type, index, layout }) {
+export async function editSlideStructure(wasm, bytes, { type, index, layout, name }) {
   await initWasm(wasm);
   const deck = openPresentation(bytes);
   try {
-    const { slides } = deck.snapshot();
+    const { slides, widthEmu, heightEmu } = deck.snapshot();
     const slide = slides[index];
     if (!slide) throw new Error("The selected slide is no longer available.");
-    if (type === "insert") {
+    if (type === "textBox") {
+      const width = Math.round(widthEmu * 0.34);
+      const height = Math.round(heightEmu * 0.16);
+      deck.addTextBox(slide.id, { name, text: " ", style: { fontSizePt: 20 },
+        rect: { x: Math.round((widthEmu - width) / 2), y: Math.round((heightEmu - height) / 2), width, height } });
+    } else if (type === "insert") {
       if (!deck.layouts().some(({ id }) => id === layout)) throw new Error("The slide layout is unavailable.");
       deck.insertSlide(index + 1, layout);
     } else if (type === "duplicate") {

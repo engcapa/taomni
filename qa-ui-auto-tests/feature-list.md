@@ -16886,7 +16886,7 @@ TC-TAOFFICE-025/026 覆盖 WebM 解码、键盘定位完成、真实播放、离
 TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、资源分配、任务删除和保存重开。
 TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径，并检查另存和原文件。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
-TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图焦点内复制和删除页、撤销恢复页序、实际同路径保存和重开核对备注。
+TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
 TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复与 SVG 导出。
 TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放器的恢复操作。
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
@@ -17127,6 +17127,18 @@ controls:
     kind: interactive
   - id: taoffice-ppt-ribbon-tab-view
     selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]'
+    kind: interactive
+  - id: taoffice-ppt-ribbon-tab-insert
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]'
+    kind: interactive
+  - id: taoffice-ppt-insert-textbox
+    selector: '[data-testid="taoffice-ppt-insert-textbox"]'
+    kind: interactive
+  - id: taoffice-ppt-canvas-box
+    selector: '[data-testid="taoffice-ppt-canvas-box"]'
+    kind: interactive
+  - id: taoffice-ppt-canvas-text
+    selector: '[data-testid="taoffice-ppt-canvas-text"]'
     kind: interactive
   - id: taoffice-ppt-edit
     selector: '[data-testid="taoffice-ppt-edit"]'

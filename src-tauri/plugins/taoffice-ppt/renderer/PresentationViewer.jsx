@@ -1,5 +1,7 @@
+import { TextCursorInput } from "lucide-react";
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
+import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
@@ -13,6 +15,7 @@ import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js"
 import { slideLayouts } from "./presentationStructure.js";
 import { draftPresentation, useSlideStructure } from "./useSlideStructure.js";
 import { SlideStructureControls } from "./SlideStructureControls.jsx";
+import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import styles from "./presentationViewer.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -79,6 +82,7 @@ export default function PresentationViewer({ document: source, active }) {
 function Presentation({ source, presentation: base, active, label, legacy }) {
   const [selectedSlide, setSelectedSlide] = useState(base.slides[0].path);
   const [mode, setMode] = useState("preview");
+  const [requestedBox, setRequestedBox] = useState(null);
   const editButton = useRef(null);
   const newButton = useRef(null);
   const editField = useRef(null);
@@ -87,6 +91,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const focusSlide = useRef(false);
   const editHint = useId();
   const saveHint = useId();
+  const canvasHint = useId();
   const draft = useDocumentDraft(source, (edits) => savePresentationCopy(draftPresentation(base, edits), edits), { concurrentEdits: true });
   const presentation = draftPresentation(base, draft.edits);
   const order = draft.edits.get(SLIDE_ORDER_EDIT);
@@ -104,10 +109,13 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canEdit = canSave && presentation.editable && page.paragraphs.length > 0;
   const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new";
   const permitted = canSave && presentation.canReorder;
+  const permitTextBoxes = canSave && presentation.editable;
+  const boxes = useMemo(() => permitTextBoxes ? canvasTextBoxes(presentation, page) : [], [permitTextBoxes, presentation, page]);
   const layouts = useMemo(() => permitted ? slideLayouts(presentation) : [], [permitted, presentation]);
   const structure = useSlideStructure({ draft, edits: draft.edits, presentation, slide: page.path, active, permitted,
-    paused: mode !== "preview" || draft.saving, focusSelection(path, focus) {
-      focusSlide.current = focus;
+    permitTextBoxes, paused: mode !== "preview" || draft.saving, focusSelection(path, focus, shapeId) {
+      if (shapeId) setRequestedBox(focus ? { path, id: shapeId, trigger: document.activeElement } : null);
+      else focusSlide.current = focus;
       setSelectedSlide(path);
     }, label });
   const pageStatus = label("第 " + (slide + 1) + " 张，共 " + count + " 张", "Slide " + (slide + 1) + " of " + count);
@@ -170,6 +178,11 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const titles = slides.map(item => draft.edits.get(item.paragraphs[0]?.id) ?? item.visible[0] ?? "");
   const slideTitle = titles[slide];
   const description = slideTitle ? pageStatus + " · " + slideTitle : pageStatus;
+  const textBoxLabel = label("文本框", "Text box");
+  const canvasUnavailable = mode !== "preview" || !permitTextBoxes || structure.pending || draft.saving;
+  const canvasReason = !permitTextBoxes ? label("当前演示文稿为只读。", "This presentation is read-only.")
+    : mode !== "preview" ? label("先返回幻灯片画布。", "Return to the slide canvas first.")
+      : canvasUnavailable ? label("正在更新演示文稿…", "Updating presentation…") : "";
   const editor = mode === "edit" && <div className="taoffice-ppt-editor" aria-label={label("幻灯片文本", "Slide text")}>
     {page.paragraphs.map((paragraph, index) => <label key={paragraph.id}>
       <span>{label("段落", "Paragraph")} {index + 1}</span>
@@ -230,6 +243,19 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             </>}
           </>,
         }] },
+        { id: "insert", label: label("插入", "Insert"), groups: [{
+          label: label("文本", "Text"),
+          content: <>
+            <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-ppt-insert-textbox" label={textBoxLabel}
+              disabled={!permitTextBoxes || mode !== "preview"} aria-disabled={canvasUnavailable || undefined}
+              aria-describedby={canvasReason ? canvasHint : undefined} onClick={() => {
+                if (!canvasUnavailable) void structure.change("textBox", textBoxLabel);
+              }}>
+              <TextCursorInput size={17} aria-hidden="true" />
+            </IconButton>
+            {canvasReason && <span role="status" id={canvasHint} className="taoffice-ppt-structure-status">{canvasReason}</span>}
+          </>,
+        }] },
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("导航", "Navigation"),
           content: <>
@@ -259,6 +285,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
+        canvas={permitTextBoxes ? { boxes, draft, requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
         changeStructure={permitted && mode === "preview" ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>
         {editor}

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { openPresentation, savePresentationCopy } from "./presentationPackage.js";
 import { checkedSlideStructure, slideLayouts } from "./presentationStructure.js";
 import { editSlideStructure } from "./presentationStructureEngine.js";
+import { canvasTextBoxes, checkedTextBoxInsertion } from "./presentationTextBoxes.js";
 
 const require = createRequire(import.meta.url);
 const wasm = readFileSync(join(dirname(require.resolve("@betteroffice/pptx")), "generated/pptx_wasm_lean_bg.wasm"));
@@ -74,5 +75,23 @@ describe("PowerPoint slide structure", () => {
     const candidate = unzipSync(await editSlideStructure(wasm, fixture, command));
     candidate["ppt/slides/slide1.xml"] = strToU8(strFromU8(candidate["ppt/slides/slide1.xml"]).replace("Quarterly review", "Another title"));
     expect(() => checkedSlideStructure(openPresentation(fixture), zipSync(candidate), command)).toThrow(/change other content/);
+  });
+
+  it("adds a distinct canvas text box and retains its position, text and nearby slide content after saving", async () => {
+    const original = openPresentation(fixture);
+    const command = { type: "textBox", index: 1, name: "Text box" };
+    const bytes = await editSlideStructure(wasm, fixture, command);
+    const { presentation, shapeId } = checkedTextBoxInsertion(original, bytes, command.index);
+    const [appendix] = presentation.slides.slice(1);
+    const target = canvasTextBoxes(presentation, appendix).find((item) => item.id === shapeId);
+    expect(target.name).toBe("Text box");
+    expect(canvasTextBoxes(original, original.slides[1]).map(({ id }) => id)).not.toContain(shapeId);
+    const text = new Map([[target.paragraphs[0].id, "更新的交付文本"]]);
+    const reopened = openPresentation(savePresentationCopy(presentation, text));
+    const copied = canvasTextBoxes(reopened, reopened.slides[1]).find((item) => item.id === shapeId);
+    expect(copied).toMatchObject({ style: target.style, paragraphs: [{ text: "更新的交付文本" }] });
+    expect(reopened.slides[1].visible).toContain("Delivery appendix");
+    expect(reopened.parts[original.slides[0].path]).toEqual(original.parts[original.slides[0].path]);
+    expect(reopened.parts["ppt/charts/chart1.xml"]).toEqual(original.parts["ppt/charts/chart1.xml"]);
   });
 });

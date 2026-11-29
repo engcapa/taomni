@@ -1,5 +1,6 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { SlideNavigation } from "./SlideNavigation.jsx";
+import { SlideCanvas } from "./SlideCanvas.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useEffect, useMemo, useRef, useState } = React;
@@ -25,7 +26,7 @@ function isSameSlide(previous, next) {
 }
 
 export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder,
-  platform, changeStructure, children }) {
+  platform, changeStructure, canvas, children }) {
   const frame = useRef(null);
   const thumbnails = useMemo(() => new Map(), [bytes]);
   const [visible, setVisible] = useState([]);
@@ -35,7 +36,8 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     thumbnails.clear();
   }, [thumbnails]);
   const request = useRef({});
-  request.current = { bytes, slide, width, height, thumbnails, visible };
+  const slideId = slideIds?.[slide];
+  request.current = { bytes, slide, slideId, width, height, thumbnails, visible };
   const connection = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
@@ -151,6 +153,14 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   }, [bytes, slide, width, height, result, visible]);
 
   const current = isSameSlide(result, request.current) ? result : null;
+  const image = current?.url ?? (slideId && result?.slideId === slideId && !current?.failure ? result?.url : null);
+  const content = image ? <img key={image} src={image} alt={description} data-testid="taoffice-ppt-preview"
+    data-image-ready={current?.url === image && decoded === image} onLoad={() => setDecoded(image)}
+    onError={() => setResult(value => value?.url === image
+      ? { ...value, url: undefined, failure: "image-decode" } : value)} /> : current?.failure ? <>
+    <p role="alert" data-render-error={current.failure} className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
+    <Button onClick={retry}>{label("重试", "Retry")}</Button>
+  </> : <p role="status" className="taoffice-ppt-feedback">{label("正在渲染幻灯片…", "Rendering slide…")}</p>;
   return <div className="taoffice-ppt-normal">
     {titles && <SlideNavigation titles={titles} slideIds={slideIds} selected={slide} active={active} thumbnails={thumbnails}
       width={width} height={height} select={select} reorder={reorder} observe={setVisible} label={label}
@@ -158,13 +168,8 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     <iframe key={attempt} ref={frame} title={label("幻灯片渲染引擎", "Slide rendering engine")}
       sandbox="allow-scripts" hidden />
     {children || <div className="taoffice-ppt-slide" aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
-    {current?.url ? <img key={current.url} src={current.url} alt={description} data-testid="taoffice-ppt-preview"
-      data-image-ready={decoded === current.url} onLoad={() => setDecoded(current.url)}
-      onError={() => setResult(value => value?.url === current.url
-        ? { ...value, url: undefined, failure: "image-decode" } : value)} /> : current?.failure ? <>
-      <p role="alert" data-render-error={current.failure} className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
-      <Button onClick={retry}>{label("重试", "Retry")}</Button>
-    </> : <p role="status" className="taoffice-ppt-feedback">{label("正在渲染幻灯片…", "Rendering slide…")}</p>}
+      {canvas ? <SlideCanvas key={slideId} width={width} height={height} active={active}
+        boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested} label={label}>{content}</SlideCanvas> : content}
     </div>}
   </div>;
 }

@@ -88,9 +88,9 @@ steps:
 - screenshot: ppt-normal-view.png
 - assert_no_runtime_errors: null
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-view"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]', key: Home}
+- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-insert"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Home}
 - assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-home"]'
 - press: {selector: '[data-testid="taoffice-ppt-edit"]', key: Enter}
 - wait_for: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]'

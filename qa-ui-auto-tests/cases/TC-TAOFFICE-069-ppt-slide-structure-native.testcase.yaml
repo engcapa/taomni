@@ -51,6 +51,24 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
 - eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === '分发版本 speaker notes'"}
 - screenshot: saved-independent-slide.png
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-insert-textbox"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: '实机交付文本框'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]'
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Delivery appendix"]'
+- screenshot: reopened-standalone-textbox.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -73,6 +91,17 @@ verification:
     - {step: 39, expectation: Two slides remain after reopening the original.}
     - {step: 42, expectation: The recreated slide retains its own saved note.}
     results: [32, 39, 42]
+  - id: reopen-canvas-text-box
+    ui_standard: [UI-FOC-02, UI-LST-05, UI-FBK-03]
+    requirement: The installed renderer creates an independent focused text box and reads it from the original after a real save and close.
+    actions: [44, 45, 48, 49, 51, 53, 55, 57]
+    checkpoints:
+    - {step: 47, expectation: The new box receives editing focus.}
+    - {step: 50, expectation: Escape selects and focuses the new drawing.}
+    - {step: 52, expectation: The save shortcut commits the new revision.}
+    - {step: 59, expectation: The reopened slide has the added shape and its Chinese text.}
+    - {step: 60, expectation: The original title still has a distinct shape.}
+    results: [47, 50, 52, 59, 60]
   visual:
   - {check: The saved PowerPoint shows the duplicate with its new notes, method: automated, reason: The case checks the decoded canvas and captures the reopened slide.}
   native:

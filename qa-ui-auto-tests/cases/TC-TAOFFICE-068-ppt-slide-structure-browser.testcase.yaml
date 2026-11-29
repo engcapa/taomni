@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-LST-05, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-LST-05, UI-PAT-15, UI-INP-06]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -52,6 +52,26 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-slide"]', name: aria-expanded, equals: 'true'}
 - screenshot: registered-slide-layouts.png
 - press: {selector: '[data-testid="taoffice-ppt-slide-layout"]', key: Escape}
+- dblclick: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Delivery appendix"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+a, macos_key: Meta+a}
+- compose_text: {selector: '[data-testid="taoffice-ppt-canvas-text"]', text: '交付附录'}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 交付附录"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="交付附录"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-insert-textbox"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: Independent delivery box}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Independent delivery box"]'
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Delivery appendix"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- screenshot: standalone-slide-text-box.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -83,6 +103,19 @@ verification:
     - {step: 38, expectation: The saved revision clears the unsaved state.}
     - {step: 39, expectation: The save action is disabled with a clean draft.}
     results: [38, 39]
+  - id: slide-canvas-text
+    ui_standard: [UI-INP-06, UI-FOC-02, UI-LST-05, UI-PAT-15]
+    requirement: Double-click edits the existing shape in place. Composition is one undoable edit, and the ribbon inserts a separate focused text box.
+    actions: [45, 47, 48, 50, 53, 55, 56, 59, 60]
+    checkpoints:
+    - {step: 46, expectation: The existing shape's in-canvas field receives focus.}
+    - {step: 51, expectation: Escape returns focus to the shape with the new text.}
+    - {step: 52, expectation: The active slide renders the new title.}
+    - {step: 54, expectation: Undo restores the original title in the canvas.}
+    - {step: 58, expectation: The independent inserted shape receives editing focus.}
+    - {step: 61, expectation: Escape returns to the inserted shape with the new text.}
+    - {step: 62, expectation: The original title remains a separate drawing.}
+    results: [46, 51, 52, 54, 58, 61, 62]
   visual:
   - {check: The selected duplicate displays its canvas and notes, method: automated, reason: The case checks the decoded canvas and captures the selected slide.}
   - {check: The layout picker presents slide thumbnails in the ribbon, method: manual, reason: The case captures the opened selector for comparison with the PowerPoint prototype.}
