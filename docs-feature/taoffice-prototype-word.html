@@ -3,21 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <title>TaOffice Word 原型 · 季度回顾合同.docx</title>
-<script src="/vendor/lucide/dist/umd/lucide.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.js';document.head.appendChild(s);"></script>
 <style>
 :root[data-theme="light"]{
-  --bg:#f5f6f8; --surface:#ffffff; --chrome:#ffffff; --chrome-alt:#f0f1f3;
-  --border:#e1e3e8; --border-strong:#c9ccd3;
-  --text:#1f2328; --text-2:#5b616b; --text-muted:#8a909b;
-  --accent:#2f6fed; --accent-bg:rgba(47,111,237,.10); --accent-border:rgba(47,111,237,.45);
+  --bg:#f8fafc; --surface:#ffffff; --chrome:#f8fafc; --chrome-alt:#f1f5f9;
+  --border:#e2e8f0; --border-strong:#cbd5e1;
+  --text:#0f172a; --text-2:#475569; --text-muted:#64748b;
+  --accent:#1e40af; --accent-bg:rgba(30,64,175,.10); --accent-border:rgba(30,64,175,.45);
   --danger:#d9363e; --danger-bg:rgba(217,54,62,.08); --warning:#c77700; --success:#1f8a4c;
   --shadow-sm:0 1px 2px rgba(20,20,30,.06); --shadow-md:0 4px 14px rgba(20,20,30,.10); --shadow-lg:0 12px 32px rgba(20,20,30,.16);
 }
 :root[data-theme="dark"]{
-  --bg:#1b1c1e; --surface:#242528; --chrome:#242528; --chrome-alt:#2b2d31;
-  --border:#3a3d42; --border-strong:#4b4f56;
-  --text:#e8e9eb; --text-2:#a8acb3; --text-muted:#797f88;
-  --accent:#5b8df5; --accent-bg:rgba(91,141,245,.16); --accent-border:rgba(91,141,245,.5);
+  --bg:#1e1f22; --surface:#26282e; --chrome:#1e1f22; --chrome-alt:#26282e;
+  --border:#35383f; --border-strong:#4b4f58;
+  --text:#e6eaf0; --text-2:#c6ccd6; --text-muted:#9ca3ad;
+  --accent:#6aa6f8; --accent-bg:rgba(106,166,248,.16); --accent-border:rgba(106,166,248,.5);
   --danger:#ef5a60; --danger-bg:rgba(239,90,96,.12); --warning:#dd9a35; --success:#49b374;
   --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow-md:0 4px 14px rgba(0,0,0,.4); --shadow-lg:0 12px 32px rgba(0,0,0,.55);
 }
@@ -25,6 +24,7 @@
 html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
 body{background:var(--bg);color:var(--text);font-size:13px;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
 button{font-family:inherit;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
 
 .titlebar{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--chrome);border-bottom:1px solid var(--border);}
 .titlebar .appicon{width:20px;height:20px;border-radius:5px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;flex:none;font-size:12px;font-weight:700;}
@@ -172,6 +172,19 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 .colorpop[data-open="true"]{display:grid;}
 .colorpop .cswatch{width:20px;height:20px;border-radius:4px;border:1px solid var(--border);cursor:pointer;}
 .colorpop .cswatch:hover{border-color:var(--text);transform:scale(1.08);}
+.ribbon-more{position:fixed;top:46px;right:12px;z-index:60;display:none;align-items:center;gap:4px;height:24px;padding:0 9px;border:1px solid var(--border);border-radius:5px;background:var(--chrome-alt);color:var(--text);font-size:11.5px;cursor:pointer;}
+.ribbon-more[aria-expanded="true"]{border-color:var(--accent);color:var(--accent);}
+.ribbon-more-pop{position:absolute;z-index:160;width:240px;max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;display:none;}
+.ribbon-more-pop[data-open="true"]{display:block;}
+.ribbon-more-pop .mg-title{font-size:10px;color:var(--text-muted);padding:5px 7px 2px;}
+.ribbon-more-pop .mi{display:block;width:100%;text-align:left;padding:5px 8px;border:none;border-radius:4px;background:none;color:var(--text);font-size:12px;cursor:pointer;}
+.ribbon-more-pop .mi:hover{background:var(--chrome-alt);}
+.ribbon-more-pop .mi:disabled{opacity:.4;cursor:not-allowed;}
+.ribbon-more-pop .mi-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:10px 0;}
+@media (max-width:1180px){
+  .ribbon .rgroup:nth-child(n+4){display:none;}
+  .ribbon-more{display:inline-flex;}
+}
 </style>
 </head>
 <body>
@@ -185,39 +198,42 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
   <div class="savestate" id="savestate" data-dirty="false"><span class="dot"></span><span id="savestateText">已保存</span></div>
   <div class="spacer"></div>
   <div class="scopebadge">v2.3 首批原型 · Word</div>
-  <button class="iconbtn" id="historyBtn" title="操作历史"><i data-lucide="history"></i></button>
-  <button class="iconbtn" id="shortcutsBtn" title="快捷键一览 (F1)"><i data-lucide="keyboard"></i></button>
-  <button class="iconbtn" id="themeBtn" title="切换浅色/深色"><i data-lucide="sun-moon"></i></button>
-  <button class="iconbtn close" id="closeBtn" title="关闭窗口"><i data-lucide="x"></i></button>
+  <button class="iconbtn" id="historyBtn" title="操作历史" aria-label="操作历史"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></svg></button>
+  <button class="iconbtn" id="shortcutsBtn" title="快捷键一览 (F1)" aria-label="快捷键一览 (F1)"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01" /> <path d="M12 12h.01" /> <path d="M14 8h.01" /> <path d="M16 12h.01" /> <path d="M18 8h.01" /> <path d="M6 8h.01" /> <path d="M7 16h10" /> <path d="M8 12h.01" /> <rect width="20" height="16" x="2" y="4" rx="2" /></svg></button>
+  <button class="iconbtn" id="themeBtn" title="切换浅色/深色" aria-label="切换浅色/深色"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-sun-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v2" /> <path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715" /> <path d="M16 12a4 4 0 0 0-4-4" /> <path d="m19 5-1.256 1.256" /> <path d="M20 12h2" /></svg></button>
+  <button class="iconbtn close" id="closeBtn" title="关闭窗口" aria-label="关闭窗口"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button>
 </div>
 
-<div class="ribbon-tabs" id="ribbonTabs">
-  <button class="rtab" data-tab="start" data-active="true">开始</button>
-  <button class="rtab" data-tab="insert">插入</button>
-  <button class="rtab" data-tab="layout">布局</button>
-  <button class="rtab" data-tab="review">审阅</button>
+<div class="ribbon-tabs" id="ribbonTabs" role="tablist">
+  <button class="rtab" data-tab="start" data-active="true" role="tab" aria-selected="true">开始</button>
+  <button class="rtab" data-tab="insert" role="tab" aria-selected="false">插入</button>
+  <button class="rtab" data-tab="layout" role="tab" aria-selected="false">布局</button>
+  <button class="rtab" data-tab="review" role="tab" aria-selected="false">审阅</button>
 </div>
+
+<button class="ribbon-more" id="ribbonMoreBtn" aria-expanded="false" aria-haspopup="true">更多</button>
+<div class="ribbon-more-pop" id="ribbonMorePop" role="menu" aria-label="更多命令"></div>
 
 <div class="ribbon" id="ribbon-start" data-panel="start">
   <div class="rgroup">
     <div class="rrow">
       <div class="rsplit tooltip-host">
-        <button class="rbtn" id="btnSave"><i data-lucide="save" id="saveIcon"></i><span class="savebusy" id="saveBusy"></span></button>
-        <button class="rcaret" id="btnSaveCaret"><i data-lucide="chevron-down"></i></button>
+        <button class="rbtn" id="btnSave" aria-label="保存"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="saveIcon"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg><span class="savebusy" id="saveBusy"></span></button>
+        <button class="rcaret" id="btnSaveCaret" aria-label="保存选项"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         <div class="ttip">保存 Ctrl/⌘+S · 原路径写回</div>
       </div>
-      <button class="rbtn" id="btnUndo" disabled><i data-lucide="undo-2"></i></button>
-      <button class="rbtn" id="btnRedo" disabled><i data-lucide="redo-2"></i></button>
+      <button class="rbtn" id="btnUndo" disabled aria-label="撤销" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button>
+      <button class="rbtn" id="btnRedo" disabled aria-label="重做" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-redo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button>
     </div>
     <div class="label">保存 / 撤销</div>
   </div>
 
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" id="btnWordPaste"><i data-lucide="clipboard"></i><div class="ttip">粘贴</div></button>
-      <button class="rbtn tooltip-host" id="btnWordCut"><i data-lucide="scissors"></i><div class="ttip">剪切</div></button>
-      <button class="rbtn tooltip-host" id="btnWordCopy"><i data-lucide="copy"></i><div class="ttip">复制</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="paintbrush"></i><div class="ttip">格式刷 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" id="btnWordPaste" aria-label="粘贴"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg><div class="ttip">粘贴</div></button>
+      <button class="rbtn tooltip-host" id="btnWordCut" aria-label="剪切"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3" /> <path d="M8.12 8.12 12 12" /> <path d="M20 4 8.12 15.88" /> <circle cx="6" cy="18" r="3" /> <path d="M14.8 14.8 20 20" /></svg><div class="ttip">剪切</div></button>
+      <button class="rbtn tooltip-host" id="btnWordCopy" aria-label="复制"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg><div class="ttip">复制</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="格式刷 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-paintbrush" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.622 17.897-10.68-2.913" /> <path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z" /> <path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15" /></svg><div class="ttip">格式刷 · 后续增量</div></button>
     </div>
     <div class="label">剪贴板</div>
   </div>
@@ -235,37 +251,37 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
         <option value="5">16</option>
         <option value="6">18</option>
       </select>
-      <button class="rbtn" id="btnBold"><i data-lucide="bold"></i></button>
-      <button class="rbtn" id="btnItalic"><i data-lucide="italic"></i></button>
-      <button class="rbtn" id="btnUnderline"><i data-lucide="underline"></i></button>
+      <button class="rbtn" id="btnBold" aria-label="加粗"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h9a4 4 0 010 8H7a1 1 0 01-1-1V5a1 1 0 011-1h7a4 4 0 010 8" /></svg></button>
+      <button class="rbtn" id="btnItalic" aria-label="斜体"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-italic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4" /> <line x1="14" x2="5" y1="20" y2="20" /> <line x1="15" x2="9" y1="4" y2="20" /></svg></button>
+      <button class="rbtn" id="btnUnderline" aria-label="下划线"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-underline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v6a6 6 0 0 0 12 0V4" /> <line x1="4" x2="20" y1="20" y2="20" /></svg></button>
       <div class="rsplit tooltip-host">
-        <button class="rbtn" id="btnFontColor" style="position:relative;">
-          <i data-lucide="baseline"></i>
+        <button class="rbtn" id="btnFontColor" style="position:relative;" aria-label="字体颜色">
+          <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-baseline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16" /> <path d="m6 16 6-12 6 12" /> <path d="M8 12h8" /></svg>
           <span id="fontColorBar" style="position:absolute;bottom:3px;left:5px;right:5px;height:2.5px;background:#d9363e;border-radius:1px;"></span>
         </button>
-        <button class="rcaret" id="btnFontColorCaret"><i data-lucide="chevron-down"></i></button>
+        <button class="rcaret" id="btnFontColorCaret" aria-label="字体颜色选项"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         <div class="ttip">字体颜色</div>
       </div>
       <div class="rsplit tooltip-host">
-        <button class="rbtn" id="btnHighlight" style="position:relative;">
-          <i data-lucide="highlighter"></i>
+        <button class="rbtn" id="btnHighlight" style="position:relative;" aria-label="突出显示">
+          <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-highlighter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3" /> <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" /></svg>
           <span id="highlightColorBar" style="position:absolute;bottom:3px;left:5px;right:5px;height:2.5px;background:#ffe27a;border-radius:1px;"></span>
         </button>
-        <button class="rcaret" id="btnHighlightCaret"><i data-lucide="chevron-down"></i></button>
+        <button class="rcaret" id="btnHighlightCaret" aria-label="突出显示选项"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
         <div class="ttip">突出显示</div>
       </div>
-      <button class="rbtn tooltip-host" id="btnClearFmt2"><i data-lucide="eraser"></i><div class="ttip">清除格式</div></button>
+      <button class="rbtn tooltip-host" id="btnClearFmt2" aria-label="清除格式"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></svg><div class="ttip">清除格式</div></button>
     </div>
     <div class="label">字体</div>
   </div>
 
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" id="btnAlignLeft2"><i data-lucide="align-left"></i><div class="ttip">左对齐</div></button>
-      <button class="rbtn tooltip-host" id="btnAlignCenter2"><i data-lucide="align-center"></i><div class="ttip">居中</div></button>
-      <button class="rbtn tooltip-host" id="btnAlignRight2"><i data-lucide="align-right"></i><div class="ttip">右对齐</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="list"></i><div class="ttip">项目符号 · 后续增量</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="list-ordered"></i><div class="ttip">编号 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignLeft2" aria-label="左对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M15 12H3" /> <path d="M17 19H3" /></svg><div class="ttip">左对齐</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignCenter2" aria-label="居中"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-center" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M17 12H7" /> <path d="M19 19H5" /></svg><div class="ttip">居中</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignRight2" aria-label="右对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M21 12H9" /> <path d="M21 19H7" /></svg><div class="ttip">右对齐</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="项目符号 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /></svg><div class="ttip">项目符号 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="编号 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list-ordered" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5h10" /> <path d="M11 12h10" /> <path d="M11 19h10" /> <path d="M4 4h1v5" /> <path d="M4 9h2" /> <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg><div class="ttip">编号 · 后续增量</div></button>
     </div>
     <div class="label">段落</div>
   </div>
@@ -284,16 +300,16 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn" id="btnFind"><i data-lucide="search"></i></button>
-      <button class="rbtn tooltip-host" id="btnFindReplaceHome"><i data-lucide="replace"></i><div class="ttip">替换</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="mouse-pointer-2"></i><div class="ttip">选择 · 后续增量</div></button>
+      <button class="rbtn" id="btnFind" aria-label="查找"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg></button>
+      <button class="rbtn tooltip-host" id="btnFindReplaceHome" aria-label="替换"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a1 1 0 0 1 1-1" /> <path d="M15 10a1 1 0 0 1-1-1" /> <path d="M21 4a1 1 0 0 0-1-1" /> <path d="M21 9a1 1 0 0 1-1 1" /> <path d="m3 7 3 3 3-3" /> <path d="M6 10V5a2 2 0 0 1 2-2h2" /> <rect x="3" y="14" width="7" height="7" rx="1" /></svg><div class="ttip">替换</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="选择 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-mouse-pointer-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z" /></svg><div class="ttip">选择 · 后续增量</div></button>
     </div>
     <div class="label">编辑</div>
   </div>
 
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn-wide rbtn tooltip-host" id="btnSimConflict"><i data-lucide="alert-triangle"></i>模拟外部修改</button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnSimConflict"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg>模拟外部修改</button>
     </div>
     <div class="label">原型演示（非 Office 标准功能）</div>
   </div>
@@ -302,44 +318,44 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 <div class="ribbon" id="ribbon-insert" data-panel="insert" style="display:none">
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="file-plus"></i><div class="ttip">空白页 · 后续增量</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="separator-horizontal"></i><div class="ttip">分页符 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="空白页 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M9 15h6" /> <path d="M12 18v-6" /></svg><div class="ttip">空白页 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="分页符 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-separator-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 16-4 4-4-4" /> <path d="M3 12h18" /> <path d="m8 8 4-4 4 4" /></svg><div class="ttip">分页符 · 后续增量</div></button>
     </div>
     <div class="label">页面</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="table"></i><div class="ttip">表格 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="表格 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg><div class="ttip">表格 · 后续增量</div></button>
     </div>
     <div class="label">表格</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="image"></i><div class="ttip">图片 · 后续增量</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="shapes"></i><div class="ttip">形状 · 保留性验收</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="network"></i><div class="ttip">SmartArt · 保留性验收</div></button>
-      <button class="rbtn tooltip-host" id="btnLockedObj"><i data-lucide="package"></i><div class="ttip">对象 · 内嵌电子表格示例，保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="图片 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg><div class="ttip">图片 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="形状 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-shapes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" /> <rect x="3" y="14" width="7" height="7" rx="1" /> <circle cx="17.5" cy="17.5" r="3.5" /></svg><div class="ttip">形状 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="SmartArt · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1" /> <rect x="2" y="16" width="6" height="6" rx="1" /> <rect x="9" y="2" width="6" height="6" rx="1" /> <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" /> <path d="M12 12V8" /></svg><div class="ttip">SmartArt · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" id="btnLockedObj" aria-label="对象 · 内嵌电子表格示例，保留性验收"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-package" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /></svg><div class="ttip">对象 · 内嵌电子表格示例，保留性验收</div></button>
     </div>
     <div class="label">插图</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" id="btnTextboxAdd"><i data-lucide="square-plus"></i><div class="ttip">文本框 · v2.3 支持查看与修改</div></button>
-      <button class="rbtn tooltip-host" id="btnTextboxAdd2" disabled><i data-lucide="type"></i><div class="ttip">艺术字 · 后续增量</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="panel-top"></i><div class="ttip">页眉和页脚 · 后续增量</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="hash"></i><div class="ttip">页码 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" id="btnTextboxAdd" aria-label="文本框 · 首批支持查看与修改"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-square-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /> <path d="M12 8v8" /></svg><div class="ttip">文本框 · 首批支持查看与修改</div></button>
+      <button class="rbtn tooltip-host" id="btnTextboxAdd2" disabled aria-label="艺术字 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-type" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16" /> <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" /> <path d="M9 20h6" /></svg><div class="ttip">艺术字 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="页眉和页脚 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-panel-top" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /></svg><div class="ttip">页眉和页脚 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="页码 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="9" y2="9" /> <line x1="4" x2="20" y1="15" y2="15" /> <line x1="10" x2="8" y1="3" y2="21" /> <line x1="16" x2="14" y1="3" y2="21" /></svg><div class="ttip">页码 · 后续增量</div></button>
     </div>
     <div class="label">文本</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="message-square-text"></i><div class="ttip">批注 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="批注 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-square-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /> <path d="M7 11h10" /> <path d="M7 15h6" /> <path d="M7 7h8" /></svg><div class="ttip">批注 · 保留性验收</div></button>
     </div>
     <div class="label">批注</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="pi"></i><div class="ttip">符号 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="符号 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-pi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" x2="9" y1="4" y2="20" /> <path d="M4 7c0-1.7 1.3-3 3-3h13" /> <path d="M18 20c-1.7 0-3-1.3-3-3V4" /></svg><div class="ttip">符号 · 后续增量</div></button>
     </div>
     <div class="label">符号</div>
   </div>
@@ -367,8 +383,8 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" id="btnIndentDec"><i data-lucide="indent-decrease"></i><div class="ttip">减少缩进</div></button>
-      <button class="rbtn tooltip-host" id="btnIndentInc"><i data-lucide="indent-increase"></i><div class="ttip">增加缩进</div></button>
+      <button class="rbtn tooltip-host" id="btnIndentDec" aria-label="减少缩进"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-indent-decrease" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H11" /> <path d="M21 12H11" /> <path d="M21 19H11" /> <path d="m7 8-4 4 4 4" /></svg><div class="ttip">减少缩进</div></button>
+      <button class="rbtn tooltip-host" id="btnIndentInc" aria-label="增加缩进"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-indent-increase" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H11" /> <path d="M21 12H11" /> <path d="M21 19H11" /> <path d="m3 8 4 4-4 4" /></svg><div class="ttip">增加缩进</div></button>
     </div>
     <div class="label">缩进</div>
   </div>
@@ -377,29 +393,29 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 <div class="ribbon" id="ribbon-review" data-panel="review" style="display:none">
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn-wide rbtn tooltip-host" id="btnWordStat"><i data-lucide="hash"></i>字数统计</button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="spell-check"></i><div class="ttip">拼写检查 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="btnWordStat"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="9" y2="9" /> <line x1="4" x2="20" y1="15" y2="15" /> <line x1="10" x2="8" y1="3" y2="21" /> <line x1="16" x2="14" y1="3" y2="21" /></svg>字数统计</button>
+      <button class="rbtn tooltip-host" disabled aria-label="拼写检查 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-spell-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 15-5.5 5.5L12 18" /> <path d="m4 16 6-12 5.115 10.23" /> <path d="M6 12h8" /></svg><div class="ttip">拼写检查 · 后续增量</div></button>
     </div>
     <div class="label">校对</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="message-circle-plus"></i><div class="ttip">新建批注 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="新建批注 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-circle-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /> <path d="M8 12h8" /> <path d="M12 8v8" /></svg><div class="ttip">新建批注 · 保留性验收</div></button>
     </div>
     <div class="label">批注</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="message-square-text"></i><div class="ttip">修订 · 保留性验收</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="eye"></i><div class="ttip">显示标记 · 保留性验收</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="check-check"></i><div class="ttip">接受 · 保留性验收</div></button>
-      <button class="rbtn tooltip-host" disabled><i data-lucide="x-circle"></i><div class="ttip">拒绝 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="修订 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-square-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /> <path d="M7 11h10" /> <path d="M7 15h6" /> <path d="M7 7h8" /></svg><div class="ttip">修订 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="显示标记 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg><div class="ttip">显示标记 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="接受 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-check-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5" /> <path d="m22 10-7.5 7.5L13 16" /></svg><div class="ttip">接受 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="拒绝 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-x-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="m15 9-6 6" /> <path d="m9 9 6 6" /></svg><div class="ttip">拒绝 · 保留性验收</div></button>
     </div>
     <div class="label">跟踪</div>
   </div>
   <div class="rgroup">
     <div class="rrow">
-      <button class="rbtn tooltip-host" disabled><i data-lucide="shield"></i><div class="ttip">限制编辑 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="限制编辑 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /></svg><div class="ttip">限制编辑 · 后续增量</div></button>
     </div>
     <div class="label">保护</div>
   </div>
@@ -411,10 +427,10 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
       <div class="findbar" id="findbar">
         <input type="text" id="findInput" placeholder="在正文中查找…">
         <span class="count" id="findCount">0/0</span>
-        <button id="findPrev"><i data-lucide="chevron-up"></i></button>
-        <button id="findNext"><i data-lucide="chevron-down"></i></button>
-        <button id="findToggleReplace" title="展开替换"><i data-lucide="replace"></i></button>
-        <button id="findClose"><i data-lucide="x"></i></button>
+        <button id="findPrev" aria-label="上一个匹配"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg></button>
+        <button id="findNext" aria-label="下一个匹配"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+        <button id="findToggleReplace" title="展开替换" aria-label="展开替换"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a1 1 0 0 1 1-1" /> <path d="M15 10a1 1 0 0 1-1-1" /> <path d="M21 4a1 1 0 0 0-1-1" /> <path d="M21 9a1 1 0 0 1-1 1" /> <path d="m3 7 3 3 3-3" /> <path d="M6 10V5a2 2 0 0 1 2-2h2" /> <rect x="3" y="14" width="7" height="7" rx="1" /></svg></button>
+        <button id="findClose" aria-label="关闭查找栏"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button>
       </div>
       <div class="findbar" id="replacebar" style="top:44px;">
         <input type="text" id="replaceInput" placeholder="替换为…">
@@ -427,7 +443,7 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
         <table>
           <tr><td class="key">Ctrl/⌘ + S</td><td>保存</td></tr>
           <tr><td class="key">Ctrl/⌘ + Z</td><td>撤销</td></tr>
-          <tr><td class="key">Ctrl/⌘ + Shift+Z</td><td>重做</td></tr>
+          <tr><td class="key">Ctrl/⌘ + Y / Shift+Z</td><td>重做</td></tr>
           <tr><td class="key">Ctrl/⌘ + F</td><td>查找</td></tr>
           <tr><td class="key">Enter</td><td>拆分段落</td></tr>
           <tr><td class="key">Backspace（行首）</td><td>与上一段合并</td></tr>
@@ -460,12 +476,12 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
       <div class="textbox" id="tb1" style="left:380px; top:620px; width:180px; height:56px;" data-selected="false" data-editing="false">
         <span class="tb-label">文本框</span>
         <div class="handle nw"></div><div class="handle ne"></div><div class="handle sw"></div><div class="handle se"></div>
-        <div class="tb-content" contenteditable="false" spellcheck="false">备注：此处为补充条款占位文本框，支持查看与修改（v2.3 新增）。</div>
+        <div class="tb-content" contenteditable="false" spellcheck="false">备注：此处为补充条款占位文本框，支持查看与修改（首批）。</div>
       </div>
 
       <div class="lockedobj" id="lockedObj" style="left:70px; top:620px;" data-selected="false">
         <span class="lo-label">嵌入对象 · 保留性验收</span>
-        <i data-lucide="lock"></i>
+        <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
         <span>内嵌电子表格对象（原样保留，不可编辑）</span>
       </div>
     </div>
@@ -477,11 +493,11 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
   <div class="sep"></div>
   <span id="wordCount">— 字</span>
   <div class="sep"></div>
-  <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="check-circle-2" style="width:11px;height:11px;color:var(--success)"></i> 原格式保留</span>
+  <span style="display:flex;align-items:center;gap:4px;"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-check-circle-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;color:var(--success)"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg> 原格式保留</span>
   <div class="zoomctl">
-    <i data-lucide="minus" style="width:11px;height:11px;"></i>
+    <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;"><path d="M5 12h14" /></svg>
     <input type="range" id="zoomRange" min="60" max="150" value="100">
-    <i data-lucide="plus" style="width:11px;height:11px;"></i>
+    <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;"><path d="M5 12h14" /> <path d="M12 5v14" /></svg>
     <span id="zoomLabel">100%</span>
   </div>
 </div>
@@ -489,14 +505,14 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 <div class="toast" id="toast"></div>
 
 <div class="ctxmenu" id="ctxMenu">
-  <button id="ctxCut"><i data-lucide="scissors"></i>剪切</button>
-  <button id="ctxCopy"><i data-lucide="copy"></i>复制</button>
-  <button id="ctxPaste" disabled><i data-lucide="clipboard"></i>粘贴</button>
+  <button id="ctxCut"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3" /> <path d="M8.12 8.12 12 12" /> <path d="M20 4 8.12 15.88" /> <circle cx="6" cy="18" r="3" /> <path d="M14.8 14.8 20 20" /></svg>剪切</button>
+  <button id="ctxCopy"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>复制</button>
+  <button id="ctxPaste" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>粘贴</button>
   <div class="sep"></div>
-  <button id="ctxBold"><i data-lucide="bold"></i>加粗</button>
-  <button id="ctxClearFmt"><i data-lucide="eraser"></i>清除格式</button>
+  <button id="ctxBold"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h9a4 4 0 010 8H7a1 1 0 01-1-1V5a1 1 0 011-1h7a4 4 0 010 8" /></svg>加粗</button>
+  <button id="ctxClearFmt"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></svg>清除格式</button>
   <div class="sep"></div>
-  <button id="ctxFind"><i data-lucide="search"></i>查找</button>
+  <button id="ctxFind"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>查找</button>
 </div>
 
 <div class="modal-mask" id="saveAsMask">
@@ -513,12 +529,12 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 
 <div class="modal-mask" id="conflictMask">
   <div class="modal">
-    <h3><i data-lucide="alert-triangle"></i>检测到磁盘版本变化</h3>
-    <p>保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动；也可以先查看磁盘版本，或改为另存副本以保留两份内容。</p>
+    <h3><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg>检测到磁盘版本变化</h3>
+    <p>保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动；也可以先查看磁盘版本，或改为另存副本以保留两份内容。首批只提供查看磁盘版本与另存副本两个出口。</p>
     <div class="row">
       <button class="btn" id="conflictViewDisk">查看磁盘版本</button>
       <button class="btn" id="conflictSaveAs">另存为副本</button>
-      <button class="btn danger" id="conflictOverwrite">仍然覆盖保存</button>
+      <button class="btn danger" id="conflictOverwrite" disabled aria-disabled="true" title="后续增量：首批不提供强制覆盖保存">覆盖保存（后续增量）</button>
     </div>
   </div>
 </div>
@@ -533,7 +549,7 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 
 <div class="modal-mask" id="closeMask">
   <div class="modal">
-    <h3><i data-lucide="alert-triangle"></i>关闭前确认</h3>
+    <h3><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg>关闭前确认</h3>
     <p>当前文档有未保存的修改，关闭前请选择如何处理。</p>
     <div class="row">
       <button class="btn" id="closeCancel">取消</button>
@@ -544,17 +560,15 @@ table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);backgrou
 </div>
 
 <script>
-function __safeLucide(){
-  if(typeof lucide!=='undefined' && lucide.createIcons){ lucide.createIcons(); }
-  else { setTimeout(__safeLucide, 50); }
-}
-__safeLucide();
-
 // ================= ribbon tab switching =================
 document.querySelectorAll('.rtab').forEach(tab=>{
   tab.addEventListener('click', ()=>{
-    document.querySelectorAll('.rtab').forEach(t=>t.setAttribute('data-active','false'));
+    document.querySelectorAll('.rtab').forEach(t=>{
+      t.setAttribute('data-active','false');
+      t.setAttribute('aria-selected','false');
+    });
     tab.setAttribute('data-active','true');
+    tab.setAttribute('aria-selected','true');
     const target=tab.dataset.tab;
     document.querySelectorAll('.ribbon').forEach(panel=>{
       panel.style.display = panel.dataset.panel===target ? 'flex' : 'none';
@@ -662,6 +676,12 @@ function setDirty(v){
   savestateEl.setAttribute('data-dirty', v?'true':'false');
   savestateText.textContent = v?'未保存':'已保存';
 }
+function setDisabled(id, flag){
+  const btn=document.getElementById(id);
+  if(!btn) return;
+  btn.disabled=flag;
+  btn.setAttribute('aria-disabled', flag?'true':'false');
+}
 
 // ================= undo/redo via snapshot stack =================
 const page=document.getElementById('page');
@@ -688,11 +708,15 @@ function pushUndo(){
   undoStack.push(snapshotHTML());
   if(undoStack.length>50) undoStack.shift();
   redoStack=[];
-  document.getElementById('btnUndo').disabled=false;
-  document.getElementById('btnRedo').disabled=true;
+  setDisabled('btnUndo', false);
+  setDisabled('btnRedo', true);
   setDirty(true);
 }
 let lastSnapshotBeforeEdit=snapshotHTML();
+let savedSnapshot=JSON.stringify(snapshotHTML());
+function syncDirtyFromSnapshot(){
+  setDirty(JSON.stringify(snapshotHTML())!==savedSnapshot);
+}
 function markChanged(){
   // called frequently (on input); commit a coarse undo point only when content actually differs from last pushed
   setDirty(true);
@@ -703,8 +727,8 @@ function commitUndoPoint(){
     undoStack.push(lastSnapshotBeforeEdit);
     if(undoStack.length>50) undoStack.shift();
     redoStack=[];
-    document.getElementById('btnUndo').disabled=false;
-    document.getElementById('btnRedo').disabled=true;
+    setDisabled('btnUndo', false);
+    setDisabled('btnRedo', true);
     lastSnapshotBeforeEdit=current;
   }
 }
@@ -714,9 +738,9 @@ document.getElementById('btnUndo').addEventListener('click',()=>{
   const snap=undoStack.pop();
   restoreHTML(snap);
   lastSnapshotBeforeEdit=snap;
-  document.getElementById('btnUndo').disabled = undoStack.length===0;
-  document.getElementById('btnRedo').disabled = false;
-  setDirty(true);
+  setDisabled('btnUndo', undoStack.length===0);
+  setDisabled('btnRedo', false);
+  syncDirtyFromSnapshot();
   toast('已撤销上一次操作');
 });
 document.getElementById('btnRedo').addEventListener('click',()=>{
@@ -725,9 +749,9 @@ document.getElementById('btnRedo').addEventListener('click',()=>{
   const snap=redoStack.pop();
   restoreHTML(snap);
   lastSnapshotBeforeEdit=snap;
-  document.getElementById('btnRedo').disabled = redoStack.length===0;
-  document.getElementById('btnUndo').disabled = false;
-  setDirty(true);
+  setDisabled('btnRedo', redoStack.length===0);
+  setDisabled('btnUndo', false);
+  syncDirtyFromSnapshot();
   toast('已重做');
 });
 
@@ -740,10 +764,10 @@ function updateWordCount(){
 updateWordCount();
 
 // ================= save =================
-function doSave(){
+function doSave(onDone){
   if(simulateConflict){
     document.getElementById('conflictMask').setAttribute('data-open','true');
-    return;
+    return false;
   }
   showSaveBusy();
   setTimeout(()=>{
@@ -751,10 +775,13 @@ function doSave(){
     setDirty(false);
     commitUndoPoint();
     markSaved();
-    toast('已保存到原路径');
+    savedSnapshot=JSON.stringify(snapshotHTML());
+    if(typeof onDone==='function') onDone();
+    else toast('已保存到原路径');
   }, 420);
+  return true;
 }
-document.getElementById('btnSave').addEventListener('click', doSave);
+document.getElementById('btnSave').addEventListener('click', ()=>doSave());
 document.getElementById('btnSimConflict').addEventListener('click', ()=>{
   simulateConflict=true;
   toast('已模拟磁盘外部修改：下一次保存将触发冲突处理');
@@ -770,18 +797,16 @@ document.getElementById('conflictSaveAs').addEventListener('click', ()=>{
   simulateConflict=false;
 });
 document.getElementById('conflictOverwrite').addEventListener('click', ()=>{
-  document.getElementById('conflictMask').setAttribute('data-open','false');
-  simulateConflict=false;
-  setDirty(false);
-  toast('已覆盖保存，磁盘外部修改已被覆盖');
+  toast('覆盖保存为后续增量，首批不提供强制覆盖');
 });
 
 window.addEventListener('keydown', e=>{
+  if(e.isComposing || e.keyCode===229) return; // IME guard
   const mod = e.ctrlKey || e.metaKey;
   if(mod && e.key.toLowerCase()==='s'){ e.preventDefault(); doSave(); }
   if(mod && e.key.toLowerCase()==='f'){ e.preventDefault(); openFind(); }
   if(mod && !e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); document.getElementById('btnUndo').click(); }
-  if(mod && e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); document.getElementById('btnRedo').click(); }
+  if(mod && (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){ e.preventDefault(); document.getElementById('btnRedo').click(); }
   if(e.key==='F1'){ e.preventDefault(); shortcutsPanel.setAttribute('data-open', shortcutsPanel.getAttribute('data-open')==='true' ? 'false':'true'); }
   if(e.key==='Escape'){ closeFind(); ctxMenu.setAttribute('data-open','false'); }
   if(e.key==='Delete' && tb.getAttribute('data-selected')==='true' && tb.getAttribute('data-editing')!=='true'){
@@ -801,10 +826,24 @@ document.getElementById('closeDiscard').addEventListener('click', ()=>{
   document.getElementById('closeMask').setAttribute('data-open','false');
   toast('未保存修改已放弃，窗口已关闭（原型演示）');
 });
-document.getElementById('closeSave').addEventListener('click', ()=>{
-  document.getElementById('closeMask').setAttribute('data-open','false');
-  doSave();
-  toast('已保存并关闭窗口（原型演示）');
+document.getElementById('closeSave').addEventListener('click', e=>{
+  if(simulateConflict){
+    document.getElementById('closeMask').setAttribute('data-open','false');
+    document.getElementById('conflictMask').setAttribute('data-open','true');
+    return;
+  }
+  const btn=e.currentTarget;
+  const oldText=btn.textContent;
+  btn.disabled=true;
+  btn.setAttribute('aria-disabled','true');
+  btn.textContent='保存中…';
+  doSave(()=>{
+    btn.disabled=false;
+    btn.removeAttribute('aria-disabled');
+    btn.textContent=oldText;
+    document.getElementById('closeMask').setAttribute('data-open','false');
+    toast('已保存并关闭窗口（原型演示）');
+  });
 });
 
 // ================= save as modal =================
@@ -1182,7 +1221,7 @@ page.addEventListener('contextmenu', e=>{
   ctxMenu.setAttribute('data-open','true');
   ctxMenu.dataset.targetBlock = '';
   ctxMenu._target = block;
-  document.getElementById('ctxPaste').disabled = !wordClipboard;
+  setDisabled('ctxPaste', !wordClipboard);
 });
 document.addEventListener('click', e=>{ if(!ctxMenu.contains(e.target)) ctxMenu.setAttribute('data-open','false'); });
 document.getElementById('ctxCut').addEventListener('click', ()=>{
@@ -1243,6 +1282,57 @@ zoomRange.addEventListener('input', ()=>{
   pageEl.style.transform='scale('+(v/100)+')';
   pageEl.style.transformOrigin='top center';
 });
+// ================= narrow window: collapsed ribbon commands =================
+(function(){
+  const moreBtn=document.getElementById('ribbonMoreBtn');
+  const pop=document.getElementById('ribbonMorePop');
+  function activePanel(){ return Array.from(document.querySelectorAll('.ribbon')).find(p=>getComputedStyle(p).display!=='none'); }
+  function labelOf(btn){
+    const clone=btn.cloneNode(true);
+    clone.querySelectorAll('.ttip,.savebusy').forEach(n=>n.remove());
+    const text=clone.textContent.replace(/\s+/g,' ').trim();
+    return text || btn.getAttribute('aria-label') || btn.getAttribute('title') || '未命名命令';
+  }
+  function closeMore(){ pop.setAttribute('data-open','false'); pop.innerHTML=''; moreBtn.setAttribute('aria-expanded','false'); }
+  function openMore(){
+    const panel=activePanel();
+    const groups=panel ? Array.from(panel.children).filter(el=>el.classList && el.classList.contains('rgroup')) : [];
+    const hidden=groups.slice(3);
+    pop.innerHTML='';
+    let any=false;
+    if(groups.length<4){
+      const empty=document.createElement('div'); empty.className='mi-empty'; empty.textContent='当前窗口无需收合'; pop.appendChild(empty);
+    } else {
+      hidden.forEach(g=>{
+        const buttons=Array.from(g.querySelectorAll('button'));
+        if(!buttons.length) return;
+        any=true;
+        const title=document.createElement('div'); title.className='mg-title';
+        const labelEl=g.querySelector('.label'); title.textContent=labelEl ? labelEl.textContent : '更多';
+        pop.appendChild(title);
+        buttons.forEach(b=>{
+          const item=document.createElement('button'); item.type='button'; item.className='mi';
+          item.textContent=labelOf(b);
+          item.disabled=b.disabled;
+          if(b.disabled) item.setAttribute('aria-disabled','true');
+          item.addEventListener('click', ()=>{ closeMore(); b.click(); });
+          pop.appendChild(item);
+        });
+      });
+      if(!any){
+        const empty=document.createElement('div'); empty.className='mi-empty'; empty.textContent='当前窗口无需收合'; pop.appendChild(empty);
+      }
+    }
+    const r=moreBtn.getBoundingClientRect();
+    pop.style.left=Math.max(8, r.right-240+window.scrollX)+'px'; pop.style.top=(r.bottom+4+window.scrollY)+'px';
+    pop.setAttribute('data-open','true');
+    moreBtn.setAttribute('aria-expanded','true');
+  }
+  moreBtn.addEventListener('click', e=>{ e.stopPropagation(); if(pop.getAttribute('data-open')==='true') closeMore(); else openMore(); });
+  document.addEventListener('click', e=>{ if(pop.getAttribute('data-open')==='true' && !pop.contains(e.target) && e.target!==moreBtn) closeMore(); });
+  window.addEventListener('resize', ()=>{ if(window.innerWidth>1180) closeMore(); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && pop.getAttribute('data-open')==='true') closeMore(); });
+})();
 </script>
 </body>
 </html>
