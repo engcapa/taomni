@@ -5,7 +5,8 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-pdf]
 fixtures: [reset_db, file_open_files]
-timeout_sec: 180
+ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02]
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -20,6 +21,22 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"] canvas[data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"] canvas[data-ready="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: ArrowDown}
+- assert_focus_on: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', name: aria-selected, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', name: tabindex, equals: '-1'}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', key: Home}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: Escape}
+- assert_not_visible: '[data-testid="taoffice-pdf-thumbnails"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-thumbnails-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-thumbnails-toggle"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]'
+- press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: Escape}
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_text: {selector: '[data-testid="taoffice-pdf-page-count"]', contains: '2'}
 - assert_disabled: '[data-testid="taoffice-pdf-previous"]'
@@ -131,3 +148,26 @@ steps:
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/locked.pdf', sha256: '${fixture.taoffice_locked_pdf_sha}'}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: page-thumbnails
+    ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02]
+    requirement: The thumbnail strip renders document pages and keeps page selection, keyboard focus and the main viewport synchronized.
+    actions: [15, 20, 22, 25]
+    checkpoints:
+    - {step: 12, expectation: The first page thumbnail has rendered.}
+    - {step: 13, expectation: The second page thumbnail has rendered.}
+    - {step: 16, expectation: Down Arrow focuses the second thumbnail.}
+    - {step: 17, expectation: The second thumbnail is selected.}
+    - {step: 18, expectation: The first thumbnail leaves the Tab sequence.}
+    - {step: 19, expectation: The main viewport renders page two.}
+    - {step: 21, expectation: Home returns the viewport to page one.}
+    - {step: 23, expectation: Escape closes the thumbnail panel.}
+    - {step: 24, expectation: The original toggle receives focus.}
+    - {step: 26, expectation: Opening the panel returns focus to the current thumbnail.}
+    results: [12, 13, 16, 17, 18, 19, 21, 23, 24, 26]
+  visual:
+  - {check: Visible page thumbnails, method: automated, reason: The visible thumbnail canvases report completion of their actual PDF painting.}
+  native:
+  - {check: Native PDF navigation, method: external, reason: TC-TAOFFICE-008 verifies the same navigation against the installed signed module.}

@@ -1737,6 +1737,9 @@
 - `[data-testid="taoffice-pdf-outline-toggle"]` — interactive — F-FILEOPEN-1.taoffice-pdf-outline-toggle
 - `[data-testid="taoffice-pdf-outline"]` — display — F-FILEOPEN-1.taoffice-pdf-outline
 - `[data-testid="taoffice-pdf-outline-item"]` — interactive — F-FILEOPEN-1.taoffice-pdf-outline-item
+- `[data-testid="taoffice-pdf-thumbnails-toggle"]` — interactive — F-FILEOPEN-1.taoffice-pdf-thumbnails-toggle
+- `[data-testid="taoffice-pdf-thumbnails"]` — display — F-FILEOPEN-1.taoffice-pdf-thumbnails
+- `[data-testid="taoffice-pdf-thumbnail"]` — interactive — F-FILEOPEN-1.taoffice-pdf-thumbnail
 - `[data-testid="taoffice-pdf-text"]` — display — F-FILEOPEN-1.taoffice-pdf-text
 - `[data-testid="taoffice-pdf-page-count"]` — display — F-FILEOPEN-1.taoffice-pdf-page-count
 - `[data-testid="taoffice-pdf-page-number"]` — interactive — F-FILEOPEN-1.taoffice-pdf-page-number

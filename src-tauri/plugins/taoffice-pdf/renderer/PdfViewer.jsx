@@ -2,6 +2,7 @@ import { openPdf, PasswordResponses } from "./pdfDocument.js";
 import { MAX_PAGE_SCALE, MIN_PAGE_SCALE, pageNumber, stepPageScale } from "./pdfGeometry.js";
 import { PdfPage } from "./PdfPage.jsx";
 import { PdfOutline, PdfSearch } from "./PdfNavigation.jsx";
+import { PdfThumbnails } from "./PdfThumbnails.jsx";
 import { PdfPassword } from "./PdfPassword.jsx";
 import { PdfForms } from "./PdfForms.jsx";
 import { PdfEditPanel } from "./PdfEditPanel.jsx";
@@ -31,7 +32,7 @@ export default function PdfViewer({ document: source, active, api }) {
   const [scale, setScale] = useState(null);
   const [rotation, setRotation] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
-  const [navigation, setNavigation] = useState(null);
+  const [navigation, setNavigation] = useState("thumbnails");
   const [highlight, setHighlight] = useState("");
   const [tool, setTool] = useState("");
   const [note, setNote] = useState("");
@@ -42,6 +43,8 @@ export default function PdfViewer({ document: source, active, api }) {
   const viewport = useRef(null);
   const searchInput = useRef(null);
   const searchReturnFocus = useRef(null);
+  const thumbnailButton = useRef(null);
+  const focusThumbnails = useRef(false);
   const outlineButton = useRef(null);
   const formButton = useRef(null);
   const editorButton = useRef(null);
@@ -161,6 +164,18 @@ export default function PdfViewer({ document: source, active, api }) {
     changeNavigation(null);
     searchReturnFocus.current?.focus();
   }
+  function closeThumbnails() {
+    changeNavigation(null);
+    thumbnailButton.current?.focus();
+  }
+  function toggleThumbnails() {
+    if (navigation === "thumbnails") {
+      closeThumbnails();
+    } else {
+      focusThumbnails.current = true;
+      changeNavigation("thumbnails");
+    }
+  }
   function onViewerKey(event) {
     if (!active || !pdf || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
       || event.altKey || event.getModifierState("AltGraph")) return;
@@ -232,6 +247,10 @@ export default function PdfViewer({ document: source, active, api }) {
         disabled={!pdf} aria-expanded={navigation === "outline"} onClick={() => changeNavigation("outline")}>
         {label("大纲", "Outline")}
       </button>
+      <Button ref={thumbnailButton} data-testid="taoffice-pdf-thumbnails-toggle" disabled={!pageCount}
+        aria-expanded={navigation === "thumbnails"} onClick={toggleThumbnails}>
+        {label("缩略图", "Thumbnails")}
+      </Button>
       {draft.fields.length > 0 && <button ref={formButton} type="button" className="taomni-btn" data-testid="taoffice-pdf-form-toggle"
         aria-expanded={navigation === "form"} onClick={() => changeNavigation("form")}>
         {label("表单字段", "Form fields")}
@@ -257,44 +276,49 @@ export default function PdfViewer({ document: source, active, api }) {
     {pdf && navigation === "search" && <PdfSearch pdf={pdf} layout={draft.layout} label={label} input={searchInput}
       onMatch={(number, query) => { setHighlight(query); if (number) goSource(number); }}
       onClose={closeSearch} />}
-    {pdf && navigation === "outline" && <PdfOutline pdf={pdf} label={label} onGo={goSource}
-      onClose={() => { changeNavigation(null); outlineButton.current?.focus(); }} />}
     {pdf && <PdfForms form={draft} label={label} active={active} expanded={navigation === "form"}
       onPage={goSource}
       onClose={() => { changeNavigation(null); formButton.current?.focus(); }} />}
     {selected && navigation === "edit" && <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
       onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
       onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active} />}
-    <div className="taoffice-pdf-viewport" ref={viewport} tabIndex={0} aria-label={source.name}
-      data-testid="taoffice-pdf-viewport">
-      {failure && <div className="taoffice-pdf-error">
-        <p role="alert" data-testid="taoffice-pdf-error">{label("无法读取 PDF。", "Cannot read PDF.")} {failure}</p>
-        <button type="button" className="taomni-btn" data-testid="taoffice-pdf-retry"
-          onClick={() => { go(1); retry((value) => value + 1); }}>{label("重试", "Retry")}</button>
-      </div>}
-      {!pdf && !failure && !challenge && !cancelled && <p role="status">{label("正在读取 PDF…", "Reading PDF…")}</p>}
-      {challenge && <PdfPassword active={active} challenge={challenge} label={label}
-        onSubmit={(password) => {
-          setChallenge({ submit: null, incorrect: false });
-          challenge.submit(password);
-        }} onCancel={() => {
-          setCancelled(true);
-          viewport.current?.focus();
-        }} />}
-      {cancelled && <div className="taoffice-pdf-locked">
-        <p role="status">{label("PDF 已锁定", "PDF is locked")}</p>
-        <button type="button" className="taomni-btn" data-testid="taoffice-pdf-password-open" onClick={() => setCancelled(false)}>
-          {label("输入密码", "Enter password")}
-        </button>
-      </div>}
-      {pdf && selected && viewportWidth > 0 && <PdfPage
-        key={selected.number + "/" + (zoom ?? viewportWidth + "fit") + "/" + (selected.rotation + rotation)}
-        pdf={pdf} number={currentPage} sourceNumber={selected.number} zoom={zoom}
-        rotation={(selected.rotation + rotation) % 360} highlight={highlight} onScale={setScale}
-        markup={{ tool: active && !draft.saving ? tool : "", note, annotations,
-          onAdd: (annotation) => draft.addMarkup(selected.number, annotation) }}
-        formRevision={previewRevision}
-        viewportWidth={zoom ? 0 : viewportWidth} label={label} />}
+    <div className="taoffice-pdf-reading">
+      {pdf && navigation === "outline" && <PdfOutline pdf={pdf} label={label} onGo={goSource}
+        onClose={() => { changeNavigation(null); outlineButton.current?.focus(); }} />}
+      {pdf && navigation === "thumbnails" && <PdfThumbnails pdf={pdf} layout={draft.layout}
+        page={currentPage} active={active} formRevision={previewRevision} initialFocus={focusThumbnails.current}
+        onSelect={go} onClose={closeThumbnails} label={label} />}
+      <div className="taoffice-pdf-viewport" ref={viewport} tabIndex={0} aria-label={source.name}
+        data-testid="taoffice-pdf-viewport">
+        {failure && <div className="taoffice-pdf-error">
+          <p role="alert" data-testid="taoffice-pdf-error">{label("无法读取 PDF。", "Cannot read PDF.")} {failure}</p>
+          <button type="button" className="taomni-btn" data-testid="taoffice-pdf-retry"
+            onClick={() => { go(1); retry((value) => value + 1); }}>{label("重试", "Retry")}</button>
+        </div>}
+        {!pdf && !failure && !challenge && !cancelled && <p role="status">{label("正在读取 PDF…", "Reading PDF…")}</p>}
+        {challenge && <PdfPassword active={active} challenge={challenge} label={label}
+          onSubmit={(password) => {
+            setChallenge({ submit: null, incorrect: false });
+            challenge.submit(password);
+          }} onCancel={() => {
+            setCancelled(true);
+            viewport.current?.focus();
+          }} />}
+        {cancelled && <div className="taoffice-pdf-locked">
+          <p role="status">{label("PDF 已锁定", "PDF is locked")}</p>
+          <button type="button" className="taomni-btn" data-testid="taoffice-pdf-password-open" onClick={() => setCancelled(false)}>
+            {label("输入密码", "Enter password")}
+          </button>
+        </div>}
+        {pdf && selected && viewportWidth > 0 && <PdfPage
+          key={selected.number + "/" + (zoom ?? viewportWidth + "fit") + "/" + (selected.rotation + rotation)}
+          pdf={pdf} number={currentPage} sourceNumber={selected.number} zoom={zoom}
+          rotation={(selected.rotation + rotation) % 360} highlight={highlight} onScale={setScale}
+          markup={{ tool: active && !draft.saving ? tool : "", note, annotations,
+            onAdd: (annotation) => draft.addMarkup(selected.number, annotation) }}
+          formRevision={previewRevision}
+          viewportWidth={zoom ? 0 : viewportWidth} label={label} />}
+      </div>
     </div>
   </div>;
 }

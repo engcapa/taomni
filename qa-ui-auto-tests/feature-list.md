@@ -17791,6 +17791,15 @@ controls:
   - id: taoffice-pdf-outline-item
     selector: '[data-testid="taoffice-pdf-outline-item"]'
     kind: interactive
+  - id: taoffice-pdf-thumbnails-toggle
+    selector: '[data-testid="taoffice-pdf-thumbnails-toggle"]'
+    kind: interactive
+  - id: taoffice-pdf-thumbnails
+    selector: '[data-testid="taoffice-pdf-thumbnails"]'
+    kind: display
+  - id: taoffice-pdf-thumbnail
+    selector: '[data-testid="taoffice-pdf-thumbnail"]'
+    kind: interactive
   - id: taoffice-pdf-text
     selector: '[data-testid="taoffice-pdf-text"]'
     kind: display
