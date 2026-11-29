@@ -62,7 +62,7 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
                 (payload / linux_capture / "taomni-sockscap-trace-launcher").write_bytes(b"\x7fELF inert unit launcher")
         frontend = manifest["entry"].get("frontend")
         if frontend and module not in {"vnc-client", "rdp-client", "mail", "mfa", "screenshot", "sockscap",
-                                       "rdp-server", "vnc-server", "servers"}:
+                                       "rdp-server", "vnc-server", "servers", "taoffice-pdf"}:
             shutil.copytree(ROOT / "src-tauri/plugins" / module / "frontend", trusted / "frontend")
             shutil.copytree(trusted / "frontend", payload / "frontend")
         (payload / "module.json").write_text(json.dumps(manifest))
@@ -107,6 +107,24 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         target = payload / resource / "Mitmproxy Redirector.app.tar"
         target.write_bytes(archive)
         return target, archive
+
+    def test_pdf_requires_the_generated_dependency_notices(self):
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                payload = self.seed(root, "taoffice-pdf", platform)
+                notices = payload / "PdfCraft-NOTICES.txt"
+                with self.assertRaises(FileNotFoundError):
+                    self.guard(root, "taoffice-pdf", platform)
+                notices.write_bytes(b"TaOffice PDF native host dependency licenses\n\nfixture license\n")
+                self.guard(root, "taoffice-pdf", platform)
+                (payload / "other.txt").write_bytes(b"unexpected")
+                with self.assertRaisesRegex(AssertionError, "Unexpected files in official QA payload"):
+                    self.guard(root, "taoffice-pdf", platform)
+                (payload / "other.txt").unlink()
+                notices.write_bytes(b"MZ\0")
+                with self.assertRaisesRegex(AssertionError, "Invalid PdfCraft dependency notices"):
+                    self.guard(root, "taoffice-pdf", platform)
 
     def test_macos_sockscap_requires_the_exact_pinned_installer(self):
         for platform in ("darwin-aarch64", "darwin-x86_64"):

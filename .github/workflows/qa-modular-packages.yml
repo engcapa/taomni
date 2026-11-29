@@ -436,6 +436,11 @@ jobs:
                   binaries.add('taomni-vnc-key-helper.exe')
               payload = root / folder
               resources = set(redirector.files(slug, platform))
+              if slug == 'taoffice-pdf':
+                  name = 'PdfCraft-NOTICES.txt'
+                  notices = (payload / name).read_text(encoding='utf-8')
+                  assert notices.startswith('TaOffice PDF native host dependency licenses\n\n') and '\0' not in notices, 'Invalid PdfCraft dependency notices'
+                  resources.add(name)
               if slug == 'taoffice-project':
                   sys.path.insert(0, str(trusted_source / 'packaging'))
                   from project_source import verify as verify_project_source
