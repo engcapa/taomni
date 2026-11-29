@@ -48,7 +48,7 @@ steps:
 - fill: {selector: '[data-testid="taoffice-excel-column-width"]', value: '24'}
 - press: {selector: '[data-testid="taoffice-excel-apply-width"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: ArrowRight}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: End}
 - assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-view"]'
 - press: {selector: '[data-testid="taoffice-excel-freeze"]', key: Enter}
 - wait_for: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
@@ -124,7 +124,7 @@ verification:
     - {step: 35, expectation: Undo restores the unformatted number.}
     - {step: 37, expectation: Redo restores the percent display.}
     - {step: 40, expectation: The grid applies the selected column width.}
-    - {step: 42, expectation: Right Arrow selects the View ribbon tab.}
+    - {step: 42, expectation: End selects the View ribbon tab.}
     - {step: 44, expectation: The leading row and column are marked frozen.}
     results: [32, 33, 35, 37, 40, 42, 44]
   - id: original-save

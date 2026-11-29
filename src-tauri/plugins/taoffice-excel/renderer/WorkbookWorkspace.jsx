@@ -1,5 +1,5 @@
 import { fromTsv } from "@betteroffice/xlsx/headless";
-import { Replace, Search } from "lucide-react";
+import { ListFilter, Replace, Search } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
@@ -9,6 +9,7 @@ import { Worksheet } from "./Worksheet.jsx";
 import { cellKey, COLUMNS, ROWS } from "./workbook.js";
 import { useWorkbookSession } from "./useWorkbookSession.js";
 import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
+import { WorkbookColumnFilter } from "./WorkbookColumnFilter.jsx";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -25,6 +26,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [range, setRange] = React.useState(null);
   const [projectionError, setProjectionError] = React.useState("");
   const [find, setFind] = React.useState(null);
+  const [filterRequest, setFilterRequest] = React.useState(null);
   const [located, setLocated] = React.useState(null);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
@@ -51,6 +53,17 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     setSheetIndex(index);
     setCursor(cursors.current.get(index) ?? ORIGIN);
     setSelection(null);
+    setFilterRequest(null);
+  }
+
+  React.useEffect(() => {
+    if (!active) setFilterRequest(null);
+  }, [active]);
+
+  function closeFilter(restoreFocus) {
+    const opener = filterRequest?.opener;
+    setFilterRequest(null);
+    if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
   }
 
   const showConflict = !!source.openDiskVersion && editor.error.startsWith("conflict:");
@@ -64,6 +77,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const start = { row: Math.min(anchor.row, cursor.row), column: Math.min(anchor.column, cursor.column) };
   const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
   const frozen = !!visible?.window.frozenRows && !!visible?.window.frozenCols;
+  const autoFilter = visible?.window.autoFilter;
+  const filterLabel = label("自动筛选", "AutoFilter");
+  const filterUnavailable = label("此区域的自动筛选为只读。", "AutoFilter is read only for this range.");
   const findLabel = label("查找", "Find");
   const replaceLabel = label("替换", "Replace");
   const findChord = source.platform === "macos" ? "⌘F" : "Ctrl+F";
@@ -102,6 +118,14 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         </IconButton>
       </>,
     }] },
+    { id: "data", label: label("数据", "Data"), groups: [{
+      label: label("筛选", "Filter"),
+      content: <Button disabled={groupDisabled || editor.saving || !autoFilter?.editable}
+        data-testid="taoffice-excel-auto-filter" aria-pressed={!!autoFilter?.range}
+        onClick={() => void editor.toggleFilter(sheet.sheetId, start, end)}>
+        <ListFilter size={15} aria-hidden="true" />{filterLabel}
+      </Button>,
+    }] },
     { id: "view", label: label("视图", "View"), groups: [{
       label: label("窗口", "Window"),
       content: <Button disabled={groupDisabled} data-testid="taoffice-excel-freeze"
@@ -115,6 +139,14 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const gridEditor = {
     ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true,
     onSelect: (first) => setSelection(first),
+    filter: {
+      request: filterRequest, disabled: !permitted || !autoFilter?.editable || editor.busy || editor.saving || pending,
+      reason: permitted ? filterUnavailable : label("此工作表只读。", "This worksheet is read only."),
+      open: (column, opener) => {
+        if (opener === filterRequest?.opener) closeFilter(false);
+        else setFilterRequest({ sheetId: sheet.sheetId, column, opener, revision: editor.revision, panelId: id + "-column-filter" });
+      },
+    },
     apply: (sheetId, _address, _original, input) => editor.apply(sheetId, cursor, [[input]]),
     copy: (event, text, cells, first, last) => {
       event.preventDefault();
@@ -169,6 +201,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     {!permitted && <p className="taoffice-excel-feedback" role="status" data-testid="taoffice-excel-readonly">
       {label("此工作表只读。", "This worksheet is read only.")}
     </p>}
+    {permitted && autoFilter && !autoFilter.editable && <p className="taoffice-excel-feedback" role="status">
+      {filterUnavailable}
+    </p>}
     {projectionError && <p role="alert" className="taoffice-excel-feedback">{projectionError}</p>}
     {!visible && !projectionError && <p role="status" className="taoffice-excel-feedback">{label("正在读取工作表…", "Reading worksheet…")}</p>}
     <section id={`${id}-worksheet`} aria-labelledby={`${id}-sheet-${sheetIndex}`}
@@ -184,6 +219,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
     {showConflict && <DocumentSaveConflict label={label} source={source} draft={editor} />}
+    {active && filterRequest && <WorkbookColumnFilter key={filterRequest.column} request={filterRequest} label={label}
+      onClose={closeFilter} onLoad={(request) => editor.filterValues(request.sheetId, request.column, request.revision)}
+      onApply={(request, selected) => editor.applyColumnFilter(request.sheetId, request.column, selected, request.revision)} />}
     {find && <WorkbookFindDialog editor={editor} sheetId={sheet.sheetId} label={label} returnFocus={find.opener}
       onClose={() => setFind(null)} editable={permitted} cursor={cursor} onLocate={(point) => {
         setSelection(null);

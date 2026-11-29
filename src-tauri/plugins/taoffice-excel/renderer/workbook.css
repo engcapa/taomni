@@ -98,6 +98,83 @@
   z-index: var(--taomni-z-sticky);
 }
 
+.taoffice-excel-column-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 24px;
+}
+
+.taoffice-excel-column-title:has(.taoffice-excel-column-filter) {
+  padding-inline-end: 24px;
+}
+
+.taoffice-excel-column-title .taoffice-excel-column-filter {
+  position: absolute;
+  inset-inline-end: 0;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.taoffice-excel-column-title .taoffice-excel-column-filter[data-filtered="true"],
+.taoffice-excel-column-title .taoffice-excel-column-filter[aria-expanded="true"] {
+  color: var(--taomni-accent);
+  background: var(--taomni-selected);
+  border-color: var(--taomni-selected-border);
+}
+
+.taoffice-excel-column-title .taoffice-excel-column-filter[aria-disabled="true"] {
+  opacity: .65;
+  cursor: default;
+}
+
+.taoffice-excel-filter-popover {
+  position: fixed;
+  z-index: var(--taomni-z-popover);
+  box-sizing: border-box;
+  width: min(14rem, calc(100vw - 16px));
+  max-height: min(60vh, calc(100vh - 16px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 7px;
+  background: var(--taomni-card-bg);
+  color: var(--taomni-text);
+  box-shadow: 0 6px 20px var(--taomni-overlay);
+  font-size: var(--taomni-ui-font-size);
+}
+
+.taoffice-excel-filter-values {
+  overflow: auto;
+}
+
+.taoffice-excel-filter-values label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.taoffice-excel-filter-values label:hover {
+  background: var(--taomni-hover);
+}
+
+.taoffice-excel-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .taoffice-excel-grid tr > :first-child {
   position: sticky;
   left: 0;

@@ -1,0 +1,116 @@
+id: TC-TAOFFICE-073
+title: Excel applies an AutoFilter and reopens the saved original
+description: Exercise the Data ribbon, the column filter checklist, whole-row visibility and workbook history.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-excel, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-TAB-02, UI-BTN-03, UI-TIP-02, UI-CHK-01, UI-FOC-02, UI-LST-05, UI-PAT-15, UI-POP-01, UI-POP-03, UI-FBK-03]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
+- click: '[data-testid="taoffice-excel-sheet"]:nth-of-type(2)'
+- click: '[data-testid="taoffice-excel-cell"][data-address="A3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: Paris}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-data"]'
+- press: {selector: '[data-testid="taoffice-excel-auto-filter"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"]'
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-filter-value"]'
+- assert_focus_on: '[data-testid="taoffice-excel-filter-value"][value="上海"]'
+- press: Escape
+- assert_not_visible: '[data-testid="taoffice-excel-filter-popover"]'
+- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"]'
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-filter-value"][value="上海"]', key: Space}
+- press: {selector: '[data-testid="taoffice-excel-filter-apply"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
+- assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', equals: Paris}
+- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: ArrowDown}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="A3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', key: Control+z, macos_key: Meta+z}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Control+y, macos_key: Meta+Shift+z}
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
+- screenshot: worksheet-filter-result.png
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
+- click: '[data-testid="taoffice-excel-sheet"]:nth-of-type(2)'
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
+- assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
+- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-filter-value"]'
+- assert_visible: '[data-testid="taoffice-excel-filter-value"][value="Paris"]:checked'
+- assert_visible: '[data-testid="taoffice-excel-filter-value"][value="上海"]:not(:checked)'
+- press: Escape
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: filter-popover-keyboard
+    ui_standard: [UI-TAB-02, UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-POP-01, UI-POP-03]
+    requirement: Data exposes the worksheet filter command. The named column trigger opens its checklist in the same document window.
+    actions: [27, 29, 31, 34]
+    checkpoints:
+    - {step: 28, expectation: Arrow Right focuses and selects Data.}
+    - {step: 33, expectation: Focus enters the first filter checkbox.}
+    - {step: 35, expectation: Escape closes the filter checklist.}
+    - {step: 36, expectation: Focus returns to the column trigger.}
+    results: [28, 33, 35, 36]
+  - id: whole-row-filter-history
+    ui_standard: [UI-CHK-01, UI-LST-05, UI-FOC-02, UI-PAT-15]
+    requirement: The keyboard value checklist filters entire worksheet rows. Navigation skips the excluded row and history restores or reapplies the filter in one command.
+    actions: [37, 38, 39, 45, 47, 49]
+    checkpoints:
+    - {step: 41, expectation: The available quantity in the excluded row is hidden with the rest of its row.}
+    - {step: 42, expectation: Paris remains visible at A3.}
+    - {step: 43, expectation: Focus returns to the active filter trigger after applying.}
+    - {step: 46, expectation: Down Arrow skips the hidden row and focuses A3.}
+    - {step: 48, expectation: Undo shows the excluded row.}
+    - {step: 50, expectation: Redo restores the active filter.}
+    results: [41, 42, 43, 46, 48, 50]
+  - id: save-and-reopen-filter
+    ui_standard: [UI-FBK-03]
+    requirement: The installed signed renderer saves the selected criteria and hidden rows to the original workbook.
+    actions: [53, 57]
+    checkpoints:
+    - {step: 54, expectation: The original-path commit finishes.}
+    - {step: 61, expectation: The reopened workbook keeps A2 hidden.}
+    - {step: 64, expectation: The persisted criterion selects Paris.}
+    - {step: 65, expectation: The other source value remains unchecked.}
+    results: [54, 61, 64, 65]
+  visual:
+  - {check: The active filter leaves the matching row visible and skips the original hidden row number., method: automated, reason: The case asserts visible cells and captures the worksheet.}
+  native:
+  - {check: Save an original XLSX through the installed signed Excel module., method: automated, reason: The case reopens the same path and checks the saved filter conditions and visible rows.}

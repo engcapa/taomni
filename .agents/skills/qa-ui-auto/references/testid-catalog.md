@@ -1615,6 +1615,7 @@
 - `[data-testid="taoffice-excel-ribbon"]` — display — F-FILEOPEN-1.taoffice-excel-ribbon
 - `[data-testid="taoffice-excel-compatibility"]` — display — F-FILEOPEN-1.taoffice-excel-compatibility
 - `[data-testid="taoffice-excel-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-home
+- `[data-testid="taoffice-excel-ribbon-tab-data"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-data
 - `[data-testid="taoffice-excel-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-view
 - `[data-testid="taoffice-excel-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-undo
 - `[data-testid="taoffice-excel-ribbon-redo"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-redo
@@ -1623,6 +1624,12 @@
 - `[data-testid="taoffice-excel-column-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-column-width
 - `[data-testid="taoffice-excel-apply-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-apply-width
 - `[data-testid="taoffice-excel-freeze"]` — interactive — F-FILEOPEN-1.taoffice-excel-freeze
+- `[data-testid="taoffice-excel-auto-filter"]` — interactive — F-FILEOPEN-1.taoffice-excel-auto-filter
+- `[data-testid="taoffice-excel-column-filter"]` — interactive — F-FILEOPEN-1.taoffice-excel-column-filter
+- `[data-testid="taoffice-excel-filter-popover"]` — display — F-FILEOPEN-1.taoffice-excel-filter-popover
+- `[data-testid="taoffice-excel-filter-value"]` — interactive — F-FILEOPEN-1.taoffice-excel-filter-value
+- `[data-testid="taoffice-excel-filter-clear"]` — interactive — F-FILEOPEN-1.taoffice-excel-filter-clear
+- `[data-testid="taoffice-excel-filter-apply"]` — interactive — F-FILEOPEN-1.taoffice-excel-filter-apply
 - `tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]` — display — F-FILEOPEN-1.taoffice-excel-leading-frozen-cell
 - `[data-testid="taoffice-excel-find"]` — interactive — F-FILEOPEN-1.taoffice-excel-find
 - `[data-testid="taoffice-excel-replace"]` — interactive — F-FILEOPEN-1.taoffice-excel-replace

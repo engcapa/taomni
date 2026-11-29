@@ -16887,6 +16887,7 @@ TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、
 TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径，并检查另存和原文件。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
+TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
 TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复与 SVG 导出。
 TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放器的恢复操作。
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
@@ -16919,6 +16920,7 @@ files:
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPage.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfNavigation.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPassword.jsx
+  - src-tauri/plugins/taoffice-excel/renderer/**
   - src-tauri/plugins/taoffice-word/renderer/WordViewer.jsx
   - src-tauri/plugins/taoffice-project/renderer/ProjectViewer.jsx
   - src-tauri/plugins/taoffice-project/src/import/**
@@ -17427,6 +17429,9 @@ controls:
   - id: taoffice-excel-ribbon-tab-home
     selector: '[data-testid="taoffice-excel-ribbon-tab-home"]'
     kind: interactive
+  - id: taoffice-excel-ribbon-tab-data
+    selector: '[data-testid="taoffice-excel-ribbon-tab-data"]'
+    kind: interactive
   - id: taoffice-excel-ribbon-tab-view
     selector: '[data-testid="taoffice-excel-ribbon-tab-view"]'
     kind: interactive
@@ -17450,6 +17455,24 @@ controls:
     kind: interactive
   - id: taoffice-excel-freeze
     selector: '[data-testid="taoffice-excel-freeze"]'
+    kind: interactive
+  - id: taoffice-excel-auto-filter
+    selector: '[data-testid="taoffice-excel-auto-filter"]'
+    kind: interactive
+  - id: taoffice-excel-column-filter
+    selector: '[data-testid="taoffice-excel-column-filter"]'
+    kind: interactive
+  - id: taoffice-excel-filter-popover
+    selector: '[data-testid="taoffice-excel-filter-popover"]'
+    kind: display
+  - id: taoffice-excel-filter-value
+    selector: '[data-testid="taoffice-excel-filter-value"]'
+    kind: interactive
+  - id: taoffice-excel-filter-clear
+    selector: '[data-testid="taoffice-excel-filter-clear"]'
+    kind: interactive
+  - id: taoffice-excel-filter-apply
+    selector: '[data-testid="taoffice-excel-filter-apply"]'
     kind: interactive
   - id: taoffice-excel-leading-frozen-cell
     selector: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'

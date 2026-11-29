@@ -124,6 +124,10 @@ export function useWorkbookSession(session, source) {
     format: (sheetId, start, end, format) => applyOperation("format", { sheetId, start, end, format }),
     freeze: (sheetId, frozen) => applyOperation("freeze", { sheetId, frozen }),
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
+    toggleFilter: (sheetId, start, end) => applyOperation("toggleFilter", { sheetId, start, end }),
+    filterValues: (sheetId, column, revision) => session.call("filterValues", { sheetId, column, revision }),
+    applyColumnFilter: (sheetId, column, selected, revision) => revision === current.current.revision
+      ? applyOperation("applyColumnFilter", { sheetId, column, selected }) : Promise.resolve(false),
     undo: () => void applyOperation("history", { direction: "undo" }),
     redo: () => void applyOperation("history", { direction: "redo" }),
     clearError: () => setError(""),

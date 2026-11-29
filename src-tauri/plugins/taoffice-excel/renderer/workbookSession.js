@@ -1,6 +1,8 @@
 import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { COLUMNS, ROWS, columnName } from "./workbook.js";
+import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
+import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
@@ -75,7 +77,7 @@ export class WorkbookSession {
     this.base = packageParts(bytes);
     this.handle = openWorkbook(bytes);
     this.revision = 0;
-    this.states = [{ identity: 0, styles: false }];
+    this.states = [{ identity: 0, styles: false, filters: new Map(), engineDepth: 0 }];
     this.position = 0;
     try {
       const catalog = checkedResult(this.handle.readCells({ ranges: [] }));
@@ -84,6 +86,7 @@ export class WorkbookSession {
       this.readOnly = Object.keys(this.base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/"));
       const structure = this.handle.exportStructured({ maxCells: 4096, maxBytes: 4 << 20 });
       if (!structure.ok || !this.sheets.length) throw new Error("The workbook has no accessible worksheet model.");
+      this.autoFilters = new WorkbookAutoFilters(this.handle, this.base, structure.content.sheets);
       this.tableHeaders = structure.content.sheets.flatMap((sheet) => sheet.tables.map((table) => {
         const [start, end = start] = table.anchor.a1.split(":").map(decodeAddress);
         return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
@@ -101,8 +104,8 @@ export class WorkbookSession {
   dispose() { this.handle.dispose(); }
 
   state() {
-    const { canUndo, canRedo } = this.handle.historyState();
-    return { revision: this.revision, identity: this.states[this.position].identity, canUndo, canRedo };
+    return { revision: this.revision, identity: this.states[this.position].identity,
+      canUndo: this.position > 0, canRedo: this.position + 1 < this.states.length };
   }
 
   view({ sheetId, row, column }) {
@@ -115,6 +118,10 @@ export class WorkbookSession {
     const { frozenRows, frozenCols } = this.handle.sheetInfoFor(index);
     const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
       Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));
+    const hiddenRows = [];
+    for (let current = row; current <= end.row; current++) {
+      if (this.handle.cellRect(index, current, column).h === 0) hiddenRows.push(current);
+    }
     const cells = ranges[0].cells.flatMap((line, offset) => line.map((cell, horizontal) => {
       const rowIndex = row + offset;
       const columnIndex = column + horizontal;
@@ -123,7 +130,8 @@ export class WorkbookSession {
         formula: cell.formula, typedValue: cell.value, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
           (sheet) => sheet.sheetId === sheetId && sheet.editable) ? "input" : undefined };
     }));
-    return { rows, columns, cells, frozenRows, frozenCols, columnWidths,
+    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows,
+      autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
       ...this.state() };
   }
@@ -258,33 +266,71 @@ export class WorkbookSession {
     return this.state();
   }
 
+  toggleFilter({ revision, sheetId, start, end }) {
+    const index = this.checkFilterSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    const filters = this.states[this.position].filters;
+    const change = this.autoFilters.toggle(filters, sheetId, index, start, end);
+    return this.applyFilter(filters, sheetId, change);
+  }
+
+  filterValues({ revision, sheetId, column }) {
+    const index = this.checkFilterSheet(revision, sheetId);
+    const { current, values } = this.autoFilters.values(this.states[this.position].filters, sheetId, index, column);
+    return { current, values };
+  }
+
+  applyColumnFilter({ revision, sheetId, column, selected }) {
+    const index = this.checkFilterSheet(revision, sheetId);
+    const filters = this.states[this.position].filters;
+    const change = this.autoFilters.set(filters, sheetId, index, column, selected);
+    return change ? this.applyFilter(filters, sheetId, change) : this.state();
+  }
+
+  checkFilterSheet(revision, sheetId) {
+    this.checkRevision(revision);
+    const index = this.sheetIndex(sheetId);
+    if (!this.sheets.find((sheet) => sheet.sheetId === sheetId).editable) throw new Error("This worksheet is read only.");
+    return index;
+  }
+
+  applyFilter(filters, sheetId, { filter, ops }) {
+    const engineChanged = !!ops.length && this.handle.applyOps(ops).applied;
+    if (ops.length && !engineChanged) throw new Error("The workbook rejected the AutoFilter change.");
+    this.advance({ filters: new Map(filters).set(sheetId, filter), engineChanged });
+    return this.state();
+  }
+
   applyBatch(steps, styles = false) {
     const request = { expectVersion: this.version, steps };
     checkedResult(this.handle.validateEdits(request));
     const result = checkedResult(this.handle.applyEdits(request));
-    if (result.receipts?.some((receipt) => receipt.changed) || this.handle.historyState().undoDepth > this.position) {
-      this.advance(styles);
+    if (result.receipts?.some((receipt) => receipt.changed)
+      || this.handle.historyState().undoDepth > this.states[this.position].engineDepth) {
+      this.advance({ styles });
     }
     return this.state();
   }
 
-  advance(styles = false) {
+  advance({ styles = false, filters, engineChanged = true } = {}) {
     const previous = this.states[this.position];
     this.position++;
     this.states.length = this.position;
-    this.states.push({ identity: ++this.revision, styles: previous.styles || styles });
+    this.states.push({ identity: ++this.revision, styles: previous.styles || styles, filters: filters ?? previous.filters,
+      engineChanged, engineDepth: this.handle.historyState().undoDepth });
     this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
   }
 
   move({ revision, direction }) {
     this.checkRevision(revision);
     if (direction !== "undo" && direction !== "redo") throw new Error("Invalid history command.");
-    const result = this.handle[direction]();
-    if (result.applied) {
-      this.position += direction === "undo" ? -1 : 1;
-      this.revision++;
-      this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
-    }
+    const next = this.position + (direction === "undo" ? -1 : 1);
+    if (!this.states[next]) return this.state();
+    const step = this.states[direction === "undo" ? this.position : next];
+    if (step.engineChanged && !this.handle[direction]().applied) throw new Error("Could not move through workbook history.");
+    this.position = next;
+    this.revision++;
+    this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
     return this.state();
   }
 
@@ -293,14 +339,21 @@ export class WorkbookSession {
     const { bytes, warnings } = this.handle.saveWithWarnings();
     if (warnings.length) throw new Error("Excel package changes need review before saving.");
     const candidate = packageParts(bytes);
+    const { styles, filters } = this.states[this.position];
+    const scopes = new Set([...filters.keys()].map((sheetId) => this.sheetIndex(sheetId)));
     const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
     for (const part of changed) {
       if (this.base[part] && candidate[part] && samePart(this.base[part], candidate[part])) continue;
       if (/^xl\/worksheets\/sheet\d+\.xml$/.test(part) || part === "xl/sharedStrings.xml") continue;
-      if (part === "xl/styles.xml" && this.states[this.position].styles) continue;
+      if (part === "xl/styles.xml" && styles) continue;
+      if (part === "xl/workbook.xml" && scopes.size && this.base[part] && candidate[part]
+        && samePart(workbookWithoutChangedFilterNames(this.base[part], scopes),
+          workbookWithoutChangedFilterNames(candidate[part], scopes))) continue;
       throw new Error("The workbook could not preserve package part " + part + ".");
     }
-    return bytes;
+    if (!filters.size) return bytes;
+    this.autoFilters.stage(candidate, filters);
+    return zipSync(candidate);
   }
 
   checkRevision(revision, writing = true) {

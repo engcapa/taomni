@@ -1,3 +1,5 @@
+import { ChevronDown, Filter } from "lucide-react";
+import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { cellKey, columnName, COLUMNS, ROWS, moveInSheet, tsv } from "./workbook.js";
 import { excelEditKey } from "./workbookEdits.js";
 import { CellEdit } from "./CellEdit.jsx";
@@ -27,6 +29,19 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const editInput = selected?.input ?? selected?.value ?? "";
   const rowCount = Math.min(ROWS, window.rows - start.row);
   const columnCount = Math.min(COLUMNS, window.columns - start.column);
+  const hiddenRows = new Set(window.hiddenRows);
+  const displayRows = Array.from({ length: rowCount }, (_, offset) => start.row + offset)
+    .filter((row) => !hiddenRows.has(row));
+  const activeRow = hiddenRows.has(cursor.row) ? (displayRows.find((row) => row > cursor.row) ?? displayRows.at(-1)) : cursor.row;
+  const filterRegion = window.autoFilter?.region;
+
+  useLayoutEffect(() => {
+    if (active && !pending && activeRow !== undefined && activeRow !== cursor.row) {
+      setAnchor(null);
+      editor.onSelect?.({ row: activeRow, column: cursor.column });
+      move({ row: activeRow, column: cursor.column });
+    }
+  }, [active, activeRow, cursor, editor, move, pending]);
 
   useLayoutEffect(() => {
     if (active && current.current && restoreFocus.current) {
@@ -57,7 +72,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   }
 
   function onGridKey(event) {
-    if (editing || !active || pending || event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey) return;
+    if (editing || !active || pending || event.nativeEvent.isComposing || event.keyCode === 229
+      || event.altKey || event.target.closest("button")) return;
     const mod = platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (editable && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === "F2") {
       event.preventDefault();
@@ -115,6 +131,21 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     const style = { width, minWidth: width, maxWidth: width };
     if (frozen) style.left = `calc(6ch + ${window.columnWidths.slice(0, offset).reduce((total, value) => total + value, 0)}px)`;
     return style;
+  }
+
+  function columnFilter(column) {
+    if (!editor.filter || !filterRegion || column < filterRegion.start.column || column > filterRegion.end.column) return null;
+    const filtered = window.autoFilter.columns.includes(column - filterRegion.start.column);
+    const expanded = editor.filter.request?.column === column;
+    const name = (filtered ? label("已筛选列", "Filtered column") : label("筛选列", "Filter column")) + " " + columnName(column);
+    return <IconButton className="taomni-btn taoffice-excel-column-filter" label={name}
+      hint={editor.filter.disabled && !window.autoFilter.editable ? editor.filter.reason : name}
+      aria-disabled={editor.filter.disabled || undefined} aria-haspopup="dialog" aria-expanded={expanded}
+      aria-controls={expanded ? editor.filter.request.panelId : undefined} data-filtered={filtered}
+      data-testid="taoffice-excel-column-filter" data-column={columnName(column)}
+      onClick={(event) => { if (!editor.filter.disabled) editor.filter.open(column, event.currentTarget); }}>
+      {filtered ? <Filter size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+    </IconButton>;
   }
 
   const input = editing && editable && <CellEdit key={address} type={selected.editType} address={address}
@@ -181,17 +212,20 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) restoreFocus.current = false;
         }} ref={grid} data-testid="taoffice-excel-grid">
         <thead><tr aria-rowindex={1}><th aria-colindex={1} aria-label={label("行号", "Row number")} />
-          {Array.from({ length: columnCount }, (_, offset) => <th key={offset} scope="col"
-            style={columnStyle(offset)} data-frozen-column={start.column + offset < window.frozenCols || undefined}
-            aria-colindex={start.column + offset + 2}>{columnName(start.column + offset)}</th>)}</tr></thead>
-        <tbody>{Array.from({ length: rowCount }, (_, rowOffset) => {
-          const row = start.row + rowOffset;
+          {Array.from({ length: columnCount }, (_, offset) => {
+            const column = start.column + offset;
+            return <th key={column} scope="col" style={columnStyle(offset)}
+              data-frozen-column={column < window.frozenCols || undefined} aria-colindex={column + 2}>
+              <div className="taoffice-excel-column-title">{columnName(column)}{columnFilter(column)}</div>
+            </th>;
+          })}</tr></thead>
+        <tbody>{displayRows.map((row) => {
           return <tr key={row} aria-rowindex={row + 2} data-frozen-row={row < window.frozenRows || undefined}>
             <th scope="row" aria-colindex={1}>{row + 1}</th>
             {Array.from({ length: columnCount }, (_, columnOffset) => {
               const column = start.column + columnOffset;
               const key = cellKey(row, column);
-              const focused = row === cursor.row && column === cursor.column;
+              const focused = row === activeRow && column === cursor.column;
               return <td key={key} role="gridcell" aria-colindex={column + 2}
                 style={columnStyle(columnOffset)} data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cells.get(key)?.editType}

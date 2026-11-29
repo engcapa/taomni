@@ -22,6 +22,9 @@ self.onmessage = async ({ data }) => {
       case "format": output = session.format(input); break;
       case "freeze": output = session.freeze(input); break;
       case "resize": output = session.resize(input); break;
+      case "toggleFilter": output = session.toggleFilter(input); break;
+      case "filterValues": output = session.filterValues(input); break;
+      case "applyColumnFilter": output = session.applyColumnFilter(input); break;
       case "history": output = session.move(input); break;
       case "save": {
         const bytes = session.save(input);

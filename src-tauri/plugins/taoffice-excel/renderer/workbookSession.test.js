@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { initWasm } from "@betteroffice/xlsx";
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -110,5 +110,78 @@ describe("BetterOffice workbook session", () => {
     expect(session.findNext({ ...find, cursor: { row: 1, column: 4 } }).a1).toBe("F2");
     expect(session.findNext({ ...find, cursor: { row: 1, column: 5 } }).a1).toBe("E3");
     expect(session.findNext({ ...find, cursor: { row: 2, column: 4 } }).a1).toBe("E2");
+  });
+
+  it("filters complete rows, undoes a column criterion, and reopens the saved criteria", () => {
+    const sheetId = "sheet:1";
+    const first = { row: 0, column: 0 };
+    const last = { row: 3, column: 2 };
+    const view = (workbook) => workbook.view({ sheetId, ...first });
+    session.apply({ revision: 0, sheetId, start: { row: 2, column: 0 }, inputs: [["Paris", "TRUE"], ["Berlin", "FALSE"]] });
+    session.toggleFilter({ revision: 1, sheetId, start: first, end: last });
+    expect(session.filterValues({ revision: 2, sheetId, column: 0 })).toEqual({
+      current: null, values: ["上海", "Paris", "Berlin"],
+    });
+    expect(() => session.applyColumnFilter({ revision: 2, sheetId, column: 0, selected: ["not in column"] })).toThrow();
+    session.applyColumnFilter({ revision: 2, sheetId, column: 0, selected: ["上海", "Berlin"] });
+    expect(view(session).hiddenRows).toEqual([2]);
+    session.applyColumnFilter({ revision: 3, sheetId, column: 1, selected: ["TRUE"] });
+    expect(view(session).hiddenRows).toEqual([2, 3]);
+    session.move({ revision: 4, direction: "undo" });
+    expect(view(session).hiddenRows).toEqual([2]);
+    session.move({ revision: 5, direction: "redo" });
+    expect(view(session).hiddenRows).toEqual([2, 3]);
+    const saved = session.save({ revision: 6 });
+    const parts = unzipSync(saved);
+    const xml = new TextDecoder().decode(parts["xl/worksheets/sheet2.xml"]);
+    expect(xml).toContain('<autoFilter ref="A1:C4"><filterColumn colId="0"><filters><filter val="上海"/>');
+    expect(xml).toContain('<filterColumn colId="1"><filters><filter val="TRUE"/></filters></filterColumn>');
+    expect(parts["xl/tables/table1.xml"]).toEqual(unzipSync(original)["xl/tables/table1.xml"]);
+    const reopened = new WorkbookSession(saved);
+    try {
+      expect(view(reopened).hiddenRows).toEqual([2, 3]);
+      expect(reopened.filterValues({ revision: 0, sheetId, column: 0 }).current).toEqual(["上海", "Berlin"]);
+      reopened.applyColumnFilter({ revision: 0, sheetId, column: 1, selected: null });
+      expect(view(reopened).hiddenRows).toEqual([2]);
+      reopened.toggleFilter({ revision: 1, sheetId, start: first, end: first });
+      expect(view(reopened).hiddenRows).toEqual([]);
+      expect(new TextDecoder().decode(unzipSync(reopened.save({ revision: 2 }))["xl/workbook.xml"])).not.toContain("_FilterDatabase");
+    } finally {
+      reopened.dispose();
+    }
+  });
+
+  it("refuses a worksheet AutoFilter on top of a structured table without advancing history", () => {
+    const start = { row: 0, column: 0 };
+    expect(() => session.toggleFilter({ revision: 0, sheetId, start, end: { row: 2, column: 2 } }))
+      .toThrow(/overlaps a table/);
+    expect(session.describe()).toMatchObject({ revision: 0, canUndo: false, canRedo: false });
+  });
+
+  it("tracks a filter criterion that changes metadata without altering a manually hidden row", () => {
+    const sheetId = "sheet:1";
+    const part = "xl/worksheets/sheet2.xml";
+    const parts = unzipSync(original);
+    const xml = new TextDecoder().decode(parts[part]);
+    parts[part] = new TextEncoder().encode(xml.replace('<row r="2"', '<row r="2" hidden="1"'));
+    const workbook = new WorkbookSession(zipSync(parts));
+    const start = { row: 0, column: 0 };
+    const values = (revision) => workbook.filterValues({ revision, sheetId, column: 0 }).current;
+    try {
+      workbook.apply({ revision: 0, sheetId, start: { row: 2, column: 0 }, inputs: [["Paris"]] });
+      workbook.toggleFilter({ revision: 1, sheetId, start, end: start });
+      workbook.applyColumnFilter({ revision: 2, sheetId, column: 0, selected: ["Paris"] });
+      expect(values(3)).toEqual(["Paris"]);
+      workbook.move({ revision: 3, direction: "undo" });
+      expect(values(4)).toBeNull();
+      expect(workbook.view({ sheetId, ...start }).hiddenRows).toEqual([1]);
+      workbook.move({ revision: 4, direction: "redo" });
+      expect(values(5)).toEqual(["Paris"]);
+      workbook.applyColumnFilter({ revision: 5, sheetId, column: 0, selected: null });
+      expect(values(6)).toBeNull();
+      expect(workbook.view({ sheetId, ...start }).hiddenRows).toEqual([1]);
+    } finally {
+      workbook.dispose();
+    }
   });
 });
