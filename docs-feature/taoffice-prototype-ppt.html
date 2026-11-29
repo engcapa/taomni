@@ -168,6 +168,20 @@ button{font-family:inherit;}
 
 .toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%) translateY(10px);background:#1f2328;color:#fff;font-size:12px;padding:8px 16px;border-radius:7px;box-shadow:var(--shadow-lg);opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;z-index:200;}
 .toast[data-show="true"]{opacity:1;transform:translateX(-50%) translateY(0);}
+
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;}
+.modal-mask[data-open="true"]{display:flex;}
+.modal{width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;}
+.modal h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;}
+.modal h3 svg{width:15px;height:15px;color:var(--warning);}
+.modal p{margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;}
+.modal .row{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.btn{height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;}
+.btn:hover{border-color:var(--border-strong);}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+.btn.primary:hover{opacity:.9;}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;}
+.btn.danger:hover{opacity:.9;}
 </style>
 </head>
 <body>
@@ -485,26 +499,26 @@ button{font-family:inherit;}
   </table>
 </div>
 
-<div class="modal-mask" id="conflictMask" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;">
-  <div class="modal" style="width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;">
-    <h3 style="margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;"><i data-lucide="alert-triangle" style="width:15px;height:15px;color:var(--warning)"></i>检测到磁盘版本变化</h3>
-    <p style="margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动；也可以先查看磁盘版本，或改为另存副本以保留两份内容。</p>
-    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
-      <button class="btn" id="conflictViewDisk" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">查看磁盘版本</button>
-      <button class="btn" id="conflictSaveAs" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">另存为副本</button>
-      <button class="btn danger" id="conflictOverwrite" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--danger);background:var(--danger);color:#fff;font-size:12px;cursor:pointer;">仍然覆盖保存</button>
+<div class="modal-mask" id="conflictMask" data-open="false">
+  <div class="modal">
+    <h3><i data-lucide="alert-triangle"></i>检测到磁盘版本变化</h3>
+    <p>保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动；也可以先查看磁盘版本，或改为另存副本以保留两份内容。</p>
+    <div class="row">
+      <button class="btn" id="conflictViewDisk">查看磁盘版本</button>
+      <button class="btn" id="conflictSaveAs">另存为副本</button>
+      <button class="btn danger" id="conflictOverwrite">仍然覆盖保存</button>
     </div>
   </div>
 </div>
 
-<div class="modal-mask" id="closeMask" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;">
-  <div class="modal" style="width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;">
-    <h3 style="margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;"><i data-lucide="alert-triangle" style="width:15px;height:15px;color:var(--warning)"></i>关闭前确认</h3>
-    <p style="margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">当前演示文稿有未保存的修改，关闭前请选择如何处理。</p>
-    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
-      <button class="btn" id="closeCancel" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">取消</button>
-      <button class="btn" id="closeDiscard" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">不保存并关闭</button>
-      <button class="btn primary" id="closeSave" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-size:12px;cursor:pointer;">保存并关闭</button>
+<div class="modal-mask" id="closeMask" data-open="false">
+  <div class="modal">
+    <h3><i data-lucide="alert-triangle"></i>关闭前确认</h3>
+    <p>当前演示文稿有未保存的修改，关闭前请选择如何处理。</p>
+    <div class="row">
+      <button class="btn" id="closeCancel">取消</button>
+      <button class="btn" id="closeDiscard">不保存并关闭</button>
+      <button class="btn primary" id="closeSave">保存并关闭</button>
     </div>
   </div>
 </div>
@@ -1053,7 +1067,7 @@ function markChanged(){
   if(typeof pushPptUndo==='function') pushPptUndo();
 }
 function doSave(){
-  if(typeof pptSimulateConflict!=='undefined' && pptSimulateConflict){ document.getElementById('conflictMask').style.display='flex'; return; }
+  if(typeof pptSimulateConflict!=='undefined' && pptSimulateConflict){ document.getElementById('conflictMask').setAttribute('data-open','true'); return; }
   showSaveBusy();
   setTimeout(()=>{
     hideSaveBusy();
@@ -1115,15 +1129,15 @@ function pushPptUndo(){
 let pptSimulateConflict=false;
 document.getElementById('closeBtn').addEventListener('click', ()=>{
   const dirty=document.getElementById('savestate').getAttribute('data-dirty')==='true';
-  if(dirty) document.getElementById('closeMask').style.display='flex';
+  if(dirty) document.getElementById('closeMask').setAttribute('data-open','true');
   else toast('窗口已关闭（原型演示）');
 });
-document.getElementById('closeCancel').addEventListener('click', ()=>document.getElementById('closeMask').style.display='none');
-document.getElementById('closeDiscard').addEventListener('click', ()=>{ document.getElementById('closeMask').style.display='none'; toast('未保存修改已放弃，窗口已关闭（原型演示）'); });
-document.getElementById('closeSave').addEventListener('click', ()=>{ document.getElementById('closeMask').style.display='none'; doSave(); });
-document.getElementById('conflictViewDisk').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; toast('已在只读模式打开磁盘版本对照（原型演示）'); });
-document.getElementById('conflictSaveAs').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; toast('已另存为副本（原型演示）'); });
-document.getElementById('conflictOverwrite').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; savestateEl.setAttribute('data-dirty','false'); savestateText.textContent='已保存'; toast('已覆盖保存'); });
+document.getElementById('closeCancel').addEventListener('click', ()=>document.getElementById('closeMask').setAttribute('data-open','false'));
+document.getElementById('closeDiscard').addEventListener('click', ()=>{ document.getElementById('closeMask').setAttribute('data-open','false'); toast('未保存修改已放弃，窗口已关闭（原型演示）'); });
+document.getElementById('closeSave').addEventListener('click', ()=>{ document.getElementById('closeMask').setAttribute('data-open','false'); doSave(); });
+document.getElementById('conflictViewDisk').addEventListener('click', ()=>{ document.getElementById('conflictMask').setAttribute('data-open','false'); pptSimulateConflict=false; toast('已在只读模式打开磁盘版本对照（原型演示）'); });
+document.getElementById('conflictSaveAs').addEventListener('click', ()=>{ document.getElementById('conflictMask').setAttribute('data-open','false'); pptSimulateConflict=false; toast('已另存为副本（原型演示）'); });
+document.getElementById('conflictOverwrite').addEventListener('click', ()=>{ document.getElementById('conflictMask').setAttribute('data-open','false'); pptSimulateConflict=false; savestateEl.setAttribute('data-dirty','false'); savestateText.textContent='已保存'; toast('已覆盖保存'); });
 document.getElementById('btnSimConflict').addEventListener('click', ()=>{
   pptSimulateConflict=true;
   toast('已模拟磁盘外部修改：下一次保存将触发冲突处理');
