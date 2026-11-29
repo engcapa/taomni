@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<title>TaOffice Word 原型 · 季度回顾合同.docx</title>
+<script src="/vendor/lucide/dist/umd/lucide.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.js';document.head.appendChild(s);"></script>
+<style>
+:root[data-theme="light"]{
+  --bg:#f5f6f8; --surface:#ffffff; --chrome:#ffffff; --chrome-alt:#f0f1f3;
+  --border:#e1e3e8; --border-strong:#c9ccd3;
+  --text:#1f2328; --text-2:#5b616b; --text-muted:#8a909b;
+  --accent:#2f6fed; --accent-bg:rgba(47,111,237,.10); --accent-border:rgba(47,111,237,.45);
+  --danger:#d9363e; --danger-bg:rgba(217,54,62,.08); --warning:#c77700; --success:#1f8a4c;
+  --shadow-sm:0 1px 2px rgba(20,20,30,.06); --shadow-md:0 4px 14px rgba(20,20,30,.10); --shadow-lg:0 12px 32px rgba(20,20,30,.16);
+}
+:root[data-theme="dark"]{
+  --bg:#1b1c1e; --surface:#242528; --chrome:#242528; --chrome-alt:#2b2d31;
+  --border:#3a3d42; --border-strong:#4b4f56;
+  --text:#e8e9eb; --text-2:#a8acb3; --text-muted:#797f88;
+  --accent:#5b8df5; --accent-bg:rgba(91,141,245,.16); --accent-border:rgba(91,141,245,.5);
+  --danger:#ef5a60; --danger-bg:rgba(239,90,96,.12); --warning:#dd9a35; --success:#49b374;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow-md:0 4px 14px rgba(0,0,0,.4); --shadow-lg:0 12px 32px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+body{background:var(--bg);color:var(--text);font-size:13px;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+button{font-family:inherit;}
+
+.titlebar{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--chrome);border-bottom:1px solid var(--border);}
+.titlebar .appicon{width:20px;height:20px;border-radius:5px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;flex:none;font-size:12px;font-weight:700;}
+.filemeta{display:flex;flex-direction:column;line-height:1.15;min-width:0;}
+.filemeta .name{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;}
+.filemeta .path{font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px;}
+.savestate{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-2);margin-left:6px;padding:2px 9px;border-radius:9999px;background:var(--chrome-alt);border:1px solid var(--border);}
+.savestate .dot{width:6px;height:6px;border-radius:50%;background:var(--text-muted);}
+.savestate[data-dirty="true"] .dot{background:var(--warning);}
+.savestate[data-dirty="false"] .dot{background:var(--success);}
+.titlebar .spacer{flex:1;}
+.iconbtn{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.iconbtn:hover{border-color:var(--border-strong);color:var(--text);}
+.iconbtn svg{width:14px;height:14px;}
+.iconbtn.close:hover{background:var(--danger-bg);color:var(--danger);border-color:var(--danger);}
+.scopebadge{font-size:10.5px;color:var(--text-muted);border:1px dashed var(--border-strong);border-radius:6px;padding:3px 8px;cursor:default;}
+
+.ribbon-tabs{display:flex;gap:2px;padding:4px 12px 0;background:var(--chrome);border-bottom:1px solid var(--border);}
+.rtab{font-size:12px;padding:6px 12px 8px;color:var(--text-2);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;}
+.rtab[data-active="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;}
+.rtab:hover:not([data-active="true"]){color:var(--text);}
+
+.ribbon{display:flex;align-items:stretch;gap:0;padding:6px 10px;background:var(--chrome);border-bottom:1px solid var(--border);overflow-x:auto;}
+.rgroup{display:flex;flex-direction:column;align-items:center;gap:4px;padding:2px 10px;border-right:1px solid var(--border);min-width:fit-content;}
+.rgroup:last-child{border-right:none;}
+.rgroup .rrow{display:flex;gap:3px;align-items:center;}
+.rgroup .label{font-size:10px;color:var(--text-muted);margin-top:1px;}
+.rbtn{width:28px;height:26px;border-radius:5px;border:1px solid transparent;background:none;color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;}
+.rbtn svg{width:14px;height:14px;}
+.rbtn:hover{background:var(--chrome-alt);border-color:var(--border);}
+.rbtn[data-on="true"]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent);}
+.rbtn:disabled{opacity:.38;cursor:not-allowed;}
+.rbtn:disabled:hover{background:none;border-color:transparent;}
+.rbtn-wide{width:auto;padding:0 8px;gap:5px;font-size:12px;}
+.rsplit{display:flex;}
+.rsplit .rbtn{border-radius:5px 0 0 5px;}
+.rsplit .rcaret{width:16px;height:26px;border-radius:0 5px 5px 0;border:1px solid transparent;background:none;color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.rsplit .rcaret:hover{background:var(--chrome-alt);border-color:var(--border);}
+.rsplit .rcaret svg{width:10px;height:10px;}
+.rselect{height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font-size:11.5px;padding:0 6px;}
+.rdiv{width:1px;background:var(--border);margin:0 6px;align-self:stretch;}
+.tooltip-host{position:relative;}
+.tooltip-host .ttip{position:absolute;top:110%;left:50%;transform:translateX(-50%);background:#1f2328;color:#fff;font-size:10.5px;padding:4px 8px;border-radius:5px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:50;}
+.tooltip-host:hover .ttip{opacity:1;}
+
+.body-area{flex:1;display:flex;min-height:0;}
+.canvas-wrap{flex:1;overflow:auto;background:var(--bg);padding:28px 0 60px;display:flex;flex-direction:column;align-items:center;}
+.page{width:640px;min-height:900px;background:var(--surface);box-shadow:var(--shadow-md);border-radius:2px;padding:64px 56px;position:relative;line-height:1.75;font-size:14px;color:var(--text);}
+.page h1.doctitle{font-size:20px;font-weight:700;margin:0 0 4px;}
+.page .meta-line{font-size:11.5px;color:var(--text-muted);margin-bottom:22px;}
+.editable-block{outline:none;border-radius:3px;}
+.editable-block:focus{box-shadow:0 0 0 2px var(--accent-bg);}
+.p-style-title{font-size:17px;font-weight:700;margin:18px 0 8px;}
+.p-style-normal{font-size:14px;font-weight:400;margin:0 0 4px;}
+.p-style-heading2{font-size:15.5px;font-weight:700;margin:14px 0 6px;color:var(--text);}
+.p-style-quote{font-size:13.5px;font-style:italic;color:var(--text-2);margin:10px 0;padding:6px 14px;border-left:3px solid var(--accent-border);background:var(--chrome-alt);border-radius:0 4px 4px 0;}
+mark.findhit{background:#ffe27a;color:#1f2328;border-radius:2px;}
+mark.findhit.current{background:#ffb648;}
+
+table.doctable{border-collapse:collapse;width:100%;margin:14px 0 18px;font-size:12.5px;}
+table.doctable td,table.doctable th{border:1px solid var(--border-strong);padding:7px 10px;outline:none;}
+table.doctable th{background:var(--chrome-alt);font-weight:600;text-align:left;}
+table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);background:var(--accent-bg);}
+
+.textbox{position:absolute;min-width:120px;min-height:40px;border:1.5px dashed transparent;border-radius:3px;padding:8px 10px;cursor:move;}
+.textbox[data-selected="true"]{border-color:var(--accent-border);}
+.textbox[data-editing="true"]{border-style:solid;border-color:var(--accent);cursor:text;background:var(--surface);}
+.textbox .tb-content{outline:none;font-size:12.5px;line-height:1.5;width:100%;height:100%;}
+.textbox .handle{position:absolute;width:9px;height:9px;background:var(--accent);border-radius:1px;display:none;}
+.textbox[data-selected="true"] .handle{display:block;}
+.textbox .handle.nw{top:-5px;left:-5px;cursor:nwse-resize;}
+.textbox .handle.ne{top:-5px;right:-5px;cursor:nesw-resize;}
+.textbox .handle.sw{bottom:-5px;left:-5px;cursor:nesw-resize;}
+.textbox .handle.se{bottom:-5px;right:-5px;cursor:nwse-resize;}
+.tb-label{position:absolute;top:-18px;left:0;font-size:9.5px;color:var(--accent);background:var(--surface);padding:0 4px;border-radius:3px;display:none;white-space:nowrap;}
+.textbox[data-selected="true"] .tb-label{display:block;}
+
+.lockedobj{position:absolute;width:150px;height:56px;border:1.5px dashed var(--border-strong);border-radius:4px;background:var(--chrome-alt);display:flex;align-items:center;gap:6px;padding:8px 10px;cursor:not-allowed;color:var(--text-muted);font-size:11px;}
+.lockedobj[data-selected="true"]{border-color:var(--text-muted);box-shadow:0 0 0 2px var(--chrome-alt);}
+.lockedobj svg{width:13px;height:13px;flex:none;}
+.lockedobj .lo-label{position:absolute;top:-18px;left:0;font-size:9.5px;color:var(--text-muted);background:var(--surface);padding:0 4px;border-radius:3px;display:none;white-space:nowrap;}
+.lockedobj[data-selected="true"] .lo-label{display:block;}
+
+.findbar{position:absolute;top:8px;right:28px;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);display:none;align-items:center;gap:6px;padding:6px 8px;z-index:80;}
+.findbar[data-open="true"]{display:flex;}
+.findbar input{border:1px solid var(--border);border-radius:5px;height:26px;padding:0 8px;font-size:12px;background:var(--surface);color:var(--text);width:180px;}
+.findbar input:focus{outline:none;border-color:var(--accent);}
+.findbar .count{font-size:11px;color:var(--text-muted);min-width:40px;}
+.findbar button{width:24px;height:24px;border:none;background:none;color:var(--text-2);cursor:pointer;border-radius:4px;display:flex;align-items:center;justify-content:center;}
+.findbar button:hover{background:var(--chrome-alt);}
+.findbar button svg{width:13px;height:13px;}
+
+.ctxmenu{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:4px;z-index:120;display:none;min-width:150px;}
+.ctxmenu[data-open="true"]{display:block;}
+.ctxmenu button{width:100%;text-align:left;padding:6px 10px;border:none;background:none;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:7px;}
+.ctxmenu button:hover{background:var(--chrome-alt);}
+.ctxmenu button:disabled{opacity:.4;cursor:not-allowed;}
+.ctxmenu button svg{width:12px;height:12px;}
+.ctxmenu .sep{height:1px;background:var(--border);margin:4px 2px;}
+
+.statusbar{height:26px;flex:none;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--chrome);border-top:1px solid var(--border);font-size:11px;color:var(--text-2);}
+.statusbar .sep{width:1px;height:12px;background:var(--border);}
+.zoomctl{display:flex;align-items:center;gap:6px;margin-left:auto;}
+.zoomctl input{width:90px;}
+
+.toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%) translateY(10px);background:#1f2328;color:#fff;font-size:12px;padding:8px 16px;border-radius:7px;box-shadow:var(--shadow-lg);opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;z-index:200;max-width:420px;text-align:center;}
+.toast[data-show="true"]{opacity:1;transform:translateX(-50%) translateY(0);}
+
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;}
+.modal-mask[data-open="true"]{display:flex;}
+.modal{width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;}
+.modal h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;}
+.modal h3 svg{width:15px;height:15px;color:var(--warning);}
+.modal p{margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;}
+.modal input{width:100%;height:30px;border:1px solid var(--border);border-radius:5px;padding:0 8px;font-size:12.5px;background:var(--surface);color:var(--text);margin-bottom:14px;}
+.modal .row{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.btn{height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;}
+.btn:hover{border-color:var(--border-strong);}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+.btn.primary:hover{opacity:.9;}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;}
+.btn.danger:hover{opacity:.9;}
+
+.shortcuts-panel{position:absolute;top:44px;right:16px;width:260px;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow-lg);padding:14px;display:none;z-index:150;}
+.shortcuts-panel[data-open="true"]{display:block;}
+.shortcuts-panel h4{margin:0 0 8px;font-size:12.5px;}
+.shortcuts-panel table{width:100%;font-size:11.5px;border-collapse:collapse;}
+.shortcuts-panel td{padding:3px 0;color:var(--text-2);}
+.shortcuts-panel td.key{font-family:'SF Mono',Consolas,monospace;color:var(--text);white-space:nowrap;padding-right:10px;}
+
+.history-panel{position:absolute;top:44px;right:52px;width:260px;max-height:320px;overflow-y:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow-lg);padding:10px;display:none;z-index:150;}
+.history-panel[data-open="true"]{display:block;}
+.history-panel h4{margin:0 0 8px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;}
+.history-panel .hclear{font-size:10.5px;color:var(--text-muted);cursor:pointer;background:none;border:none;}
+.history-panel .hclear:hover{color:var(--accent);}
+.history-item{display:flex;gap:8px;padding:5px 2px;font-size:11.5px;border-bottom:1px solid var(--border-light,var(--border));}
+.history-item:last-child{border-bottom:none;}
+.history-item .htime{color:var(--text-muted);font-family:'SF Mono',Consolas,monospace;flex:none;width:44px;}
+.history-item .hmsg{color:var(--text-2);}
+.history-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:10px 0;}
+.savebusy{display:none;width:13px;height:13px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:savespin .6s linear infinite;}
+@keyframes savespin{to{transform:rotate(360deg);}}
+
+.colorpop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:8px;z-index:140;display:none;grid-template-columns:repeat(6,1fr);gap:5px;width:160px;}
+.colorpop[data-open="true"]{display:grid;}
+.colorpop .cswatch{width:20px;height:20px;border-radius:4px;border:1px solid var(--border);cursor:pointer;}
+.colorpop .cswatch:hover{border-color:var(--text);transform:scale(1.08);}
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <div class="appicon">W</div>
+  <div class="filemeta">
+    <div class="name">季度回顾合同.docx</div>
+    <div class="path">/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx</div>
+  </div>
+  <div class="savestate" id="savestate" data-dirty="false"><span class="dot"></span><span id="savestateText">已保存</span></div>
+  <div class="spacer"></div>
+  <div class="scopebadge">v2.3 首批原型 · Word</div>
+  <button class="iconbtn" id="historyBtn" title="操作历史"><i data-lucide="history"></i></button>
+  <button class="iconbtn" id="shortcutsBtn" title="快捷键一览 (F1)"><i data-lucide="keyboard"></i></button>
+  <button class="iconbtn" id="themeBtn" title="切换浅色/深色"><i data-lucide="sun-moon"></i></button>
+  <button class="iconbtn close" id="closeBtn" title="关闭窗口"><i data-lucide="x"></i></button>
+</div>
+
+<div class="ribbon-tabs" id="ribbonTabs">
+  <button class="rtab" data-tab="start" data-active="true">开始</button>
+  <button class="rtab" data-tab="insert">插入</button>
+  <button class="rtab" data-tab="layout">布局</button>
+  <button class="rtab" data-tab="review">审阅</button>
+</div>
+
+<div class="ribbon" id="ribbon-start" data-panel="start">
+  <div class="rgroup">
+    <div class="rrow">
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnSave"><i data-lucide="save" id="saveIcon"></i><span class="savebusy" id="saveBusy"></span></button>
+        <button class="rcaret" id="btnSaveCaret"><i data-lucide="chevron-down"></i></button>
+        <div class="ttip">保存 Ctrl/⌘+S · 原路径写回</div>
+      </div>
+      <button class="rbtn" id="btnUndo" disabled><i data-lucide="undo-2"></i></button>
+      <button class="rbtn" id="btnRedo" disabled><i data-lucide="redo-2"></i></button>
+    </div>
+    <div class="label">保存 / 撤销</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnWordPaste"><i data-lucide="clipboard"></i><div class="ttip">粘贴</div></button>
+      <button class="rbtn tooltip-host" id="btnWordCut"><i data-lucide="scissors"></i><div class="ttip">剪切</div></button>
+      <button class="rbtn tooltip-host" id="btnWordCopy"><i data-lucide="copy"></i><div class="ttip">复制</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="paintbrush"></i><div class="ttip">格式刷 · 后续增量</div></button>
+    </div>
+    <div class="label">剪贴板</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="fontFamily" style="width:76px;">
+        <option>微软雅黑</option>
+        <option>宋体</option>
+        <option>楷体</option>
+      </select>
+      <select class="rselect" id="fontSize" style="width:52px;">
+        <option value="3">12</option>
+        <option value="4">14</option>
+        <option value="5">16</option>
+        <option value="6">18</option>
+      </select>
+      <button class="rbtn" id="btnBold"><i data-lucide="bold"></i></button>
+      <button class="rbtn" id="btnItalic"><i data-lucide="italic"></i></button>
+      <button class="rbtn" id="btnUnderline"><i data-lucide="underline"></i></button>
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnFontColor" style="position:relative;">
+          <i data-lucide="baseline"></i>
+          <span id="fontColorBar" style="position:absolute;bottom:3px;left:5px;right:5px;height:2.5px;background:#d9363e;border-radius:1px;"></span>
+        </button>
+        <button class="rcaret" id="btnFontColorCaret"><i data-lucide="chevron-down"></i></button>
+        <div class="ttip">字体颜色</div>
+      </div>
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnHighlight" style="position:relative;">
+          <i data-lucide="highlighter"></i>
+          <span id="highlightColorBar" style="position:absolute;bottom:3px;left:5px;right:5px;height:2.5px;background:#ffe27a;border-radius:1px;"></span>
+        </button>
+        <button class="rcaret" id="btnHighlightCaret"><i data-lucide="chevron-down"></i></button>
+        <div class="ttip">突出显示</div>
+      </div>
+      <button class="rbtn tooltip-host" id="btnClearFmt2"><i data-lucide="eraser"></i><div class="ttip">清除格式</div></button>
+    </div>
+    <div class="label">字体</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnAlignLeft2"><i data-lucide="align-left"></i><div class="ttip">左对齐</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignCenter2"><i data-lucide="align-center"></i><div class="ttip">居中</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignRight2"><i data-lucide="align-right"></i><div class="ttip">右对齐</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="list"></i><div class="ttip">项目符号 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="list-ordered"></i><div class="ttip">编号 · 后续增量</div></button>
+    </div>
+    <div class="label">段落</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="paraStyle" style="width:88px;">
+        <option value="normal">正文</option>
+        <option value="title">标题 1</option>
+        <option value="heading2">标题 2</option>
+        <option value="quote">引用</option>
+      </select>
+    </div>
+    <div class="label">样式</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn" id="btnFind"><i data-lucide="search"></i></button>
+      <button class="rbtn tooltip-host" id="btnFindReplaceHome"><i data-lucide="replace"></i><div class="ttip">替换</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="mouse-pointer-2"></i><div class="ttip">选择 · 后续增量</div></button>
+    </div>
+    <div class="label">编辑</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnSimConflict"><i data-lucide="alert-triangle"></i>模拟外部修改</button>
+    </div>
+    <div class="label">原型演示（非 Office 标准功能）</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-insert" data-panel="insert" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="file-plus"></i><div class="ttip">空白页 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="separator-horizontal"></i><div class="ttip">分页符 · 后续增量</div></button>
+    </div>
+    <div class="label">页面</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="table"></i><div class="ttip">表格 · 后续增量</div></button>
+    </div>
+    <div class="label">表格</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="image"></i><div class="ttip">图片 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="shapes"></i><div class="ttip">形状 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="network"></i><div class="ttip">SmartArt · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" id="btnLockedObj"><i data-lucide="package"></i><div class="ttip">对象 · 内嵌电子表格示例，保留性验收</div></button>
+    </div>
+    <div class="label">插图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnTextboxAdd"><i data-lucide="square-plus"></i><div class="ttip">文本框 · v2.3 支持查看与修改</div></button>
+      <button class="rbtn tooltip-host" id="btnTextboxAdd2" disabled><i data-lucide="type"></i><div class="ttip">艺术字 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="panel-top"></i><div class="ttip">页眉和页脚 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="hash"></i><div class="ttip">页码 · 后续增量</div></button>
+    </div>
+    <div class="label">文本</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="message-square-text"></i><div class="ttip">批注 · 保留性验收</div></button>
+    </div>
+    <div class="label">批注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="pi"></i><div class="ttip">符号 · 后续增量</div></button>
+    </div>
+    <div class="label">符号</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-layout" data-panel="layout" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="pageOrient" style="width:92px;">
+        <option value="portrait">纵向</option>
+        <option value="landscape">横向</option>
+      </select>
+    </div>
+    <div class="label">页面设置</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="lineSpacing" style="width:92px;">
+        <option value="1.4">单倍行距</option>
+        <option value="1.75" selected>1.5 倍行距</option>
+        <option value="2.2">2 倍行距</option>
+      </select>
+    </div>
+    <div class="label">段落</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnIndentDec"><i data-lucide="indent-decrease"></i><div class="ttip">减少缩进</div></button>
+      <button class="rbtn tooltip-host" id="btnIndentInc"><i data-lucide="indent-increase"></i><div class="ttip">增加缩进</div></button>
+    </div>
+    <div class="label">缩进</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-review" data-panel="review" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnWordStat"><i data-lucide="hash"></i>字数统计</button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="spell-check"></i><div class="ttip">拼写检查 · 后续增量</div></button>
+    </div>
+    <div class="label">校对</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="message-circle-plus"></i><div class="ttip">新建批注 · 保留性验收</div></button>
+    </div>
+    <div class="label">批注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="message-square-text"></i><div class="ttip">修订 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="eye"></i><div class="ttip">显示标记 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="check-check"></i><div class="ttip">接受 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled><i data-lucide="x-circle"></i><div class="ttip">拒绝 · 保留性验收</div></button>
+    </div>
+    <div class="label">跟踪</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled><i data-lucide="shield"></i><div class="ttip">限制编辑 · 后续增量</div></button>
+    </div>
+    <div class="label">保护</div>
+  </div>
+</div>
+
+<div class="body-area">
+  <div class="canvas-wrap">
+    <div class="page" id="page">
+      <div class="findbar" id="findbar">
+        <input type="text" id="findInput" placeholder="在正文中查找…">
+        <span class="count" id="findCount">0/0</span>
+        <button id="findPrev"><i data-lucide="chevron-up"></i></button>
+        <button id="findNext"><i data-lucide="chevron-down"></i></button>
+        <button id="findToggleReplace" title="展开替换"><i data-lucide="replace"></i></button>
+        <button id="findClose"><i data-lucide="x"></i></button>
+      </div>
+      <div class="findbar" id="replacebar" style="top:44px;">
+        <input type="text" id="replaceInput" placeholder="替换为…">
+        <button id="replaceOne" style="width:auto;padding:0 8px;font-size:11px;">替换</button>
+        <button id="replaceAll" style="width:auto;padding:0 8px;font-size:11px;color:var(--accent);">全部替换</button>
+      </div>
+
+      <div class="shortcuts-panel" id="shortcutsPanel">
+        <h4>常用快捷键</h4>
+        <table>
+          <tr><td class="key">Ctrl/⌘ + S</td><td>保存</td></tr>
+          <tr><td class="key">Ctrl/⌘ + Z</td><td>撤销</td></tr>
+          <tr><td class="key">Ctrl/⌘ + Shift+Z</td><td>重做</td></tr>
+          <tr><td class="key">Ctrl/⌘ + F</td><td>查找</td></tr>
+          <tr><td class="key">Enter</td><td>拆分段落</td></tr>
+          <tr><td class="key">Backspace（行首）</td><td>与上一段合并</td></tr>
+          <tr><td class="key">Delete</td><td>删除选中文本框</td></tr>
+          <tr><td class="key">Esc</td><td>关闭查找 / 退出编辑</td></tr>
+        </table>
+      </div>
+
+      <h1 class="doctitle">采购框架合同（草案）</h1>
+      <div class="meta-line">甲方：Taomni 科技有限公司 乙方：待填写  编号：CT-2026-1129</div>
+
+      <div id="docParagraphs">
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">本合同自双方签字盖章之日起生效。<span style="font-weight:600">乙方应于每月最后一个工作日</span>前向甲方提交当月交付清单，交付清单包括完成项、进度说明及下一阶段计划。双方同意按季度回顾合同履行情况，如有异议应在回顾会议后五个工作日内以书面形式提出。</div>
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">若因不可抗力导致交付延迟，乙方应在知悉后三个工作日内书面通知甲方，并提供预计恢复时间。甲方有权根据实际影响程度调整验收标准，调整结果以双方书面确认为准。</div>
+        <div class="editable-block p-style-heading2" contenteditable="true" spellcheck="false">第二条　付款与违约责任</div>
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">乙方应在<span style="color:#d9363e;font-weight:600">每季度结束后十个工作日内</span>向甲方提交结算单据，甲方核对无误后于<span style="background-color:#ffe27a">十五个工作日内完成付款</span>。逾期付款的，按日万分之五支付违约金。</div>
+        <div class="editable-block p-style-quote" contenteditable="true" spellcheck="false">"任何一方因本合同产生的争议，应优先通过友好协商解决；协商不成的，提交甲方所在地人民法院诉讼解决。"——争议解决条款摘录</div>
+      </div>
+
+      <table class="doctable">
+        <tr><th>条目</th><th>责任方</th><th>完成标准</th></tr>
+        <tr><td contenteditable="true">阶段一验收</td><td contenteditable="true">乙方</td><td contenteditable="true">核心功能可演示</td></tr>
+        <tr><td contenteditable="true">阶段二验收</td><td contenteditable="true">甲方 + 乙方</td><td contenteditable="true">性能与安全测试通过</td></tr>
+      </table>
+
+      <div id="docParagraphs2">
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">本合同一式两份，甲乙双方各执一份，具有同等法律效力。</div>
+      </div>
+
+      <div class="textbox" id="tb1" style="left:380px; top:620px; width:180px; height:56px;" data-selected="false" data-editing="false">
+        <span class="tb-label">文本框</span>
+        <div class="handle nw"></div><div class="handle ne"></div><div class="handle sw"></div><div class="handle se"></div>
+        <div class="tb-content" contenteditable="false" spellcheck="false">备注：此处为补充条款占位文本框，支持查看与修改（v2.3 新增）。</div>
+      </div>
+
+      <div class="lockedobj" id="lockedObj" style="left:70px; top:620px;" data-selected="false">
+        <span class="lo-label">嵌入对象 · 保留性验收</span>
+        <i data-lucide="lock"></i>
+        <span>内嵌电子表格对象（原样保留，不可编辑）</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span>第 1 页，共 1 页</span>
+  <div class="sep"></div>
+  <span id="wordCount">— 字</span>
+  <div class="sep"></div>
+  <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="check-circle-2" style="width:11px;height:11px;color:var(--success)"></i> 原格式保留</span>
+  <div class="zoomctl">
+    <i data-lucide="minus" style="width:11px;height:11px;"></i>
+    <input type="range" id="zoomRange" min="60" max="150" value="100">
+    <i data-lucide="plus" style="width:11px;height:11px;"></i>
+    <span id="zoomLabel">100%</span>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="ctxmenu" id="ctxMenu">
+  <button id="ctxCut"><i data-lucide="scissors"></i>剪切</button>
+  <button id="ctxCopy"><i data-lucide="copy"></i>复制</button>
+  <button id="ctxPaste" disabled><i data-lucide="clipboard"></i>粘贴</button>
+  <div class="sep"></div>
+  <button id="ctxBold"><i data-lucide="bold"></i>加粗</button>
+  <button id="ctxClearFmt"><i data-lucide="eraser"></i>清除格式</button>
+  <div class="sep"></div>
+  <button id="ctxFind"><i data-lucide="search"></i>查找</button>
+</div>
+
+<div class="modal-mask" id="saveAsMask">
+  <div class="modal">
+    <h3>另存副本</h3>
+    <p>原文件路径与未保存状态保持不变，副本将以独立命令保存。</p>
+    <input type="text" id="saveAsName" value="季度回顾合同-副本.docx">
+    <div class="row">
+      <button class="btn" id="saveAsCancel">取消</button>
+      <button class="btn primary" id="saveAsConfirm">保存副本</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="conflictMask">
+  <div class="modal">
+    <h3><i data-lucide="alert-triangle"></i>检测到磁盘版本变化</h3>
+    <p>保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动；也可以先查看磁盘版本，或改为另存副本以保留两份内容。</p>
+    <div class="row">
+      <button class="btn" id="conflictViewDisk">查看磁盘版本</button>
+      <button class="btn" id="conflictSaveAs">另存为副本</button>
+      <button class="btn danger" id="conflictOverwrite">仍然覆盖保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="history-panel" id="historyPanel">
+  <h4><span>操作历史</span><button class="hclear" id="historyClear">清空</button></h4>
+  <div id="historyList"><div class="history-empty">暂无操作记录</div></div>
+</div>
+
+<div class="colorpop" id="fontColorPop"></div>
+<div class="colorpop" id="highlightColorPop"></div>
+
+<div class="modal-mask" id="closeMask">
+  <div class="modal">
+    <h3><i data-lucide="alert-triangle"></i>关闭前确认</h3>
+    <p>当前文档有未保存的修改，关闭前请选择如何处理。</p>
+    <div class="row">
+      <button class="btn" id="closeCancel">取消</button>
+      <button class="btn" id="closeDiscard">不保存并关闭</button>
+      <button class="btn primary" id="closeSave">保存并关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function __safeLucide(){
+  if(typeof lucide!=='undefined' && lucide.createIcons){ lucide.createIcons(); }
+  else { setTimeout(__safeLucide, 50); }
+}
+__safeLucide();
+
+// ================= ribbon tab switching =================
+document.querySelectorAll('.rtab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.rtab').forEach(t=>t.setAttribute('data-active','false'));
+    tab.setAttribute('data-active','true');
+    const target=tab.dataset.tab;
+    document.querySelectorAll('.ribbon').forEach(panel=>{
+      panel.style.display = panel.dataset.panel===target ? 'flex' : 'none';
+    });
+  });
+});
+
+// ================= insert tab: textbox shortcut =================
+
+// ================= layout tab: orientation / spacing / indent =================
+document.getElementById('pageOrient').addEventListener('change', e=>{
+  const page=document.getElementById('page');
+  if(e.target.value==='landscape'){ page.style.width='900px'; page.style.minHeight='640px'; }
+  else { page.style.width='640px'; page.style.minHeight='900px'; }
+  toast(e.target.value==='landscape' ? '已切换为横向纸张' : '已切换为纵向纸张');
+});
+document.getElementById('lineSpacing').addEventListener('change', e=>{
+  document.querySelectorAll('.editable-block').forEach(el=> el.style.lineHeight=e.target.value);
+  toast('已应用段落间距：'+e.target.options[e.target.selectedIndex].text);
+});
+function adjustIndent(delta){
+  const sel=window.getSelection();
+  let node=sel.anchorNode;
+  while(node && !(node.classList && node.classList.contains('editable-block'))) node=node.parentNode;
+  if(!node){ toast('请先在段落中点击以选中位置'); return; }
+  const current=parseInt(node.style.marginLeft)||0;
+  node.style.marginLeft=Math.max(0, current+delta)+'px';
+  toast(delta>0 ? '已增加缩进':'已减少缩进');
+}
+document.getElementById('btnIndentInc').addEventListener('click', ()=>adjustIndent(24));
+document.getElementById('btnIndentDec').addEventListener('click', ()=>adjustIndent(-24));
+
+// ================= review tab: word count detail =================
+document.getElementById('btnWordStat').addEventListener('click', ()=>{
+  const body=(document.getElementById('docParagraphs').textContent+document.getElementById('docParagraphs2').textContent).trim();
+  const table=document.querySelector('table.doctable').textContent.trim();
+  const tbText=document.getElementById('tb1').textContent.trim();
+  toast('正文 '+body.length+' 字 · 表格 '+table.length+' 字 · 文本框 '+tbText.length+' 字');
+});
+
+let actionHistory=[];
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.setAttribute('data-show','true');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer=setTimeout(()=>t.setAttribute('data-show','false'),2400);
+  logAction(msg);
+}
+function logAction(msg){
+  const now=new Date();
+  const time=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  actionHistory.unshift({time, msg});
+  if(actionHistory.length>30) actionHistory.pop();
+  renderHistory();
+}
+function renderHistory(){
+  const list=document.getElementById('historyList');
+  if(!list) return;
+  if(!actionHistory.length){ list.innerHTML='<div class="history-empty">暂无操作记录</div>'; return; }
+  list.innerHTML=actionHistory.map(h=>'<div class="history-item"><span class="htime">'+h.time+'</span><span class="hmsg">'+h.msg.replace(/</g,'&lt;')+'</span></div>').join('');
+}
+const historyPanel=document.getElementById('historyPanel');
+document.getElementById('historyBtn').addEventListener('click', ()=>{
+  historyPanel.setAttribute('data-open', historyPanel.getAttribute('data-open')==='true' ? 'false':'true');
+});
+document.getElementById('historyClear').addEventListener('click', ()=>{
+  actionHistory=[]; renderHistory(); toast('已清空操作历史');
+});
+let lastSavedAt=null;
+function showSaveBusy(){
+  document.getElementById('saveIcon').style.display='none';
+  document.getElementById('saveBusy').style.display='inline-block';
+}
+function hideSaveBusy(){
+  document.getElementById('saveIcon').style.display='';
+  document.getElementById('saveBusy').style.display='none';
+}
+function markSaved(){
+  lastSavedAt=new Date();
+  const t=String(lastSavedAt.getHours()).padStart(2,'0')+':'+String(lastSavedAt.getMinutes()).padStart(2,'0');
+  document.getElementById('savestate').title='最后保存：'+t;
+}
+
+// ================= theme =================
+let dark=false;
+document.getElementById('themeBtn').addEventListener('click',()=>{
+  dark=!dark;
+  document.documentElement.setAttribute('data-theme', dark?'dark':'light');
+  toast(dark?'已切换为深色主题':'已切换为浅色主题');
+});
+
+// ================= shortcuts panel =================
+const shortcutsPanel=document.getElementById('shortcutsPanel');
+document.getElementById('shortcutsBtn').addEventListener('click', ()=>{
+  shortcutsPanel.setAttribute('data-open', shortcutsPanel.getAttribute('data-open')==='true' ? 'false':'true');
+});
+
+// ================= dirty / save state =================
+const savestateEl=document.getElementById('savestate');
+const savestateText=document.getElementById('savestateText');
+let dirty=false;
+let simulateConflict=false;
+function setDirty(v){
+  dirty=v;
+  savestateEl.setAttribute('data-dirty', v?'true':'false');
+  savestateText.textContent = v?'未保存':'已保存';
+}
+
+// ================= undo/redo via snapshot stack =================
+const page=document.getElementById('page');
+let undoStack=[], redoStack=[];
+function snapshotHTML(){
+  return {
+    p1: document.getElementById('docParagraphs').innerHTML,
+    p2: document.getElementById('docParagraphs2').innerHTML,
+    table: document.querySelector('table.doctable').innerHTML,
+    tb: document.getElementById('tb1').querySelector('.tb-content').innerHTML,
+    tbPos: {left: document.getElementById('tb1').style.left, top: document.getElementById('tb1').style.top, w: document.getElementById('tb1').style.width, h: document.getElementById('tb1').style.height}
+  };
+}
+function restoreHTML(snap){
+  document.getElementById('docParagraphs').innerHTML = snap.p1;
+  document.getElementById('docParagraphs2').innerHTML = snap.p2;
+  document.querySelector('table.doctable').innerHTML = snap.table;
+  document.getElementById('tb1').querySelector('.tb-content').innerHTML = snap.tb;
+  const tb=document.getElementById('tb1');
+  tb.style.left=snap.tbPos.left; tb.style.top=snap.tbPos.top; tb.style.width=snap.tbPos.w; tb.style.height=snap.tbPos.h;
+  updateWordCount();
+}
+function pushUndo(){
+  undoStack.push(snapshotHTML());
+  if(undoStack.length>50) undoStack.shift();
+  redoStack=[];
+  document.getElementById('btnUndo').disabled=false;
+  document.getElementById('btnRedo').disabled=true;
+  setDirty(true);
+}
+let lastSnapshotBeforeEdit=snapshotHTML();
+function markChanged(){
+  // called frequently (on input); commit a coarse undo point only when content actually differs from last pushed
+  setDirty(true);
+}
+function commitUndoPoint(){
+  const current=snapshotHTML();
+  if(JSON.stringify(current)!==JSON.stringify(lastSnapshotBeforeEdit)){
+    undoStack.push(lastSnapshotBeforeEdit);
+    if(undoStack.length>50) undoStack.shift();
+    redoStack=[];
+    document.getElementById('btnUndo').disabled=false;
+    document.getElementById('btnRedo').disabled=true;
+    lastSnapshotBeforeEdit=current;
+  }
+}
+document.getElementById('btnUndo').addEventListener('click',()=>{
+  if(!undoStack.length) return;
+  redoStack.push(snapshotHTML());
+  const snap=undoStack.pop();
+  restoreHTML(snap);
+  lastSnapshotBeforeEdit=snap;
+  document.getElementById('btnUndo').disabled = undoStack.length===0;
+  document.getElementById('btnRedo').disabled = false;
+  setDirty(true);
+  toast('已撤销上一次操作');
+});
+document.getElementById('btnRedo').addEventListener('click',()=>{
+  if(!redoStack.length) return;
+  undoStack.push(snapshotHTML());
+  const snap=redoStack.pop();
+  restoreHTML(snap);
+  lastSnapshotBeforeEdit=snap;
+  document.getElementById('btnRedo').disabled = redoStack.length===0;
+  document.getElementById('btnUndo').disabled = false;
+  setDirty(true);
+  toast('已重做');
+});
+
+// ================= word count =================
+function updateWordCount(){
+  const t = (document.getElementById('docParagraphs').textContent + document.getElementById('docParagraphs2').textContent +
+    document.querySelector('table.doctable').textContent + document.getElementById('tb1').textContent).trim();
+  document.getElementById('wordCount').textContent = t.length + ' 字';
+}
+updateWordCount();
+
+// ================= save =================
+function doSave(){
+  if(simulateConflict){
+    document.getElementById('conflictMask').setAttribute('data-open','true');
+    return;
+  }
+  showSaveBusy();
+  setTimeout(()=>{
+    hideSaveBusy();
+    setDirty(false);
+    commitUndoPoint();
+    markSaved();
+    toast('已保存到原路径');
+  }, 420);
+}
+document.getElementById('btnSave').addEventListener('click', doSave);
+document.getElementById('btnSimConflict').addEventListener('click', ()=>{
+  simulateConflict=true;
+  toast('已模拟磁盘外部修改：下一次保存将触发冲突处理');
+});
+document.getElementById('conflictViewDisk').addEventListener('click', ()=>{
+  document.getElementById('conflictMask').setAttribute('data-open','false');
+  toast('已在只读模式打开磁盘版本对照（原型演示）');
+  simulateConflict=false;
+});
+document.getElementById('conflictSaveAs').addEventListener('click', ()=>{
+  document.getElementById('conflictMask').setAttribute('data-open','false');
+  document.getElementById('saveAsMask').setAttribute('data-open','true');
+  simulateConflict=false;
+});
+document.getElementById('conflictOverwrite').addEventListener('click', ()=>{
+  document.getElementById('conflictMask').setAttribute('data-open','false');
+  simulateConflict=false;
+  setDirty(false);
+  toast('已覆盖保存，磁盘外部修改已被覆盖');
+});
+
+window.addEventListener('keydown', e=>{
+  const mod = e.ctrlKey || e.metaKey;
+  if(mod && e.key.toLowerCase()==='s'){ e.preventDefault(); doSave(); }
+  if(mod && e.key.toLowerCase()==='f'){ e.preventDefault(); openFind(); }
+  if(mod && !e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); document.getElementById('btnUndo').click(); }
+  if(mod && e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); document.getElementById('btnRedo').click(); }
+  if(e.key==='F1'){ e.preventDefault(); shortcutsPanel.setAttribute('data-open', shortcutsPanel.getAttribute('data-open')==='true' ? 'false':'true'); }
+  if(e.key==='Escape'){ closeFind(); ctxMenu.setAttribute('data-open','false'); }
+  if(e.key==='Delete' && tb.getAttribute('data-selected')==='true' && tb.getAttribute('data-editing')!=='true'){
+    tb.style.display='none';
+    pushUndo();
+    toast('已删除所选文本框（原型演示，刷新可恢复）');
+  }
+});
+
+// ================= close window =================
+document.getElementById('closeBtn').addEventListener('click', ()=>{
+  if(dirty){ document.getElementById('closeMask').setAttribute('data-open','true'); }
+  else { toast('窗口已关闭（原型演示）'); }
+});
+document.getElementById('closeCancel').addEventListener('click', ()=>document.getElementById('closeMask').setAttribute('data-open','false'));
+document.getElementById('closeDiscard').addEventListener('click', ()=>{
+  document.getElementById('closeMask').setAttribute('data-open','false');
+  toast('未保存修改已放弃，窗口已关闭（原型演示）');
+});
+document.getElementById('closeSave').addEventListener('click', ()=>{
+  document.getElementById('closeMask').setAttribute('data-open','false');
+  doSave();
+  toast('已保存并关闭窗口（原型演示）');
+});
+
+// ================= save as modal =================
+const saveAsMask=document.getElementById('saveAsMask');
+document.getElementById('btnSaveCaret').addEventListener('click',()=>saveAsMask.setAttribute('data-open','true'));
+document.getElementById('saveAsCancel').addEventListener('click',()=>saveAsMask.setAttribute('data-open','false'));
+document.getElementById('saveAsConfirm').addEventListener('click',()=>{
+  const name=document.getElementById('saveAsName').value || '副本.docx';
+  saveAsMask.setAttribute('data-open','false');
+  toast('已另存为 '+name+'，原文件仍待保存');
+});
+
+// ================= bold / italic / underline =================
+function toggleFormat(cmd, btn){
+  document.execCommand(cmd);
+  commitUndoPoint();
+  const active = document.queryCommandState(cmd);
+  btn.setAttribute('data-on', active ? 'true':'false');
+}
+document.getElementById('btnBold').addEventListener('click', e=>toggleFormat('bold', e.currentTarget));
+document.getElementById('btnItalic').addEventListener('click', e=>toggleFormat('italic', e.currentTarget));
+document.getElementById('btnUnderline').addEventListener('click', e=>toggleFormat('underline', e.currentTarget));
+
+document.getElementById('paraStyle').addEventListener('change', e=>{
+  const sel=window.getSelection();
+  let node = sel.anchorNode;
+  while(node && !(node.classList && node.classList.contains('editable-block'))) node=node.parentNode;
+  if(!node){ toast('请先在段落中点击以选中位置'); return; }
+  node.classList.remove('p-style-normal','p-style-title','p-style-heading2','p-style-quote');
+  const map={title:'p-style-title', heading2:'p-style-heading2', quote:'p-style-quote', normal:'p-style-normal'};
+  node.classList.add(map[e.target.value] || 'p-style-normal');
+  commitUndoPoint();
+});
+
+// ================= font family / size =================
+document.getElementById('fontFamily').addEventListener('change', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要修改字体的文字'); return; }
+  document.execCommand('fontName', false, e.target.value);
+  commitUndoPoint();
+  toast('已应用字体：'+e.target.value);
+});
+document.getElementById('fontSize').addEventListener('change', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要修改字号的文字'); return; }
+  document.execCommand('fontSize', false, e.target.value);
+  commitUndoPoint();
+  toast('已应用字号');
+});
+
+// ================= font color / highlight color popovers =================
+const WORD_COLORS=['#1f2328','#d9363e','#c77700','#1f8a4c','#2f6fed','#6b3fa0','#5b616b','#ffffff'];
+const HIGHLIGHT_COLORS=['#ffe27a','#ffd6a5','#b9fbc0','#a0c4ff','#ffadad','#d0bfff','#fdffb6','transparent'];
+function buildColorPop(pop, colors, onPick){
+  pop.innerHTML = colors.map(c=>'<div class="cswatch" data-color="'+c+'" style="background:'+(c==='transparent'?'repeating-linear-gradient(45deg,#ccc 0 4px,#fff 4px 8px)':c)+'"></div>').join('');
+  pop.querySelectorAll('.cswatch').forEach(sw=>{
+    sw.addEventListener('click', ()=>{ onPick(sw.dataset.color); pop.setAttribute('data-open','false'); });
+  });
+}
+function openColorPop(pop, anchor){
+  document.querySelectorAll('.colorpop').forEach(p=>{ if(p!==pop) p.setAttribute('data-open','false'); });
+  const r=anchor.getBoundingClientRect();
+  pop.style.left=r.left+'px'; pop.style.top=(r.bottom+4)+'px';
+  pop.setAttribute('data-open', pop.getAttribute('data-open')==='true' ? 'false':'true');
+}
+const fontColorPop=document.getElementById('fontColorPop');
+const highlightColorPop=document.getElementById('highlightColorPop');
+buildColorPop(fontColorPop, WORD_COLORS, color=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要改色的文字'); return; }
+  document.execCommand('foreColor', false, color);
+  document.getElementById('fontColorBar').style.background=color;
+  commitUndoPoint();
+  toast('已应用字体颜色');
+});
+buildColorPop(highlightColorPop, HIGHLIGHT_COLORS, color=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要突出显示的文字'); return; }
+  document.execCommand('hiliteColor', false, color==='transparent'?'transparent':color);
+  document.getElementById('highlightColorBar').style.background=color==='transparent'?'#fff':color;
+  commitUndoPoint();
+  toast('已应用突出显示');
+});
+document.getElementById('btnFontColorCaret').addEventListener('click', e=>{ e.stopPropagation(); openColorPop(fontColorPop, e.currentTarget); });
+document.getElementById('btnFontColor').addEventListener('click', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要改色的文字'); return; }
+  document.execCommand('foreColor', false, document.getElementById('fontColorBar').style.background);
+  commitUndoPoint();
+});
+document.getElementById('btnHighlightCaret').addEventListener('click', e=>{ e.stopPropagation(); openColorPop(highlightColorPop, e.currentTarget); });
+document.getElementById('btnHighlight').addEventListener('click', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要突出显示的文字'); return; }
+  document.execCommand('hiliteColor', false, document.getElementById('highlightColorBar').style.background);
+  commitUndoPoint();
+});
+document.addEventListener('click', e=>{
+  if(!fontColorPop.contains(e.target) && e.target.id!=='btnFontColorCaret') fontColorPop.setAttribute('data-open','false');
+  if(!highlightColorPop.contains(e.target) && e.target.id!=='btnHighlightCaret') highlightColorPop.setAttribute('data-open','false');
+});
+
+// ================= clear formatting (ribbon button) =================
+document.getElementById('btnClearFmt2').addEventListener('click', ()=>{
+  document.execCommand('removeFormat');
+  commitUndoPoint();
+  toast('已清除所选文字格式');
+});
+
+// ================= paragraph split / merge (delegated) =================
+function placeCaretAtEnd(el){
+  const range=document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel=window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  el.focus();
+}
+function placeCaretAtStart(el){
+  const range=document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(true);
+  const sel=window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  el.focus();
+}
+page.addEventListener('keydown', e=>{
+  const block=e.target.closest ? e.target.closest('.editable-block') : null;
+  if(!block) return;
+  if(e.isComposing || e.keyCode===229) return; // IME guard
+
+  if(e.key==='Enter' && !e.shiftKey){
+    e.preventDefault();
+    const sel=window.getSelection();
+    if(!sel.rangeCount) return;
+    const range=sel.getRangeAt(0);
+    const afterRange=range.cloneRange();
+    afterRange.selectNodeContents(block);
+    afterRange.setStart(range.endContainer, range.endOffset);
+    const afterFrag=afterRange.extractContents();
+    const newBlock=document.createElement('div');
+    newBlock.className=block.className;
+    newBlock.contentEditable='true';
+    newBlock.spellcheck=false;
+    newBlock.appendChild(afterFrag);
+    if(!newBlock.textContent.trim() && !newBlock.querySelector('*')) newBlock.innerHTML='<br>';
+    block.parentNode.insertBefore(newBlock, block.nextSibling);
+    placeCaretAtStart(newBlock);
+    pushUndo();
+    updateWordCount();
+  } else if(e.key==='Backspace'){
+    const sel=window.getSelection();
+    if(!sel.rangeCount || !sel.isCollapsed) return;
+    const range=sel.getRangeAt(0);
+    const atStart = range.startOffset===0 && (!range.startContainer.previousSibling);
+    if(atStart && block.textContent.length>=0){
+      const checkStart=document.createRange();
+      checkStart.selectNodeContents(block);
+      checkStart.setEnd(range.startContainer, range.startOffset);
+      if(checkStart.toString().length>0) return; // not actually at very start
+      const prev=block.previousElementSibling;
+      if(prev && prev.classList.contains('editable-block')){
+        e.preventDefault();
+        const mergePoint=prev.textContent.length;
+        prev.innerHTML = prev.innerHTML + block.innerHTML;
+        block.remove();
+        const tn=findTextNodeAtOffset(prev, mergePoint);
+        if(tn){
+          const r=document.createRange();
+          r.setStart(tn.node, tn.offset); r.collapse(true);
+          const s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
+          prev.focus();
+        } else placeCaretAtEnd(prev);
+        pushUndo();
+        updateWordCount();
+      }
+    }
+  }
+}, true);
+function findTextNodeAtOffset(root, offset){
+  const walker=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node, total=0;
+  while(node=walker.nextNode()){
+    const len=node.nodeValue.length;
+    if(total+len>=offset) return {node, offset: offset-total};
+    total+=len;
+  }
+  return null;
+}
+page.addEventListener('input', e=>{
+  if(e.target.closest && e.target.closest('.editable-block')){ markChanged(); updateWordCount(); }
+}, true);
+page.addEventListener('focusout', e=>{
+  if(e.target.closest && e.target.closest('.editable-block')) commitUndoPoint();
+}, true);
+
+// ================= table cell edit =================
+document.querySelectorAll('table.doctable td').forEach(td=>{
+  td.addEventListener('input', ()=>{ markChanged(); updateWordCount(); });
+  td.addEventListener('blur', commitUndoPoint);
+});
+
+// ================= find bar =================
+const findbar=document.getElementById('findbar');
+const findInput=document.getElementById('findInput');
+function openFind(){ findbar.setAttribute('data-open','true'); findInput.focus(); findInput.select(); }
+function closeFind(){ findbar.setAttribute('data-open','false'); clearHighlights(); }
+document.getElementById('btnFind').addEventListener('click', openFind);
+document.getElementById('findClose').addEventListener('click', closeFind);
+
+function clearHighlights(){
+  document.querySelectorAll('mark.findhit').forEach(m=>{
+    const parent=m.parentNode;
+    parent.replaceChild(document.createTextNode(m.textContent), m);
+    parent.normalize();
+  });
+}
+let hits=[], hitIdx=0;
+function runFind(){
+  clearHighlights();
+  hits=[]; hitIdx=0;
+  const q = findInput.value.trim();
+  document.getElementById('findCount').textContent='0/0';
+  if(!q) return;
+  document.querySelectorAll('.editable-block').forEach(el=>{
+    const walker=document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const textNodes=[]; let n;
+    while(n=walker.nextNode()) textNodes.push(n);
+    textNodes.forEach(tn=>{
+      const text=tn.nodeValue; const lower=text.toLowerCase(); const ql=q.toLowerCase();
+      let idx=lower.indexOf(ql);
+      if(idx===-1) return;
+      const frag=document.createDocumentFragment();
+      let last=0;
+      while(idx!==-1){
+        frag.appendChild(document.createTextNode(text.slice(last,idx)));
+        const mark=document.createElement('mark');
+        mark.className='findhit';
+        mark.textContent=text.slice(idx, idx+q.length);
+        frag.appendChild(mark);
+        hits.push(mark);
+        last=idx+q.length;
+        idx=lower.indexOf(ql, last);
+      }
+      frag.appendChild(document.createTextNode(text.slice(last)));
+      tn.parentNode.replaceChild(frag, tn);
+    });
+  });
+  document.getElementById('findCount').textContent = hits.length ? ('1/'+hits.length) : '0/0';
+  if(hits.length){ hitIdx=0; hits[0].classList.add('current'); hits[0].scrollIntoView({block:'center'}); }
+}
+findInput.addEventListener('input', runFind);
+function stepHit(delta){
+  if(!hits.length) return;
+  hits[hitIdx].classList.remove('current');
+  hitIdx=(hitIdx+delta+hits.length)%hits.length;
+  hits[hitIdx].classList.add('current');
+  hits[hitIdx].scrollIntoView({block:'center'});
+  document.getElementById('findCount').textContent=(hitIdx+1)+'/'+hits.length;
+}
+document.getElementById('findNext').addEventListener('click',()=>stepHit(1));
+document.getElementById('findPrev').addEventListener('click',()=>stepHit(-1));
+
+// ================= find & replace =================
+const replacebar=document.getElementById('replacebar');
+document.getElementById('findToggleReplace').addEventListener('click', ()=>{
+  replacebar.setAttribute('data-open', replacebar.getAttribute('data-open')==='true' ? 'false':'true');
+});
+function replaceCurrent(){
+  if(!hits.length) return false;
+  const mark=hits[hitIdx];
+  const replacement=document.getElementById('replaceInput').value;
+  mark.replaceWith(document.createTextNode(replacement));
+  mark.parentNode && mark.parentNode.normalize && mark.parentNode.normalize();
+  return true;
+}
+document.getElementById('replaceOne').addEventListener('click', ()=>{
+  if(replaceCurrent()){ commitUndoPoint(); updateWordCount(); runFind(); toast('已替换当前匹配'); }
+  else toast('没有可替换的匹配项');
+});
+document.getElementById('replaceAll').addEventListener('click', ()=>{
+  const q=findInput.value.trim();
+  const replacement=document.getElementById('replaceInput').value;
+  if(!q){ toast('请先输入查找内容'); return; }
+  let count=0;
+  while(hits.length && count<500){ replaceCurrent(); count++; runFind(); if(!hits.length) break; }
+  commitUndoPoint();
+  updateWordCount();
+  toast('已全部替换，共 '+count+' 处');
+});
+
+// ================= textbox: select / edit / drag / resize =================
+const tb=document.getElementById('tb1');
+page.addEventListener('mousedown', e=>{
+  if(!tb.contains(e.target) && !document.getElementById('lockedObj').contains(e.target)){
+    tb.setAttribute('data-selected','false');
+    document.getElementById('lockedObj').setAttribute('data-selected','false');
+    if(tb.getAttribute('data-editing')==='true'){
+      tb.setAttribute('data-editing','false');
+      tb.querySelector('.tb-content').setAttribute('contenteditable','false');
+    }
+  }
+});
+tb.addEventListener('click', e=>{ e.stopPropagation(); tb.setAttribute('data-selected','true'); });
+tb.addEventListener('dblclick', e=>{
+  e.stopPropagation();
+  tb.setAttribute('data-editing','true');
+  const content=tb.querySelector('.tb-content');
+  content.setAttribute('contenteditable','true');
+  content.focus();
+});
+tb.querySelector('.tb-content').addEventListener('input', markChanged);
+tb.querySelector('.tb-content').addEventListener('blur', ()=>{
+  tb.setAttribute('data-editing','false');
+  tb.querySelector('.tb-content').setAttribute('contenteditable','false');
+  commitUndoPoint();
+  updateWordCount();
+});
+
+let dragging=false, dragMode=null, dragStartX=0, dragStartY=0, tbStart={};
+tb.addEventListener('mousedown', e=>{
+  if(tb.getAttribute('data-editing')==='true') return;
+  const handle=e.target.closest('.handle');
+  dragging=true;
+  dragMode = handle ? handle.className.split(' ')[1] : 'move';
+  dragStartX=e.clientX; dragStartY=e.clientY;
+  tbStart={left:parseInt(tb.style.left), top:parseInt(tb.style.top), w:tb.offsetWidth, h:tb.offsetHeight};
+  e.preventDefault(); e.stopPropagation();
+});
+window.addEventListener('mousemove', e=>{
+  if(!dragging) return;
+  const dx=e.clientX-dragStartX, dy=e.clientY-dragStartY;
+  if(dragMode==='move'){
+    tb.style.left=(tbStart.left+dx)+'px';
+    tb.style.top=(tbStart.top+dy)+'px';
+  } else {
+    let newW=tbStart.w, newH=tbStart.h, newL=tbStart.left, newT=tbStart.top;
+    if(dragMode.includes('e')) newW=Math.max(120, tbStart.w+dx);
+    if(dragMode.includes('w')) { newW=Math.max(120, tbStart.w-dx); newL=tbStart.left+dx; }
+    if(dragMode.includes('s')) newH=Math.max(40, tbStart.h+dy);
+    if(dragMode.includes('n')) { newH=Math.max(40, tbStart.h-dy); newT=tbStart.top+dy; }
+    tb.style.width=newW+'px'; tb.style.height=newH+'px'; tb.style.left=newL+'px'; tb.style.top=newT+'px';
+  }
+});
+window.addEventListener('mouseup', ()=>{ if(dragging){dragging=false; dragMode=null; pushUndo();} });
+
+document.getElementById('btnTextboxAdd').addEventListener('click', ()=>{
+  tb.setAttribute('data-selected','true');
+  tb.scrollIntoView({block:'center'});
+  toast('已选中现有文本框，双击可编辑文字，拖拽角点可调整大小');
+});
+
+// locked embedded object
+const lockedObj=document.getElementById('lockedObj');
+lockedObj.addEventListener('click', e=>{
+  e.stopPropagation();
+  lockedObj.setAttribute('data-selected','true');
+  tb.setAttribute('data-selected','false');
+});
+document.getElementById('btnLockedObj').addEventListener('click', ()=>{
+  lockedObj.setAttribute('data-selected','true');
+  lockedObj.scrollIntoView({block:'center'});
+  toast('嵌入对象优先做保留性验收，暂不支持编辑');
+});
+
+// ================= right-click context menu =================
+const ctxMenu=document.getElementById('ctxMenu');
+let wordClipboard=null;
+page.addEventListener('contextmenu', e=>{
+  if(e.target.closest('.textbox') || e.target.closest('.lockedobj') || e.target.closest('table.doctable')) return;
+  const block=e.target.closest('.editable-block');
+  if(!block) return;
+  e.preventDefault();
+  ctxMenu.style.left=e.clientX+'px'; ctxMenu.style.top=e.clientY+'px';
+  ctxMenu.setAttribute('data-open','true');
+  ctxMenu.dataset.targetBlock = '';
+  ctxMenu._target = block;
+  document.getElementById('ctxPaste').disabled = !wordClipboard;
+});
+document.addEventListener('click', e=>{ if(!ctxMenu.contains(e.target)) ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxCut').addEventListener('click', ()=>{
+  const sel=window.getSelection();
+  const text=sel.toString();
+  if(text){ wordClipboard=text; document.execCommand('delete'); commitUndoPoint(); updateWordCount(); toast('已剪切'); }
+  else toast('请先选中要剪切的文字');
+  ctxMenu.setAttribute('data-open','false');
+});
+document.getElementById('ctxCopy').addEventListener('click', ()=>{
+  const text=window.getSelection().toString();
+  if(text){ wordClipboard=text; toast('已复制'); }
+  else toast('请先选中要复制的文字');
+  ctxMenu.setAttribute('data-open','false');
+});
+document.getElementById('ctxPaste').addEventListener('click', ()=>{
+  if(wordClipboard){ document.execCommand('insertText', false, wordClipboard); commitUndoPoint(); updateWordCount(); toast('已粘贴'); }
+  ctxMenu.setAttribute('data-open','false');
+});
+document.getElementById('ctxBold').addEventListener('click', ()=>{ document.execCommand('bold'); commitUndoPoint(); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxClearFmt').addEventListener('click', ()=>{ document.execCommand('removeFormat'); commitUndoPoint(); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxFind').addEventListener('click', ()=>{ ctxMenu.setAttribute('data-open','false'); openFind(); });
+
+// ================= ribbon clipboard / paragraph / edit (real-office structure) =================
+document.getElementById('btnWordCopy').addEventListener('click', ()=>{
+  const text=window.getSelection().toString();
+  if(text){ wordClipboard=text; toast('已复制'); } else toast('请先选中要复制的文字');
+});
+document.getElementById('btnWordCut').addEventListener('click', ()=>{
+  const sel=window.getSelection(); const text=sel.toString();
+  if(text){ wordClipboard=text; document.execCommand('delete'); commitUndoPoint(); updateWordCount(); toast('已剪切'); }
+  else toast('请先选中要剪切的文字');
+});
+document.getElementById('btnWordPaste').addEventListener('click', ()=>{
+  if(wordClipboard){ document.execCommand('insertText', false, wordClipboard); commitUndoPoint(); updateWordCount(); toast('已粘贴'); }
+  else toast('剪贴板为空');
+});
+function wordAlign(mode){
+  document.execCommand(mode==='left'?'justifyLeft':mode==='center'?'justifyCenter':'justifyRight');
+  commitUndoPoint();
+  toast(mode==='left'?'已左对齐':mode==='center'?'已居中':'已右对齐');
+}
+document.getElementById('btnAlignLeft2').addEventListener('click', ()=>wordAlign('left'));
+document.getElementById('btnAlignCenter2').addEventListener('click', ()=>wordAlign('center'));
+document.getElementById('btnAlignRight2').addEventListener('click', ()=>wordAlign('right'));
+document.getElementById('btnFindReplaceHome').addEventListener('click', ()=>{
+  openFind();
+  replacebar.setAttribute('data-open','true');
+});
+
+// ================= zoom =================
+const zoomRange=document.getElementById('zoomRange');
+const zoomLabel=document.getElementById('zoomLabel');
+const pageEl=document.getElementById('page');
+zoomRange.addEventListener('input', ()=>{
+  const v=zoomRange.value;
+  zoomLabel.textContent=v+'%';
+  pageEl.style.transform='scale('+(v/100)+')';
+  pageEl.style.transformOrigin='top center';
+});
+</script>
+</body>
+</html>
