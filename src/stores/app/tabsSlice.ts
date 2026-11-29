@@ -4,7 +4,7 @@ import { t as tr } from "../../lib/i18n";
 import { sidebarRailGroup } from "../sidebarRailPolicy";
 import { terminalCwdTitlePrefix } from "../../lib/terminalCwd";
 import { getQueryTab } from "../../lib/queryRegistry";
-import { consumeDirtyCloseBypass, guardViewerClose, viewerHasChanges } from "../../lib/openFile/closeGuard";
+import { guardViewerClose, isDirtyCloseBypassed, viewerHasChanges } from "../../lib/openFile/closeGuard";
 import { computeDuplicateTitle, computeNewTerminalTitle, updateDuplicateAutoTitle } from "./tabTitles";
 import { type AppState } from "./types";
 import { upsertRecentWorkspaceForTab, writeRecentWorkspaces, newWorkspaceInstanceId } from "./recentWorkspaces";
@@ -136,7 +136,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   removeTab: (id) => {
     const path = get().tabs.find((tab) => tab.id === id)?.fileViewer?.path;
-    if (path && viewerHasChanges(path) && !consumeDirtyCloseBypass(path)) {
+    if (path && viewerHasChanges(path) && !isDirtyCloseBypassed(path)) {
       guardViewerClose([path], () => get().removeTab(id));
       return;
     }
@@ -183,7 +183,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   removeTabs: (ids) => {
     const paths = get().tabs.filter((tab) => ids.includes(tab.id)).flatMap((tab) => tab.fileViewer ? [tab.fileViewer.path] : []);
-    if (paths.some((path) => viewerHasChanges(path) && !consumeDirtyCloseBypass(path))) {
+    if (paths.some((path) => viewerHasChanges(path) && !isDirtyCloseBypassed(path))) {
       guardViewerClose(paths, () => get().removeTabs(ids));
       return;
     }

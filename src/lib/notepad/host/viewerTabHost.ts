@@ -1,4 +1,4 @@
-import { consumeDirtyCloseBypass, guardViewerClose } from "../../openFile/closeGuard";
+import { guardViewerClose } from "../../openFile/closeGuard";
 import { documentPathKey, isUntitledKey } from "../../openFile/pathIdentity";
 import { openFile, openUntitledNotepadDocument } from "../../openFile";
 import { useAppStore } from "../../../stores/appStore";
@@ -127,15 +127,9 @@ export const viewerTabHost: NotepadHostAdapter = {
         const matched = space.openTabs.filter(
           (t) => t.kind === "viewer" && t.fileViewer && keySet.has(documentPathKey(t.fileViewer.path)),
         );
-        const docs = useDocumentStore.getState().documents;
-        const dirtyPaths = matched
-          .map((t) => t.fileViewer!.path)
-          .filter((p) => docs[documentPathKey(p)]?.dirty && !consumeDirtyCloseBypass(p));
-        if (dirtyPaths.length > 0) {
-          guardViewerClose(dirtyPaths, () => this.closeMany(docKeys, options));
-          return;
-        }
-        for (const tab of matched) ws.closeWorkspaceTab(space.id, tab.id);
+        guardViewerClose(matched.flatMap((tab) => tab.fileViewer ? [tab.fileViewer.path] : []), () => {
+          for (const tab of matched) ws.closeWorkspaceTab(space.id, tab.id);
+        });
       }
     }
   },

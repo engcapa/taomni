@@ -17794,6 +17794,7 @@ controls:
   - id: viewer-close-dialog
     selector: '[data-testid="viewer-close-dialog"]'
     kind: display
+    note: Dirty named files use this confirmation. Untitled Notepad drafts close after recovery storage succeeds.
   - id: viewer-close-save
     selector: '[data-testid="viewer-close-save"]'
     kind: interactive
@@ -18483,6 +18484,7 @@ files:
   - src/lib/notepad/commands/catalog.ts
   - src/lib/notepad/commands/menus.ts
   - src/lib/notepad/host/viewerTabHost.ts
+  - src/lib/openFile/closeGuard.ts
   - src/stores/notepadStore.ts
   - src/stores/notepadPreferences.ts
   - src/stores/documentStore.ts
