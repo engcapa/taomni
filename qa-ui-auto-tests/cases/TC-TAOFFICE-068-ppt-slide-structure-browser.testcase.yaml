@@ -48,6 +48,10 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_disabled: '[data-testid="taoffice-document-save"]'
 - screenshot: duplicated-slide.png
+- press: {selector: '[data-testid="taoffice-ppt-insert-slide"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-slide"]', name: aria-expanded, equals: 'true'}
+- screenshot: registered-slide-layouts.png
+- press: {selector: '[data-testid="taoffice-ppt-slide-layout"]', key: Escape}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -81,5 +85,6 @@ verification:
     results: [38, 39]
   visual:
   - {check: The selected duplicate displays its canvas and notes, method: automated, reason: The case checks the decoded canvas and captures the selected slide.}
+  - {check: The layout picker presents slide thumbnails in the ribbon, method: manual, reason: The case captures the opened selector for comparison with the PowerPoint prototype.}
   native:
   - {check: Signed engine and original path write, method: not-applicable, reason: TC-TAOFFICE-069 covers the native boundary.}

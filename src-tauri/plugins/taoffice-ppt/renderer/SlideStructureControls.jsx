@@ -1,4 +1,4 @@
-import { CopyPlus, FilePlus2, Trash2 } from "lucide-react";
+import { ChevronDown, CopyPlus, FilePlus2, Trash2 } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 
@@ -51,7 +51,7 @@ export function SlideStructureControls({ active, slide, count, layouts, busy, li
     const button = event.currentTarget;
     const { left, bottom } = button.getBoundingClientRect();
     const { innerWidth, innerHeight } = button.ownerDocument.defaultView;
-    const width = Math.min(320, innerWidth - 16);
+    const width = Math.min(232, innerWidth - 16);
     const top = Math.max(8, Math.min(bottom + 6, innerHeight - 136));
     setAnchor({ button, slide, style: { left: Math.max(8, Math.min(left, innerWidth - width - 8)),
       top, width, maxHeight: innerHeight - top - 8 } });
@@ -67,17 +67,19 @@ export function SlideStructureControls({ active, slide, count, layouts, busy, li
     }
     const buttons = Array.from(menu.current.querySelectorAll("button"));
     const index = buttons.indexOf(event.target);
-    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+    const next = { ArrowDown: index + 2, ArrowUp: index - 2, ArrowRight: index + 1, ArrowLeft: index - 1,
+      Home: 0, End: buttons.length - 1 }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     buttons[(next + buttons.length) % buttons.length]?.focus();
   }
 
   return <>
-    <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-ppt-insert-slide" label={create}
+    <IconButton className="taoffice-ribbon-icon taoffice-ppt-layout-trigger" data-testid="taoffice-ppt-insert-slide" label={create}
       disabled={!layouts.length || count >= limit} aria-disabled={busy || undefined} aria-describedby={availability ? id + "-status" : undefined}
       aria-expanded={Boolean(open)} aria-controls={open ? id + "-layouts" : undefined} onClick={openPicker}>
       <FilePlus2 size={17} aria-hidden="true" />
+      <ChevronDown size={11} aria-hidden="true" />
     </IconButton>
     <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-ppt-duplicate-slide" label={duplicate} hint={duplicate + " (" + chord + ")"}
       disabled={count >= limit} aria-disabled={busy || undefined} aria-describedby={availability ? id + "-status" : undefined}
@@ -97,7 +99,10 @@ export function SlideStructureControls({ active, slide, count, layouts, busy, li
           onClick={() => {
             close(true);
             change("insert", id);
-          }}>{name || (type === "blank" ? label("空白", "Blank") : label("版式", "Layout") + " " + (index + 1))}</Button>)}
+          }}>
+          <span className="taoffice-ppt-layout-miniature" aria-hidden="true"><i /><i /><i /></span>
+          {name || (type === "blank" ? label("空白", "Blank") : label("版式", "Layout") + " " + (index + 1))}
+        </Button>)}
       </div>, anchor.button.ownerDocument.body)}
   </>;
 }
