@@ -28,6 +28,13 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
     if slug == "taoffice-pdf":
         directories.update({"pdfjs", "pdfjs/cmaps", "pdfjs/iccs", "pdfjs/standard_fonts", "pdfjs/wasm"})
         expected.update({"pdfjs/LICENSE", "pdfjs/pdf.worker.mjs", "pdf-lib-LICENSE.md"})
+    if slug == "taoffice-excel":
+        directories.add("BetterOffice-LICENSES")
+        expected.update({
+            "workbook.worker.txt", "xlsx-wasm.wasm", "BetterOffice-LICENSE",
+            "BetterOffice-LICENSES/MIT-ruzstd.txt", "BetterOffice-LICENSES/MIT-twox-hash.txt",
+            "BetterOffice-LICENSES/MIT-wuff.txt",
+        })
     if slug == "taoffice-video":
         expected.add("mediabunny-LICENSE.txt")
     if slug == "taoffice-ppt":
@@ -73,7 +80,7 @@ def frontend_receipt(files: dict[str, Path], source: str, tooling: str, slug: st
         if artifact.stat().st_size == 0:
             raise ValueError("Empty module frontend file")
     receipt = {"sourceSha": source, "toolingSha": tooling, "slug": slug, "sha256": digests["index.js"]}
-    if slug in {"screenshot", "taoffice-pdf", "taoffice-video", "taoffice-ppt", "taoffice-visio", "taoffice-image", "taoffice-word"}:
+    if slug in {"screenshot", "taoffice-pdf", "taoffice-excel", "taoffice-video", "taoffice-ppt", "taoffice-visio", "taoffice-image", "taoffice-word"}:
         receipt["files"] = digests
     return receipt
 

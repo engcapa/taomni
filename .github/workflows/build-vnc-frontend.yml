@@ -62,7 +62,7 @@ jobs:
             mail|mfa|sockscap|vnc-client) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
           esac
           git diff --quiet HEAD "${MODULE_SOURCE}^{commit}" -- \
-            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches \
+            package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches scripts/stage-vnc-frontend.py \
             "src-tauri/plugins/$MODULE_SLUG/renderer" "src-tauri/plugins/$MODULE_SLUG/vite.config.ts" \
             "${dependencies[@]}" || {
               echo 'The selected frontend inputs differ from the trusted workflow revision.' >&2
