@@ -1,0 +1,60 @@
+id: TC-TAOFFICE-067
+title: Word draft recovery offers preview focus and resumes the selected revision
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+timeout_sec: 200
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage:
+    key: taomni.preview.modules.taoffice-word.v1
+    value: '{"lifecycle":"enabled","values":[]}'
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Pending review from this draft}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-word-editor"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="document-draft-recovery"]'
+- assert_focus_on: '[data-testid="document-draft-preview"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
+- press: {selector: '[data-testid="taoffice-document-open-drafts"]', key: Enter}
+- wait_for: '[data-testid="document-draft-resume"]:enabled'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Pending review from this draft}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: recovery-prompt
+    ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+    requirement: On reopen, Escape keeps the draft available and the recovery command restores the edited document state.
+    actions: [14, 16, 19, 22, 24, 26]
+    checkpoints:
+    - {step: 15, expectation: The close dialog focuses Cancel.}
+    - {step: 18, expectation: Keeping a draft preserves the original bytes.}
+    - {step: 21, expectation: The recovery prompt focuses the read-only preview action.}
+    - {step: 23, expectation: Escape closes the recovery prompt.}
+    - {step: 27, expectation: The recovered revision is marked unsaved.}
+    - {step: 29, expectation: The editor reads the recovered paragraph.}
+    results: [15, 18, 21, 23, 27, 29]
+  visual:
+  - {check: Recovery controls and initial focus, method: automated, reason: The browser runner checks visibility and the focused action.}
+  native:
+  - {check: Native persistence, method: external, reason: TC-TAOFFICE-066 restarts a signed native module and checks physical file bytes.}

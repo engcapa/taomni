@@ -197,23 +197,28 @@ impl ScopedRoot {
     }
 
     pub fn remove_created(&self, relative: &str) {
+        let _ = self.unlink(relative);
+    }
+
+    pub(super) fn unlink(&self, relative: &str) -> io::Result<()> {
+        let relative = safe_relative(relative).map_err(io::Error::other)?;
         #[cfg(unix)]
-        if let Ok(relative) = safe_relative(relative) {
+        {
             use std::os::fd::AsRawFd;
-            if let Ok((parent, name)) = self.parent(&relative, false) {
-                // Only removes our exclusive basename, never traverses it.
-                unsafe {
-                    libc::unlinkat(parent.as_raw_fd(), name.as_ptr(), 0);
-                }
+            let (parent, name) = self.parent(&relative, false).map_err(io::Error::other)?;
+            // Unlink the leaf inside the pinned parent without traversing it.
+            if unsafe { libc::unlinkat(parent.as_raw_fd(), name.as_ptr(), 0) } != 0 {
+                return Err(io::Error::last_os_error());
             }
+            Ok(())
         }
         #[cfg(not(unix))]
-        if let Ok(relative) = safe_relative(relative) {
-            if let Ok(_parents) = self.pin_windows_parents(&relative, false) {
-                if let Ok(path) = self.checked(&relative) {
-                    let _ = fs::remove_file(path);
-                }
-            }
+        {
+            let _parents = self
+                .pin_windows_parents(&relative, false)
+                .map_err(io::Error::other)?;
+            let path = self.checked(&relative).map_err(io::Error::other)?;
+            fs::remove_file(path)
         }
     }
 

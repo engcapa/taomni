@@ -1,13 +1,24 @@
 use super::viewer::on_worker;
 use crate::{
     state::AppState,
-    viewer::document_commit::{self, BackupList, CommitReceipt, DocumentOpen},
+    viewer::{
+        document_commit::{self, BackupList, CommitReceipt, DocumentOpen, DraftWrite},
+        document_draft_store::{DraftEntry, DraftVersion},
+    },
 };
 use tauri::{
     State, Window,
     ipc::{Invoke, InvokeBody, Request, Response},
 };
 use uuid::Uuid;
+
+fn document_header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| "revoked: Missing document request identity".into())
+}
 
 #[tauri::command]
 async fn viewer_document_open_edit(
@@ -44,20 +55,13 @@ async fn viewer_document_commit(
     window: Window,
     state: State<'_, AppState>,
 ) -> Result<CommitReceipt, String> {
-    let header = |name| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .ok_or("revoked: Missing document request identity")
-    };
-    let lease = header("x-document-lease")?
+    let lease = document_header(&request, "x-document-lease")?
         .parse()
         .map_err(|_| "revoked: Invalid document lease")?;
-    let request_id = header("x-document-request")?
+    let request_id = document_header(&request, "x-document-request")?
         .parse()
         .map_err(|_| "revoked: Invalid document request")?;
-    let revision = header("x-document-revision")?
+    let revision = document_header(&request, "x-document-revision")?
         .parse()
         .map_err(|_| "conflict: Invalid document revision")?;
     let InvokeBody::Raw(bytes) = request.body() else {
@@ -123,6 +127,84 @@ async fn viewer_document_restore_backup(
     on_worker(move || edits.restore(&plugins, &label, lease, backup, &expected, request_id)).await
 }
 
+#[tauri::command]
+async fn viewer_document_persist_draft(
+    request: Request<'_>,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<DraftVersion, String> {
+    let lease = document_header(&request, "x-document-lease")?
+        .parse()
+        .map_err(|_| "revoked: Invalid document lease")?;
+    let revision = document_header(&request, "x-document-revision")?
+        .parse()
+        .map_err(|_| "conflict: Invalid document revision")?;
+    let operations = document_header(&request, "x-document-operations")?
+        .parse()
+        .map_err(|_| "conflict: Invalid draft operation count")?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("io: Draft checkpoints require binary bytes".into());
+    };
+    if bytes.len() > (32 << 20) {
+        return Err("too_large: Draft checkpoints must fit in 32 MiB before compression".into());
+    }
+    let write = DraftWrite {
+        lease,
+        revision,
+        operations,
+        bytes: bytes.clone(),
+    };
+    let edits = state.core.document_edits.clone();
+    let plugins = state.plugins.clone();
+    let label = window.label().to_owned();
+    on_worker(move || edits.persist_draft(&plugins, &label, write)).await
+}
+
+#[tauri::command]
+async fn viewer_document_list_drafts(
+    lease: Uuid,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Vec<DraftEntry>, String> {
+    let edits = state.core.document_edits.clone();
+    let plugins = state.plugins.clone();
+    let label = window.label().to_owned();
+    on_worker(move || edits.list_drafts(&plugins, &label, lease)).await
+}
+
+#[tauri::command]
+async fn viewer_document_read_draft(
+    lease: Uuid,
+    id: Uuid,
+    revision: u64,
+    resume: bool,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Response, String> {
+    let edits = state.core.document_edits.clone();
+    let plugins = state.plugins.clone();
+    let label = window.label().to_owned();
+    on_worker(move || {
+        let (info, bytes) = edits.read_draft(&plugins, &label, lease, id, revision, resume)?;
+        Ok(Response::new(document_commit::pack_info(&info, &bytes)?))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn viewer_document_discard_draft(
+    lease: Uuid,
+    id: Uuid,
+    revision: u64,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let edits = state.core.document_edits.clone();
+    let plugins = state.plugins.clone();
+    let label = window.label().to_owned();
+    on_worker(move || edits.discard_draft(&plugins, &label, lease, id, revision)).await
+}
+
 pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
@@ -132,6 +214,10 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_document_list_backups"
             | "viewer_document_read_backup"
             | "viewer_document_restore_backup"
+            | "viewer_document_persist_draft"
+            | "viewer_document_list_drafts"
+            | "viewer_document_read_draft"
+            | "viewer_document_discard_draft"
     )
 }
 
@@ -143,6 +229,10 @@ pub(super) fn handle(invoke: Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer_document_edit::viewer_document_list_backups,
         crate::commands::viewer_document_edit::viewer_document_read_backup,
         crate::commands::viewer_document_edit::viewer_document_restore_backup,
+        crate::commands::viewer_document_edit::viewer_document_persist_draft,
+        crate::commands::viewer_document_edit::viewer_document_list_drafts,
+        crate::commands::viewer_document_edit::viewer_document_read_draft,
+        crate::commands::viewer_document_edit::viewer_document_discard_draft,
     ];
     handler(invoke)
 }

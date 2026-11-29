@@ -3,7 +3,7 @@
   "slug": "taoffice-word",
   "name": "TaOffice Word",
   "description": "Edit DOCX body and table cells with undo and redo, and save to the original DOCX or a separate copy. Preview DOC, ODT, and RTF offline.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",
@@ -15,7 +15,7 @@
   "permissions": ["fs.readUserFile"],
   "dataDir": "plugins/taoffice-word",
   "dataSchemaVersion": 1,
-  "backupPaths": ["plugins/taoffice-word/data/document-versions"],
+  "backupPaths": ["plugins/taoffice-word/data/document-versions", "plugins/taoffice-word/data/document-drafts"],
   "legacyTables": [],
   "vaultFixedKeys": [],
   "snapshot": "file"

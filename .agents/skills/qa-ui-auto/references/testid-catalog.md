@@ -1628,6 +1628,17 @@
 - `[data-testid="taoffice-document-save-conflict"]` — display — F-FILEOPEN-1.taoffice-document-save-conflict
 - `[data-testid="taoffice-document-conflict-view"]` — interactive — F-FILEOPEN-1.taoffice-document-conflict-view
 - `[data-testid="taoffice-document-conflict-copy"]` — interactive — F-FILEOPEN-1.taoffice-document-conflict-copy
+- `[data-testid="taoffice-document-open-backups"]` — interactive — F-FILEOPEN-1.taoffice-document-open-backups
+- `[data-testid="taoffice-document-open-drafts"]` — interactive — F-FILEOPEN-1.taoffice-document-open-drafts
+- `[data-testid="document-backup-recovery"]` — display — F-FILEOPEN-1.document-backup-recovery
+- `[data-testid="document-backup-copy"]` — interactive — F-FILEOPEN-1.document-backup-copy
+- `[data-testid="document-backup-restore"]` — interactive — F-FILEOPEN-1.document-backup-restore
+- `[data-testid="document-draft-recovery"]` — display — F-FILEOPEN-1.document-draft-recovery
+- `[data-testid="document-draft-preview"]` — interactive — F-FILEOPEN-1.document-draft-preview
+- `[data-testid="document-draft-copy"]` — interactive — F-FILEOPEN-1.document-draft-copy
+- `[data-testid="document-draft-discard"]` — interactive — F-FILEOPEN-1.document-draft-discard
+- `[data-testid="document-draft-resume"]` — interactive — F-FILEOPEN-1.document-draft-resume
+- `[data-testid="document-recovery-cancel"]` — interactive — F-FILEOPEN-1.document-recovery-cancel
 - `[data-testid="taoffice-word-ribbon"]` — display — F-FILEOPEN-1.taoffice-word-ribbon
 - `[data-testid="taoffice-word-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-undo
 - `[data-testid="taoffice-word-ribbon-redo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-redo

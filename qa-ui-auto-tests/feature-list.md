@@ -17464,6 +17464,39 @@ controls:
   - id: taoffice-document-conflict-copy
     selector: '[data-testid="taoffice-document-conflict-copy"]'
     kind: interactive
+  - id: taoffice-document-open-backups
+    selector: '[data-testid="taoffice-document-open-backups"]'
+    kind: interactive
+  - id: taoffice-document-open-drafts
+    selector: '[data-testid="taoffice-document-open-drafts"]'
+    kind: interactive
+  - id: document-backup-recovery
+    selector: '[data-testid="document-backup-recovery"]'
+    kind: display
+  - id: document-backup-copy
+    selector: '[data-testid="document-backup-copy"]'
+    kind: interactive
+  - id: document-backup-restore
+    selector: '[data-testid="document-backup-restore"]'
+    kind: interactive
+  - id: document-draft-recovery
+    selector: '[data-testid="document-draft-recovery"]'
+    kind: display
+  - id: document-draft-preview
+    selector: '[data-testid="document-draft-preview"]'
+    kind: interactive
+  - id: document-draft-copy
+    selector: '[data-testid="document-draft-copy"]'
+    kind: interactive
+  - id: document-draft-discard
+    selector: '[data-testid="document-draft-discard"]'
+    kind: interactive
+  - id: document-draft-resume
+    selector: '[data-testid="document-draft-resume"]'
+    kind: interactive
+  - id: document-recovery-cancel
+    selector: '[data-testid="document-recovery-cancel"]'
+    kind: interactive
   - id: taoffice-word-ribbon
     selector: '[data-testid="taoffice-word-ribbon"]'
     kind: display

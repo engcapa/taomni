@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
 import type { FileViewerTabInfo } from "../../types";
 import { fileExtension } from "../../lib/openFile/classifyFile";
@@ -11,11 +11,13 @@ import { getAppPlatform, type AppPlatform } from "../../lib/runtime";
 import { basename, sftpOpenPath } from "../../lib/sftp";
 import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
 import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
-import { editDocumentError, openModuleDocumentEdit, type DocumentEditLease } from "../../lib/openFile/documentEdit";
+import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { openFile } from "../../lib/openFile";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
-import type { ModuleDocumentDraft } from "../../stores/documentStore";
+import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
+import { documentPathKey } from "../../lib/openFile/pathIdentity";
 import { PluginTabPane } from "../plugins/PluginTabPane";
+import { DocumentRecoveryDialogs } from "./DocumentRecoveryDialogs";
 import { useViewerLabels } from "./viewerLabels";
 import "./moduleDocument.css";
 
@@ -30,6 +32,10 @@ export interface ModuleDocumentInput {
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     saveOriginal?: DocumentEditLease["commit"];
     openDiskVersion?: () => Promise<void>;
+    openRecovery?: () => void;
+    openDrafts?: () => void;
+    drafts?: DocumentEditLease["drafts"];
+    recovered?: DocumentDraftVersion;
     copyExtensions?: ReturnType<typeof moduleCopyExtensions>;
     trackDraft?: (draft: Omit<ModuleDocumentDraft, "path">) => () => void;
     openMedia: (mime: string) => Promise<MediaSourceLease>;
@@ -55,15 +61,26 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
   const [input, setInput] = useState<ModuleDocumentInput>();
   const [error, setError] = useState("");
   const [editNotice, setEditNotice] = useState("");
+  const [revision, reload] = useState(0);
+  const [editLease, setEditLease] = useState<DocumentEditLease>();
+  const [recovery, setRecovery] = useState<{
+    view: "backups" | "drafts";
+    returnFocus: HTMLElement | null;
+    entries?: DocumentDraftEntry[];
+  }>();
+  const discovered = useRef<DocumentEditLease | null>(null);
   const readOnly = !!viewer.readOnlyReason || (!!viewer.source && viewer.source !== "local");
   const path = viewer.path;
   const originalPath = viewer.originalPath ?? path;
   const declaredWrite = record?.manifest?.backupPaths.includes(`plugins/${slug}/data/document-versions`) === true;
+  const declaredDrafts = record?.manifest?.backupPaths.includes(`plugins/${slug}/data/document-drafts`) === true;
 
   useEffect(() => {
     setError("");
     setEditNotice("");
     setInput(undefined);
+    setEditLease(undefined);
+    setRecovery(undefined);
     if (!enabled || !version) { setInput(undefined); return; }
     let alive = true;
     const ensureCurrent = () => {
@@ -85,7 +102,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
     const initialize = async () => {
       if (!readOnly && declaredWrite && ["docx", "xlsx", "pptx", "pdf"].includes(extension)) {
         try {
-          editLease = await openModuleDocumentEdit(originalPath, slug, version);
+          editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts);
           if (!alive) { editLease.close(); return; }
           if (editLease.recoveryError) setEditNotice(editLease.recoveryError);
         } catch (failure) {
@@ -95,6 +112,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       }
       if (!alive) return;
       const nativeEdit = editLease;
+      setEditLease(nativeEdit);
       setInput({
         document: {
           name, extension, platform: getAppPlatform(), readOnly, trackDraft,
@@ -102,21 +120,24 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
             ensureCurrent();
             return nativeEdit.commit(request);
           }),
+          drafts: nativeEdit?.drafts,
+          openRecovery: nativeEdit?.backup && (() => {
+            ensureCurrent();
+            setRecovery({ view: "backups", returnFocus: document.activeElement as HTMLElement });
+          }),
+          openDrafts: nativeEdit?.drafts && (() => {
+            ensureCurrent();
+            const returnFocus = document.activeElement as HTMLElement;
+            void nativeEdit.drafts!.list().then((entries) => {
+              ensureCurrent();
+              setRecovery({ view: "drafts", returnFocus, entries });
+            }).catch((reason) => { if (alive) setEditNotice(editDocumentError(reason)); });
+          }),
           openDiskVersion: nativeEdit && (async () => {
             ensureCurrent();
             const observed = await readModuleDocument(path, slug, version);
             ensureCurrent();
-            const temp = await viewerCreateTemp(name, observed.bytes);
-            try {
-              ensureCurrent();
-              const opened = await openFile({
-                path: temp.path, source: "remote-temp", readOnlyReason: label("磁盘版本，只读", "Disk version, read only"),
-              }, { context: "document-disk-version", mode: "taomni" });
-              if (!opened) await viewerReleaseTemp(temp.path);
-            } catch (failure) {
-              await viewerReleaseTemp(temp.path).catch(() => {});
-              throw failure;
-            }
+            await openReadOnlyDocument(name, observed.bytes, label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
           saveCopy: readOnly ? undefined : async (bytes, options) => {
@@ -153,7 +174,25 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       for (const release of drafts) release();
       drafts.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, epoch, version, readOnly, declaredWrite]);
+  }, [enabled, path, originalPath, name, extension, slug, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
+
+  useEffect(() => {
+    if (!active || !editLease?.drafts || discovered.current === editLease) return;
+    let alive = true;
+    void editLease.drafts.list().then((entries) => {
+      if (!alive) return;
+      discovered.current = editLease;
+      if (entries.length) setRecovery({ view: "drafts", returnFocus: document.activeElement as HTMLElement, entries });
+    }).catch((reason) => { if (alive) setEditNotice(editDocumentError(reason)); });
+    return () => { alive = false; };
+  }, [active, editLease]);
+
+  async function preserveEdits() {
+    const draft = useDocumentStore.getState().moduleDrafts[documentPathKey(path)];
+    if (draft && (!draft.keep || !(await draft.keep()))) {
+      throw new Error(label("请先保存当前未保存的更改。", "Save the current edits before restoring a version."));
+    }
+  }
 
   const systemAction = <button type="button" className="taomni-btn" data-testid="document-open-system"
     onClick={() => { setError(""); void sftpOpenPath(path).catch((reason) => setError(String(reason))); }}>
@@ -170,6 +209,16 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       <Shield size={16} aria-hidden="true" />{viewer.readOnlyReason || label("只读副本", "Read-only copy")}
     </div>}
     {editNotice && <p className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
+    {editLease && input?.document.saveCopy && recovery && <DocumentRecoveryDialogs
+      {...recovery} name={name} path={originalPath} lease={editLease} onClose={() => setRecovery(undefined)}
+      preserveEdits={preserveEdits} saveCopy={input.document.saveCopy}
+      reload={() => { setRecovery(undefined); reload((value) => value + 1); }}
+      openReadOnly={async (blob) => openReadOnlyDocument(name, Array.from(new Uint8Array(await blob.arrayBuffer())),
+        label("草稿，只读", "Draft, read only"))}
+      resume={(blob, recovered) => {
+        setInput((current) => current && { document: { ...current.document, read: async () => blob, recovered } });
+        setRecovery(undefined);
+      }} />}
     {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
       active={active} componentProps={input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
@@ -189,4 +238,17 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       </div>}
     {error && <p role="alert" className="fv-banner warn">{label("系统应用打开失败，请检查文件关联后重试", "Could not open the system app. Check its file association and retry.")} {error}</p>}
   </section>;
+}
+
+async function openReadOnlyDocument(name: string, bytes: number[], reason: string, ensureCurrent?: () => void) {
+  const temp = await viewerCreateTemp(name, bytes);
+  try {
+    ensureCurrent?.();
+    const opened = await openFile({ path: temp.path, source: "remote-temp", readOnlyReason: reason },
+      { context: "document-recovery-preview", mode: "taomni" });
+    if (!opened) await viewerReleaseTemp(temp.path);
+  } catch (failure) {
+    await viewerReleaseTemp(temp.path).catch(() => {});
+    throw failure;
+  }
 }

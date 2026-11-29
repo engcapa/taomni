@@ -34,6 +34,36 @@ describe("document history", () => {
 });
 
 describe("document save snapshots", () => {
+  it("waits for the latest persisted revision before keeping a draft", async () => {
+    const writes = [];
+    const trackDraft = vi.fn(() => () => {});
+    const source = {
+      trackDraft,
+      drafts: {
+        id: "draft",
+        persist: vi.fn((revision, operations, bytes) => new Promise((resolve) => {
+          writes.push({ revision, operations, bytes, finish: () => resolve({
+            draftId: "draft", revision, bytes: bytes.byteLength,
+          }) });
+        })),
+      },
+    };
+    const { result } = renderHook(() => useDocumentDraft(source, (edits) => new TextEncoder().encode(edits.get("paragraph"))));
+    act(() => result.current.edit("paragraph", "first", ""));
+    let kept;
+    await act(async () => { kept = trackDraft.mock.calls[0][0].keep(); });
+    expect(writes.map(({ revision }) => revision)).toEqual([1]);
+    act(() => result.current.edit("paragraph", "next", ""));
+    await act(async () => { writes[0].finish(); });
+    expect(writes.map(({ revision }) => revision)).toEqual([1, 2]);
+    expect(new TextDecoder().decode(writes[1].bytes)).toBe("next");
+    await act(async () => {
+      writes[1].finish();
+      await expect(kept).resolves.toBe(true);
+    });
+    expect(result.current.dirty).toBe(true);
+  });
+
   it("keeps the original dirty after saving a copy and retries the same original request", async () => {
     const source = {
       saveCopy: vi.fn().mockResolvedValue("/tmp/copy.docx"),

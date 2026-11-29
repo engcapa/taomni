@@ -30,8 +30,23 @@ export async function saveViewerChanges(path: string): Promise<boolean> {
 export function discardViewerChanges(path: string) {
   const state = useDocumentStore.getState();
   const draft = state.moduleDrafts?.[documentPathKey(path)];
-  if (draft) draft.discard();
+  if (draft) return draft.discard();
   else state.discard(path);
+}
+
+export async function keepViewerDrafts(paths: string[]): Promise<boolean> {
+  const state = useDocumentStore.getState();
+  const textPaths = [];
+  for (const path of paths) {
+    const draft = state.moduleDrafts[documentPathKey(path)];
+    if (draft) {
+      if (!draft.keep || !(await draft.keep())) return false;
+    } else {
+      textPaths.push(path);
+    }
+  }
+  if (textPaths.length) await state.persistRecoveryDrafts(textPaths);
+  return true;
 }
 
 /** Consume the one-shot bypass while a close action re-enters its store API. */

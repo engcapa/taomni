@@ -17,6 +17,9 @@ use std::{
 };
 use uuid::Uuid;
 
+mod drafts;
+pub(crate) use drafts::DraftWrite;
+
 const MAX_SESSIONS: usize = 128;
 const MAX_RECEIPTS: usize = 16;
 
@@ -42,6 +45,7 @@ struct Edit {
     baseline: Snapshot,
     receipts: VecDeque<CommitReceipt>,
     last_revision: u64,
+    draft_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -62,6 +66,7 @@ pub(crate) struct EditInfo {
     modified_at: u64,
     mime: String,
     recovery_error: Option<String>,
+    draft_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -146,7 +151,7 @@ impl DocumentEdits {
         registry: &PluginRegistry,
         request: DocumentOpen<'_>,
     ) -> Result<(EditInfo, Vec<u8>), String> {
-        registry.with_document_access(request.slug, request.version, |schema| {
+        registry.with_document_access(request.slug, request.version, |schema, drafts_enabled| {
             let original = Path::new(request.path);
             let path = document_access::approved_path(
                 registry,
@@ -165,12 +170,14 @@ impl DocumentEdits {
             let mut backups = DocumentBackups::open(request.profile, request.slug, schema, &path)?;
             let recovery_error = backups.reconcile(&baseline.digest).err();
             let lease = Uuid::new_v4();
+            let draft_id = (drafts_enabled && !matches!(kind, DocumentKind::Pdf)).then_some(lease);
             let info = EditInfo {
                 lease,
                 digest: baseline.digest.clone(),
                 modified_at: baseline.modified_at,
                 mime: filesystem::mime(&path, &baseline.bytes),
                 recovery_error,
+                draft_id,
             };
             let bytes = std::mem::take(&mut baseline.bytes);
             let mut entries = self
@@ -196,6 +203,7 @@ impl DocumentEdits {
                         baseline,
                         receipts: VecDeque::new(),
                         last_revision: 0,
+                        draft_id,
                     }),
                 }),
             );
@@ -217,7 +225,9 @@ impl DocumentEdits {
         }
         self.with_session(registry, window, lease, |session, edit| {
             session.kind.verify(&bytes)?;
-            session.save(edit, request_id, revision, &bytes)
+            let receipt = session.save(edit, request_id, revision, &bytes)?;
+            session.clear_saved_draft(edit, receipt.revision);
+            Ok(receipt)
         })
     }
 
@@ -316,7 +326,7 @@ impl DocumentEdits {
             .filter(|entry| entry.window == window)
             .cloned()
             .ok_or("revoked: Document session has ended")?;
-        registry.with_document_access(&entry.slug, &entry.version, |schema| {
+        registry.with_document_access(&entry.slug, &entry.version, |schema, _| {
             if schema != entry.schema || !entry.active.load(Ordering::Acquire) {
                 return Err("revoked: Document session has ended".into());
             }
@@ -424,7 +434,7 @@ impl Session {
     }
 }
 
-pub(crate) fn pack_info(info: &EditInfo, bytes: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn pack_info(info: &impl Serialize, bytes: &[u8]) -> Result<Vec<u8>, String> {
     let info = serde_json::to_vec(info)
         .map_err(|error| format!("io: Encode document metadata: {error}"))?;
     let mut payload = Vec::with_capacity(4 + info.len() + bytes.len());

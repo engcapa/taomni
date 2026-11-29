@@ -32,6 +32,7 @@ fn session(root: &Path) -> (Session, PathBuf) {
                 baseline,
                 receipts: VecDeque::new(),
                 last_revision: 0,
+                draft_id: None,
             }),
         },
         path,
@@ -90,6 +91,7 @@ fn another_window_keeps_its_draft_when_the_first_changes_disk_bytes() {
         baseline,
         receipts: VecDeque::new(),
         last_revision: 0,
+        draft_id: None,
     };
     let mut current = session.edit.lock().unwrap();
     session

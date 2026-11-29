@@ -8,7 +8,7 @@ impl PluginRegistry {
         &self,
         slug: &str,
         version: &str,
-        operation: impl FnOnce(u32) -> Result<T, String>,
+        operation: impl FnOnce(u32, bool) -> Result<T, String>,
     ) -> Result<T, String> {
         let _lifecycle = self
             .lifecycle
@@ -29,6 +29,10 @@ impl PluginRegistry {
                     && record.manifest.backup_paths.contains(&location)
             })
             .ok_or("revoked: Module has no current document write permission")?;
-        operation(record.manifest.data_schema_version)
+        let draft_location = crate::viewer::document_draft_store::declared_location(slug);
+        operation(
+            record.manifest.data_schema_version,
+            record.manifest.backup_paths.contains(&draft_location),
+        )
     }
 }

@@ -6,6 +6,7 @@ pub(crate) mod document_access;
 pub(crate) mod document_backup;
 pub(crate) mod document_commit;
 pub(crate) mod document_copy;
+pub(crate) mod document_draft_store;
 mod document_target;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod drawio_frame;

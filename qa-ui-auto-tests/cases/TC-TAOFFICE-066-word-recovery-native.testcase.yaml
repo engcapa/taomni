@@ -1,0 +1,96 @@
+id: TC-TAOFFICE-066
+title: Word retains a DOCX draft across restart and restores an original backup
+description: Verify the signed Word module, persistent draft acknowledgement and two-step restoration of the exact original bytes.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-word, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- press: {selector: '[data-testid="side-tab-explorer"]', key: Enter}
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Recovered Word draft}
+- wait_for: '[data-testid="viewer-tab-dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-word-editor"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- native_restart_app: {preserve_dirty_drafts: true}
+- press: {selector: '[data-testid="side-tab-explorer"]', key: Enter}
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="document-draft-recovery"]'
+- assert_focus_on: '[data-testid="document-draft-preview"]'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Recovered Word draft}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
+- wait_for: '[data-testid="document-backup-recovery"]'
+- assert_focus_on: '[data-testid="document-recovery-cancel"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="document-backup-recovery"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-document-open-backups"]'
+- press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
+- wait_for: '[data-testid="document-backup-restore"]:enabled'
+- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
+- assert_text: {selector: '[data-testid="document-backup-restore"]', contains: Restore and reopen}
+- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-backup-recovery"]', state: detached}
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: durable-word-draft
+    ui_standard: [UI-FBK-03, UI-DLG-06]
+    requirement: Keep draft confirms persistence and reopens the retained revision after restarting the desktop application.
+    actions: [25, 28, 34, 37, 42]
+    checkpoints:
+    - {step: 27, expectation: Retaining the draft preserves the original bytes.}
+    - {step: 36, expectation: The read-only preview action gets initial focus.}
+    - {step: 39, expectation: The recovered revision is unsaved.}
+    - {step: 41, expectation: Recovered Word contents match the edit.}
+    - {step: 43, expectation: The recovered revision is clean after saving.}
+    results: [27, 36, 39, 41, 43]
+  - id: original-backup-restore
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
+    requirement: Backup restore returns focus on Escape and requires an explicit second confirmation.
+    actions: [44, 47, 52, 54]
+    checkpoints:
+    - {step: 46, expectation: Cancel receives initial focus.}
+    - {step: 49, expectation: Escape restores focus to the backup recovery trigger.}
+    - {step: 53, expectation: The restore command asks for a second confirmation.}
+    - {step: 57, expectation: The restored DOCX bytes match the original fixture.}
+    results: [46, 49, 53, 57]
+  visual:
+  - {check: Recovery prompt and focus, method: automated, reason: The case observes both recovery dialogs and their starting focus.}
+  native:
+  - {check: Cold-start recovery and byte-exact backup restore, method: automated, reason: The case restarts the desktop app and compares the original bytes through the host fixture.}

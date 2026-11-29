@@ -17,7 +17,8 @@ export interface ModuleDocumentDraft {
   path: string;
   saveMode?: "original" | "copy";
   save: () => Promise<boolean>;
-  discard: () => void;
+  discard: () => void | Promise<void>;
+  keep?: () => Promise<boolean>;
 }
 interface DocumentState {
   documents: Record<string, ViewerDocument>;

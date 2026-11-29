@@ -12,13 +12,20 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [output, setOutput] = useState("");
+  const [recovered, setRecovered] = useState(Boolean(source.recovered));
+  const [draftError, setDraftError] = useState("");
   const task = useRef(null);
   const latest = useRef(null);
   const scope = useRef(null);
   const attempted = useRef(null);
   const saveFocus = useRef(null);
-  const { value: edits, revision } = history.snapshot();
-  const dirty = history.dirty;
+  const checkpoint = useRef(null);
+  const pendingDraft = useRef(null);
+  const persistedDraft = useRef(source.recovered ?? null);
+  const revisionOffset = source.recovered?.revision ?? 0;
+  const { value: edits, revision: historyRevision } = history.snapshot();
+  const revision = revisionOffset + historyRevision;
+  const dirty = history.dirty || recovered;
 
   function onMutation() {
     refresh((value) => value + 1);
@@ -41,20 +48,76 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
     return changed;
   }
 
+  function candidate(snapshot) {
+    if (checkpoint.current?.revision !== snapshot.revision) {
+      checkpoint.current = {
+        revision: snapshot.revision,
+        bytes: Promise.resolve().then(() => createCopy(snapshot.value)).catch((failure) => {
+          if (checkpoint.current?.revision === snapshot.revision) checkpoint.current = null;
+          throw failure;
+        }),
+      };
+    }
+    return checkpoint.current.bytes;
+  }
+
+  function persist(snapshot) {
+    const lease = source.drafts;
+    const session = scope.current;
+    if (!session || !lease) return Promise.resolve(false);
+    if (pendingDraft.current?.revision === snapshot.revision) return pendingDraft.current.task;
+    const preceding = pendingDraft.current?.task;
+    const task = (async () => {
+      await preceding?.catch(() => {});
+      const bytes = await candidate(snapshot);
+      if (scope.current !== session) return false;
+      const operations = snapshot.revision === revisionOffset && source.recovered
+        ? source.recovered.operations : Math.max(1, snapshot.value.size);
+      const acknowledged = await lease.persist(snapshot.revision, operations, bytes);
+      if (acknowledged.draftId !== lease.id || acknowledged.revision !== snapshot.revision
+        || acknowledged.bytes !== bytes.byteLength) throw new Error("The draft acknowledgement did not match.");
+      if (scope.current === session) {
+        persistedDraft.current = acknowledged;
+        setDraftError("");
+      }
+      return scope.current === session;
+    })().catch((failure) => {
+      if (scope.current === session) setDraftError(failure?.message ?? String(failure));
+      throw failure;
+    }).finally(() => {
+      if (pendingDraft.current?.task === task) pendingDraft.current = null;
+    });
+    pendingDraft.current = { revision: snapshot.revision, task };
+    return task;
+  }
+
+  async function keep() {
+    const session = scope.current;
+    while (session && scope.current === session) {
+      const snapshot = history.snapshot();
+      if (!(await persist({ ...snapshot, revision: revisionOffset + snapshot.revision }))) return false;
+      if (history.snapshot().revision === snapshot.revision) return true;
+    }
+    return false;
+  }
+
   function save({ allowUnedited = false, copy = false, keepError = false } = {}) {
     if (task.current) return task.current;
-    const snapshot = history.snapshot();
+    const entry = history.snapshot();
+    const snapshot = { ...entry, revision: revisionOffset + entry.revision };
     const session = scope.current;
     const original = !copy && source.saveOriginal;
-    if (!session || (!original && !source.saveCopy) || (!allowUnedited && !history.dirty)) return Promise.resolve(false);
+    if (!session || (!original && !source.saveCopy) || (!allowUnedited && !dirty)) return Promise.resolve(false);
     if (original) saveFocus.current = document.activeElement;
     setSaving(true);
     if (!keepError) setError("");
 
     const work = Promise.resolve().then(async () => {
-      const bytes = await createCopy(snapshot.value);
+      const bytes = await candidate(snapshot);
       if (scope.current !== session) return false;
       if (original) {
+        await pendingDraft.current?.task.catch(() => {});
+        if (scope.current !== session) return false;
         if (attempted.current?.revision !== snapshot.revision) {
           attempted.current = { revision: snapshot.revision, requestId: crypto.randomUUID() };
         }
@@ -66,6 +129,9 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
         }
         attempted.current = null;
         history.acknowledge(snapshot);
+        if (persistedDraft.current?.revision <= snapshot.revision) persistedDraft.current = null;
+        setRecovered(false);
+        setDraftError("");
         setOutput("");
         return !history.dirty;
       }
@@ -88,19 +154,31 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
   useLayoutEffect(() => {
     const session = {};
     scope.current = session;
+    persistedDraft.current = source.recovered ?? null;
     setSaving(false);
     return () => {
       scope.current = null;
       task.current = null;
       attempted.current = null;
+      checkpoint.current = null;
+      pendingDraft.current = null;
     };
   }, [source]);
 
   useLayoutEffect(() => {
     latest.current = {
       save,
-      discard() {
+      keep,
+      async discard() {
+        await pendingDraft.current?.task.catch(() => {});
+        if (source.drafts) {
+          const version = (await source.drafts.list()).find((entry) => entry.draftId === source.drafts.id)?.version;
+          if (version && !(await source.drafts.discard(version.draftId, version.revision))) {
+            throw new Error("The draft revision changed.");
+          }
+        }
         history.discard();
+        setRecovered(false);
         onMutation();
       },
     };
@@ -112,11 +190,29 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false }
       saveMode: source.saveOriginal ? "original" : "copy",
       save: () => latest.current.save(),
       discard: () => latest.current.discard(),
+      keep: source.drafts ? () => latest.current.keep() : undefined,
     });
   }, [dirty, source]);
 
+  useLayoutEffect(() => {
+    if (!source.drafts || saving) return;
+    if (!dirty) {
+      const owner = scope.current;
+      void Promise.resolve(pendingDraft.current?.task).catch(() => {}).then(async () => {
+        const version = persistedDraft.current;
+        if (scope.current !== owner || history.dirty || !version) return;
+        await source.drafts.discard(version.draftId, version.revision);
+        if (persistedDraft.current === version) persistedDraft.current = null;
+      }).catch((failure) => { if (scope.current === owner) setDraftError(failure?.message ?? String(failure)); });
+      return;
+    }
+    if (revision === revisionOffset) return;
+    const timer = window.setTimeout(() => { void latest.current.keep().catch(() => {}); }, 400);
+    return () => window.clearTimeout(timer);
+  }, [dirty, revision, revisionOffset, saving, source]);
+
   return {
-    edits, revision, dirty, saving, error, output, edit, save,
+    edits, revision, dirty, saving, error, output, draftError, edit, save,
     clearError: () => setError(""), saveFocus: saveFocus.current,
     canUndo: history.canUndo, canRedo: history.canRedo,
     undo: () => moveHistory("undo"), redo: () => moveHistory("redo"),

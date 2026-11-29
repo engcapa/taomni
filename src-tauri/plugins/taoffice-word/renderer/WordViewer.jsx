@@ -141,11 +141,20 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
       groupsByTab={[
         { id: "home", label: label("开始", "Home"), groups: canEdit ? [{
           label: label("编辑", "Editing"),
-          content: <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
-            disabled={!canEdit} aria-describedby={legacy ? conversionNote : undefined}
-            onClick={() => editMode ? showPreview() : setEditMode(true)}>
-            {editMode ? label("返回阅读视图", "Return to reading view") : label("编辑文档", "Edit document")}
-          </Button>,
+          content: <>
+            <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
+              disabled={!canEdit} aria-describedby={legacy ? conversionNote : undefined}
+              onClick={() => editMode ? showPreview() : setEditMode(true)}>
+              {editMode ? label("返回阅读视图", "Return to reading view") : label("编辑文档", "Edit document")}
+            </Button>
+            {saveOriginal && source.openRecovery && <Button data-testid="taoffice-document-open-backups"
+              disabled={draft.saving} onClick={source.openRecovery}>
+              {label("恢复上一版本…", "Restore previous version…")}
+            </Button>}
+            {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={draft.saving} onClick={source.openDrafts}>
+              {label("恢复草稿…", "Recover draft…")}
+            </Button>}
+          </>,
         }] : [] },
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("显示比例", "Zoom"),
@@ -161,6 +170,9 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
         "Page breaks, text boxes, and complex layouts may change during conversion. Edits can be saved as a DOCX copy.")}
     </p>}
     {conflict && <DocumentSaveConflict source={source} draft={draft} label={label} />}
+    {draft.draftError && <p role="status" className="taoffice-word-feedback">
+      {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {draft.draftError}
+    </p>}
     {!conflict && (draft.error || previewError) && <p className="taoffice-word-feedback" role="alert">{draft.error || previewError}</p>}
     {draft.output && <p className="taoffice-word-feedback" role="status" data-testid="taoffice-word-output">{draft.output}</p>}
     {!canEdit && !source.readOnly && <p className="taoffice-word-feedback" role="status">
