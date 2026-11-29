@@ -488,8 +488,9 @@ button{font-family:inherit;}
 <div class="modal-mask" id="conflictMask" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;">
   <div class="modal" style="width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;">
     <h3 style="margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;"><i data-lucide="alert-triangle" style="width:15px;height:15px;color:var(--warning)"></i>检测到磁盘版本变化</h3>
-    <p style="margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动，也可以改为另存副本。</p>
+    <p style="margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;">保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动；也可以先查看磁盘版本，或改为另存副本以保留两份内容。</p>
     <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+      <button class="btn" id="conflictViewDisk" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">查看磁盘版本</button>
       <button class="btn" id="conflictSaveAs" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;">另存为副本</button>
       <button class="btn danger" id="conflictOverwrite" style="height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--danger);background:var(--danger);color:#fff;font-size:12px;cursor:pointer;">仍然覆盖保存</button>
     </div>
@@ -1120,6 +1121,7 @@ document.getElementById('closeBtn').addEventListener('click', ()=>{
 document.getElementById('closeCancel').addEventListener('click', ()=>document.getElementById('closeMask').style.display='none');
 document.getElementById('closeDiscard').addEventListener('click', ()=>{ document.getElementById('closeMask').style.display='none'; toast('未保存修改已放弃，窗口已关闭（原型演示）'); });
 document.getElementById('closeSave').addEventListener('click', ()=>{ document.getElementById('closeMask').style.display='none'; doSave(); });
+document.getElementById('conflictViewDisk').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; toast('已在只读模式打开磁盘版本对照（原型演示）'); });
 document.getElementById('conflictSaveAs').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; toast('已另存为副本（原型演示）'); });
 document.getElementById('conflictOverwrite').addEventListener('click', ()=>{ document.getElementById('conflictMask').style.display='none'; pptSimulateConflict=false; savestateEl.setAttribute('data-dirty','false'); savestateText.textContent='已保存'; toast('已覆盖保存'); });
 document.getElementById('btnSimConflict').addEventListener('click', ()=>{
