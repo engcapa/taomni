@@ -89,11 +89,14 @@ steps:
 - wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
+- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: F2}
 - fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=B2+$B$2+B$2+$B2'}
 - press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: Control+c, macos_key: Meta+c}
+- click: '[data-testid="taoffice-excel-cell"][data-address="F3"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+v, macos_key: Meta+v}
 - wait_for: '[data-testid="taoffice-excel-formula"][value="=C3+$B$2+C$2+$B3"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+z, macos_key: Meta+z}
@@ -148,11 +151,11 @@ verification:
   - id: native-formula-clipboard
     ui_standard: [UI-FOC-02]
     requirement: Copy and paste retains formula reference semantics in the native WebView and is one undoable action.
-    actions: [86, 87, 89]
+    actions: [88, 90, 92]
     checkpoints:
-    - {step: 88, expectation: The destination formula translates relative coordinates and retains the anchored coordinates.}
-    - {step: 90, expectation: One undo removes the pasted formula.}
-    results: [88, 90]
+    - {step: 91, expectation: The destination formula translates relative coordinates and retains the anchored coordinates.}
+    - {step: 93, expectation: One undo removes the pasted formula.}
+    results: [91, 93]
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:
