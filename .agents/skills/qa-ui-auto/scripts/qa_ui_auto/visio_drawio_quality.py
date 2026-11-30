@@ -35,6 +35,8 @@ def inspect_visio_drawio(path, kind):
         size = [float(model.get(key, "nan")) for key in ("pageWidth", "pageHeight")]
         if not close(size, (793.701, 1122.52) if name == "Page-1" else (768, 384)):
             raise StepError(f"{name}: exported page size differs from Visio")
+        if model.get("adaptiveColors") != "none":
+            raise StepError(f"{name}: draw.io theme must preserve the source palette")
         labels, edges, rectangles = [], [], []
         for cell in cells[2:]:
             geometry = cell.find("mxGeometry")
@@ -63,6 +65,8 @@ def inspect_visio_drawio(path, kind):
             if colors != {expected_color, "#f2efd7"} or len(edges) != 1:
                 raise StepError(f"{name}: source node colors or connector were lost")
             edge = edges[0]
+            if styles(edge).get("rounded") != "0":
+                raise StepError("The draw.io application must preserve the original corner geometry")
             if name == "Routing overview":
                 if [edge.get(key) for key in ("source", "target")] != [cell.get("parent") for cell in rectangles]:
                     raise StepError("Glued connector is detached from its original shapes")

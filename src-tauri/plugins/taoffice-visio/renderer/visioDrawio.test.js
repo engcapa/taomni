@@ -26,12 +26,14 @@ it("stores styled shapes and safe text in native cells with exact VSDX endpoints
   expect(adjustments).toEqual([]);
   expect(xml.querySelector("diagram").getAttribute("name")).toBe("审批 & <review>");
   expect(xml.querySelector("mxGraphModel").getAttribute("pageWidth")).toBe("160");
+  expect(xml.querySelector("mxGraphModel").getAttribute("adaptiveColors")).toBe("none");
   const rectangle = xml.querySelector('mxCell[style*="fillColor=#dae8fb"]');
   expect(rectangle.getAttribute("style")).toContain("strokeColor=#123456");
   const text = xml.querySelector('mxCell[style*="shape=text"]');
   expect(text.getAttribute("parent")).toBe(rectangle.getAttribute("parent"));
   expect(text.getAttribute("value")).toContain("审批 &amp; &lt;img src=external&gt;");
   const edge = xml.querySelector("mxCell[edge='1']");
+  expect(edge.getAttribute("style")).toContain("rounded=0");
   expect(edge.getAttribute("source")).toBe(rectangle.getAttribute("parent"));
   expect(edge.getAttribute("target")).toBe(xml.querySelector('mxCell[style*="fillColor=#f2efd7"]').getAttribute("id"));
   expect(edge.querySelectorAll("Array mxPoint")).toHaveLength(2);

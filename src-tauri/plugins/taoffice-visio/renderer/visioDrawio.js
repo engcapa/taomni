@@ -189,7 +189,7 @@ function attachNear(point, candidates, edge) {
 function cellXml(item, context) {
   const { id, parent, box, origin } = item;
   const common = `id="${id}" parent="${parent}"`;
-  const style = { ...item.style };
+  const style = { rounded: 0, shadow: 0, ...item.style };
   const point = ([x, y], name = "") => `<mxPoint x="${number((x - origin[0]) * PT)}" y="${number((y - origin[1]) * PT)}"${name ? ` as="${name}"` : ""}/>`;
   if (item.kind === "edge") {
     const [start] = item.points;
@@ -246,7 +246,7 @@ export function exportVisioDrawio(pages) {
       if (length > MAX_BYTES) throw new Error("The Visio diagram exceeds the 20 MiB draw.io export limit.");
       return xml;
     });
-    const model = `<mxGraphModel adaptiveColors="auto" page="1" pageScale="1" grid="0" pageWidth="${number(page.width)}" pageHeight="${number(page.height)}"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${parts.join("")}</root></mxGraphModel>`;
+    const model = `<mxGraphModel adaptiveColors="none" page="1" pageScale="1" grid="0" pageWidth="${number(page.width)}" pageHeight="${number(page.height)}"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${parts.join("")}</root></mxGraphModel>`;
     return `<diagram id="page-${index + 1}" name="${escapeXml(page.name || `Page ${index + 1}`)}">${model}</diagram>`;
   });
   if (!total) throw new Error("No editable drawing objects were found on the selected pages.");
