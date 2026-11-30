@@ -3,6 +3,7 @@ mod core_access;
 pub mod crypto;
 mod data_access;
 pub mod db;
+mod document_drafts;
 mod fixed_key_read;
 pub(crate) mod migration_check;
 mod password_key;
@@ -11,6 +12,7 @@ pub mod plugin_access;
 pub use commands::*;
 pub(crate) use core_access::MfaKeyAction;
 pub(crate) use data_access::VaultDataAccess;
+pub(crate) use document_drafts::PDF_DRAFT_ENVELOPE_BYTES;
 
 #[cfg(test)]
 mod data_access_tests;
@@ -40,7 +42,10 @@ pub const MFA_DATA_KEY_ENTRY_ID: &str = "mfa.data-key-v1";
 
 /// Entries other stores depend on; the entry manager must not delete them.
 pub fn is_protected_entry(id: &str) -> bool {
-    id == MFA_DATA_KEY_ENTRY_ID
+    matches!(
+        id,
+        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -305,6 +310,7 @@ impl Vault {
                 .ok_or_else(|| ERR_VAULT_LOCKED.to_string())?;
             let entry = db::get_entry(&inner.conn, id)
                 .map_err(|e| e.to_string())?
+                .filter(|_| id != document_drafts::PDF_DRAFT_KEY_ID)
                 .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
                 .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
             let nonce: [u8; crypto::NONCE_LEN] = entry

@@ -3,6 +3,7 @@ use super::{
     filesystem::bounded_read,
     paths::ScopedRoot,
 };
+use crate::vault::{PDF_DRAFT_ENVELOPE_BYTES, Vault};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -11,8 +12,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 const FORMAT_VERSION: u32 = 1;
+const SEALED_FORMAT_VERSION: u32 = 2;
+const PLAIN_SUFFIX: &str = ".draft";
+const SEALED_SUFFIX: &str = ".sealed-draft";
 const MAX_COMPRESSED_BYTES: usize = 16 << 20;
 const MAX_HEADER_BYTES: usize = 4096;
 const MAX_DRAFTS: usize = 20;
@@ -55,6 +60,10 @@ pub(super) struct Checkpoint<'a> {
 
 pub(crate) fn declared_location(slug: &str) -> String {
     format!("plugins/{slug}/data/document-drafts")
+}
+
+pub(crate) fn is_protected_pdf_draft(path: &str) -> bool {
+    path.starts_with("document-drafts/") && path.ends_with(SEALED_SUFFIX)
 }
 
 impl DraftStore {
@@ -101,6 +110,7 @@ impl DraftStore {
     pub(super) fn persist(
         &self,
         checkpoint: Checkpoint<'_>,
+        vault: Option<&Vault>,
         current: impl FnOnce() -> bool,
     ) -> Result<DraftVersion, String> {
         let Checkpoint {
@@ -119,10 +129,14 @@ impl DraftStore {
                 "too_large: Draft checkpoints must fit in 32 MiB before compression".into(),
             );
         }
-        let location = self.location(draft_id);
+        let protected = vault.is_some();
+        let location = self.location(draft_id, protected);
         let checksum = digest(candidate);
+        if self.exists(&self.location(draft_id, !protected))? {
+            return Err("conflict: The draft's storage protection changed".into());
+        }
         if self.exists(&location)? {
-            let (previous, _) = self.read(draft_id, None)?;
+            let (previous, _) = self.read(draft_id, None, vault)?;
             if previous.revision > revision
                 || (previous.revision == revision
                     && (previous.checksum != checksum || previous.operations != operations))
@@ -136,14 +150,20 @@ impl DraftStore {
             return Err("too_large: This module already has 20 recoverable drafts".into());
         }
 
-        let compressed = zstd::stream::encode_all(Cursor::new(candidate), 3)
-            .map_err(|error| io_error("compress document draft", error))?;
+        let compressed = Zeroizing::new(
+            zstd::stream::encode_all(Cursor::new(candidate), 3)
+                .map_err(|error| io_error("compress document draft", error))?,
+        );
         if compressed.len() > MAX_COMPRESSED_BYTES {
             return Err("too_large: Compressed document drafts must fit in 16 MiB".into());
         }
         let version = DraftVersion {
             draft_id,
-            format_version: FORMAT_VERSION,
+            format_version: if vault.is_some() {
+                SEALED_FORMAT_VERSION
+            } else {
+                FORMAT_VERSION
+            },
             base_digest: base_digest.to_owned(),
             base_modified_at,
             revision,
@@ -157,6 +177,10 @@ impl DraftStore {
         };
         let header = serde_json::to_vec(&version)
             .map_err(|error| format!("io: Serialize document draft: {error}"))?;
+        let sealed = vault
+            .map(|vault| vault.seal_pdf_draft(&self.context(&header), &compressed))
+            .transpose()?;
+        let payload = sealed.as_deref().unwrap_or(&compressed);
         let stage = format!(".draft-{}", Uuid::new_v4().simple());
         let result = (|| {
             let mut file = self
@@ -165,11 +189,11 @@ impl DraftStore {
                 .map_err(|error| io_error("stage document draft", error))?;
             file.write_all(&(header.len() as u32).to_le_bytes())
                 .and_then(|()| file.write_all(&header))
-                .and_then(|()| file.write_all(&compressed))
+                .and_then(|()| file.write_all(payload))
                 .and_then(|()| file.sync_all())
                 .map_err(|error| io_error("sync document draft", error))?;
             drop(file);
-            self.verify(&stage, draft_id, Some(revision))?;
+            self.verify(&stage, draft_id, Some(revision), vault)?;
             if !current() {
                 return Err("revoked: The document session has ended".into());
             }
@@ -191,12 +215,19 @@ impl DraftStore {
         &self,
         draft_id: Uuid,
         expected: Option<u64>,
+        vault: Option<&Vault>,
     ) -> Result<(DraftVersion, Vec<u8>), String> {
-        self.verify(&self.location(draft_id), draft_id, expected)
+        let (location, protected) = self.record(draft_id)?;
+        let protection = if protected {
+            Some(vault.ok_or("io: No Vault is available for the protected draft")?)
+        } else {
+            None
+        };
+        self.verify(&location, draft_id, expected, protection)
     }
 
     pub(super) fn remove(&self, draft_id: Uuid, expected: u64) -> Result<bool, String> {
-        let location = self.location(draft_id);
+        let (location, _) = self.record(draft_id)?;
         if !self.exists(&location)? || self.header(draft_id)?.revision != expected {
             return Ok(false);
         }
@@ -214,17 +245,29 @@ impl DraftStore {
         location: &str,
         draft_id: Uuid,
         expected: Option<u64>,
+        vault: Option<&Vault>,
     ) -> Result<(DraftVersion, Vec<u8>), String> {
         let mut file = self.root.open(location)?;
         let version = read_header(&mut file, draft_id)?;
         if expected.is_some_and(|revision| version.revision != revision) {
             return Err("conflict: The selected draft revision changed".into());
         }
-        let payload = bounded_read(&mut file, MAX_COMPRESSED_BYTES as u64)?;
-        if payload.len() > MAX_COMPRESSED_BYTES {
+        if (version.format_version == SEALED_FORMAT_VERSION) != vault.is_some() {
+            return Err("io: The document draft protection does not match its module".into());
+        }
+        let limit = MAX_COMPRESSED_BYTES + vault.map_or(0, |_| PDF_DRAFT_ENVELOPE_BYTES);
+        let payload = bounded_read(&mut file, limit as u64)?;
+        if payload.len() > limit {
             return Err("too_large: The compressed draft exceeds 16 MiB".into());
         }
-        let decoder = zstd::stream::read::Decoder::new(Cursor::new(payload))
+        let compressed = if let Some(vault) = vault {
+            let header = serde_json::to_vec(&version)
+                .map_err(|error| format!("io: Serialize document draft: {error}"))?;
+            vault.open_pdf_draft(&self.context(&header), &payload)?
+        } else {
+            Zeroizing::new(payload)
+        };
+        let decoder = zstd::stream::read::Decoder::new(Cursor::new(compressed.as_slice()))
             .map_err(|error| io_error("open document draft", error))?;
         let mut bytes = Vec::new();
         decoder
@@ -237,12 +280,34 @@ impl DraftStore {
         Ok((version, bytes))
     }
 
-    fn header(&self, draft_id: Uuid) -> Result<DraftVersion, String> {
-        read_header(&mut self.root.open(&self.location(draft_id))?, draft_id)
+    fn context(&self, header: &[u8]) -> Vec<u8> {
+        let mut context = b"taomni/pdf-draft/v2\0".to_vec();
+        context.extend_from_slice(self.document.as_bytes());
+        context.extend_from_slice(header);
+        context
     }
 
-    fn location(&self, draft_id: Uuid) -> String {
-        format!("{}-{}.draft", self.document, draft_id.simple())
+    fn header(&self, draft_id: Uuid) -> Result<DraftVersion, String> {
+        let (location, _) = self.record(draft_id)?;
+        read_header(&mut self.root.open(&location)?, draft_id)
+    }
+
+    fn location(&self, draft_id: Uuid, protected: bool) -> String {
+        let suffix = if protected {
+            SEALED_SUFFIX
+        } else {
+            PLAIN_SUFFIX
+        };
+        format!("{}-{}{suffix}", self.document, draft_id.simple())
+    }
+
+    fn record(&self, draft_id: Uuid) -> Result<(String, bool), String> {
+        let sealed = self.location(draft_id, true);
+        if self.exists(&sealed)? {
+            Ok((sealed, true))
+        } else {
+            Ok((self.location(draft_id, false), false))
+        }
     }
 
     fn exists(&self, location: &str) -> Result<bool, String> {
@@ -262,7 +327,10 @@ impl DraftStore {
             let name = entry.file_name();
             let Some((document, id)) = name
                 .to_str()
-                .and_then(|name| name.strip_suffix(".draft"))
+                .and_then(|name| {
+                    name.strip_suffix(PLAIN_SUFFIX)
+                        .or_else(|| name.strip_suffix(SEALED_SUFFIX))
+                })
                 .and_then(|name| name.split_once('-'))
             else {
                 continue;
@@ -310,7 +378,10 @@ fn read_header(file: &mut impl Read, expected: Uuid) -> Result<DraftVersion, Str
         .map_err(|error| io_error("read document draft header", error))?;
     let version: DraftVersion = serde_json::from_slice(&header)
         .map_err(|error| format!("io: Invalid document draft header: {error}"))?;
-    if version.format_version != FORMAT_VERSION {
+    if !matches!(
+        version.format_version,
+        FORMAT_VERSION | SEALED_FORMAT_VERSION
+    ) {
         return Err(
             "unsupported: This document draft was written by another format version".into(),
         );

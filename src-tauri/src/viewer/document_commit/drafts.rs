@@ -1,4 +1,5 @@
 use super::*;
+use crate::vault::Vault;
 use crate::viewer::document_draft_store::{Checkpoint, DraftEntry, DraftStore, DraftVersion};
 
 pub(crate) struct DraftWrite {
@@ -6,12 +7,14 @@ pub(crate) struct DraftWrite {
     pub revision: u64,
     pub operations: u32,
     pub bytes: Vec<u8>,
+    pub unencrypted_pdf: bool,
 }
 
 impl DocumentEdits {
     pub(crate) fn persist_draft(
         &self,
         registry: &PluginRegistry,
+        vault: &Vault,
         window: &str,
         write: DraftWrite,
     ) -> Result<DraftVersion, String> {
@@ -32,6 +35,8 @@ impl DocumentEdits {
                     operations: write.operations,
                     candidate: &write.bytes,
                 },
+                (matches!(session.kind, DocumentKind::Pdf) && !write.unencrypted_pdf)
+                    .then_some(vault),
                 || session.active.load(Ordering::Acquire),
             )
         })
@@ -53,6 +58,7 @@ impl DocumentEdits {
     pub(crate) fn read_draft(
         &self,
         registry: &PluginRegistry,
+        vault: &Vault,
         window: &str,
         lease: Uuid,
         id: Uuid,
@@ -62,7 +68,10 @@ impl DocumentEdits {
         self.with_session(registry, window, lease, |session, edit| {
             edit.draft_id
                 .ok_or("revoked: Draft storage is unavailable")?;
-            let (version, bytes) = session.draft_store()?.read(id, Some(revision))?;
+            let protection = matches!(session.kind, DocumentKind::Pdf).then_some(vault);
+            let (version, bytes) = session
+                .draft_store()?
+                .read(id, Some(revision), protection)?;
             session.kind.verify(&bytes)?;
             if resume {
                 self.ensure_draft_unused(lease, id)?;

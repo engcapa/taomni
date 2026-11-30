@@ -1706,6 +1706,9 @@
 - `[data-testid="document-draft-copy"]` — interactive — F-FILEOPEN-1.document-draft-copy
 - `[data-testid="document-draft-discard"]` — interactive — F-FILEOPEN-1.document-draft-discard
 - `[data-testid="document-draft-resume"]` — interactive — F-FILEOPEN-1.document-draft-resume
+- `[data-testid="document-draft-error"]` — display — F-FILEOPEN-1.document-draft-error
+- `[data-testid="document-draft-copy-error"]` — interactive — F-FILEOPEN-1.document-draft-copy-error
+- `[data-testid="document-draft-error-copy-status"]` — display — F-FILEOPEN-1.document-draft-error-copy-status
 - `[data-testid="document-recovery-cancel"]` — interactive — F-FILEOPEN-1.document-recovery-cancel
 - `[data-testid="taoffice-word-ribbon"]` — display — F-FILEOPEN-1.taoffice-word-ribbon
 - `[data-testid="taoffice-word-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-undo

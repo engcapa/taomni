@@ -2,8 +2,8 @@
   "id": "taomni-plugin-taoffice-pdf",
   "slug": "taoffice-pdf",
   "name": "TaOffice PDF",
-  "description": "View PDFs offline, fill forms, annotate and rearrange pages, apply redactions and sanitize documents, and save with existing password protection.",
-  "version": "0.3.3",
+  "description": "View PDFs offline, fill forms, annotate and rearrange pages, apply redactions, and recover Vault-protected drafts. Save with existing password protection.",
+  "version": "0.3.4",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",
@@ -18,8 +18,8 @@
   "permissions": ["fs.readUserFile"],
   "dataDir": "plugins/taoffice-pdf",
   "dataSchemaVersion": 1,
-  "backupPaths": ["plugins/taoffice-pdf/data/document-versions"],
+  "backupPaths": ["plugins/taoffice-pdf/data/document-versions", "plugins/taoffice-pdf/data/document-drafts"],
   "legacyTables": [],
-  "vaultFixedKeys": [],
+  "vaultFixedKeys": ["taoffice-pdf.draft-key-v1"],
   "snapshot": "file"
 }

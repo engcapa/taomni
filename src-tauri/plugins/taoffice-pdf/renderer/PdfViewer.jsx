@@ -221,6 +221,10 @@ export default function PdfViewer({ document: source, active, api }) {
         disabled={!draft.dirty} busy={draft.saving} onClick={() => void draft.save().catch(() => {})}>
         {label("保存", "Save")}
       </Button>}
+      {source.openDrafts && <Button data-testid="taoffice-document-open-drafts"
+        disabled={draft.saving} onClick={source.openDrafts}>
+        {label("恢复草稿…", "Recover draft…")}
+      </Button>}
       <button type="button" className="taomni-btn" data-testid="taoffice-pdf-previous"
         disabled={!pdf || currentPage <= 1} onClick={() => go(currentPage - 1)}>{label("上一页", "Previous page")}</button>
       <form onSubmit={(event) => {
@@ -288,6 +292,9 @@ export default function PdfViewer({ document: source, active, api }) {
     {pdf && savedNotice && !draft.dirty && !draft.status
       && <p role="status" data-testid="taoffice-pdf-save-output">{savedNotice}</p>}
     {draft.error && !conflict && <p role="alert" className="taoffice-pdf-error">{draft.error}</p>}
+    {draft.draftError && <p role="status" className="taoffice-pdf-error">
+      {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {draft.draftError}
+    </p>}
     {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
     {pageError && <p role="alert" data-testid="taoffice-pdf-page-error">
       {label("请输入文档范围内的页码。", "Enter a page number within the document.")}</p>}

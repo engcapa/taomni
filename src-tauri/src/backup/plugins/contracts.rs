@@ -39,6 +39,7 @@ pub struct PluginDataSet {
 
 pub(crate) fn owner_requires_vault(slug: &str) -> bool {
     slug == taomni_plugin_services::MFA_FIXED_KEY_OWNER.slug
+        || slug == "taoffice-pdf"
         || slug == taomni_server_process::vnc::SLUG
         || slug == taomni_server_process::rdp::SLUG
         || slug == taomni_server_process::local::SLUG
@@ -47,6 +48,11 @@ pub(crate) fn owner_requires_vault(slug: &str) -> bool {
 pub(crate) fn dataset_requires_vault(slug: &str, files: &[PluginDataFile]) -> bool {
     use taomni_server_process::{local, rdp};
 
+    if slug == "taoffice-pdf" {
+        return files
+            .iter()
+            .any(|file| crate::viewer::document_draft_store::is_protected_pdf_draft(&file.path));
+    }
     let credentials_file = match slug {
         rdp::SLUG => rdp::CONFIG_FILENAME,
         local::SLUG => local::CONFIG_FILENAME,

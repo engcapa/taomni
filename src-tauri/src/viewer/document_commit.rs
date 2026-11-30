@@ -170,7 +170,7 @@ impl DocumentEdits {
             let mut backups = DocumentBackups::open(request.profile, request.slug, schema, &path)?;
             let recovery_error = backups.reconcile(&baseline.digest).err();
             let lease = Uuid::new_v4();
-            let draft_id = (drafts_enabled && !matches!(kind, DocumentKind::Pdf)).then_some(lease);
+            let draft_id = drafts_enabled.then_some(lease);
             let info = EditInfo {
                 lease,
                 digest: baseline.digest.clone(),

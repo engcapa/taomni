@@ -112,6 +112,33 @@ fn rdp_backup_with_settings_requires_vault_and_tls_only_archives_still_open() {
 }
 
 #[test]
+fn pdf_backups_require_the_vault_only_for_sealed_drafts() {
+    let plain = "document-drafts/1/checkpoint.draft";
+    let sealed = "document-drafts/1/checkpoint.sealed-draft";
+    let plain_backup = manifest(dataset(
+        "taoffice-pdf",
+        &[(plain, PluginDataFileKind::File)],
+    ));
+    assert!(!plain_backup.plugin_datasets[0].requires_vault);
+    assert!(validate_manifest(&plain_backup).is_ok());
+
+    let mut protected_backup = manifest(dataset(
+        "taoffice-pdf",
+        &[(sealed, PluginDataFileKind::File)],
+    ));
+    assert!(protected_backup.plugin_datasets[0].requires_vault);
+    assert!(validate_manifest(&protected_backup).is_ok());
+    protected_backup
+        .files
+        .retain(|entry| entry.path != "databases/vault.db");
+    assert!(
+        validate_manifest(&protected_backup)
+            .unwrap_err()
+            .contains("requires vault.db")
+    );
+}
+
+#[test]
 fn payloads_and_datasets_must_match_and_legacy_cannot_hide_plugin_data() {
     let mut value = manifest(dataset("hello", &[("blob", PluginDataFileKind::File)]));
     value.files.clear();

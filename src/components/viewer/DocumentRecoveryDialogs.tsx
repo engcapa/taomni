@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { writeText } from "../../lib/clipboard";
 import type { DocumentBackupList, DocumentDraftEntry, DocumentDraftVersion, DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { editDocumentError } from "../../lib/openFile/documentEdit";
 import { Button } from "../ui/Button";
@@ -195,8 +196,27 @@ function DraftRecovery({ name, lease, entries: initial, returnFocus, onClose, sa
         : entries?.length ? "" : entries ? label("没有可恢复的草稿。", "There are no recoverable drafts.")
           : label("正在读取草稿…", "Reading drafts…")}</p>
     {feedback && <p role="status">{feedback}</p>}
-    {action.error && <p role="alert">{action.error}</p>}
+    {action.error && <DraftRecoveryError key={action.error} error={action.error} draftId={selected} />}
   </Modal>;
+}
+
+function DraftRecoveryError({ error, draftId }: { error: string; draftId: string }) {
+  const label = useViewerLabels();
+  const [copyStatus, setCopyStatus] = useState("");
+  const locked = error.includes("VAULT_LOCKED");
+  const details = draftId ? `${error}\n${label("草稿 ID", "Draft ID")} ${draftId}` : error;
+  return <div>
+    <p role="alert" data-testid="document-draft-error">{locked
+      ? label("保险库已锁定。请在设置中解锁保险库，然后重试恢复草稿。",
+        "Vault is locked. Unlock Vault in Settings, then retry opening the draft.")
+      : label("无法读取所选草稿。请重试或复制详情。", "Could not open the selected draft. Retry or copy the details.")}</p>
+    <details><summary>{label("错误详情", "Error details")}</summary><p>{details}</p></details>
+    <Button data-testid="document-draft-copy-error" onClick={() => {
+      void writeText(details).then(() => setCopyStatus(label("已复制详情。", "Details copied.")),
+        () => setCopyStatus(label("无法复制详情。请展开并手动复制。", "Could not copy details. Expand and copy them manually.")));
+    }}>{label("复制详情", "Copy details")}</Button>
+    {copyStatus && <p role="status" data-testid="document-draft-error-copy-status">{copyStatus}</p>}
+  </div>;
 }
 
 function versionLabel(seconds: number, digest: string) {

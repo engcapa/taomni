@@ -6,9 +6,9 @@ export function createDocumentCheckpoint({ lease, recovered, serialize }) {
   let pending;
   let retained = recovered;
 
-  function bytes(revision) {
+  function bytes(revision, read = serialize) {
     if (candidate?.revision === revision) return candidate.result;
-    const result = Promise.resolve().then(() => serialize(revision)).catch((error) => {
+    const result = Promise.resolve().then(() => read(revision)).catch((error) => {
       if (candidate?.result === result) candidate = undefined;
       throw error;
     });
@@ -20,18 +20,19 @@ export function createDocumentCheckpoint({ lease, recovered, serialize }) {
     return pending?.result.catch(() => {});
   }
 
-  function persist(revision, operations) {
+  function persist(revision, operations, read, protection) {
     if (!active || !lease) return Promise.resolve(false);
     if (retained && retained.draftId === lease.id && retained.revision === revision) return Promise.resolve(true);
     if (pending?.revision === revision) return pending.result;
     const preceding = flush();
     // Capture the source at the requested engine revision even while an older
     // write awaits its receipt.
-    const snapshot = bytes(revision);
+    const snapshot = bytes(revision, read);
     const result = (async () => {
       const [data] = await Promise.all([snapshot, preceding]);
       if (!active) return false;
-      const receipt = await lease.persist(revision, operations, data);
+      const receipt = protection ? await lease.persist(revision, operations, data, protection)
+        : await lease.persist(revision, operations, data);
       if (receipt.draftId !== lease.id || receipt.revision !== revision || receipt.bytes !== data.byteLength) {
         throw new Error("The draft acknowledgement did not match.");
       }

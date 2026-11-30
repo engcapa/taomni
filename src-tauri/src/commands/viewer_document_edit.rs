@@ -153,11 +153,16 @@ async fn viewer_document_persist_draft(
         revision,
         operations,
         bytes: bytes.clone(),
+        unencrypted_pdf: request
+            .headers()
+            .get("x-document-protection")
+            .is_some_and(|value| value == "unencrypted-pdf"),
     };
     let edits = state.core.document_edits.clone();
     let plugins = state.plugins.clone();
+    let vault = state.core.vault.clone();
     let label = window.label().to_owned();
-    on_worker(move || edits.persist_draft(&plugins, &label, write)).await
+    on_worker(move || edits.persist_draft(&plugins, &vault, &label, write)).await
 }
 
 #[tauri::command]
@@ -183,9 +188,11 @@ async fn viewer_document_read_draft(
 ) -> Result<Response, String> {
     let edits = state.core.document_edits.clone();
     let plugins = state.plugins.clone();
+    let vault = state.core.vault.clone();
     let label = window.label().to_owned();
     on_worker(move || {
-        let (info, bytes) = edits.read_draft(&plugins, &label, lease, id, revision, resume)?;
+        let (info, bytes) =
+            edits.read_draft(&plugins, &vault, &label, lease, id, revision, resume)?;
         Ok(Response::new(document_commit::pack_info(&info, &bytes)?))
     })
     .await

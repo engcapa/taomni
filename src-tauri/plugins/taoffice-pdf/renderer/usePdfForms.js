@@ -1,3 +1,4 @@
+import { createDocumentCheckpoint } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
 import { applyFormValue, loadForm, MAX_EXPORTED_BYTES, originalValue } from "./pdfForms.js";
 import { sameLayout } from "./pdfEditorState.js";
 import { pdfHostActions } from "./pdfHost.js";
@@ -23,11 +24,15 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   const [status, setStatus] = useState("");
   const [savedCopy, setSavedCopy] = useState(false);
   const [requiresReload, setRequiresReload] = useState(false);
+  const [recovered, setRecovered] = useState(Boolean(source.recovered));
+  const [draftError, setDraftError] = useState("");
   const job = useRef(null);
   const live = useRef(null);
   const releaseDraft = useRef(null);
   const actions = useRef(null);
   const nextRevision = useRef(0);
+  const revisionSource = useRef(null);
+  const baselineRevision = useRef(0);
   const attempt = useRef(null);
   const saveFocus = useRef(null);
   const model = loaded?.pdf === pdf ? loaded : null;
@@ -42,6 +47,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     count + (markup.get(number) ?? []).filter(({ kind }) => kind === "redact").length, 0);
   const canEditPages = canAssemble || canAnnotate || canProtect;
   const original = Boolean(hostCanWrite && source.saveOriginal && (canEdit || canEditPages));
+  const draftEnabled = Boolean(source.drafts && writable && (original || (!nativeWrite && canEdit)));
   const savedLayout = savedPages.current?.layout ?? pages;
   const formDirty = canEdit && model.fields.some((field) => {
     const original = originalValue(field);
@@ -56,10 +62,11 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   }, [model, layout]);
   const pagesDirty = canEditPages && (!sameLayout(layout, savedLayout) || markup !== (savedPages.current?.markup ?? EMPTY_MARKUP));
   const rewrite = canProtect && (protection.redact || protection.sanitize);
-  const dirty = formDirty || pagesDirty || Boolean(rewrite);
+  const dirty = (recovered && draftEnabled) || formDirty || pagesDirty || Boolean(rewrite);
 
   useLayoutEffect(() => {
-    const owner = { pdf };
+    const checkpoint = createDocumentCheckpoint({ lease: source.drafts, recovered: source.recovered });
+    const owner = { pdf, checkpoint, snapshot: null };
     live.current = owner;
     setValues(new Map());
     saved.current = new Map();
@@ -71,15 +78,21 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     setSavedCopy(false);
     setRequiresReload(false);
     setError("");
+    setDraftError("");
     setSaving(false);
     job.current = null;
     attempt.current = null;
-    nextRevision.current = 0;
-    if (!pdf) return;
-    void loadForm(pdf).then((result) => {
+    if (revisionSource.current !== source) {
+      revisionSource.current = source;
+      nextRevision.current = source.recovered?.revision ?? 0;
+      baselineRevision.current = nextRevision.current;
+      setRecovered(Boolean(source.recovered));
+    }
+    if (pdf) void loadForm(pdf).then((result) => {
       if (live.current === owner) setLoaded({ ...result, pdf });
     }).catch(() => { if (live.current === owner) setLoaded(null); });
     return () => {
+      checkpoint.close();
       live.current = null;
       releaseDraft.current?.();
       releaseDraft.current = null;
@@ -136,10 +149,54 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     changed();
   }
 
+  function candidate(owner, revision) {
+    const task = Promise.resolve(owner.snapshot).catch(() => {}).then(async () => {
+      if (live.current !== owner) throw new DOMException("PDF closed", "AbortError");
+      let bytes;
+      if (host) {
+        const baseline = original
+          ? { layout: savedLayout, values: saved.current, markup: savedPages.current?.markup ?? EMPTY_MARKUP }
+          : { layout: pages, values: EMPTY_MARKUP, markup: EMPTY_MARKUP };
+        const edits = pdfHostActions(baseline, { layout, values, markup, protection }, model.fields);
+        bytes = await host.snapshot(edits, revision);
+      } else {
+        bytes = await compatibilityBytes(pdf, values, layout, pages, markup);
+      }
+      if (bytes.length > MAX_EXPORTED_BYTES) throw new Error(label("PDF 副本超过 32 MiB。", "The PDF copy exceeds 32 MiB."));
+      return bytes;
+    }).finally(() => { if (owner.snapshot === task) owner.snapshot = null; });
+    owner.snapshot = task;
+    return task;
+  }
+
+  async function keep() {
+    const owner = live.current;
+    try {
+      while (owner && live.current === owner && !job.current) {
+        const snapshot = actions.current;
+        if (!snapshot?.dirty) return true;
+        const { revision, operations, read, protection } = snapshot;
+        if (!(await owner.checkpoint.persist(revision, operations, read, protection))) return false;
+        if (revision !== nextRevision.current) continue;
+        setDraftError("");
+        return true;
+      }
+    } catch (failure) {
+      if (live.current === owner) {
+        const message = failure?.message ?? String(failure);
+        setDraftError(message.includes("VAULT_LOCKED")
+          ? label("请先解锁保险库，再重试保留草稿。", "Unlock Vault and retry keeping the draft.") : message);
+      }
+      throw failure;
+    }
+    return false;
+  }
+
   function save({ copy = false, keepError = false } = {}) {
     if (job.current) return job.current;
     if (!dirty || !writable) return Promise.resolve(false);
     const owner = live.current;
+    if (!owner) return Promise.resolve(false);
     const writeOriginal = original && !copy;
     const revision = nextRevision.current;
     if (writeOriginal) saveFocus.current = document.activeElement;
@@ -148,19 +205,11 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     setStatus("");
     const task = (async () => {
       try {
-        let bytes;
-        if (host) {
-          const baseline = original
-            ? { layout: savedLayout, values: saved.current, markup: savedPages.current?.markup ?? EMPTY_MARKUP }
-            : { layout: pages, values: EMPTY_MARKUP, markup: EMPTY_MARKUP };
-          const edits = pdfHostActions(baseline, { layout, values, markup, protection }, model.fields);
-          bytes = await host.snapshot(edits, revision);
-        } else {
-          bytes = await compatibilityBytes(pdf, values, layout, pages, markup);
-        }
+        const bytes = await owner.checkpoint.bytes(revision, () => candidate(owner, revision));
         if (live.current !== owner) return false;
-        if (bytes.length > MAX_EXPORTED_BYTES) throw new Error(label("PDF 副本超过 32 MiB。", "The PDF copy exceeds 32 MiB."));
         if (writeOriginal) {
+          await owner.checkpoint.flush();
+          if (live.current !== owner) return false;
           if (attempt.current?.revision !== revision) attempt.current = { revision, requestId: crypto.randomUUID() };
           const request = attempt.current;
           const receipt = await source.saveOriginal({ ...request, bytes });
@@ -180,6 +229,10 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
             setError(label("原文件已保存。请重新打开 PDF 以继续编辑。", "The original was saved. Reopen the PDF to continue editing."));
           }
           attempt.current = null;
+          owner.checkpoint.acknowledge(revision);
+          baselineRevision.current = revision;
+          setRecovered(false);
+          setDraftError("");
           saved.current = new Map(values);
           savedPages.current = { layout, markup };
           setSavedCopy(false);
@@ -193,6 +246,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
           if (!original) {
             saved.current = new Map(values);
             savedPages.current = { layout, markup };
+            setRecovered(false);
           }
           setSavedCopy(true);
           setStatus(label(`已保存副本 ${path}`, `Saved copy ${path}`));
@@ -212,8 +266,11 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     return task;
   }
 
-  function discard() {
+  async function discard() {
     if (job.current || !model) return;
+    const owner = live.current;
+    await owner?.checkpoint.discard({ discover: true });
+    if (live.current !== owner) return;
     for (const field of model.fields) {
       applyFormValue(pdf.annotationStorage, field, saved.current.get(field.name) ?? originalValue(field));
     }
@@ -221,18 +278,24 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     setLayout(savedPages.current?.layout ?? null);
     setMarkup(savedPages.current?.markup ?? EMPTY_MARKUP);
     setProtection(NO_PROTECTION);
+    setRecovered(false);
     onPreviewChange();
     changed();
   }
 
   useLayoutEffect(() => {
-    actions.current = { save, discard };
+    const owner = live.current;
+    const revision = nextRevision.current;
+    const operations = Math.max(1, revision - baselineRevision.current + (recovered ? source.recovered?.operations ?? 0 : 0));
+    actions.current = { save, discard, keep, dirty, revision, operations, read: () => candidate(owner, revision),
+      protection: host?.info.encrypted === false ? "unencrypted-pdf" : undefined };
     saveAction.current = dirty ? () => actions.current.save() : null;
     if (dirty && !releaseDraft.current) {
       releaseDraft.current = source.trackDraft({
         saveMode: original ? "original" : "copy",
         save: () => actions.current.save(),
         discard: () => actions.current.discard(),
+        keep: draftEnabled ? () => actions.current.keep() : undefined,
       });
     } else if (!dirty) {
       releaseDraft.current?.();
@@ -240,8 +303,22 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     }
   });
 
+  useEffect(() => {
+    const owner = live.current;
+    if (!draftEnabled || !owner || saving) return;
+    if (!dirty) {
+      void owner.checkpoint.discard({ current: () => !actions.current?.dirty && !job.current }).catch((failure) => {
+        if (live.current === owner) setDraftError(failure.message);
+      });
+      return;
+    }
+    if (nextRevision.current === (source.recovered?.revision ?? 0)) return;
+    const timer = setTimeout(() => { void actions.current.keep().catch(() => {}); }, 400);
+    return () => clearTimeout(timer);
+  }, [dirty, nextRevision.current, draftEnabled, saving, source]);
+
   useEffect(() => () => { saveAction.current = null; }, [saveAction]);
-  return { fields, values, dirty, error, status, savedCopy, saving, original, canEdit, canEditPages,
+  return { fields, values, dirty, error, draftError, status, savedCopy, saving, original, canEdit, canEditPages,
     canAssemble, canAnnotate, canProtect, markCount, protection, requestProtection, cancelProtection,
     canUndoMarkup, change, save, saveFocus: saveFocus.current,
     clearError: () => setError(""), layout: layout ?? EMPTY_LAYOUT, markup, changeLayout, addMarkup, undoMarkup };

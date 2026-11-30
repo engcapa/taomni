@@ -1,0 +1,127 @@
+id: TC-TAOFFICE-092
+title: PDF keeps form changes in a recoverable draft
+description: Keep a signed PDF checkpoint, confirm Vault denies locked access, then recover and save with the original PDF password.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1, F12.1]
+tags: [file-open, taoffice, taoffice-pdf, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
+timeout_sec: 450
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+- wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-password"]'
+- assert_not_visible: '[data-testid="taoffice-document-save"]'
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save"]'
+- assert_disabled: '[data-testid="taoffice-document-save"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
+- assert_not_visible: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Contact from encrypted draft}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-pdf"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/locked-order-form.pdf', sha256: '${fixture.taoffice_locked_form_sha}'}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- press: {selector: '[data-testid="vault-lock-button"]', key: Enter}
+- wait_for: '[data-testid="vault-unlock-button"]:enabled'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', timeout_sec: 30}
+- assert_focus_on: '[data-testid="document-draft-preview"]'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- assert_text: {selector: '[data-testid="document-draft-error"]', contains: Unlock Vault in Settings}
+- press: {selector: '[data-testid="document-draft-copy-error"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="document-draft-error-copy-status"]', equals: Details copied.}
+- press: Escape
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- press: {selector: '[data-testid="vault-unlock-button"]', key: Enter}
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: taoffice-document}
+- press: {selector: '[data-testid="vault-unlock-pw"]', key: Enter}
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="taoffice-document-open-drafts"]'
+- press: {selector: '[data-testid="taoffice-document-open-drafts"]', key: Enter}
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
+- wait_for: '[data-testid="taoffice-pdf-password"]'
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Escape}
+- wait_for: '[data-testid="taoffice-pdf-password-open"]'
+- press: {selector: '[data-testid="taoffice-pdf-password-open"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: invalid-password}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-pdf-password-status"]', contains: Incorrect password}
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save"]:enabled'
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
+- assert_not_visible: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Contact from encrypted draft}
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-pdf-save-output"]'
+- assert_disabled: '[data-testid="taoffice-document-save"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-password"]'
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Contact from encrypted draft}
+- assert_not_visible: '[data-testid="document-draft-recovery"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: retain-pdf-form
+    ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
+    requirement: The recovery prompt can be dismissed and reopened, then restores the edited field without changing the original file.
+    actions: [31, 58, 47]
+    checkpoints:
+    - {step: 30, expectation: Keep uses a close confirmation focused on Cancel.}
+    - {step: 33, expectation: The original bytes match its initial digest.}
+    - {step: 42, expectation: Recovery initially focuses read-only preview.}
+    - {step: 48, expectation: Escape closes the recovery prompt.}
+    - {step: 73, expectation: The edited field is recovered with its value.}
+    results: [30, 33, 42, 48, 73]
+  - id: vault-and-source-password
+    ui_standard: [UI-FBK-03, UI-PAT-15]
+    requirement: Vault protects the checkpoint and the recovered PDF retains its document password and original-path save.
+    actions: [36, 43, 45, 61, 74]
+    checkpoints:
+    - {step: 44, expectation: Recovery explains how to unlock Vault in Settings.}
+    - {step: 46, expectation: The dialog confirms that error details were copied.}
+    - {step: 62, expectation: Cancelling the password prompt leaves a way to retry.}
+    - {step: 66, expectation: The retained PDF rejects the wrong document password.}
+    - {step: 70, expectation: The recovered document still reports encryption.}
+    - {step: 75, expectation: Saving the recovered revision writes it to the original.}
+    - {step: 84, expectation: Reopening the original reads back the edited field.}
+    results: [44, 46, 62, 66, 70, 75, 84]
+  visual:
+  - {check: Draft prompt and recovered field, method: automated, reason: The case observes prompt focus and reads the visible input after recovery.}
+  native:
+  - {check: Vault-protected PDF checkpoint, method: automated, reason: The signed PDF plugin uses the real profile Vault and reopens the saved encrypted file.}

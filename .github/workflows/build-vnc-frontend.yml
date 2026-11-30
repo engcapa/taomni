@@ -39,7 +39,7 @@ jobs:
             screenshot) dependencies=(vite-plugins/screenshotOcr.ts scripts/stage-vnc-frontend.py) ;;
             sockscap) dependencies=(src/lib/sockscap src/lib/sockscap.ts src/lib/sessionPaths.ts src/lib/sockscapPreflight.ts) ;;
             rdp-server|vnc-server|servers) dependencies=(vite-plugins/serverSettings.ts src/lib/servers) ;;
-            taoffice-pdf) dependencies=() ;;
+            taoffice-pdf) dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentCheckpoint.js) ;;
             taoffice-excel) dependencies=(src-tauri/plugins/taoffice-excel/package.json src-tauri/crates/taomni-plugin-api/frontend/documentCheckpoint.js) ;;
             taoffice-image) dependencies=(src-tauri/plugins/taoffice-image/heif-wasm scripts/rust-wasm-notices.py) ;;
             taoffice-visio) dependencies=(src-tauri/plugins/taoffice-visio/wasm src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js) ;;

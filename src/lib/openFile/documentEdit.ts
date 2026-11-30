@@ -61,7 +61,7 @@ export interface DocumentDraftEntry {
 
 export interface DocumentDraftLease {
   id: string;
-  persist: (revision: number, operations: number, bytes: Uint8Array) => Promise<DocumentDraftVersion>;
+  persist: (revision: number, operations: number, bytes: Uint8Array, protection?: "unencrypted-pdf") => Promise<DocumentDraftVersion>;
   list: () => Promise<DocumentDraftEntry[]>;
   read: (version: DocumentDraftVersion, resume?: boolean) => Promise<Blob>;
   discard: (id: string, revision: number) => Promise<boolean>;
@@ -142,7 +142,7 @@ export async function openModuleDocumentEdit(
     },
     drafts: draftId ? {
       get id() { return draftId!; },
-      async persist(revision, operations, bytes) {
+      async persist(revision, operations, bytes, protection) {
         active();
         checkBytes(bytes);
         return invoke<DocumentDraftVersion>("viewer_document_persist_draft", bytes, {
@@ -150,6 +150,7 @@ export async function openModuleDocumentEdit(
             "x-document-lease": lease,
             "x-document-revision": String(revision),
             "x-document-operations": String(operations),
+            ...(protection ? { "x-document-protection": protection } : {}),
           },
         });
       },

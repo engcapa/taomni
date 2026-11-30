@@ -17706,6 +17706,15 @@ controls:
   - id: document-draft-resume
     selector: '[data-testid="document-draft-resume"]'
     kind: interactive
+  - id: document-draft-error
+    selector: '[data-testid="document-draft-error"]'
+    kind: display
+  - id: document-draft-copy-error
+    selector: '[data-testid="document-draft-copy-error"]'
+    kind: interactive
+  - id: document-draft-error-copy-status
+    selector: '[data-testid="document-draft-error-copy-status"]'
+    kind: display
   - id: document-recovery-cancel
     selector: '[data-testid="document-recovery-cancel"]'
     kind: interactive
