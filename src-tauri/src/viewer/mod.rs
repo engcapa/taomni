@@ -8,8 +8,8 @@ pub(crate) mod document_commit;
 pub(crate) mod document_copy;
 pub(crate) mod document_draft_store;
 pub(crate) mod document_picture;
-pub(crate) mod document_workbook;
 mod document_target;
+pub(crate) mod document_workbook;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod drawio_frame;
 mod filesystem;
