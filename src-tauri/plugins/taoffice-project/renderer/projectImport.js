@@ -10,12 +10,7 @@ function encodeBlock(bytes) {
   return btoa(parts.join(""));
 }
 
-export async function readProject(api, source, signal) {
-  const file = await source.read();
-  signal.throwIfAborted();
-  if (file.size > MAX_PROJECT_BYTES) throw new Error("Project preview is limited to 8 MiB.");
-  if (!["mpp", "mpx"].includes(source.extension)) return new Uint8Array(await file.arrayBuffer());
-
+async function convert(api, file, signal, method, maxOutput) {
   const id = crypto.randomUUID();
   const options = { signal };
   const release = api.deferCleanup?.("project/close", { id });
@@ -26,8 +21,8 @@ export async function readProject(api, source, signal) {
       signal.throwIfAborted();
       await api.invoke("project/append", { id, offset, data: encodeBlock(block) }, options);
     }
-    const { size } = await api.invoke("project/convert", { id }, options);
-    if (!Number.isSafeInteger(size) || size < 1 || size > MAX_PROJECT_BYTES) {
+    const { size } = await api.invoke(method, { id }, options);
+    if (!Number.isSafeInteger(size) || size < 1 || size > maxOutput) {
       throw new Error("The converted Project file has an invalid size.");
     }
     const xml = new Uint8Array(size);
@@ -45,4 +40,17 @@ export async function readProject(api, source, signal) {
     if (release) release();
     else void api.invoke("project/close", { id }).catch(() => {});
   }
+}
+
+export async function readProject(api, source, signal) {
+  const file = await source.read();
+  signal.throwIfAborted();
+  if (file.size > MAX_PROJECT_BYTES) throw new Error("Project preview is limited to 8 MiB.");
+  if (source.extension === "mpp") throw new Error("MPP is available as an export format.");
+  if (source.extension !== "mpx") return new Uint8Array(await file.arrayBuffer());
+  return convert(api, file, signal, "project/convert", MAX_PROJECT_BYTES);
+}
+
+export function exportMpp(api, project, signal) {
+  return convert(api, new Blob([project.xml]), signal, "project/export-mpp", 32 * 1024 * 1024);
 }

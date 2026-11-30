@@ -9,7 +9,7 @@ import { useModuleMarketplaceStore } from "../../stores/moduleMarketplaceStore";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { getAppPlatform, isTauriRuntime, type AppPlatform } from "../../lib/runtime";
 import { basename, sftpOpenPath } from "../../lib/sftp";
-import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, selectModuleDocumentPicture, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
+import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, selectModuleDocumentPicture, selectModuleProjectWorkbook, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
 import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { openFile } from "../../lib/openFile";
@@ -31,6 +31,7 @@ export interface ModuleDocumentInput {
     read: () => Promise<Blob>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     choosePicture?: () => Promise<File | null>;
+    chooseProjectWorkbook?: () => Promise<File | null>;
     saveOriginal?: DocumentEditLease["commit"];
     openDiskVersion?: () => Promise<void>;
     openRecovery?: () => void;
@@ -151,6 +152,12 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
           choosePicture: !readOnly && slug === "taoffice-ppt" && isTauriRuntime() ? async () => {
             ensureCurrent();
             const selected = await selectModuleDocumentPicture(path, version);
+            ensureCurrent();
+            return selected;
+          } : undefined,
+          chooseProjectWorkbook: !readOnly && slug === "taoffice-project" && isTauriRuntime() ? async () => {
+            ensureCurrent();
+            const selected = await selectModuleProjectWorkbook(path, version);
             ensureCurrent();
             return selected;
           } : undefined,

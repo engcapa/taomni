@@ -1814,6 +1814,7 @@
 - `[data-testid="taoffice-word-indent-decrease"]` — interactive — F-FILEOPEN-1.taoffice-word-indent-decrease
 - `.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]` — display — F-FILEOPEN-1.taoffice-word-landscape-paper
 - `[data-testid="taoffice-word-edit"]` — interactive — F-FILEOPEN-1.taoffice-word-edit
+- `[data-testid="taoffice-word-page-count"]` — display — F-FILEOPEN-1.taoffice-word-page-count
 - `[data-testid="taoffice-word-editor"]` — display — F-FILEOPEN-1.taoffice-word-editor
 - `[data-testid="taoffice-word-textbox"]` — display — F-FILEOPEN-1.taoffice-word-textbox
 - `[data-testid="taoffice-word-sheet"]` — display — F-FILEOPEN-1.taoffice-word-sheet
@@ -1837,6 +1838,17 @@
 - `[data-testid="taoffice-project-recalculate"]` — interactive — F-FILEOPEN-1.taoffice-project-recalculate
 - `[data-testid="taoffice-project-critical"]` — display — F-FILEOPEN-1.taoffice-project-critical
 - `[data-testid="taoffice-project-save"]` — interactive — F-FILEOPEN-1.taoffice-project-save
+- `[data-testid="taoffice-project-excel-export"]` — interactive — F-FILEOPEN-1.taoffice-project-excel-export
+- `[data-testid="taoffice-project-excel-import"]` — interactive — F-FILEOPEN-1.taoffice-project-excel-import
+- `[data-testid="taoffice-project-mpp-export"]` — interactive — F-FILEOPEN-1.taoffice-project-mpp-export
+- `[data-testid="taoffice-project-exchange-confirm"]` — interactive — F-FILEOPEN-1.taoffice-project-exchange-confirm
+- `[data-testid="taoffice-project-exchange-cancel"]` — interactive — F-FILEOPEN-1.taoffice-project-exchange-cancel
+- `[data-testid="taoffice-project-workbook-choose"]` — interactive — F-FILEOPEN-1.taoffice-project-workbook-choose
+- `[data-testid="taoffice-project-workbook-file"]` — interactive — F-FILEOPEN-1.taoffice-project-workbook-file
+- `[data-testid="taoffice-project-exchange-dialog"]` — display — F-FILEOPEN-1.taoffice-project-exchange-dialog
+- `[data-testid="taoffice-project-exchange-result"]` — display — F-FILEOPEN-1.taoffice-project-exchange-result
+- `[data-testid="taoffice-project-exchange-error"]` — display — F-FILEOPEN-1.taoffice-project-exchange-error
+- `[data-testid="taoffice-project-workbook-preview"]` — display — F-FILEOPEN-1.taoffice-project-workbook-preview
 - `[data-testid="taoffice-project-output"]` — display — F-FILEOPEN-1.taoffice-project-output
 - `[data-testid="taoffice-project-error"]` — display — F-FILEOPEN-1.taoffice-project-error
 - `[data-testid="taoffice-project-retry"]` — interactive — F-FILEOPEN-1.taoffice-project-retry

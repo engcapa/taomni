@@ -11811,7 +11811,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-project"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -11821,6 +11821,7 @@ dependencies = [
  "serde_json",
  "taomni-plugin-api",
  "taomni-plugin-sdk",
+ "tempfile",
  "uuid",
 ]
 

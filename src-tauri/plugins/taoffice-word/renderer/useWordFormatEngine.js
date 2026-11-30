@@ -1,4 +1,4 @@
-import { WORD_BODY_STRUCTURE, saveDocxCopy, wordFormatEngineCheckpoint, wordFormatEngineInput } from "./docxPackage.js";
+import { docxPreviewBytes, MAX_DOCX_BYTES, WORD_BODY_STRUCTURE, saveDocxCopy, wordFormatEngineCheckpoint, wordFormatEngineInput } from "./docxPackage.js";
 import { openWordEngine } from "./openWordEngine.js";
 
 const { React } = globalThis.__taomniHost;
@@ -20,22 +20,33 @@ export function useWordFormatEngine(originalDocument) {
     };
   }, []);
 
+  function enqueue(operation) {
+    const signal = lifetime.current;
+    const response = queue.current.then(async () => {
+      if (signal.aborted) return null;
+      try {
+        return await operation(async () => {
+          session.current ??= openWordEngine(signal);
+          return await session.current;
+        });
+      } catch {
+        return null;
+      }
+    });
+    queue.current = response;
+    return response;
+  }
+
   function prepare(document, edits, operation, changed) {
     const current = ++revision.current;
     const signal = lifetime.current;
     const checkpoint = changed.get(WORD_BODY_STRUCTURE);
-    const candidate = queue.current.then(async () => {
-      try {
-        signal.throwIfAborted();
-        const input = wordFormatEngineInput(document, edits, operation);
-        if (!input) return null;
-        session.current ??= openWordEngine(signal);
-        const worker = await session.current;
-        const output = await worker.format(input.bytes, input.operation);
-        return output && wordFormatEngineCheckpoint(input, checkpoint, output);
-      } catch {
-        return null;
-      }
+    const candidate = enqueue(async (open) => {
+      const input = wordFormatEngineInput(document, edits, operation);
+      if (!input) return null;
+      const worker = await open();
+      const output = await worker.format(input.bytes, input.operation);
+      return output && wordFormatEngineCheckpoint(input, checkpoint, output);
     }).then((output) => {
       if (current === revision.current && !signal.aborted) {
         setKind(output ? "betteroffice" : "compatibility");
@@ -43,7 +54,6 @@ export function useWordFormatEngine(originalDocument) {
       return output;
     });
     candidates.current.set(checkpoint, candidate);
-    queue.current = candidate;
   }
 
   async function write(edits) {
@@ -52,5 +62,15 @@ export function useWordFormatEngine(originalDocument) {
     return saveDocxCopy(originalDocument, body ? new Map(edits).set(WORD_BODY_STRUCTURE, body) : edits);
   }
 
-  return { prepare, write, kind };
+  function paginate(edits, cjk, current) {
+    return enqueue(async (open) => {
+      if (!current()) return null;
+      const bytes = edits.size ? docxPreviewBytes(originalDocument, edits) : originalDocument.bytes;
+      if (bytes.length > MAX_DOCX_BYTES) return null;
+      const worker = await open();
+      return current() ? worker.paginate(bytes, cjk) : null;
+    });
+  }
+
+  return { prepare, write, kind, paginate };
 }

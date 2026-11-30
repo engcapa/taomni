@@ -1,5 +1,6 @@
 import { createYrsSession, saveYrsDocx } from "@betteroffice/docx/yrs";
 import { editWasmState } from "taoffice-docx-edit-wasm";
+import { paginateWord } from "./wordPaginationWorker.js";
 
 async function format(input, operation) {
   const session = await createYrsSession();
@@ -26,11 +27,11 @@ async function format(input, operation) {
 }
 
 self.onmessage = async ({ data }) => {
-  const { id, bytes, wasm, operation } = data;
+  const { id, bytes, wasm, operation, pageFonts } = data;
   try {
     if (wasm) await editWasmState.preload(wasm);
-    const output = await format(bytes, operation);
-    self.postMessage({ id, output }, output ? [output] : []);
+    const output = operation ? await format(bytes, operation) : await paginateWord(bytes, pageFonts);
+    self.postMessage({ id, output }, output instanceof ArrayBuffer ? [output] : []);
   } catch {
     self.postMessage({ id, output: null });
   }

@@ -232,6 +232,12 @@ cases:
 - TC-TAOFFICE-115
 - TC-TAOFFICE-116
 - TC-TAOFFICE-117
+- TC-TAOFFICE-118
+- TC-TAOFFICE-119
+- TC-UIC-DLG-project-excel-export-native
+- TC-UIC-DLG-project-excel-import-native
+- TC-UIC-DLG-project-excel-export-browser
+- TC-UIC-DLG-project-excel-import-browser
 - TC-TAOFFICE-023
 - TC-TAOFFICE-024
 - TC-TAOFFICE-025

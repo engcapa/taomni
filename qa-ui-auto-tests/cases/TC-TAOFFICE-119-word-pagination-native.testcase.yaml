@@ -1,0 +1,73 @@
+id: TC-TAOFFICE-119
+title: Reopen a paginated Chinese contract with the signed Word plugin
+description: Exercise the real signed Word engine and bundled measurement fonts while retaining the section order across original-path save.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FOC-02, UI-ZOOM-02, UI-PAT-15]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
+- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '110%'}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="15"]', value: '验收记录已更新。'}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="15"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-pagination.docx', sha256: '${fixture.taoffice_word_pagination_sha}'}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="16"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-word-paragraph\x3d"14"]').closest('article').dataset.page === '4' &&
+      document.querySelector('[data-word-paragraph\x3d"15"]').value === '验收记录已更新。'
+- screenshot: word-signed-chinese-reopen.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-native-pagination
+    ui_standard: [UI-FOC-02, UI-ZOOM-02, UI-PAT-15]
+    requirement: The installed Word plugin measures the contract and restores the original's saved edit on the correct section page.
+    actions: [20, 23, 25, 28, 32, 34]
+    checkpoints:
+    - {step: 21, expectation: The signed fonts and document engine produce the page map.}
+    - {step: 22, expectation: The two sections occupy four measured pages.}
+    - {step: 24, expectation: The signed renderer supports the same zoom action.}
+    - {step: 26, expectation: The final section paragraph remains the active field.}
+    - {step: 27, expectation: The original path retains its source digest before saving.}
+    - {step: 29, expectation: The save receives its disk acknowledgement.}
+    - {step: 36, expectation: The freshly opened document has the same page count.}
+    - {step: 37, expectation: The second section is on page four and contains the saved Chinese text.}
+    results: [21, 22, 24, 26, 27, 29, 36, 37]
+  visual:
+  - {check: Signed pagination and edit surface, method: automated, reason: The case records the last section after reopening.}
+  native:
+  - {check: Original-path Chinese DOCX round trip, method: automated, reason: The case reopens the actual source after editing and writing it.}

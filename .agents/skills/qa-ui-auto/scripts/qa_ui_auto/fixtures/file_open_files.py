@@ -127,7 +127,7 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_wav_sha"] = hashlib.sha256(files["sample.wav"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-001":
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
-        files["Review.mpp"] = (TAOFFICE_ASSETS / "linked-tasks.mpp").read_bytes()
+        files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {"TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034"}:
         files["report.pdf"] = pdf_fixture()
         files["locked.pdf"] = locked_pdf_fixture()
@@ -178,6 +178,9 @@ def setup(ctx: Any) -> None:
     if ctx.case_id in {"TC-TAOFFICE-070", "TC-TAOFFICE-071"}:
         files["planning-textboxes.docx"] = (TAOFFICE_ASSETS / "planning-textboxes.docx").read_bytes()
         ctx.values["taoffice_word_box_sha"] = hashlib.sha256(files["planning-textboxes.docx"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-118", "TC-TAOFFICE-119"}:
+        files["planning-pagination.docx"] = (TAOFFICE_ASSETS / "planning-pagination.docx").read_bytes()
+        ctx.values["taoffice_word_pagination_sha"] = hashlib.sha256(files["planning-pagination.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-053", "TC-TAOFFICE-054"}:
         for extension in ("doc", "odt", "rtf"):
             name = f"legacy-notes.{extension}"
@@ -206,15 +209,17 @@ def setup(ctx: Any) -> None:
         plan = (TAOFFICE_ASSETS / "shift-work.mppx").read_bytes()
         files["shift-work.xml" if native else "shift-work.mppx"] = plan
         ctx.values["taoffice_schedule_sha"] = hashlib.sha256(plan).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-029", "TC-TAOFFICE-030"}:
-        files["linked-tasks.mpp"] = (TAOFFICE_ASSETS / "linked-tasks.mpp").read_bytes()
-        files["damaged.mpp"] = b"This is not a Project file."
-        digest = hashlib.sha256(files["linked-tasks.mpp"]).hexdigest()
-        ctx.values["taoffice_mpp_sha"] = digest
-        if not native:
-            ctx.values["taoffice_mpp_preview"] = json.dumps({
-                "hash": digest, "xml": (TAOFFICE_ASSETS / "linked-tasks-preview.xml").read_text(encoding="utf-8"),
-            })
+    if ctx.case_id in {"TC-TAOFFICE-029", "TC-TAOFFICE-030"} or ctx.case_id.startswith(
+        "TC-UIC-DLG-project-excel-"
+    ):
+        plan = (TAOFFICE_ASSETS / "shift-plan.mppx").read_bytes()
+        files["shift-plan.mppx"] = plan
+        files["project-edited.xlsx"] = (TAOFFICE_ASSETS / "project-edited.xlsx").read_bytes()
+        files["quarterly.xlsx"] = (TAOFFICE_ASSETS / "quarterly.xlsx").read_bytes()
+        ctx.values["taoffice_schedule_sha"] = hashlib.sha256(plan).hexdigest()
+        ctx.values["taoffice_edited_workbook_sha"] = hashlib.sha256(files["project-edited.xlsx"]).hexdigest()
+        ctx.values["taoffice_edited_workbook_path"] = str(TAOFFICE_ASSETS / "project-edited.xlsx")
+        ctx.values["taoffice_generic_workbook_path"] = str(TAOFFICE_ASSETS / "quarterly.xlsx")
     if ctx.case_id in {"TC-TAOFFICE-055", "TC-TAOFFICE-056"}:
         data = (TAOFFICE_ASSETS / "exchange-de.mpx").read_bytes()
         files["exchange-de.mpx"] = data

@@ -16935,7 +16935,8 @@ files:
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPassword.jsx
   - src-tauri/plugins/taoffice-excel/renderer/**
   - src-tauri/plugins/taoffice-word/renderer/WordViewer.jsx
-  - src-tauri/plugins/taoffice-project/renderer/ProjectViewer.jsx
+  - src-tauri/plugins/taoffice-project/renderer/**
+  - src-tauri/src/viewer/document_workbook.rs
   - src-tauri/plugins/taoffice-project/src/import/**
   - src/lib/openFile/documentProvider.ts
   - src/components/viewer/markdown/MarkdownExportResultActions.tsx
@@ -18045,6 +18046,9 @@ controls:
   - id: taoffice-word-edit
     selector: '[data-testid="taoffice-word-edit"]'
     kind: interactive
+  - id: taoffice-word-page-count
+    selector: '[data-testid="taoffice-word-page-count"]'
+    kind: display
   - id: taoffice-word-editor
     selector: '[data-testid="taoffice-word-editor"]'
     kind: display
@@ -18114,6 +18118,39 @@ controls:
   - id: taoffice-project-save
     selector: '[data-testid="taoffice-project-save"]'
     kind: interactive
+  - id: taoffice-project-excel-export
+    selector: '[data-testid="taoffice-project-excel-export"]'
+    kind: interactive
+  - id: taoffice-project-excel-import
+    selector: '[data-testid="taoffice-project-excel-import"]'
+    kind: interactive
+  - id: taoffice-project-mpp-export
+    selector: '[data-testid="taoffice-project-mpp-export"]'
+    kind: interactive
+  - id: taoffice-project-exchange-confirm
+    selector: '[data-testid="taoffice-project-exchange-confirm"]'
+    kind: interactive
+  - id: taoffice-project-exchange-cancel
+    selector: '[data-testid="taoffice-project-exchange-cancel"]'
+    kind: interactive
+  - id: taoffice-project-workbook-choose
+    selector: '[data-testid="taoffice-project-workbook-choose"]'
+    kind: interactive
+  - id: taoffice-project-workbook-file
+    selector: '[data-testid="taoffice-project-workbook-file"]'
+    kind: interactive
+  - id: taoffice-project-exchange-dialog
+    selector: '[data-testid="taoffice-project-exchange-dialog"]'
+    kind: display
+  - id: taoffice-project-exchange-result
+    selector: '[data-testid="taoffice-project-exchange-result"]'
+    kind: display
+  - id: taoffice-project-exchange-error
+    selector: '[data-testid="taoffice-project-exchange-error"]'
+    kind: display
+  - id: taoffice-project-workbook-preview
+    selector: '[data-testid="taoffice-project-workbook-preview"]'
+    kind: display
   - id: taoffice-project-output
     selector: '[data-testid="taoffice-project-output"]'
     kind: display

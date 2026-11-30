@@ -1,7 +1,7 @@
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig } from "vite";
 
 const require = createRequire(import.meta.url);
@@ -9,6 +9,7 @@ const officeParserDir = dirname(dirname(require.resolve("officeparser/slim")));
 const docxDist = dirname(dirname(require.resolve("@betteroffice/docx/yrs")));
 const engineRequire = createRequire(require.resolve("@betteroffice/docx/yrs"));
 const fontPackage = dirname(dirname(engineRequire.resolve("@betteroffice/fonts")));
+const cjkFonts = dirname(require.resolve("taoffice-word-cjk-fonts/package.json"));
 const outDir = fileURLToPath(new URL("./dist/frontend", import.meta.url));
 const converter = fileURLToPath(new URL("./legacy-doc-wasm/target/frontend", import.meta.url));
 
@@ -32,7 +33,7 @@ export default defineConfig({
         return "export const { Fragment, jsx, jsxs } = globalThis.__taomniHost.jsxRuntime;";
       }
     },
-    writeBundle() {
+    async writeBundle() {
       for (const name of ["doc-converter_bg.wasm", "doc-converter-NOTICES.txt"]) {
         cpSync(join(converter, name), join(outDir, name));
       }
@@ -44,6 +45,19 @@ export default defineConfig({
       const fontNotices = [readFileSync(join(fontPackage, "LICENSE"), "utf8"), ...readdirSync(licenses).sort()
         .map((name) => name + "\n\n" + readFileSync(join(licenses, name), "utf8"))];
       writeFileSync(join(outDir, "BetterOffice-fonts-NOTICES.txt"), fontNotices.join("\n\n"));
+      const fonts = await import(pathToFileURL(engineRequire.resolve("@betteroffice/fonts")).href);
+      fonts.configureFontCdn({ baseUrl: false });
+      for (const [file, family, bold, italic] of [
+        ["normal.ttf", "Carlito", false, false], ["bold.ttf", "Carlito", true, false],
+        ["italic.ttf", "Carlito", false, true], ["bold-italic.ttf", "Carlito", true, true],
+        ["cjk.otf", "Noto Sans SC", false, false],
+      ] as const) {
+        const face = fonts.resolveBundledFamilyFace(family, bold, italic);
+        const bytes = await fonts.loadBundledFontBytes(face);
+        if (!bytes.byteLength) throw new Error(`Could not prepare the local Word font ${family}.`);
+        writeFileSync(join(outDir, `word-font-${file}`), new Uint8Array(bytes));
+      }
+      cpSync(join(cjkFonts, "LICENSES", "OFL-NotoCJK.txt"), join(outDir, "Word-NotoCJK-LICENSE.txt"));
     },
   }],
   build: {
@@ -63,6 +77,10 @@ export default defineConfig({
       enforce: "pre",
       resolveId(id) {
         if (id === "taoffice-docx-edit-wasm") return join(docxDist, "wasm-edit.mjs");
+        if (id === "@betteroffice/fonts-cjk") return "\0taoffice-word-offline-cjk";
+      },
+      load(id) {
+        if (id === "\0taoffice-word-offline-cjk") return "export const ASSET_URLS = {};";
       },
       transform(code, id) {
         if (!id.startsWith(docxDist.replaceAll("\\", "/") + "/")) return;

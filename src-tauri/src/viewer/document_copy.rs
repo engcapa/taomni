@@ -26,7 +26,9 @@ fn extension<'a>(
     if let Some(output) = output {
         if matches!(
             (slug, output),
-            ("taoffice-video", "mp4" | "webm") | ("taoffice-visio", "svg" | "pdf")
+            ("taoffice-video", "mp4" | "webm")
+                | ("taoffice-visio", "svg" | "pdf")
+                | ("taoffice-project", "xlsx" | "mpp")
         ) {
             return Ok(OsStr::new(output));
         }
@@ -48,11 +50,7 @@ fn extension<'a>(
         return Ok(OsStr::new("docx"));
     }
     Ok(
-        if slug == "taoffice-project"
-            && ["mpp", "mpx"]
-                .iter()
-                .any(|ext| extension.eq_ignore_ascii_case(ext))
-        {
+        if slug == "taoffice-project" && extension.eq_ignore_ascii_case("mpx") {
             OsStr::new("xml")
         } else {
             extension
@@ -216,15 +214,11 @@ mod tests {
     }
 
     #[test]
-    fn a_project_import_saves_only_as_xml() {
+    fn project_copies_require_the_selected_format_and_preserve_the_source() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("plan.MPP");
+        let source = root.path().join("plan.MPX");
         let valid = root.path().join("plan - copy.xml");
         let invalid = root.path().join("other.mpp");
-        assert_eq!(
-            suggested_name(&root.path().join("plan.MPX"), "taoffice-project", None).unwrap(),
-            "plan - copy.xml"
-        );
         fs::write(&source, b"original").unwrap();
         let slug = "taoffice-project";
         assert_eq!(
@@ -234,6 +228,27 @@ mod tests {
         assert!(write(&source, slug, invalid.to_str().unwrap(), &[], b"xml", None).is_err());
         assert!(!invalid.exists());
         write(&source, slug, valid.to_str().unwrap(), &[], b"xml", None).unwrap();
+        for (extension, bytes) in [
+            ("xlsx", b"PK\x03\x04".as_slice()),
+            ("mpp", b"\xd0\xcf".as_slice()),
+        ] {
+            let selected = root.path().join(format!("schedule.{extension}"));
+            assert_eq!(
+                suggested_name(&source, slug, Some(extension)).unwrap(),
+                format!("plan - copy.{extension}")
+            );
+            write(
+                &source,
+                slug,
+                selected.to_str().unwrap(),
+                &[],
+                bytes,
+                Some(extension),
+            )
+            .unwrap();
+            assert_eq!(fs::read(selected).unwrap(), bytes);
+            assert!(suggested_name(&source, "taoffice-word", Some(extension)).is_err());
+        }
         assert_eq!(fs::read(&source).unwrap(), b"original");
         assert_eq!(fs::read(&valid).unwrap(), b"xml");
     }

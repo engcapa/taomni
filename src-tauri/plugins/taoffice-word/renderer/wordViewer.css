@@ -163,6 +163,11 @@
   border-top: 1px solid var(--taomni-divider);
   font-size: var(--taomni-fs-small);
 }
+.taoffice-word-page-count {
+  border-inline-start: 1px solid var(--taomni-divider);
+  margin-inline-start: .75em;
+  padding-inline-start: .75em;
+}
 
 .taoffice-word-feedback {
   margin: 8px;

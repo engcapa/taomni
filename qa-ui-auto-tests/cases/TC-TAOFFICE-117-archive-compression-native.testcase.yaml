@@ -33,6 +33,7 @@ steps:
 - assert_focus_on: '[data-testid="archive-compression-add"]'
 - native_file_dialog:
     kind: open
+    title: Select files to send
     action: choose
     path: ${fixture.file_open_root}/recovery.txt
     trigger: '[data-testid="archive-compression-add"]'

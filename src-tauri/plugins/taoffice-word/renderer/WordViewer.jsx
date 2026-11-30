@@ -15,6 +15,7 @@ import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend
 import { useWordPreview } from "./useWordPreview.js";
 import { WordFind, wordFindGroup } from "./WordFind.jsx";
 import { useWordFind } from "./useWordFind.js";
+import { useWordPagination } from "./useWordPagination.js";
 import { wordPageLayout } from "./wordPageLayout.js";
 import styles from "./wordViewer.css?inline";
 
@@ -87,6 +88,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   const workspace = useRef(null);
   const previewFrame = useRef(null);
   const [zoom, setZoom] = useState(100);
+  const [composing, setComposing] = useState(false);
   const conversionNote = useId();
   const formatEngine = useWordFormatEngine(originalDocument);
   const draft = useDocumentDraft(source, formatEngine.write, { concurrentEdits: true });
@@ -97,7 +99,8 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   const review = useWordReview({ document, draft, editing: editMode, active, workspace, label });
   const model = useMemo(() => wordFormatting(document.xml), [document]);
   const format = useWordFormattingRibbon({ document, model, draft, engine: formatEngine, editing: editMode, platform: source.platform, label });
-  const layout = useMemo(() => editMode ? wordPageLayout(document, model) : null, [document, editMode, model]);
+  const baseLayout = useMemo(() => editMode ? wordPageLayout(document, model) : null, [document, editMode, model]);
+  const layout = useWordPagination({ document, workspace, base: baseLayout, draft, active, composing, engine: formatEngine });
   const finder = useWordFind({ active, platform: source.platform, workspace, previewFrame, layout, draft, label });
   const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
   const hasTextBox = [...document.textBoxes.values()].some((boxes) => boxes.length);
@@ -139,6 +142,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   function showPreview() {
     review.select(null);
     format.select(null);
+    setComposing(false);
     setEditMode(false);
     toggle.current?.focus();
   }
@@ -211,7 +215,8 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       {label("此文档没有可编辑的段落。", "This document has no editable paragraphs.")}
     </p>}
     {previewing && !editMode && <p className="taoffice-word-feedback" role="status">{label("正在更新预览…", "Updating preview…")}</p>}
-    <div className="taoffice-word-workspace" ref={workspace} tabIndex={-1}>
+    <div className="taoffice-word-workspace" ref={workspace} tabIndex={-1}
+      onCompositionStartCapture={() => setComposing(true)} onCompositionEndCapture={() => setComposing(false)}>
       {finder.open && <WordFind finder={finder} editing={editMode} label={label} />}
       {layout ? <WordEditingPage document={document} model={model} layout={layout} draft={draft} editor={editor} label={label}
         matches={finder.highlights} activeMatch={finder.index} styleCatalog={format.catalog} formatEngine={formatEngine.kind}
@@ -228,7 +233,12 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
     </div>
     {review.dialog}
     <footer className="taoffice-word-statusbar">
-      <span>{editMode ? label("编辑", "Editing") : label("阅读", "Reading")}</span>
+      <span>
+        {editMode ? label("编辑", "Editing") : label("阅读", "Reading")}
+        {!!layout?.pages.length && <span className="taoffice-word-page-count" data-testid="taoffice-word-page-count">
+          {label("共 " + layout.pages.length + " 页", layout.pages.length + (layout.pages.length === 1 ? " page" : " pages"))}
+        </span>}
+      </span>
       <div role="group" aria-label={label("文档缩放", "Document zoom")}>
         <Button data-testid="taoffice-word-zoom-out" aria-label={label("缩小", "Zoom out")}
           disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 10))}>−</Button>

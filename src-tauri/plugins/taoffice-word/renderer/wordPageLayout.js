@@ -18,7 +18,7 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
   }
 
   function blocks(node) {
-    return wordChildren(node).flatMap(item => {
+    return wordChildren(node).flatMap((item, order) => {
       if (item.localName === "p") {
         const paragraph = editable.get(item);
         const properties = child(item, "pPr");
@@ -28,6 +28,7 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
         const text = paragraph?.text ?? Array.from(item.getElementsByTagNameNS(ns, "t"))
           .filter(bodyText).map((tag) => tag.textContent).join("");
         const block = { kind: "paragraph", paragraph, text, heading, section: sectionLookup.get(item),
+          order,
           index: indices.get(item),
           align: ["center", "left", "right", "start", "end"].includes(alignment) ? alignment : undefined };
         if (node !== body) return [block];
@@ -57,7 +58,7 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
             return { span: Number.isInteger(span) && span > 0 && span <= 63 ? span : 1, blocks: blocks(cell) };
           }));
         const first = item.getElementsByTagNameNS(ns, "p")[0];
-        return [{ kind: "table", rows, section: sectionLookup.get(first) }];
+        return [{ kind: "table", rows, section: sectionLookup.get(first), order }];
       }
       return [];
     });
@@ -88,17 +89,23 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
       page.push(block);
     }
   }
+  const textBoxes = wordTextBoxesOnPages(document, pages, sections);
+  const formatting = paragraphs.map((_, index) => paragraphFormatting(model, index));
+  const source = wordChildren(body).filter((node) => node.localName !== "sectPr");
+  return { pages, sections, formatting, textBoxes, source, paper: wordPaperStyle(model, sections[0]) };
+}
+
+export function wordTextBoxesOnPages(document, pages, sections) {
+  const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
   function anchors(block) {
     return block.kind === "table" ? block.rows.flatMap((row) => row.flatMap((cell) => cell.blocks.flatMap(anchors))) : [block.index];
   }
-  const textBoxes = pages.map((blocks, index) => {
+  return pages.map((blocks, index) => {
     const owning = new Set(blocks.flatMap(anchors));
     const page = bodyBoxes.filter(({ anchor }) => owning.has(anchor));
     const header = document.headerPaths?.[sections[index]];
     return [...page, ...(document.textBoxes?.get(header) ?? [])];
   });
-  const formatting = paragraphs.map((_, index) => paragraphFormatting(model, index));
-  return { pages, sections, formatting, textBoxes, paper: wordPaperStyle(model, sections[0]) };
 }
 
 export function wordPaperStyle(model, section, edit) {

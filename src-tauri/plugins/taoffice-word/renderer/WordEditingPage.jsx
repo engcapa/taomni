@@ -74,7 +74,8 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     }
   }
 
-  function renderBlock(block, key) {
+  function renderBlock(block) {
+    const key = `${block.kind}-${block.index ?? ""}-${block.order}`;
     if (block.kind === "table") return <table key={key}>
       <tbody>{block.rows.map((row, index) => <tr key={index}>{row.map((cell, col) =>
         <td key={col} colSpan={cell.span}>{cell.blocks.map(renderBlock)}</td>)}</tr>)}</tbody>
@@ -121,7 +122,8 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
         }} />
     </label>;
   }
-  return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor" data-format-engine={formatEngine}>
+  return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor"
+    data-format-engine={formatEngine} data-pagination={layout.measured ? "betteroffice" : "compatibility"}>
     {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}
     {pages.map((blocks, index) => {
       const section = sections[index];

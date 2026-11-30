@@ -2,12 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../runtime";
 import { viewerReadBytes, type ViewerBytes } from "../viewer";
 
-type CopyExtension = "mp4" | "webm" | "svg" | "pdf";
+type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp";
 export interface ModuleSaveCopyOptions { extension?: CopyExtension }
 
 const copyExtensions: Readonly<Record<string, readonly CopyExtension[]>> = Object.freeze({
   "taoffice-video": Object.freeze(["mp4", "webm"] as const),
   "taoffice-visio": Object.freeze(["svg", "pdf"] as const),
+  "taoffice-project": Object.freeze(["xlsx", "mpp"] as const),
 });
 
 export function moduleCopyExtensions(slug: string): readonly CopyExtension[] | undefined {
@@ -25,6 +26,11 @@ export async function selectModuleDocumentPicture(path: string, version: string)
   return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
 }
 
+export async function selectModuleProjectWorkbook(path: string, version: string): Promise<File | null> {
+  const selected = await invoke<(ViewerBytes & { name: string }) | null>("viewer_document_select_project_workbook", { path, version });
+  return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
+}
+
 export function saveModuleDocumentCopy(
   path: string, name: string, slug: string, version: string, bytes: Uint8Array, options?: ModuleSaveCopyOptions,
 ): Promise<string | null> {
@@ -39,7 +45,7 @@ export function saveModuleDocumentCopy(
     return invoke("viewer_document_save_copy", { path, slug, version, bytes: Array.from(bytes), outputExtension });
   }
   const filename = name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {
-    const defaultExtension = slug === "taoffice-project" && ["mpp", "mpx"].includes(extension.toLowerCase()) ? "xml" : extension;
+    const defaultExtension = slug === "taoffice-project" && extension.toLowerCase() === "mpx" ? "xml" : extension;
     if (slug === "taoffice-ppt" && ["ppt", "odp"].includes(extension.toLowerCase())) {
       return " - copy.pptx";
     }
