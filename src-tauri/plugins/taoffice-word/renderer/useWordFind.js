@@ -3,6 +3,7 @@ import { highlightWordPreview, wordPreviewSearchBlocks } from "./wordFindPreview
 
 const { React } = globalThis.__taomniHost;
 const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
+const blockIdentity = (block) => block.paragraph?.id ?? block.anchor;
 
 export function useWordFind({ active, platform, workspace, previewFrame, layout, draft, label }) {
   const [open, setOpen] = useState(false);
@@ -33,7 +34,8 @@ export function useWordFind({ active, platform, workspace, previewFrame, layout,
     return findWordText(blocks, term);
   }, [open, term, pending, layout, draft.edits, previewDocument]);
   const { matches, truncated } = result;
-  const index = position?.result === result ? position.index : 0;
+  const index = position?.term === term ? Math.max(0, matches.findIndex((match) =>
+    blockIdentity(match.block) === position.anchor && match.start === position.start && match.end === position.end)) : 0;
   const current = matches[index];
   const highlights = useMemo(() => layout ? groupWordMatches(matches) : null, [layout, matches]);
   const canReplace = (match) => !!match?.block.paragraph && !match.block.paragraph.revisions;
@@ -61,6 +63,7 @@ export function useWordFind({ active, platform, workspace, previewFrame, layout,
 
   function setSearch(value) {
     setQuery(value);
+    if (value.trim() !== wanted) setPosition(null);
     setNotice(null);
     if (!value.trim()) setTerm("");
   }
@@ -121,7 +124,8 @@ export function useWordFind({ active, platform, workspace, previewFrame, layout,
   function move(direction) {
     if (matches.length < 2) return;
     setNotice(null);
-    setPosition({ result, index: (index + direction + matches.length) % matches.length });
+    const next = matches[(index + direction + matches.length) % matches.length];
+    setPosition({ term, anchor: blockIdentity(next.block), start: next.start, end: next.end });
   }
 
   function replace(all) {

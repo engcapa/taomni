@@ -26,6 +26,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-pdf-password"]', timeout_sec: 30}
 - assert_focus_on: '[data-testid="taoffice-pdf-password"]'
 - assert_not_visible: '[data-testid="taoffice-document-save"]'
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}
@@ -64,27 +65,27 @@ verification:
   - id: password-and-form-permission
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-FND-04]
     requirement: Enter opens the protected PDF form with the source permissions and the status area identifies the encrypted session.
-    actions: [18, 21, 22]
+    actions: [18, 22, 23]
     checkpoints:
-    - {step: 19, expectation: The password field receives focus.}
-    - {step: 20, expectation: Save is unavailable while the document is locked.}
-    - {step: 24, expectation: Save is disabled before changing the form.}
-    - {step: 25, expectation: The status area reports that the encrypted PDF is unlocked.}
-    - {step: 27, expectation: A form-only password keeps page rotation disabled.}
-    results: [19, 20, 24, 25, 27]
+    - {step: 20, expectation: The password field receives focus.}
+    - {step: 21, expectation: Save is unavailable while the document is locked.}
+    - {step: 25, expectation: Save is disabled before changing the form.}
+    - {step: 26, expectation: The status area reports that the encrypted PDF is unlocked.}
+    - {step: 28, expectation: A form-only password keeps page rotation disabled.}
+    results: [20, 21, 25, 26, 28]
   - id: verified-original-and-password
     ui_standard: [UI-FBK-03, UI-FOC-02]
     requirement: Saving commits the field to the original PDF, which still requires the original password and retains the form-only permissions.
-    actions: [29, 31, 35, 36, 39, 43, 47]
+    actions: [30, 32, 36, 37, 40, 44, 48]
     checkpoints:
-    - {step: 30, expectation: Before saving the original file retains the fixture digest.}
-    - {step: 32, expectation: The original-path save reports completion.}
-    - {step: 33, expectation: The editor keeps the Contact field focused after saving.}
-    - {step: 40, expectation: The reopened file rejects the incorrect password.}
-    - {step: 41, expectation: The failed password attempt keeps page content hidden.}
-    - {step: 46, expectation: The reopened form still refuses general page edits.}
-    - {step: 48, expectation: The original password opens the PDF and the field shows the saved value.}
-    results: [30, 32, 33, 40, 41, 46, 48]
+    - {step: 31, expectation: Before saving the original file retains the fixture digest.}
+    - {step: 33, expectation: The original-path save reports completion.}
+    - {step: 34, expectation: The editor keeps the Contact field focused after saving.}
+    - {step: 41, expectation: The reopened file rejects the incorrect password.}
+    - {step: 42, expectation: The failed password attempt keeps page content hidden.}
+    - {step: 47, expectation: The reopened form still refuses general page edits.}
+    - {step: 49, expectation: The original password opens the PDF and the field shows the saved value.}
+    results: [31, 33, 34, 41, 42, 47, 49]
   visual:
   - {check: File protection status and unlocked form values, method: automated, reason: The case checks the status and captures the reopened form.}
   native:

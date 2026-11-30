@@ -35,6 +35,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
 - assert_focus_on: '[data-testid="taoffice-word-find-input"]'
 - fill: {selector: '[data-testid="taoffice-word-replace-input"]', value: Reviewer}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
 - press: {selector: '[data-testid="taoffice-word-replace-current"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-find-feedback"]', equals: Replaced 1 match.}
 - assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Baseline plan & owners}
@@ -60,20 +61,20 @@ verification:
   - id: word-find-signed-save
     ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
     requirement: Keyboard navigation chooses one Word match and the signed editor saves just that replacement.
-    actions: [20, 22, 24, 28, 33, 35, 39]
+    actions: [20, 22, 24, 29, 34, 36, 40]
     checkpoints:
     - {step: 21, expectation: The ribbon command opens editable Find and focuses the search field.}
     - {step: 23, expectation: Two matching paragraphs are counted.}
     - {step: 25, expectation: Enter activates the second result.}
     - {step: 26, expectation: Find retains focus during keyboard navigation.}
-    - {step: 29, expectation: The status reports one replacement.}
-    - {step: 30, expectation: The first match remains in the edited document.}
-    - {step: 31, expectation: The second match has the new value.}
-    - {step: 32, expectation: The original digest remains intact before saving.}
-    - {step: 34, expectation: Focus returns to the Replace ribbon command.}
-    - {step: 36, expectation: The signed save clears the dirty state.}
-    - {step: 41, expectation: Both the saved replacement and the retained match read back on disk.}
-    results: [21, 23, 25, 26, 29, 30, 31, 32, 34, 36, 41]
+    - {step: 30, expectation: The status reports one replacement.}
+    - {step: 31, expectation: The first match remains in the edited document.}
+    - {step: 32, expectation: The second match has the new value.}
+    - {step: 33, expectation: The original digest remains intact before saving.}
+    - {step: 35, expectation: Focus returns to the Replace ribbon command.}
+    - {step: 37, expectation: The signed save clears the dirty state.}
+    - {step: 42, expectation: Both the saved replacement and the retained match read back on disk.}
+    results: [21, 23, 25, 26, 30, 31, 32, 33, 35, 37, 42]
   visual:
   - {check: Word Find count and focus, method: automated, reason: The signed renderer reports the selected match and keeps the search input focused.}
   native:

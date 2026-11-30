@@ -45,6 +45,7 @@ steps:
 - eval_readonly: {expression: "document.querySelector('.taoffice-word-edit-surface mark[data-word-find-current]').textContent === 'Owner'"}
 - press: {selector: '[data-testid="taoffice-word-find-toggle-replace"]', key: Enter}
 - fill: {selector: '[data-testid="taoffice-word-replace-input"]', value: '审核人'}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
 - press: {selector: '[data-testid="taoffice-word-replace-all"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-find-feedback"]', equals: Replaced 2 matches.}
 - assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Baseline plan & 审核人s}
@@ -76,19 +77,19 @@ verification:
   - id: word-find-edit-history
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-05]
     requirement: IME Escape leaves Find open and a batch replacement can be undone in one operation.
-    actions: [23, 25, 29, 35, 43]
+    actions: [23, 25, 29, 36, 44]
     checkpoints:
     - {step: 24, expectation: The effective Find shortcut opens and focuses its input.}
     - {step: 26, expectation: The committed Chinese query stays in Find and reports no matches.}
     - {step: 30, expectation: Arrow Down preserves the input focus.}
     - {step: 31, expectation: The indicator advances to the second result.}
-    - {step: 36, expectation: The replacement status counts two changes.}
-    - {step: 37, expectation: The baseline paragraph shows the replacement.}
-    - {step: 38, expectation: The second paragraph shows the replacement.}
-    - {step: 42, expectation: Closing Find returns to the launching paragraph.}
-    - {step: 44, expectation: One Undo restores the first paragraph.}
-    - {step: 45, expectation: The same Undo restores the second paragraph.}
-    results: [24, 26, 30, 31, 36, 37, 38, 42, 44, 45]
+    - {step: 37, expectation: The replacement status counts two changes.}
+    - {step: 38, expectation: The baseline paragraph shows the replacement.}
+    - {step: 39, expectation: The second paragraph shows the replacement.}
+    - {step: 43, expectation: Closing Find returns to the launching paragraph.}
+    - {step: 45, expectation: One Undo restores the first paragraph.}
+    - {step: 46, expectation: The same Undo restores the second paragraph.}
+    results: [24, 26, 30, 31, 37, 38, 39, 43, 45, 46]
   visual:
   - {check: Word find highlights and controls, method: automated, reason: Content highlights and counts are read and the replacement controls are captured.}
   native:
