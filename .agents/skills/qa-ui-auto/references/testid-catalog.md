@@ -1620,6 +1620,13 @@
 - `[data-testid="taoffice-visio-error"]` — display — F-FILEOPEN-1.taoffice-visio-error
 - `[data-testid="taoffice-visio-export"]` — interactive — F-FILEOPEN-1.taoffice-visio-export
 - `[data-testid="taoffice-visio-export-pdf"]` — interactive — F-FILEOPEN-1.taoffice-visio-export-pdf
+- `[data-testid="taoffice-visio-export-drawio"]` — interactive — F-FILEOPEN-1.taoffice-visio-export-drawio
+- `[data-testid="taoffice-visio-drawio-dialog"]` — display — F-FILEOPEN-1.taoffice-visio-drawio-dialog
+- `[data-testid="taoffice-visio-drawio-scope"]` — interactive — F-FILEOPEN-1.taoffice-visio-drawio-scope
+- `[data-testid="taoffice-visio-drawio-confirm"]` — interactive — F-FILEOPEN-1.taoffice-visio-drawio-confirm
+- `[data-testid="taoffice-visio-drawio-cancel"]` — interactive — F-FILEOPEN-1.taoffice-visio-drawio-cancel
+- `[data-testid="taoffice-visio-drawio-result"]` — display — F-FILEOPEN-1.taoffice-visio-drawio-result
+- `[data-testid="taoffice-visio-drawio-error"]` — display — F-FILEOPEN-1.taoffice-visio-drawio-error
 - `[data-testid="taoffice-visio-export-error"]` — display — F-FILEOPEN-1.taoffice-visio-export-error
 - `[data-testid="taoffice-visio-export-pending"]` — display — F-FILEOPEN-1.taoffice-visio-export-pending
 - `[data-testid="taoffice-visio-export-status"]` — display — F-FILEOPEN-1.taoffice-visio-export-status

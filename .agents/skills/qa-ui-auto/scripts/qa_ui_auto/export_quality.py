@@ -10,6 +10,10 @@ from .steps import StepError
 EXPORT_KINDS = {"pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf"}
 
 
+VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy"}
+EXPORT_KINDS |= VISIO_DRAWIO_KINDS
+
+
 def inspect_png_document(path):
     """The whole-document PNG must rasterize at the shared 300 DPI standard.
 
@@ -70,6 +74,9 @@ def raster_grid_pixels(image):
 
 
 def inspect_quality(path, kind):
+    if kind in VISIO_DRAWIO_KINDS:
+        from .visio_drawio_quality import inspect_visio_drawio
+        return inspect_visio_drawio(path, kind)
     if kind == "visio-review-pdf":
         from .visio_review_quality import inspect_visio_review
         return inspect_visio_review(path)

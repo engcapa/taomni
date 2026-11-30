@@ -1,0 +1,88 @@
+id: TC-TAOFFICE-121
+title: Export editable Visio diagrams through the native chooser
+description: Exercise the signed Visio module from Explorer and read the written graph models for VSD and VSDX.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-visio, crash-regression, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_visio]
+ui_standard: [UI-DLG-03, UI-DLG-06, UI-DLG-09, UI-FOC-02, UI-OTH-03]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.visio_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.visio_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- press: {selector: '[data-testid="module-action-enable-taoffice-visio"]:enabled', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-visio"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-glued-routing.vsdx"]'
+- wait_for: {selector: '[data-testid="taoffice-visio-page"][data-page="1"][data-rendered="true"]', timeout_sec: 55}
+- press: {selector: '[data-testid="taoffice-visio-export-drawio"]', key: Enter}
+- assert_labelledby_text: {selector: '[data-testid="taoffice-visio-drawio-dialog"][aria-modal="true"]', equals: Export draw.io diagram}
+- assert_focus_on: '[data-testid="taoffice-visio-drawio-scope"]'
+- native_file_dialog:
+    kind: save
+    action: cancel
+    trigger: '[data-testid="taoffice-visio-drawio-confirm"]'
+- wait_for: '[data-testid="taoffice-visio-drawio-confirm"]:enabled'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-glued-routing - copy.drawio', absent: true}
+- assert_count: {selector: '[data-testid="taoffice-visio-drawio-result"]', equal: 0}
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/routing.drawio
+    trigger: '[data-testid="taoffice-visio-drawio-confirm"]'
+- assert_text: {selector: '[data-testid="taoffice-visio-drawio-result"]', contains: routing.drawio}
+- assert_focus_on: '[data-testid="taoffice-visio-export-drawio"]'
+- assert_export_quality: {path: '${fixture.file_open_root}/routing.drawio', kind: visio-drawio-all}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-glued-routing.vsdx', sha256: '${fixture.taoffice_visio_glued_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-legacy.vsd"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"][data-rendered="true"]', timeout_sec: 55}
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-export-drawio"]'
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/legacy.drawio
+    trigger: '[data-testid="taoffice-visio-drawio-confirm"]'
+- assert_export_quality: {path: '${fixture.file_open_root}/legacy.drawio', kind: visio-drawio-legacy}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-legacy.vsd', sha256: '${fixture.taoffice_visio_legacy_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: dialog
+    ui_standard: [UI-DLG-03, UI-DLG-06, UI-DLG-09, UI-FOC-02, UI-OTH-03]
+    requirement: The native chooser cancels cleanly and the same labelled export form remains available for retry.
+    actions: [19, 22, 26]
+    checkpoints:
+    - {step: 20, expectation: The dialog has the expected accessible title.}
+    - {step: 21, expectation: Initial focus is on the page-range control.}
+    - {step: 23, expectation: Confirm recovers after the system chooser is cancelled.}
+    - {step: 24, expectation: Cancellation writes no output file.}
+    - {step: 25, expectation: The UI does not show success on cancellation.}
+    - {step: 28, expectation: Successful retry restores focus to the export button.}
+    results: [20, 21, 23, 24, 25, 28]
+  - id: output
+    ui_standard: [UI-OTH-03]
+    requirement: Independent disk readback verifies the requested output and both original hashes.
+    actions: [26, 35]
+    checkpoints:
+    - {step: 29, expectation: The VSDX export has two pages and an editable glued connector with original waypoints.}
+    - {step: 30, expectation: VSDX original bytes are preserved.}
+    - {step: 36, expectation: The VSD export contains independent editable labels and line markers.}
+    - {step: 37, expectation: Binary VSD original bytes are preserved.}
+    results: [29, 30, 36, 37]
+  visual:
+  - {check: Native diagram and dialog load, method: automated, reason: Both source files render in a packaged viewer before each export.}
+  native:
+  - {check: Signing and system Save As, method: automated, reason: The case installs the signed renderer and verifies actual selected destination bytes.}

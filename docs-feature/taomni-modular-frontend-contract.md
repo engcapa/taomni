@@ -33,6 +33,8 @@ TaOffice PDF 与 TaOffice Media 声明了独立版本和四个包平台，两者
 
 DOCM 和 XLSM 使用同一文档读取契约，传入 `document.readOnly: true`，写入和草稿回调为空。各插件解析格式内容。TC-TAOFFICE-107 至 110 覆盖普通文件入口、原生签名安装与源文件摘要。
 
+TaOffice Visio 0.2.0 通过 `document.copyExtensions` 协商 `drawio` 能力，以 `document.saveCopy(bytes, { extension: "drawio" })` 提交由独立插件生成的图形。核心向 Visio 授权该副本扩展名，继续检查当前文档授权、目标扩展名、受保护路径和重名，沿用原子提交。旧版核心提供它支持的导出入口。插件沿用四平台签名矩阵、API 1、schema 1 及空备份清单。TC-TAOFFICE-120/121 核对输出、源文件哈希与取消路径。
+
 TaOffice PDF 0.3.0 以独立签名宿主解析和重开保存候选。原生渲染器 API 提供可选的 `api.native`，由支持此字段的核心指出原生 IPC 是否可用。浏览器与旧核心使用 PDF 的副本模式。普通本地 PDF 使用同一原路径提交和版本目录契约，清单的数据 schema 继续使用 1。TC-TAOFFICE-065 覆盖同一文件连续写入两次、表单值读回和外部修改后的冲突。加密 PDF 目前使用由宿主验证的加密副本。
 
 当前核心可通过同一租约列出、读取和恢复已确认的备份。Word 0.5.1 在清单中登记 `plugins/taoffice-word/data/document-drafts`，并通过可选的 `document.drafts` 持久化压缩的 DOCX 检查点。核心将待发布记录重新解压校验后再原子替换。恢复绑定文件摘要和修订，并在窗口间独占草稿。TC-TAOFFICE-066 覆盖保留草稿、重启、继续编辑、原路径保存和精确恢复备份。

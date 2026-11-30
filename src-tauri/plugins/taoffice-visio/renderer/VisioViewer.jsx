@@ -54,7 +54,8 @@ export default function VisioViewer({ document: source, active }) {
             {openSystem}
           </div>
         </div>
-        : <VisioPages initialPages={state.pages} diagram={state.diagram} source={source} active={active} label={label} openSystem={openSystem} />}
+        : <VisioPages initialPages={state.pages} diagram={state.diagram} connections={state.connections}
+            source={source} active={active} label={label} openSystem={openSystem} />}
     {systemError && <p className="taoffice-visio-status" role="alert">
       {label("系统应用打开失败。请检查文件关联。", "Could not open the system app. Check the file association.")} {systemError}
     </p>}

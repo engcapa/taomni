@@ -61,7 +61,7 @@ jobs:
             mail|mfa|rdp-client|sockscap|vnc-client|taoffice-video|taoffice-pdf|taoffice-ppt|taoffice-visio|taoffice-image|taoffice-word|taoffice-excel|taoffice-project) dependencies+=(src-tauri/crates/taomni-plugin-api/frontend/ui) ;;
           esac
           case "$MODULE_SLUG" in
-            mail|mfa|sockscap|vnc-client|taoffice-project) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
+            mail|mfa|sockscap|vnc-client|taoffice-project|taoffice-visio) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
           esac
           git diff --quiet HEAD "${MODULE_SOURCE}^{commit}" -- \
             package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches scripts/stage-vnc-frontend.py \

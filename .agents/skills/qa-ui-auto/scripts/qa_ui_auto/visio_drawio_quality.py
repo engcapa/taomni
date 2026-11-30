@@ -1,0 +1,76 @@
+"""Read TaOffice output independently of the Visio renderer."""
+from math import isclose, isfinite
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from .steps import StepError
+
+
+def close(actual, expected):
+    return all(isclose(value, target, abs_tol=0.15) for value, target in zip(actual, expected, strict=True))
+
+
+def styles(cell):
+    return dict(part.split("=", 1) for part in cell.get("style", "").split(";") if "=" in part)
+
+
+def inspect_visio_drawio(path, kind):
+    document = ET.fromstring(Path(path).read_bytes())
+    expected = {
+        "visio-drawio-all": ["Routing overview", "Delivery details"],
+        "visio-drawio-current": ["Delivery details"],
+        "visio-drawio-legacy": ["Page-1"],
+    }[kind]
+    diagrams = document.findall("diagram")
+    if document.tag != "mxfile" or [page.get("name") for page in diagrams] != expected:
+        raise StepError("Visio export lost the selected pages or their names")
+    results = []
+    for page in diagrams:
+        name = page.get("name")
+        model = page.find("mxGraphModel")
+        cells = model.findall("./root/mxCell") if model is not None else []
+        by_id = {cell.get("id"): cell for cell in cells}
+        if len(by_id) != len(cells) or not {"0", "1"}.issubset(by_id):
+            raise StepError(f"{name}: missing graph root or duplicate cell IDs")
+        size = [float(model.get(key, "nan")) for key in ("pageWidth", "pageHeight")]
+        if not close(size, (793.701, 1122.52) if name == "Page-1" else (768, 384)):
+            raise StepError(f"{name}: exported page size differs from Visio")
+        labels, edges, rectangles = [], [], []
+        for cell in cells[2:]:
+            geometry = cell.find("mxGeometry")
+            style = styles(cell)
+            if cell.get("parent") not in by_id or geometry is None or style.get("shape") == "image":
+                raise StepError(f"{name}: fixture must contain editable vector cells with valid parent geometry")
+            for node in geometry.iter():
+                if any(not isfinite(float(node.get(key))) for key in ("x", "y", "width", "height") if key in node.attrib):
+                    raise StepError(f"{name}: invalid coordinates in Visio export")
+            if cell.get("edge") == "1":
+                edges.append(cell)
+            elif style.get("shape") == "text" and cell.get("vertex") == "1":
+                labels.append(cell.get("value", ""))
+            elif style.get("shape") == "rectangle" and cell.get("vertex") == "1":
+                rectangles.append(cell)
+        if name == "Page-1":
+            arrow_edges = sum(any(styles(cell).get(end, "none") != "none" for end in ("startArrow", "endArrow")) for cell in edges)
+            if len(labels) < 60 or len(edges) != 43 or arrow_edges < 30:
+                raise StepError("Binary Visio export lost editable line markers or labels")
+        else:
+            expected_labels = ("Routing intake", "Queue") if name == "Routing overview" else ("Routing approval", "Delivery")
+            expected_color = "#dae8fb" if name == "Routing overview" else "#dfeddb"
+            if not all(any(label in value for value in labels) for label in expected_labels):
+                raise StepError(f"{name}: missing editable labels")
+            colors = {styles(cell).get("fillColor") for cell in rectangles}
+            if colors != {expected_color, "#f2efd7"} or len(edges) != 1:
+                raise StepError(f"{name}: source node colors or connector were lost")
+            edge = edges[0]
+            if name == "Routing overview":
+                if [edge.get(key) for key in ("source", "target")] != [cell.get("parent") for cell in rectangles]:
+                    raise StepError("Glued connector is detached from its original shapes")
+                points = [(float(point.get("x")), float(point.get("y"))) for point in edge.findall("mxGeometry/Array/mxPoint")]
+                corners = [(345.6, 192), (345.6, 115.2), (422.4, 115.2), (422.4, 192)]
+                if len(points) != len(corners) or not all(close(point, corner) for point, corner in zip(points, corners)):
+                    raise StepError("Glued connector lost its four original waypoints")
+            elif any(edge.get(key) for key in ("source", "target")):
+                raise StepError("Unglued connector unexpectedly attached to a neighboring shape")
+        results.append(dict(page=name, pageSize=size, labels=len(labels), edges=len(edges), rectangles=len(rectangles)))
+    return dict(pages=results)

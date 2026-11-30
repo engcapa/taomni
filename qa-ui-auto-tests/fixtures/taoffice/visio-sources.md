@@ -17,3 +17,8 @@ Microsoft Visio; it is not original-application compatibility evidence.
 `visio-legacy.vsd` is `Visio11FormatLine.vsd` from the libvisio 0.1.12 test corpus. It exercises line shapes and end markers in a binary Microsoft Visio 11 drawing. The upstream source archive includes the original fixture and the MPL 2.0 license. [libvisio 0.1.12 source archive](https://dev-www.libreoffice.org/src/libvisio/libvisio-0.1.12.tar.xz)
 
 The file-open fixture creates `visio-damaged.vsdx` with invalid document bytes for the preview recovery case.
+
+`visio-glued-routing.vsdx` derives from `visio-routing-office.vsdx` via
+`visio-build-routing.py`. The first page adds four connector waypoints and
+explicit ShapeSheet glue to both neighboring shapes. The second page retains
+the unglued line and tests that export preserves free endpoints.

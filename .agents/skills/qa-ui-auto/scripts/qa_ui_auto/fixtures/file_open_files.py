@@ -268,6 +268,11 @@ def setup(ctx: Any) -> None:
             files[name] = data
             ctx.values[f"taoffice_visio_{key}_sha"] = hashlib.sha256(data).hexdigest()
         files["visio-damaged.vsdx"] = b"This is not a Visio document."
+    if ctx.case_id in {"TC-TAOFFICE-120", "TC-TAOFFICE-121"}:
+        for name, key in (("visio-glued-routing.vsdx", "glued"), ("visio-legacy.vsd", "legacy")):
+            data = (TAOFFICE_ASSETS / name).read_bytes()
+            files[name] = data
+            ctx.values[f"taoffice_visio_{key}_sha"] = hashlib.sha256(data).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-043", "TC-TAOFFICE-044", "TC-TAOFFICE-045", "TC-TAOFFICE-046"}:
         for name, key in (("media-legacy.avi", "legacy"), ("media-edit.webm", "edit"),
                           ("media-legacy.flv", "legacy_flv"), ("media-legacy.wmv", "legacy_wmv"), ("media-legacy.rm", "legacy_rm")):

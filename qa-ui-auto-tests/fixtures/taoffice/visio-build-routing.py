@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from xml.sax.saxutils import escape
+from xml.etree import ElementTree
 import zipfile
 
 
@@ -90,5 +91,40 @@ def build(path):
             archive.writestr(zipfile.ZipInfo(name), content.encode(), compress_type=zipfile.ZIP_DEFLATED)
 
 
+def build_glued(source, path):
+    """Add a bent, explicitly glued connector to Microsoft's two-page drawing."""
+    ElementTree.register_namespace("", VISIO)
+    tag = lambda name: f"{{{VISIO}}}{name}"
+    member = "visio/pages/page1.xml"
+    with zipfile.ZipFile(source) as original, zipfile.ZipFile(path, "w") as output:
+        page = ElementTree.fromstring(original.read(member))
+        shapes = page.find(tag("Shapes"))
+        edge = shapes.find(f"{tag('Shape')}[@ID='2']")
+        geometry = edge.find(f"{tag('Section')}[@N='Geometry']")
+        for row in geometry.findall(tag("Row")):
+            geometry.remove(row)
+        for index, (x, y) in enumerate([(0, 0), (0.6, 0), (0.6, 0.8), (1.4, 0.8), (1.4, 0), (2, 0)], 1):
+            row = ElementTree.SubElement(geometry, tag("Row"), T="MoveTo" if index == 1 else "LineTo", IX=str(index))
+            ElementTree.SubElement(row, tag("Cell"), N="X", V=str(x))
+            ElementTree.SubElement(row, tag("Cell"), N="Y", V=str(y))
+        connects = ElementTree.SubElement(page, tag("Connects"))
+        for side, part, shape_id, x in (("Begin", "9", "1", "2"), ("End", "12", "3", "0")):
+            shape = shapes.find(f"{tag('Shape')}[@ID='{shape_id}']")
+            connections = ElementTree.SubElement(shape, tag("Section"), N="Connection")
+            point = ElementTree.SubElement(connections, tag("Row"), T="Connection", IX="0")
+            ElementTree.SubElement(point, tag("Cell"), N="X", V=x)
+            ElementTree.SubElement(point, tag("Cell"), N="Y", V="0.4")
+            for axis, cell in (("X", "PNTX"), ("Y", "PNTY")):
+                target = edge.find(f"{tag('Cell')}[@N='{side}{axis}']")
+                target.set("F", f"GUARD({cell}(PAR(PNT(Sheet.{shape_id}!Connections.X1,Sheet.{shape_id}!Connections.Y1))))")
+            ElementTree.SubElement(connects, tag("Connect"), FromSheet="2", FromCell=f"{side}X", FromPart=part,
+                                   ToSheet=shape_id, ToCell="Connections.X1", ToPart="100")
+        for name in original.namelist():
+            data = ElementTree.tostring(page, encoding="utf-8", xml_declaration=True) if name == member else original.read(name)
+            output.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+
+
 if __name__ == "__main__":
-    build(Path(__file__).with_name("visio-routing.vsdx"))
+    directory = Path(__file__).parent
+    build(directory / "visio-routing.vsdx")
+    build_glued(directory / "visio-routing-office.vsdx", directory / "visio-glued-routing.vsdx")

@@ -17462,6 +17462,27 @@ controls:
   - id: taoffice-visio-export-pdf
     selector: '[data-testid="taoffice-visio-export-pdf"]'
     kind: interactive
+  - id: taoffice-visio-export-drawio
+    selector: '[data-testid="taoffice-visio-export-drawio"]'
+    kind: interactive
+  - id: taoffice-visio-drawio-dialog
+    selector: '[data-testid="taoffice-visio-drawio-dialog"]'
+    kind: display
+  - id: taoffice-visio-drawio-scope
+    selector: '[data-testid="taoffice-visio-drawio-scope"]'
+    kind: interactive
+  - id: taoffice-visio-drawio-confirm
+    selector: '[data-testid="taoffice-visio-drawio-confirm"]'
+    kind: interactive
+  - id: taoffice-visio-drawio-cancel
+    selector: '[data-testid="taoffice-visio-drawio-cancel"]'
+    kind: interactive
+  - id: taoffice-visio-drawio-result
+    selector: '[data-testid="taoffice-visio-drawio-result"]'
+    kind: display
+  - id: taoffice-visio-drawio-error
+    selector: '[data-testid="taoffice-visio-drawio-error"]'
+    kind: display
   - id: taoffice-visio-export-error
     selector: '[data-testid="taoffice-visio-export-error"]'
     kind: display

@@ -27,7 +27,7 @@ fn extension<'a>(
         if matches!(
             (slug, output),
             ("taoffice-video", "mp4" | "webm")
-                | ("taoffice-visio", "svg" | "pdf")
+                | ("taoffice-visio", "svg" | "pdf" | "drawio")
                 | ("taoffice-project", "xlsx" | "mpp")
         ) {
             return Ok(OsStr::new(output));
@@ -148,6 +148,18 @@ pub(crate) fn write(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn only_visio_can_select_a_drawio_copy() {
+        for name in ["layout.vsd", "layout.VSDX"] {
+            let source = Path::new(name);
+            assert_eq!(
+                suggested_name(source, "taoffice-visio", Some("drawio")).unwrap(),
+                "layout - copy.drawio"
+            );
+            assert!(suggested_name(source, "taoffice-pdf", Some("drawio")).is_err());
+        }
+    }
 
     #[test]
     fn publishes_a_copy_and_preserves_existing_source_and_destinations() {
