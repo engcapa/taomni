@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15, UI-DLG-06, UI-SEL-01]
 timeout_sec: 380
 steps:
 - open: ${cfg.app.base_url}
@@ -41,17 +41,33 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
 - press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+ArrowRight}
-- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Escape}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][data-picture]:not([data-shape-width="5657850"])'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+Tab}
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-picture"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-picture-align"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-picture-align-target"]'
+- press: {selector: '[data-testid="taoffice-ppt-picture-align-dialog"] input[value="4"]', key: Space}
+- select_option: {selector: '[data-testid="taoffice-ppt-picture-align-side"]', value: left}
+- press: {selector: '[data-testid="taoffice-ppt-picture-align-apply"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-picture-align"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', name: data-shape-x, equals: '731520'}
+- press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][data-picture]:not([data-shape-width="5657850"])'
 - eval_readonly:
     expression: >-
       Math.abs(Number(document.querySelector('[data-picture][data-shape-width]').dataset.shapeWidth)
       / Number(document.querySelector('[data-picture][data-shape-height]').dataset.shapeHeight) - 1.5) < .001
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', name: data-shape-x, equals: '731520'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').nextElementSibling
+      .querySelector('button').getAttribute('aria-label').includes('Shape 2')
 - assert_visible: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-label*="Delivery appendix"]'
 - assert_not_visible: '[data-testid="document-draft-recovery"]'
 - assert_no_runtime_errors: null
@@ -61,18 +77,29 @@ verification:
   - id: choose-and-save-picture
     ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15]
     requirement: The owned chooser can cancel without editing, focus the inserted object and persist its proportional frame in the original PPTX.
-    actions: [20, 23, 26, 29, 32, 35]
+    actions: [20, 23, 26, 29, 42, 45]
     checkpoints:
     - {step: 21, expectation: Insert picture is enabled.}
     - {step: 22, expectation: The action has an accessible label.}
     - {step: 24, expectation: Cancellation returns focus to the trigger.}
     - {step: 25, expectation: Cancelling creates no object.}
     - {step: 28, expectation: The new picture owns focus.}
-    - {step: 31, expectation: Escape returns from the resize handle to the picture.}
-    - {step: 33, expectation: Original-path save clears the dirty revision.}
-    - {step: 37, expectation: Reopening the saved deck reads the picture with its original aspect ratio.}
-    - {step: 38, expectation: The untouched appendix remains in the deck.}
-    results: [21, 22, 24, 25, 28, 31, 33, 37, 38]
+    - {step: 30, expectation: Keyboard resizing changes the width.}
+    - {step: 32, expectation: Shift+Tab returns from the resize handle to the picture.}
+    - {step: 43, expectation: Original-path save clears the dirty revision.}
+    - {step: 48, expectation: Reopening the saved deck reads the picture with its original aspect ratio.}
+    - {step: 51, expectation: The untouched appendix remains in the deck.}
+    results: [21, 22, 24, 25, 28, 30, 32, 43, 48, 51]
+  - id: saved-picture-placement
+    ui_standard: [UI-DLG-06, UI-SEL-01, UI-FOC-02, UI-PAT-15]
+    requirement: Selecting an alignment and changing the picture's layer persists both changes in the original PPTX.
+    actions: [34, 36, 37, 38, 41, 42]
+    checkpoints:
+    - {step: 35, expectation: The alignment dialog focuses the default reference shape.}
+    - {step: 39, expectation: Applying alignment returns focus to the ribbon command.}
+    - {step: 49, expectation: The reopened picture shares the reference shape's left edge.}
+    - {step: 50, expectation: The reopened picture remains behind the shape.}
+    results: [35, 39, 49, 50]
   visual:
   - {check: Current slide and picture, method: automated, reason: The case opens the signed slide renderer and inspects the saved picture frame.}
   native:

@@ -214,13 +214,15 @@ def setup(ctx: Any) -> None:
                        "TC-TAOFFICE-075", "TC-TAOFFICE-076", "TC-TAOFFICE-077", "TC-TAOFFICE-078",
                        "TC-TAOFFICE-083", "TC-TAOFFICE-084", "TC-TAOFFICE-085", "TC-TAOFFICE-086",
                        "TC-TAOFFICE-087", "TC-TAOFFICE-088", "TC-TAOFFICE-095", "TC-TAOFFICE-096",
-                       "TC-UIC-DLG-ppt-slide-show-browser",
+                       "TC-UIC-DLG-ppt-slide-show-browser", "TC-UIC-DLG-ppt-picture-align-browser",
+                       "TC-UIC-DLG-ppt-picture-align-native",
                        "TC-UIC-DLG-ppt-slide-show-native"}:
         data = (TAOFFICE_ASSETS / "ppt-review.pptx").read_bytes()
         files["ppt-review.pptx"] = data
         files["ppt-damaged.pptx"] = b"This is not a PowerPoint package."
         ctx.values["taoffice_ppt_sha"] = hashlib.sha256(data).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-095", "TC-TAOFFICE-096"}:
+    if ctx.case_id in {"TC-TAOFFICE-095", "TC-TAOFFICE-096", "TC-UIC-DLG-ppt-picture-align-browser",
+                       "TC-UIC-DLG-ppt-picture-align-native"}:
         picture = TAOFFICE_ASSETS / "ppt-insert-picture.png"
         files[picture.name] = picture.read_bytes()
         ctx.values["taoffice_ppt_picture_input"] = str(picture.resolve())

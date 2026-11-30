@@ -1532,6 +1532,15 @@
 - `[data-testid="taoffice-ppt-insert-rectangle"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-rectangle
 - `[data-testid="taoffice-ppt-insert-picture"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-picture
 - `[data-testid="taoffice-ppt-picture-file"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-file
+- `[data-testid="taoffice-ppt-ribbon-tab-picture"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-picture
+- `[data-testid="taoffice-ppt-picture-align"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-align
+- `[data-testid="taoffice-ppt-picture-forward"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-forward
+- `[data-testid="taoffice-ppt-picture-backward"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-backward
+- `[data-testid="taoffice-ppt-picture-align-dialog"]` — display — F-FILEOPEN-1.taoffice-ppt-picture-align-dialog
+- `[data-testid="taoffice-ppt-picture-align-target"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-align-target
+- `[data-testid="taoffice-ppt-picture-align-side"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-align-side
+- `[data-testid="taoffice-ppt-picture-align-cancel"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-align-cancel
+- `[data-testid="taoffice-ppt-picture-align-apply"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-align-apply
 - `[data-testid="taoffice-ppt-connector-status"]` — display — F-FILEOPEN-1.taoffice-ppt-connector-status
 - `[data-testid="taoffice-ppt-animation-open"]` — interactive — F-FILEOPEN-1.taoffice-ppt-animation-open
 - `[data-testid="taoffice-ppt-ribbon-tab-animation"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-animation

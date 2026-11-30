@@ -100,6 +100,8 @@ requires_plugin:
   TC-TAOFFICE-096: taoffice-ppt
   TC-UIC-DLG-ppt-slide-show-browser: taoffice-ppt
   TC-UIC-DLG-ppt-slide-show-native: taoffice-ppt
+  TC-UIC-DLG-ppt-picture-align-browser: taoffice-ppt
+  TC-UIC-DLG-ppt-picture-align-native: taoffice-ppt
   TC-TAOFFICE-059: taoffice-ppt
   TC-TAOFFICE-060: taoffice-ppt
   TC-TAOFFICE-041: taoffice-visio
@@ -513,6 +515,8 @@ cases:
 - TC-UIC-DLG-pdf-protection-native
 - TC-UIC-DLG-ppt-slide-show-browser
 - TC-UIC-DLG-ppt-slide-show-native
+- TC-UIC-DLG-ppt-picture-align-browser
+- TC-UIC-DLG-ppt-picture-align-native
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001

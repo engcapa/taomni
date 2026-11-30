@@ -395,3 +395,22 @@
 .taoffice-ppt-transition-controls select {
   min-inline-size: 9ch;
 }
+.taoffice-ppt-picture-format {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.taoffice-ppt-align-targets {
+  max-block-size: 16rem;
+  overflow: auto;
+}
+
+.taoffice-ppt-align-targets label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  overflow-wrap: anywhere;
+}

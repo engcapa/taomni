@@ -19,6 +19,8 @@ import { SlideTransitions } from "./SlideTransitions.jsx";
 import { SlideMasterLayout } from "./SlideMasterLayout.jsx";
 import { SlideConnectorControl, useSlideConnectors } from "./SlideConnectors.jsx";
 import { SlidePictureInput } from "./SlidePictureInput.jsx";
+import { SlidePictureFormat } from "./SlidePictureFormat.jsx";
+import { pictureLayerKey, pictureLayers, sortCanvasBoxes } from "./presentationLayers.js";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import { useSlideAnimationEditor } from "./SlideAnimations.jsx";
 import { SlideShow, SlideShowCommands } from "./SlideShow.jsx";
@@ -124,6 +126,11 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const permitted = canSave && presentation.canReorder;
   const permitCanvasEdits = canSave && presentation.editable;
   const boxes = useMemo(() => canvasTextBoxes(presentation, page), [presentation, page]);
+  const picture = selectedShape?.path === page.path ? boxes.find((box) => box.picture && box.id === selectedShape.id) : null;
+  const originalLayers = useMemo(() => boxes.some((box) => box.picture) ? pictureLayers(presentation.parts[page.path]) : "",
+    [boxes, page, presentation]);
+  const layerOrder = draft.edits.get(pictureLayerKey(page.path));
+  const canvasBoxes = useMemo(() => sortCanvasBoxes(boxes, layerOrder), [boxes, layerOrder]);
   const layouts = useMemo(() => slideLayouts(presentation), [presentation]);
   const editingMaster = Boolean(master);
   const layoutOptions = useMemo(() => editingMaster ? availableSlideLayouts(presentation.parts, page.path, layouts) : [],
@@ -372,6 +379,14 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           label: label("开始放映", "Start slide show"),
           content: <SlideShowCommands canStart={canStartShow} platform={source.platform} onStart={startShow} label={label} />,
         }] },
+        ...(picture && permitCanvasEdits && mode === "preview" && !master ? [{
+          id: "picture", label: label("图片格式", "Picture Format"), groups: [{
+            label: label("排列", "Arrange"),
+            content: <SlidePictureFormat key={page.path + ":" + picture.id} path={page.path} picture={picture}
+              boxes={boxes} layers={originalLayers} draft={draft} dimensions={presentation}
+              active={active} busy={canvasUnavailable || Boolean(connector.choosing)} label={label} />,
+          }],
+        }] : []),
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("导航", "Navigation"),
           content: <>
@@ -407,7 +422,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
-        canvas={permitCanvasEdits ? { boxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
+        canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
           onSelect: (id) => setSelectedShape((previous) => previous?.id === id && previous.path === page.path
             ? previous : { path: page.path, id }),

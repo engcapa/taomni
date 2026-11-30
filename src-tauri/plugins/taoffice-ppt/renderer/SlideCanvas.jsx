@@ -2,7 +2,7 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { MAX_SLIDE_TEXT } from "./slideText.js";
-import { shapeFrameKey, shapeFrameStyle } from "./presentationTransforms.js";
+import { editShapeFrame, shapeFrameKey, shapeFrameStyle } from "./presentationTransforms.js";
 import { useCanvasTransform } from "./useCanvasTransform.js";
 
 const { React } = globalThis.__taomniHost;
@@ -25,16 +25,7 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   const available = objects.some(({ id }) => id === selected) ? selected : objects[0]?.id;
   const editingBox = active && !connector && objects.some(({ id }) => id === editing) ? editing : null;
   const transform = useCanvasTransform({ dimensions, extent, revision: draft.revision, active, busy: busy || Boolean(connector),
-    commit: dimensions && ((box, frame) => {
-      const key = shapeFrameKey(path, box.id);
-      const edits = new Map(draft.edits);
-      const original = box.frame;
-      const current = edits.get(key) ?? original;
-      if (Object.keys(current).every((name) => frame[name] === current[name])) return;
-      if (Object.keys(original).every((name) => frame[name] === original[name])) edits.delete(key);
-      else edits.set(key, frame);
-      draft.replaceEdits(edits);
-    }),
+    commit: dimensions && ((box, frame) => editShapeFrame(draft, path, box, frame)),
   });
 
   React.useLayoutEffect(() => {
@@ -117,7 +108,8 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
     {extent && active && <div className="taoffice-ppt-canvas-objects" style={extent}>
       {objects.map((box, index) => {
         const text = box.paragraphs.map(({ id, text }) => draft.edits.get(id) ?? text).join(" ").trim();
-        const objectLabel = box.paragraphs.length ? label("幻灯片文本框", "Slide text box") : label("幻灯片形状", "Slide shape");
+        const objectLabel = box.picture ? label("幻灯片图片", "Slide picture")
+          : box.paragraphs.length ? label("幻灯片文本框", "Slide text box") : label("幻灯片形状", "Slide shape");
         const name = objectLabel + " · " + (text || box.name || index + 1);
         const startChosen = connector?.start === box.id;
         const frame = draft.edits.get(shapeFrameKey(path, box.id)) ?? box.frame;

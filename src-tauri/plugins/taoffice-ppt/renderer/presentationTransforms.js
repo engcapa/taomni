@@ -6,6 +6,13 @@ const locked = (node, attribute) => ["1", "true"].includes(node?.getAttribute(at
 const properties = ["x", "y", "width", "height"];
 export const shapeFrameKey = (path, id) => "slide/geometry/" + path + "/" + id;
 
+export function editShapeFrame(draft, path, box, frame) {
+  const key = shapeFrameKey(path, box.id);
+  const current = draft.edits.get(key) ?? box.frame;
+  if (properties.every((name) => frame[name] === current[name])) return;
+  draft.edit(key, properties.every((name) => frame[name] === box.frame[name]) ? box.frame : frame, box.frame);
+}
+
 function child(parent, name, namespace = parent?.namespaceURI) {
   return Array.from(parent?.children ?? []).find((node) => node.namespaceURI === namespace && node.localName === name);
 }

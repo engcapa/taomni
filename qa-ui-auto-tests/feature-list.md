@@ -17185,6 +17185,33 @@ controls:
   - id: taoffice-ppt-picture-file
     selector: '[data-testid="taoffice-ppt-picture-file"]'
     kind: interactive
+  - id: taoffice-ppt-ribbon-tab-picture
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-picture"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-align
+    selector: '[data-testid="taoffice-ppt-picture-align"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-forward
+    selector: '[data-testid="taoffice-ppt-picture-forward"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-backward
+    selector: '[data-testid="taoffice-ppt-picture-backward"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-align-dialog
+    selector: '[data-testid="taoffice-ppt-picture-align-dialog"]'
+    kind: display
+  - id: taoffice-ppt-picture-align-target
+    selector: '[data-testid="taoffice-ppt-picture-align-target"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-align-side
+    selector: '[data-testid="taoffice-ppt-picture-align-side"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-align-cancel
+    selector: '[data-testid="taoffice-ppt-picture-align-cancel"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-align-apply
+    selector: '[data-testid="taoffice-ppt-picture-align-apply"]'
+    kind: interactive
   - id: taoffice-ppt-connector-status
     selector: '[data-testid="taoffice-ppt-connector-status"]'
     kind: display

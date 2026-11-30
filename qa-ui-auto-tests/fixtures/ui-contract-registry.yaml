@@ -152,6 +152,80 @@ dialogs:
       - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-show"]', key: Enter}
       - press: {selector: '[data-testid="taoffice-ppt-show-current"]', key: Enter}
       - wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-step="0"]', timeout_sec: 30}
+  - slug: ppt-picture-align-browser
+    title: PowerPoint picture alignment owns focus and returns to its ribbon command
+    covers: [F-FILEOPEN-1]
+    fixtures: [reset_db, file_open_files]
+    modes: [browser]
+    tags: [taoffice-ppt]
+    native_evidence: TC-UIC-DLG-ppt-picture-align-native opens the same dialog in the signed module.
+    panel: taoffice-ppt-picture-align-dialog
+    heading: Align to Shape
+    first: taoffice-ppt-picture-align-target
+    last: taoffice-ppt-picture-align-apply
+    return_to: taoffice-ppt-picture-align
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: taoffice-document
+      - seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+      - reload_window: null
+      - click: '[data-testid="side-tab-explorer"]'
+      - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+      - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+      - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+      - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+      - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+      - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+      - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+      - assert_enabled: '[data-testid="taoffice-ppt-insert-picture"]'
+      - assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-picture"]', name: aria-label, equals: 'Insert picture…'}
+      - press: {selector: '[data-testid="taoffice-ppt-insert-picture"]', key: Enter}
+      - upload_file: {selector: '[data-testid="taoffice-ppt-picture-file"]', path: '${fixture.taoffice_ppt_picture_input}'}
+      - wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}
+      - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-picture"]', key: Enter}
+      - press: {selector: '[data-testid="taoffice-ppt-picture-align"]', key: Enter}
+  - slug: ppt-picture-align-native
+    title: PowerPoint picture alignment owns focus and returns to its ribbon command
+    covers: [F-FILEOPEN-1, F-Modules-1]
+    fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+    modes: [native]
+    tags: [taoffice-ppt]
+    panel: taoffice-ppt-picture-align-dialog
+    heading: Align to Shape
+    first: taoffice-ppt-picture-align-target
+    last: taoffice-ppt-picture-align-apply
+    return_to: taoffice-ppt-picture-align
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: taoffice-document
+      - reload_window: null
+      - click: '[data-testid="ribbon-settings"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+      - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+      - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+      - click: '[data-testid="module-offline-submit"]'
+      - wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+      - wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+      - press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+      - wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+      - click: '[data-testid="side-tab-explorer"]'
+      - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+      - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+      - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+      - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+      - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+      - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+      - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+      - assert_enabled: '[data-testid="taoffice-ppt-insert-picture"]'
+      - assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-picture"]', name: aria-label, equals: 'Insert picture…'}
+      - native_file_dialog:
+          kind: open
+          action: choose
+          path: ${fixture.file_open_root}/ppt-insert-picture.png
+          trigger: '[data-testid="taoffice-ppt-insert-picture"]'
+      - wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}
+      - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-picture"]', key: Enter}
+      - press: {selector: '[data-testid="taoffice-ppt-picture-align"]', key: Enter}
   - slug: explorer-new-file
     title: Explorer New file keeps focus inside the form and returns to the New menu button
     covers: [F-EXPLORER-1]
