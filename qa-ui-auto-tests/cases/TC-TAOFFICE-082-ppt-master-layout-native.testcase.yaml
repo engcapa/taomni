@@ -52,6 +52,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-design"]', key: Enter}
@@ -90,13 +91,13 @@ verification:
   - id: original-pptx
     ui_standard: [UI-FBK-03]
     requirement: Saving commits only the selected slide layout to the original.
-    actions: [42, 45]
+    actions: [42, 46]
     checkpoints:
     - {step: 43, expectation: Saving clears the unsaved state.}
-    - {step: 49, expectation: The other slide keeps its original layout.}
-    - {step: 54, expectation: The applied layout survives reopening from disk.}
-    - {step: 56, expectation: The edited slide retains its notes.}
-    results: [43, 49, 54, 56]
+    - {step: 50, expectation: The other slide keeps its original layout.}
+    - {step: 55, expectation: The applied layout survives reopening from disk.}
+    - {step: 57, expectation: The edited slide retains its notes.}
+    results: [43, 50, 55, 57]
   visual:
   - {check: Master layout selector and slide canvas, method: automated, reason: The case observes the selected layout and title.}
   native:

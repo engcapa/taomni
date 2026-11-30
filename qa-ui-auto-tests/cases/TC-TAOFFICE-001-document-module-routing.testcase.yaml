@@ -27,13 +27,13 @@ steps:
 - assert_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"] h2'
     contains: Build.mppx
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="Review.mpx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-project"] [data-testid="document-module-state"]'
 - assert_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"] h2'
     contains: Review.mpx
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="Build.mppx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-project"] [data-testid="document-module-state"]'
 - assert_text:

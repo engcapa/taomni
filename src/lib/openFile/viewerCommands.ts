@@ -1,3 +1,4 @@
+import { isDocumentWorkspace } from "../documentWorkspaces";
 import type { WorkspaceCommandRegistration } from "../../components/editor/workspace/workspaceCommands";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useAppStore } from "../../stores/appStore";
@@ -14,6 +15,7 @@ function activeViewer() {
     return workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.fileViewer;
   }
   if (app.activeSideTab === "explorer") return activeExplorerTab()?.fileViewer;
+  if (isDocumentWorkspace(app.activeSideTab)) return activeExplorerTab(app.activeSideTab)?.fileViewer;
   if (app.activeSideTab !== "sessions" && app.activeSideTab !== "tools") return undefined;
   return app.tabs.find((tab) => tab.id === app.activeTabId)?.fileViewer;
 }

@@ -44,6 +44,7 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
 - assert_disabled: '[data-testid="taoffice-document-save"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-password"]'
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: invalid-password}
@@ -76,16 +77,16 @@ verification:
   - id: verified-original-and-password
     ui_standard: [UI-FBK-03, UI-FOC-02]
     requirement: Saving commits the field to the original PDF, which still requires the original password and retains the form-only permissions.
-    actions: [30, 32, 36, 37, 40, 44, 48]
+    actions: [30, 32, 36, 38, 41, 45, 49]
     checkpoints:
     - {step: 31, expectation: Before saving the original file retains the fixture digest.}
     - {step: 33, expectation: The original-path save reports completion.}
     - {step: 34, expectation: The editor keeps the Contact field focused after saving.}
-    - {step: 41, expectation: The reopened file rejects the incorrect password.}
-    - {step: 42, expectation: The failed password attempt keeps page content hidden.}
-    - {step: 47, expectation: The reopened form still refuses general page edits.}
-    - {step: 49, expectation: The original password opens the PDF and the field shows the saved value.}
-    results: [31, 33, 34, 41, 42, 47, 49]
+    - {step: 42, expectation: The reopened file rejects the incorrect password.}
+    - {step: 43, expectation: The failed password attempt keeps page content hidden.}
+    - {step: 48, expectation: The reopened form still refuses general page edits.}
+    - {step: 50, expectation: The original password opens the PDF and the field shows the saved value.}
+    results: [31, 33, 34, 42, 43, 48, 50]
   visual:
   - {check: File protection status and unlocked form values, method: automated, reason: The case checks the status and captures the reopened form.}
   native:

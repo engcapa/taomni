@@ -1,0 +1,73 @@
+import { useMemo, useRef, useState } from "react";
+import { FolderOpen } from "lucide-react";
+import { Button } from "../ui/Button";
+import { useViewerLabels } from "../viewer/viewerLabels";
+import { documentWorkspaceName, type DocumentWorkspace } from "../../lib/documentWorkspaces";
+import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
+import { ViewerShell } from "../viewer/ViewerShell";
+import { openFile } from "../../lib/openFile";
+import { officialDocumentFormats } from "../../lib/openFile/documentFormats";
+import { documentProvider } from "../../lib/openFile/documentProvider";
+import { isProjectXml } from "../../lib/openFile/projectXml";
+import { selectOnePath } from "../../lib/ipc/files";
+
+export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWorkspace }) {
+  const allTabs = useExplorerStore((state) => state.tabs);
+  const tabs = useMemo(() => allTabs.filter((tab) => tab.fileWorkspace), [allTabs]);
+  const active = useExplorerStore((state) => activeFileWorkspaceTab(state, workspace));
+  const label = useViewerLabels();
+  const scope = useRef<DocumentWorkspace | undefined>(workspace);
+  scope.current = workspace;
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ workspace: DocumentWorkspace; message: string }>();
+  const name = workspace && documentWorkspaceName(workspace);
+
+  async function choose(owner: DocumentWorkspace, trigger: HTMLButtonElement) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      const extensions = Array.from(officialDocumentFormats)
+        .filter(([, provider]) => provider.slug === owner)
+        .map(([extension]) => extension);
+      if (owner === "taoffice-project") extensions.push("xml");
+      const title = label("打开文件", "Open file");
+      const path = await selectOnePath({ title, filters: extensions.length ? [{ name: documentWorkspaceName(owner), extensions }] : undefined });
+      if (!path || scope.current !== owner) return;
+      const projectXml = owner === "taoffice-project" && await isProjectXml(path);
+      if (scope.current !== owner) return;
+      if (owner !== "notepad" && documentProvider(path, projectXml)?.slug !== owner) {
+        throw new Error(label("此工作区不支持所选文件。", "This workspace does not support the selected file."));
+      }
+      await openFile(path, { context: "document-workspace", mode: owner === "notepad" ? "notepad" : "taoffice" });
+    } catch (error) {
+      if (scope.current === owner) setFailure({ workspace: owner, message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      pending.current = false;
+      setBusy(false);
+      requestAnimationFrame(() => {
+        if (scope.current === owner && trigger.isConnected && document.activeElement === document.body) trigger.focus();
+      });
+    }
+  }
+
+  return <section data-testid="document-workspace" data-workspace={workspace} aria-label={name}
+    hidden={!workspace} className="min-w-0 min-h-0 flex-1 flex-col" style={{ display: workspace ? "flex" : "none" }}>
+    {workspace && <div className="flex items-center gap-2 px-2 py-1 border-b border-[var(--taomni-divider)]">
+      <span className="text-ui-body font-semibold">{name}</span>
+      <Button data-testid="document-workspace-open" busy={busy} onClick={(event) => void choose(workspace, event.currentTarget)}>
+        <FolderOpen size={16} aria-hidden="true" />{label("打开文件…", "Open file…")}
+      </Button>
+    </div>}
+    {failure?.workspace === workspace && failure && <p role="alert" className="px-2 py-1">{failure.message}</p>}
+    <div className="relative min-w-0 min-h-0 flex-1">
+      {tabs.map(({ id, fileViewer, fileWorkspace }) => fileViewer && <div key={id} className="absolute inset-0"
+        hidden={fileWorkspace !== workspace || id !== active}>
+        <ViewerShell viewer={fileViewer} active={fileWorkspace === workspace && id === active}
+          host={fileWorkspace === "notepad" ? "notepad" : undefined} />
+      </div>)}
+    </div>
+  </section>;
+}

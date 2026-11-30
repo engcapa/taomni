@@ -51,6 +51,7 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-excel"]', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
 - assert_visible: '[data-testid="taoffice-excel-cell"][data-address="A1"] button[aria-label*="SalesData"]'
@@ -73,7 +74,7 @@ verification:
   - id: signed-pivot-original-round-trip
     ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
     requirement: The signed editor writes a linked pivot and can refresh its persisted source range after reopening.
-    actions: [27, 31, 34, 37, 40, 44, 50, 54, 57]
+    actions: [27, 31, 34, 37, 40, 45, 51, 55, 58]
     checkpoints:
     - {step: 28, expectation: The native modal focuses its table name field.}
     - {step: 29, expectation: The selected table uses the visible sales range.}
@@ -81,12 +82,12 @@ verification:
     - {step: 36, expectation: The suggested destination is outside the source.}
     - {step: 39, expectation: The original digest is unchanged before Save.}
     - {step: 41, expectation: Waiting for Save confirms the first revision.}
-    - {step: 45, expectation: The original workbook reopens with the initial pivot value.}
-    - {step: 46, expectation: The original workbook also contains the named source table.}
-    - {step: 55, expectation: Refresh through the reopened model calculates East from the edited sales amount.}
-    - {step: 56, expectation: The grand total also updates.}
-    - {step: 58, expectation: Save confirms the refreshed revision.}
-    results: [28, 29, 35, 36, 39, 41, 45, 46, 55, 56, 58]
+    - {step: 46, expectation: The original workbook reopens with the initial pivot value.}
+    - {step: 47, expectation: The original workbook also contains the named source table.}
+    - {step: 56, expectation: Refresh through the reopened model calculates East from the edited sales amount.}
+    - {step: 57, expectation: The grand total also updates.}
+    - {step: 59, expectation: Save confirms the refreshed revision.}
+    results: [28, 29, 35, 36, 39, 41, 46, 47, 56, 57, 59]
   visual:
   - {check: Saved and refreshed worksheet cells, method: automated, reason: The signed plugin is driven by the original document and inspected after reopening.}
   native:

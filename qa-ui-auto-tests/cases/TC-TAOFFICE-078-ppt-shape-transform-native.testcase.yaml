@@ -37,7 +37,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
 - wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"][data-shape-y="2743200"][data-shape-height="2514600"]:not([data-shape-x="731520"]):not([data-shape-width="2926080"])'

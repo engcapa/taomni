@@ -5,7 +5,7 @@ const families = [
   ["taoffice-word", "Word", "docx doc docm odt rtf"],
   ["taoffice-ppt", "PowerPoint", "pptx ppt odp"],
   ["taoffice-image", "TaOffice Image", "heic heif psd cr2 nef arw dng"],
-  ["taoffice-visio", "Visio", "vsdx vsdm vstx vsd vss vst"],
+  ["taoffice-visio", "Visio", "vsdx vsdm vstx vsd vss vst drawio"],
   ["taoffice-project", "MS Project", "mppx mpx"],
   ["taoffice-video", "Audio / Video", "mp4 m4v webm mov mkv avi rm rmvb flv wmv 3gp mp3 wav flac ogg m4a aac"],
 ] as const;

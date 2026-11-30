@@ -1,5 +1,5 @@
 id: TC-FILE-OPEN-001
-title: Explorer opens a shared text viewer, saves exact bytes and protects dirty close
+title: Explorer opens the dedicated Tao Notepad workspace, saves exact bytes and protects dirty close
 description: AC04/05/08/18/21. Real Explorer double-click and preview/edit entries share one canonical viewer. Edits, Save, Ctrl/Cmd+S,
   dirty close/cancel/discard and reopen assert actual content, not only runtime-error absence. Browser byte oracle reads IndexedDB VFS
   only; native disk effects are asserted independently in 002/003.
@@ -69,7 +69,7 @@ steps:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_saved_sha}
 - assert_disabled: '[data-testid="viewer-save"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - wait_for: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-content'
 - assert_count:
@@ -104,6 +104,7 @@ steps:
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - wait_for: '[data-testid="viewer-editor"] .cm-content'
 - assert_items:
@@ -134,6 +135,7 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: file-open-text-save-close.png
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="binary.txt"]'
 - wait_for: '[data-testid="viewer-error"]'
 - click: '[data-testid="viewer-system"]'
@@ -180,9 +182,9 @@ verification:
     - 30
     - 34
     - 35
-    - 37
-    - 40
+    - 38
     - 41
+    - 42
     checkpoints:
     - step: 29
       expectation: The safe Cancel action has keyboard focus before Escape.
@@ -192,41 +194,41 @@ verification:
       expectation: Cancelling close leaves saved disk-model bytes unchanged.
     - step: 36
       expectation: Discard closes the actual viewer host.
-    - step: 39
+    - step: 40
       expectation: Reopen reads the saved version rather than discarded draft.
-    - step: 43
+    - step: 44
       expectation: Focused save chord writes exactly the edited text.
-    - step: 45
+    - step: 46
       expectation: Entry and dirty-close lifecycle has no uncaught runtime errors.
-    - step: 42
+    - step: 43
       expectation: After editing the line-terminated shortcut-save text, actual status cursor reports line2 column1.
     results:
     - 29
     - 32
     - 33
     - 36
-    - 39
+    - 40
+    - 44
+    - 46
     - 43
-    - 45
-    - 42
   - id: R3
     requirement: Binary errors keep a real system-app action; browser inability to launch the OS app is explicit and recoverable, not
       a silent blank page.
     actions:
-    - 47
     - 48
     - 50
+    - 52
     checkpoints:
-    - step: 51
-      expectation: System-app failure is visible and actionable in browser mode.
-    - step: 52
-      expectation: Viewer error remains available after the handled launch failure.
     - step: 53
+      expectation: System-app failure is visible and actionable in browser mode.
+    - step: 54
+      expectation: Viewer error remains available after the handled launch failure.
+    - step: 55
       expectation: Fallback error has no unhandled exception.
     results:
-    - 51
-    - 52
     - 53
+    - 54
+    - 55
   visual:
   - check: Viewer toolbar/status and dirty-close layout
     method: manual

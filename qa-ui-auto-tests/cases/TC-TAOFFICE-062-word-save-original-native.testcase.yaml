@@ -57,6 +57,7 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-word-preview"]', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
@@ -89,37 +90,37 @@ verification:
   - id: save-original
     ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
     requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [23, 37, 42]
+    actions: [23, 37, 43]
     checkpoints:
     - {step: 38, expectation: The revision is clean after the Save acknowledgement.}
     - {step: 39, expectation: The edited paragraph retains focus.}
-    - {step: 44, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [38, 39, 44]
+    - {step: 45, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
+    results: [38, 39, 45]
   - id: conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
     requirement: A concurrent physical write opens a two-action conflict dialog and preserves the current revision.
-    actions: [50, 51, 55, 57]
+    actions: [51, 52, 56, 58]
     checkpoints:
-    - {step: 53, expectation: The disk version action takes initial focus.}
-    - {step: 54, expectation: The dialog offers only view and copy actions.}
-    - {step: 56, expectation: Tab moves to the Save a copy action.}
-    - {step: 59, expectation: Escape returns focus to the original paragraph.}
-    - {step: 60, expectation: Physical disk bytes still match the external edit.}
-    - {step: 61, expectation: Taomni still tracks the unsaved edit.}
-    results: [53, 54, 56, 59, 60, 61]
+    - {step: 54, expectation: The disk version action takes initial focus.}
+    - {step: 55, expectation: The dialog offers only view and copy actions.}
+    - {step: 57, expectation: Tab moves to the Save a copy action.}
+    - {step: 60, expectation: Escape returns focus to the original paragraph.}
+    - {step: 61, expectation: Physical disk bytes still match the external edit.}
+    - {step: 62, expectation: Taomni still tracks the unsaved edit.}
+    results: [54, 55, 57, 60, 61, 62]
   - id: word-section-layout
     ui_standard: [UI-TAB-02, UI-BTN-03]
     requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
-    actions: [25, 28, 30, 32, 34, 45]
+    actions: [25, 28, 30, 32, 34, 46]
     checkpoints:
     - {step: 26, expectation: Right Arrow focuses Layout from Home.}
     - {step: 29, expectation: The visible paper uses landscape dimensions.}
     - {step: 31, expectation: The active paragraph uses 1.5-line spacing.}
     - {step: 33, expectation: The active paragraph moves 0.25 inches inward.}
     - {step: 35, expectation: Decrease Indent returns the paragraph to its original position.}
-    - {step: 46, expectation: The original file reopens in landscape.}
-    - {step: 47, expectation: The reopened paragraph retains both its spacing and indentation.}
-    results: [26, 29, 31, 33, 35, 46, 47]
+    - {step: 47, expectation: The original file reopens in landscape.}
+    - {step: 48, expectation: The reopened paragraph retains both its spacing and indentation.}
+    results: [26, 29, 31, 33, 35, 47, 48]
   - id: ribbon-selected-marker
     ui_standard: [UI-TAB-01, UI-FND-03c]
     requirement: The selected ribbon tab identifies its state through the prototype underline.

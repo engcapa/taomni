@@ -1,3 +1,4 @@
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { type StateCreator } from "zustand";
 import { t as tr } from "../../lib/i18n";
 import { readMergeToolWindowRail, readSidebarCollapsedByGroup, sidebarRailGroup, writeMergeToolWindowRail } from "../sidebarRailPolicy";
@@ -41,7 +42,7 @@ function rememberSidebarChange(s: AppState, collapsed: boolean): Partial<AppStat
   // Home and Explorer are rail-only surfaces: their collapsed state is implied
   // by the mode and must never overwrite the remembered state of a real
   // sidebar group.
-  if (s.activeSideTab === "home" || s.activeSideTab === "explorer") return {};
+  if (s.activeSideTab === "home" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab)) return {};
   if (s.activeSideTab === "workspaces") {
     writeWorkspaceSidebarCollapsed(collapsed);
     return { workspaceSidebarCollapsed: collapsed };
@@ -75,8 +76,8 @@ export const createLayoutSlice: StateCreator<AppState, [], [], Pick<AppState, "s
       // Explorer is a rail-only surface (no sidebar panel at all), so entering
       // it must also mean "collapsed" at the store level; otherwise a later
       // group-state application or resize callback can expand an empty panel.
-      sidebarCollapsed: tab === "home" || tab === "explorer" || (tab === "workspaces" && s.workspaceSidebarCollapsed),
-      ...(tab === "home" || tab === "explorer" || tab === "workspaces" || s.activeSideTab === "home" || s.activeSideTab === "workspaces"
+      sidebarCollapsed: tab === "home" || tab === "explorer" || isDocumentWorkspace(tab) || (tab === "workspaces" && s.workspaceSidebarCollapsed),
+      ...(tab === "home" || tab === "explorer" || isDocumentWorkspace(tab) || tab === "workspaces" || s.activeSideTab === "home" || s.activeSideTab === "workspaces" || isDocumentWorkspace(s.activeSideTab)
         ? {} : rememberSidebarForActiveGroup(s, false)),
     }));
   },
@@ -95,7 +96,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], Pick<AppState, "s
     const s = get();
     // Rail-only surfaces never consume a remembered group sidebar state: doing
     // so used to re-expand an empty Explorer panel after navigation/resize.
-    if (!s.mergeToolWindowRail || s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "explorer") return;
+    if (!s.mergeToolWindowRail || s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab)) return;
     const active = s.tabs.find((tab) => tab.id === s.activeTabId);
     const collapsed = s.sidebarCollapsedByGroup[sidebarRailGroup(active?.type)];
     if (collapsed === s.sidebarCollapsed) return;

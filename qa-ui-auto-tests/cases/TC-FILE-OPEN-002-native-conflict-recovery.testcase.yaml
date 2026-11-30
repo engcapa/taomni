@@ -141,7 +141,7 @@ steps:
 
       '
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="binary.txt"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="binary.txt"]'
 - wait_for: '[data-testid="viewer-error"]'
@@ -162,7 +162,7 @@ steps:
     - Retry repaired file
     - ''
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="large.txt"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="large.txt"]'
 - wait_for: '[data-testid="viewer-large-file"]'

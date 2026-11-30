@@ -34,7 +34,7 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-image-thumbnail"]', equal: 0}
 - assert_visible: '[data-testid="taoffice-image-open-system"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="heif-quadrants.heic"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="heif-quadrants.heic"]', timeout_sec: 45}
 - eval_readonly:
@@ -45,7 +45,7 @@ steps:
 - assert_computed_style: {selector: '[data-testid="taoffice-image-thumbnail"]', property: width, equals: '160px'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/heif-quadrants.heic', sha256: '${fixture.taoffice_image_heic_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-sample.psd"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="image-sample.psd"]', timeout_sec: 45}
 - eval_readonly:
@@ -53,7 +53,7 @@ steps:
     timeout_sec: 10
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-sample.psd', sha256: '${fixture.taoffice_image_psd_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-sample.dng"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="image-sample.dng"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-image-dimensions"]', equals: '96 × 64'}
@@ -65,14 +65,16 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - press: {selector: '[data-testid="module-action-disable-taoffice-image"]:enabled', key: Enter}
 - wait_for: '[data-testid="module-action-enable-taoffice-image"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-image"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"]'
 - assert_count: {selector: '[data-testid="taoffice-image-thumbnail"]', equal: 0}
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - press: {selector: '[data-testid="module-action-enable-taoffice-image"]:enabled', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-image"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-image"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="image-sample.dng"]', timeout_sec: 45}
 - eval_readonly:
     expression: >-
@@ -81,7 +83,7 @@ steps:
       document.querySelector('.taoffice-image-canvas').dataset.fit === "true"
     timeout_sec: 10
 - screenshot: image-preview-native.png
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-oversized.heic"]'
 - assert_text: {selector: '[data-testid="taoffice-image-error"]', contains: This HEIC photo exceeds the preview limits., timeout_sec: 45}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-damaged.heic', equals: This is not a HEIC image.}
@@ -92,7 +94,7 @@ verification:
   - id: native-image-failure
     ui_standard: [UI-FBK-03, UI-KEY-06]
     requirement: A damaged HEIC can copy its decode error to the desktop clipboard and reports it again on retry. An oversized HEIC reports the preview limit.
-    actions: [17, 19, 22, 64]
+    actions: [17, 19, 22, 66]
     checkpoints:
     - {step: 18, expectation: The damaged image reaches the decoder error state.}
     - {step: 20, expectation: Copying reports success next to the error.}
@@ -100,9 +102,9 @@ verification:
     - {step: 23, expectation: Retry finishes and again reports the decode error.}
     - {step: 24, expectation: The damaged file has no rendered thumbnail.}
     - {step: 25, expectation: Opening the original with a system app remains available.}
-    - {step: 65, expectation: Opening a 9000-pixel photo reaches the size limit error.}
-    - {step: 66, expectation: The malformed source retains its bytes.}
-    results: [18, 20, 21, 23, 24, 25, 65, 66]
+    - {step: 67, expectation: Opening a 9000-pixel photo reaches the size limit error.}
+    - {step: 68, expectation: The malformed source retains its bytes.}
+    results: [18, 20, 21, 23, 24, 25, 67, 68]
   - id: native-image-reads
     ui_standard: [UI-SEL-01]
     requirement: The installed module decodes local files with the expected dimensions and exposes read-only zoom through a native select.
@@ -119,13 +121,13 @@ verification:
     results: [30, 31, 33, 34, 39, 40, 46, 47]
   - id: native-image-lifecycle
     requirement: Disabling the module removes the current preview and re-enabling it reopens the same file with default zoom.
-    actions: [50, 52, 57, 59]
+    actions: [50, 53, 58, 61]
     checkpoints:
-    - {step: 53, expectation: The current document displays the disabled module state.}
-    - {step: 54, expectation: No stale image surface remains mounted.}
-    - {step: 60, expectation: The same DNG is visible again.}
-    - {step: 61, expectation: The reopened image has the decoded dimensions and fit-to-window zoom.}
-    results: [53, 54, 60, 61]
+    - {step: 54, expectation: The current document displays the disabled module state.}
+    - {step: 55, expectation: No stale image surface remains mounted.}
+    - {step: 62, expectation: The same DNG is visible again.}
+    - {step: 63, expectation: The reopened image has the decoded dimensions and fit-to-window zoom.}
+    results: [54, 55, 62, 63]
   visual:
   - {check: Loaded thumbnail and intrinsic zoom, method: automated, reason: The case checks decoded dimensions and the rendered width of the preview.}
   native:

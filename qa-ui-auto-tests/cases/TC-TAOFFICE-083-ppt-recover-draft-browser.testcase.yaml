@@ -27,6 +27,7 @@ steps:
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-ppt"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: '[data-testid="document-draft-recovery"]'
 - assert_focus_on: '[data-testid="document-draft-preview"]'
@@ -45,17 +46,17 @@ verification:
   - id: recover-presentation
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
     requirement: Retaining edits preserves the original and recovers the changed slide order and notes as an unsaved draft.
-    actions: [12, 13, 15, 17, 20, 23, 25, 26, 29]
+    actions: [12, 13, 15, 17, 21, 24, 26, 27, 30]
     checkpoints:
     - {step: 14, expectation: The moved slide keeps its selection.}
     - {step: 16, expectation: The close dialog focuses Cancel.}
     - {step: 19, expectation: Keeping the draft preserves the original bytes.}
-    - {step: 22, expectation: The recovery dialog starts on the read-only action.}
-    - {step: 24, expectation: Escape closes the dialog.}
-    - {step: 27, expectation: The recovered document is unsaved.}
-    - {step: 28, expectation: The reordered first slide is rendered.}
-    - {step: 30, expectation: The moved slide keeps its edited notes.}
-    results: [14, 16, 19, 22, 24, 27, 28, 30]
+    - {step: 23, expectation: The recovery dialog starts on the read-only action.}
+    - {step: 25, expectation: Escape closes the dialog.}
+    - {step: 28, expectation: The recovered document is unsaved.}
+    - {step: 29, expectation: The reordered first slide is rendered.}
+    - {step: 31, expectation: The moved slide keeps its edited notes.}
+    results: [14, 16, 19, 23, 25, 28, 29, 31]
   visual:
   - {check: Recovery prompt and slide preview, method: automated, reason: The case reads the active action and the first slide.}
   native:

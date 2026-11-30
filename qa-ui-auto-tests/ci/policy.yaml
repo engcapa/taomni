@@ -52,6 +52,10 @@ smoke:
 - TC-TAOFFICE-058
 - TC-TAOFFICE-120
 - TC-TAOFFICE-121
+- TC-TAOFFICE-122
+- TC-TAOFFICE-123
+- TC-TAOFFICE-124
+- TC-TAOFFICE-125
 - TC-TAOFFICE-043
 - TC-TAOFFICE-044
 - TC-TAOFFICE-045
@@ -130,6 +134,8 @@ requires_plugin:
   TC-TAOFFICE-058: taoffice-visio
   TC-TAOFFICE-120: taoffice-visio
   TC-TAOFFICE-121: taoffice-visio
+  TC-TAOFFICE-122: taoffice-visio
+  TC-TAOFFICE-123: taoffice-visio
   TC-TAOFFICE-043: taoffice-video
   TC-TAOFFICE-044: taoffice-video
   TC-TAOFFICE-045: taoffice-video
@@ -240,6 +246,10 @@ cases:
 - TC-TAOFFICE-119
 - TC-TAOFFICE-120
 - TC-TAOFFICE-121
+- TC-TAOFFICE-122
+- TC-TAOFFICE-123
+- TC-TAOFFICE-124
+- TC-TAOFFICE-125
 - TC-UIC-DLG-project-excel-export-native
 - TC-UIC-DLG-project-excel-import-native
 - TC-UIC-DLG-project-excel-export-browser

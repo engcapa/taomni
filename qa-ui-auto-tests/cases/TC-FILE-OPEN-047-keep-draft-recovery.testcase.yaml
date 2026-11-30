@@ -75,6 +75,7 @@ steps:
     key: taomni.viewer.drafts.v1
     contains: notes.txt
 # Reopen the same file: the draft must restore and the disk file must stay original.
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - wait_for: '[data-testid="file-viewer"] [data-testid="viewer-draft-restored"]'
 - assert_text:
@@ -103,6 +104,7 @@ steps:
     state: detached
 # Oversized buffer (730 KB, above the 512 KiB localStorage cap): the native
 # Notepad snapshot must take over so the draft stays recoverable.
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="draft-large.txt"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="draft-large.txt"]'
 - wait_for: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-content'
@@ -127,6 +129,7 @@ steps:
     sha256: ${fixture.file_open_draft_large_sha}
 # Reopen the oversized file: the snapshot restore banner and the captured bytes
 # must come back (the editor virtualizes lines, so jump to the end first).
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="draft-large.txt"]'
 - wait_for: '[data-testid="file-viewer"] [data-testid="viewer-draft-restored"]'
 - click: '[data-testid="viewer-editor"] .cm-content'
@@ -164,31 +167,31 @@ verification:
     actions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     checkpoints:
     - {step: 21, expectation: The small draft was written to the persisted localStorage drafts.}
-    - {step: 24, expectation: Reopening the file surfaced the restored-draft banner.}
-    - {step: 25, expectation: The restored buffer contains the kept marker.}
-    - {step: 26, expectation: The original disk bytes are unchanged.}
-    results: [24, 25, 26]
+    - {step: 25, expectation: Reopening the file surfaced the restored-draft banner.}
+    - {step: 26, expectation: The restored buffer contains the kept marker.}
+    - {step: 27, expectation: The original disk bytes are unchanged.}
+    results: [25, 26, 27]
   - id: R2
     requirement: The small draft survives a document reload and still hides the host file bytes until an explicit save.
-    actions: [27]
+    actions: [28]
     checkpoints:
-    - {step: 28, expectation: The reloaded app restored the draft banner for the session-restored tab.}
-    - {step: 29, expectation: The reloaded buffer still contains the kept marker.}
-    - {step: 30, expectation: The host file bytes stayed original after the reload.}
-    results: [28, 29, 30]
+    - {step: 29, expectation: The reloaded app restored the draft banner for the session-restored tab.}
+    - {step: 30, expectation: The reloaded buffer still contains the kept marker.}
+    - {step: 31, expectation: The host file bytes stayed original after the reload.}
+    results: [29, 30, 31]
   - id: R3
     requirement: A 730 KB buffer above the localStorage cap is kept through a native Notepad snapshot, restores after reopen and after a reload, and never writes the host file.
-    actions: [31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 49, 50, 53, 55, 56]
+    actions: [32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 50, 52, 53, 56, 58, 59]
     checkpoints:
-    - {step: 46, expectation: The oversized buffer was closed with the disk bytes unchanged.}
-    - {step: 48, expectation: Reopening surfaced the restored draft banner for the oversized buffer.}
-    - {step: 51, expectation: The restored oversized buffer contains the kept marker.}
-    - {step: 52, expectation: The oversized host file bytes are unchanged after reopen.}
-    - {step: 54, expectation: The reloaded app surfaced the restored draft banner again.}
-    - {step: 57, expectation: The reloaded oversized buffer still contains the kept marker.}
-    - {step: 58, expectation: The oversized host file bytes are unchanged after reload.}
-    - {step: 60, expectation: The workflow raised no uncaught runtime errors.}
-    results: [46, 48, 51, 52, 54, 57, 58, 60]
+    - {step: 48, expectation: The oversized buffer was closed with the disk bytes unchanged.}
+    - {step: 51, expectation: Reopening surfaced the restored draft banner for the oversized buffer.}
+    - {step: 54, expectation: The restored oversized buffer contains the kept marker.}
+    - {step: 55, expectation: The oversized host file bytes are unchanged after reopen.}
+    - {step: 57, expectation: The reloaded app surfaced the restored draft banner again.}
+    - {step: 60, expectation: The reloaded oversized buffer still contains the kept marker.}
+    - {step: 61, expectation: The oversized host file bytes are unchanged after reload.}
+    - {step: 63, expectation: The workflow raised no uncaught runtime errors.}
+    results: [48, 51, 54, 55, 57, 60, 61, 63]
   visual:
   - check: Restored-draft banners and the reopened editor state are retained as a screenshot.
     method: manual

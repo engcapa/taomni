@@ -1,3 +1,5 @@
+import { workspaceForViewer } from "../openFile/openDocumentWorkspace";
+import { isDocumentWorkspace, type DocumentWorkspace } from "../documentWorkspaces";
 import type { Tab } from "../../types";
 import { supportsFileViewer } from "../openFile/classifyFile";
 
@@ -12,6 +14,7 @@ export interface ExplorerTabSnapshot {
   tabs: Tab[];
   activeTabId: string | null;
   foreground?: ExplorerRecoveryForeground;
+  activeDocumentTabs?: Partial<Record<DocumentWorkspace, string>>;
 }
 
 export function readExplorerRestoreEnabled(): boolean {
@@ -32,8 +35,9 @@ function durableTab(tab: Tab): boolean {
 }
 
 /** Recovery metadata contains no credentials, copied files, selection or tasks. */
-export function explorerTabSnapshot(tabs: readonly Tab[], activeTabId: string | null, foreground?: ExplorerRecoveryForeground): ExplorerTabSnapshot {
+export function explorerTabSnapshot(tabs: readonly Tab[], activeTabId: string | null, foreground?: ExplorerRecoveryForeground, activeDocumentTabs?: ExplorerTabSnapshot["activeDocumentTabs"]): ExplorerTabSnapshot {
   return {
+    ...(activeDocumentTabs ? { activeDocumentTabs } : {}),
     ...(foreground === undefined ? {} : { foreground }),
     tabs: tabs.filter(durableTab).map((tab) => tab.type === "file-browser" ? {
       id: tab.id, type: "file-browser", title: tab.title, closable: true,
@@ -42,6 +46,7 @@ export function explorerTabSnapshot(tabs: readonly Tab[], activeTabId: string | 
     } : {
       id: tab.id, type: "file-viewer", title: tab.title, closable: true,
       fileViewer: { ...tab.fileViewer! },
+      ...(tab.fileWorkspace ? { fileWorkspace: tab.fileWorkspace } : {}),
     }),
     activeTabId,
   };
@@ -65,11 +70,24 @@ export function readExplorerTabSnapshot(): ExplorerTabSnapshot {
       : raw?.kind === "main" && typeof raw.tabId === "string" ? { kind: "main", tabId: raw.tabId }
       : raw?.kind === "workspace" && typeof raw.workspaceId === "string" && typeof raw.tabId === "string"
         ? { kind: "workspace", workspaceId: raw.workspaceId, tabId: raw.tabId } : null;
-    return explorerTabSnapshot(tabs, typeof value?.activeTabId === "string" ? value.activeTabId : null, foreground);
+    const migrated = tabs.map((tab) => {
+      if (!tab.fileViewer) return tab;
+      const workspace = workspaceForViewer(tab.fileViewer);
+      return { ...tab, fileWorkspace: workspace, fileViewer: {
+        ...tab.fileViewer, ...(workspace === "notepad" ? { kind: "text" as const, mode: tab.fileViewer.mode === "source" ? "source" as const : "notepad" as const } : {}),
+      } };
+    });
+    const activeDocumentTabs: ExplorerTabSnapshot["activeDocumentTabs"] = {};
+    for (const [workspace, id] of Object.entries(value?.activeDocumentTabs ?? {})) {
+      if (isDocumentWorkspace(workspace) && migrated.some((tab) => tab.fileWorkspace === workspace && tab.id === id)) {
+        activeDocumentTabs[workspace] = id;
+      }
+    }
+    return explorerTabSnapshot(migrated, typeof value?.activeTabId === "string" ? value.activeTabId : null, foreground, activeDocumentTabs);
   } catch { return { tabs: [], activeTabId: null }; }
 }
 
-export function writeExplorerTabSnapshot(tabs: readonly Tab[], activeTabId: string | null, foreground?: ExplorerRecoveryForeground): void {
+export function writeExplorerTabSnapshot(tabs: readonly Tab[], activeTabId: string | null, foreground?: ExplorerRecoveryForeground, activeDocumentTabs?: ExplorerTabSnapshot["activeDocumentTabs"]): void {
   if (!readExplorerRestoreEnabled()) return;
-  localStorage.setItem(EXPLORER_TABS_KEY, JSON.stringify(explorerTabSnapshot(tabs, activeTabId, foreground)));
+  localStorage.setItem(EXPLORER_TABS_KEY, JSON.stringify(explorerTabSnapshot(tabs, activeTabId, foreground, activeDocumentTabs)));
 }

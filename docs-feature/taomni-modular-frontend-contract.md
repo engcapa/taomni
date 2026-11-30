@@ -164,3 +164,5 @@ interface PluginFrontendProps {
 | 生命周期、晚到结果、render 错误、取消、保存清理和关闭失败 | pluginFrontendStore、pluginFrontendHost、PluginTabPane、PluginDetachedWindow 等单元 | 进程内行为；不能替代 native 副作用 |
 
 上述新增场景必须取得匹配源码的 runner 证据，并与受影响功能及完整 browser/native crash-regression 一起验收。验签成功不证明操作系统签名、Gatekeeper、TCC、性能预算或真实业务迁移，后者仍由 G 门和升级任务分别验证。
+
+TaOffice Visio 0.3.0 通过已有 `document.read` 和 `document.saveCopy` 读写 .drawio 副本。核心把该扩展名交给 Visio。签名前端包携带隔离画布、许可证和字体。核心与发布端保持 `coreApiVersion: 1`。插件数据 schema 与备份范围保持现有声明。独立工作区的标签和活动文档沿用主窗口文件标签快照，并读取旧版文件元数据。TC-TAOFFICE-122/123 和 TC-TAOFFICE-124/125 分别覆盖图形交换与导航。

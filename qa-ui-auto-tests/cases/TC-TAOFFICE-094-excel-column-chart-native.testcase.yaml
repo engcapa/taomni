@@ -53,6 +53,7 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-excel-chart"]', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-chart"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) th', equals: Keyboard}
@@ -66,7 +67,7 @@ verification:
   - id: native-chart-source-and-save
     ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
     requirement: The signed module binds the chart to the selected worksheet range and saves the updated chart series to the original XLSX.
-    actions: [20, 24, 28, 34, 37, 41]
+    actions: [20, 24, 28, 34, 37, 42]
     checkpoints:
     - {step: 23, expectation: Keyboard range selection contains the headings and both data rows.}
     - {step: 25, expectation: The Insert tab is active.}
@@ -74,9 +75,9 @@ verification:
     - {step: 30, expectation: The chart starts with the selected source value.}
     - {step: 35, expectation: The chart reads the edited source value.}
     - {step: 38, expectation: Save clears the unsaved revision.}
-    - {step: 44, expectation: Reopening reads the new chart value from the original workbook.}
-    - {step: 45, expectation: Reopening also reads the recalculated formula value.}
-    results: [23, 25, 27, 30, 35, 38, 44, 45]
+    - {step: 45, expectation: Reopening reads the new chart value from the original workbook.}
+    - {step: 46, expectation: Reopening also reads the recalculated formula value.}
+    results: [23, 25, 27, 30, 35, 38, 45, 46]
   - id: ribbon-selected-marker
     ui_standard: [UI-TAB-01, UI-FND-03c]
     requirement: The selected ribbon tab identifies its state through the prototype underline.

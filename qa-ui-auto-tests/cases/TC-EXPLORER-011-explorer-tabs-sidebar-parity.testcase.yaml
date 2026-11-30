@@ -127,7 +127,7 @@ steps:
     equals: renamed-note
 # AC-6: activating a directory tab makes its file list visible for the
 # blank-dismiss regression (a rubber-band pointerdown used to swallow mousedown).
-- click: ':nth-match([data-testid="explorer-workspace-tab"][data-tab-type="file-browser"], 1)'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="README.md"]'
 - right_click:
     selector: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-list"]'

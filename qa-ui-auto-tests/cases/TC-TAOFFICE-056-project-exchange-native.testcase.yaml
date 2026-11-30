@@ -28,7 +28,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="damaged.mpx"]'
 - wait_for: '[data-testid="taoffice-project-error"]'
 - assert_visible: '[data-testid="taoffice-project-retry"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="exchange-de.mpx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="exchange-de.mpx"]'
 - wait_for: '[data-testid="taoffice-project-schedule"]'
@@ -53,7 +53,7 @@ steps:
     trigger: '[data-testid="taoffice-project-save"]'
 - wait_for: '[data-testid="taoffice-project-output"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/exchange-de.mpx', sha256: '${fixture.taoffice_mpx_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}

@@ -60,6 +60,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '34'}
 - assert_not_visible: '[data-testid="document-draft-recovery"]'
@@ -91,15 +92,15 @@ verification:
   - id: original-backup
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
     requirement: Saving the recovered workbook retires its draft and restoring the previous version returns the exact original.
-    actions: [46, 55, 57]
+    actions: [46, 56, 58]
     checkpoints:
     - {step: 47, expectation: Saving acknowledges the recovered revision.}
-    - {step: 50, expectation: The dependent formula survives reopening the saved original.}
-    - {step: 51, expectation: The saved workbook opens without a recovery prompt.}
-    - {step: 54, expectation: The backup dialog focuses Cancel.}
-    - {step: 56, expectation: The second action confirms the identified backup.}
-    - {step: 60, expectation: The restored workbook matches its initial digest.}
-    results: [47, 50, 51, 54, 56, 60]
+    - {step: 51, expectation: The dependent formula survives reopening the saved original.}
+    - {step: 52, expectation: The saved workbook opens without a recovery prompt.}
+    - {step: 55, expectation: The backup dialog focuses Cancel.}
+    - {step: 57, expectation: The second action confirms the identified backup.}
+    - {step: 61, expectation: The restored workbook matches its initial digest.}
+    results: [47, 51, 52, 55, 57, 61]
   visual:
   - {check: Recovery and backup prompts, method: automated, reason: The case reads the focus and confirmation label in each prompt.}
   native:

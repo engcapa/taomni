@@ -1,10 +1,12 @@
 import { create } from "zustand";
 import type { Tab } from "../types";
+import type { DocumentWorkspace } from "../lib/documentWorkspaces";
 import { guardViewerClose } from "../lib/openFile/closeGuard";
 
 export interface ExplorerStoreState {
   tabs: Tab[];
   activeTabId: string | null;
+  activeDocumentTabs: Partial<Record<DocumentWorkspace, string>>;
   openTab: (tab: Tab, afterActive?: boolean) => void;
   setActiveTab: (id: string) => void;
   togglePinTab: (id: string) => void;
@@ -12,30 +14,44 @@ export interface ExplorerStoreState {
   closeTabs: (ids: string[]) => void;
   closeTabsLeft: (id: string) => void;
   closeTabsRight: (id: string) => void;
-  closeUnmodifiedTabs: (isDirty: (tab: Tab) => boolean) => void;
-  closeUnpinnedTabs: () => void;
+  closeUnmodifiedTabs: (isDirty: (tab: Tab) => boolean, workspace?: DocumentWorkspace) => void;
+  closeUnpinnedTabs: (workspace?: DocumentWorkspace) => void;
   updateExplorerPath: (id: string, path: string, title: string) => void;
   updateViewerMode: (id: string, mode: NonNullable<Tab["fileViewer"]>["mode"]) => void;
   renameTab: (id: string, title: string) => void;
   moveTab: (id: string, toIndex: number) => void;
 }
 
+function activateTab(state: ExplorerStoreState, tab: Tab) {
+  return tab.fileWorkspace
+    ? { activeDocumentTabs: { ...state.activeDocumentTabs, [tab.fileWorkspace]: tab.id } }
+    : { activeTabId: tab.id };
+}
+
+export function activeFileWorkspaceTab(state: ExplorerStoreState, workspace?: DocumentWorkspace): string | null {
+  return workspace ? state.activeDocumentTabs[workspace] ?? null : state.activeTabId;
+}
+
 export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
   tabs: [],
   activeTabId: null,
+  activeDocumentTabs: {},
 
   openTab: (tab, afterActive = false) => set((state) => {
-    if (state.tabs.some((item) => item.id === tab.id)) return { activeTabId: tab.id };
+    const existing = state.tabs.find((item) => item.id === tab.id);
+    if (existing) return activateTab(state, existing);
     const tabs = [...state.tabs];
-    const activeIndex = tabs.findIndex((item) => item.id === state.activeTabId);
+    const activeId = activeFileWorkspaceTab(state, tab.fileWorkspace);
+    const activeIndex = tabs.findIndex((item) => item.id === activeId);
     const index = afterActive && activeIndex >= 0 ? activeIndex + 1 : tabs.length;
     tabs.splice(index, 0, tab);
-    return { tabs, activeTabId: tab.id };
+    return { tabs, ...activateTab(state, tab) };
   }),
 
-  setActiveTab: (id) => {
-    if (get().tabs.some((tab) => tab.id === id)) set({ activeTabId: id });
-  },
+  setActiveTab: (id) => set((state) => {
+    const tab = state.tabs.find((item) => item.id === id);
+    return tab ? activateTab(state, tab) : state;
+  }),
 
   togglePinTab: (id) => set((state) => {
     const toggled = state.tabs.map((tab) => (tab.id === id ? { ...tab, pinned: !tab.pinned } : tab));
@@ -45,26 +61,28 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
   }),
 
   closeTabsLeft: (id) => {
-    const tabs = get().tabs;
+    const all = get().tabs;
+    const tabs = all.filter((tab) => tab.fileWorkspace === all.find((item) => item.id === id)?.fileWorkspace);
     const idx = tabs.findIndex((t) => t.id === id);
     if (idx <= 0) return;
     get().closeTabs(tabs.slice(0, idx).filter((t) => !t.pinned).map((t) => t.id));
   },
 
   closeTabsRight: (id) => {
-    const tabs = get().tabs;
+    const all = get().tabs;
+    const tabs = all.filter((tab) => tab.fileWorkspace === all.find((item) => item.id === id)?.fileWorkspace);
     const idx = tabs.findIndex((t) => t.id === id);
     if (idx < 0 || idx >= tabs.length - 1) return;
     get().closeTabs(tabs.slice(idx + 1).filter((t) => !t.pinned).map((t) => t.id));
   },
 
-  closeUnmodifiedTabs: (isDirty) => {
-    const ids = get().tabs.filter((t) => !t.pinned && !isDirty(t)).map((t) => t.id);
+  closeUnmodifiedTabs: (isDirty, workspace) => {
+    const ids = get().tabs.filter((t) => t.fileWorkspace === workspace && !t.pinned && !isDirty(t)).map((t) => t.id);
     if (ids.length > 0) get().closeTabs(ids);
   },
 
-  closeUnpinnedTabs: () => {
-    const ids = get().tabs.filter((t) => !t.pinned).map((t) => t.id);
+  closeUnpinnedTabs: (workspace) => {
+    const ids = get().tabs.filter((t) => t.fileWorkspace === workspace && !t.pinned).map((t) => t.id);
     if (ids.length > 0) get().closeTabs(ids);
   },
 
@@ -75,12 +93,23 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
     const closing = get().tabs.filter((tab) => requested.has(tab.id));
     if (!closing.length) return;
     const proceed = () => set((state) => {
-      const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
       const tabs = state.tabs.filter((tab) => !requested.has(tab.id));
-      const activeTabId = state.activeTabId && requested.has(state.activeTabId)
-        ? tabs[Math.min(Math.max(activeIndex, 0), Math.max(tabs.length - 1, 0))]?.id ?? null
-        : state.activeTabId;
-      return { tabs, activeTabId: tabs.some((tab) => tab.id === activeTabId) ? activeTabId : null };
+      function replacement(active: string | null, workspace?: DocumentWorkspace) {
+        const before = state.tabs.filter((tab) => tab.fileWorkspace === workspace);
+        const remaining = tabs.filter((tab) => tab.fileWorkspace === workspace);
+        if (active && remaining.some((tab) => tab.id === active)) return active;
+        const index = before.findIndex((tab) => tab.id === active);
+        return remaining[Math.min(Math.max(index, 0), remaining.length - 1)]?.id ?? null;
+      }
+      const activeDocumentTabs = { ...state.activeDocumentTabs };
+      for (const tab of closing) {
+        const workspace = tab.fileWorkspace;
+        if (!workspace) continue;
+        const active = replacement(activeDocumentTabs[workspace] ?? null, workspace);
+        if (active) activeDocumentTabs[workspace] = active;
+        else delete activeDocumentTabs[workspace];
+      }
+      return { tabs, activeTabId: replacement(state.activeTabId), activeDocumentTabs };
     });
     guardViewerClose(closing.flatMap((tab) => tab.fileViewer ? [tab.fileViewer.path] : []), proceed);
   },
@@ -104,7 +133,9 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
   moveTab: (id, toIndex) => set((state) => {
     const from = state.tabs.findIndex((tab) => tab.id === id);
     if (from < 0) return state;
-    const to = Math.max(0, Math.min(toIndex, state.tabs.length - 1));
+    const workspace = state.tabs[from].fileWorkspace;
+    const indices = state.tabs.flatMap((tab, index) => tab.fileWorkspace === workspace ? [index] : []);
+    const to = indices[Math.max(0, Math.min(toIndex, indices.length - 1))];
     if (from === to) return state;
     const tabs = [...state.tabs];
     const [tab] = tabs.splice(from, 1);
@@ -113,7 +144,8 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
   }),
 }));
 
-export function activeExplorerTab(): Tab | undefined {
+export function activeExplorerTab(workspace?: DocumentWorkspace): Tab | undefined {
   const state = useExplorerStore.getState();
-  return state.tabs.find((tab) => tab.id === state.activeTabId);
+  const activeId = activeFileWorkspaceTab(state, workspace);
+  return state.tabs.find((tab) => tab.id === activeId && tab.fileWorkspace === workspace);
 }

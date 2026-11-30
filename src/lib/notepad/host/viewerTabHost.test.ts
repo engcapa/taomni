@@ -18,29 +18,29 @@ describe("viewerTabHost adapter (V-46)", () => {
   });
 
   it("opens untitled docs, lists open docs across hosts, pins left, and rekeys on Save As", () => {
-    const id1 = viewerTabHost.openUntitled({ host: "explorer" }, "");
-    const id2 = viewerTabHost.openUntitled({ host: "explorer" }, "world");
+    const id1 = viewerTabHost.openUntitled({ host: "notepad" }, "");
+    const id2 = viewerTabHost.openUntitled({ host: "notepad" }, "world");
     expect(id1).toMatch(/^untitled:/);
     expect(id2).toMatch(/^untitled:/);
 
-    const open = viewerTabHost.listOpenDocs({ host: "explorer" });
+    const open = viewerTabHost.listOpenDocs({ host: "notepad" });
     expect(open).toHaveLength(2);
     expect(open[0].untitled).toBe(true);
 
     // Pinning second tab moves it left ahead of first unpinned tab
     viewerTabHost.pinDoc(id2, true);
-    const afterPin = viewerTabHost.listOpenDocs({ host: "explorer" });
+    const afterPin = viewerTabHost.listOpenDocs({ host: "notepad" });
     expect(afterPin[0].docKey).toBe(id2);
     expect(afterPin[0].pinned).toBe(true);
 
     // closeMany with keepPinned preserves pinned id2
-    viewerTabHost.closeMany([id1, id2], { keepPinned: true, host: "explorer" });
-    const remaining = viewerTabHost.listOpenDocs({ host: "explorer" });
+    viewerTabHost.closeMany([id1, id2], { keepPinned: true, host: "notepad" });
+    const remaining = viewerTabHost.listOpenDocs({ host: "notepad" });
     expect(remaining.map((r) => r.docKey)).toEqual([id2]);
 
     // Rekey on Save As updates Explorer tab path and title cleanly
     viewerTabHost.rekeyDoc(id2, "/preview/saved-note.txt", "saved-note.txt");
-    const rekeyed = viewerTabHost.listOpenDocs({ host: "explorer" });
+    const rekeyed = viewerTabHost.listOpenDocs({ host: "notepad" });
     expect(rekeyed[0]).toMatchObject({ path: "/preview/saved-note.txt", title: "saved-note.txt", untitled: false });
   });
 
@@ -58,7 +58,7 @@ describe("viewerTabHost adapter (V-46)", () => {
     expect(viewerTabHost.listOpenDocs({ host: "workspace", workspaceId: ws.id })).toHaveLength(0);
   });
 
-  it("supports closeMany and untitled formatting options in workspace host", () => {
+  it("routes New from a legacy workspace host to Tao Notepad and preserves formatting", () => {
     const ws = useWorkspacePlatformStore.getState().workspaces[0];
     const u1 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "", {
       title: "Restored.txt",
@@ -66,15 +66,15 @@ describe("viewerTabHost adapter (V-46)", () => {
       eol: "CRLF",
     });
     const u2 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "");
-    expect(viewerTabHost.listOpenDocs({ host: "workspace", workspaceId: ws.id })).toHaveLength(2);
+    expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(2);
     expect(useDocumentStore.getState().documents[u1]).toMatchObject({ encoding: "GBK", eol: "CRLF" });
 
-    viewerTabHost.closeMany([u1, u2], { host: "workspace", workspaceId: ws.id });
-    expect(viewerTabHost.listOpenDocs({ host: "workspace", workspaceId: ws.id })).toHaveLength(0);
+    viewerTabHost.closeMany([u1, u2], { host: "notepad" });
+    expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(0);
 
-    // Dirty workspace tab guards batch close via closeRequest
-    const u3 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "unsaved");
-    viewerTabHost.closeMany([u3], { host: "workspace", workspaceId: ws.id });
+    // Dirty Tao Notepad tab guards batch close via closeRequest
+    const u3 = viewerTabHost.openUntitled({ host: "notepad" }, "unsaved");
+    viewerTabHost.closeMany([u3], { host: "notepad" });
     expect(useDocumentStore.getState().closeRequest?.paths).toEqual([u3]);
   });
 });

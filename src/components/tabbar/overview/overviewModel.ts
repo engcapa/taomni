@@ -1,6 +1,7 @@
+import type { DocumentWorkspace } from "../../../lib/documentWorkspaces";
 import { fuzzyScore } from "../../../lib/fuzzyMatch";
 
-export type OverviewSurface = "sessions" | "workspaces" | "explorer";
+export type OverviewSurface = "sessions" | "workspaces" | "explorer" | DocumentWorkspace;
 
 export interface PreviewItem {
   id: string;

@@ -63,7 +63,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
 - click: '[data-testid="taoffice-excel-sheet"]:nth-of-type(2)'
@@ -85,7 +85,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
 - assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="B2"]'

@@ -38,7 +38,7 @@ steps:
 - eval_readonly:
     timeout_sec: 10
     expression: document.querySelector('video').paused === false && document.querySelector('video').currentTime > 5.2
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
 - wait_for: 'video[data-testid="taoffice-media-player"][data-ready="true"]'
 - eval_readonly:
@@ -61,7 +61,7 @@ steps:
     expression: >-
       document.querySelector('video[aria-label\u003d"rollout-large.webm"]').paused === false && document.querySelector('video[aria-label\u003d"rollout-large.webm"]').currentTime > 0.2
 - media_playback_trace: {phase: playing}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-title="rollout-large.webm"]'
 - eval_readonly:
     expression: document.querySelector('video[aria-label\u003d"rollout-large.webm"]').paused === true

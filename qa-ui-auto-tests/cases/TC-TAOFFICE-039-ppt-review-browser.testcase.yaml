@@ -78,7 +78,8 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: Home}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-ppt"]'
 - assert_computed_style: {selector: '.taoffice-ppt-position', property: font-size, equals: '9px'}
 - assert_solid_text_contrast: {selector: '.taoffice-ppt-position', minimum: 4.5, composite_ancestors: true}
 - assert_solid_text_contrast: {selector: '.taoffice-ribbon-tabs [aria-selected="true"]', minimum: 4.5, composite_ancestors: true}
@@ -86,12 +87,13 @@ steps:
 - assert_attribute: {selector: html, name: data-app-theme, equals: dark}
 - click: '[data-testid="ribbon-settings"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-ppt"]'
 - assert_computed_style: {selector: '.taoffice-ppt-position', property: font-size, equals: '17px'}
 - assert_solid_text_contrast: {selector: '.taoffice-ppt-position', minimum: 4.5, composite_ancestors: true}
 - assert_solid_text_contrast: {selector: '.taoffice-ribbon-tabs [aria-selected="true"]', minimum: 4.5, composite_ancestors: true}
 - assert_element_geometry: {selector: '.taoffice-ribbon-panel:not([hidden]) button, .taoffice-ribbon-quick button, .taoffice-ppt-statusbar button', min_width: 24, min_height: 26, min_count: 5, viewport_margin: 0}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-damaged.pptx"]'
 - assert_text: {selector: '[data-testid="taoffice-ppt-error"]', contains: Could not open the PowerPoint file.}
 - press: {selector: '[data-testid="taoffice-ppt-retry"]', key: Enter}
@@ -185,29 +187,29 @@ verification:
   - id: reorder-slides
     ui_standard: [UI-DND-01, UI-DND-05, UI-FOC-02]
     requirement: Dragging or using the ribbon moves slides while keeping the selected slide focused and supporting undo.
-    actions: [132, 136, 139, 141]
+    actions: [134, 138, 141, 143]
     checkpoints:
-    - {step: 133, expectation: The dragged appendix moves to the first position.}
-    - {step: 134, expectation: The review slide retains selection and focus in the second position.}
-    - {step: 135, expectation: The canvas still shows the selected review slide.}
-    - {step: 137, expectation: Move up focuses the review slide in its first position.}
-    - {step: 138, expectation: Restoring the initial order clears the unsaved change.}
-    - {step: 140, expectation: The keyboard command moves the slide down.}
-    - {step: 142, expectation: One undo restores the last order.}
-    - {step: 143, expectation: The original order is clean after undo.}
-    results: [133, 134, 135, 137, 138, 140, 142, 143]
+    - {step: 135, expectation: The dragged appendix moves to the first position.}
+    - {step: 136, expectation: The review slide retains selection and focus in the second position.}
+    - {step: 137, expectation: The canvas still shows the selected review slide.}
+    - {step: 139, expectation: Move up focuses the review slide in its first position.}
+    - {step: 140, expectation: Restoring the initial order clears the unsaved change.}
+    - {step: 142, expectation: The keyboard command moves the slide down.}
+    - {step: 144, expectation: One undo restores the last order.}
+    - {step: 145, expectation: The original order is clean after undo.}
+    results: [135, 136, 137, 139, 140, 142, 144, 145]
   - id: speaker-notes
     ui_standard: [UI-INP-06, UI-KEY-04]
     requirement: The collapsible notes panel follows the selected slide and commits the composed text as one undoable edit.
-    actions: [119, 121, 124, 126, 128, 130]
+    actions: [121, 123, 126, 128, 130, 132]
     checkpoints:
-    - {step: 120, expectation: The textarea is hidden when notes are collapsed.}
-    - {step: 122, expectation: Space reopens the notes panel.}
-    - {step: 125, expectation: The committed composition marks the presentation dirty.}
-    - {step: 127, expectation: The second slide shows its original note.}
-    - {step: 129, expectation: Returning to slide one shows its edited note.}
-    - {step: 131, expectation: One undo restores the original speaker note.}
-    results: [120, 122, 125, 127, 129, 131]
+    - {step: 122, expectation: The textarea is hidden when notes are collapsed.}
+    - {step: 124, expectation: Space reopens the notes panel.}
+    - {step: 127, expectation: The committed composition marks the presentation dirty.}
+    - {step: 129, expectation: The second slide shows its original note.}
+    - {step: 131, expectation: Returning to slide one shows its edited note.}
+    - {step: 133, expectation: One undo restores the original speaker note.}
+    results: [122, 124, 127, 129, 131, 133]
   - id: R1
     ui_standard: [UI-BTN-03]
     requirement: Save a copy stays disabled with a visible explanation until a slide has unsaved edits.
@@ -250,60 +252,60 @@ verification:
   - id: R5
     ui_standard: [UI-FND-03a, UI-FND-13]
     requirement: The open deck adopts the current theme and UI font size while its controls and slide status remain readable at both endpoints.
-    actions: [55, 59, 64, 67]
+    actions: [55, 59, 65, 68]
     checkpoints:
     - {step: 56, expectation: The app switches to light appearance.}
-    - {step: 61, expectation: Slide status uses the compact font token.}
-    - {step: 62, expectation: Light status text meets the 4.5 to 1 contrast minimum.}
-    - {step: 65, expectation: The app switches to dark appearance.}
-    - {step: 69, expectation: Slide status uses the large font token.}
-    - {step: 70, expectation: Dark status text meets the 4.5 to 1 contrast minimum.}
-    - {step: 72, expectation: Each toolbar button fits in the viewport with a minimum target size.}
-    results: [56, 61, 62, 65, 69, 70, 72]
+    - {step: 62, expectation: Slide status uses the compact font token.}
+    - {step: 63, expectation: Light status text meets the 4.5 to 1 contrast minimum.}
+    - {step: 66, expectation: The app switches to dark appearance.}
+    - {step: 71, expectation: Slide status uses the large font token.}
+    - {step: 72, expectation: Dark status text meets the 4.5 to 1 contrast minimum.}
+    - {step: 74, expectation: Each toolbar button fits in the viewport with a minimum target size.}
+    results: [56, 62, 63, 66, 71, 72, 74]
   - id: R6
     ui_standard: [UI-LST-03, UI-LST-05]
     requirement: The thumbnail pane shows rendered slide miniatures and keeps the single focus stop, selection and large canvas synchronized.
-    actions: [83, 85, 89]
+    actions: [85, 87, 91]
     checkpoints:
-    - {step: 81, expectation: The first slide thumbnail's PNG decodes.}
-    - {step: 82, expectation: The second slide thumbnail's PNG decodes.}
-    - {step: 86, expectation: End focuses the last thumbnail.}
-    - {step: 87, expectation: The last slide is selected.}
-    - {step: 88, expectation: The large canvas displays Delivery appendix.}
-    - {step: 90, expectation: Up returns focus to the first slide.}
-    - {step: 91, expectation: The other thumbnail is outside the Tab sequence.}
-    - {step: 92, expectation: The slide position returns to the first slide.}
-    - {step: 94, expectation: The first slide image is ready after returning from the last slide.}
-    results: [81, 82, 86, 87, 88, 90, 91, 92, 94]
+    - {step: 83, expectation: The first slide thumbnail's PNG decodes.}
+    - {step: 84, expectation: The second slide thumbnail's PNG decodes.}
+    - {step: 88, expectation: End focuses the last thumbnail.}
+    - {step: 89, expectation: The last slide is selected.}
+    - {step: 90, expectation: The large canvas displays Delivery appendix.}
+    - {step: 92, expectation: Up returns focus to the first slide.}
+    - {step: 93, expectation: The other thumbnail is outside the Tab sequence.}
+    - {step: 94, expectation: The slide position returns to the first slide.}
+    - {step: 96, expectation: The first slide image is ready after returning from the last slide.}
+    results: [83, 84, 88, 89, 90, 92, 93, 94, 96]
   - id: preview-frame
     requirement: PowerPoint starts rendering from the packaged sandbox document with an isolated origin.
     actions: [12]
     checkpoints:
     - {step: 13, expectation: The first slide's PNG decodes.}
-    - {step: 93, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
-    results: [13, 93]
+    - {step: 95, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
+    results: [13, 95]
   - id: document-ribbon-history
     ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
-    actions: [97, 101, 106, 108, 113, 116]
+    actions: [99, 103, 108, 110, 115, 118]
     checkpoints:
-    - {step: 99, expectation: Right Arrow activates Insert.}
-    - {step: 102, expectation: Home focuses the first ribbon tab.}
-    - {step: 105, expectation: The unavailable history command is disabled.}
-    - {step: 109, expectation: Undo keeps focus on the same editable field.}
-    - {step: 111, expectation: Undo returns to saved content and clears the dirty indicator.}
-    - {step: 114, expectation: Redo restores the Chinese text.}
-    - {step: 117, expectation: Quick Access Undo restores the previously saved text.}
-    results: [99, 102, 105, 109, 111, 114, 117]
+    - {step: 101, expectation: Right Arrow activates Insert.}
+    - {step: 104, expectation: Home focuses the first ribbon tab.}
+    - {step: 107, expectation: The unavailable history command is disabled.}
+    - {step: 111, expectation: Undo keeps focus on the same editable field.}
+    - {step: 113, expectation: Undo returns to saved content and clears the dirty indicator.}
+    - {step: 116, expectation: Redo restores the Chinese text.}
+    - {step: 119, expectation: Quick Access Undo restores the previously saved text.}
+    results: [101, 104, 107, 111, 113, 116, 119]
   - id: ribbon-selected-marker
     ui_standard: [UI-TAB-01, UI-FND-03c, UI-FND-03a]
     requirement: The selected ribbon tab identifies its state through the prototype underline.
-    actions: [97]
+    actions: [99]
     checkpoints:
-    - {step: 100, expectation: The active tab has an underline and the Home tab border is transparent.}
-    - {step: 63, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
-    - {step: 71, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
-    results: [63, 71, 100]
+    - {step: 102, expectation: The active tab has an underline and the Home tab border is transparent.}
+    - {step: 64, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
+    - {step: 73, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
+    results: [64, 73, 102]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:

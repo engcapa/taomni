@@ -46,7 +46,7 @@ steps:
 - assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-save"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-review.ppt', sha256: '${fixture.taoffice_legacy_ppt_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
@@ -58,7 +58,7 @@ steps:
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-next"]', key: Enter}
 - assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-paragraph"][value="Delivery appendix"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="legacy-review.odp"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-review.odp"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 45}
@@ -78,7 +78,7 @@ steps:
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-output"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-review.odp', sha256: '${fixture.taoffice_legacy_odp_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
@@ -90,7 +90,7 @@ steps:
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-next"]', key: Enter}
 - assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-paragraph"][value="Delivery appendix"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

@@ -1,3 +1,4 @@
+import type { DocumentWorkspace } from "../lib/documentWorkspaces";
 import type { SshConnectInfo } from "../components/terminal/TerminalPanel";
 import type { TerminalProfile } from "../lib/terminalProfile";
 import type { NetworkSettingsPayload } from "../lib/networkSettings";
@@ -315,6 +316,7 @@ export interface RecentWorkspace {
 }
 
 export interface Tab {
+  fileWorkspace?: DocumentWorkspace;
   id: string;
   /**
    * Stable id used for AI chat thread binding when it should outlive a visual

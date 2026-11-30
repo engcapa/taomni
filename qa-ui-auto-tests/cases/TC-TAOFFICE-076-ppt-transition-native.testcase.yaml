@@ -46,6 +46,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Enter}
@@ -72,13 +73,13 @@ verification:
   - id: save-and-reopen-transition
     ui_standard: [UI-FBK-03]
     requirement: Saving commits the effect to the selected slide in the original PPTX.
-    actions: [36, 39]
+    actions: [36, 40]
     checkpoints:
     - {step: 35, expectation: The original bytes remain unchanged before Save.}
     - {step: 37, expectation: Save completes its write.}
-    - {step: 42, expectation: The reopened first slide keeps its original effect.}
-    - {step: 44, expectation: The reopened second slide displays the saved Push effect.}
-    results: [35, 37, 42, 44]
+    - {step: 43, expectation: The reopened first slide keeps its original effect.}
+    - {step: 45, expectation: The reopened second slide displays the saved Push effect.}
+    results: [35, 37, 43, 45]
   visual:
   - {check: The transition ribbon shows the current effect and allows preview of the current slide., method: automated, reason: The case checks the viewport and captures the selected effect.}
   native:

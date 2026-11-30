@@ -1,0 +1,26 @@
+import { useAppStore } from "../../stores/appStore";
+import { useExplorerStore } from "../../stores/explorerStore";
+import { useRecentFilesStore } from "../../stores/app/recentFiles";
+import type { FileViewerTabInfo } from "../../types";
+import { isDocumentWorkspace, type DocumentWorkspace } from "../documentWorkspaces";
+import { documentProvider } from "./documentProvider";
+import { documentPathKey } from "./pathIdentity";
+
+export function openDocumentWorkspace(workspace: DocumentWorkspace, viewer: FileViewerTabInfo, title: string): string {
+  const store = useExplorerStore.getState();
+  const key = documentPathKey(viewer.path);
+  const existing = store.tabs.find((tab) => tab.fileWorkspace === workspace && tab.fileViewer
+    && documentPathKey(tab.fileViewer.path) === key);
+  const id = existing?.id ?? `document-${crypto.randomUUID()}`;
+  if (existing) store.setActiveTab(id);
+  else store.openTab({ id, type: "file-viewer", title, closable: true, fileViewer: viewer, fileWorkspace: workspace }, true);
+  useAppStore.getState().setActiveSideTab(workspace);
+  if (!viewer.readOnlyReason && !viewer.untitled) useRecentFilesStore.getState().recordRecent(viewer.path);
+  return id;
+}
+
+export function workspaceForViewer(viewer: FileViewerTabInfo): DocumentWorkspace | undefined {
+  if (viewer.mode === "notepad" || viewer.mode === "source" || viewer.kind === "text") return "notepad";
+  const slug = documentProvider(viewer.path, viewer.kind === "document")?.slug;
+  return slug && isDocumentWorkspace(slug) ? slug : undefined;
+}

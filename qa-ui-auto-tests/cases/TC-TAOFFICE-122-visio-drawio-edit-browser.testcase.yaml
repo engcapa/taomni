@@ -1,0 +1,69 @@
+id: TC-TAOFFICE-122
+title: Edit and save styled draw.io objects in TaOffice Visio (browser)
+description: Open a two-page draw.io document, edit an object by keyboard, exercise undo and redo, and inspect the complete saved graph.
+modes: [browser]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03]
+timeout_sec: 315
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage:
+    key: taomni.preview.modules.taoffice-visio.v1
+    value: '{"lifecycle":"enabled","values":[]}'
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-editable.drawio"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"]'
+- assert_not_visible: '[data-testid="explorer-platform-view"]'
+- assert_solid_text_contrast: {selector: '[data-testid="taoffice-drawio-save"]', minimum: 4.5, composite_ancestors: true}
+- select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: intake}
+- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Routing intake}
+- fill: {selector: '[data-testid="taoffice-drawio-label"]', value: Release intake}
+- fill: {selector: '[data-testid="taoffice-drawio-fill"]', value: '#f8cecc'}
+- fill: {selector: '[data-testid="taoffice-drawio-x"]', value: '96'}
+- press: {selector: '[data-testid="taoffice-drawio-apply"]', key: Enter}
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-drawio-undo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Routing intake}
+- press: {selector: '[data-testid="taoffice-drawio-redo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Release intake}
+- select_option: {selector: '[data-testid="taoffice-drawio-page"]', value: '1'}
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-ready="true"]'
+- select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: notes}
+- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Delivery notes}
+- assert_download:
+    trigger: '[data-testid="taoffice-drawio-save"]'
+    filename: visio-editable - copy.drawio
+    artifact: visio-drawio-edit
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-editable.drawio', sha256: '${fixture.taoffice_drawio_sha}'}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-damaged.drawio"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-error"]', contains: Could not read this draw.io diagram}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: editable-drawio
+    ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03]
+    requirement: Editing and saving a shape preserves the graph, both pages and the original file.
+    actions: [15, 20, 22, 24]
+    checkpoints:
+    - {step: 14, expectation: The primary action remains legible.}
+    - {step: 21, expectation: A keyboard submission marks the diagram edited.}
+    - {step: 23, expectation: Undo restores the original text.}
+    - {step: 25, expectation: Redo restores the edited text.}
+    - {step: 29, expectation: The compressed page retained its shape and text.}
+    - {step: 30, expectation: Independent graph readback confirms the edits and retained styles.}
+    results: [14, 21, 23, 25, 29, 30]
+  visual:
+  - {check: Canvas and readable controls, method: automated, reason: The loaded graph exposes its objects and the toolbar contrast is measured.}
+  native:
+  - {check: Signed file operation, method: manual, reason: TC-TAOFFICE-123 covers the same editing flow with the signed module and system dialog.}

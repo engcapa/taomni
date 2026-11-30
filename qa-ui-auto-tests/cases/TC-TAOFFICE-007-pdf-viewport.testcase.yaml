@@ -111,19 +111,20 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: theme}
 - click: '[data-testid="app-theme-select"]'
 - click: '[data-testid="app-theme-dark"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-rotation="90"][data-ready="true"]'
 - eval_readonly:
     expression: getComputedStyle(document.querySelector(".taoffice-pdf")).backgroundColor === getComputedStyle(document.documentElement).getPropertyValue("--taomni-panel-bg").trim() || getComputedStyle(document.querySelector(".taoffice-pdf")).backgroundColor === getComputedStyle(document.querySelector(".module-document")).backgroundColor
     expect_truthy: true
 - screenshot: pdf-dark-app.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="damaged.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-error"]'
 - click: '[data-testid="taoffice-pdf-retry"]'
 - wait_for: '[data-testid="taoffice-pdf-error"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="locked.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-password"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-password"]', name: type, equals: password}

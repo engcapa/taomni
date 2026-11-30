@@ -1,3 +1,4 @@
+import type { DocumentWorkspace } from "../../lib/documentWorkspaces";
 import type { CodeWorkspaceRootKind, GitTabInfo, RecentWorkspace, Tab } from "../../types";
 import { type XServerStatus } from "../../lib/ipc";
 import type { TabFilter } from "../../lib/tabFilter";
@@ -10,7 +11,7 @@ import { type SidebarCollapsedByGroup } from "../sidebarRailPolicy";
  * automation and stored preferences stay valid; `home`, `workspaces` and
  * `agents` extend the same rail.
  */
-export type PrimaryNavMode = "home" | "workspaces" | "sessions" | "explorer" | "agents" | "tools";
+export type PrimaryNavMode = "home" | "workspaces" | "sessions" | "explorer" | "agents" | "tools" | DocumentWorkspace;
 
 /** Backwards-compatible alias for the former two-value sidebar tab type. */
 export type SideTab = PrimaryNavMode;

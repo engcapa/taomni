@@ -50,7 +50,8 @@ steps:
 - press: {selector: '#ui-font-size-slider', key: End}
 - click: '[data-testid="app-theme-select"]'
 - click: '[data-testid="app-theme-dark"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-visio"]'
 - wait_for: 'html[data-app-theme="dark"] [data-testid="taoffice-visio-page"][data-page="2"][data-rendered="true"]'
 - click: '[data-testid="taoffice-visio-export-drawio"]'
 - assert_element_geometry: {selector: '[data-testid="taoffice-visio-drawio-dialog"]', min_width: 1, min_height: 1, viewport_margin: 0}
@@ -61,7 +62,7 @@ steps:
     filename: visio-glued-routing - copy.drawio
     artifact: visio-drawio-current
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-glued-routing.vsdx', sha256: '${fixture.taoffice_visio_glued_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-legacy.vsd"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"][data-rendered="true"]', timeout_sec: 55}
 - click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-export-drawio"]'
@@ -77,7 +78,7 @@ verification:
   - id: dialog
     ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
     requirement: The named dialog fits the window, starts at page selection and keeps keyboard focus inside until cancelled.
-    actions: [17, 21, 23, 25, 40]
+    actions: [17, 21, 23, 25, 41]
     checkpoints:
     - {step: 18, expectation: The modal identifies the export format.}
     - {step: 19, expectation: Initial focus is on the page range.}
@@ -85,19 +86,19 @@ verification:
     - {step: 24, expectation: Forward Tab wraps to page range.}
     - {step: 26, expectation: Escape closes the modal.}
     - {step: 27, expectation: Focus returns to the initiating button.}
-    - {step: 41, expectation: The dialog fits the dark large-font theme.}
-    results: [18, 19, 22, 24, 26, 27, 41]
+    - {step: 42, expectation: The dialog fits the dark large-font theme.}
+    results: [18, 19, 22, 24, 26, 27, 42]
   - id: export
     ui_standard: [UI-FOC-02, UI-OTH-03]
     requirement: Download all pages or the current page as native draw.io cells, restoring focus and preserving the source files.
-    actions: [29, 43, 44, 50]
+    actions: [29, 44, 45, 51]
     checkpoints:
     - {step: 29, expectation: Two named pages survive and the connector retains its shape and group attachments plus four bends.}
     - {step: 31, expectation: Export returns focus to its opener.}
-    - {step: 44, expectation: The current-page export contains only the second graph with its labels and free connector.}
-    - {step: 50, expectation: The binary source produces editable text and arrow cells.}
-    - {step: 51, expectation: Binary source bytes match the fixture hash.}
-    results: [29, 31, 44, 50, 51]
+    - {step: 45, expectation: The current-page export contains only the second graph with its labels and free connector.}
+    - {step: 51, expectation: The binary source produces editable text and arrow cells.}
+    - {step: 52, expectation: Binary source bytes match the fixture hash.}
+    results: [29, 31, 45, 51, 52]
   visual:
   - {check: Light and dark dialog geometry and contrast, method: automated, reason: The dialog opens at both application font-size endpoints.}
   native:

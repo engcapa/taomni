@@ -1,6 +1,8 @@
 import {
   GitBranch,
   Inbox,
+  Image,
+  Film,
   KeyRound,
   Network,
   Server,
@@ -8,6 +10,9 @@ import {
   FileText,
   Wrench,
 } from "lucide-react";
+import { officeToolWorkspaces } from "../../lib/documentWorkspaces";
+import { useAppStore } from "../../stores/appStore";
+import { Button } from "../ui/Button";
 import type { ReactNode } from "react";
 import { useT } from "../../lib/i18n";
 import type { AppCommand } from "../menubar/commands";
@@ -98,6 +103,13 @@ export function ToolsPanel({ onCommand }: { onCommand?: (command: AppCommand) =>
             <span className="truncate">{item.label}</span>
           </button>
         ))}
+        {officeToolWorkspaces.map(([workspace, title], index) => {
+          const Icon = index === 0 ? Image : Film;
+          return <Button key={workspace} variant="ghost" data-testid={`sidebar-tool-${workspace}`}
+            className="w-full justify-start" onClick={() => useAppStore.getState().setActiveSideTab(workspace)}>
+            <Icon size={16} aria-hidden="true" />{title}
+          </Button>;
+        })}
       </div>
     </div>
   );

@@ -15,12 +15,18 @@ function titleFromPath(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+function workspaceMatches(workspace: string | undefined, host: NotepadHostContext["host"] | undefined) {
+  if (host === "notepad") return workspace === "notepad";
+  return workspace === undefined || (host === undefined && workspace === "notepad");
+}
+
 export const viewerTabHost: NotepadHostAdapter = {
   async openFile(path, ctx) {
     await openFile(
       { path },
       {
         context: "global",
+        mode: "notepad",
         host: ctx.host === "explorer" ? "explorer" : undefined,
         workspaceId: ctx.host === "workspace" ? ctx.workspaceId : undefined,
       },
@@ -42,11 +48,12 @@ export const viewerTabHost: NotepadHostAdapter = {
 
   activateDoc(docKey, ctx) {
     const key = documentPathKey(docKey);
-    if (!ctx || ctx.host === "explorer") {
+    if (!ctx || ctx.host === "explorer" || ctx.host === "notepad") {
       const ex = useExplorerStore.getState();
-      const tab = ex.tabs.find((t) => t.fileViewer && documentPathKey(t.fileViewer.path) === key);
+      const tab = ex.tabs.find((t) => t.fileViewer && workspaceMatches(t.fileWorkspace, ctx?.host) && documentPathKey(t.fileViewer.path) === key);
       if (tab) {
         ex.setActiveTab(tab.id);
+        if (tab.fileWorkspace === "notepad") useAppStore.getState().setActiveSideTab("notepad");
         return true;
       }
     }
@@ -73,9 +80,9 @@ export const viewerTabHost: NotepadHostAdapter = {
 
   closeDoc(docKey, ctx) {
     const key = documentPathKey(docKey);
-    if (!ctx || ctx.host === "explorer") {
+    if (!ctx || ctx.host === "explorer" || ctx.host === "notepad") {
       const ex = useExplorerStore.getState();
-      const tab = ex.tabs.find((t) => t.fileViewer && documentPathKey(t.fileViewer.path) === key);
+      const tab = ex.tabs.find((t) => t.fileViewer && workspaceMatches(t.fileWorkspace, ctx?.host) && documentPathKey(t.fileViewer.path) === key);
       if (tab) {
         ex.closeTab(tab.id);
         return true;
@@ -105,10 +112,10 @@ export const viewerTabHost: NotepadHostAdapter = {
   closeMany(docKeys, options) {
     const keySet = new Set(docKeys.map((k) => documentPathKey(k)));
     const keepPinned = options?.keepPinned !== false;
-    if (!options?.host || options.host === "explorer") {
+    if (!options?.host || options.host === "explorer" || options.host === "notepad") {
       const ex = useExplorerStore.getState();
       const ids = ex.tabs
-        .filter((t) => t.fileViewer && keySet.has(documentPathKey(t.fileViewer.path)) && !(keepPinned && t.pinned))
+        .filter((t) => t.fileViewer && workspaceMatches(t.fileWorkspace, options?.host) && keySet.has(documentPathKey(t.fileViewer.path)) && !(keepPinned && t.pinned))
         .map((t) => t.id);
       if (ids.length > 0) ex.closeTabs(ids);
     }
@@ -155,13 +162,13 @@ export const viewerTabHost: NotepadHostAdapter = {
       });
     };
 
-    if (!ctx?.host || ctx.host === "explorer") {
+    if (!ctx?.host || ctx.host === "explorer" || ctx.host === "notepad") {
       for (const tab of useExplorerStore.getState().tabs) {
-        if (tab.fileViewer) {
+        if (tab.fileViewer && workspaceMatches(tab.fileWorkspace, ctx?.host)) {
           const docKey = documentPathKey(tab.fileViewer.path);
           pushRef({
             tabId: tab.id,
-            host: "explorer",
+            host: tab.fileWorkspace === "notepad" ? "notepad" : "explorer",
             docKey,
             path: tab.fileViewer.path,
             title: tab.fileViewer.title ?? tab.title ?? titleFromPath(tab.fileViewer.path),
@@ -210,6 +217,7 @@ export const viewerTabHost: NotepadHostAdapter = {
     const all = this.listOpenDocs(ctx);
     const activeIds = new Set<string | null>([
       useExplorerStore.getState().activeTabId,
+      useExplorerStore.getState().activeDocumentTabs.notepad ?? null,
       useAppStore.getState().activeTabId,
     ]);
     const ws = useWorkspacePlatformStore.getState();
@@ -289,8 +297,8 @@ export const viewerTabHost: NotepadHostAdapter = {
   },
 };
 
-export function createHostContext(host?: "explorer", workspaceId?: string): NotepadHostContext {
-  if (host === "explorer") return { host: "explorer" };
+export function createHostContext(host?: "explorer" | "notepad", workspaceId?: string): NotepadHostContext {
+  if (host) return { host };
   if (workspaceId) return { host: "workspace", workspaceId };
   return { host: "main" };
 }

@@ -33,7 +33,7 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-image-viewer"] > [role="alert"]', equal: 0}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-no-preview.dng', sha256: '${fixture.taoffice_image_no_preview_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="heif-quadrants.heic"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="heif-quadrants.heic"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-image-dimensions"]', equals: '160 × 96'}
@@ -54,12 +54,13 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-image"]'
 - assert_computed_style: {selector: '.taoffice-image-tools', property: font-size, equals: '18px'}
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-image-dimensions"]', minimum: 4.5, composite_ancestors: true}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/heif-quadrants.heic', sha256: '${fixture.taoffice_image_heic_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-sample.psd"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="image-sample.psd"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-image-dimensions"]', equals: '96 × 64'}
@@ -68,7 +69,7 @@ steps:
     timeout_sec: 10
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-sample.psd', sha256: '${fixture.taoffice_image_psd_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-sample.dng"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="image-sample.dng"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-image-dimensions"]', equals: '96 × 64'}
@@ -78,7 +79,7 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-sample.dng', sha256: '${fixture.taoffice_image_dng_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"]', state: detached}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="heif-quadrants.heic"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="heif-quadrants.heic"]', timeout_sec: 45}
 - eval_readonly:
@@ -88,10 +89,10 @@ steps:
       document.querySelector('.taoffice-image-canvas').dataset.fit === "true"
     timeout_sec: 10
 - screenshot: image-preview-browser.png
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-damaged.heic"]'
 - assert_text: {selector: '[data-testid="taoffice-image-error"]', contains: Could not decode this HEIC photo., timeout_sec: 45}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-oversized.heic"]'
 - assert_text: {selector: '[data-testid="taoffice-image-error"]', contains: This HEIC photo exceeds the preview limits., timeout_sec: 45}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-damaged.heic', equals: This is not a HEIC image.}
@@ -102,12 +103,12 @@ verification:
   - id: heic-failure-cause
     ui_standard: [UI-FBK-03]
     requirement: Opening a corrupt HEIC explains the decode failure and an image with an oversized dimension reports the preview limit.
-    actions: [69, 72]
+    actions: [70, 73]
     checkpoints:
-    - {step: 70, expectation: The damaged photo reports the decode error.}
-    - {step: 73, expectation: The 9000-pixel photo reports the preview limit.}
-    - {step: 74, expectation: The malformed source retains its bytes.}
-    results: [70, 73, 74]
+    - {step: 71, expectation: The damaged photo reports the decode error.}
+    - {step: 74, expectation: The 9000-pixel photo reports the preview limit.}
+    - {step: 75, expectation: The malformed source retains its bytes.}
+    results: [71, 74, 75]
   - id: image-recovery
     ui_standard: [UI-BTN-04, UI-FBK-03, UI-KEY-06]
     requirement: Keyboard activation copies the RAW preview error, reports an unavailable system app and retries the original file.
@@ -125,7 +126,7 @@ verification:
   - id: image-controls
     ui_standard: [UI-FND-03a, UI-FND-13, UI-SEL-01]
     requirement: The read-only image uses keyboard zoom and remains legible at both font endpoints.
-    actions: [27, 34, 36, 38, 42, 43]
+    actions: [27, 34, 36, 38, 42, 44]
     checkpoints:
     - {step: 30, expectation: The WebView reports the decoded HEIC dimensions.}
     - {step: 31, expectation: A visible label identifies the read-only preview.}
@@ -133,18 +134,18 @@ verification:
     - {step: 33, expectation: The dimensions have at least 4.5 to 1 contrast in light mode.}
     - {step: 35, expectation: Typing 2 selects 200% and doubles the thumbnail width.}
     - {step: 39, expectation: Selecting Fit to window restores fitted display in Dark.}
-    - {step: 44, expectation: The toolbar uses the 18 px setting.}
-    - {step: 45, expectation: The dimensions have at least 4.5 to 1 contrast in dark mode.}
-    results: [30, 31, 32, 33, 35, 39, 44, 45]
+    - {step: 45, expectation: The toolbar uses the 18 px setting.}
+    - {step: 46, expectation: The dimensions have at least 4.5 to 1 contrast in dark mode.}
+    results: [30, 31, 32, 33, 35, 39, 45, 46]
   - id: image-lifecycle
     requirement: PSD and DNG decode through the same viewer and closing the current file releases its preview before a fresh HEIC opens.
-    actions: [49, 56, 61, 64]
+    actions: [50, 57, 62, 65]
     checkpoints:
-    - {step: 52, expectation: The Photoshop composite loads with the expected intrinsic size.}
-    - {step: 59, expectation: The DNG embedded preview loads with the expected intrinsic size.}
-    - {step: 62, expectation: Closing the viewer detaches the last thumbnail.}
-    - {step: 66, expectation: The reopened HEIC decodes again with fit to window selected.}
-    results: [52, 59, 62, 66]
+    - {step: 53, expectation: The Photoshop composite loads with the expected intrinsic size.}
+    - {step: 60, expectation: The DNG embedded preview loads with the expected intrinsic size.}
+    - {step: 63, expectation: Closing the viewer detaches the last thumbnail.}
+    - {step: 67, expectation: The reopened HEIC decodes again with fit to window selected.}
+    results: [53, 60, 63, 67]
   visual:
   - {check: Intrinsic dimensions and displayed zoom, method: automated, reason: The case reads the decoded image dimensions and its computed size.}
   native:

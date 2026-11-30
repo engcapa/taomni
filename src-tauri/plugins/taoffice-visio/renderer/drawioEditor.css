@@ -1,0 +1,33 @@
+.taoffice-drawio-toolbar, .taoffice-drawio-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.taoffice-drawio-toolbar { padding: 6px 8px; }
+.taoffice-drawio-workspace {
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+}
+.taoffice-drawio-canvas { display: block; width: 100%; height: 100%; border: 0; }
+.taoffice-drawio-properties {
+  overflow: auto;
+  min-width: 0;
+  border-inline-start: 1px solid var(--divider);
+  padding: 10px;
+  background: var(--taomni-chrome-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.taoffice-drawio-properties fieldset { border: 0; min-width: 0; padding: 0; display: grid; gap: 8px; }
+.taoffice-drawio-properties label { display: grid; gap: 4px; min-width: 0; }
+.taoffice-drawio-properties .taomni-input { width: 100%; min-width: 0; }
+.taoffice-drawio-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 590px) {
+  .taoffice-drawio-workspace { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) max-content; }
+  .taoffice-drawio-properties { border-inline-start: 0; border-block-start: 1px solid var(--divider); max-height: 166px; }
+}

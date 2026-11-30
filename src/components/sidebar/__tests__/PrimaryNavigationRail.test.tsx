@@ -17,6 +17,8 @@ const MODE_ORDER = [
   "nav-mode-workspaces",
   "side-tab-sessions",
   "side-tab-explorer",
+  "side-tab-notepad",
+  "side-tab-taoffice",
   "side-tab-tools",
 ];
 

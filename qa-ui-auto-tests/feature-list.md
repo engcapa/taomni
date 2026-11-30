@@ -17480,6 +17480,93 @@ controls:
   - id: taoffice-visio-drawio-result
     selector: '[data-testid="taoffice-visio-drawio-result"]'
     kind: display
+  - id: explorer-cmd-open-with
+    selector: '[data-testid="explorer-cmd-open-with"]'
+    kind: interactive
+  - id: side-tab-notepad
+    selector: '[data-testid="side-tab-notepad"]'
+    kind: interactive
+  - id: side-tab-taoffice
+    selector: '[data-testid="side-tab-taoffice"]'
+    kind: interactive
+  - id: taoffice-workspace-drawer
+    selector: '[data-testid="taoffice-workspace-drawer"]'
+    kind: display
+  - id: taoffice-workspace-word
+    selector: '[data-testid="taoffice-workspace-word"]'
+    kind: interactive
+  - id: taoffice-workspace-excel
+    selector: '[data-testid="taoffice-workspace-excel"]'
+    kind: interactive
+  - id: taoffice-workspace-ppt
+    selector: '[data-testid="taoffice-workspace-ppt"]'
+    kind: interactive
+  - id: taoffice-workspace-pdf
+    selector: '[data-testid="taoffice-workspace-pdf"]'
+    kind: interactive
+  - id: taoffice-workspace-visio
+    selector: '[data-testid="taoffice-workspace-visio"]'
+    kind: interactive
+  - id: taoffice-workspace-project
+    selector: '[data-testid="taoffice-workspace-project"]'
+    kind: interactive
+  - id: sidebar-tool-taoffice-image
+    selector: '[data-testid="sidebar-tool-taoffice-image"]'
+    kind: interactive
+  - id: sidebar-tool-taoffice-video
+    selector: '[data-testid="sidebar-tool-taoffice-video"]'
+    kind: interactive
+  - id: document-workspace
+    selector: '[data-testid="document-workspace"]'
+    kind: display
+  - id: document-workspace-open
+    selector: '[data-testid="document-workspace-open"]'
+    kind: interactive
+  - id: taoffice-drawio-editor
+    selector: '[data-testid="taoffice-drawio-editor"]'
+    kind: display
+  - id: taoffice-drawio-canvas
+    selector: '[data-testid="taoffice-drawio-canvas"]'
+    kind: display
+  - id: taoffice-drawio-page
+    selector: '[data-testid="taoffice-drawio-page"]'
+    kind: interactive
+  - id: taoffice-drawio-object
+    selector: '[data-testid="taoffice-drawio-object"]'
+    kind: interactive
+  - id: taoffice-drawio-label
+    selector: '[data-testid="taoffice-drawio-label"]'
+    kind: interactive
+  - id: taoffice-drawio-x
+    selector: '[data-testid="taoffice-drawio-x"]'
+    kind: interactive
+  - id: taoffice-drawio-fill
+    selector: '[data-testid="taoffice-drawio-fill"]'
+    kind: interactive
+  - id: taoffice-drawio-stroke
+    selector: '[data-testid="taoffice-drawio-stroke"]'
+    kind: interactive
+  - id: taoffice-drawio-apply
+    selector: '[data-testid="taoffice-drawio-apply"]'
+    kind: interactive
+  - id: taoffice-drawio-save
+    selector: '[data-testid="taoffice-drawio-save"]'
+    kind: interactive
+  - id: taoffice-drawio-undo
+    selector: '[data-testid="taoffice-drawio-undo"]'
+    kind: interactive
+  - id: taoffice-drawio-redo
+    selector: '[data-testid="taoffice-drawio-redo"]'
+    kind: interactive
+  - id: taoffice-drawio-add
+    selector: '[data-testid="taoffice-drawio-add"]'
+    kind: interactive
+  - id: taoffice-drawio-remove
+    selector: '[data-testid="taoffice-drawio-remove"]'
+    kind: interactive
+  - id: taoffice-drawio-saved
+    selector: '[data-testid="taoffice-drawio-saved"]'
+    kind: display
   - id: taoffice-visio-drawio-error
     selector: '[data-testid="taoffice-visio-drawio-error"]'
     kind: display

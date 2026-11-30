@@ -27,7 +27,7 @@ beforeEach(async () => {
   localStorage.clear();
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useAppStore.setState({ tabs: [{ id: "welcome", type: "welcome", title: "Welcome", closable: false }], activeTabId: "welcome", activeSideTab: "home" });
-  useExplorerStore.setState({ tabs: [], activeTabId: null });
+  useExplorerStore.setState({ tabs: [], activeTabId: null, activeDocumentTabs: {} });
 });
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -37,7 +37,8 @@ describe("dedicated Explorer recovery", () => {
     const unrelated: Tab = { id: "shell", type: "terminal", title: "Shell", closable: true };
     const remote = { ...viewer, id: "remote", fileViewer: { ...viewer.fileViewer!, source: "remote-temp" as const } };
     writeExplorerTabSnapshot([unrelated, explorer, viewer, remote], viewer.id);
-    expect(readExplorerTabSnapshot()).toEqual({ tabs: [explorer, viewer], activeTabId: viewer.id });
+    expect(readExplorerTabSnapshot()).toEqual({ tabs: [explorer, { ...viewer, fileWorkspace: "notepad",
+      fileViewer: { ...viewer.fileViewer!, mode: "notepad" } }], activeTabId: viewer.id, activeDocumentTabs: {} });
     expect(explorerTabSnapshot([explorer], null).tabs[0].fileBrowser?.initialPath).toBe("/current");
   });
 

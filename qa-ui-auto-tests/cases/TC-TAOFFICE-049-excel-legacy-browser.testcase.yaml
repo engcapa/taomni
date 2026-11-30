@@ -43,21 +43,22 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-excel"]'
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-readonly"]', property: font-size, equals: '18px'}
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-excel-readonly"]', minimum: 4.5, composite_ancestors: true}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.xls', sha256: '${fixture.taoffice_xls_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.xlsb"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.xlsb', sha256: '${fixture.taoffice_xlsb_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="broken-legacy.xlsb"]'
 - assert_text: {selector: '[data-testid="taoffice-excel-error"]', contains: Could not open the workbook.}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.ods"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '21'}
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
@@ -83,22 +84,22 @@ verification:
   - id: preview-appearance
     ui_standard: [UI-FND-03a, UI-FND-13]
     requirement: The read-only state follows the current theme and font size.
-    actions: [7, 31, 35, 36]
+    actions: [7, 31, 35, 37]
     checkpoints:
     - {step: 29, expectation: The status uses the 10 px setting.}
     - {step: 30, expectation: The status meets contrast in light mode.}
-    - {step: 37, expectation: The status uses the 18 px setting.}
-    - {step: 38, expectation: The status meets contrast in dark mode.}
-    results: [29, 30, 37, 38]
+    - {step: 38, expectation: The status uses the 18 px setting.}
+    - {step: 39, expectation: The status meets contrast in dark mode.}
+    results: [29, 30, 38, 39]
   - id: alternate-workbooks
     requirement: XLSB and ODS open through the same grid after closing the first document and recovering from a damaged workbook.
-    actions: [42, 47, 49, 51, 53]
+    actions: [43, 48, 50, 52, 54]
     checkpoints:
-    - {step: 43, expectation: XLSB displays the source numeric cell.}
-    - {step: 48, expectation: The damaged workbook has a visible error.}
-    - {step: 52, expectation: ODS displays the cached result.}
-    - {step: 54, expectation: The formula bar displays the ODS formula.}
-    results: [43, 48, 52, 54]
+    - {step: 44, expectation: XLSB displays the source numeric cell.}
+    - {step: 49, expectation: The damaged workbook has a visible error.}
+    - {step: 53, expectation: ODS displays the cached result.}
+    - {step: 55, expectation: The formula bar displays the ODS formula.}
+    results: [44, 49, 53, 55]
   visual:
   - {check: Read-only status contrast and font size, method: automated, reason: Computed text styles are checked in both themes.}
   native:

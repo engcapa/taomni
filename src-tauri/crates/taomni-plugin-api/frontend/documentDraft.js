@@ -6,8 +6,8 @@ function sameEdits(first, second) {
   return first.size === second.size && [...first].every(([id, text]) => second.get(id) === text);
 }
 
-export function useDocumentDraft(source, createCopy, { concurrentEdits = false } = {}) {
-  const [history] = useState(() => createDocumentHistory(sameEdits, new Map()));
+export function useDocumentDraft(source, createCopy, { concurrentEdits = false, historyLimit = 64 } = {}) {
+  const [history] = useState(() => createDocumentHistory(sameEdits, new Map(), historyLimit));
   const [, refresh] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

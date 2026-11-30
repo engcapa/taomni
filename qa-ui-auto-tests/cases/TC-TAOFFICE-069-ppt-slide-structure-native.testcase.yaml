@@ -43,7 +43,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
 - assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
@@ -61,7 +61,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
 - click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'

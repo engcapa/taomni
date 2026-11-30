@@ -40,6 +40,7 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-save-output"]'
 - wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', state: detached}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: '[data-testid="taoffice-document-save"]'
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
@@ -64,25 +65,25 @@ verification:
   - id: pdf-original-save
     ui_standard: [UI-FBK-03, UI-BTN-03, UI-FOC-02, UI-KEY-04]
     requirement: Keyboard and toolbar Save write the active PDF revision and retain its form values across reopen.
-    actions: [23, 29, 33]
+    actions: [23, 29, 34]
     checkpoints:
     - {step: 20, expectation: Save is disabled on the clean original.}
     - {step: 24, expectation: The original-path save reports success.}
     - {step: 25, expectation: The edited field keeps focus after saving.}
-    - {step: 36, expectation: The reopened PDF contains the second text revision.}
-    - {step: 37, expectation: The checkbox remains selected.}
-    results: [20, 24, 25, 36, 37]
+    - {step: 37, expectation: The reopened PDF contains the second text revision.}
+    - {step: 38, expectation: The checkbox remains selected.}
+    results: [20, 24, 25, 37, 38]
   - id: pdf-save-conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
     requirement: An external write preserves the current PDF form revision and opens the window-local conflict actions.
-    actions: [39, 40, 43, 45]
+    actions: [40, 41, 44, 46]
     checkpoints:
-    - {step: 42, expectation: View disk version gets initial focus.}
-    - {step: 44, expectation: Tab reaches the save-copy action.}
-    - {step: 47, expectation: Escape returns focus to the edited field.}
-    - {step: 48, expectation: The unsaved field value remains.}
-    - {step: 49, expectation: The path still contains the externally written bytes.}
-    results: [42, 44, 47, 48, 49]
+    - {step: 43, expectation: View disk version gets initial focus.}
+    - {step: 45, expectation: Tab reaches the save-copy action.}
+    - {step: 48, expectation: Escape returns focus to the edited field.}
+    - {step: 49, expectation: The unsaved field value remains.}
+    - {step: 50, expectation: The path still contains the externally written bytes.}
+    results: [43, 45, 48, 49, 50]
   visual:
   - {check: Save status and conflict actions, method: automated, reason: The case checks the visible status and keyboard focus states.}
   native:

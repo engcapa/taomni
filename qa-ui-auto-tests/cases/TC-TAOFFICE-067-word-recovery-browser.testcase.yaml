@@ -27,6 +27,7 @@ steps:
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-word-editor"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: '[data-testid="document-draft-recovery"]'
 - assert_focus_on: '[data-testid="document-draft-preview"]'
@@ -45,15 +46,15 @@ verification:
   - id: recovery-prompt
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
     requirement: On reopen, Escape keeps the draft available and the recovery command restores the edited document state.
-    actions: [14, 16, 19, 22, 24, 26]
+    actions: [14, 16, 20, 23, 25, 27]
     checkpoints:
     - {step: 15, expectation: The close dialog focuses Cancel.}
     - {step: 18, expectation: Keeping a draft preserves the original bytes.}
-    - {step: 21, expectation: The recovery prompt focuses the read-only preview action.}
-    - {step: 23, expectation: Escape closes the recovery prompt.}
-    - {step: 27, expectation: The recovered revision is marked unsaved.}
-    - {step: 29, expectation: The editor reads the recovered paragraph.}
-    results: [15, 18, 21, 23, 27, 29]
+    - {step: 22, expectation: The recovery prompt focuses the read-only preview action.}
+    - {step: 24, expectation: Escape closes the recovery prompt.}
+    - {step: 28, expectation: The recovered revision is marked unsaved.}
+    - {step: 30, expectation: The editor reads the recovered paragraph.}
+    results: [15, 18, 22, 24, 28, 30]
   visual:
   - {check: Recovery controls and initial focus, method: automated, reason: The browser runner checks visibility and the focused action.}
   native:

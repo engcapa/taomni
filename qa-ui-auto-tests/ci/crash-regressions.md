@@ -19,6 +19,7 @@
 | TC-TAOFFICE-057/058 | Visio 简单形状编辑、无效编辑反馈、另存与重开 | browser、native/release |
 | TC-TAOFFICE-041/042 | VSDX/VSD 渲染、跨页查找、坏文件重试与 SVG 导出 | browser、native/release |
 | TC-TAOFFICE-120/121 | VSDX/VSD 的可编辑 draw.io 导出，核对页面、分组、粘连端点、折点及签名模块的另存取消和磁盘回读 | browser、native/release |
+| TC-TAOFFICE-122/123 | 打开并编辑普通 XML 和压缩页的 draw.io 图形，核对撤销、重做、样式、连接和另存回读 | browser、native/release |
 | TC-TAOFFICE-043/044 | 视频裁剪、缩放、下载 WebM 与旧格式播放器的恢复操作 | browser |
 | TC-TAOFFICE-045/046 | 签名模块转码旧格式并实际播放、裁剪输出 MP4 和通过系统对话框保存重开 | native/release |
 | TC-TAOFFICE-047/048 | HEIC、PSD、DNG 缩略图，坏文件重试和签名图片模块启用、关闭与重开 | browser、native/release |

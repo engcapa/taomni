@@ -1,6 +1,7 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { usePendingAction } from "../../../crates/taomni-plugin-api/frontend/ui/usePendingAction";
 import { VisioPages } from "./VisioPages.jsx";
+import { DrawioEditor } from "./DrawioEditor.jsx";
 import { openVisio } from "./visioDocument.js";
 import styles from "./visio.css?inline";
 
@@ -10,6 +11,12 @@ const { useEffect, useState } = React;
 export default function VisioViewer({ document: source, active }) {
   const { locale } = i18n.useLocale();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
+  return source.extension.toLowerCase() === "drawio"
+    ? <DrawioEditor source={source} label={label} />
+    : <VisioDocument source={source} label={label} active={active} />;
+}
+
+function VisioDocument({ source, label, active }) {
   const [state, setState] = useState(null);
   const [retry, setRetry] = useState(0);
   const [systemError, setSystemError] = useState("");

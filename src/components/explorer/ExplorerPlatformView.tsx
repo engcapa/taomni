@@ -1,5 +1,5 @@
 import { PageZoomPanel } from "../ui/PageZoomPanel";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { useExplorerStore } from "../../stores/explorerStore";
@@ -11,7 +11,8 @@ export function ExplorerPlatformView({ visible, onOpenTerminal }: {
   visible: boolean;
   onOpenTerminal: (path: string) => void;
 }) {
-  const tabs = useExplorerStore((state) => state.tabs);
+  const allTabs = useExplorerStore((state) => state.tabs);
+  const tabs = useMemo(() => allTabs.filter((tab) => !tab.fileWorkspace), [allTabs]);
   const activeTabId = useExplorerStore((state) => state.activeTabId);
   const [started, setStarted] = useState(visible);
   const label = useExplorerLabels();

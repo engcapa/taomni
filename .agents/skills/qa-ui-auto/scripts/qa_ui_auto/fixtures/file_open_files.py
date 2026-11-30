@@ -268,6 +268,11 @@ def setup(ctx: Any) -> None:
             files[name] = data
             ctx.values[f"taoffice_visio_{key}_sha"] = hashlib.sha256(data).hexdigest()
         files["visio-damaged.vsdx"] = b"This is not a Visio document."
+    if ctx.case_id in {"TC-TAOFFICE-122", "TC-TAOFFICE-123"}:
+        data = (TAOFFICE_ASSETS / "visio-editable.drawio").read_bytes()
+        files["visio-editable.drawio"] = data
+        files["visio-damaged.drawio"] = b"<mxfile><diagram>incomplete"
+        ctx.values["taoffice_drawio_sha"] = hashlib.sha256(data).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-120", "TC-TAOFFICE-121"}:
         for name, key in (("visio-glued-routing.vsdx", "glued"), ("visio-legacy.vsd", "legacy")):
             data = (TAOFFICE_ASSETS / name).read_bytes()

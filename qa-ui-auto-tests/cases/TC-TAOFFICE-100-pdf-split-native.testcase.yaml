@@ -52,7 +52,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-pdf-save-output"]', timeout_sec: 60}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-pdf"]', state: detached}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
@@ -61,6 +61,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Purchase request}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-part-b.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
@@ -74,7 +75,7 @@ verification:
   - id: split-signed-pdf
     ui_standard: [UI-BTN-03, UI-BTN-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
     requirement: The split and extraction commands capture the source revision, and a native chooser cancellation leaves the source and selection intact.
-    actions: [24, 26, 29, 32, 37, 45, 50, 54]
+    actions: [24, 26, 29, 32, 37, 45, 51, 55]
     checkpoints:
     - {step: 25, expectation: The dialog initially focuses its cancellation button.}
     - {step: 27, expectation: The dialog can retry after the native chooser closes.}
@@ -85,9 +86,9 @@ verification:
     - {step: 35, expectation: Export has no effect on the original file until Save.}
     - {step: 36, expectation: Part B is a real PDF in the chosen location.}
     - {step: 48, expectation: The original reopens to its first page.}
-    - {step: 53, expectation: The split copy reopens to the second source page.}
-    - {step: 55, expectation: The export includes the committed form value from the source revision.}
-    results: [25, 27, 28, 30, 33, 34, 35, 36, 48, 53, 55]
+    - {step: 54, expectation: The split copy reopens to the second source page.}
+    - {step: 56, expectation: The export includes the committed form value from the source revision.}
+    results: [25, 27, 28, 30, 33, 34, 35, 36, 48, 54, 56]
   visual:
   - {check: Independent page and field views, method: automated, reason: Both PDFs reopen to one visible page with the expected text.}
   native:

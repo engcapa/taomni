@@ -28,18 +28,18 @@ export function fileOpenMenu(
   const extension = fileExtension(path);
   return [
     ...(supported && !office ? [{
-      label: kind === "text" ? "Taomni Notepad" : `Taomni ${names[kind]}`,
+      label: kind === "text" ? "Tao Notepad" : `Taomni ${names[kind]}`,
       icon: <ExternalLink />,
       testId: "file-open-with-taomni",
       onClick: () => run("taomni"),
     }] : []),
     ...(["svg", "markdown", "html"].includes(kind) ? [{
-      label: label("Notepad 打开源码", "Notepad (source)"),
+      label: label("Tao Notepad 打开源码", "Tao Notepad (source)"),
       icon: <Pencil />,
       testId: "file-open-with-source",
       onClick: () => run("source"),
     }] : kind !== "text" ? [{
-      label: label("Notepad 打开", "Open in Notepad"),
+      label: label("用 Tao Notepad 打开", "Open in Tao Notepad"),
       icon: <Pencil />,
       testId: "file-open-with-notepad",
       onClick: () => run("notepad"),

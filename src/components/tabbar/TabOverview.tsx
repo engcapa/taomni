@@ -1,3 +1,4 @@
+import { documentWorkspaceName, isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Activity, LayoutGrid, Search, X } from "lucide-react";
@@ -5,7 +6,7 @@ import { ModalSurface } from "../ui/ModalSurface";
 import { buildTabDetailSummary } from "../../lib/tabDetails";
 import { useT } from "../../lib/i18n";
 import { useAppStore } from "../../stores/appStore";
-import { useExplorerStore } from "../../stores/explorerStore";
+import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSftpStore } from "../../stores/sftpStore";
 import { useTabOverviewStore } from "../../stores/tabOverviewStore";
@@ -35,10 +36,10 @@ function OpenTabOverview() {
   const workspaces = useWorkspacePlatformStore((s) => s.workspaces);
   const activeWorkspaceId = useWorkspacePlatformStore((s) => s.activeWorkspaceId);
   const explorerTabs = useExplorerStore((s) => s.tabs);
-  const explorerActiveTabId = useExplorerStore((s) => s.activeTabId);
+  const explorerActiveTabId = useExplorerStore((s) => activeFileWorkspaceTab(s, isDocumentWorkspace(mode) ? mode : undefined));
   const localPanes = useSftpStore((s) => s.sessions);
   const documents = useWorkspaceEditorStore((s) => s.documents);
-  const [all, setAll] = useState(mode !== "sessions" && mode !== "workspaces" && mode !== "explorer");
+  const [all, setAll] = useState(mode !== "sessions" && mode !== "workspaces" && mode !== "explorer" && !isDocumentWorkspace(mode));
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -76,16 +77,18 @@ function OpenTabOverview() {
       }
     }
   }
-  if (all || mode === "explorer") {
+  if (all || mode === "explorer" || isDocumentWorkspace(mode)) {
     for (const tab of explorerTabs) {
+      const surface = tab.fileWorkspace ?? "explorer";
+      if (!all && surface !== mode) continue;
       const pane = localPanes[tab.id]?.local;
       const endpoint = pane?.path || tab.fileBrowser?.initialPath || tab.fileViewer?.path || "";
       const doc = tab.fileViewer ? documents[tab.fileViewer.path] : undefined;
       const itemCount = tab.type === "file-browser" ? pane?.entries.length : undefined;
-      items.push({ id: tab.id, title: tab.title, kind: tab.type === "file-browser" ? "EXPL" : "VIEW", group: t("menu.fileExplorer"),
-        surface: "explorer", endpoint,
+      items.push({ id: tab.id, title: tab.title, kind: tab.type === "file-browser" ? "EXPL" : "VIEW", group: tab.fileWorkspace ? documentWorkspaceName(tab.fileWorkspace) : t("menu.fileExplorer"),
+        surface, endpoint,
         summary: doc?.text.slice(0, 1800) || [endpoint, itemCount != null ? t("platform.overviewExplorerItems", { count: itemCount }) : ""].filter(Boolean).join("\n"),
-        active: mode === "explorer" && explorerActiveTabId === tab.id, outputActive: false });
+        active: mode === surface && explorerActiveTabId === tab.id, outputActive: false });
     }
   }
   const matching = filterOverviewItems(items, query);
@@ -96,7 +99,7 @@ function OpenTabOverview() {
     const surface = item.surface ?? (item.workspaceId ? "workspaces" : "sessions");
     const sameMode = app.activeSideTab === surface;
     const sidebarCollapsed = app.sidebarCollapsed;
-    if (surface === "explorer") {
+    if (surface === "explorer" || isDocumentWorkspace(surface)) {
       useExplorerStore.getState().setActiveTab(item.id);
     } else if (item.workspaceId) {
       const store = useWorkspacePlatformStore.getState();

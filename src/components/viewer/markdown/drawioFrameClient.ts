@@ -1,5 +1,5 @@
-import engineAsset from "./vendor/viewer-static.min.js?url";
-import fontAsset from "./vendor/architects-daughter.ttf?inline";
+import engineAsset from "../../../../src-tauri/crates/taomni-plugin-api/frontend/drawio/vendor/viewer-static.min.js?url";
+import fontAsset from "../../../../src-tauri/crates/taomni-plugin-api/frontend/drawio/vendor/architects-daughter.ttf?inline";
 import bridgeAsset from "./drawioFrame.js?url&no-inline";
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../../../lib/runtime";

@@ -81,3 +81,33 @@ def inspect_visio_drawio(path, kind):
                 raise StepError("Unglued connector unexpectedly attached to a neighboring shape")
         results.append(dict(page=name, pageSize=size, labels=len(labels), edges=len(edges), rectangles=len(rectangles)))
     return dict(pages=results)
+
+
+def inspect_edited_drawio(path):
+    document = ET.fromstring(Path(path).read_bytes())
+    pages = document.findall("diagram")
+    if [page.get("name") for page in pages] != ["Routing", "Delivery notes"]:
+        raise StepError("The edited draw.io copy lost its pages.")
+    first, second = [page.find("mxGraphModel") for page in pages]
+    source = first.find("./root/object[@id='intake']")
+    if source is None or source.get("label") != "Release intake" or source.get("reference") != "custom-ref":
+        raise StepError("The edited label or custom object property was lost.")
+    cell = source.find("mxCell")
+    move = cell.find("mxGeometry")
+    if not close((float(move.get("x")), float(move.get("width"))), (96, 165)):
+        raise StepError("The moved object geometry was lost.")
+    palette = styles(cell)
+    if any(palette.get(key) != value for key, value in {
+        "fillColor": "#f8cecc", "strokeColor": "#6c8ebf", "strokeWidth": "2", "rounded": "1",
+    }.items()):
+        raise StepError("The edited fill or original shape style was lost.")
+    delivery = first.find("./root/mxCell[@id='delivery']")
+    edge = first.find("./root/mxCell[@id='route']")
+    notes = second.find("./root/mxCell[@id='notes']")
+    if delivery is None or delivery.get("value") != "<b>Delivery</b>" or styles(delivery).get("gradientColor") != "#82b366":
+        raise StepError("The unchanged ellipse style or rich label was lost.")
+    if edge is None or (edge.get("source"), edge.get("target"), styles(edge).get("dashed")) != ("intake", "delivery", "1"):
+        raise StepError("The connector lost a source, target or line style.")
+    if notes is None or notes.get("parent") != "group" or styles(notes).get("shape") != "note":
+        raise StepError("The originally compressed page lost the grouped shape.")
+    return {"pages": 2, "editedShapes": 1, "attachedConnectors": 1}

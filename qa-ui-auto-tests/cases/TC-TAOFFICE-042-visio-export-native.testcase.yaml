@@ -51,7 +51,7 @@ steps:
 - assert_file_contains: {path: '${fixture.file_open_root}/delivery.svg', contains: '<svg'}
 - assert_file_contains: {path: '${fixture.file_open_root}/delivery.svg', contains: 'Routing approval'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-routing.vsdx', sha256: '${fixture.taoffice_visio_modern_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-legacy.vsd"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"][data-rendered="true"]', timeout_sec: 55}
 - native_file_dialog:
