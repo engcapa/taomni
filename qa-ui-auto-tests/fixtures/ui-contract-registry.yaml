@@ -88,7 +88,7 @@ dialogs:
       - press: {selector: '[data-testid="explorer-address"]', key: Enter}
       - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
       - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
-      - press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+      - press: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]', key: Enter}
       - wait_for: '[data-testid="taoffice-pdf-sanitize"]:enabled'
       - press: {selector: '[data-testid="taoffice-pdf-sanitize"]', key: Enter}
   - slug: pdf-split-browser
@@ -115,8 +115,8 @@ dialogs:
       - &pdf_split_address_fill {fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}}
       - &pdf_split_address_enter {press: {selector: '[data-testid="explorer-address"]', key: Enter}}
       - &pdf_split_file {dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'}
-      - &pdf_split_edit {press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}}
-      - &pdf_split_next {press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}}
+      - &pdf_split_edit {press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]:enabled', key: Enter}}
+      - &pdf_split_next {press: {selector: '[data-testid="taoffice-pdf-next"]:enabled', key: Enter}}
       - &pdf_split_open {press: {selector: '[data-testid="taoffice-pdf-split-document"]', key: Enter}}
   - slug: pdf-split-native
     title: The signed PDF split confirmation restores focus to its page action
@@ -281,7 +281,6 @@ dialogs:
       - native_file_dialog:
           kind: open
           action: choose
-          title: {linux: Select File, windows: Open, macos: Open}
           path: ${fixture.file_open_root}/ppt-insert-picture.png
           trigger: '[data-testid="taoffice-ppt-insert-picture"]'
       - wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}

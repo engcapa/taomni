@@ -344,7 +344,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           label: label("图像", "Images"),
           content: <SlidePictureInput slide={page.path} revision={draft.revision} active={active}
             disabled={!permitCanvasEdits || mode !== "preview" || Boolean(master)} busy={canvasUnavailable}
-            descriptionId={canvasReason ? canvasHint : undefined} change={structure.change} label={label} />,
+            descriptionId={canvasReason ? canvasHint : undefined} change={structure.change}
+            choosePicture={source.choosePicture} label={label} />,
         }, {
           label: label("插图", "Illustrations"),
           content: <>

@@ -10,7 +10,7 @@ timeout_sec: 450
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- reload_window: null
+- wait_for: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
@@ -33,7 +33,8 @@ steps:
 - wait_for: '[data-testid="taoffice-document-save"]'
 - assert_disabled: '[data-testid="taoffice-document-save"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
-- assert_not_visible: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-rotate"]'
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Contact from encrypted draft}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -78,7 +79,8 @@ steps:
 - press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
 - wait_for: '[data-testid="taoffice-document-save"]:enabled'
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
-- assert_not_visible: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-rotate"]'
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Contact from encrypted draft}
 - press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', key: Control+s, macos_key: Meta+s}
@@ -100,27 +102,27 @@ verification:
   - id: retain-pdf-form
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
     requirement: The recovery prompt can be dismissed and reopened, then restores the edited field without changing the original file.
-    actions: [31, 58, 47]
+    actions: [32, 59, 48]
     checkpoints:
-    - {step: 30, expectation: Keep uses a close confirmation focused on Cancel.}
-    - {step: 33, expectation: The original bytes match its initial digest.}
-    - {step: 42, expectation: Recovery initially focuses read-only preview.}
-    - {step: 48, expectation: Escape closes the recovery prompt.}
-    - {step: 73, expectation: The edited field is recovered with its value.}
-    results: [30, 33, 42, 48, 73]
+    - {step: 31, expectation: Keep uses a close confirmation focused on Cancel.}
+    - {step: 34, expectation: The original bytes match its initial digest.}
+    - {step: 43, expectation: Recovery initially focuses read-only preview.}
+    - {step: 49, expectation: Escape closes the recovery prompt.}
+    - {step: 75, expectation: The edited field is recovered with its value.}
+    results: [31, 34, 43, 49, 75]
   - id: vault-and-source-password
     ui_standard: [UI-FBK-03, UI-PAT-15]
     requirement: Vault protects the checkpoint and the recovered PDF retains its document password and original-path save.
-    actions: [36, 43, 45, 61, 74]
+    actions: [37, 44, 46, 62, 76]
     checkpoints:
-    - {step: 44, expectation: Recovery explains how to unlock Vault in Settings.}
-    - {step: 46, expectation: The dialog confirms that error details were copied.}
-    - {step: 62, expectation: Cancelling the password prompt leaves a way to retry.}
-    - {step: 66, expectation: The retained PDF rejects the wrong document password.}
-    - {step: 70, expectation: The recovered document still reports encryption.}
-    - {step: 75, expectation: Saving the recovered revision writes it to the original.}
-    - {step: 84, expectation: Reopening the original reads back the edited field.}
-    results: [44, 46, 62, 66, 70, 75, 84]
+    - {step: 45, expectation: Recovery explains how to unlock Vault in Settings.}
+    - {step: 47, expectation: The dialog confirms that error details were copied.}
+    - {step: 63, expectation: Cancelling the password prompt leaves a way to retry.}
+    - {step: 67, expectation: The retained PDF rejects the wrong document password.}
+    - {step: 71, expectation: The recovered document still reports encryption.}
+    - {step: 77, expectation: Saving the recovered revision writes it to the original.}
+    - {step: 86, expectation: Reopening the original reads back the edited field.}
+    results: [45, 47, 63, 67, 71, 77, 86]
   visual:
   - {check: Draft prompt and recovered field, method: automated, reason: The case observes prompt focus and reads the visible input after recovery.}
   native:

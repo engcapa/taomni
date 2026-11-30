@@ -37,7 +37,7 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/redaction-review.pdf', sha256: '${fixture.taoffice_redaction_sha}'}
 - press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-pdf-save-output"]'
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]', key: Enter}
 - assert_disabled: '[data-testid="taoffice-pdf-redact-apply"]'
 - select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: redact}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"][data-tool="redact"]', key: Home}
@@ -63,6 +63,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-pdf-sanitize"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-protection-confirm"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-edit-earlier"]', key: Enter}
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="2"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Control+s, macos_key: Meta+s}
@@ -76,7 +77,7 @@ steps:
 - eval_readonly: {expression: "!document.querySelector('.taoffice-pdf-page .textLayer').textContent.includes('REVIEW-SENSITIVE-TEXT-4C81')"}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', name: value, equals: Confirmed reviewer}
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
 - wait_for: '[data-testid="document-backup-restore"]:enabled'
 - press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
@@ -106,17 +107,17 @@ verification:
   - id: encrypted-full-rewrite-and-restore
     ui_standard: [UI-FBK-03, UI-DST-05]
     requirement: Saving replaces the original with the reordered encrypted PDF and the backup can be restored explicitly.
-    actions: [52, 54, 56, 58, 70, 74, 77]
+    actions: [52, 54, 57, 59, 71, 75, 78]
     checkpoints:
-    - {step: 59, expectation: The full rewrite completes.}
-    - {step: 61, expectation: The saved first page is the original second page.}
-    - {step: 62, expectation: The rewritten PDF remains encrypted.}
-    - {step: 65, expectation: Content outside the marked area is retained.}
-    - {step: 66, expectation: The sensitive text is absent from the rewritten text layer.}
-    - {step: 68, expectation: The updated live form value is retained.}
-    - {step: 73, expectation: The backup action requires a second confirmation.}
-    - {step: 79, expectation: Restoring and unlocking the previous revision recovers its original text.}
-    results: [59, 61, 62, 65, 66, 68, 73, 79]
+    - {step: 60, expectation: The full rewrite completes.}
+    - {step: 62, expectation: The saved first page is the original second page.}
+    - {step: 63, expectation: The rewritten PDF remains encrypted.}
+    - {step: 66, expectation: Content outside the marked area is retained.}
+    - {step: 67, expectation: The sensitive text is absent from the rewritten text layer.}
+    - {step: 69, expectation: The updated live form value is retained.}
+    - {step: 74, expectation: The backup action requires a second confirmation.}
+    - {step: 80, expectation: Restoring and unlocking the previous revision recovers its original text.}
+    results: [60, 62, 63, 66, 67, 69, 74, 80]
   visual:
   - {check: Marked rectangle and confirmation, method: automated, reason: 'The case checks the visible region, the backup notice and keyboard focus.'}
   native:

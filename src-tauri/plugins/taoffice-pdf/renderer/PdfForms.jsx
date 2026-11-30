@@ -1,18 +1,13 @@
 import { originalValue } from "./pdfForms.js";
 
 const { React } = globalThis.__taomniHost;
-const { useId, useLayoutEffect, useRef } = React;
+const { useId } = React;
 
-export function PdfForms({ form, expanded, active, onClose, onPage, label }) {
+export function PdfForms({ form, active, onClose, onPage, label }) {
   const heading = useId();
-  const panel = useRef(null);
-  useLayoutEffect(() => {
-    if (expanded && active) panel.current?.focus();
-  }, [expanded, active]);
-  if (!expanded || !form.fields.length) return null;
 
   return <section aria-labelledby={heading} className="taoffice-pdf-form" data-testid="taoffice-pdf-form"
-    ref={panel} tabIndex={-1} onKeyDown={(event) => {
+    onKeyDown={(event) => {
       if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") {
         event.preventDefault();
@@ -28,7 +23,8 @@ export function PdfForms({ form, expanded, active, onClose, onPage, label }) {
       </button>}
       <button type="button" className="taomni-btn" onClick={onClose}>{label("关闭表单", "Close form")}</button>
     </div>
-    {!form.canEdit && <p role="status">{label("表单为只读", "This form is read-only")}</p>}
+    {!form.fields.length ? <p role="status">{label("此 PDF 没有表单字段。", "This PDF has no form fields.")}</p>
+      : !form.canEdit && <p role="status">{label("表单为只读", "This form is read-only")}</p>}
     <div className="taoffice-pdf-form-fields">
       {form.fields.map((field) => <FormField key={field.id} field={field} editable={form.canEdit && field.editable && !form.saving}
         value={form.values.get(field.name) ?? originalValue(field)} onLocate={() => onPage(field.sourcePage)}

@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-079
 title: PDF protection controls explain their desktop edition requirements
-description: Use the page editing panel and verify that unavailable protection commands expose a readable reason without hiding normal annotation tools.
+description: Use the ribbon to locate protection and annotation controls and verify the reason for unavailable commands.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-TAB-02, UI-PAT-15]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -19,30 +19,44 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-pdf-edit"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', key: End}
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-protect"]'
 - assert_disabled: '[data-testid="taoffice-pdf-redact-apply"]'
 - assert_disabled: '[data-testid="taoffice-pdf-sanitize"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-protection-status"]', contains: require an editable desktop PDF}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-tool"]'
+- press: ArrowLeft
+- assert_focus_on: '[data-testid="taoffice-pdf-form-toggle"]'
+- press: ArrowLeft
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
 - assert_enabled: '[data-testid="taoffice-pdf-edit-tool"]'
-- press: Escape
-- assert_focus_on: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-close"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
+- assert_not_visible: '[data-testid="taoffice-pdf-edit-tool"]'
+- assert_visible: '[data-testid="taoffice-pdf-thumbnails"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-expand"]', key: Enter}
+- assert_enabled: '[data-testid="taoffice-pdf-edit-tool"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: protection-availability
-    ui_standard: [UI-BTN-03, UI-FOC-02]
-    requirement: Opening edit pages focuses the panel and shows why protection is unavailable. Closing the panel returns focus to its trigger.
-    actions: [12, 18]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-TAB-02, UI-PAT-15]
+    requirement: Ribbon navigation moves focus and activates the related panel. Collapsing or expanding the panel preserves the document and thumbnails.
+    actions: [12, 18, 20, 23, 27]
     checkpoints:
-    - {step: 13, expectation: Keyboard focus enters the page editor.}
+    - {step: 13, expectation: End activates the Protect tab and retains keyboard focus there.}
     - {step: 14, expectation: Apply redactions is disabled.}
     - {step: 15, expectation: Sanitize is disabled.}
     - {step: 16, expectation: The desktop requirement is visible.}
-    - {step: 17, expectation: Ordinary markup remains available.}
-    - {step: 19, expectation: Escape restores focus to Edit pages.}
-    results: [13, 14, 15, 16, 17, 19]
+    - {step: 17, expectation: The browser cannot mark a permanent redaction.}
+    - {step: 19, expectation: The previous tab owns focus.}
+    - {step: 22, expectation: Annotation markup is enabled in its own tab.}
+    - {step: 24, expectation: Escape restores focus to the active Annotate tab.}
+    - {step: 25, expectation: The collapsed ribbon hides the annotation controls.}
+    - {step: 26, expectation: The thumbnail rail stays available while the ribbon is collapsed.}
+    - {step: 28, expectation: Expansion restores the active annotation controls.}
+    results: [13, 14, 15, 16, 17, 19, 22, 24, 25, 26, 28]
   visual:
   - {check: Readable reason next to disabled controls, method: automated, reason: The case verifies the panel and its visible explanation.}
   native:

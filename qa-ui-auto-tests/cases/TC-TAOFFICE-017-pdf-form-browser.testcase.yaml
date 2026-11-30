@@ -29,7 +29,7 @@ steps:
       document.querySelector('.taoffice-pdf-page canvas').width * 10 / 420, document.querySelector('.taoffice-pdf-page canvas').height * 10 / 300
       ).data) >= 80
 - click: '[data-testid="taoffice-pdf-form-toggle"]'
-- wait_for: '[data-testid="taoffice-pdf-form"]:focus'
+- assert_focus_on: '[data-testid="taoffice-pdf-form-toggle"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Rowan}
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Avery}
 - click: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]'

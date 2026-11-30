@@ -1794,6 +1794,10 @@
 - `[data-testid="taoffice-project-confirm-remove"]` — interactive — F-FILEOPEN-1.taoffice-project-confirm-remove
 - `[data-testid="taoffice-project-open-system"]` — interactive — F-FILEOPEN-1.taoffice-project-open-system
 - `[data-testid="taoffice-pdf-edit-toggle"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-toggle
+- `[data-testid="taoffice-pdf-ribbon-home"]` — interactive — F-FILEOPEN-1.taoffice-pdf-ribbon-home
+- `[data-testid="taoffice-pdf-ribbon-annotate"]` — interactive — F-FILEOPEN-1.taoffice-pdf-ribbon-annotate
+- `[data-testid="taoffice-pdf-ribbon-protect"]` — interactive — F-FILEOPEN-1.taoffice-pdf-ribbon-protect
+- `[data-testid="taoffice-pdf-ribbon-expand"]` — interactive — F-FILEOPEN-1.taoffice-pdf-ribbon-expand
 - `[data-testid="taoffice-pdf"]` — display — F-FILEOPEN-1.taoffice-pdf
 - `[data-testid="taoffice-pdf-edit"]` — display — F-FILEOPEN-1.taoffice-pdf-edit
 - `[data-testid="taoffice-pdf-edit-save"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-save

@@ -20,6 +20,11 @@ export function readModuleDocument(path: string, slug: string, version: string):
   return isTauriRuntime() ? invoke("viewer_document_read", { path, slug, version }) : viewerReadBytes(path);
 }
 
+export async function selectModuleDocumentPicture(path: string, version: string): Promise<File | null> {
+  const selected = await invoke<(ViewerBytes & { name: string }) | null>("viewer_document_select_picture", { path, version });
+  return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
+}
+
 export function saveModuleDocumentCopy(
   path: string, name: string, slug: string, version: string, bytes: Uint8Array, options?: ModuleSaveCopyOptions,
 ): Promise<string | null> {

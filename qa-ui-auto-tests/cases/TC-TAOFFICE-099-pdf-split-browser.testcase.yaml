@@ -20,10 +20,10 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]:enabled', key: Enter}
 - assert_disabled: '[data-testid="taoffice-pdf-split-document"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-partition-status"]', contains: Go to page 2 or later}
-- press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-next"]:enabled', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-split-document"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-pdf-partition-cancel"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-partition-ranges"] dd:nth-of-type(1)', equals: Page 1}

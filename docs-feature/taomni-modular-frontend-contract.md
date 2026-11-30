@@ -89,6 +89,8 @@ TaOffice Media 0.1.2 在已加载且聚焦的播放器中支持 Space 播放或�
 
 文档来源增加可选 `copyExtensions` 与 `saveCopy(bytes, { extension })`。核心按模块限制输出扩展名，Media 可另存 MP4 或 WebM，Visio 可另存 SVG 或 PDF。模块在 `copyExtensions` 提供目标格式时开放相应操作，以兼容较早的 API 1 核心。系统对话框和原始文件保护由核心负责。
 
+PowerPoint 的文档来源增加可选 `choosePicture()`。核心在所属窗口打开系统选择器，用户确认后重新校验当前文档的插件版本和授权，读取已选择的 PNG 或 JPEG，单张上限 8 MiB。取消返回 `null`。PowerPoint 插件负责解码尺寸、绑定选图时的幻灯片和编辑修订，以及写入 PPTX 部件。浏览器与没有该方法的 API 1 核心继续使用本地文件输入。TC-TAOFFICE-095/096 和 TC-UIC-DLG-ppt-picture-align-native 验证选图、取消、焦点及重开。
+
 Media 0.3.0 的原生宿主使用模块包内的 FFmpeg 库处理 AVI、FLV、WMV 和 RM 等旧格式。浏览器预览在支持 WebCodecs 的环境中使用 Mediabunny。转换分别限制输入和输出为 32 MiB，原生直播放继续流式读源。另存支持以毫秒为精度裁剪，按原比例缩小，并输出 VP8/Opus WebM 或 H.264/AAC MP4。处理期间可取消，转换数据随标签或宿主释放。TC-TAOFFICE-043 至 046 验证转换前预览、恢复、播放和副本重开。
 
 Media 0.3.2 在 macOS WKWebView 中预先转换 WebM，并通过相同签名宿主处理 Matroska 的兼容播放。准备播放优先选择设备支持的 MP4/H.264/AAC，缺少支持时保留 WebM。主动准备 WebM 若收到核心的 `too_large:` 读限制则退回已有授权流；权限、取消或解码错误不触发这条回退。显式另存继续使用用户选择的格式。事件观察只保留最多 48 条容器、解码、seek 和切源状态，不保留路径或源字节。观察器在 `HAVE_CURRENT_DATA` 且时长为有效正数后才读取 seekable/buffered，避免 WebKitGTK 将未就绪管线的未知时长改成当前位置；尚未读取的区间明确记为 null，timelineSampled 为 false。API 1、文档授权、32 MiB 边界、取消和清理、数据 schema 1、空迁移及空备份声明均沿用已有契约。四目标签名前端输入已覆盖整个 frontend 目录，包含观察器；没有新增控件或选择器，既有 testid 目录继续适用。003/005 记录实际 WAV 元数据，025/026、031/032 与 045 核对 UI-KEY-03/05/06 和实际 seeked 事件，026 还播放超过 32 MiB 的合法 WebM 并核对暂停及源摘要，043/044/046 保留导出重开的回归。

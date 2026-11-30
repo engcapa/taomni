@@ -8,7 +8,8 @@
   background: var(--taomni-panel-bg);
 }
 .taoffice-pdf-toolbar,
-.taoffice-pdf-toolbar form,
+.taoffice-pdf-reading-bar,
+.taoffice-pdf-reading-bar form,
 .taoffice-pdf-navigation {
   display: flex;
   align-items: center;
@@ -18,6 +19,35 @@
   flex-wrap: wrap;
   padding: 8px;
   border-bottom: 1px solid var(--taomni-card-border);
+}
+.taoffice-pdf-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  user-select: none;
+}
+.taoffice-pdf-ribbon-nav {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--taomni-divider);
+  padding-inline: 8px;
+}
+.taoffice-pdf-ribbon-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 4px;
+  min-width: 0;
+}
+.taoffice-pdf-ribbon-tabs > button { white-space: nowrap; }
+.taoffice-pdf-ribbon-panel[hidden] { display: none; }
+.taoffice-pdf-ribbon-panel > .taoffice-pdf-form-actions { padding: 8px 12px; }
+.taoffice-pdf-reading-bar {
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  border-top: 1px solid var(--taomni-divider);
 }
 .taoffice-pdf :is(.taomni-btn, .taomni-input) {
   min-height: max(26px, calc(1em + 8px));
@@ -102,7 +132,7 @@
 .taoffice-pdf-form {
   padding: 8px 12px;
   border-bottom: 1px solid var(--taomni-card-border);
-  max-height: 45%;
+  max-height: clamp(6rem, 30vh, 16rem);
   overflow: auto;
 }
 
@@ -186,8 +216,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 3px 8px;
-  border-top: 1px solid var(--taomni-card-border);
+  margin-inline-start: auto;
   color: var(--taomni-text-muted);
   font-size: var(--taomni-fs-small);
 }

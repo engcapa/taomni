@@ -57,7 +57,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
 - press:
-    selector: '[data-testid="taoffice-pdf-edit-toggle"]'
+    selector: '[data-testid="taoffice-pdf-ribbon-protect"]'
     key: Enter
 - wait_for: '[data-testid="taoffice-pdf-sanitize"]:enabled'
 - press:

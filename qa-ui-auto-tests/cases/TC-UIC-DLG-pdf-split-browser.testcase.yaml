@@ -38,10 +38,10 @@ steps:
     key: Enter
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - press:
-    selector: '[data-testid="taoffice-pdf-edit-toggle"]'
+    selector: '[data-testid="taoffice-pdf-edit-toggle"]:enabled'
     key: Enter
 - press:
-    selector: '[data-testid="taoffice-pdf-next"]'
+    selector: '[data-testid="taoffice-pdf-next"]:enabled'
     key: Enter
 - press:
     selector: '[data-testid="taoffice-pdf-split-document"]'

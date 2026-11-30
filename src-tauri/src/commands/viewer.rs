@@ -180,6 +180,36 @@ async fn viewer_document_save_copy(
 }
 
 #[tauri::command]
+async fn viewer_document_select_picture(
+    path: String,
+    version: String,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Option<viewer::document_picture::DocumentPicture>, String> {
+    let registry = state.plugins.clone();
+    let profile = state.core.paths.clone();
+    on_worker(move || {
+        let roots = [&*profile.data, &*profile.config, &*profile.cache];
+        let source = viewer::document_access::approved_path(
+            &registry,
+            &roots,
+            &path,
+            "taoffice-ppt",
+            &version,
+        )?;
+        if viewer::is_owned_temp(&source) {
+            return Err("permission: Temporary documents are read-only".into());
+        }
+        let Some(selected) = viewer::document_picture::choose(&window, &source)? else {
+            return Ok(None);
+        };
+        viewer::document_access::approved_path(&registry, &roots, &path, "taoffice-ppt", &version)?;
+        viewer::document_picture::read(&selected, &roots).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
 fn viewer_media_close(token: String) {
     viewer::media_stream::close(&token);
 }
@@ -346,6 +376,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_media_open"
             | "viewer_document_read"
             | "viewer_document_save_copy"
+            | "viewer_document_select_picture"
             | "viewer_media_close"
             | "viewer_read_text"
             | "viewer_read_bytes"
@@ -379,6 +410,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_media_open,
         crate::commands::viewer::viewer_document_read,
         crate::commands::viewer::viewer_document_save_copy,
+        crate::commands::viewer::viewer_document_select_picture,
         crate::commands::viewer::viewer_media_close,
         crate::commands::viewer::viewer_read_text,
         crate::commands::viewer::viewer_read_bytes,

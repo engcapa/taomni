@@ -7,9 +7,9 @@ import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
 import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
 import { useModuleMarketplaceStore } from "../../stores/moduleMarketplaceStore";
 import { openSettingsSection } from "../../lib/settingsNavigation";
-import { getAppPlatform, type AppPlatform } from "../../lib/runtime";
+import { getAppPlatform, isTauriRuntime, type AppPlatform } from "../../lib/runtime";
 import { basename, sftpOpenPath } from "../../lib/sftp";
-import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
+import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, selectModuleDocumentPicture, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
 import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { openFile } from "../../lib/openFile";
@@ -30,6 +30,7 @@ export interface ModuleDocumentInput {
     readOnly: boolean;
     read: () => Promise<Blob>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
+    choosePicture?: () => Promise<File | null>;
     saveOriginal?: DocumentEditLease["commit"];
     openDiskVersion?: () => Promise<void>;
     openRecovery?: () => void;
@@ -144,6 +145,12 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
             ensureCurrent();
             return saveModuleDocumentCopy(path, name, slug, version, bytes, options);
           },
+          choosePicture: !readOnly && slug === "taoffice-ppt" && isTauriRuntime() ? async () => {
+            ensureCurrent();
+            const selected = await selectModuleDocumentPicture(path, version);
+            ensureCurrent();
+            return selected;
+          } : undefined,
           openMedia: async (mime) => {
             ensureCurrent();
             const lease = await openDocumentMedia(path, mime, slug, version);

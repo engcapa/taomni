@@ -26,10 +26,10 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-form-toggle"]'
+- wait_for: '[data-testid="taoffice-pdf-form-toggle"]:enabled'
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]', value: North for split}
+- select_option: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]:enabled', value: North}
 - press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-extract-page"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-pdf-partition-cancel"]'
@@ -66,7 +66,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Delivery details}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]', name: value, equals: North for split}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]', name: value, equals: North}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

@@ -33,7 +33,8 @@ steps:
 - wait_for: '[data-testid="taoffice-document-save"]'
 - assert_disabled: '[data-testid="taoffice-document-save"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
-- assert_not_visible: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-rotate"]'
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Protected contact}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/locked-order-form.pdf', sha256: '${fixture.taoffice_locked_form_sha}'}
@@ -51,7 +52,8 @@ steps:
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}
 - press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
 - wait_for: '[data-testid="taoffice-document-save"]'
-- assert_not_visible: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-rotate"]'
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Protected contact}
 - screenshot: reopened-encrypted-form.png
@@ -68,21 +70,21 @@ verification:
     - {step: 20, expectation: Save is unavailable while the document is locked.}
     - {step: 24, expectation: Save is disabled before changing the form.}
     - {step: 25, expectation: The status area reports that the encrypted PDF is unlocked.}
-    - {step: 26, expectation: A form-only password leaves the page editor unavailable.}
-    results: [19, 20, 24, 25, 26]
+    - {step: 27, expectation: A form-only password keeps page rotation disabled.}
+    results: [19, 20, 24, 25, 27]
   - id: verified-original-and-password
     ui_standard: [UI-FBK-03, UI-FOC-02]
     requirement: Saving commits the field to the original PDF, which still requires the original password and retains the form-only permissions.
-    actions: [28, 30, 34, 35, 38, 42, 45]
+    actions: [29, 31, 35, 36, 39, 43, 47]
     checkpoints:
-    - {step: 29, expectation: Before saving the original file retains the fixture digest.}
-    - {step: 31, expectation: The original-path save reports completion.}
-    - {step: 32, expectation: The editor keeps the Contact field focused after saving.}
-    - {step: 39, expectation: The reopened file rejects the incorrect password.}
-    - {step: 40, expectation: The failed password attempt keeps page content hidden.}
-    - {step: 44, expectation: The reopened form still refuses general page edits.}
-    - {step: 46, expectation: The original password opens the PDF and the field shows the saved value.}
-    results: [29, 31, 32, 39, 40, 44, 46]
+    - {step: 30, expectation: Before saving the original file retains the fixture digest.}
+    - {step: 32, expectation: The original-path save reports completion.}
+    - {step: 33, expectation: The editor keeps the Contact field focused after saving.}
+    - {step: 40, expectation: The reopened file rejects the incorrect password.}
+    - {step: 41, expectation: The failed password attempt keeps page content hidden.}
+    - {step: 46, expectation: The reopened form still refuses general page edits.}
+    - {step: 48, expectation: The original password opens the PDF and the field shows the saved value.}
+    results: [30, 32, 33, 40, 41, 46, 48]
   visual:
   - {check: File protection status and unlocked form values, method: automated, reason: The case checks the status and captures the reopened form.}
   native:

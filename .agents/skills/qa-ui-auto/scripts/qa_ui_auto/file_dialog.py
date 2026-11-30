@@ -13,11 +13,6 @@ from .deadline import remaining_timeout
 from .steps import StepError
 
 TITLES = {"save": "Save as", "open": "Select file to open", "folder": "Select save directory"}
-PLATFORMS = {"Linux": "linux", "Windows": "windows", "Darwin": "macos"}
-
-
-def valid_title(title):
-    return isinstance(title, str) and bool(title.strip()) and not any(ch in title for ch in "\r\n\0")
 
 
 def validate(ctx, args):
@@ -25,11 +20,7 @@ def validate(ctx, args):
         raise StepError("native_file_dialog: expected kind, action, path?, trigger?, title?")
     if args.get("kind") not in TITLES or args.get("action") not in {"choose", "cancel"}:
         raise StepError("native_file_dialog: kind save|open|folder and action choose|cancel required")
-    title = args.get("title")
-    if isinstance(title, dict):
-        if not title or (title.keys() - PLATFORMS.values()) or not all(map(valid_title, title.values())):
-            raise StepError("native_file_dialog: title map requires nonempty titles keyed by linux, windows or macos")
-    elif title is not None and not valid_title(title):
+    if args.get("title") is not None and (not isinstance(args["title"], str) or not args["title"].strip() or any(ch in args["title"] for ch in "\r\n\0")):
         raise StepError("native_file_dialog: title must be one nonempty native dialog title")
     if args.get("trigger") is not None and (not isinstance(args["trigger"], str) or not args["trigger"].strip()):
         raise StepError("native_file_dialog: trigger must be a selector")
@@ -57,15 +48,12 @@ def validate(ctx, args):
 
 def operate(ctx, args, path, click=None):
     from .folder_dialog import linux_dialog, run_picker
-    system = platform.system()
-    default_title = TITLES[args["kind"]]
-    title = args.get("title") or default_title
-    if isinstance(title, dict):
-        title = title.get(PLATFORMS.get(system), default_title)
+    title = args.get("title") or TITLES[args["kind"]]
     step_index = getattr(getattr(ctx, "fixture_context", None), "step_index", 0)
     record = {"kind": args["kind"], "action": args["action"], "path": str(path) if path else None,
               "title": title, "trigger": args.get("trigger"), "step_index": step_index, "passed": False}
     try:
+        system = platform.system()
         if system == "Linux":
             record.update(linux_dialog(ctx, path, title=title, kind=args["kind"], cancel_after_path=args["action"] == "cancel" and path is not None))
         else:

@@ -5,6 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-pdf, native-boundary, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-TAB-02, UI-FOC-02, UI-PAT-15]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -26,13 +27,14 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- click: '[data-testid="taoffice-pdf-edit-toggle"]'
-- wait_for: '[data-testid="taoffice-pdf-edit"]:focus'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
 - select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: note}
 - fill: {selector: '[data-testid="taoffice-pdf-edit-note"]', value: Check contract totals}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: ArrowRight}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - click: '[data-testid="taoffice-pdf-edit-rotate"]'
 - click: '[data-testid="taoffice-pdf-edit-later"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
@@ -44,7 +46,9 @@ steps:
 - click: '[data-testid="taoffice-pdf-edit-remove"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
 - assert_disabled: '[data-testid="taoffice-pdf-edit-remove"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - native_file_dialog:
     kind: save
     action: choose
@@ -66,7 +70,28 @@ steps:
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - eval_readonly:
     expression: document.querySelector('.taoffice-pdf-page canvas').height > document.querySelector('.taoffice-pdf-page canvas').width
-- click: '[data-testid="taoffice-pdf-edit-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - assert_disabled: '[data-testid="taoffice-pdf-edit-save"]'
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: signed-page-and-annotation-commands
+    ui_standard: [UI-TAB-02, UI-FOC-02, UI-PAT-15]
+    requirement: The signed PDF ribbon activates the expected panels and writes a copy that retains both the page rotation and note.
+    actions: [20, 25, 27, 29, 36, 42, 53, 58]
+    checkpoints:
+    - {step: 21, expectation: Keyboard navigation activates Annotate and leaves focus on its tab.}
+    - {step: 26, expectation: The note appears on the current page.}
+    - {step: 30, expectation: The reordered page retains its source ID and rotation.}
+    - {step: 43, expectation: The system chooser writes the selected PDF copy.}
+    - {step: 44, expectation: The original retains its checksum.}
+    - {step: 57, expectation: The surviving page reopens with intrinsic rotation.}
+    - {step: 59, expectation: The saved note reappears in Annotate.}
+    results: [21, 26, 30, 43, 44, 57, 59]
+  visual:
+  - {check: PDF rotation after reopen, method: automated, reason: Reads the actual canvas dimensions after opening the copy.}
+  native:
+  - {check: Native PDF copy, method: automated, reason: The owned OS save picker writes a copy to disk.}

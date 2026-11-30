@@ -16923,6 +16923,8 @@ files:
   - src-tauri/plugins/taoffice-pdf/renderer/PdfViewer.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPage.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfNavigation.jsx
+  - src-tauri/plugins/taoffice-pdf/renderer/PdfRibbon.jsx
+  - src-tauri/plugins/taoffice-pdf/renderer/PdfReadingBar.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPagePartition.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPassword.jsx
   - src-tauri/plugins/taoffice-excel/renderer/**
@@ -17970,6 +17972,18 @@ controls:
     kind: interactive
   - id: taoffice-pdf-edit-toggle
     selector: '[data-testid="taoffice-pdf-edit-toggle"]'
+    kind: interactive
+  - id: taoffice-pdf-ribbon-home
+    selector: '[data-testid="taoffice-pdf-ribbon-home"]'
+    kind: interactive
+  - id: taoffice-pdf-ribbon-annotate
+    selector: '[data-testid="taoffice-pdf-ribbon-annotate"]'
+    kind: interactive
+  - id: taoffice-pdf-ribbon-protect
+    selector: '[data-testid="taoffice-pdf-ribbon-protect"]'
+    kind: interactive
+  - id: taoffice-pdf-ribbon-expand
+    selector: '[data-testid="taoffice-pdf-ribbon-expand"]'
     kind: interactive
   - id: taoffice-pdf
     selector: '[data-testid="taoffice-pdf"]'

@@ -1,5 +1,5 @@
 import { openPdf, PasswordResponses } from "./pdfDocument.js";
-import { MAX_PAGE_SCALE, MIN_PAGE_SCALE, pageNumber, stepPageScale } from "./pdfGeometry.js";
+import { stepPageScale } from "./pdfGeometry.js";
 import { PdfPage } from "./PdfPage.jsx";
 import { PdfOutline, PdfSearch } from "./PdfNavigation.jsx";
 import { PdfThumbnails } from "./PdfThumbnails.jsx";
@@ -7,12 +7,13 @@ import { PdfPassword } from "./PdfPassword.jsx";
 import { PdfForms } from "./PdfForms.jsx";
 import { PdfEditPanel } from "./PdfEditPanel.jsx";
 import { PdfProtection } from "./PdfProtection.jsx";
+import { PdfReadingBar } from "./PdfReadingBar.jsx";
+import { PdfRibbon } from "./PdfRibbon.jsx";
 import { changePageLayout, originalPages } from "./pdfEditorState.js";
 import { usePdfForms } from "./usePdfForms.js";
 import { openPdfHost } from "./pdfHost.js";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
-import { LockKeyhole } from "lucide-react";
 import styles from "./pdfViewer.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -36,6 +37,8 @@ export default function PdfViewer({ document: source, active, api }) {
   const [rotation, setRotation] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
   const [navigation, setNavigation] = useState("thumbnails");
+  const [tab, setTab] = useState("home");
+  const [ribbonExpanded, setRibbonExpanded] = useState(true);
   const [highlight, setHighlight] = useState("");
   const [tool, setTool] = useState("");
   const [note, setNote] = useState("");
@@ -49,12 +52,10 @@ export default function PdfViewer({ document: source, active, api }) {
   const thumbnailButton = useRef(null);
   const focusThumbnails = useRef(false);
   const outlineButton = useRef(null);
-  const formButton = useRef(null);
-  const editorButton = useRef(null);
+  const ribbon = useRef(null);
   const published = useRef(null);
   const credential = useRef(null);
   const isMac = source.platform === "macos";
-  const modifier = isMac ? "⌘" : "Ctrl";
   const pages = useMemo(() => originalPages(pdf?.numPages ?? 0), [pdf]);
   const nativeWrite = Boolean(api?.native && source.saveCopy);
   const engine = nativeDocument?.pdf === pdf ? nativeDocument : null;
@@ -156,8 +157,16 @@ export default function PdfViewer({ document: source, active, api }) {
   }
   function changeNavigation(next) {
     setHighlight("");
-    if (next !== "edit" || navigation === "edit") setTool("");
     setNavigation(next === navigation ? null : next);
+  }
+  function activateTab(next) {
+    if (next !== tab) setTool("");
+    setTab(next);
+    setRibbonExpanded(true);
+  }
+  function toggleRibbon() {
+    if (ribbonExpanded) setTool("");
+    setRibbonExpanded(!ribbonExpanded);
   }
   function pageAction(action) {
     if (!selected) return;
@@ -169,8 +178,9 @@ export default function PdfViewer({ document: source, active, api }) {
     go(index < 0 ? currentPage : index + 1, next.length);
   }
   function closeEditor() {
-    changeNavigation(null);
-    editorButton.current?.focus();
+    setTool("");
+    setRibbonExpanded(false);
+    ribbon.current?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
   }
   function openSearch(origin) {
     searchReturnFocus.current = origin;
@@ -209,15 +219,14 @@ export default function PdfViewer({ document: source, active, api }) {
     event.stopPropagation();
   }
 
-  const pageLabel = label("页码", "Page number");
   const conflict = draft.original && draft.error.startsWith("conflict:");
   const readOnlyReason = engine?.error ?? engine?.host?.info.readOnlyReason
     ?? (engine?.host?.info.signed ? label("PDF 已签名", "This PDF is signed") : "");
-  const saveOutput = draft.savedCopy ? navigation === "edit" ? "taoffice-pdf-edit-output" : "taoffice-pdf-copy-output"
+  const saveOutput = draft.savedCopy ? tab === "page" ? "taoffice-pdf-edit-output" : "taoffice-pdf-copy-output"
     : "taoffice-pdf-save-output";
   return <div className="taoffice-pdf" data-testid="taoffice-pdf" onKeyDown={onViewerKey}>
     <style>{styles}</style>
-    <div className="taoffice-pdf-toolbar" role="group" aria-label={label("PDF 工具栏", "PDF controls")}>
+    <div className="taoffice-pdf-toolbar" role="group" aria-label={label("PDF 文件操作", "PDF file actions")}>
       {draft.original && <Button data-testid="taoffice-document-save" variant="primary"
         disabled={!draft.dirty} busy={draft.saving} onClick={() => void draft.save().catch(() => {})}>
         {label("保存", "Save")}
@@ -226,61 +235,40 @@ export default function PdfViewer({ document: source, active, api }) {
         disabled={draft.saving} onClick={source.openDrafts}>
         {label("恢复草稿…", "Recover draft…")}
       </Button>}
-      <button type="button" className="taomni-btn" data-testid="taoffice-pdf-previous"
-        disabled={!pdf || currentPage <= 1} onClick={() => go(currentPage - 1)}>{label("上一页", "Previous page")}</button>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const number = pageNumber(pageInput, pageCount);
-        if (number === null) setPageError(true);
-        else go(number);
-      }}>
-        <input className="taomni-input" data-testid="taoffice-pdf-page-number" aria-label={pageLabel}
-          aria-invalid={pageError} inputMode="numeric" value={pageInput} disabled={!pdf}
-          onChange={(event) => { setPageInput(event.target.value); setPageError(false); }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && pageInput !== String(currentPage)) {
-              event.stopPropagation();
-              go(currentPage);
-            }
-          }} />
-        <span data-testid="taoffice-pdf-page-count" className="tabular-nums">/ {pageCount || "—"}</span>
-      </form>
-      <button type="button" className="taomni-btn" data-testid="taoffice-pdf-next"
-        disabled={!pdf || currentPage >= pageCount} onClick={() => go(currentPage + 1)}>{label("下一页", "Next page")}</button>
-      <button type="button" className="taomni-btn" data-testid="taoffice-pdf-zoom-out"
-        title={`${label("缩小", "Zoom out")} (${modifier}+-)`}
-        disabled={!pdf || scale === null || (zoom ?? scale) <= MIN_PAGE_SCALE} onClick={() => changeZoom(-1)}>{label("缩小", "Zoom out")}</button>
-      <button type="button" className="taomni-btn" data-testid="taoffice-pdf-zoom-in"
-        title={`${label("放大", "Zoom in")} (${modifier}+=)`}
-        disabled={!pdf || scale === null || (zoom ?? scale) >= MAX_PAGE_SCALE} onClick={() => changeZoom(1)}>{label("放大", "Zoom in")}</button>
-      <button type="button" className="taomni-btn" data-testid="taoffice-pdf-fit"
-        title={`${label("适应宽度", "Fit width")} (${modifier}+0)`}
-        disabled={!pdf} aria-pressed={zoom === null} onClick={() => setZoom(null)}>{label("适应宽度", "Fit width")}</button>
-      <button type="button" className="taomni-btn" data-testid="taoffice-pdf-rotate"
-        disabled={!pdf} onClick={() => setRotation((value) => (value + 90) % 360)}>{label("向右旋转", "Rotate right")}</button>
-      <button type="button" className="taomni-btn" data-testid="taoffice-pdf-find"
-        title={`${label("查找文字", "Find text")} (${modifier}+F)`}
-        disabled={!pdf} aria-expanded={navigation === "search"}
-        onClick={(event) => navigation === "search" ? closeSearch() : openSearch(event.currentTarget)}>
-        {label("查找文字", "Find text")}
-      </button>
-      <button ref={outlineButton} type="button" className="taomni-btn" data-testid="taoffice-pdf-outline-toggle"
-        disabled={!pdf} aria-expanded={navigation === "outline"} onClick={() => changeNavigation("outline")}>
-        {label("大纲", "Outline")}
-      </button>
-      <Button ref={thumbnailButton} data-testid="taoffice-pdf-thumbnails-toggle" disabled={!pageCount}
-        aria-expanded={navigation === "thumbnails"} onClick={toggleThumbnails}>
-        {label("缩略图", "Thumbnails")}
-      </Button>
-      {draft.fields.length > 0 && <button ref={formButton} type="button" className="taomni-btn" data-testid="taoffice-pdf-form-toggle"
-        aria-expanded={navigation === "form"} onClick={() => changeNavigation("form")}>
-        {label("表单字段", "Form fields")}
-      </button>}
-      {draft.canEditPages && <button ref={editorButton} type="button" className="taomni-btn" data-testid="taoffice-pdf-edit-toggle"
-        aria-expanded={navigation === "edit"} onClick={() => navigation === "edit" ? closeEditor() : changeNavigation("edit")}>
-        {label("编辑页面", "Edit pages")}
-      </button>}
+      <span className="taoffice-pdf-title" data-taomni-tooltip={source.name}>{source.name}</span>
     </div>
+    <PdfRibbon label={label} ready={Boolean(selected)} tab={tab} expanded={ribbonExpanded}
+      activate={activateTab} toggle={toggleRibbon} root={ribbon}>
+      {(current) => {
+        if (current === "home") return <div className="taoffice-pdf-toolbar" role="group"
+          aria-label={label("查找与视图", "Find and view")}>
+          <Button data-testid="taoffice-pdf-fit" disabled={!pdf} aria-pressed={zoom === null}
+            onClick={() => setZoom(null)}>{label("适应宽度", "Fit width")}</Button>
+          <Button data-testid="taoffice-pdf-find" disabled={!pdf} aria-expanded={navigation === "search"}
+            onClick={(event) => navigation === "search" ? closeSearch() : openSearch(event.currentTarget)}>
+            {label("查找文字", "Find text")}
+          </Button>
+          <Button ref={outlineButton} data-testid="taoffice-pdf-outline-toggle"
+            disabled={!pdf} aria-expanded={navigation === "outline"} onClick={() => changeNavigation("outline")}>
+            {label("大纲", "Outline")}
+          </Button>
+          <Button ref={thumbnailButton} data-testid="taoffice-pdf-thumbnails-toggle" disabled={!pageCount}
+            aria-expanded={navigation === "thumbnails"} onClick={toggleThumbnails}>
+            {label("缩略图", "Thumbnails")}
+          </Button>
+        </div>;
+        if (current === "form") return <PdfForms form={draft} label={label} active={active}
+          onPage={goSource} onClose={closeEditor} />;
+        if (!selected) return null;
+        return <>
+          <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
+            onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
+            onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active}
+            onPartitioned={(remaining) => go(currentPage, remaining.length)} tab={current} />
+          {current === "protect" && <PdfProtection draft={draft} label={label} active={active} source={source} />}
+        </>;
+      }}
+    </PdfRibbon>
     {pdf && nativeWrite && !engine && <p role="status">{label("正在准备 PDF 编辑…", "Preparing PDF editing…")}</p>}
     {readOnlyReason && <div className="taoffice-pdf-form-actions">
       <p role="status">{readOnlyReason}</p>
@@ -302,14 +290,6 @@ export default function PdfViewer({ document: source, active, api }) {
     {pdf && navigation === "search" && <PdfSearch pdf={pdf} layout={draft.layout} label={label} input={searchInput}
       onMatch={(number, query) => { setHighlight(query); if (number) goSource(number); }}
       onClose={closeSearch} />}
-    {pdf && <PdfForms form={draft} label={label} active={active} expanded={navigation === "form"}
-      onPage={goSource}
-      onClose={() => { changeNavigation(null); formButton.current?.focus(); }} />}
-    {selected && navigation === "edit" && <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
-      onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
-      onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active}
-      onPartitioned={(remaining) => go(currentPage, remaining.length)} />}
-    {pdf && navigation === "edit" && <PdfProtection draft={draft} label={label} active={active} source={source} />}
     <div className="taoffice-pdf-reading">
       {pdf && navigation === "outline" && <PdfOutline pdf={pdf} label={label} onGo={goSource}
         onClose={() => { changeNavigation(null); outlineButton.current?.focus(); }} />}
@@ -348,8 +328,8 @@ export default function PdfViewer({ document: source, active, api }) {
           viewportWidth={zoom ? 0 : viewportWidth} label={label} />}
       </div>
     </div>
-    {engine?.host?.info.encrypted && <p role="status" className="taoffice-pdf-security" data-testid="taoffice-pdf-security">
-      <LockKeyhole size={14} aria-hidden="true" />{label("已加密 · 已解锁", "Encrypted · Unlocked")}
-    </p>}
+    <PdfReadingBar ready={Boolean(pdf)} page={currentPage} pageCount={pageCount} pageInput={pageInput} pageError={pageError}
+      onPageInput={setPageInput} onPageError={setPageError} go={go} zoom={zoom} scale={scale} changeZoom={changeZoom}
+      rotate={() => setRotation((value) => (value + 90) % 360)} encrypted={Boolean(engine?.host?.info.encrypted)} label={label} />
   </div>;
 }
