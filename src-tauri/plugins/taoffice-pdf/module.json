@@ -20,6 +20,6 @@
   "dataSchemaVersion": 1,
   "backupPaths": ["plugins/taoffice-pdf/data/document-versions", "plugins/taoffice-pdf/data/document-drafts"],
   "legacyTables": [],
-  "vaultFixedKeys": ["taoffice-pdf.draft-key-v1"],
+  "vaultFixedKeys": [],
   "snapshot": "file"
 }
