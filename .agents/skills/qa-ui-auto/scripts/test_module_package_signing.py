@@ -357,6 +357,35 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
             helpers["stage_frontend"](trusted, payload, source, tooling, slug)
             self.assertEqual((payload / "frontend/screenshot-ocr/eng.traineddata.gz").read_bytes(), changed.read_bytes())
 
+    def test_visio_stages_the_verified_drawio_editor_and_licenses(self):
+        helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))
+        source, tooling, slug = "a" * 40, "b" * 40, "taoffice-visio"
+        assets = {
+            "index.js", "visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt",
+            "drawio-editor.js", "drawio-editor.sandbox.html",
+            "LICENSE.drawio.txt", "LICENSE.architects-daughter.txt",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = root / "unsigned-visio"
+            payload.mkdir()
+            shutil.copyfile(ROOT / "src-tauri/plugins" / slug / "module.json", payload / "module.json")
+            trusted = root / "trusted-frontend"
+            trusted.mkdir()
+            for name in assets:
+                (trusted / name).write_bytes(name.encode())
+            files = helpers["frontend_files"](trusted, slug, with_receipt=False)
+            receipt = helpers["frontend_receipt"](files, source, tooling, slug)
+            self.assertEqual(set(receipt["files"]), assets)
+            (trusted / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+            sandbox = trusted / "drawio-editor.sandbox.html"
+            sandbox.write_bytes(b"changed while staging")
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+            sandbox.write_bytes(sandbox.name.encode())
+            helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+            self.assertEqual({file.name for file in (payload / "frontend").iterdir()}, assets)
+
     def test_source_module_metadata_and_unsigned_file_changes_are_rejected(self):
         for change in ["source", "module", "permissions", "frontend-entry", "extra-file", "frontend-bytes", "secondary-chunk"]:
             module = "hello-plugin" if change in {"frontend-bytes", "secondary-chunk"} else "mfa"

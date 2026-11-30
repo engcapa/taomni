@@ -45,7 +45,11 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
                          "legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt",
                          "slide-structure.worker.txt", "presentation-wasm.wasm"})
     if slug == "taoffice-visio":
-        expected.update({"visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt"})
+        expected.update({
+            "visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt",
+            "drawio-editor.js", "drawio-editor.sandbox.html",
+            "LICENSE.drawio.txt", "LICENSE.architects-daughter.txt",
+        })
     if slug == "taoffice-image":
         expected.update({"heif.wasm", "heif-third-party-notices.txt"})
     if slug == "taoffice-word":
