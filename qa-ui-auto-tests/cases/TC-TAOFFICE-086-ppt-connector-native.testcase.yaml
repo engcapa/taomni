@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-086
 title: PowerPoint attaches a straight connector between two slide shapes
-description: Save and reopen the connector through the signed PowerPoint plugin.
+description: Save and reopen an attached connector and a new rectangle through the signed PowerPoint plugin.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
@@ -30,7 +30,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
 - assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
 - press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Quarterly review"]'
 - assert_text: {selector: '[data-testid="taoffice-ppt-connector-status"]', contains: Select the first shape}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]', key: Enter}
 - assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"][data-connector-start="true"][aria-pressed="true"]'
@@ -40,13 +40,17 @@ steps:
 - assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
 - press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
 - click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]'
-- press: ArrowUp
+- press: ArrowDown
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
 - press: Space
 - wait_for: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
 - assert_focus_on: '[data-testid="taoffice-ppt-connect-shapes"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-insert-rectangle"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"][data-movable="true"][aria-pressed="true"]', timeout_sec: 40}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
 - press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
@@ -55,6 +59,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
 - assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"][data-movable="true"]'
 - screenshot: saved-slide-connector.png
 - assert_no_runtime_errors: null
 verification:
@@ -78,16 +83,26 @@ verification:
     - {step: 38, expectation: The updated slide preview finishes rendering.}
     - {step: 39, expectation: The new connector marks the current presentation unsaved.}
     results: [21, 23, 24, 26, 27, 29, 30, 34, 36, 37, 38, 39]
+  - id: insert-canvas-rectangle
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-LST-05, UI-PAT-15]
+    requirement: Inserting a rectangle creates an independent selected and movable object in the current slide.
+    actions: [40]
+    checkpoints:
+    - {step: 41, expectation: The new rectangle is selected and movable.}
+    - {step: 42, expectation: Focus moves from the command to that rectangle.}
+    - {step: 43, expectation: The updated slide finishes rendering.}
+    results: [41, 42, 43]
   - id: original-slide-connector
     ui_standard: [UI-FBK-03]
-    requirement: The signed module writes the attached connector to the original PPTX and reads it back from disk.
-    actions: [41, 45]
+    requirement: The signed module writes the connector and rectangle to the original PPTX and reads them back from disk.
+    actions: [45, 49]
     checkpoints:
-    - {step: 40, expectation: The original bytes match the fixture before Save.}
-    - {step: 42, expectation: The original-path save clears the dirty state.}
-    - {step: 46, expectation: The same slide renders when reopened.}
-    - {step: 47, expectation: The reopened slide reads the same endpoint IDs.}
-    results: [40, 42, 46, 47]
+    - {step: 44, expectation: The original bytes match the fixture before Save.}
+    - {step: 46, expectation: The original-path save clears the dirty state.}
+    - {step: 50, expectation: The same slide renders when reopened.}
+    - {step: 51, expectation: The reopened slide reads the same endpoint IDs.}
+    - {step: 52, expectation: The reopened rectangle remains movable.}
+    results: [44, 46, 50, 51, 52]
   visual:
   - {check: Selected endpoint and decoded slide, method: automated, reason: The case reads the marked endpoint and captures the new slide preview.}
   native:

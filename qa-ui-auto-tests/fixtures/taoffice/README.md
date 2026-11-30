@@ -20,7 +20,7 @@ WinRAR 6.11 created `records.RAR` with `-ma5 -m5 -s` and `legacy.rar` with `-ma4
 
 `shift-work.mppx` adds named resources and two assignments to the holiday-aware shift plan. It exercises new tasks, dependency recalculation and resource assignment round trips.
 
-`ppt-review.pptx` contains two slides with mixed text runs, table cells, notes and chart content. Regenerate it with `node qa-ui-auto-tests/fixtures/taoffice/ppt-build-review.mjs`. The edit checks compare the saved slide and the original OPC parts.
+`ppt-review.pptx` contains two slides with mixed text runs, table cells, notes and chart content. The first slide has a gap in its drawing IDs. Regenerate it with `node qa-ui-auto-tests/fixtures/taoffice/ppt-build-review.mjs <pptxgenjs_helpers-directory>`. The edit checks compare the saved slide and the original OPC parts.
 
 `media-edit.webm` and `media-legacy.*` use synthetic test patterns and tones. The browser case trims the VP8/Opus WebM fixture. The native cases open AVI, FLV, WMV and RealMedia, and save a resized H.264/AAC copy of the AVI.
 

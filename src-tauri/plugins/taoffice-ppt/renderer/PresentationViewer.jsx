@@ -1,4 +1,4 @@
-import { LayoutTemplate, TextCursorInput } from "lucide-react";
+import { LayoutTemplate, Square, TextCursorInput } from "lucide-react";
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
@@ -116,8 +116,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canEdit = canSave && presentation.editable && page.paragraphs.length > 0;
   const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new" && !master;
   const permitted = canSave && presentation.canReorder;
-  const permitTextBoxes = canSave && presentation.editable;
-  const boxes = useMemo(() => permitTextBoxes ? canvasTextBoxes(presentation, page) : [], [permitTextBoxes, presentation, page]);
+  const permitCanvasEdits = canSave && presentation.editable;
+  const boxes = useMemo(() => permitCanvasEdits ? canvasTextBoxes(presentation, page) : [], [permitCanvasEdits, presentation, page]);
   const layouts = useMemo(() => slideLayouts(presentation), [presentation]);
   const editingMaster = Boolean(master);
   const layoutOptions = useMemo(() => editingMaster ? availableSlideLayouts(presentation.parts, page.path, layouts) : [],
@@ -127,8 +127,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const currentLayout = draft.edits.get(layoutKey) ?? originalLayout;
   const masterChoice = master?.choice?.path === page.path ? master.choice.layout : currentLayout;
   const structure = useSlideStructure({ draft, edits: draft.edits, presentation, slide: page.path, active, permitted,
-    permitTextBoxes, paused: mode !== "preview" || Boolean(master) || draft.saving, focusSelection(path, focus, shapeId) {
-      if (shapeId) setRequestedBox(focus ? { path, id: shapeId, trigger: document.activeElement } : null);
+    permitCanvasEdits, paused: mode !== "preview" || Boolean(master) || draft.saving, focusSelection(path, focus, shapeId, editText) {
+      if (shapeId) setRequestedBox(focus ? { path, id: shapeId, editText, trigger: document.activeElement } : null);
       else focusSlide.current = focus;
       setSelectedSlide(path);
     }, label });
@@ -194,10 +194,10 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const slideTitle = titles[slide];
   const description = slideTitle ? pageStatus + " · " + slideTitle : pageStatus;
   const textBoxLabel = label("文本框", "Text box");
-  const canvasUnavailable = mode !== "preview" || Boolean(master) || !permitTextBoxes || structure.pending || draft.saving;
+  const canvasUnavailable = mode !== "preview" || Boolean(master) || !permitCanvasEdits || structure.pending || draft.saving;
   const connector = useSlideConnectors({ presentation, path: page.path, boxes, draft, active,
     editable: !canvasUnavailable, label });
-  const canvasReason = !permitTextBoxes ? label("当前演示文稿为只读。", "This presentation is read-only.")
+  const canvasReason = !permitCanvasEdits ? label("当前演示文稿为只读。", "This presentation is read-only.")
     : mode !== "preview" || master ? label("先返回幻灯片画布。", "Return to the slide canvas first.")
       : canvasUnavailable ? label("正在更新演示文稿…", "Updating presentation…") : "";
   const masterAvailable = canSave && mode === "preview" && layouts.length > 0 && Boolean(currentLayout);
@@ -300,7 +300,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           label: label("文本", "Text"),
           content: <>
             <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-ppt-insert-textbox" label={textBoxLabel}
-              disabled={!permitTextBoxes || mode !== "preview" || Boolean(master)} aria-disabled={canvasUnavailable || undefined}
+              disabled={!permitCanvasEdits || mode !== "preview" || Boolean(master)} aria-disabled={canvasUnavailable || undefined}
               aria-describedby={canvasReason ? canvasHint : undefined} onClick={() => {
                 if (!canvasUnavailable) void structure.change("textBox", textBoxLabel);
               }}>
@@ -310,7 +310,17 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           </>,
         }, {
           label: label("插图", "Illustrations"),
-          content: <SlideConnectorControl control={connector.control} label={label} />,
+          content: <>
+            <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-ppt-insert-rectangle"
+              label={label("插入矩形", "Insert rectangle")} disabled={!permitCanvasEdits || mode !== "preview" || Boolean(master)}
+              aria-disabled={canvasUnavailable || undefined} aria-describedby={canvasReason ? canvasHint : undefined}
+              onClick={() => {
+                if (!canvasUnavailable) void structure.change("shape", label("矩形", "Rectangle"));
+              }}>
+              <Square size={17} aria-hidden="true" />
+            </IconButton>
+            <SlideConnectorControl control={connector.control} label={label} />
+          </>,
         }] },
         { id: "design", label: label("设计", "Design"), groups: [{
           label: label("母版", "Master"),
@@ -357,7 +367,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
-        canvas={permitTextBoxes ? { boxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
+        canvas={permitCanvasEdits ? { boxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
           requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
         transition={active && transitionPreview?.path === page.path ? transitionPreview : null}

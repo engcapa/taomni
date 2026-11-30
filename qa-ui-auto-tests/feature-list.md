@@ -17176,6 +17176,9 @@ controls:
   - id: taoffice-ppt-connect-shapes
     selector: '[data-testid="taoffice-ppt-connect-shapes"]'
     kind: interactive
+  - id: taoffice-ppt-insert-rectangle
+    selector: '[data-testid="taoffice-ppt-insert-rectangle"]'
+    kind: interactive
   - id: taoffice-ppt-connector-status
     selector: '[data-testid="taoffice-ppt-connector-status"]'
     kind: display

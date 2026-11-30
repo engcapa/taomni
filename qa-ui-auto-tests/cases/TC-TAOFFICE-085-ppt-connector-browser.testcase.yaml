@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-085
 title: PowerPoint attaches a straight connector between two slide shapes
-description: Select two canvas objects, cancel and retry, then undo and redo the connector.
+description: Select two canvas objects, cancel and retry, undo and redo the connector, and insert a movable rectangle.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-ppt, ui-contract]
@@ -22,7 +22,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
 - assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
 - press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Quarterly review"]'
 - assert_text: {selector: '[data-testid="taoffice-ppt-connector-status"]', contains: Select the first shape}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]', key: Enter}
 - assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"][data-connector-start="true"][aria-pressed="true"]'
@@ -32,7 +32,7 @@ steps:
 - assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
 - press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
 - click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]'
-- press: ArrowUp
+- press: ArrowDown
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
 - press: Space
 - wait_for: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
@@ -43,6 +43,10 @@ steps:
 - assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
 - press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Control+y, macos_key: Meta+Shift+z}
 - assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-insert-rectangle"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"][data-movable="true"][aria-pressed="true"]', timeout_sec: 40}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
 - screenshot: slide-connector.png
 - assert_no_runtime_errors: null
@@ -75,6 +79,15 @@ verification:
     - {step: 33, expectation: Undo removes the connector.}
     - {step: 35, expectation: Redo restores both attachments.}
     results: [33, 35]
+  - id: insert-canvas-rectangle
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-LST-05, UI-PAT-15]
+    requirement: Inserting a rectangle creates an independent selected and movable object in the current slide.
+    actions: [37]
+    checkpoints:
+    - {step: 38, expectation: The new rectangle is selected and movable.}
+    - {step: 39, expectation: Focus moves from the command to that rectangle.}
+    - {step: 40, expectation: The updated slide finishes rendering.}
+    results: [38, 39, 40]
   visual:
   - {check: Selected endpoint and decoded slide, method: automated, reason: The case reads the marked endpoint and captures the new slide preview.}
   native:

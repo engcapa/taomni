@@ -12,6 +12,13 @@ export async function editSlideStructure(wasm, bytes, { type, index, layout, nam
       const height = Math.round(heightEmu * 0.16);
       deck.addTextBox(slide.id, { name, text: " ", style: { fontSizePt: 20 },
         rect: { x: Math.round((widthEmu - width) / 2), y: Math.round((heightEmu - height) / 2), width, height } });
+    } else if (type === "shape") {
+      const width = Math.round(widthEmu * 0.18);
+      const height = Math.round(heightEmu * 0.16);
+      const offset = slide.shapes.length % 5;
+      deck.addShape(slide.id, { name, geometry: "rect", fill: "#4472C4",
+        rect: { x: Math.round(widthEmu * (0.2 + offset * 0.05)), y: Math.round(heightEmu * (0.36 + offset * 0.03)),
+          width, height } });
     } else if (type === "insert") {
       if (!deck.layouts().some(({ id }) => id === layout)) throw new Error("The slide layout is unavailable.");
       deck.insertSlide(index + 1, layout);

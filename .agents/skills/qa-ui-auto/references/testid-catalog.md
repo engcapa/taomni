@@ -1529,6 +1529,7 @@
 - `[data-testid="taoffice-ppt-transition-preview"]` — interactive — F-FILEOPEN-1.taoffice-ppt-transition-preview
 - `[data-testid="taoffice-ppt-insert-textbox"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-textbox
 - `[data-testid="taoffice-ppt-connect-shapes"]` — interactive — F-FILEOPEN-1.taoffice-ppt-connect-shapes
+- `[data-testid="taoffice-ppt-insert-rectangle"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-rectangle
 - `[data-testid="taoffice-ppt-connector-status"]` — display — F-FILEOPEN-1.taoffice-ppt-connector-status
 - `[data-testid="taoffice-ppt-canvas"]` — display — F-FILEOPEN-1.taoffice-ppt-canvas
 - `[data-testid="taoffice-ppt-canvas-box"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-box

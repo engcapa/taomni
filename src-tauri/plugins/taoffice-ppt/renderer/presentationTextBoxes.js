@@ -38,10 +38,10 @@ function neutralIndent(element) {
   }
 }
 
-export function checkedTextBoxInsertion(before, bytes, index) {
+export function checkedCanvasShapeInsertion(before, bytes, index, textBox) {
   const after = openPresentation(bytes, before.parts);
   const path = before.slides[index]?.path;
-  const fail = () => { throw new Error("The text box could not be saved without changing existing slide content."); };
+  const fail = () => { throw new Error("The object could not be added without changing existing slide content."); };
   if (!path || after.slides[index]?.path !== path || !after.editable
     || Object.keys(after.parts).length !== Object.keys(before.parts).length
     || Object.keys(before.parts).some((part) => part !== path && before.parts[part] !== after.parts[part])) fail();
@@ -54,8 +54,9 @@ export function checkedTextBoxInsertion(before, bytes, index) {
     (shape) => shape.localName === "sp" && !retainedIds.has(idOf(shape)));
   const shape = created[0];
   const id = shape && idOf(shape);
-  if (created.length !== 1 || !/^\d+$/u.test(id ?? "") || Number(id) < 1 || Number(id) > 0xffffffff
-    || !canvasTextBoxes(after, after.slides[index]).some((box) => box.id === id && box.paragraphs.length)) fail();
+  if (created.length !== 1 || !/^\d+$/u.test(id ?? "") || Number(id) < 1 || Number(id) > 0xffffffff) fail();
+  const added = canvasTextBoxes(after, after.slides[index]).find((box) => box.id === id);
+  if (textBox ? !added?.paragraphs.length : !added?.move || !added?.resize || !added?.connectable) fail();
   const drawingIds = Array.from(updated.getElementsByTagNameNS(updated.namespaceURI, "cNvPr"),
     (item) => Number(item.getAttribute("id")));
   if (new Set(drawingIds).size !== drawingIds.length) fail();

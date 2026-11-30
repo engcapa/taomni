@@ -54,7 +54,8 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
     consumed.current = requested;
     if (requested.trigger !== document.activeElement) return;
     setSelected(requested.id);
-    setEditing(requested.id);
+    if (requested.editText) setEditing(requested.id);
+    else buttons.current.get(requested.id)?.focus({ preventScroll: true });
   }, [requested, extent, active, boxes]);
 
   React.useLayoutEffect(() => {

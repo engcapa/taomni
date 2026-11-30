@@ -7,7 +7,8 @@ import { openPresentation, savePresentationCopy } from "./presentationPackage.js
 import { checkedSlideStructure } from "./presentationStructure.js";
 import { slideLayouts } from "./presentationLayouts.js";
 import { editSlideStructure } from "./presentationStructureEngine.js";
-import { canvasTextBoxes, checkedTextBoxInsertion } from "./presentationTextBoxes.js";
+import { canvasTextBoxes, checkedCanvasShapeInsertion } from "./presentationTextBoxes.js";
+import { readSlideConnectors, slideConnectorKey } from "./presentationConnections.js";
 
 const require = createRequire(import.meta.url);
 const wasm = readFileSync(join(dirname(require.resolve("@betteroffice/pptx")), "generated/pptx_wasm_lean_bg.wasm"));
@@ -82,7 +83,7 @@ describe("PowerPoint slide structure", () => {
     const original = openPresentation(fixture);
     const command = { type: "textBox", index: 1, name: "Text box" };
     const bytes = await editSlideStructure(wasm, fixture, command);
-    const { presentation, shapeId } = checkedTextBoxInsertion(original, bytes, command.index);
+    const { presentation, shapeId } = checkedCanvasShapeInsertion(original, bytes, command.index, true);
     const [appendix] = presentation.slides.slice(1);
     const target = canvasTextBoxes(presentation, appendix).find((item) => item.id === shapeId);
     expect(target.name).toBe("Text box");
@@ -94,5 +95,33 @@ describe("PowerPoint slide structure", () => {
     expect(reopened.slides[1].visible).toContain("Delivery appendix");
     expect(reopened.parts[original.slides[0].path]).toEqual(original.parts[original.slides[0].path]);
     expect(reopened.parts["ppt/charts/chart1.xml"]).toEqual(original.parts["ppt/charts/chart1.xml"]);
+  });
+
+  it("adds a movable and connectable rectangle to the selected slide", async () => {
+    const original = openPresentation(fixture);
+    const command = { type: "shape", index: 1, name: "Rectangle" };
+    const result = await editSlideStructure(wasm, fixture, command);
+    const { presentation, shapeId } = checkedCanvasShapeInsertion(original, result, command.index, false);
+    const saved = openPresentation(savePresentationCopy(presentation, empty));
+    const box = canvasTextBoxes(saved, saved.slides[1]).find(({ id }) => id === shapeId);
+    expect(box).toMatchObject({ name: "Rectangle", move: true, resize: true, connectable: true, paragraphs: [] });
+    expect(saved.slides[1].visible).toEqual(original.slides[1].visible);
+    for (const [part, bytes] of Object.entries(original.parts)) {
+      if (part !== original.slides[1].path) expect(saved.parts[part], part).toEqual(bytes);
+    }
+  });
+
+  it("adds a rectangle to a slide with an attached connector", async () => {
+    const source = openPresentation(fixture);
+    const { path } = source.slides[0];
+    const endpoints = [{ start: "3", end: "4" }];
+    const bytes = savePresentationCopy(source, new Map([[slideConnectorKey(path), endpoints]]));
+    const original = openPresentation(bytes);
+    const command = { type: "shape", index: 0, name: "Rectangle" };
+    const result = await editSlideStructure(wasm, bytes, command);
+    const { presentation, shapeId } = checkedCanvasShapeInsertion(original, result, command.index, false);
+    expect(canvasTextBoxes(presentation, presentation.slides[0]).find(({ id }) => id === shapeId))
+      .toMatchObject({ name: "Rectangle", move: true, resize: true, connectable: true });
+    expect(readSlideConnectors(presentation.parts, path)).toEqual(endpoints);
   });
 });
