@@ -112,6 +112,8 @@ requires_plugin:
   TC-TAOFFICE-108: taoffice-word
   TC-TAOFFICE-109: taoffice-excel
   TC-TAOFFICE-110: taoffice-excel
+  TC-TAOFFICE-111: taoffice-word
+  TC-TAOFFICE-112: taoffice-word
   TC-UIC-DLG-ppt-slide-show-browser: taoffice-ppt
   TC-UIC-DLG-ppt-slide-show-native: taoffice-ppt
   TC-UIC-DLG-ppt-picture-align-browser: taoffice-ppt
@@ -221,6 +223,8 @@ cases:
 - TC-TAOFFICE-108
 - TC-TAOFFICE-109
 - TC-TAOFFICE-110
+- TC-TAOFFICE-111
+- TC-TAOFFICE-112
 - TC-TAOFFICE-023
 - TC-TAOFFICE-024
 - TC-TAOFFICE-025

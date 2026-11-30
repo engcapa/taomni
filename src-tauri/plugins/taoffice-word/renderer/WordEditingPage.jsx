@@ -1,14 +1,16 @@
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
 import { orientationKey } from "./wordFormatting.js";
-import { wordPageLayout, wordPaperStyle, wordParagraphStyle } from "./wordPageLayout.js";
+import { wordPaperStyle, wordParagraphStyle } from "./wordPageLayout.js";
+import { WordFindText } from "./WordFind.jsx";
 import { WordTextBox } from "./WordTextBox.jsx";
 import { ordinaryWordParagraph } from "./wordParagraphStructure.js";
 
 const { React } = globalThis.__taomniHost;
 
-export function WordEditingPage({ document, model, draft, editor, label, zoom, selectParagraph, onSelectRange, onStructure }) {
-  const { pages, sections, formatting, textBoxes } = React.useMemo(() => wordPageLayout(document, model), [document, model]);
+export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
+  selectParagraph, onSelectRange, onStructure, matches, activeMatch }) {
+  const { pages, sections, formatting, textBoxes } = layout;
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
   const focusRequest = React.useRef(null);
@@ -75,12 +77,17 @@ export function WordEditingPage({ document, model, draft, editor, label, zoom, s
         <td key={col} colSpan={cell.span}>{cell.blocks.map(renderBlock)}</td>)}</tr>)}</tbody>
     </table>;
     const { paragraph, heading, align } = block;
-    if (!paragraph) return <p key={key} style={{ textAlign: align }}>{block.text || "\u00a0"}</p>;
+    const highlights = matches?.get(block);
+    if (!paragraph) return <p key={key} style={{ textAlign: align }}>
+      <WordFindText text={block.text || "\u00a0"} matches={highlights} selected={activeMatch} />
+    </p>;
     const value = draft.edits.get(paragraph.id) ?? paragraph.text;
     const name = paragraph.tableDepth ? label("表格单元格段落", "Table cell paragraph") : label("正文段落", "Body paragraph");
     return <label key={key} className="taoffice-word-line" data-heading={heading}
       style={wordParagraphStyle(block, formatting, draft.edits)}>
-      <span aria-hidden="true">{value + "\u200b"}</span>
+      <span aria-hidden="true">
+        <WordFindText text={value} matches={highlights} selected={activeMatch} />{"\u200b"}
+      </span>
       <DocumentTextInput as="textarea" data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
         data-word-paragraph={paragraph.index}
         data-location={paragraph.tableDepth ? "table" : "body"} ref={paragraph.id === 0 ? editor : undefined}

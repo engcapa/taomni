@@ -16896,6 +16896,7 @@ TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复�
 TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放器的恢复操作。
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
 TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开、键盘浏览与源文件摘要。
+TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
 
 <!-- feature
 id: F-FILEOPEN-1
@@ -17859,6 +17860,47 @@ controls:
     kind: display
   - id: taoffice-word-ribbon-tab-review
     selector: '[data-testid="taoffice-word-ribbon-tab-review"]'
+    kind: interactive
+  - id: taoffice-word-find
+    selector: '[data-testid="taoffice-word-find"]'
+    kind: display
+  - id: taoffice-word-find-open
+    selector: '[data-testid="taoffice-word-find-open"]'
+    kind: interactive
+  - id: taoffice-word-find-input
+    selector: '[data-testid="taoffice-word-find-input"]'
+    kind: interactive
+  - id: taoffice-word-find-count
+    selector: '[data-testid="taoffice-word-find-count"]'
+    kind: display
+  - id: taoffice-word-find-feedback
+    selector: '[data-testid="taoffice-word-find-feedback"]'
+    kind: display
+  - id: taoffice-word-find-previous
+    selector: '[data-testid="taoffice-word-find-previous"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-word-find-next
+    selector: '[data-testid="taoffice-word-find-next"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-word-find-close
+    selector: '[data-testid="taoffice-word-find-close"]'
+    kind: interactive
+  - id: taoffice-word-find-toggle-replace
+    selector: '[data-testid="taoffice-word-find-toggle-replace"]'
+    kind: interactive
+  - id: taoffice-word-replace-open
+    selector: '[data-testid="taoffice-word-replace-open"]'
+    kind: interactive
+  - id: taoffice-word-replace-input
+    selector: '[data-testid="taoffice-word-replace-input"]'
+    kind: interactive
+  - id: taoffice-word-replace-current
+    selector: '[data-testid="taoffice-word-replace-current"]'
+    kind: interactive
+  - id: taoffice-word-replace-all
+    selector: '[data-testid="taoffice-word-replace-all"]'
     kind: interactive
   - id: taoffice-word-comment-new
     selector: '[data-testid="taoffice-word-comment-new"]'

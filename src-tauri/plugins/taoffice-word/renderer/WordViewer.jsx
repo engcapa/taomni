@@ -11,6 +11,9 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { useWordPreview } from "./useWordPreview.js";
+import { WordFind, wordFindGroup } from "./WordFind.jsx";
+import { useWordFind } from "./useWordFind.js";
+import { wordPageLayout } from "./wordPageLayout.js";
 import styles from "./wordViewer.css?inline";
 
 const { React, i18n, icons } = globalThis.__taomniHost;
@@ -90,6 +93,8 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
     [originalDocument, structure, reviewParts]);
   const review = useWordReview({ document, draft, editing: editMode, active, workspace, label });
   const model = useMemo(() => wordFormatting(document.xml), [document]);
+  const layout = useMemo(() => editMode ? wordPageLayout(document, model) : null, [document, editMode, model]);
+  const finder = useWordFind({ active, platform: source.platform, workspace, previewFrame, layout, draft, label });
   const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
   const hasTextBox = [...document.textBoxes.values()].some((boxes) => boxes.length);
   const canEdit = !!source.saveCopy && (document.paragraphs.length > 0 || hasTextBox);
@@ -104,7 +109,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   useEffect(applyPreviewZoom, [zoom]);
 
   useEffect(() => {
-    if (editMode) editor.current?.focus();
+    if (editMode && !finder.open) editor.current?.focus();
   }, [editMode]);
 
   useEffect(() => {
@@ -134,7 +139,8 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   }
   return <div className="taoffice-word-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229 || event.target.closest('[role="dialog"]')) return;
-    if (canEdit && documentHistoryShortcut(event, source.platform, draft)) return;
+    if (finder.keyboard(event)) return;
+    if (canEdit && !finder.contains(event.target) && documentHistoryShortcut(event, source.platform, draft)) return;
     if (editMode && event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -154,7 +160,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
         onClick={() => void draft.save({ copy: true }).catch(() => {})}>{copyLabel}</Button>}
       testId="taoffice-word-ribbon"
       groupsByTab={[
-        { id: "home", label: label("开始", "Home"), groups: canEdit ? [{
+        { id: "home", label: label("开始", "Home"), groups: [...(canEdit ? [{
           label: label("编辑", "Editing"),
           content: <>
             <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
@@ -170,7 +176,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
               {label("恢复草稿…", "Recover draft…")}
             </Button>}
           </>,
-        }] : [] },
+        }] : []), wordFindGroup({ finder, platform: source.platform, canEdit, enterEdit: () => setEditMode(true), label })] },
         wordLayoutTab({ model, paragraph: selectedParagraph, draft, canEdit, label }),
         { id: "review", label: label("审阅", "Review"), groups: review.groups },
         { id: "view", label: label("视图", "View"), groups: [{
@@ -196,12 +202,14 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       {label("此文档没有可编辑的段落。", "This document has no editable paragraphs.")}
     </p>}
     {previewing && !editMode && <p className="taoffice-word-feedback" role="status">{label("正在更新预览…", "Updating preview…")}</p>}
-    <div className="taoffice-word-workspace" ref={workspace}>
-      {editMode ? <WordEditingPage document={document} model={model} draft={draft} editor={editor} label={label}
+    <div className="taoffice-word-workspace" ref={workspace} tabIndex={-1}>
+      {finder.open && <WordFind finder={finder} editing={editMode} label={label} />}
+      {layout ? <WordEditingPage document={document} model={model} layout={layout} draft={draft} editor={editor} label={label}
+        matches={finder.highlights} activeMatch={finder.index}
         zoom={zoom / 100} selectParagraph={setSelectedParagraph} onSelectRange={review.select} onStructure={(operation) => {
           const result = editWordStructure(document, draft.edits, operation);
           return result && draft.replaceEdits(result.edits) ? result.focus : null;
-        }} /> : <iframe ref={previewFrame} onLoad={applyPreviewZoom} className="taoffice-word-preview"
+        }} /> : <iframe ref={previewFrame} onLoad={() => { applyPreviewZoom(); finder.previewLoaded(); }} className="taoffice-word-preview"
           data-testid="taoffice-word-preview" sandbox="allow-same-origin"
           title={label("Word 页面预览", "Word page preview")} srcDoc={preview} />}
       {review.pane}

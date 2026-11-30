@@ -1,0 +1,80 @@
+id: TC-TAOFFICE-112
+title: Save and reopen a Word Find replacement through the signed module
+description: Activate the Replace ribbon command, navigate mixed-run text, save the selected replacement and verify the original DOCX.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-replace-open"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
+- fill: {selector: '[data-testid="taoffice-word-find-input"]', value: owner}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '1/2'}
+- press: {selector: '[data-testid="taoffice-word-find-input"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
+- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
+- fill: {selector: '[data-testid="taoffice-word-replace-input"]', value: Reviewer}
+- press: {selector: '[data-testid="taoffice-word-replace-current"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-find-feedback"]', equals: Replaced 1 match.}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Baseline plan & owners}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: Reviewer approval is required.}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- press: {selector: '[data-testid="taoffice-word-find-close"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-word-replace-open"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('iframe.taoffice-word-preview').contentDocument.body.textContent.includes('Reviewer approval is required.') &&
+      document.querySelector('iframe.taoffice-word-preview').contentDocument.body.textContent.includes('Baseline plan & owners')
+    timeout_sec: 15
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-find-signed-save
+    ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
+    requirement: Keyboard navigation chooses one Word match and the signed editor saves just that replacement.
+    actions: [20, 22, 24, 28, 33, 35, 39]
+    checkpoints:
+    - {step: 21, expectation: The ribbon command opens editable Find and focuses the search field.}
+    - {step: 23, expectation: Two matching paragraphs are counted.}
+    - {step: 25, expectation: Enter activates the second result.}
+    - {step: 26, expectation: Find retains focus during keyboard navigation.}
+    - {step: 29, expectation: The status reports one replacement.}
+    - {step: 30, expectation: The first match remains in the edited document.}
+    - {step: 31, expectation: The second match has the new value.}
+    - {step: 32, expectation: The original digest remains intact before saving.}
+    - {step: 34, expectation: Focus returns to the Replace ribbon command.}
+    - {step: 36, expectation: The signed save clears the dirty state.}
+    - {step: 41, expectation: Both the saved replacement and the retained match read back on disk.}
+    results: [21, 23, 25, 26, 29, 30, 31, 32, 34, 36, 41]
+  visual:
+  - {check: Word Find count and focus, method: automated, reason: The signed renderer reports the selected match and keeps the search input focused.}
+  native:
+  - {check: Signed Word Find save, method: automated, reason: The native case reopens the original DOCX and verifies the actual text.}
