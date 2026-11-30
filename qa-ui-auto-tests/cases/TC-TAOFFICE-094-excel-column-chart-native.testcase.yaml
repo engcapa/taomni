@@ -16,7 +16,7 @@ steps:
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
 - click: '[data-testid="module-offline-submit"]'
-- wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -26,7 +26,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A1"]', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Shift+ArrowRight}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B1"]', key: Shift+ArrowDown}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Shift+ArrowDown}
@@ -54,7 +54,7 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-excel-chart"]', state: detached}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-chart"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-chart"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) th', equals: Keyboard}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) td', equals: '-21'}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '-42'}
