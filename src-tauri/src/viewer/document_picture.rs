@@ -36,8 +36,8 @@ pub(crate) fn read(selected: &Path, protected: &[&Path]) -> Result<DocumentPictu
     let name = selected
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or("Missing picture name")
-        .and_then(file_name)?;
+        .ok_or("Missing picture name")?;
+    let name = file_name(name)?;
     let extension = selected.extension().and_then(|value| value.to_str());
     let mime = match extension.map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
