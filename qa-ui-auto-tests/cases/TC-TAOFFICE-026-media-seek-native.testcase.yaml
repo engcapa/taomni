@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-026
 title: Signed media plays and seeks a WebM in the native WebView
-description: Install the signed renderer and verify keyboard seek, real frame dimensions, background pause, unchanged media bytes, and streaming above the preparation read budget with valid in-Segment EBML padding.
+description: Install the signed renderer and verify keyboard seek, real frame dimensions, background pause, unchanged media bytes, and scoped loopback streaming above the preparation read budget on the packaged WebView.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, media, native-boundary, taoffice-video]

@@ -39,6 +39,8 @@ TaOffice PDF 0.3.0 以独立签名宿主解析和重开保存候选。原生渲�
 
 PDF 工具栏使用应用按钮和字号。文档区域聚焦时，Windows/Linux 使用 Ctrl+F、Ctrl+=、Ctrl+-、Ctrl+0，macOS 使用 ⌘F、⌘=、⌘-、⌘0。查找输入接受 Enter 和 ↑/↓，在匹配页之间移动时保留输入焦点。Esc 回到原按钮或文档区域。按钮提示显示对应平台键位。TC-TAOFFICE-007 覆盖 UI-FND-13、UI-PAT-05/15 和 UI-ZOOM-02/03，TC-TAOFFICE-008 在原生 WebView 中验证查找、大纲跳转及缩放。媒体模块播放地址被 WebView 拒绝时，通过同一文档授权读取上限为 32 MiB 的本地 Blob，再尝试播放一次。
 
+macOS WKWebView 的媒体源允许核心签发的 `http://127.0.0.1:<port>/media/<token>` 地址。TC-TAOFFICE-026 用超过 32 MiB 准备上限的 WebM 文件验证原生流读取、实际播放、切换标签后的暂停及源文件摘要。
+
 加密 PDF 在当前文档内显示密码输入。Enter 提交，Esc 结束当前解码任务，用户可在同一标签重开提示。密码交给当前 PDF.js 任务后清空。TC-TAOFFICE-007/008 使用实际 AES-128 PDF 覆盖 UI-INP-02/04/06/07、错误反馈、重新打开和原始文件摘要。
 
 PDF 0.1.4 在表单面板显示普通 AcroForm 文本、复选框和单选列表。Esc 关闭面板并返回工具栏，Windows/Linux 的 Ctrl+S 与 macOS 的 ⌘S 调用共享保存动作。PDF.js 负责生成带填写结果的 PDF，核心负责原生另存选择、目标扩展名检查、受保护目录检查和禁止覆盖的发布。共享文档状态跟踪未保存字段，关闭标签时提供保存副本、放弃和取消。远程临时副本、PDF 权限限制和签名表单保持只读。TC-TAOFFICE-017/018 验证实际输出和原文件摘要。

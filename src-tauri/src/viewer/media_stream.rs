@@ -184,6 +184,27 @@ pub(super) fn serve(request: &Request<Body>, token: &str) -> Response<Body> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn macos_webview_media_policy_allows_the_scoped_loopback_stream() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.macos.conf.json")).unwrap();
+        let sources: Vec<_> = config["app"]["security"]["csp"]
+            .as_str()
+            .unwrap()
+            .split(';')
+            .find_map(|directive| directive.trim().strip_prefix("media-src "))
+            .unwrap()
+            .split_whitespace()
+            .collect();
+        assert!(sources.contains(&"http://127.0.0.1:*"));
+        assert!(
+            !sources
+                .iter()
+                .any(|source| ["http:", "https:", "*"].contains(source))
+        );
+    }
+
     #[test]
     fn ranges_are_bounded_and_seekable() {
         assert_eq!(interval("bytes=10-19", 50), Some((10, 20)));
