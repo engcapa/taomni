@@ -1,4 +1,6 @@
-import { docxPreviewBytes, saveDocxCopy } from "./docxPackage.js";
+import {
+  docxPreviewBytes, editWordStructure, saveDocxCopy, wordDocumentForStructure, WORD_BODY_STRUCTURE,
+} from "./docxPackage.js";
 import { WordEditingPage } from "./WordEditingPage.jsx";
 import { wordLayoutTab } from "./WordLayoutRibbon.jsx";
 import { wordFormatting } from "./wordFormatting.js";
@@ -69,7 +71,7 @@ function WordPreviewStatus({ state, legacy, label, retry, cancel }) {
   </div>;
 }
 
-function LoadedWord({ source, document, preview: initialPreview, active, label, legacy }) {
+function LoadedWord({ source, document: originalDocument, preview: initialPreview, active, label, legacy }) {
   const [editMode, setEditMode] = useState(false);
   const [preview, setPreview] = useState(initialPreview);
   const [previewError, setPreviewError] = useState("");
@@ -79,7 +81,9 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
   const previewFrame = useRef(null);
   const [zoom, setZoom] = useState(100);
   const conversionNote = useId();
-  const draft = useDocumentDraft(source, (edits) => saveDocxCopy(document, edits), { concurrentEdits: true });
+  const draft = useDocumentDraft(source, (edits) => saveDocxCopy(originalDocument, edits), { concurrentEdits: true });
+  const structure = draft.edits.get(WORD_BODY_STRUCTURE);
+  const document = useMemo(() => wordDocumentForStructure(originalDocument, structure), [originalDocument, structure]);
   const model = useMemo(() => wordFormatting(document.xml), [document]);
   const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
   const hasTextBox = [...document.textBoxes.values()].some((boxes) => boxes.length);
@@ -110,12 +114,12 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
     setPreviewing(true);
     setPreviewError("");
     void Promise.resolve()
-      .then(() => renderWordPreview(docxPreviewBytes(document, draft.edits)))
+      .then(() => renderWordPreview(docxPreviewBytes(originalDocument, draft.edits)))
       .then((updated) => { if (current) setPreview(updated); })
       .catch((failure) => { if (current) setPreviewError(String(failure)); })
       .finally(() => { if (current) setPreviewing(false); });
     return () => { current = false; };
-  }, [document, draft.edits, editMode, initialPreview]);
+  }, [originalDocument, draft.edits, editMode, initialPreview]);
 
   function save() { void draft.save().catch(() => {}); }
   function showPreview() {
@@ -185,7 +189,10 @@ function LoadedWord({ source, document, preview: initialPreview, active, label, 
       {label("此文档没有可编辑的段落。", "This document has no editable paragraphs.")}
     </p>}
     {editMode ? <WordEditingPage document={document} model={model} draft={draft} editor={editor} label={label}
-      zoom={zoom / 100} selectParagraph={setSelectedParagraph} /> : <>
+      zoom={zoom / 100} selectParagraph={setSelectedParagraph} onStructure={(operation) => {
+        const result = editWordStructure(document, draft.edits, operation);
+        return result && draft.replaceEdits(result.edits) ? result.focus : null;
+      }} /> : <>
       {previewing && <p className="taoffice-word-feedback" role="status">{label("正在更新预览…", "Updating preview…")}</p>}
       <iframe ref={previewFrame} onLoad={applyPreviewZoom} className="taoffice-word-preview" data-testid="taoffice-word-preview" sandbox="allow-same-origin"
         title={label("Word 页面预览", "Word page preview")} srcDoc={preview} />

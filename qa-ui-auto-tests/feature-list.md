@@ -17848,6 +17848,9 @@ controls:
   - id: taoffice-word-paragraph
     selector: '[data-testid="taoffice-word-paragraph"]'
     kind: interactive
+  - id: taoffice-word-structure-status
+    selector: '[data-testid="taoffice-word-structure-status"]'
+    kind: display
   - id: taoffice-word-save
     selector: '[data-testid="taoffice-word-save"]'
     kind: interactive

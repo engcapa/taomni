@@ -45,7 +45,10 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
     if (stack.length === 2 && isWord(stack[0], "document") && isWord(tag, "body")) body = true;
     if (!paragraph && isWord(tag, "p")) {
       const depth = insideTextBox ? boxParagraphDepth(stack) : tableDepth(stack);
-      if (depth >= 0) paragraph = { depth: stack.length, index: paragraphIndex, tableDepth: depth, supported: true, spans: [] };
+      if (depth >= 0) paragraph = {
+        depth: stack.length, index: paragraphIndex, tableDepth: depth,
+        start: xml.lastIndexOf("<", parser.position - 1), supported: true, spans: [],
+      };
       return;
     }
     if (!paragraph?.supported) return;
@@ -78,7 +81,10 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
     if (paragraph && stack.length === paragraph.depth) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
       if (paragraph.supported && paragraph.spans.length && validText(text)) {
-        paragraphs.push({ id: paragraphs.length, index: paragraph.index, tableDepth: paragraph.tableDepth, text, spans: paragraph.spans });
+        paragraphs.push({
+          id: paragraphs.length, index: paragraph.index, tableDepth: paragraph.tableDepth,
+          start: paragraph.start, end: parser.position, text, spans: paragraph.spans,
+        });
       }
       paragraph = undefined;
     }

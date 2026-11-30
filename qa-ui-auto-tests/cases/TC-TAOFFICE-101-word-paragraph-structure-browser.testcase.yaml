@@ -1,0 +1,70 @@
+id: TC-TAOFFICE-101
+title: Word splits and merges mixed-run paragraphs with the keyboard
+description: Use Enter inside a paragraph, merge at the start of the next paragraph, undo the merge, and commit Chinese IME text without an extra split.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-KEY-06, UI-INP-06, UI-FOC-02, UI-FBK-03]
+timeout_sec: 280
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: ArrowRight
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: O}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', name: value, equals: wner approval is required.}
+- eval_readonly: {expression: document.activeElement.selectionStart === 0 && document.activeElement.selectionEnd === 0}
+- press: Backspace
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: Owner approval is required.}
+- eval_readonly: {expression: document.activeElement.selectionStart === 1}
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', name: value, equals: wner approval is required.}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', key: Home, macos_key: Meta+ArrowLeft}
+- compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', text: 审批, during_key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', name: value, equals: 审批wner approval is required.}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"][data-location="table"]', name: value, equals: Task}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-word-structure-status"]', contains: This paragraph cannot be split.}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"]', name: value, equals: Task}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- screenshot: word-paragraphs-browser.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: enter-backspace-composition
+    ui_standard: [UI-KEY-06, UI-INP-06, UI-FOC-02, UI-FBK-03]
+    requirement: Paragraph commands apply to the focused document and protect a composing value and an existing table.
+    actions: [15, 20, 24, 27, 30]
+    checkpoints:
+    - {step: 16, expectation: Enter moves focus to the newly created paragraph.}
+    - {step: 17, expectation: The left paragraph retains its original prefix.}
+    - {step: 18, expectation: The right paragraph keeps the remaining mixed-run text.}
+    - {step: 19, expectation: The caret is at the new paragraph start.}
+    - {step: 22, expectation: Backspace rejoins the texts.}
+    - {step: 23, expectation: The caret returns to the join point.}
+    - {step: 25, expectation: Undo restores the two paragraphs.}
+    - {step: 28, expectation: The IME commit belongs to the same new paragraph.}
+    - {step: 29, expectation: Composing Enter leaves the table directly after that paragraph.}
+    - {step: 31, expectation: The unsupported structural command explains its outcome.}
+    - {step: 32, expectation: The table cell retains its text.}
+    - {step: 33, expectation: The original is untouched before saving.}
+    results: [16, 17, 18, 19, 22, 23, 25, 28, 29, 31, 32, 33]
+  visual:
+  - {check: Paragraphs and preserved table, method: automated, reason: The case captures the resulting Word editing surface.}
+  native:
+  - {check: Signed DOCX round trip, method: external, reason: TC-TAOFFICE-102 checks the paragraphs on disk after reopen.}

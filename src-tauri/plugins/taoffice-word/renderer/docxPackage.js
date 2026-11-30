@@ -1,13 +1,15 @@
-import { unzipSync, zipSync } from "fflate";
+import { deflateSync, inflateSync, unzipSync, zipSync } from "fflate";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
 import { defaultHeaderPaths, readWordTextBoxes } from "./wordTextBoxes.js";
+import { changeWordParagraph } from "./wordParagraphStructure.js";
 
 export const MAX_DOCX_BYTES = 16 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 64 * 1024 * 1024;
 const MAX_XML_BYTES = 8 * 1024 * 1024;
 const MAX_PARTS = 2048;
 const DOCX_DOCUMENT = "word/document.xml";
+export const WORD_BODY_STRUCTURE = "word/body";
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
 
@@ -43,10 +45,14 @@ export function openDocx(bytes) {
     }
   }
   const xml = decoder.decode(parts[DOCX_DOCUMENT]);
-  const paragraphs = editableParagraphs(xml);
   const protection = parts["word/settings.xml"] && /<[\w.-]*:?documentProtection\b/.test(decoder.decode(parts["word/settings.xml"]));
   const signed = [...names].some((name) => name.startsWith("_xmlsignatures/"));
-  const editable = !protection && !signed;
+  return documentWithBody({ bytes, parts, editable: !protection && !signed }, xml);
+}
+
+function documentWithBody(docx, xml) {
+  const { parts, editable } = docx;
+  const paragraphs = editableParagraphs(xml);
   const headerPaths = editable && Object.keys(parts).some((path) => /^word\/header.*\.xml$/u.test(path))
     ? defaultHeaderPaths(wordFormatting(xml), parts) : [];
   const textBoxes = new Map();
@@ -56,24 +62,55 @@ export function openDocx(bytes) {
       textBoxes.set(path, readWordTextBoxes(decoder.decode(parts[path]), path));
     }
   }
-  return { bytes, parts, xml, editable, paragraphs: editable ? paragraphs : [], textBoxes, headerPaths };
+  return { ...docx, xml, paragraphs: editable ? paragraphs : [], textBoxes, headerPaths };
 }
 
-function editedParts(docx, edits) {
+export function wordDocumentForStructure(docx, structure) {
+  return structure ? documentWithBody(docx, decoder.decode(inflateSync(structure))) : docx;
+}
+
+function updatedPart(original, body, targets, docx, edits) {
+  targets.sort((a, b) => a.spans[0].tagStart - b.spans[0].tagStart);
+  const text = patchParagraphs(original, targets, edits);
+  return body ? patchWordFormatting(text, edits, docx.paragraphs) : text;
+}
+
+function editedParts(originalDocx, edits) {
+  const docx = wordDocumentForStructure(originalDocx, edits.get(WORD_BODY_STRUCTURE));
   if (!edits.size) return docx.parts;
-  if (!docx.editable) throw new Error("The DOCX is protected.");
+  if (!originalDocx.editable) throw new Error("The DOCX is protected.");
   const updates = {};
   for (const [path, boxes] of docx.textBoxes) {
     const body = path === DOCX_DOCUMENT;
     const original = body ? docx.xml : decoder.decode(docx.parts[path]);
     const targets = boxes.flatMap(({ fragments }) => fragments);
     if (body) targets.push(...docx.paragraphs);
-    targets.sort((a, b) => a.spans[0].tagStart - b.spans[0].tagStart);
-    const text = patchParagraphs(original, targets, edits);
-    const xml = body ? patchWordFormatting(text, edits, docx.paragraphs) : text;
-    if (xml !== original) updates[path] = encoder.encode(xml);
+    const xml = updatedPart(original, body, targets, docx, edits);
+    if (xml !== (body ? originalDocx.xml : original)) updates[path] = encoder.encode(xml);
   }
   return Object.keys(updates).length ? { ...docx.parts, ...updates } : docx.parts;
+}
+
+export function editWordStructure(docx, edits, operation) {
+  if (!docx.editable) return null;
+  const boxes = docx.textBoxes.get(DOCX_DOCUMENT);
+  const targets = [...docx.paragraphs, ...boxes.flatMap(({ fragments }) => fragments)];
+  const body = updatedPart(docx.xml, true, targets, docx, edits);
+  const result = changeWordParagraph(body, operation);
+  if (!result) return null;
+  const bytes = encoder.encode(result.xml);
+  if (bytes.length > MAX_XML_BYTES) throw new Error("The edited Word document body exceeds the supported size.");
+  const next = new Map();
+  for (const [path, boxes] of docx.textBoxes) {
+    if (path === DOCX_DOCUMENT) continue;
+    for (const { fragments } of boxes) {
+      for (const { id } of fragments) {
+        if (edits.has(id)) next.set(id, edits.get(id));
+      }
+    }
+  }
+  next.set(WORD_BODY_STRUCTURE, deflateSync(bytes, { level: 1 }));
+  return { edits: next, focus: result.focus };
 }
 
 export function docxPreviewBytes(docx, edits) {

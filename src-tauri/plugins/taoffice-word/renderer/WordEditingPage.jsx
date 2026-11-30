@@ -6,11 +6,23 @@ import { WordTextBox } from "./WordTextBox.jsx";
 
 const { React } = globalThis.__taomniHost;
 
-export function WordEditingPage({ document, model, draft, editor, label, zoom, selectParagraph }) {
+export function WordEditingPage({ document, model, draft, editor, label, zoom, selectParagraph, onStructure }) {
   const { pages, sections, formatting, textBoxes } = React.useMemo(() => wordPageLayout(document, model), [document, model]);
   const previousSelection = React.useRef(null);
+  const surface = React.useRef(null);
+  const focusRequest = React.useRef(null);
   const [selectedBox, setSelectedBox] = React.useState(null);
+  const [structureNotice, setStructureNotice] = React.useState("");
   const firstBoxPage = document.paragraphs.length ? -1 : textBoxes.findIndex((boxes) => boxes.length);
+
+  React.useLayoutEffect(() => {
+    const focus = focusRequest.current;
+    focusRequest.current = null;
+    if (!focus) return;
+    const control = surface.current?.querySelector(`textarea[data-word-paragraph="${focus.index}"]`);
+    control?.focus();
+    control?.setSelectionRange(focus.caret, focus.caret);
+  }, [document]);
 
   function restoreBody() {
     const previous = previousSelection.current;
@@ -26,6 +38,34 @@ export function WordEditingPage({ document, model, draft, editor, label, zoom, s
       end: control.selectionEnd, direction: control.selectionDirection };
   }
 
+  function handleParagraphKey(event, paragraph) {
+    if (event.defaultPrevented) return;
+    // Enter cannot insert a line break while the input method owns the text.
+    if (event.key === "Enter") event.preventDefault();
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const control = event.currentTarget;
+    const start = control.selectionStart;
+    const end = control.selectionEnd;
+    const kind = event.key === "Enter" ? "split"
+      : event.key === "Backspace" && start === 0 && end === 0 ? "merge" : null;
+    if (!kind) return;
+    try {
+      const focus = onStructure({ kind, index: paragraph.index, start, end });
+      if (!focus) {
+        setStructureNotice(kind === "split"
+          ? label("此段落无法拆分。", "This paragraph cannot be split.")
+          : label("此段落无法与上一段合并。", "This paragraph cannot be merged with the preceding paragraph."));
+        return;
+      }
+      focusRequest.current = focus;
+      event.preventDefault();
+      setStructureNotice("");
+    } catch (failure) {
+      setStructureNotice(failure?.message ?? String(failure));
+    }
+  }
+
   function renderBlock(block, key) {
     if (block.kind === "table") return <table key={key}>
       <tbody>{block.rows.map((row, index) => <tr key={index}>{row.map((cell, col) =>
@@ -39,6 +79,7 @@ export function WordEditingPage({ document, model, draft, editor, label, zoom, s
       style={wordParagraphStyle(block, formatting, draft.edits)}>
       <span aria-hidden="true">{value + "\u200b"}</span>
       <DocumentTextInput as="textarea" data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
+        data-word-paragraph={paragraph.index}
         data-location={paragraph.tableDepth ? "table" : "body"} ref={paragraph.id === 0 ? editor : undefined}
         aria-label={name + " " + (paragraph.id + 1)} value={value} maxLength={MAX_PARAGRAPH_LENGTH}
         onFocus={(event) => {
@@ -48,13 +89,15 @@ export function WordEditingPage({ document, model, draft, editor, label, zoom, s
         }}
         onSelect={rememberSelection}
         onBlur={rememberSelection}
-        onKeyDown={event => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) event.preventDefault();
-        }}
-        onEdit={text => draft.edit(paragraph.id, text.replace(/[\r\n]+$/, "").replace(/[\r\n\t]+/g, " "), paragraph.text)} />
+        onKeyDown={(event) => handleParagraphKey(event, paragraph)}
+        onEdit={(text) => {
+          setStructureNotice("");
+          draft.edit(paragraph.id, text.replace(/[\r\n]+$/, "").replace(/[\r\n\t]+/g, " "), paragraph.text);
+        }} />
     </label>;
   }
-  return <div className="taoffice-word-edit-surface" data-testid="taoffice-word-editor">
+  return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor">
+    {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}
     {pages.map((blocks, index) => {
       const section = sections[index];
       const { orientation, ...paper } = wordPaperStyle(model, section, draft.edits.get(orientationKey(section)));

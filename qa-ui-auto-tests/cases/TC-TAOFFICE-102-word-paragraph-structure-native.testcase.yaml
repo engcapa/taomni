@@ -1,0 +1,75 @@
+id: TC-TAOFFICE-102
+title: Save split Word paragraphs through the signed plugin and verify the original file
+description: Use paragraph structure commands in native Word, undo a merge, save the two paragraphs, then reopen the original.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-KEY-06, UI-FOC-02, UI-PAT-15]
+timeout_sec: 335
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: ArrowRight
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', name: value, equals: wner approval is required.}
+- press: Backspace
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: Owner approval is required.}
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: O}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: O}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', name: value, equals: wner approval is required.}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"][data-location="table"]', name: value, equals: Task}
+- assert_visible: '[data-testid="taoffice-word-sheet"][data-page="2"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: original-structure-round-trip
+    ui_standard: [UI-KEY-06, UI-FOC-02, UI-PAT-15]
+    requirement: The signed module keeps paragraph split and merge in its history and persists the selected result to the original DOCX.
+    actions: [23, 26, 28, 31, 35, 37]
+    checkpoints:
+    - {step: 24, expectation: The newly created body paragraph receives the caret.}
+    - {step: 25, expectation: The right paragraph preserves the suffix.}
+    - {step: 27, expectation: Backspace rejoins the original mixed-run text.}
+    - {step: 29, expectation: Undo restores the short left paragraph.}
+    - {step: 30, expectation: The on-disk original has its initial digest before Save.}
+    - {step: 32, expectation: Original-path save clears the unsaved state.}
+    - {step: 38, expectation: The first half reopens as a separate paragraph.}
+    - {step: 39, expectation: The suffix reopens as the next paragraph.}
+    - {step: 40, expectation: The following table still belongs to the document.}
+    - {step: 41, expectation: The second page is still available.}
+    results: [24, 25, 27, 29, 30, 32, 38, 39, 40, 41]
+  visual:
+  - {check: Original Word page layout, method: automated, reason: The reopened editor shows two document pages and the preserved table.}
+  native:
+  - {check: Original-path write, method: automated, reason: The signed renderer persists and reopens the actual DOCX in the native window.}

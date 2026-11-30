@@ -1753,6 +1753,7 @@
 - `[data-testid="taoffice-word-zoom-out"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-out
 - `[data-testid="taoffice-word-zoom-reset"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-reset
 - `[data-testid="taoffice-word-paragraph"]` — interactive — F-FILEOPEN-1.taoffice-word-paragraph
+- `[data-testid="taoffice-word-structure-status"]` — display — F-FILEOPEN-1.taoffice-word-structure-status
 - `[data-testid="taoffice-word-save"]` — interactive — F-FILEOPEN-1.taoffice-word-save
 - `[data-testid="taoffice-word-output"]` — display — F-FILEOPEN-1.taoffice-word-output
 - `[data-testid="taoffice-project-schedule"]` — display — F-FILEOPEN-1.taoffice-project-schedule
