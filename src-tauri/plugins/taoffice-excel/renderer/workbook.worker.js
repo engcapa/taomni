@@ -25,6 +25,7 @@ self.onmessage = async ({ data }) => {
       case "toggleFilter": output = session.toggleFilter(input); break;
       case "filterValues": output = session.filterValues(input); break;
       case "applyColumnFilter": output = session.applyColumnFilter(input); break;
+      case "insertColumnChart": output = session.insertColumnChart(input); break;
       case "history": output = session.move(input); break;
       case "save": {
         const bytes = session.save(input);

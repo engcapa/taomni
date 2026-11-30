@@ -17547,6 +17547,9 @@ controls:
   - id: taoffice-excel-ribbon-tab-home
     selector: '[data-testid="taoffice-excel-ribbon-tab-home"]'
     kind: interactive
+  - id: taoffice-excel-ribbon-tab-insert
+    selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]'
+    kind: interactive
   - id: taoffice-excel-ribbon-tab-data
     selector: '[data-testid="taoffice-excel-ribbon-tab-data"]'
     kind: interactive
@@ -17577,6 +17580,15 @@ controls:
   - id: taoffice-excel-auto-filter
     selector: '[data-testid="taoffice-excel-auto-filter"]'
     kind: interactive
+  - id: taoffice-excel-insert-column-chart
+    selector: '[data-testid="taoffice-excel-insert-column-chart"]'
+    kind: interactive
+  - id: taoffice-excel-chart
+    selector: '[data-testid="taoffice-excel-chart"]'
+    kind: display
+  - id: taoffice-excel-chart-data
+    selector: '[data-testid="taoffice-excel-chart-data"]'
+    kind: display
   - id: taoffice-excel-column-filter
     selector: '[data-testid="taoffice-excel-column-filter"]'
     kind: interactive

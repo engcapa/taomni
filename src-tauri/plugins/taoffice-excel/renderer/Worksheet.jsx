@@ -3,6 +3,7 @@ import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconBu
 import { cellKey, columnName, COLUMNS, ROWS, moveInSheet, tsv } from "./workbook.js";
 import { excelEditKey } from "./workbookEdits.js";
 import { CellEdit } from "./CellEdit.jsx";
+import { WorkbookChartLayer } from "./WorkbookChart.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useLayoutEffect, useMemo, useRef, useState } = React;
@@ -257,6 +258,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
           </tr>;
         })}</tbody>
       </table>
+      {!!window.charts?.length && <WorkbookChartLayer charts={window.charts} label={label} />}
     </div>
     <footer className="taoffice-excel-pages" aria-label={label("工作表页面", "Worksheet pages")}>
       <button className="taomni-btn" type="button" disabled={pending || start.row === 0}

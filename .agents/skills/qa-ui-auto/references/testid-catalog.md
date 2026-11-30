@@ -1653,6 +1653,7 @@
 - `[data-testid="taoffice-excel-ribbon"]` — display — F-FILEOPEN-1.taoffice-excel-ribbon
 - `[data-testid="taoffice-excel-compatibility"]` — display — F-FILEOPEN-1.taoffice-excel-compatibility
 - `[data-testid="taoffice-excel-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-home
+- `[data-testid="taoffice-excel-ribbon-tab-insert"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-insert
 - `[data-testid="taoffice-excel-ribbon-tab-data"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-data
 - `[data-testid="taoffice-excel-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-view
 - `[data-testid="taoffice-excel-ribbon-undo"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-undo
@@ -1663,6 +1664,9 @@
 - `[data-testid="taoffice-excel-apply-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-apply-width
 - `[data-testid="taoffice-excel-freeze"]` — interactive — F-FILEOPEN-1.taoffice-excel-freeze
 - `[data-testid="taoffice-excel-auto-filter"]` — interactive — F-FILEOPEN-1.taoffice-excel-auto-filter
+- `[data-testid="taoffice-excel-insert-column-chart"]` — interactive — F-FILEOPEN-1.taoffice-excel-insert-column-chart
+- `[data-testid="taoffice-excel-chart"]` — display — F-FILEOPEN-1.taoffice-excel-chart
+- `[data-testid="taoffice-excel-chart-data"]` — display — F-FILEOPEN-1.taoffice-excel-chart-data
 - `[data-testid="taoffice-excel-column-filter"]` — interactive — F-FILEOPEN-1.taoffice-excel-column-filter
 - `[data-testid="taoffice-excel-filter-popover"]` — display — F-FILEOPEN-1.taoffice-excel-filter-popover
 - `[data-testid="taoffice-excel-filter-value"]` — interactive — F-FILEOPEN-1.taoffice-excel-filter-value

@@ -94,6 +94,8 @@ requires_plugin:
   TC-TAOFFICE-090: taoffice-excel
   TC-TAOFFICE-091: taoffice-pdf
   TC-TAOFFICE-092: taoffice-pdf
+  TC-TAOFFICE-093: taoffice-excel
+  TC-TAOFFICE-094: taoffice-excel
   TC-UIC-DLG-ppt-slide-show-browser: taoffice-ppt
   TC-UIC-DLG-ppt-slide-show-native: taoffice-ppt
   TC-TAOFFICE-059: taoffice-ppt
@@ -183,6 +185,8 @@ cases:
 - TC-TAOFFICE-090
 - TC-TAOFFICE-091
 - TC-TAOFFICE-092
+- TC-TAOFFICE-093
+- TC-TAOFFICE-094
 - TC-TAOFFICE-023
 - TC-TAOFFICE-024
 - TC-TAOFFICE-025

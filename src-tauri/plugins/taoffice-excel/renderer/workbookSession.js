@@ -2,6 +2,7 @@ import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
 import { unzipSync, zipSync } from "fflate";
 import { COLUMNS, ROWS, columnName } from "./workbook.js";
 import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
+import { WorkbookCharts } from "./workbookCharts.js";
 import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
@@ -77,7 +78,7 @@ export class WorkbookSession {
     this.base = packageParts(bytes);
     this.handle = openWorkbook(bytes);
     this.revision = 0;
-    this.states = [{ identity: 0, styles: false, filters: new Map(), engineDepth: 0 }];
+    this.states = [{ identity: 0, styles: false, filters: new Map(), charts: [], engineDepth: 0 }];
     this.position = 0;
     try {
       const catalog = checkedResult(this.handle.readCells({ ranges: [] }));
@@ -87,6 +88,7 @@ export class WorkbookSession {
       const structure = this.handle.exportStructured({ maxCells: 4096, maxBytes: 4 << 20 });
       if (!structure.ok || !this.sheets.length) throw new Error("The workbook has no accessible worksheet model.");
       this.autoFilters = new WorkbookAutoFilters(this.handle, this.base, structure.content.sheets);
+      this.charts = new WorkbookCharts(this.handle, this.base);
       this.tableHeaders = structure.content.sheets.flatMap((sheet) => sheet.tables.map((table) => {
         const [start, end = start] = table.anchor.a1.split(":").map(decodeAddress);
         return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
@@ -130,7 +132,9 @@ export class WorkbookSession {
         formula: cell.formula, typedValue: cell.value, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
           (sheet) => sheet.sheetId === sheetId && sheet.editable) ? "input" : undefined };
     }));
-    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows,
+    const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
+    const charts = this.charts.view(this.states[this.position].charts, sheet, index, { row, column }, end);
+    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, charts,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
@@ -268,7 +272,7 @@ export class WorkbookSession {
   }
 
   toggleFilter({ revision, sheetId, start, end }) {
-    const index = this.checkFilterSheet(revision, sheetId);
+    const index = this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
     const filters = this.states[this.position].filters;
     const change = this.autoFilters.toggle(filters, sheetId, index, start, end);
@@ -276,19 +280,19 @@ export class WorkbookSession {
   }
 
   filterValues({ revision, sheetId, column, tableKey }) {
-    const index = this.checkFilterSheet(revision, sheetId);
+    const index = this.checkWritableSheet(revision, sheetId);
     const { current, values } = this.autoFilters.values(this.states[this.position].filters, sheetId, index, column, tableKey);
     return { current, values };
   }
 
   applyColumnFilter({ revision, sheetId, column, selected, tableKey }) {
-    const index = this.checkFilterSheet(revision, sheetId);
+    const index = this.checkWritableSheet(revision, sheetId);
     const filters = this.states[this.position].filters;
     const change = this.autoFilters.set(filters, sheetId, index, column, selected, tableKey);
     return change ? this.applyFilter(filters, change) : this.state();
   }
 
-  checkFilterSheet(revision, sheetId) {
+  checkWritableSheet(revision, sheetId) {
     this.checkRevision(revision);
     const index = this.sheetIndex(sheetId);
     if (!this.sheets.find((sheet) => sheet.sheetId === sheetId).editable) throw new Error("This worksheet is read only.");
@@ -299,6 +303,16 @@ export class WorkbookSession {
     const engineChanged = !!ops.length && this.handle.applyOps(ops).applied;
     if (ops.length && !engineChanged) throw new Error("The workbook rejected the AutoFilter change.");
     this.advance({ filters: new Map(filters).set(filter.key, filter), engineChanged });
+    return this.state();
+  }
+
+  insertColumnChart({ revision, sheetId, start, end }) {
+    this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
+    const chart = this.charts.insert(sheet, start, end, this.autoFilters.parts.get(sheetId), "new-" + (this.revision + 1));
+    const charts = [...this.states[this.position].charts, chart];
+    this.advance({ charts, engineChanged: false });
     return this.state();
   }
 
@@ -313,12 +327,12 @@ export class WorkbookSession {
     return this.state();
   }
 
-  advance({ styles = false, filters, engineChanged = true } = {}) {
+  advance({ styles = false, filters, charts, engineChanged = true } = {}) {
     const previous = this.states[this.position];
     this.position++;
     this.states.length = this.position;
     this.states.push({ identity: ++this.revision, styles: previous.styles || styles, filters: filters ?? previous.filters,
-      engineChanged, engineDepth: this.handle.historyState().undoDepth });
+      charts: charts ?? previous.charts, engineChanged, engineDepth: this.handle.historyState().undoDepth });
     this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
   }
 
@@ -340,7 +354,7 @@ export class WorkbookSession {
     const { bytes, warnings } = this.handle.saveWithWarnings();
     if (warnings.length) throw new Error("Excel package changes need review before saving.");
     const candidate = packageParts(bytes);
-    const { styles, filters } = this.states[this.position];
+    const { styles, filters, charts } = this.states[this.position];
     const scopes = new Set([...filters.values()].filter((filter) => filter.type === "worksheet")
       .map((filter) => this.sheetIndex(filter.key)));
     const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
@@ -353,8 +367,9 @@ export class WorkbookSession {
           workbookWithoutChangedFilterNames(candidate[part], scopes))) continue;
       throw new Error("The workbook could not preserve package part " + part + ".");
     }
-    if (!filters.size) return bytes;
+    if (!filters.size && !charts.length) return bytes;
     this.autoFilters.stage(candidate, filters);
+    this.charts.stage(candidate, charts, this.sheets);
     return zipSync(candidate);
   }
 

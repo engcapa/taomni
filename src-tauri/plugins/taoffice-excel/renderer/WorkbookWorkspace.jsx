@@ -1,5 +1,5 @@
 import { fromTsv } from "@betteroffice/xlsx/headless";
-import { ListFilter, Replace, Search } from "lucide-react";
+import { ChartColumn, ListFilter, Replace, Search } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
@@ -126,6 +126,13 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           onClick={source.openDrafts}>{label("恢复草稿…", "Recover draft…")}</Button>}
       </>,
     }] : [])] },
+    { id: "insert", label: label("插入", "Insert"), groups: [{
+      label: label("图表", "Charts"),
+      content: <Button disabled={groupDisabled || editor.saving} data-testid="taoffice-excel-insert-column-chart"
+        onClick={() => void editor.insertColumnChart(sheet.sheetId, start, end)}>
+        <ChartColumn size={15} aria-hidden="true" />{label("柱形图", "Column chart")}
+      </Button>,
+    }] },
     { id: "data", label: label("数据", "Data"), groups: [{
       label: label("筛选", "Filter"),
       content: <Button disabled={groupDisabled || editor.saving || !autoFilter?.editable}

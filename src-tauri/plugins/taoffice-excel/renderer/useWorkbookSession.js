@@ -188,6 +188,7 @@ export function useWorkbookSession(session, source) {
     freeze: (sheetId, frozen) => applyOperation("freeze", { sheetId, frozen }),
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
     toggleFilter: (sheetId, start, end) => applyOperation("toggleFilter", { sheetId, start, end }),
+    insertColumnChart: (sheetId, start, end) => applyOperation("insertColumnChart", { sheetId, start, end }),
     filterValues: ({ sheetId, column, tableKey, revision }) =>
       session.call("filterValues", { sheetId, column, tableKey, revision }),
     applyColumnFilter: ({ sheetId, column, tableKey, revision }, selected) => revision === current.current.revision

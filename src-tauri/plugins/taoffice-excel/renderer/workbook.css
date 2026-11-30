@@ -69,12 +69,101 @@
   min-height: 0;
   overflow: auto;
   isolation: isolate;
+  position: relative;
 }
 
-.taoffice-excel-grid table {
+.taoffice-excel-grid > table {
   table-layout: fixed;
   border-spacing: 0;
   min-width: 100%;
+}
+
+.taoffice-excel-chart-layer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+
+.taoffice-excel-chart {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--taomni-card-border);
+  background: var(--taomni-card-bg);
+  color: var(--taomni-text);
+  font-size: var(--taomni-ui-font-size);
+  overflow: hidden;
+}
+
+.taoffice-excel-chart-plot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin-block-end: 1.3em;
+}
+
+.taoffice-excel-chart-zero {
+  position: absolute;
+  inset-inline: 0;
+  border-bottom: 1px solid var(--taomni-card-border);
+}
+
+.taoffice-excel-chart-category,
+.taoffice-excel-chart-bar-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.taoffice-excel-chart-columns {
+  display: flex;
+  height: 100%;
+  margin-inline: 12%;
+}
+
+.taoffice-excel-chart-bar {
+  position: absolute;
+  inset-inline: 10%;
+}
+
+.taoffice-excel-chart-category-name {
+  position: absolute;
+  inset: 100% 0 auto;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taoffice-excel-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+}
+
+.taoffice-excel-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.taoffice-excel-chart-legend i {
+  width: .75em;
+  height: .75em;
+}
+
+.taoffice-excel-chart-data {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .taoffice-excel-grid th,
