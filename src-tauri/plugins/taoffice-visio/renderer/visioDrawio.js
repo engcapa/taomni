@@ -104,11 +104,11 @@ function pageObjects(root, connections, remember) {
         result = items[0];
       } else {
         const artwork = items.filter((item) => item.kind !== "text");
-        // A Visio shape layer may contain both the connector path and its
-        // caption. Keep the caption with the edge and leave its terminals
-        // in the page's own coordinate system.
-        if (sourceId && artwork.length === 1 && artwork[0].kind === "edge") {
-          result = { ...artwork[0], items: items.filter((item) => item.kind === "text") };
+        // Keep a single Visio path and its caption under the draggable path
+        // cell. Attaching the edge to a separate wrapper leaves it behind
+        // when draw.io lets the user drag the path itself.
+        if (sourceId && artwork.length === 1 && artwork[0].kind !== "group") {
+          result = { ...artwork[0], items: [...(artwork[0].items ?? []), ...items.filter((item) => item.kind === "text")] };
         } else {
           result = { kind: "group", items, box: unionBox(artwork.length ? artwork : items) };
         }
