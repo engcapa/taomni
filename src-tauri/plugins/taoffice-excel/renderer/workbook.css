@@ -264,6 +264,17 @@
   gap: 6px;
 }
 
+.taoffice-excel-sort-popover label {
+  display: grid;
+  gap: 4px;
+}
+
+.taoffice-excel-sort-direction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .taoffice-excel-grid tr > :first-child {
   position: sticky;
   left: 0;

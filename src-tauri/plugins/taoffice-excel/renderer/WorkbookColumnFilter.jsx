@@ -1,55 +1,18 @@
 import { createPortal } from "react-dom";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { columnName } from "./workbook.js";
+import { useWorkbookPopover } from "./useWorkbookPopover.js";
 
 const { React } = globalThis.__taomniHost;
 
 export function WorkbookColumnFilter({ request, label, onLoad, onApply, onClose }) {
-  const panel = React.useRef(null);
-  const owner = request.opener.ownerDocument;
-  const view = owner.defaultView;
+  const { panel, owner, close } = useWorkbookPopover(request, onClose);
   const [values, setValues] = React.useState(null);
   const [checked, setChecked] = React.useState(new Set());
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const command = React.useRef(onClose);
   const operation = React.useRef(false);
   const active = React.useRef(false);
-
-  React.useLayoutEffect(() => { command.current = onClose; }, [onClose]);
-  React.useLayoutEffect(() => {
-    const element = panel.current;
-    const opener = request.opener;
-    const place = () => {
-      const anchor = opener.getBoundingClientRect();
-      const gap = 4;
-      const edge = 8;
-      element.style.minWidth = Math.min(anchor.width, view.innerWidth - 2 * edge) + "px";
-      const { width, height } = element.getBoundingClientRect();
-      const below = anchor.bottom + gap;
-      const above = anchor.top - gap - height;
-      element.style.left = Math.max(edge, Math.min(anchor.left, view.innerWidth - edge - width)) + "px";
-      element.style.top = (below + height <= view.innerHeight - edge
-        ? below : Math.max(edge, Math.min(above, view.innerHeight - edge - height))) + "px";
-    };
-    const pointer = (event) => {
-      if (!element.contains(event.target) && !opener.contains(event.target)) command.current(false);
-    };
-    const observer = new ResizeObserver(place);
-    observer.observe(element);
-    observer.observe(opener);
-    view.addEventListener("resize", place);
-    owner.addEventListener("scroll", place, true);
-    owner.addEventListener("pointerdown", pointer, true);
-    element.focus({ preventScroll: true });
-    place();
-    return () => {
-      observer.disconnect();
-      view.removeEventListener("resize", place);
-      owner.removeEventListener("scroll", place, true);
-      owner.removeEventListener("pointerdown", pointer, true);
-    };
-  }, [owner, request, view]);
 
   React.useEffect(() => {
     active.current = true;
@@ -76,7 +39,7 @@ export function WorkbookColumnFilter({ request, label, onLoad, onApply, onClose 
     const applied = await onApply(request, selection);
     if (!active.current) return;
     operation.current = false;
-    if (applied) command.current(panel.current.contains(owner.activeElement) || owner.activeElement === owner.body);
+    if (applied) close.current(panel.current.contains(owner.activeElement) || owner.activeElement === owner.body);
     else {
       setBusy(false);
       setError(label("无法应用筛选，请重试。", "Could not apply the filter. Try again."));

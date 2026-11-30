@@ -4,11 +4,13 @@ import { COLUMNS, ROWS, columnName } from "./workbook.js";
 import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
 import { WorkbookCharts } from "./workbookCharts.js";
 import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
+import { sortedWorkbookParts, workbookSortScope } from "./workbookSort.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
 const LAST_ROW = 1048575;
 const LAST_COLUMN = 16383;
+const MAX_CONTEXT_BYTES = 192 << 20;
 
 function packageParts(bytes) {
   if (!bytes.byteLength || bytes.byteLength > MAX_WORKBOOK_BYTES) {
@@ -73,37 +75,57 @@ function decodeAddress(value) {
   };
 }
 
+function workbookContext(bytes) {
+  const base = packageParts(bytes);
+  const handle = openWorkbook(bytes);
+  try {
+    const catalog = checkedResult(handle.readCells({ ranges: [] }));
+    const sheets = catalog.sheets.filter(({ visibility, kind }) => (!visibility || visibility === "visible") && kind === "worksheet");
+    const structure = handle.exportStructured({ maxCells: 4096, maxBytes: 4 << 20 });
+    if (!structure.ok || !sheets.length) throw new Error("The workbook has no accessible worksheet model.");
+    const tableHeaders = structure.content.sheets.flatMap((sheet) => sheet.tables.map((table) => {
+      const [start, end = start] = table.anchor.a1.split(":").map(decodeAddress);
+      return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
+    }));
+    return { base, handle, sheets, tableHeaders,
+      size: Object.values(base).reduce((size, bytes) => size + bytes.byteLength, 0),
+      readOnly: Object.keys(base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/")),
+      autoFilters: new WorkbookAutoFilters(handle, base, structure.content.sheets),
+      charts: new WorkbookCharts(handle, base), version: catalog.version };
+  } catch (error) {
+    handle.dispose();
+    throw error;
+  }
+}
+
 export class WorkbookSession {
   constructor(bytes) {
-    this.base = packageParts(bytes);
-    this.handle = openWorkbook(bytes);
+    const context = workbookContext(bytes);
     this.revision = 0;
-    this.states = [{ identity: 0, styles: false, filters: new Map(), charts: [], engineDepth: 0 }];
+    this.states = [{ context, identity: 0, styles: false, filters: new Map(), charts: [], engineDepth: 0 }];
     this.position = 0;
-    try {
-      const catalog = checkedResult(this.handle.readCells({ ranges: [] }));
-      this.version = catalog.version;
-      this.sheets = catalog.sheets.filter(({ visibility, kind }) => (!visibility || visibility === "visible") && kind === "worksheet");
-      this.readOnly = Object.keys(this.base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/"));
-      const structure = this.handle.exportStructured({ maxCells: 4096, maxBytes: 4 << 20 });
-      if (!structure.ok || !this.sheets.length) throw new Error("The workbook has no accessible worksheet model.");
-      this.autoFilters = new WorkbookAutoFilters(this.handle, this.base, structure.content.sheets);
-      this.charts = new WorkbookCharts(this.handle, this.base);
-      this.tableHeaders = structure.content.sheets.flatMap((sheet) => sheet.tables.map((table) => {
-        const [start, end = start] = table.anchor.a1.split(":").map(decodeAddress);
-        return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
-      }));
-    } catch (failure) {
-      this.dispose();
-      throw failure;
-    }
+    this.version = context.version;
   }
+
+  get context() { return this.states[this.position].context; }
+  get base() { return this.context.base; }
+  get handle() { return this.context.handle; }
+  get sheets() { return this.context.sheets; }
+  get readOnly() { return this.context.readOnly; }
+  get autoFilters() { return this.context.autoFilters; }
+  get charts() { return this.context.charts; }
 
   describe() {
     return { sheets: this.sheets, readOnly: this.readOnly, ...this.state() };
   }
 
-  dispose() { this.handle.dispose(); }
+  dispose() {
+    for (const context of this.contexts()) context.handle.dispose();
+  }
+
+  contexts() {
+    return new Set(this.states.map(({ context }) => context));
+  }
 
   state() {
     return { revision: this.revision, identity: this.states[this.position].identity,
@@ -316,6 +338,39 @@ export class WorkbookSession {
     return this.state();
   }
 
+  sortScope({ revision, sheetId, start, end, cursor }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    return workbookSortScope({ handle: this.handle, autoFilters: this.autoFilters,
+      filters: this.states[this.position].filters, index, sheetId, start, end, cursor });
+  }
+
+  sortOptions(request) {
+    const { columns, defaultColumn } = this.sortScope(request);
+    return { columns, defaultColumn };
+  }
+
+  sortRows(request) {
+    const { revision, sheetId, keyColumn, direction } = request;
+    const scope = this.sortScope(request);
+    const parts = packageParts(this.save({ revision }));
+    const sorted = sortedWorkbookParts({ parts, scope, handle: this.handle, index: this.sheetIndex(sheetId),
+      sheetId, keyColumn, direction });
+    const context = workbookContext(zipSync(sorted.parts));
+    try {
+      const sameSheets = this.sheets.length === context.sheets.length && this.sheets.every(({ sheetId, name }, index) =>
+        sheetId === context.sheets[index].sheetId && name === context.sheets[index].name);
+      if (!sameSheets) throw new Error("The sorted workbook did not preserve the worksheet list.");
+      const calculation = context.handle.recalculate();
+      if (calculation.truncated) throw new Error("Sorting exceeded the calculation budget. Try a smaller worksheet.");
+      this.advance({ context, styles: false, filters: new Map(), charts: [], engineChanged: false });
+      return this.state();
+    } catch (error) {
+      context.handle.dispose();
+      throw error;
+    }
+  }
+
   applyBatch(steps, styles = false) {
     const request = { expectVersion: this.version, steps };
     checkedResult(this.handle.validateEdits(request));
@@ -327,13 +382,30 @@ export class WorkbookSession {
     return this.state();
   }
 
-  advance({ styles = false, filters, charts, engineChanged = true } = {}) {
+  advance({ styles = false, filters, charts, engineChanged = true, context = this.context } = {}) {
     const previous = this.states[this.position];
+    const contextChanged = context !== previous.context;
+    const abandoned = contextChanged || this.position + 1 < this.states.length ? this.contexts() : null;
+    const version = checkedResult(context.handle.readCells({ ranges: [] })).version;
     this.position++;
     this.states.length = this.position;
-    this.states.push({ identity: ++this.revision, styles: previous.styles || styles, filters: filters ?? previous.filters,
-      charts: charts ?? previous.charts, engineChanged, engineDepth: this.handle.historyState().undoDepth });
-    this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
+    this.states.push({ context, identity: ++this.revision, styles: (!contextChanged && previous.styles) || styles,
+      filters: filters ?? previous.filters, charts: charts ?? previous.charts,
+      engineChanged, engineDepth: context.handle.historyState().undoDepth });
+    if (abandoned) {
+      const retained = this.contexts();
+      let total = [...retained].reduce((sum, book) => sum + book.size, 0);
+      for (const book of retained) {
+        if ((total <= MAX_CONTEXT_BYTES && retained.size <= 8) || retained.size <= 2) break;
+        const removed = this.states.findIndex((state) => state.context !== book);
+        this.states.splice(0, removed);
+        this.position -= removed;
+        total -= book.size;
+        retained.delete(book);
+      }
+      for (const book of abandoned) if (!retained.has(book)) book.handle.dispose();
+    }
+    this.version = version;
   }
 
   move({ revision, direction }) {
@@ -342,7 +414,7 @@ export class WorkbookSession {
     const next = this.position + (direction === "undo" ? -1 : 1);
     if (!this.states[next]) return this.state();
     const step = this.states[direction === "undo" ? this.position : next];
-    if (step.engineChanged && !this.handle[direction]().applied) throw new Error("Could not move through workbook history.");
+    if (step.engineChanged && !step.context.handle[direction]().applied) throw new Error("Could not move through workbook history.");
     this.position = next;
     this.revision++;
     this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
@@ -385,7 +457,7 @@ export class WorkbookSession {
   }
 
   restrictedTableCell(sheetId, row, column) {
-    return this.tableHeaders.some(({ sheetId: id, start, end, headers, totals }) => id === sheetId
+    return this.context.tableHeaders.some(({ sheetId: id, start, end, headers, totals }) => id === sheetId
       && start.column <= column && column <= end.column && start.row <= row && row <= end.row
       && (row < start.row + headers || row > end.row - totals));
   }

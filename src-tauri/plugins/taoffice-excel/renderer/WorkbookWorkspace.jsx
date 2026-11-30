@@ -1,5 +1,5 @@
 import { fromTsv } from "@betteroffice/xlsx/headless";
-import { ChartColumn, ListFilter, Replace, Search } from "lucide-react";
+import { ArrowDownUp, ChartColumn, ListFilter, Replace, Search } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
@@ -10,6 +10,7 @@ import { cellKey, COLUMNS, ROWS } from "./workbook.js";
 import { useWorkbookSession } from "./useWorkbookSession.js";
 import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
 import { WorkbookColumnFilter } from "./WorkbookColumnFilter.jsx";
+import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -27,6 +28,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [projectionError, setProjectionError] = React.useState("");
   const [find, setFind] = React.useState(null);
   const [filterRequest, setFilterRequest] = React.useState(null);
+  const [sortRequest, setSortRequest] = React.useState(null);
   const [located, setLocated] = React.useState(null);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
@@ -54,16 +56,25 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     setCursor(cursors.current.get(index) ?? ORIGIN);
     setSelection(null);
     setFilterRequest(null);
+    setSortRequest(null);
   }
 
   React.useEffect(() => {
-    if (!active) setFilterRequest(null);
+    if (!active) {
+      setFilterRequest(null);
+      setSortRequest(null);
+    }
   }, [active]);
 
   function closeFilter(restoreFocus) {
     const opener = filterRequest?.opener;
     setFilterRequest(null);
     if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
+  }
+
+  function closeSort(restoreFocus) {
+    setSortRequest(null);
+    if (restoreFocus && sortRequest?.opener.isConnected) sortRequest.opener.focus({ preventScroll: true });
   }
 
   const showConflict = !!source.openDiskVersion && editor.error.startsWith("conflict:");
@@ -134,12 +145,23 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       </Button>,
     }] },
     { id: "data", label: label("数据", "Data"), groups: [{
-      label: label("筛选", "Filter"),
-      content: <Button disabled={groupDisabled || editor.saving || !autoFilter?.editable}
+      label: label("排序和筛选", "Sort and Filter"),
+      content: <><Button disabled={!permitted} aria-disabled={editor.busy || pending || editor.saving || undefined}
+        data-testid="taoffice-excel-sort" aria-haspopup="dialog" aria-expanded={!!sortRequest}
+        aria-controls={sortRequest?.panelId} onClick={(event) => {
+          if (groupDisabled || editor.saving) return;
+          if (sortRequest) closeSort(false);
+          else {
+            closeFilter(false);
+            setSortRequest({ opener: event.currentTarget, panelId: id + "-sort",
+              command: { sheetId: sheet.sheetId, start, end, cursor, revision: editor.revision } });
+          }
+        }}><ArrowDownUp size={15} aria-hidden="true" />{label("排序", "Sort")}</Button>
+        <Button disabled={groupDisabled || editor.saving || !autoFilter?.editable}
         data-testid="taoffice-excel-auto-filter" aria-pressed={!!autoFilter?.range}
         onClick={() => void editor.toggleFilter(sheet.sheetId, start, end)}>
         <ListFilter size={15} aria-hidden="true" />{filterLabel}
-      </Button>,
+        </Button></>,
     }] },
     { id: "view", label: label("视图", "View"), groups: [{
       label: label("窗口", "Window"),
@@ -238,6 +260,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     {active && filterRequest && <WorkbookColumnFilter key={(filterRequest.tableKey ?? "") + ":" + filterRequest.column}
       request={filterRequest} label={label} onClose={closeFilter} onLoad={editor.filterValues}
       onApply={editor.applyColumnFilter} />}
+    {active && sortRequest && <WorkbookSortPopover request={sortRequest} label={label}
+      onLoad={editor.sortOptions} onApply={editor.sortRows} onClose={closeSort} />}
     {find && <WorkbookFindDialog editor={editor} sheetId={sheet.sheetId} label={label} returnFocus={find.opener}
       onClose={() => setFind(null)} editable={permitted} cursor={cursor} onLocate={(point) => {
         setSelection(null);

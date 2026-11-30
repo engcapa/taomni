@@ -3,7 +3,7 @@
   "slug": "taoffice-excel",
   "name": "TaOffice Excel",
   "description": "Edit, save and recover XLSX workbooks offline. Set formulas, formatting, frozen panes and worksheet or table filters. Preview XLSM, XLS, XLSB and ODS.",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

@@ -189,6 +189,9 @@ export function useWorkbookSession(session, source) {
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
     toggleFilter: (sheetId, start, end) => applyOperation("toggleFilter", { sheetId, start, end }),
     insertColumnChart: (sheetId, start, end) => applyOperation("insertColumnChart", { sheetId, start, end }),
+    sortOptions: (request) => session.call("sortOptions", request),
+    sortRows: (request, keyColumn, direction) => request.revision === current.current.revision
+      ? applyOperation("sortRows", { ...request, keyColumn, direction }) : Promise.resolve(false),
     filterValues: ({ sheetId, column, tableKey, revision }) =>
       session.call("filterValues", { sheetId, column, tableKey, revision }),
     applyColumnFilter: ({ sheetId, column, tableKey, revision }, selected) => revision === current.current.revision

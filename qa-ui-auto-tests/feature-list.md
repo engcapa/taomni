@@ -17613,6 +17613,27 @@ controls:
   - id: taoffice-excel-auto-filter
     selector: '[data-testid="taoffice-excel-auto-filter"]'
     kind: interactive
+  - id: taoffice-excel-sort
+    selector: '[data-testid="taoffice-excel-sort"]'
+    kind: interactive
+  - id: taoffice-excel-sort-popover
+    selector: '[data-testid="taoffice-excel-sort-popover"]'
+    kind: display
+  - id: taoffice-excel-sort-column
+    selector: '[data-testid="taoffice-excel-sort-column"]'
+    kind: interactive
+  - id: taoffice-excel-sort-ascending
+    selector: '[data-testid="taoffice-excel-sort-ascending"]'
+    kind: interactive
+  - id: taoffice-excel-sort-descending
+    selector: '[data-testid="taoffice-excel-sort-descending"]'
+    kind: interactive
+  - id: taoffice-excel-sort-cancel
+    selector: '[data-testid="taoffice-excel-sort-cancel"]'
+    kind: interactive
+  - id: taoffice-excel-sort-apply
+    selector: '[data-testid="taoffice-excel-sort-apply"]'
+    kind: interactive
   - id: taoffice-excel-insert-column-chart
     selector: '[data-testid="taoffice-excel-insert-column-chart"]'
     kind: interactive

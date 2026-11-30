@@ -1675,6 +1675,13 @@
 - `[data-testid="taoffice-excel-apply-width"]` — interactive — F-FILEOPEN-1.taoffice-excel-apply-width
 - `[data-testid="taoffice-excel-freeze"]` — interactive — F-FILEOPEN-1.taoffice-excel-freeze
 - `[data-testid="taoffice-excel-auto-filter"]` — interactive — F-FILEOPEN-1.taoffice-excel-auto-filter
+- `[data-testid="taoffice-excel-sort"]` — interactive — F-FILEOPEN-1.taoffice-excel-sort
+- `[data-testid="taoffice-excel-sort-popover"]` — display — F-FILEOPEN-1.taoffice-excel-sort-popover
+- `[data-testid="taoffice-excel-sort-column"]` — interactive — F-FILEOPEN-1.taoffice-excel-sort-column
+- `[data-testid="taoffice-excel-sort-ascending"]` — interactive — F-FILEOPEN-1.taoffice-excel-sort-ascending
+- `[data-testid="taoffice-excel-sort-descending"]` — interactive — F-FILEOPEN-1.taoffice-excel-sort-descending
+- `[data-testid="taoffice-excel-sort-cancel"]` — interactive — F-FILEOPEN-1.taoffice-excel-sort-cancel
+- `[data-testid="taoffice-excel-sort-apply"]` — interactive — F-FILEOPEN-1.taoffice-excel-sort-apply
 - `[data-testid="taoffice-excel-insert-column-chart"]` — interactive — F-FILEOPEN-1.taoffice-excel-insert-column-chart
 - `[data-testid="taoffice-excel-chart"]` — display — F-FILEOPEN-1.taoffice-excel-chart
 - `[data-testid="taoffice-excel-chart-data"]` — display — F-FILEOPEN-1.taoffice-excel-chart-data
