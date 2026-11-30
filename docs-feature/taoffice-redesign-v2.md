@@ -130,6 +130,7 @@ flowchart LR
 | PPT 备注 | 编辑既有备注只改目标正文。首建备注页时补所属 slide 到 notesSlide 的关系、notesSlide 回到 slide 和 notesMaster 的关系，以及新增部件的内容类型。 | 复用已有备注母版。没有母版时从随包模板建立第一个 notesMaster，登记 `presentation.xml` 的 `notesMasterIdLst`、相应 rel 和所需主题关系。两类样本均须在 PowerPoint 备注区读回，既有母版和其它页的备注保真。 |
 | Excel 数字格式、列宽、冻结、筛选、排序 | 工作表 XML 的 `sheetPr`/`cols`/`sheetViews`/`pane`/`autoFilter`/`sortState`/`dimension` 与数据变更所在单元格区域，筛选排除行的 `row/@hidden`，操作实际涉及的结构化表 `xl/tables/tableN.xml` 中的范围与筛选定义；数字格式允许追加 `xl/styles.xml` 的 `numFmts` 与 `cellXfs/xf` 条目；派生变动：`xl/workbook.xml` 的 `calcPr`、`xl/calcChain.xml` 的删除与 `xl/_rels/workbook.xml.rels`、`[Content_Types].xml` 的对应条目清理、公式缓存所在工作表 XML 的 `<v>` 重写 | 不改写既有样式索引含义与其它工作表；排序只移动命中区域的行并重写其引用，表外引用与合计行按引用重算；保留筛选依赖的表头行 |
 | Excel 从选区创建图表 | 写入 chart part、绘图锚点、工作表到 drawing 和 drawing 到 chart 的关系，登记必要内容类型及源区域、系列引用。 | 复用已有 drawing，保留原图及其锚点。改源值后重开能核对系列、类别与值。 |
+| Excel 建表和透视分析 | 建立表部件、工作表引用和内容类型。透视定义、缓存定义、缓存记录与工作簿和工作表的关系一同写入，并更新计算结果区域。 | 建表沿用首行标题。透视表按一列分组并汇总数值列，结果写入当前工作表内用户确认的空白区域。刷新重写独立缓存及该透视表的结果。 |
 
 **实测基线（2026-11-29）**。对 `qa-ui-auto-tests/fixtures/taoffice/planning-notes.docx` 用 `@betteroffice/docx@0.6.1` 实测：首次 `saveYrsDocx` 后 19 个 ZIP 部件中 15 个字节不变、4 个变化——`word/document.xml`（属性序重排，2845→2817 字节）、`word/header1.xml`（重新序列化并补命名空间，1334→1800）、`word/footer1.xml`（1330→1796）、`docProps/core.xml`（`dcterms:modified` 被改写为保存时刻，745→749）；紧接着第二次保存时 18/19 部件与首次保存字节一致，唯一差异仍是 `docProps/core.xml` 时间戳；`attemptSelectiveSave` 在无段落 ID 时返回 `null`（不安全），在 `structuralChange`/`hasUntrackedChanges` 为真时也返回 `null`；`saveYrsDocx` 返回的 `keptUnchanged` 为 `null`，引擎自身的保留计数在该路径不可用。模块用摘要定位差异，再核对正文、页眉页脚的实际内容、样式与锚点。首次保存与后续保存执行同一保真标准。[探针与记录](taoffice-research/spike-office-save/results-2026-11-29.md)
 
@@ -464,6 +465,8 @@ Word 的页内文本框对应 UI-INP-06、UI-LST-05、UI-FOC-02 和 UI-PAT-15。
 Word 正文中的 Enter 从选区拆分段落，段首 Backspace 合并相邻的普通正文段落，两项命令均进入同一撤销历史。拆分保留两侧混合字符格式，合并后焦点回到接合处。节边界、批注锚点及表格保留原有结构。TC-TAOFFICE-101/102 核对 IME、焦点、撤销，以及原路径重开后的独立段落与未改表格，映射 UI-KEY-06、UI-INP-06、UI-FOC-02、UI-FBK-03 和 UI-PAT-15。
 
 Word 第二批的「审阅」功能区可对单段文字选区添加批注。窗口内对话框引用所选文字，显示作者并在取消时归还焦点。批注列表可回到锚点选区。记录修订支持在普通正文插入文字、删除选区或替换选区。替换产生可独立审阅的插入和删除。带待审修订的正文显示当前文字，可从侧栏接受或拒绝对应条目。添加、接受、拒绝、撤销、重做和保存使用同一文档草稿。TC-TAOFFICE-103/104 核对 UI-BTN-03、UI-DLG-04/06、UI-FOC-02 和 UI-PAT-15，以及签名插件原件重开的批注、作者和待审修订。
+
+Excel 第二批的「插入」功能区从选区建表，并从结构化表选择用于分组的列、金额列和透视结果位置。结果范围可在「数据」中刷新。TC-TAOFFICE-105/106 对应 UI-BTN-03、UI-DLG-04/06、UI-FOC-02、UI-SEL-01 和 UI-PAT-15，核对地址、错误、焦点、撤销、重做、缓存部件及原件重开后再次刷新。
 
 ### 8.3 发布边界
 

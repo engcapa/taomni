@@ -1,5 +1,5 @@
 import { fromTsv } from "@betteroffice/xlsx/headless";
-import { ArrowDownUp, ChartColumn, ListFilter, Replace, Search } from "lucide-react";
+import { ArrowDownUp, ChartColumn, ListFilter, RefreshCw, Replace, Search, Table2, TableProperties } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
@@ -11,6 +11,9 @@ import { useWorkbookSession } from "./useWorkbookSession.js";
 import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
 import { WorkbookColumnFilter } from "./WorkbookColumnFilter.jsx";
 import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
+import { WorkbookTableDialog } from "./WorkbookTableDialog.jsx";
+import { WorkbookPivotDialog } from "./WorkbookPivotDialog.jsx";
+import { includesWorkbookPoint } from "./workbookPivots.js";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -29,6 +32,10 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [find, setFind] = React.useState(null);
   const [filterRequest, setFilterRequest] = React.useState(null);
   const [sortRequest, setSortRequest] = React.useState(null);
+  const [tableRequest, setTableRequest] = React.useState(null);
+  const [tableResult, setTableResult] = React.useState(null);
+  const [pivotRequest, setPivotRequest] = React.useState(null);
+  const [pivotResult, setPivotResult] = React.useState(null);
   const [located, setLocated] = React.useState(null);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
@@ -57,12 +64,16 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     setSelection(null);
     setFilterRequest(null);
     setSortRequest(null);
+    setTableRequest(null);
+    setPivotRequest(null);
   }
 
   React.useEffect(() => {
     if (!active) {
       setFilterRequest(null);
       setSortRequest(null);
+      setTableRequest(null);
+      setPivotRequest(null);
     }
   }, [active]);
 
@@ -89,6 +100,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
   const frozen = !!visible?.window.frozenRows && !!visible?.window.frozenCols;
   const autoFilter = visible?.window.autoFilter;
+  const pivot = visible?.window.pivots?.find(({ bounds }) => includesWorkbookPoint(bounds, cursor));
   const filterLabel = label("自动筛选", "AutoFilter");
   const filterUnavailable = label("此区域的自动筛选为只读。", "AutoFilter is read only for this range.");
   const findLabel = label("查找", "Find");
@@ -138,6 +150,20 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       </>,
     }] : [])] },
     { id: "insert", label: label("插入", "Insert"), groups: [{
+      label: label("表格", "Tables"),
+      content: <><Button disabled={!permitted || start.row === end.row} aria-disabled={groupDisabled || editor.saving || undefined}
+        aria-haspopup="dialog" data-testid="taoffice-excel-create-table" onClick={(event) => {
+          if (groupDisabled || editor.saving) return;
+          setTableResult(null);
+          setTableRequest({ sheetId: sheet.sheetId, start, end, revision: editor.revision, opener: event.currentTarget });
+        }}><Table2 size={15} aria-hidden="true" />{label("表格…", "Table…")}</Button>
+        <Button disabled={!permitted} aria-disabled={groupDisabled || editor.saving || undefined}
+          aria-haspopup="dialog" data-testid="taoffice-excel-create-pivot" onClick={(event) => {
+            if (groupDisabled || editor.saving) return;
+            setPivotResult(null);
+            setPivotRequest({ sheetId: sheet.sheetId, start, end, revision: editor.revision, opener: event.currentTarget });
+          }}><TableProperties size={15} aria-hidden="true" />{label("透视表…", "PivotTable…")}</Button></>,
+    }, {
       label: label("图表", "Charts"),
       content: <Button disabled={groupDisabled || editor.saving} data-testid="taoffice-excel-insert-column-chart"
         onClick={() => void editor.insertColumnChart(sheet.sheetId, start, end)}>
@@ -162,6 +188,15 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onClick={() => void editor.toggleFilter(sheet.sheetId, start, end)}>
         <ListFilter size={15} aria-hidden="true" />{filterLabel}
         </Button></>,
+    }, {
+      label: label("透视表", "PivotTable"),
+      content: <Button disabled={!permitted || !pivot?.source} aria-disabled={groupDisabled || editor.saving || undefined}
+        aria-description={!pivot ? label("选择透视表内的单元格。", "Select a cell in a PivotTable.") : undefined}
+        data-testid="taoffice-excel-refresh-pivot" onClick={async () => {
+          if (groupDisabled || editor.saving || !pivot?.source) return;
+          const result = await editor.refreshPivot(sheet.sheetId, pivot.path);
+          if (result) setPivotResult({ name: result.name, revision: result.state.revision, refreshed: true });
+        }}><RefreshCw size={15} aria-hidden="true" />{label("刷新透视表", "Refresh PivotTable")}</Button>,
     }] },
     { id: "view", label: label("视图", "View"), groups: [{
       label: label("窗口", "Window"),
@@ -262,6 +297,23 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       onApply={editor.applyColumnFilter} />}
     {active && sortRequest && <WorkbookSortPopover request={sortRequest} label={label}
       onLoad={editor.sortOptions} onApply={editor.sortRows} onClose={closeSort} />}
+    {active && tableRequest && <WorkbookTableDialog request={tableRequest} label={label} onApply={editor.createTable}
+      onClose={(name) => {
+        if (name) setTableResult({ name, revision: tableRequest.revision + 1 });
+        setTableRequest(null);
+      }} />}
+    {tableResult?.revision === editor.revision && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-table-created">
+      {label(`已创建表格 ${tableResult.name}。`, `Created table ${tableResult.name}.`)}
+    </p>}
+    {active && pivotRequest && <WorkbookPivotDialog request={pivotRequest} label={label} onLoad={editor.pivotOptions}
+      onApply={editor.createPivot} onClose={(name) => {
+        if (name) setPivotResult({ name, revision: pivotRequest.revision + 1, refreshed: false });
+        setPivotRequest(null);
+      }} />}
+    {pivotResult?.revision === editor.revision && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-pivot-status">
+      {pivotResult.refreshed ? label(`已刷新 ${pivotResult.name}。`, `Refreshed ${pivotResult.name}.`)
+        : label(`已创建 ${pivotResult.name}。`, `Created ${pivotResult.name}.`)}
+    </p>}
     {find && <WorkbookFindDialog editor={editor} sheetId={sheet.sheetId} label={label} returnFocus={find.opener}
       onClose={() => setFind(null)} editable={permitted} cursor={cursor} onLocate={(point) => {
         setSelection(null);

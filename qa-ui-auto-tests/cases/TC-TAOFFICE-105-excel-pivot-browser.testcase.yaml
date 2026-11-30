@@ -1,0 +1,114 @@
+id: TC-TAOFFICE-105
+title: Create and refresh a sales PivotTable from a worksheet range
+description: Resolve exact source and destination cells, verify the calculated rows, and export the workbook with the linked pivot cache.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-SEL-01, UI-PAT-15]
+timeout_sec: 410
+steps:
+- open: ${cfg.app.base_url}
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-excel-create-table"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowDown
+- press: Shift+ArrowDown
+- press: Shift+ArrowDown
+- press: Shift+ArrowDown
+- press: {selector: '[data-testid="taoffice-excel-create-table"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-table-name"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-range"]', equals: 'A1:C5'}
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-excel-create-table"]'
+- press: Enter
+- fill: {selector: '[data-testid="taoffice-excel-table-name"]', value: A12}
+- press: {selector: '[data-testid="taoffice-excel-table-create"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-excel-table-error"]', contains: valid Excel table name}
+- fill: {selector: '[data-testid="taoffice-excel-table-name"]', value: SalesData}
+- press: {selector: '[data-testid="taoffice-excel-table-create"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-created"]', equals: Created table SalesData.}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- assert_visible: '[data-testid="taoffice-excel-cell"][data-address="A1"] button[aria-label*="SalesData"]'
+- press: {selector: '[data-testid="taoffice-excel-create-pivot"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-pivot-group"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-pivot-source"]', equals: 'A1:C5'}
+- select_option: {selector: '[data-testid="taoffice-excel-pivot-value"]', value: '0'}
+- assert_disabled: '[data-testid="taoffice-excel-pivot-create"]'
+- select_option: {selector: '[data-testid="taoffice-excel-pivot-value"]', value: '1'}
+- fill: {selector: '[data-testid="taoffice-excel-pivot-destination"]', value: A1}
+- press: {selector: '[data-testid="taoffice-excel-pivot-create"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-excel-pivot-error"]', contains: overlaps an existing table}
+- fill: {selector: '[data-testid="taoffice-excel-pivot-destination"]', value: E1}
+- press: {selector: '[data-testid="taoffice-excel-pivot-create"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', equals: East}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', name: aria-readonly, equals: 'true'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '30'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '30'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="F2"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-refresh-pivot"]:enabled', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F5"]', equals: '54'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: Enter}
+- assert_download:
+    trigger: '[data-testid="taoffice-excel-save-copy"]'
+    filename: sales-analysis - copy.xlsx
+    contains: ['xl/tables/table1.xml', 'xl/pivotTables/pivotTable1.xml', 'xl/pivotCache/pivotCacheRecords1.xml']
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/sales-analysis.xlsx', sha256: '${fixture.taoffice_sales_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: structured-table-dialog
+    ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02]
+    requirement: Create a structured table from the selected range using a validated name.
+    actions: [20, 23, 27, 30]
+    checkpoints:
+    - {step: 21, expectation: The name field owns initial focus.}
+    - {step: 22, expectation: The dialog shows the actual selected range.}
+    - {step: 24, expectation: Escape returns focus to the table command.}
+    - {step: 28, expectation: An invalid table name receives an inline error.}
+    - {step: 33, expectation: The resulting header exposes the named table filter.}
+    results: [21, 22, 24, 28, 33]
+  - id: pivot-create-refresh-and-copy
+    ui_standard: [UI-SEL-01, UI-FOC-02, UI-DLG-06, UI-PAT-15]
+    requirement: Create a real pivot, refresh it after a source edit, and verify undo, redo and the exported parts.
+    actions: [34, 37, 41, 44, 51, 56, 59, 61]
+    checkpoints:
+    - {step: 35, expectation: The row field owns focus after loading.}
+    - {step: 38, expectation: A field cannot serve as both grouping and amount.}
+    - {step: 42, expectation: The existing source table is protected from overwrite.}
+    - {step: 46, expectation: East starts with a sum of 22.}
+    - {step: 47, expectation: The calculated result cell is read only.}
+    - {step: 53, expectation: The stored result remains until refresh.}
+    - {step: 58, expectation: Refresh writes the recalculated overall total.}
+    - {step: 60, expectation: Undo returns the previous pivot result.}
+    - {step: 62, expectation: Redo restores the refreshed result.}
+    - {step: 64, expectation: The saved copy includes a table and linked pivot cache.}
+    - {step: 65, expectation: The original file retains its starting digest.}
+    results: [35, 38, 42, 46, 47, 53, 58, 60, 62, 64, 65]
+  visual:
+  - {check: Source and result worksheet cells, method: automated, reason: The case reads the two dialogues and actual worksheet values.}
+  native:
+  - {check: Original-path save, method: external, reason: TC-TAOFFICE-106 saves and reopens the real workbook.}

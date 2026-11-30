@@ -17640,6 +17640,57 @@ controls:
   - id: taoffice-excel-insert-column-chart
     selector: '[data-testid="taoffice-excel-insert-column-chart"]'
     kind: interactive
+  - id: taoffice-excel-create-table
+    selector: '[data-testid="taoffice-excel-create-table"]'
+    kind: interactive
+  - id: taoffice-excel-table-dialog
+    selector: '[data-testid="taoffice-excel-table-dialog"]'
+    kind: display
+  - id: taoffice-excel-table-range
+    selector: '[data-testid="taoffice-excel-table-range"]'
+    kind: display
+  - id: taoffice-excel-table-name
+    selector: '[data-testid="taoffice-excel-table-name"]'
+    kind: interactive
+  - id: taoffice-excel-table-create
+    selector: '[data-testid="taoffice-excel-table-create"]'
+    kind: interactive
+  - id: taoffice-excel-table-error
+    selector: '[data-testid="taoffice-excel-table-error"]'
+    kind: display
+  - id: taoffice-excel-table-created
+    selector: '[data-testid="taoffice-excel-table-created"]'
+    kind: display
+  - id: taoffice-excel-create-pivot
+    selector: '[data-testid="taoffice-excel-create-pivot"]'
+    kind: interactive
+  - id: taoffice-excel-pivot-dialog
+    selector: '[data-testid="taoffice-excel-pivot-dialog"]'
+    kind: display
+  - id: taoffice-excel-pivot-source
+    selector: '[data-testid="taoffice-excel-pivot-source"]'
+    kind: display
+  - id: taoffice-excel-pivot-group
+    selector: '[data-testid="taoffice-excel-pivot-group"]'
+    kind: interactive
+  - id: taoffice-excel-pivot-value
+    selector: '[data-testid="taoffice-excel-pivot-value"]'
+    kind: interactive
+  - id: taoffice-excel-pivot-destination
+    selector: '[data-testid="taoffice-excel-pivot-destination"]'
+    kind: interactive
+  - id: taoffice-excel-pivot-create
+    selector: '[data-testid="taoffice-excel-pivot-create"]'
+    kind: interactive
+  - id: taoffice-excel-pivot-error
+    selector: '[data-testid="taoffice-excel-pivot-error"]'
+    kind: display
+  - id: taoffice-excel-pivot-status
+    selector: '[data-testid="taoffice-excel-pivot-status"]'
+    kind: display
+  - id: taoffice-excel-refresh-pivot
+    selector: '[data-testid="taoffice-excel-refresh-pivot"]'
+    kind: interactive
   - id: taoffice-excel-chart
     selector: '[data-testid="taoffice-excel-chart"]'
     kind: display

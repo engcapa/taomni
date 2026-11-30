@@ -26,6 +26,10 @@ self.onmessage = async ({ data }) => {
       case "filterValues": output = session.filterValues(input); break;
       case "applyColumnFilter": output = session.applyColumnFilter(input); break;
       case "insertColumnChart": output = session.insertColumnChart(input); break;
+      case "createTable": output = session.createTable(input); break;
+      case "pivotOptions": output = session.pivotOptions(input); break;
+      case "createPivot": output = session.createPivot(input); break;
+      case "refreshPivot": output = session.refreshPivot(input); break;
       case "sortOptions": output = session.sortOptions(input); break;
       case "sortRows": output = session.sortRows(input); break;
       case "history": output = session.move(input); break;

@@ -137,6 +137,9 @@ def setup(ctx: Any) -> None:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))
     if ctx.case_id in {"TC-TAOFFICE-049", "TC-TAOFFICE-050"}:
         files.update(legacy_fixtures(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id in {"TC-TAOFFICE-105", "TC-TAOFFICE-106"}:
+        files["sales-analysis.xlsx"] = (TAOFFICE_ASSETS / "sales-analysis.xlsx").read_bytes()
+        ctx.values["taoffice_sales_sha"] = hashlib.sha256(files["sales-analysis.xlsx"]).hexdigest()
     if ctx.case_id in {
         "TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079", "TC-TAOFFICE-091",
         "TC-TAOFFICE-099", "TC-TAOFFICE-100", "TC-UIC-DLG-pdf-protection-native",

@@ -47,6 +47,79 @@ describe("BetterOffice workbook session", () => {
     expect(session.describe().revision).toBe(0);
   });
 
+  it("creates a real named table on a selected range in one history operation", () => {
+    const inventory = session.describe().sheets[1].sheetId;
+    const request = { sheetId: inventory, start: { row: 0, column: 0 }, end: { row: 1, column: 1 }, name: "RegionData" };
+    expect(() => session.createTable({ ...request, revision: 0, name: "B4" })).toThrow(/table name/);
+    expect(session.describe().revision).toBe(0);
+    const view = (workbook) => workbook.view({ sheetId: inventory, row: 0, column: 0 });
+    const created = session.createTable({ ...request, revision: 0 });
+    expect(created).toMatchObject({ name: "RegionData", state: { revision: 1, canUndo: true } });
+    expect(view(session).tableFilters).toMatchObject([{ name: "RegionData", range: "A1:B2", editable: true }]);
+    expect(() => session.createTable({ ...request, revision: 1, name: "SecondTable" })).toThrow(/overlap/);
+    session.move({ revision: 1, direction: "undo" });
+    expect(view(session).tableFilters).toEqual([]);
+    session.move({ revision: 2, direction: "redo" });
+    const bytes = session.save({ revision: 3 });
+    const parts = unzipSync(bytes);
+    expect(parts["xl/tables/table1.xml"]).toEqual(unzipSync(original)["xl/tables/table1.xml"]);
+    const table = new TextDecoder().decode(parts["xl/tables/table2.xml"]);
+    expect(table).toContain('displayName="RegionData" ref="A1:B2"');
+    expect(table).toContain('name="Available"');
+    const reopened = new WorkbookSession(bytes);
+    try {
+      expect(view(reopened).tableFilters).toMatchObject([{ name: "RegionData", range: "A1:B2" }]);
+      expect(view(reopened).cells.find(({ row, column }) => row === 1 && column === 1).typedValue).toEqual({ kind: "bool", value: true });
+    } finally {
+      reopened.dispose();
+    }
+  });
+
+  it("creates, refreshes, and saves an Excel pivot with linked caches and reversible summary values", () => {
+    const inventory = session.describe().sheets[1].sheetId;
+    const start = { row: 0, column: 4 };
+    const end = { row: 4, column: 5 };
+    const view = (workbook) => workbook.view({ sheetId: inventory, row: 0, column: 0 });
+    const find = (workbook, row, column) => view(workbook).cells.find((cell) => cell.row === row && cell.column === column);
+    session.apply({ revision: 0, sheetId: inventory, start, inputs: [
+      ["Region", "Amount"], ["East", "10"], ["West", "8"], ["East", "12"], ["North", "4"],
+    ] });
+    session.createTable({ revision: 1, sheetId: inventory, start, end, name: "SalesData" });
+    const request = { sheetId: inventory, start, end };
+    expect(session.pivotOptions({ ...request, revision: 2 })).toEqual({ headers: ["Region", "Amount"], destination: "H1", source: "E1:F5" });
+    expect(() => session.createPivot({ ...request, revision: 2, group: 0, value: 1, destination: "A1" })).toThrow(/existing worksheet data/);
+    session.createPivot({ ...request, revision: 2, group: 0, value: 1, destination: "H1" });
+    const [pivot] = view(session).pivots;
+    expect(pivot).toMatchObject({ path: "xl/pivotTables/pivotTable1.xml", name: "PivotTable1", source: { group: 0, value: 1 } });
+    expect(find(session, 1, 7).value).toBe("East");
+    expect(find(session, 1, 8)).toMatchObject({ value: "22", tableMetadata: true });
+    session.apply({ revision: 3, sheetId: inventory, start: { row: 1, column: 5 }, inputs: [["30"]] });
+    expect(find(session, 1, 8).value).toBe("22");
+    session.refreshPivot({ revision: 4, sheetId: inventory, path: pivot.path });
+    expect(find(session, 1, 8).value).toBe("42");
+    expect(find(session, 4, 8).value).toBe("54");
+    session.move({ revision: 5, direction: "undo" });
+    expect(find(session, 1, 8).value).toBe("22");
+    session.move({ revision: 6, direction: "redo" });
+    const bytes = session.save({ revision: 7 });
+    const parts = unzipSync(bytes);
+    const decode = (part) => new TextDecoder().decode(parts[part]);
+    expect(decode("xl/pivotCache/pivotCacheDefinition1.xml")).toContain('worksheetSource ref="E1:F5" sheet="Inventory"');
+    expect(decode("xl/pivotCache/pivotCacheRecords1.xml")).toContain('count="4"');
+    expect(decode(pivot.path)).toContain('fld="1" subtotal="sum"');
+    expect(decode("xl/_rels/workbook.xml.rels")).toContain('Target="pivotCache/pivotCacheDefinition1.xml"');
+    expect(parts["xl/tables/table1.xml"]).toEqual(unzipSync(original)["xl/tables/table1.xml"]);
+    const reopened = new WorkbookSession(bytes);
+    try {
+      expect(find(reopened, 1, 8).value).toBe("42");
+      reopened.apply({ revision: 0, sheetId: inventory, start: { row: 1, column: 5 }, inputs: [["3"]] });
+      reopened.refreshPivot({ revision: 1, sheetId: inventory, path: pivot.path });
+      expect(find(reopened, 1, 8).value).toBe("15");
+    } finally {
+      reopened.dispose();
+    }
+  });
+
   it("translates relative and mixed references in a copied rectangle and undoes the paste as one edit", () => {
     const formula = "B2+$B$2+B$2+$B2";
     session.pasteSelection({

@@ -38,7 +38,7 @@ export function useWorkbookSession(session, source) {
     };
   }, [session, source, revisionOffset]);
 
-  function applyOperation(name, parameters) {
+  function applyOperation(name, parameters, propagateError = false) {
     const owner = mounted.current;
     if (!owner || !permitted || operation.current) return Promise.resolve(false);
     setBusy(true);
@@ -52,7 +52,10 @@ export function useWorkbookSession(session, source) {
         setOutput("");
         return updated.state ? updated : true;
       }).catch((failure) => {
-        if (mounted.current === owner) setError(failure.message);
+        if (mounted.current === owner) {
+          if (propagateError) throw failure;
+          setError(failure.message);
+        }
         return false;
       }).finally(() => {
         if (operation.current === task) operation.current = null;
@@ -189,6 +192,12 @@ export function useWorkbookSession(session, source) {
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
     toggleFilter: (sheetId, start, end) => applyOperation("toggleFilter", { sheetId, start, end }),
     insertColumnChart: (sheetId, start, end) => applyOperation("insertColumnChart", { sheetId, start, end }),
+    createTable: ({ sheetId, start, end, revision }, name) => revision === current.current.revision
+      ? applyOperation("createTable", { sheetId, start, end, name }, true) : Promise.resolve(false),
+    pivotOptions: ({ sheetId, start, end, revision }) => session.call("pivotOptions", { sheetId, start, end, revision }),
+    createPivot: ({ sheetId, start, end, revision }, fields) => revision === current.current.revision
+      ? applyOperation("createPivot", { sheetId, start, end, ...fields }, true) : Promise.resolve(false),
+    refreshPivot: (sheetId, path) => applyOperation("refreshPivot", { sheetId, path }),
     sortOptions: (request) => session.call("sortOptions", request),
     sortRows: (request, keyColumn, direction) => request.revision === current.current.revision
       ? applyOperation("sortRows", { ...request, keyColumn, direction }) : Promise.resolve(false),

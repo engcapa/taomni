@@ -5,6 +5,11 @@ import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
 import { WorkbookCharts } from "./workbookCharts.js";
 import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
 import { sortedWorkbookParts, workbookSortScope } from "./workbookSort.js";
+import { rectanglesOverlap } from "./workbookSortXml.js";
+import { stageWorkbookTable, workbookRangeAddress } from "./workbookTables.js";
+import { readWorkbookPivots, stageWorkbookPivot } from "./workbookPivotParts.js";
+import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues, sourcePivotTable,
+  workbookPivotBounds, workbookPivotModel } from "./workbookPivots.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
@@ -87,10 +92,10 @@ function workbookContext(bytes) {
       const [start, end = start] = table.anchor.a1.split(":").map(decodeAddress);
       return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
     }));
-    return { base, handle, sheets, tableHeaders,
+    const autoFilters = new WorkbookAutoFilters(handle, base, structure.content.sheets);
+    return { base, handle, sheets, tableHeaders, autoFilters, pivots: readWorkbookPivots(base, autoFilters.parts),
       size: Object.values(base).reduce((size, bytes) => size + bytes.byteLength, 0),
       readOnly: Object.keys(base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/")),
-      autoFilters: new WorkbookAutoFilters(handle, base, structure.content.sheets),
       charts: new WorkbookCharts(handle, base), version: catalog.version };
   } catch (error) {
     handle.dispose();
@@ -156,7 +161,8 @@ export class WorkbookSession {
     }));
     const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
     const charts = this.charts.view(this.states[this.position].charts, sheet, index, { row, column }, end);
-    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, charts,
+    const pivots = this.context.pivots.filter((pivot) => pivot.sheetId === sheetId);
+    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
@@ -338,6 +344,116 @@ export class WorkbookSession {
     return this.state();
   }
 
+  createTable({ revision, sheetId, start, end, name }) {
+    this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (start.row >= end.row) throw new Error("Select a header row and at least one data row.");
+    if (this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, { start, end }))) {
+      throw new Error("The selected cells already overlap an Excel table.");
+    }
+    const headerEnd = { row: start.row, column: end.column };
+    const { ranges } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, start, headerEnd)] }));
+    const headers = ranges[0].cells[0].map(({ value, formula }) => value.kind === "text" && !formula ? value.value : "");
+    const parts = packageParts(this.save({ revision }));
+    const { name: tableName, path } = stageWorkbookTable(parts, {
+      sheetPart: this.autoFilters.parts.get(sheetId), start, end, requested: name, headers,
+    });
+    this.adoptPackage(parts, (context) => {
+      const expected = workbookRangeAddress(start, end);
+      if (!context.autoFilters.tableFilters(new Map(), sheetId).some((table) => table.part === path && table.range === expected)) {
+        throw new Error("The new Excel table could not be reopened.");
+      }
+    });
+    return { state: this.state(), name: tableName };
+  }
+
+  pivotOptions({ revision, sheetId, start, end }) {
+    this.checkWritableSheet(revision, sheetId);
+    const range = this.pivotRange(sheetId, start, end);
+    const headers = pivotHeaders(this.readBlock(sheetId, range.start, { ...range.end, row: range.start.row })[0]);
+    return { headers, destination: pivotDestination(range), source: workbookRangeAddress(range.start, range.end) };
+  }
+
+  createPivot({ revision, sheetId, start, end, group, value, destination }) {
+    this.checkWritableSheet(revision, sheetId);
+    const range = this.pivotRange(sheetId, start, end);
+    const names = new Set(this.context.pivots.map(({ name }) => name?.toUpperCase()));
+    let index = 1;
+    while (names.has(`PIVOTTABLE${index}`)) index++;
+    return this.writePivot({ revision, sheetId, range, group, value, destination, name: `PivotTable${index}` });
+  }
+
+  refreshPivot({ revision, sheetId, path }) {
+    this.checkWritableSheet(revision, sheetId);
+    const existing = this.context.pivots.find((pivot) => pivot.sheetId === sheetId && pivot.path === path);
+    const sheet = this.sheets.find((sheet) => sheet.sheetId === sheetId);
+    if (!existing?.source || existing.source.name !== sheet.name
+      || this.context.pivots.some((pivot) => pivot.cacheId === existing.cacheId && pivot !== existing)) {
+      throw new Error("This pivot uses an unsupported source or a shared cache.");
+    }
+    const range = existing.source;
+    this.checkPivotRange(range);
+    const { group, value } = existing.source;
+    return this.writePivot({ revision, sheetId, range, group, value, destination: address(existing.bounds.start.row, existing.bounds.start.column),
+      name: existing.name, existing });
+  }
+
+  pivotRange(sheetId, start, end) {
+    const range = sourcePivotTable(this.autoFilters.tableFilters(this.states[this.position].filters, sheetId), start, end);
+    this.checkPivotRange(range);
+    return range;
+  }
+
+  checkPivotRange({ start, end }) {
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (start.row >= end.row || start.column >= end.column) throw new Error("The pivot source needs column headings and data.");
+  }
+
+  readBlock(sheetId, start, end) {
+    return checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, start, end)] })).ranges[0].cells;
+  }
+
+  writePivot({ revision, sheetId, range, group, value, destination, name, existing }) {
+    const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
+    const model = workbookPivotModel(this.readBlock(sheetId, range.start, range.end), { group, value, sheetName: sheet.name, range, name });
+    const bounds = workbookPivotBounds(destination, model.output.length);
+    this.checkPivotDestination(sheetId, bounds, existing);
+    const { start, end, values } = pivotWriteValues(model, bounds, existing?.bounds);
+    const staging = openWorkbook(this.save({ revision }));
+    try {
+      const { version } = checkedResult(staging.readCells({ ranges: [] }));
+      const request = { expectVersion: version, steps: [{ op: "setCellValues", target: rangeTarget(sheetId, start, end), values }] };
+      checkedResult(staging.validateEdits(request));
+      checkedResult(staging.applyEdits(request));
+      const snapshot = staging.saveWithWarnings();
+      if (snapshot.warnings.length) throw new Error("The pivot table could not preserve the worksheet.");
+      const parts = packageParts(snapshot.bytes);
+      const path = stageWorkbookPivot(parts, model, this.autoFilters.parts.get(sheetId), bounds, existing);
+      this.adoptPackage(parts, (context) => {
+        if (!context.pivots.some((item) => item.path === path && item.sheetId === sheetId && item.source)) {
+          throw new Error("The saved pivot table could not be reopened.");
+        }
+      });
+    } finally {
+      staging.dispose();
+    }
+    return { state: this.state(), name };
+  }
+
+  checkPivotDestination(sheetId, bounds, existing) {
+    if (this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, bounds))
+      || this.context.pivots.some((item) => item.sheetId === sheetId && item !== existing && rectanglesOverlap(item.bounds, bounds))) {
+      throw new Error("The pivot destination overlaps an existing table.");
+    }
+    const { start, end } = bounds;
+    const output = this.readBlock(sheetId, start, end);
+    const occupied = output.some((row, y) => row.some((cell, x) =>
+      (cell.value.kind !== "empty" || cell.formula) && (!existing || !includesWorkbookPoint(existing.bounds, {
+        row: start.row + y, column: start.column + x,
+      }))));
+    if (occupied) throw new Error("The pivot destination contains existing worksheet data.");
+  }
+
   sortScope({ revision, sheetId, start, end, cursor }) {
     const index = this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
@@ -356,15 +472,21 @@ export class WorkbookSession {
     const parts = packageParts(this.save({ revision }));
     const sorted = sortedWorkbookParts({ parts, scope, handle: this.handle, index: this.sheetIndex(sheetId),
       sheetId, keyColumn, direction });
-    const context = workbookContext(zipSync(sorted.parts));
+    this.adoptPackage(sorted.parts, (context) => {
+      const calculation = context.handle.recalculate();
+      if (calculation.truncated) throw new Error("Sorting exceeded the calculation budget. Try a smaller worksheet.");
+    });
+    return this.state();
+  }
+
+  adoptPackage(parts, verify) {
+    const context = workbookContext(zipSync(parts));
     try {
       const sameSheets = this.sheets.length === context.sheets.length && this.sheets.every(({ sheetId, name }, index) =>
         sheetId === context.sheets[index].sheetId && name === context.sheets[index].name);
-      if (!sameSheets) throw new Error("The sorted workbook did not preserve the worksheet list.");
-      const calculation = context.handle.recalculate();
-      if (calculation.truncated) throw new Error("Sorting exceeded the calculation budget. Try a smaller worksheet.");
+      if (!sameSheets) throw new Error("The workbook operation did not preserve the worksheet list.");
+      verify(context);
       this.advance({ context, styles: false, filters: new Map(), charts: [], engineChanged: false });
-      return this.state();
     } catch (error) {
       context.handle.dispose();
       throw error;
@@ -457,7 +579,8 @@ export class WorkbookSession {
   }
 
   restrictedTableCell(sheetId, row, column) {
-    return this.context.tableHeaders.some(({ sheetId: id, start, end, headers, totals }) => id === sheetId
+    return this.context.pivots.some((pivot) => pivot.sheetId === sheetId && includesWorkbookPoint(pivot.bounds, { row, column }))
+      || this.context.tableHeaders.some(({ sheetId: id, start, end, headers, totals }) => id === sheetId
       && start.column <= column && column <= end.column && start.row <= row && row <= end.row
       && (row < start.row + headers || row > end.row - totals));
   }
