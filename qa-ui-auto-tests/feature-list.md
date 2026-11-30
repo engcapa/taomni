@@ -17179,6 +17179,12 @@ controls:
   - id: taoffice-ppt-insert-rectangle
     selector: '[data-testid="taoffice-ppt-insert-rectangle"]'
     kind: interactive
+  - id: taoffice-ppt-insert-picture
+    selector: '[data-testid="taoffice-ppt-insert-picture"]'
+    kind: interactive
+  - id: taoffice-ppt-picture-file
+    selector: '[data-testid="taoffice-ppt-picture-file"]'
+    kind: interactive
   - id: taoffice-ppt-connector-status
     selector: '[data-testid="taoffice-ppt-connector-status"]'
     kind: display

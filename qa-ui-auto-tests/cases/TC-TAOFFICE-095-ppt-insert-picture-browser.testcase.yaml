@@ -1,0 +1,64 @@
+id: TC-TAOFFICE-095
+title: PowerPoint inserts and scales a local picture on the current slide
+description: Choose a PNG from the Insert ribbon, scale it with the keyboard and use the document history.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15]
+timeout_sec: 285
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+- assert_enabled: '[data-testid="taoffice-ppt-insert-picture"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-picture"]', name: aria-label, equals: 'Insert picture…'}
+- press: {selector: '[data-testid="taoffice-ppt-insert-picture"]', key: Enter}
+- upload_file: {selector: '[data-testid="taoffice-ppt-picture-file"]', path: '${fixture.taoffice_ppt_picture_input}'}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+ArrowLeft}
+- eval_readonly:
+    expression: >-
+      Math.abs(Number(document.querySelector('[data-picture][data-shape-width]').dataset.shapeWidth)
+      / Number(document.querySelector('[data-picture][data-shape-height]').dataset.shapeHeight) - 1.5) < .001
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]', state: detached}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: insert-and-scale-picture
+    ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15]
+    requirement: Keyboard users can choose a picture, focus the inserted object, resize proportionally and undo or redo the insertion.
+    actions: [12, 15, 16, 19, 21, 23, 25, 27]
+    checkpoints:
+    - {step: 13, expectation: The Insert ribbon enables the supported picture command.}
+    - {step: 14, expectation: The icon has the translated picture action label.}
+    - {step: 18, expectation: The new picture owns focus.}
+    - {step: 20, expectation: The picture preserves its original aspect ratio.}
+    - {step: 22, expectation: Escape returns from the resize handle to the picture.}
+    - {step: 26, expectation: Undo removes the new picture.}
+    - {step: 28, expectation: Redo restores the picture.}
+    - {step: 29, expectation: The original retains its source digest.}
+    results: [13, 14, 18, 20, 22, 26, 28, 29]
+  visual:
+  - {check: Picture frame and focus, method: automated, reason: The case inspects the visible selection and reads the resulting frame.}
+  native:
+  - {check: Native file picker and saved image, method: external, reason: TC-TAOFFICE-096 verifies the OS chooser and original-path save.}

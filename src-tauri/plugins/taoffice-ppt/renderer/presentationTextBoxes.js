@@ -16,14 +16,14 @@ function shapeTree(root) {
 export function canvasTextBoxes(presentation, slide) {
   const root = parseXml(presentation.parts[slide.path], "sld", namespaces);
   const boxes = [];
-  for (const { shape, name, id, frame, textLocked, move, resize } of slideShapeFrames(root, presentation)) {
+  for (const { shape, name, id, frame, textLocked, move, resize, picture } of slideShapeFrames(root, presentation)) {
     const paragraphs = textLocked ? [] : slide.paragraphs.filter((paragraph) => paragraph.shapeId === id);
     const textBody = first(shape, "txBody");
     const editable = paragraphs.length === Array.from(textBody?.children ?? [])
       .filter((node) => node.localName === "p" && DRAWING_NS.includes(node.namespaceURI)).length;
-    const connectable = hasRectangleSites(shape, id);
+    const connectable = !picture && hasRectangleSites(shape, id);
     if ((!editable || !paragraphs.length) && !move && !resize && !connectable) continue;
-    boxes.push({ id, name, frame, move, resize, connectable, style: shapeFrameStyle(frame, presentation),
+    boxes.push({ id, name, frame, move, resize, picture, connectable, style: shapeFrameStyle(frame, presentation),
       paragraphs: editable ? paragraphs : [] });
   }
   return boxes;

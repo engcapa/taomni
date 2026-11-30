@@ -213,12 +213,17 @@ def setup(ctx: Any) -> None:
     if ctx.case_id in {"TC-TAOFFICE-039", "TC-TAOFFICE-040", "TC-TAOFFICE-068", "TC-TAOFFICE-069",
                        "TC-TAOFFICE-075", "TC-TAOFFICE-076", "TC-TAOFFICE-077", "TC-TAOFFICE-078",
                        "TC-TAOFFICE-083", "TC-TAOFFICE-084", "TC-TAOFFICE-085", "TC-TAOFFICE-086",
-                       "TC-TAOFFICE-087", "TC-TAOFFICE-088", "TC-UIC-DLG-ppt-slide-show-browser",
+                       "TC-TAOFFICE-087", "TC-TAOFFICE-088", "TC-TAOFFICE-095", "TC-TAOFFICE-096",
+                       "TC-UIC-DLG-ppt-slide-show-browser",
                        "TC-UIC-DLG-ppt-slide-show-native"}:
         data = (TAOFFICE_ASSETS / "ppt-review.pptx").read_bytes()
         files["ppt-review.pptx"] = data
         files["ppt-damaged.pptx"] = b"This is not a PowerPoint package."
         ctx.values["taoffice_ppt_sha"] = hashlib.sha256(data).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-095", "TC-TAOFFICE-096"}:
+        picture = TAOFFICE_ASSETS / "ppt-insert-picture.png"
+        files[picture.name] = picture.read_bytes()
+        ctx.values["taoffice_ppt_picture_input"] = str(picture.resolve())
     if ctx.case_id in {"TC-TAOFFICE-081", "TC-TAOFFICE-082"}:
         name = "ppt-master-layout.pptx"
         data = (TAOFFICE_ASSETS / name).read_bytes()

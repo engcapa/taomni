@@ -168,6 +168,7 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
           }} data-testid="taoffice-ppt-canvas-box" aria-label={name} tabIndex={box.id === available ? 0 : -1}
             aria-description={box.move || startChosen ? hint : undefined} data-taomni-tooltip={box.move || startChosen ? hint : undefined}
             data-connector-start={startChosen || undefined}
+            data-picture={box.picture || undefined}
             data-shape-x={frame?.x} data-shape-y={frame?.y} data-shape-width={frame?.width} data-shape-height={frame?.height}
             data-movable={!connector && box.move || undefined} {...(!connector && box.move && transform.pointer(box, frame, false))}
             aria-pressed={connector ? startChosen : box.id === selected} onFocus={() => {

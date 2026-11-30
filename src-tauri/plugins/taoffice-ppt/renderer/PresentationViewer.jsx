@@ -18,6 +18,7 @@ import { SlideStructureControls } from "./SlideStructureControls.jsx";
 import { SlideTransitions } from "./SlideTransitions.jsx";
 import { SlideMasterLayout } from "./SlideMasterLayout.jsx";
 import { SlideConnectorControl, useSlideConnectors } from "./SlideConnectors.jsx";
+import { SlidePictureInput } from "./SlidePictureInput.jsx";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import { useSlideAnimationEditor } from "./SlideAnimations.jsx";
 import { SlideShow, SlideShowCommands } from "./SlideShow.jsx";
@@ -332,6 +333,11 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             </IconButton>
             {canvasReason && <span role="status" id={canvasHint} className="taoffice-ppt-structure-status">{canvasReason}</span>}
           </>,
+        }, {
+          label: label("图像", "Images"),
+          content: <SlidePictureInput slide={page.path} revision={draft.revision} active={active}
+            disabled={!permitCanvasEdits || mode !== "preview" || Boolean(master)} busy={canvasUnavailable}
+            descriptionId={canvasReason ? canvasHint : undefined} change={structure.change} label={label} />,
         }, {
           label: label("插图", "Illustrations"),
           content: <>

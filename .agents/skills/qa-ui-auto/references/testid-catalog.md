@@ -1530,6 +1530,8 @@
 - `[data-testid="taoffice-ppt-insert-textbox"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-textbox
 - `[data-testid="taoffice-ppt-connect-shapes"]` — interactive — F-FILEOPEN-1.taoffice-ppt-connect-shapes
 - `[data-testid="taoffice-ppt-insert-rectangle"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-rectangle
+- `[data-testid="taoffice-ppt-insert-picture"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-picture
+- `[data-testid="taoffice-ppt-picture-file"]` — interactive — F-FILEOPEN-1.taoffice-ppt-picture-file
 - `[data-testid="taoffice-ppt-connector-status"]` — display — F-FILEOPEN-1.taoffice-ppt-connector-status
 - `[data-testid="taoffice-ppt-animation-open"]` — interactive — F-FILEOPEN-1.taoffice-ppt-animation-open
 - `[data-testid="taoffice-ppt-ribbon-tab-animation"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-animation

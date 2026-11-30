@@ -3,8 +3,17 @@ const { React } = globalThis.__taomniHost;
 const vectors = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const clamp = (value, floor, ceiling) => Math.min(Math.max(Math.round(value), floor), ceiling);
 
-export function offsetFrame(frame, dx, dy, resize, { widthEmu, heightEmu }) {
+export function offsetFrame(frame, dx, dy, resize, { widthEmu, heightEmu }, proportional = false) {
   if (resize) {
+    if (proportional) {
+      const horizontal = dx / frame.width;
+      const vertical = dy / frame.height;
+      const delta = Math.abs(horizontal) >= Math.abs(vertical) ? horizontal : vertical;
+      const lower = Math.min(1, Math.max(widthEmu / 100 / frame.width, heightEmu / 100 / frame.height));
+      const upper = Math.min((widthEmu - frame.x) / frame.width, (heightEmu - frame.y) / frame.height);
+      const scale = Math.min(Math.max(1 + delta, lower), upper);
+      return { ...frame, width: Math.max(1, Math.round(frame.width * scale)), height: Math.max(1, Math.round(frame.height * scale)) };
+    }
     return { ...frame, width: clamp(frame.width + dx, Math.min(frame.width, widthEmu / 100), widthEmu - frame.x),
       height: clamp(frame.height + dy, Math.min(frame.height, heightEmu / 100), heightEmu - frame.y) };
   }
@@ -41,7 +50,7 @@ export function useCanvasTransform({ dimensions, extent, commit, revision, activ
         const x = event.clientX - drag.x;
         const y = event.clientY - drag.y;
         if (!drag.next && Math.hypot(x, y) < 4) return;
-        drag.next = offsetFrame(drag.frame, x * drag.xScale, y * drag.yScale, resize, dimensions);
+        drag.next = offsetFrame(drag.frame, x * drag.xScale, y * drag.yScale, resize, dimensions, box.picture);
         setPreview({ id: box.id, frame: drag.next });
       },
       onPointerUp(event) {
@@ -64,7 +73,7 @@ export function useCanvasTransform({ dimensions, extent, commit, revision, activ
     if (!commit || !extent?.width || !extent?.height || busy) return true;
     const pixels = event.shiftKey ? 10 : 1;
     commit(box, offsetFrame(frame, vector[0] * pixels * dimensions.widthEmu / extent.width,
-      vector[1] * pixels * dimensions.heightEmu / extent.height, resize, dimensions));
+      vector[1] * pixels * dimensions.heightEmu / extent.height, resize, dimensions, box.picture));
     return true;
   }
 

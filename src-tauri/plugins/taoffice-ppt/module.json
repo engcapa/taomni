@@ -3,7 +3,7 @@
   "slug": "taoffice-ppt",
   "name": "TaOffice PowerPoint",
   "description": "Edit, organize and present slides. Apply master layouts, add shapes and connectors, and set transitions and animations. Import PPT and ODP offline.",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

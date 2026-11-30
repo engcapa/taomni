@@ -1,6 +1,6 @@
 import { initWasm, openPresentation } from "@betteroffice/pptx";
 
-export async function editSlideStructure(wasm, bytes, { type, index, layout, name }) {
+export async function editSlideStructure(wasm, bytes, { type, index, layout, name, picture }) {
   await initWasm(wasm);
   const deck = openPresentation(bytes);
   try {
@@ -19,6 +19,12 @@ export async function editSlideStructure(wasm, bytes, { type, index, layout, nam
       deck.addShape(slide.id, { name, geometry: "rect", fill: "#4472C4",
         rect: { x: Math.round(widthEmu * (0.2 + offset * 0.05)), y: Math.round(heightEmu * (0.36 + offset * 0.03)),
           width, height } });
+    } else if (type === "picture") {
+      const scale = Math.min(widthEmu * 0.53 / picture.width, heightEmu * 0.55 / picture.height);
+      const width = Math.max(1, Math.round(picture.width * scale));
+      const height = Math.max(1, Math.round(picture.height * scale));
+      deck.addPicture(slide.id, { name: picture.name, contentType: picture.contentType, mediaBase64: picture.mediaBase64,
+        rect: { x: Math.round((widthEmu - width) / 2), y: Math.round((heightEmu - height) / 2), width, height } });
     } else if (type === "insert") {
       if (!deck.layouts().some(({ id }) => id === layout)) throw new Error("The slide layout is unavailable.");
       deck.insertSlide(index + 1, layout);

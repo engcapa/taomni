@@ -2,6 +2,7 @@ import { checkedSlideStructure, STRUCTURE_EDIT } from "./presentationStructure.j
 import { MAX_SLIDES, openPresentation, savePresentationCopy } from "./presentationPackage.js";
 import { editSlidesInWorker } from "./presentationStructureWorker.js";
 import { checkedCanvasShapeInsertion } from "./presentationTextBoxes.js";
+import { checkedCanvasPictureInsertion, readSlidePicture } from "./presentationPictures.js";
 
 const { React } = globalThis.__taomniHost;
 
@@ -19,7 +20,8 @@ export function useSlideStructure({ draft, edits, presentation, slide, paused, a
 
   async function change(type, option) {
     const textBox = type === "textBox";
-    const object = textBox || type === "shape";
+    const insertPicture = type === "picture";
+    const object = textBox || type === "shape" || insertPicture;
     if (!active || paused || draft.saving || task.current || (object ? !permitCanvasEdits : !permitted)) return;
     if (!object && (type === "delete" ? presentation.slides.length < 2 : presentation.slides.length >= MAX_SLIDES)) return;
     const revision = draft.revision;
@@ -31,10 +33,13 @@ export function useSlideStructure({ draft, edits, presentation, slide, paused, a
     try {
       const bytes = savePresentationCopy(presentation, edits);
       const before = openPresentation(bytes, presentation.parts);
+      const picture = insertPicture ? await readSlidePicture(option) : undefined;
+      controller.signal.throwIfAborted();
       const command = { type, index: before.slides.findIndex(({ path }) => path === slide),
-        ...(object ? { name: option } : { layout: option }) };
+        ...(insertPicture ? { picture } : object ? { name: option } : { layout: option }) };
       const candidate = await editSlidesInWorker(bytes, command, controller.signal);
-      const result = object ? checkedCanvasShapeInsertion(before, candidate, command.index, textBox)
+      const result = insertPicture ? checkedCanvasPictureInsertion(before, candidate, command.index, picture)
+        : object ? checkedCanvasShapeInsertion(before, candidate, command.index, textBox)
         : checkedSlideStructure(before, candidate, command);
       if (controller.signal.aborted) return;
       if (revision !== current.current.revision || current.current.paused) {
