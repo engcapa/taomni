@@ -100,6 +100,15 @@ def build_glued(source, path):
         page = ElementTree.fromstring(original.read(member))
         shapes = page.find(tag("Shapes"))
         edge = shapes.find(f"{tag('Shape')}[@ID='2']")
+        target = shapes.find(f"{tag('Shape')}[@ID='3']")
+        group = ElementTree.SubElement(shapes, tag("Shape"), ID="4", Type="Group")
+        for name, value in (("PinX", "6"), ("PinY", "2"), ("Width", "2"), ("Height", "0.8"), ("LocPinX", "1"), ("LocPinY", "0.4")):
+            ElementTree.SubElement(group, tag("Cell"), N=name, V=value)
+        target.find(f"{tag('Cell')}[@N='PinX']").set("V", "1")
+        target.find(f"{tag('Cell')}[@N='PinY']").set("V", "0.4")
+        shapes.remove(target)
+        members = ElementTree.SubElement(group, tag("Shapes"))
+        members.append(target)
         geometry = edge.find(f"{tag('Section')}[@N='Geometry']")
         for row in geometry.findall(tag("Row")):
             geometry.remove(row)
@@ -108,7 +117,7 @@ def build_glued(source, path):
             ElementTree.SubElement(row, tag("Cell"), N="X", V=str(x))
             ElementTree.SubElement(row, tag("Cell"), N="Y", V=str(y))
         connects = ElementTree.SubElement(page, tag("Connects"))
-        for side, part, shape_id, x in (("Begin", "9", "1", "2"), ("End", "12", "3", "0")):
+        for side, part, shape_id, x in (("Begin", "9", "1", "2"), ("End", "12", "4", "0")):
             shape = shapes.find(f"{tag('Shape')}[@ID='{shape_id}']")
             connections = ElementTree.SubElement(shape, tag("Section"), N="Connection")
             point = ElementTree.SubElement(connections, tag("Row"), T="Connection", IX="0")

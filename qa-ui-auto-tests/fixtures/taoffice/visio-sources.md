@@ -20,5 +20,5 @@ The file-open fixture creates `visio-damaged.vsdx` with invalid document bytes f
 
 `visio-glued-routing.vsdx` derives from `visio-routing-office.vsdx` via
 `visio-build-routing.py`. The first page adds four connector waypoints and
-explicit ShapeSheet glue to both neighboring shapes. The second page retains
+explicit ShapeSheet glue to a shape and a group. The second page retains
 the unglued line and tests that export preserves free endpoints.

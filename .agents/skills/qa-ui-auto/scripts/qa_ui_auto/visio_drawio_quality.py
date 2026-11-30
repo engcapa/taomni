@@ -68,8 +68,11 @@ def inspect_visio_drawio(path, kind):
             if styles(edge).get("rounded") != "0":
                 raise StepError("The draw.io application must preserve the original corner geometry")
             if name == "Routing overview":
-                if [edge.get(key) for key in ("source", "target")] != [cell.get("id") for cell in rectangles]:
-                    raise StepError("Glued connector is detached from its original shapes")
+                start = next(cell for cell in rectangles if styles(cell)["fillColor"] == "#dae8fb")
+                end = next(cell for cell in rectangles if styles(cell)["fillColor"] == "#f2efd7")
+                group = by_id.get(end.get("parent"))
+                if styles(group).get("shape") != "group" or edge.get("source") != start.get("id") or edge.get("target") != group.get("id"):
+                    raise StepError("Glued connector is detached from its original geometry or group")
                 points = [(float(point.get("x")), float(point.get("y"))) for point in edge.findall("mxGeometry/Array/mxPoint")]
                 corners = [(345.6, 192), (345.6, 115.2), (422.4, 115.2), (422.4, 192)]
                 if len(points) != len(corners) or not all(close(point, corner) for point, corner in zip(points, corners)):

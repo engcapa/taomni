@@ -5,7 +5,7 @@ import { exportVisioDrawio } from "./visioDrawio.js";
 const { React } = globalThis.__taomniHost;
 const { useEffect, useRef, useState } = React;
 
-export function VisioDrawioExport({ pages, pageIndex, connections, source, disabled, label }) {
+export function VisioDrawioExport({ pages, pageIndex, topology, source, disabled, label }) {
   const [request, setRequest] = useState(null);
   const [scope, setScope] = useState("all");
   const [result, setResult] = useState(null);
@@ -25,7 +25,7 @@ export function VisioDrawioExport({ pages, pageIndex, connections, source, disab
     setResult(null);
     setError("");
     setScope("all");
-    setRequest({ pages, pageIndex, connections, source, origin: event.currentTarget });
+    setRequest({ pages, pageIndex, topology, source, origin: event.currentTarget });
   }
 
   async function save(event) {
@@ -36,7 +36,7 @@ export function VisioDrawioExport({ pages, pageIndex, connections, source, disab
     setError("");
     let finished = false;
     try {
-      const pages = request.pages.map((page, index) => ({ page, connections: request.connections[index] }));
+      const pages = request.pages.map((page, index) => ({ page, ...request.topology[index] }));
       const selected = scope === "all" ? pages : [pages[request.pageIndex]];
       const { bytes, adjustments } = exportVisioDrawio(selected);
       const path = await request.source.saveCopy(bytes, { extension: "drawio" });

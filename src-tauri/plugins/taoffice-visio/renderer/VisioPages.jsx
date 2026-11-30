@@ -13,7 +13,7 @@ const { useEffect, useLayoutEffect, useRef, useState } = React;
 const minZoom = 0.25;
 const maxZoom = 4;
 
-export function VisioPages({ initialPages, diagram, connections = [], source, active, label, openSystem }) {
+export function VisioPages({ initialPages, diagram, topology = [], source, active, label, openSystem }) {
   const [previewEdits, setPreviewEdits] = useState(null);
   const [preview, setPreview] = useState(null);
   const pages = previewEdits?.size && preview?.pages ? preview.pages : initialPages;
@@ -160,7 +160,7 @@ export function VisioPages({ initialPages, diagram, connections = [], source, ac
         busy={exportTask.busy && exportRequest.current?.extension === "pdf"}
         onClick={event => requestExport("pdf", event.currentTarget)}>{label("导出此页为 PDF…", "Export page as PDF…")}</Button>}
       {canExport("drawio") && ["vsd", "vsdx"].includes(source.extension) && <VisioDrawioExport source={source}
-        pages={pages} pageIndex={pageIndex} connections={connections} disabled={exportIneligible || exportTask.busy} label={label} />}
+        pages={pages} pageIndex={pageIndex} topology={topology} disabled={exportIneligible || exportTask.busy} label={label} />}
     </div>
     <div ref={canvas}>
       {search && <VisioFind pages={pages} setPage={setPage} close={() => toggleFind(null)} label={label} />}

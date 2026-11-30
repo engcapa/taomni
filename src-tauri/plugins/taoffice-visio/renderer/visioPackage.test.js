@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { unzipSync, zipSync } from "fflate";
 import { expect, it } from "vitest";
-import { editableVisio, fieldKey, saveVisioCopy, visioConnections } from "./visioPackage.js";
+import { editableVisio, fieldKey, saveVisioCopy, visioPageTopology } from "./visioPackage.js";
 
 const bytes = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/visio-routing.vsdx")));
 const pages = [{ name: "Routing overview" }, { name: "Delivery details" }];
@@ -10,9 +10,12 @@ const drawing = editableVisio(bytes, pages);
 const page = drawing.pages[1];
 const shape = page.shapes[0];
 
-it("recovers glued connector ends through the VSDX page relationships", () => {
+it("recovers glued connector ends and their group relationships from the VSDX package", () => {
   const glued = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/visio-glued-routing.vsdx")));
-  expect(visioConnections(glued, pages)).toEqual([new Map([["2", { start: "1", finish: "3" }]]), new Map()]);
+  expect(visioPageTopology(glued, pages)).toEqual([
+    { connections: new Map([["2", { start: "1", finish: "4" }]]), parents: new Map([["3", "4"]]) },
+    { connections: new Map(), parents: new Map() },
+  ]);
 });
 
 it("edits a Microsoft Visio package while preserving every other package part", () => {

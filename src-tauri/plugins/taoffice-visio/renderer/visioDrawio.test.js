@@ -51,6 +51,19 @@ it("leaves unglued VSDX terminals free and can infer binary Visio terminals at a
   expect(read([{ page: ambiguous }]).xml.querySelector("mxCell[edge='1']").getAttribute("source")).toBeNull();
 });
 
+it("recreates nested groups from flattened artwork and reconnects a group with no drawn path", () => {
+  const { xml, adjustments } = read([{ page: drawing,
+    connections: new Map([["2", { start: "1", finish: "5" }]]),
+    parents: new Map([["3", "4"], ["4", "5"]]),
+  }]);
+  const [outer, inner] = xml.querySelectorAll('mxCell[style*="shape=group"]');
+  const target = xml.querySelector('mxCell[style*="fillColor=#f2efd7"]');
+  expect(adjustments).toEqual([]);
+  expect(inner.getAttribute("parent")).toBe(outer.getAttribute("id"));
+  expect(target.getAttribute("parent")).toBe(inner.getAttribute("id"));
+  expect(xml.querySelector("mxCell[edge='1']").getAttribute("target")).toBe(outer.getAttribute("id"));
+});
+
 it("embeds cubic and elliptical geometry in a portable native stencil", () => {
   const { xml } = read([{ page: page('<path d="M10 10 C30 0 50 10 50 30 A10 7 30 0 1 30 37 Z" fill="#234567"/>') }]);
   const style = xml.querySelector("mxCell[vertex='1']").getAttribute("style");

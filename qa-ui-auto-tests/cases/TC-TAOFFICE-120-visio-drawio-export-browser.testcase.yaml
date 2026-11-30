@@ -92,7 +92,7 @@ verification:
     requirement: Download all pages or the current page as native draw.io cells, restoring focus and preserving the source files.
     actions: [29, 43, 44, 50]
     checkpoints:
-    - {step: 29, expectation: The downloaded VSDX export has two named graph pages and the glued connector retains both terminals and four bends.}
+    - {step: 29, expectation: Two named pages survive and the connector retains its shape and group attachments plus four bends.}
     - {step: 31, expectation: Export returns focus to its opener.}
     - {step: 44, expectation: The current-page export contains only the second graph with its labels and free connector.}
     - {step: 50, expectation: The binary source produces editable text and arrow cells.}

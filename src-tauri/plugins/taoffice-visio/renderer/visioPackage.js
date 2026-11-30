@@ -142,26 +142,36 @@ function visiblePageParts(parts, document, rendered) {
   });
 }
 
-export function visioConnections(input, rendered, editable) {
+export function visioPageTopology(input, rendered, editable) {
   try {
     const parts = editable?.parts ?? loadParts(input);
     const paths = editable?.pages.map(({ path }) => path) ?? visiblePageParts(parts, only(links(parts, "", "document")), rendered);
     return paths.map((path) => {
-      const graph = new Map();
+      const connections = new Map();
+      const parents = new Map();
+      const ids = new Set();
       const page = xml(parts, path, "PageContents", VISIO);
+      for (const shape of page.getElementsByTagNameNS(VISIO, "Shape")) {
+        const id = shape.getAttribute("ID");
+        if (!/^\d+$/u.test(id ?? "") || ids.has(id)) throw invalid();
+        ids.add(id);
+        const group = shape.parentElement?.parentElement;
+        const groupId = group?.localName === "Shape" && group.namespaceURI === VISIO ? group.getAttribute("ID") : null;
+        if (id !== groupId && /^\d+$/u.test(id ?? "") && /^\d+$/u.test(groupId ?? "")) parents.set(id, groupId);
+      }
       for (const list of children(page, "Connects")) {
         for (const link of children(list, "Connect")) {
           const from = link.getAttribute("FromSheet");
           const to = link.getAttribute("ToSheet");
           const side = /^(Begin|End)[XY]$/u.exec(link.getAttribute("FromCell") ?? "")?.[1];
           if (!side || !/^\d+$/u.test(from ?? "") || !/^\d+$/u.test(to ?? "")) continue;
-          const pair = graph.get(from) ?? {};
+          const pair = connections.get(from) ?? {};
           const key = side === "Begin" ? "start" : "finish";
           pair[key] = pair[key] === undefined || pair[key] === to ? to : null;
-          graph.set(from, pair);
+          connections.set(from, pair);
         }
       }
-      return graph;
+      return { connections, parents };
     });
   } catch {
     return [];

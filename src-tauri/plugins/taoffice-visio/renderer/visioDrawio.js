@@ -129,6 +129,35 @@ function pageObjects(root, connections, remember) {
   return children(root, presentation(root), 0);
 }
 
+function restoreGroups(objects, parents) {
+  if (!parents?.size) return objects;
+  const result = [];
+  const groups = new Map();
+  const groupIds = new Set(parents.values());
+  function groupFor(id, depth = 0) {
+    if (depth > 80) throw new Error("The Visio diagram exceeds the editable group limit.");
+    if (groups.has(id)) return groups.get(id);
+    const group = { kind: "group", sourceId: id, items: [] };
+    const parent = parents.get(id);
+    const siblings = parent ? groupFor(parent, depth + 1).items : result;
+    groups.set(id, group);
+    siblings.push(group);
+    return group;
+  }
+  for (const item of objects) {
+    if (groupIds.has(item.sourceId)) {
+      groupFor(item.sourceId).items.push({ ...item, sourceId: undefined });
+    } else {
+      const parent = parents.get(item.sourceId);
+      (parent ? groupFor(parent).items : result).push(item);
+    }
+  }
+  // The ancestors are created before their children. Resolve their geometry
+  // from the visible artwork even when the Visio group itself has no path.
+  for (const group of [...groups.values()].reverse()) group.box = unionBox(group.items);
+  return result;
+}
+
 function compressedStencil(commands, box, style) {
   const fill = style.fillColor === "none" ? "" : "fill";
   const stroke = style.strokeColor === "none" ? "" : "stroke";
@@ -215,7 +244,7 @@ function cellXml(item, context) {
     const bend = item.points.slice(1, -1).map((value) => point(value)).join("");
     return `<mxCell ${common} edge="1"${attachments} style="${escapeXml(serializeStyle(style))}"><mxGeometry relative="1" as="geometry">${!source ? point(start, "sourcePoint") : ""}${!target ? point(finish, "targetPoint") : ""}${bend ? `<Array as="points">${bend}</Array>` : ""}</mxGeometry></mxCell>`;
   }
-  if (item.kind === "group") Object.assign(style, { shape: "group", container: 1, collapsible: 0,
+  if (item.kind === "group") Object.assign(style, { shape: "group", collapsible: 0,
     fillColor: "none", strokeColor: "none", pointerEvents: 0 });
   if (item.commands && !style.shape) style.shape = compressedStencil(item.commands, box, style);
   if (item.edge) {
@@ -224,18 +253,19 @@ function cellXml(item, context) {
     return `<mxCell ${common} vertex="1" value="${escapeXml(item.value)}" style="${escapeXml(serializeStyle(style))}"><mxGeometry relative="1" width="${number(box.width * PT)}" height="${number(box.height * PT)}" as="geometry">${offset}</mxGeometry></mxCell>`;
   }
   const geometry = `x="${number((box.x - origin[0]) * PT)}" y="${number((box.y - origin[1]) * PT)}" width="${number(Math.max(1, box.width) * PT)}" height="${number(Math.max(1, box.height) * PT)}"`;
-  return `<mxCell ${common} vertex="1" value="${escapeXml(item.value ?? "")}" style="${escapeXml(serializeStyle(style))}"><mxGeometry ${geometry} as="geometry"/></mxCell>`;
+  const prefix = item.kind === "group" ? "group;" : "";
+  return `<mxCell ${common} vertex="1" value="${escapeXml(item.value ?? "")}" style="${prefix}${escapeXml(serializeStyle(style))}"><mxGeometry ${geometry} as="geometry"/></mxCell>`;
 }
 
 export function exportVisioDrawio(pages) {
   let total = 0;
   let length = 0;
   const adjustments = new Set();
-  const sheet = pages.map(({ page, connections }, index) => {
+  const sheet = pages.map(({ page, connections, parents }, index) => {
     const root = new DOMParser().parseFromString(page.svg, "image/svg+xml").documentElement;
     const remember = (reason) => adjustments.add(reason);
     if (root.localName !== "svg") throw new Error("The Visio page could not be read.");
-    const objects = pageObjects(root, connections, remember);
+    const objects = restoreGroups(pageObjects(root, connections, remember), parents);
     const { cells, bySource } = vertices(objects, () => {
       if (++total > MAX_CELLS) throw new Error("A draw.io file supports up to 10,000 exported shapes.");
     });

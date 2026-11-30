@@ -77,7 +77,7 @@ verification:
     requirement: Independent disk readback verifies the requested output and both original hashes.
     actions: [26, 35]
     checkpoints:
-    - {step: 29, expectation: The VSDX export has two pages and an editable glued connector with original waypoints.}
+    - {step: 29, expectation: The VSDX export retains two pages and an editable connector glued to the original shape and group.}
     - {step: 30, expectation: VSDX original bytes are preserved.}
     - {step: 36, expectation: The VSD export contains independent editable labels and line markers.}
     - {step: 37, expectation: Binary VSD original bytes are preserved.}

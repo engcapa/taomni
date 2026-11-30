@@ -1,6 +1,6 @@
 import engine from "../wasm/.build/visio.mjs?raw";
 import worker from "./decode.worker.js?raw";
-import { editableVisio, visioConnections } from "./visioPackage.js";
+import { editableVisio, visioPageTopology } from "./visioPackage.js";
 import { preparePage } from "./visioSvg.js";
 
 const MAX_INPUT = 32 * 1024 * 1024;
@@ -22,7 +22,7 @@ export async function openVisio(source, signal) {
   const editableInput = source.saveCopy && source.extension === "vsdx" ? new Uint8Array(input.slice(0)) : null;
   const pages = await decodeVisio(input, stencils.has(source.extension), signal);
   const diagram = editableInput && editableVisio(editableInput, pages);
-  return { pages, diagram, connections: editableInput ? visioConnections(editableInput, pages, diagram) : [] };
+  return { pages, diagram, topology: editableInput ? visioPageTopology(editableInput, pages, diagram) : [] };
 }
 
 export async function decodeVisio(input, stencil, signal) {
