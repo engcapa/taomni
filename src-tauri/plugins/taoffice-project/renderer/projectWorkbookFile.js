@@ -46,6 +46,7 @@ function writeCell(cell, row, column) {
 
 const font = (color, weight = "") => `<font>${weight}<sz val="11"/><color rgb="${color}"/><name val="Calibri"/></font>`;
 const fill = (color) => `<fill><patternFill patternType="solid"><fgColor rgb="${color}"/><bgColor indexed="64"/></patternFill></fill>`;
+const conditionalFill = (color) => `<dxf><fill><patternFill><bgColor rgb="${color}"/></patternFill></fill></dxf>`;
 function styles() {
   const format = (fontId, fillId, numFmtId) => `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/>`;
   return `<styleSheet xmlns="${MAIN}"><numFmts count="3">
@@ -59,7 +60,7 @@ function styles() {
     <cellXfs count="7">${[format(0, 0, 0), format(1, 2, 0), format(2, 3, 0), format(2, 3, 164),
       format(0, 0, 164), format(0, 0, 165), format(2, 3, 166)].join("")}</cellXfs>
     <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-    <dxfs count="2"><dxf>${fill("FF188786")}</dxf><dxf>${fill("FF2F5B91")}</dxf></dxfs></styleSheet>`;
+    <dxfs count="2">${conditionalFill("FF188786")}${conditionalFill("FF2F5B91")}</dxfs></styleSheet>`;
 }
 
 function sheetXml({ rows, widths, freeze, conditional, landscape }) {
