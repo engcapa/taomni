@@ -1,4 +1,4 @@
-import { TextCursorInput } from "lucide-react";
+import { LayoutTemplate, TextCursorInput } from "lucide-react";
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
@@ -12,10 +12,11 @@ import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
 import { SpeakerNotes } from "./SpeakerNotes.jsx";
 import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
-import { slideLayouts } from "./presentationStructure.js";
+import { availableSlideLayouts, currentSlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
 import { draftPresentation, useSlideStructure } from "./useSlideStructure.js";
 import { SlideStructureControls } from "./SlideStructureControls.jsx";
 import { SlideTransitions } from "./SlideTransitions.jsx";
+import { SlideMasterLayout } from "./SlideMasterLayout.jsx";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import styles from "./presentationViewer.css?inline";
 
@@ -84,6 +85,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const [selectedSlide, setSelectedSlide] = useState(base.slides[0].path);
   const [mode, setMode] = useState("preview");
   const [requestedBox, setRequestedBox] = useState(null);
+  const [master, setMaster] = useState(null);
   const editButton = useRef(null);
   const newButton = useRef(null);
   const editField = useRef(null);
@@ -93,6 +95,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const editHint = useId();
   const saveHint = useId();
   const canvasHint = useId();
+  const masterHint = useId();
   const draft = useDocumentDraft(source, (edits) => savePresentationCopy(draftPresentation(base, edits), edits), { concurrentEdits: true });
   const presentation = draftPresentation(base, draft.edits);
   const [transitionPreview, setTransitionPreview] = useState(null);
@@ -109,13 +112,20 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const conflict = saveOriginal && draft.error.startsWith("conflict:");
   const canSaveCopy = draft.dirty || (legacy && !draft.output);
   const canEdit = canSave && presentation.editable && page.paragraphs.length > 0;
-  const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new";
+  const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new" && !master;
   const permitted = canSave && presentation.canReorder;
   const permitTextBoxes = canSave && presentation.editable;
   const boxes = useMemo(() => permitTextBoxes ? canvasTextBoxes(presentation, page) : [], [permitTextBoxes, presentation, page]);
-  const layouts = useMemo(() => permitted ? slideLayouts(presentation) : [], [permitted, presentation]);
+  const layouts = useMemo(() => slideLayouts(presentation), [presentation]);
+  const editingMaster = Boolean(master);
+  const layoutOptions = useMemo(() => editingMaster ? availableSlideLayouts(presentation.parts, page.path, layouts) : [],
+    [editingMaster, presentation, page.path, layouts]);
+  const originalLayout = useMemo(() => currentSlideLayout(presentation.parts, page.path), [presentation, page.path]);
+  const layoutKey = slideLayoutKey(page.path);
+  const currentLayout = draft.edits.get(layoutKey) ?? originalLayout;
+  const masterChoice = master?.choice?.path === page.path ? master.choice.layout : currentLayout;
   const structure = useSlideStructure({ draft, edits: draft.edits, presentation, slide: page.path, active, permitted,
-    permitTextBoxes, paused: mode !== "preview" || draft.saving, focusSelection(path, focus, shapeId) {
+    permitTextBoxes, paused: mode !== "preview" || Boolean(master) || draft.saving, focusSelection(path, focus, shapeId) {
       if (shapeId) setRequestedBox(focus ? { path, id: shapeId, trigger: document.activeElement } : null);
       else focusSlide.current = focus;
       setSelectedSlide(path);
@@ -146,11 +156,12 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       const edits = new Map(renderEdits);
       if (order == null) edits.delete(SLIDE_ORDER_EDIT);
       else edits.set(SLIDE_ORDER_EDIT, order);
+      if (editingMaster && masterChoice && masterChoice !== currentLayout) edits.set(layoutKey, masterChoice);
       return presentationPreviewBytes(presentation, edits);
     } catch {
       return null;
     }
-  }, [presentation, renderEdits, order]);
+  }, [presentation, renderEdits, order, editingMaster, layoutKey, masterChoice, currentLayout]);
 
   function select(index) {
     if (slides[index]) setSelectedSlide(slides[index].path);
@@ -181,10 +192,32 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const slideTitle = titles[slide];
   const description = slideTitle ? pageStatus + " · " + slideTitle : pageStatus;
   const textBoxLabel = label("文本框", "Text box");
-  const canvasUnavailable = mode !== "preview" || !permitTextBoxes || structure.pending || draft.saving;
+  const canvasUnavailable = mode !== "preview" || Boolean(master) || !permitTextBoxes || structure.pending || draft.saving;
   const canvasReason = !permitTextBoxes ? label("当前演示文稿为只读。", "This presentation is read-only.")
-    : mode !== "preview" ? label("先返回幻灯片画布。", "Return to the slide canvas first.")
+    : mode !== "preview" || master ? label("先返回幻灯片画布。", "Return to the slide canvas first.")
       : canvasUnavailable ? label("正在更新演示文稿…", "Updating presentation…") : "";
+  const masterAvailable = canSave && mode === "preview" && layouts.length > 0 && Boolean(currentLayout);
+  const masterLabel = label("幻灯片母版", "Slide Master");
+  const masterReason = masterAvailable ? "" : label("当前幻灯片没有可编辑的已登记版式。",
+    "The current slide has no editable registered layout.");
+
+  function closeMaster() {
+    const trigger = master?.trigger;
+    setMaster(null);
+    if (!active) return;
+    const target = trigger?.getClientRects().length ? trigger
+      : surface.current?.querySelector('[data-testid="taoffice-ppt-thumbnail"][aria-selected="true"]');
+    target?.focus({ preventScroll: true });
+  }
+
+  const masterViewButton = (testId) => <>
+    <IconButton className="taoffice-ribbon-icon" data-testid={testId} label={masterLabel}
+      disabled={!masterAvailable} aria-pressed={Boolean(master)} aria-describedby={masterReason ? masterHint + testId : undefined}
+      onClick={(event) => master ? closeMaster() : setMaster({ trigger: event.currentTarget })}>
+      <LayoutTemplate size={17} aria-hidden="true" />
+    </IconButton>
+    {masterReason && <span className="taoffice-ppt-structure-status" id={masterHint + testId} role="status">{masterReason}</span>}
+  </>;
   const editor = mode === "edit" && <div className="taoffice-ppt-editor" aria-label={label("幻灯片文本", "Slide text")}>
     {page.paragraphs.map((paragraph, index) => <label key={paragraph.id}>
       <span>{label("段落", "Paragraph")} {index + 1}</span>
@@ -222,11 +255,11 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           label: label("幻灯片", "Slides"),
           content: <>
             <Button ref={newButton} data-testid="taoffice-ppt-new" aria-pressed={mode === "new"}
-              disabled={!canSave || draft.dirty || draft.saving || mode === "new"} aria-describedby={draft.dirty ? saveHint : undefined}
+              disabled={!canSave || draft.dirty || draft.saving || mode === "new" || Boolean(master)} aria-describedby={draft.dirty ? saveHint : undefined}
               onClick={() => setMode("new")}>{label("新建演示文稿…", "New presentation…")}</Button>
             <Button ref={editButton} data-testid="taoffice-ppt-edit" aria-pressed={mode === "edit"}
               aria-describedby={editReason ? editHint : undefined}
-              disabled={mode === "new" || (!canEdit && mode !== "edit")}
+              disabled={mode === "new" || Boolean(master) || (!canEdit && mode !== "edit")}
               onClick={() => {
                 if (mode === "edit") returnToPreview(editButton);
                 else {
@@ -234,7 +267,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
                   setMode("edit");
                 }
               }}>{label("编辑幻灯片文本", "Edit slide text")}</Button>
-            {permitted && mode === "preview" && <SlideStructureControls active={active} slide={page.path} count={count}
+            {permitted && mode === "preview" && !master && <SlideStructureControls active={active} slide={page.path} count={count}
               layouts={layouts} busy={structure.pending || draft.saving} limit={MAX_SLIDES}
               change={structure.change} label={label} platform={source.platform} />}
             {canSave && presentation.canReorder && <>
@@ -249,7 +282,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           label: label("文本", "Text"),
           content: <>
             <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-ppt-insert-textbox" label={textBoxLabel}
-              disabled={!permitTextBoxes || mode !== "preview"} aria-disabled={canvasUnavailable || undefined}
+              disabled={!permitTextBoxes || mode !== "preview" || Boolean(master)} aria-disabled={canvasUnavailable || undefined}
               aria-describedby={canvasReason ? canvasHint : undefined} onClick={() => {
                 if (!canvasUnavailable) void structure.change("textBox", textBoxLabel);
               }}>
@@ -258,10 +291,14 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             {canvasReason && <span role="status" id={canvasHint} className="taoffice-ppt-structure-status">{canvasReason}</span>}
           </>,
         }] },
+        { id: "design", label: label("设计", "Design"), groups: [{
+          label: label("母版", "Master"),
+          content: masterViewButton("taoffice-ppt-master-open"),
+        }] },
         { id: "transition", label: label("切换", "Transitions"), groups: [{
           label: label("切换到此幻灯片", "Transition to this slide"),
-          content: <SlideTransitions slide={page} draft={draft} editable={!canvasUnavailable}
-            canPreview={mode === "preview" && active} label={label}
+          content: <SlideTransitions slide={page} draft={draft} editable={!canvasUnavailable && !master}
+            canPreview={mode === "preview" && active && !master} label={label}
             onPreview={(effect) => setTransitionPreview({ path: page.path, effect })} />,
         }] },
         { id: "view", label: label("视图", "View"), groups: [{
@@ -274,6 +311,9 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
               {label("下一张", "Next slide")}
             </Button>
           </>,
+        }, {
+          label: masterLabel,
+          content: masterViewButton("taoffice-ppt-view-master"),
         }] },
       ]} />
     {legacy && mode !== "new" && <p className="taoffice-ppt-feedback" data-testid="taoffice-ppt-conversion">
@@ -296,9 +336,15 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         canvas={permitTextBoxes ? { boxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
           requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
         transition={active && transitionPreview?.path === page.path ? transitionPreview : null}
-        changeStructure={permitted && mode === "preview" ? structure.change : undefined}
+        changeStructure={permitted && mode === "preview" && !master ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>
-        {editor}
+        {master ? (content) => <SlideMasterLayout layouts={layoutOptions} current={currentLayout ?? ""} choice={masterChoice ?? ""}
+          enabled={!draft.saving && !structure.pending && masterAvailable} active={active} label={label}
+          onChoose={(layout) => setMaster({ ...master, choice: { path: page.path, layout } })}
+          onClose={closeMaster} onApply={(layout) => {
+            draft.edit(layoutKey, layout, originalLayout);
+            closeMaster();
+          }}>{content}</SlideMasterLayout> : editor}
       </SlidePreview>
       <SpeakerNotes note={note} label={label} editable={canSave && presentation.editable && note.editable}
         value={draft.edits.get(note.key) ?? note.text} onEdit={(text) => draft.edit(note.key, text, note.text)} />

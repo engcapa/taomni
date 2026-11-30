@@ -214,6 +214,11 @@ def setup(ctx: Any) -> None:
         files["ppt-review.pptx"] = data
         files["ppt-damaged.pptx"] = b"This is not a PowerPoint package."
         ctx.values["taoffice_ppt_sha"] = hashlib.sha256(data).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-081", "TC-TAOFFICE-082"}:
+        name = "ppt-master-layout.pptx"
+        data = (TAOFFICE_ASSETS / name).read_bytes()
+        files[name] = data
+        ctx.values["taoffice_master_ppt_sha"] = hashlib.sha256(data).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-041", "TC-TAOFFICE-042", "TC-TAOFFICE-057", "TC-TAOFFICE-058"}:
         for name, key in (("visio-routing.vsdx", "modern"), ("visio-legacy.vsd", "legacy")):
             asset = "visio-routing-office.vsdx" if key == "modern" else name

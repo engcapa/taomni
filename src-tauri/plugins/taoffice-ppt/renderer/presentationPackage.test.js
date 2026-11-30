@@ -8,6 +8,8 @@ import { moveSlide, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import { slideTransitionKey } from "./presentationTransitions.js";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import { shapeFrameKey } from "./presentationTransforms.js";
+import { availableSlideLayouts, currentSlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
+import { relationshipPart } from "./presentationOpc.js";
 
 const bytes = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/ppt-review.pptx")));
 const decoder = new TextDecoder();
@@ -16,6 +18,37 @@ const encoder = new TextEncoder();
 function xml(data) { return decoder.decode(data); }
 
 describe("PPTX presentation packages", () => {
+  it("applies a registered layout and remaps only the matching slide placeholder", () => {
+    const input = readFileSync("qa-ui-auto-tests/fixtures/taoffice/ppt-master-layout.pptx");
+    const original = openPresentation(input);
+    const slide = original.slides[1];
+    const slideRelations = relationshipPart(slide.path);
+    const board = "ppt/slideLayouts/slideLayout2.xml";
+    const noPlaceholders = "ppt/slideLayouts/slideLayout3.xml";
+    const layouts = availableSlideLayouts(original.parts, slide.path, slideLayouts(original));
+    expect(layouts).toContainEqual({ id: board, name: "Board report", type: null, compatible: true });
+    expect(layouts.find(({ id }) => id === noPlaceholders)?.compatible).toBe(false);
+
+    const edit = new Map([[slideLayoutKey(slide.path), board]]);
+    const normalize = (xml) => new XMLSerializer().serializeToString(
+      new DOMParser().parseFromString(xml, "application/xml").documentElement);
+    for (const bytes of [savePresentationCopy(original, edit), presentationPreviewBytes(original, edit)]) {
+      const changed = openPresentation(bytes);
+      expect(currentSlideLayout(changed.parts, slide.path)).toBe(board);
+      expect(normalize(changed.slides[1].xml))
+        .toBe(normalize(slide.xml.replace('type="title" idx="1"', 'type="ctrTitle" idx="3"')));
+      expect(changed.slides[1].visible).toEqual(slide.visible);
+      expect(changed.slides[1].notes.text).toBe(slide.notes.text);
+      for (const [part, bytes] of Object.entries(original.parts)) {
+        if (part !== slide.path && part !== slideRelations) expect(changed.parts[part], part).toEqual(bytes);
+      }
+    }
+    expect(() => savePresentationCopy(original, new Map([[slideLayoutKey(slide.path), noPlaceholders]])))
+      .toThrow("incompatible with the slide placeholders");
+    expect(() => savePresentationCopy(original, new Map([[slideLayoutKey(slide.path), "ppt/slideLayouts/missing.xml"]])))
+      .toThrow("registered by a slide master");
+  });
+
   it("moves and resizes a shape by changing only its DrawingML geometry", () => {
     const original = openPresentation(bytes);
     const slide = original.slides[0];

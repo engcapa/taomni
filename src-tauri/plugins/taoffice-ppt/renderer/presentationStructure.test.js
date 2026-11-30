@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { openPresentation, savePresentationCopy } from "./presentationPackage.js";
-import { checkedSlideStructure, slideLayouts } from "./presentationStructure.js";
+import { checkedSlideStructure } from "./presentationStructure.js";
+import { slideLayouts } from "./presentationLayouts.js";
 import { editSlideStructure } from "./presentationStructureEngine.js";
 import { canvasTextBoxes, checkedTextBoxInsertion } from "./presentationTextBoxes.js";
 

@@ -26,33 +26,6 @@ function typedTargets(parts, owner, type) {
   return [...links(parts, owner).values()].map((link) => internalTarget(owner, link, type)).filter(Boolean);
 }
 
-export function slideLayouts({ parts, file, canReorder }) {
-  if (!canReorder) return [];
-  try {
-    const registered = new Set();
-    const layouts = [];
-    const root = parseXml(parts[file], "presentation", presentationNamespaces);
-    const rootLinks = links(parts, file);
-    for (const master of child(root, "sldMasterIdLst")?.children ?? []) {
-      const path = internalTarget(file, rootLinks.get(slideRelationshipId(master)), "slideMaster");
-      if (!path) continue;
-      const masterRoot = parseXml(parts[path], "sldMaster", presentationNamespaces);
-      const masterLinks = links(parts, path);
-      for (const reference of child(masterRoot, "sldLayoutIdLst")?.children ?? []) {
-        const id = internalTarget(path, masterLinks.get(slideRelationshipId(reference)), "slideLayout");
-        if (!id || registered.has(id)) continue;
-        const layout = parseXml(parts[id], "sldLayout", presentationNamespaces);
-        registered.add(id);
-        layouts.push({ id, name: layout.getAttribute("matchingName") || child(layout, "cSld")?.getAttribute("name"),
-          type: layout.getAttribute("type") });
-      }
-    }
-    return layouts;
-  } catch {
-    return [];
-  }
-}
-
 function rejected() {
   throw new Error("The slide operation would change other content or leave an invalid PowerPoint relationship.");
 }

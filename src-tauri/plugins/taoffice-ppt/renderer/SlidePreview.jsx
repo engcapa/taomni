@@ -185,7 +185,8 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       platform={platform} changeStructure={changeStructure} />}
     <iframe key={attempt} ref={frame} title={label("幻灯片渲染引擎", "Slide rendering engine")}
       sandbox="allow-scripts" hidden />
-    {children || <div className="taoffice-ppt-slide" aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
+    {(typeof children === "function" ? children(content) : children) || <div className="taoffice-ppt-slide"
+      aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
       {canvas ? <SlideCanvas key={slideId} width={width} height={height} active={active}
         boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
         dimensions={canvas.dimensions} path={slideId} busy={canvas.busy} platform={platform} label={label}>{content}</SlideCanvas> : content}

@@ -217,6 +217,35 @@
   object-fit: contain;
 }
 
+.taoffice-ppt-master {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  overflow: auto;
+  background: var(--taomni-panel-bg);
+}
+
+.taoffice-ppt-master-controls,
+.taoffice-ppt-master-controls label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.taoffice-ppt-master-controls select {
+  max-width: min(28ch, 100%);
+}
+
+.taoffice-ppt-master-preview {
+  min-height: 84px;
+  border: 1px solid var(--taomni-card-border);
+}
+
 .taoffice-ppt-canvas {
   position: relative;
   display: grid;

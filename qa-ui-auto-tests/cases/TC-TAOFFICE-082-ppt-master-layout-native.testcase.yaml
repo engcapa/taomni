@@ -1,0 +1,103 @@
+id: TC-TAOFFICE-082
+title: PowerPoint applies a compatible layout from Slide Master
+description: Apply the registered layout to the original PPTX and reopen the signed module to verify the slide and its notes.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-PAT-15, UI-FBK-03]
+timeout_sec: 330
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-design"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon-tab-design"][aria-selected="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-master-layout"]'
+- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout1.xml"]'
+- assert_disabled: '[data-testid="taoffice-ppt-master-apply"]'
+- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-master-controls select').options[2].disabled"}
+- press: {selector: '[data-testid="taoffice-ppt-master-layout"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-master-open"]'
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
+- select_option: {selector: '[data-testid="taoffice-ppt-master-layout"]', value: ppt/slideLayouts/slideLayout2.xml}
+- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout2.xml"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-master-preview"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-master-apply"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-master-open"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-master-layout.pptx', sha256: '${fixture.taoffice_master_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-design"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout1.xml"]'
+- press: {selector: '[data-testid="taoffice-ppt-master-exit"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout2.xml"]'
+- press: {selector: '[data-testid="taoffice-ppt-master-exit"]', key: Enter}
+- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'"}
+- screenshot: saved-master-layout.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: master-layout
+    ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-PAT-15]
+    requirement: The Design ribbon reaches registered slide layouts and returns focus after applying a compatible choice.
+    actions: [23, 26, 31, 34, 37]
+    checkpoints:
+    - {step: 24, expectation: The Design ribbon tab has keyboard focus.}
+    - {step: 25, expectation: The Design ribbon is selected.}
+    - {step: 27, expectation: Focus moves to the layout selector.}
+    - {step: 28, expectation: The existing layout is selected.}
+    - {step: 29, expectation: The current layout cannot be applied again.}
+    - {step: 30, expectation: The incompatible layout is disabled.}
+    - {step: 32, expectation: Escape returns focus to Slide Master.}
+    - {step: 35, expectation: The selected layout is visible before applying.}
+    - {step: 36, expectation: The master workspace renders the selected slide with the proposed layout.}
+    - {step: 38, expectation: Apply returns focus to Slide Master.}
+    - {step: 39, expectation: The layout change marks the document unsaved.}
+    - {step: 40, expectation: The same slide returns to the canvas with its title.}
+    results: [24, 25, 27, 28, 29, 30, 32, 35, 36, 38, 39, 40]
+  - id: original-pptx
+    ui_standard: [UI-FBK-03]
+    requirement: Saving commits only the selected slide layout to the original.
+    actions: [42, 45]
+    checkpoints:
+    - {step: 43, expectation: Saving clears the unsaved state.}
+    - {step: 49, expectation: The other slide keeps its original layout.}
+    - {step: 54, expectation: The applied layout survives reopening from disk.}
+    - {step: 56, expectation: The edited slide retains its notes.}
+    results: [43, 49, 54, 56]
+  visual:
+  - {check: Master layout selector and slide canvas, method: automated, reason: The case observes the selected layout and title.}
+  native:
+  - {check: Original path saving, method: automated, reason: The signed plugin opens the original PPTX after the native save.}

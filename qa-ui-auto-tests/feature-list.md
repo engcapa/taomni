@@ -17140,6 +17140,30 @@ controls:
   - id: taoffice-ppt-ribbon-tab-transition
     selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]'
     kind: interactive
+  - id: taoffice-ppt-ribbon-tab-design
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-design"]'
+    kind: interactive
+  - id: taoffice-ppt-master-open
+    selector: '[data-testid="taoffice-ppt-master-open"]'
+    kind: interactive
+  - id: taoffice-ppt-view-master
+    selector: '[data-testid="taoffice-ppt-view-master"]'
+    kind: interactive
+  - id: taoffice-ppt-master-view
+    selector: '[data-testid="taoffice-ppt-master-view"]'
+    kind: display
+  - id: taoffice-ppt-master-layout
+    selector: '[data-testid="taoffice-ppt-master-layout"]'
+    kind: interactive
+  - id: taoffice-ppt-master-apply
+    selector: '[data-testid="taoffice-ppt-master-apply"]'
+    kind: interactive
+  - id: taoffice-ppt-master-exit
+    selector: '[data-testid="taoffice-ppt-master-exit"]'
+    kind: interactive
+  - id: taoffice-ppt-master-preview
+    selector: '[data-testid="taoffice-ppt-master-preview"]'
+    kind: display
   - id: taoffice-ppt-transition-effect
     selector: '[data-testid="taoffice-ppt-transition-effect"]'
     kind: interactive

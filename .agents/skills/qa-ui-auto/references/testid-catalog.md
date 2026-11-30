@@ -1517,6 +1517,14 @@
 - `[data-testid="taoffice-ppt-ribbon-tab-view"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-view
 - `[data-testid="taoffice-ppt-ribbon-tab-insert"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-insert
 - `[data-testid="taoffice-ppt-ribbon-tab-transition"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-transition
+- `[data-testid="taoffice-ppt-ribbon-tab-design"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-design
+- `[data-testid="taoffice-ppt-master-open"]` — interactive — F-FILEOPEN-1.taoffice-ppt-master-open
+- `[data-testid="taoffice-ppt-view-master"]` — interactive — F-FILEOPEN-1.taoffice-ppt-view-master
+- `[data-testid="taoffice-ppt-master-view"]` — display — F-FILEOPEN-1.taoffice-ppt-master-view
+- `[data-testid="taoffice-ppt-master-layout"]` — interactive — F-FILEOPEN-1.taoffice-ppt-master-layout
+- `[data-testid="taoffice-ppt-master-apply"]` — interactive — F-FILEOPEN-1.taoffice-ppt-master-apply
+- `[data-testid="taoffice-ppt-master-exit"]` — interactive — F-FILEOPEN-1.taoffice-ppt-master-exit
+- `[data-testid="taoffice-ppt-master-preview"]` — display — F-FILEOPEN-1.taoffice-ppt-master-preview
 - `[data-testid="taoffice-ppt-transition-effect"]` — interactive — F-FILEOPEN-1.taoffice-ppt-transition-effect
 - `[data-testid="taoffice-ppt-transition-preview"]` — interactive — F-FILEOPEN-1.taoffice-ppt-transition-preview
 - `[data-testid="taoffice-ppt-insert-textbox"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-textbox

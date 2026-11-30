@@ -1,0 +1,83 @@
+id: TC-TAOFFICE-081
+title: PowerPoint applies a compatible layout from Slide Master
+description: Edit a selected slide with the actual deck layouts and verify keyboard focus and undo.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-design"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon-tab-design"][aria-selected="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-master-layout"]'
+- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout1.xml"]'
+- assert_disabled: '[data-testid="taoffice-ppt-master-apply"]'
+- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-master-controls select').options[2].disabled"}
+- press: {selector: '[data-testid="taoffice-ppt-master-layout"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-master-open"]'
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
+- select_option: {selector: '[data-testid="taoffice-ppt-master-layout"]', value: ppt/slideLayouts/slideLayout2.xml}
+- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout2.xml"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-master-preview"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-master-apply"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-master-open"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Control+z, macos_key: Meta+z}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-view"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-view-master"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout1.xml"]'
+- press: {selector: '[data-testid="taoffice-ppt-master-exit"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-view-master"]'
+- screenshot: master-layout.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: master-layout
+    ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-PAT-15]
+    requirement: The Design ribbon reaches registered slide layouts and returns focus after applying a compatible choice.
+    actions: [15, 18, 23, 26, 29]
+    checkpoints:
+    - {step: 16, expectation: The Design ribbon tab has keyboard focus.}
+    - {step: 17, expectation: The Design ribbon is selected.}
+    - {step: 19, expectation: Focus moves to the layout selector.}
+    - {step: 20, expectation: The existing layout is selected.}
+    - {step: 21, expectation: The current layout cannot be applied again.}
+    - {step: 22, expectation: The incompatible layout is disabled.}
+    - {step: 24, expectation: Escape returns focus to Slide Master.}
+    - {step: 27, expectation: The selected layout is visible before applying.}
+    - {step: 28, expectation: The master workspace renders the selected slide with the proposed layout.}
+    - {step: 30, expectation: Apply returns focus to Slide Master.}
+    - {step: 31, expectation: The layout change marks the document unsaved.}
+    - {step: 32, expectation: The same slide returns to the canvas with its title.}
+    results: [16, 17, 19, 20, 21, 22, 24, 27, 28, 30, 31, 32]
+  - id: undo-and-normal-view
+    ui_standard: [UI-FOC-02, UI-PAT-15]
+    requirement: Undo restores the original layout and the View ribbon provides a second keyboard entry.
+    actions: [33, 34, 35, 37]
+    checkpoints:
+    - {step: 36, expectation: The original layout is selected after undo.}
+    - {step: 38, expectation: Normal view returns focus to the View ribbon trigger.}
+    results: [36, 38]
+  visual:
+  - {check: Master layout selector and slide canvas, method: automated, reason: The case observes the selected layout and title.}
+  native:
+  - {check: Original path saving, method: external, reason: TC-TAOFFICE-082 verifies the saved original using the signed plugin.}
