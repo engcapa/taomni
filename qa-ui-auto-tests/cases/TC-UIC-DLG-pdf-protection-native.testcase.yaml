@@ -56,6 +56,9 @@ steps:
     key: Enter
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
+- wait_for:
+    selector: '[data-testid="taoffice-pdf-ribbon-protect"]:enabled'
+    timeout_sec: 30
 - press:
     selector: '[data-testid="taoffice-pdf-ribbon-protect"]'
     key: Enter
@@ -90,41 +93,41 @@ verification:
     - UI-DLG-03
     - UI-DLG-06
     actions:
-    - 22
+    - 23
     checkpoints:
-    - step: 24
-      expectation: The modal references the expected title.
     - step: 25
-      expectation: All edges fit the viewport.
+      expectation: The modal references the expected title.
     - step: 26
+      expectation: All edges fit the viewport.
+    - step: 27
       expectation: The first control has focus.
     results:
-    - 24
     - 25
     - 26
+    - 27
   - id: focus-cycle
     requirement: Tab wraps at both ends. Escape closes this form and restores the logical opener.
     ui_standard:
     - UI-DLG-04
     - UI-DLG-07
     actions:
-    - 27
-    - 29
-    - 31
-    checkpoints:
-    - step: 28
-      expectation: Reverse Tab reaches the last action.
-    - step: 30
-      expectation: Forward Tab returns to the first control.
-    - step: 32
-      expectation: The form is closed.
-    - step: 33
-      expectation: The logical opener has focus.
-    results:
     - 28
     - 30
     - 32
+    checkpoints:
+    - step: 29
+      expectation: Reverse Tab reaches the last action.
+    - step: 31
+      expectation: Forward Tab returns to the first control.
+    - step: 33
+      expectation: The form is closed.
+    - step: 34
+      expectation: The logical opener has focus.
+    results:
+    - 29
+    - 31
     - 33
+    - 34
   visual:
   - check: Viewport fit
     method: automated

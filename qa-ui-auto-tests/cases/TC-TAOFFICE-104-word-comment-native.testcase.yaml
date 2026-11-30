@@ -28,7 +28,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+Home}
 - press: Shift+ArrowRight
 - press: Shift+ArrowRight
 - press: Shift+ArrowRight
@@ -45,20 +45,28 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Review the approval owner}
 - assert_focus_on: '[data-testid="taoffice-word-comment-locate"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', key: End, macos_key: Meta+ArrowRight}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', key: Control+End, macos_key: Meta+End}
+- eval_readonly:
+    expression: >-
+      document.activeElement.selectionStart === document.activeElement.value.length &&
+      document.activeElement.selectionEnd === document.activeElement.value.length
 - press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-word-track-text"]'
 - fill: {selector: '[data-testid="taoffice-word-track-text"]', value: ' approved'}
 - press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"] [data-testid="taoffice-word-revision-accept"]', key: Enter}
 - assert_not_visible: '[data-testid="taoffice-word-revision"][data-kind="ins"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Control+Home, macos_key: Meta+Home}
 - press: Shift+ArrowRight
 - press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] [data-testid="taoffice-word-revision-reject"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', name: value, equals: Baseline plan & owners}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="8"]', key: End, macos_key: Meta+ArrowRight}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="8"]', key: Control+End, macos_key: Meta+End}
+- eval_readonly:
+    expression: >-
+      document.activeElement.selectionStart === document.activeElement.value.length &&
+      document.activeElement.selectionEnd === document.activeElement.value.length
 - press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
 - fill: {selector: '[data-testid="taoffice-word-track-text"]', value: ' with counsel'}
 - fill: {selector: '[data-testid="taoffice-word-track-author"]', value: Review lead}
@@ -93,7 +101,7 @@ verification:
   - id: signed-comment-round-trip
     ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
     requirement: The signed renderer binds an editable range to a native document lease and writes the comment to that original.
-    actions: [27, 28, 33, 57, 65, 68]
+    actions: [27, 28, 33, 59, 67, 70]
     checkpoints:
     - {step: 29, expectation: The modal focuses the comment field.}
     - {step: 30, expectation: The modal shows the actual selected word.}
@@ -101,25 +109,27 @@ verification:
     - {step: 35, expectation: The side pane shows the complete comment.}
     - {step: 36, expectation: The new comment's navigation control owns focus.}
     - {step: 37, expectation: Before saving the source retains its initial digest.}
-    - {step: 58, expectation: Saving the original clears the dirty state.}
-    - {step: 66, expectation: The original DOCX reopens with the comment author.}
-    - {step: 67, expectation: Reopening preserves the comment text.}
-    - {step: 70, expectation: The reopened anchor still selects Owner.}
-    results: [29, 30, 34, 35, 36, 37, 58, 66, 67, 70]
+    - {step: 60, expectation: Saving the original clears the dirty state.}
+    - {step: 68, expectation: The original DOCX reopens with the comment author.}
+    - {step: 69, expectation: Reopening preserves the comment text.}
+    - {step: 72, expectation: The reopened anchor still selects Owner.}
+    results: [29, 30, 34, 35, 36, 37, 60, 68, 69, 72]
   - id: signed-tracked-changes
     ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
     requirement: Accept one insertion, reject one deletion, and reopen the signed module with a distinct change still pending.
-    actions: [39, 42, 43, 48, 49, 55, 57, 71]
+    actions: [38, 40, 43, 44, 49, 50, 52, 57, 59, 73]
     checkpoints:
-    - {step: 40, expectation: The replacement field owns the native dialog focus.}
-    - {step: 44, expectation: The accepted insertion has left the decision list.}
-    - {step: 50, expectation: Reject puts the deleted character back on the page.}
-    - {step: 72, expectation: The accepted title reopens as normal paragraph text.}
-    - {step: 73, expectation: The rejected deletion remains restored.}
-    - {step: 74, expectation: The pending insertion carries the recorded author.}
-    - {step: 75, expectation: The pending insertion text is readable.}
-    - {step: 76, expectation: Only the unresolved change is still in the list.}
-    results: [40, 44, 50, 72, 73, 74, 75, 76]
+    - {step: 39, expectation: The WebView caret reaches the end of the title.}
+    - {step: 41, expectation: The replacement field owns the native dialog focus.}
+    - {step: 45, expectation: The accepted insertion has left the decision list.}
+    - {step: 51, expectation: Reject puts the deleted character back on the page.}
+    - {step: 53, expectation: The WebView caret reaches the end of the closing paragraph.}
+    - {step: 74, expectation: The accepted title reopens as normal paragraph text.}
+    - {step: 75, expectation: The rejected deletion remains restored.}
+    - {step: 76, expectation: The pending insertion carries the recorded author.}
+    - {step: 77, expectation: The pending insertion text is readable.}
+    - {step: 78, expectation: Only the unresolved change is still in the list.}
+    results: [39, 41, 45, 51, 53, 74, 75, 76, 77, 78]
   visual:
   - {check: Visible retained comment, method: automated, reason: The signed app displays the author and comment after reopening the file.}
   native:

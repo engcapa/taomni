@@ -88,6 +88,7 @@ dialogs:
       - press: {selector: '[data-testid="explorer-address"]', key: Enter}
       - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
       - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
+      - wait_for: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]:enabled', timeout_sec: 30}
       - press: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]', key: Enter}
       - wait_for: '[data-testid="taoffice-pdf-sanitize"]:enabled'
       - press: {selector: '[data-testid="taoffice-pdf-sanitize"]', key: Enter}
