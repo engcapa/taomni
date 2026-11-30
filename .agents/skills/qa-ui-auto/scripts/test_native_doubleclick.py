@@ -61,3 +61,15 @@ class NativeDoubleClickContracts(TestCase):
         self.session.find.assert_called_once()
         self.session.execute.assert_not_called()
         self.assertFalse(any(request.args[1].endswith("/actions") for request in self.session.request.call_args_list))
+
+    def test_owned_x11_uses_one_physical_sequence_after_hit_testing(self):
+        self.session._window_focus.data_home = "/qa/data"
+        with (patch("native_doubleclick.platform.system", return_value="Linux"),
+              patch.dict("native_doubleclick.os.environ", {"DISPLAY": ":128", "GDK_BACKEND": "x11"}),
+              patch("native_doubleclick.prepare_x11_button_target", return_value="owned-target") as prepare,
+              patch("native_doubleclick.click_x11_button") as click):
+            self.session.dblclick("#row")
+        prepare.assert_called_once_with(self.session, {"element-6066-11e4-a52e-4f735466cecf": "row"},
+            data_home="/qa/data", allow_alternate=False, prepare_target=self.ready)
+        click.assert_called_once_with(self.session, "owned-target", 0, selector="#row", repeat=2)
+        self.assertFalse(any(request.args[1].endswith("/actions") for request in self.session.request.call_args_list))

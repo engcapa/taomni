@@ -236,6 +236,13 @@ class X11ButtonLifecycleTest(TestCase):
         self.assertTrue(all('--sync' not in entry.args for entry in moves))
         self.command.assert_any_call('xdotool', 'getmouselocation', '--shell')
 
+    def test_double_click_uses_one_x11_command_with_both_left_clicks(self):
+        target = self.prepare_target()
+        observation = buttons.click_x11_button(self.session, target, 0, selector='#row', repeat=2)
+        clicks = [entry.args for entry in self.command.call_args_list if entry.args[:2] == ('xdotool', 'click')]
+        self.assertEqual(clicks, [('xdotool', 'click', '--repeat', '2', '--delay', '45', '1')])
+        self.assertEqual(observation['status'], 'completed')
+
     def test_failed_physical_position_observation_cannot_authorize_click(self):
         self.command.side_effect = lambda *args: 'X=1\nY=2\n' if args[1] == 'getmouselocation' else '291'
         with self.assertRaisesRegex(WebDriverError, 'did not reach the owned target'):
