@@ -117,7 +117,15 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           <Replace size={15} aria-hidden="true" />
         </IconButton>
       </>,
-    }] },
+    }, ...((source.openRecovery || source.openDrafts) ? [{
+      label: label("恢复", "Recovery"),
+      content: <>
+        {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={editor.saving}
+          onClick={source.openRecovery}>{label("恢复上一版本…", "Restore previous version…")}</Button>}
+        {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={editor.saving}
+          onClick={source.openDrafts}>{label("恢复草稿…", "Recover draft…")}</Button>}
+      </>,
+    }] : [])] },
     { id: "data", label: label("数据", "Data"), groups: [{
       label: label("筛选", "Filter"),
       content: <Button disabled={groupDisabled || editor.saving || !autoFilter?.editable}
@@ -230,6 +238,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         setLocated(point);
       }} />}
     {editor.error && !showConflict && <p role="alert" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-error">{editor.error}</p>}
+    {editor.draftError && <p role="status" className="taoffice-excel-feedback">
+      {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {editor.draftError}
+    </p>}
     {editor.output && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-output">
       {label("已保存副本", "Saved copy")} {editor.output}
     </p>}
