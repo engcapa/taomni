@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-DLG-04, UI-DLG-06, UI-TAB-02, UI-BTN-03]
+ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-DLG-04, UI-DLG-06, UI-TAB-02, UI-BTN-03, UI-TAB-01, UI-FND-03c]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -34,6 +34,12 @@ steps:
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
 - assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-layout"]'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-word-ribbon-tab-layout"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-word-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
 - select_option: {selector: '[data-testid="taoffice-word-orientation"]', value: landscape}
 - wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
 - select_option: {selector: '[data-testid="taoffice-word-line-spacing"]', value: '360'}
@@ -83,37 +89,44 @@ verification:
   - id: save-original
     ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
     requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [23, 36, 41]
+    actions: [23, 37, 42]
     checkpoints:
-    - {step: 37, expectation: The revision is clean after the Save acknowledgement.}
-    - {step: 38, expectation: The edited paragraph retains focus.}
-    - {step: 43, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [37, 38, 43]
+    - {step: 38, expectation: The revision is clean after the Save acknowledgement.}
+    - {step: 39, expectation: The edited paragraph retains focus.}
+    - {step: 44, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
+    results: [38, 39, 44]
   - id: conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
     requirement: A concurrent physical write opens a two-action conflict dialog and preserves the current revision.
-    actions: [49, 50, 54, 56]
+    actions: [50, 51, 55, 57]
     checkpoints:
-    - {step: 52, expectation: The disk version action takes initial focus.}
-    - {step: 53, expectation: The dialog offers only view and copy actions.}
-    - {step: 55, expectation: Tab moves to the Save a copy action.}
-    - {step: 58, expectation: Escape returns focus to the original paragraph.}
-    - {step: 59, expectation: Physical disk bytes still match the external edit.}
-    - {step: 60, expectation: Taomni still tracks the unsaved edit.}
-    results: [52, 53, 55, 58, 59, 60]
+    - {step: 53, expectation: The disk version action takes initial focus.}
+    - {step: 54, expectation: The dialog offers only view and copy actions.}
+    - {step: 56, expectation: Tab moves to the Save a copy action.}
+    - {step: 59, expectation: Escape returns focus to the original paragraph.}
+    - {step: 60, expectation: Physical disk bytes still match the external edit.}
+    - {step: 61, expectation: Taomni still tracks the unsaved edit.}
+    results: [53, 54, 56, 59, 60, 61]
   - id: word-section-layout
     ui_standard: [UI-TAB-02, UI-BTN-03]
     requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
-    actions: [25, 27, 29, 31, 33, 44]
+    actions: [25, 28, 30, 32, 34, 45]
     checkpoints:
     - {step: 26, expectation: Right Arrow focuses Layout from Home.}
-    - {step: 28, expectation: The visible paper uses landscape dimensions.}
-    - {step: 30, expectation: The active paragraph uses 1.5-line spacing.}
-    - {step: 32, expectation: The active paragraph moves 0.25 inches inward.}
-    - {step: 34, expectation: Decrease Indent returns the paragraph to its original position.}
-    - {step: 45, expectation: The original file reopens in landscape.}
-    - {step: 46, expectation: The reopened paragraph retains both its spacing and indentation.}
-    results: [26, 28, 30, 32, 34, 45, 46]
+    - {step: 29, expectation: The visible paper uses landscape dimensions.}
+    - {step: 31, expectation: The active paragraph uses 1.5-line spacing.}
+    - {step: 33, expectation: The active paragraph moves 0.25 inches inward.}
+    - {step: 35, expectation: Decrease Indent returns the paragraph to its original position.}
+    - {step: 46, expectation: The original file reopens in landscape.}
+    - {step: 47, expectation: The reopened paragraph retains both its spacing and indentation.}
+    results: [26, 29, 31, 33, 35, 46, 47]
+  - id: ribbon-selected-marker
+    ui_standard: [UI-TAB-01, UI-FND-03c]
+    requirement: The selected ribbon tab identifies its state through the prototype underline.
+    actions: [25]
+    checkpoints:
+    - {step: 27, expectation: The active tab has an underline and the Home tab border is transparent.}
+    results: [27]
   visual:
   - {check: The conflict dialog exposes its two actions, method: automated, reason: The case checks initial focus and forward tab navigation.}
   native:

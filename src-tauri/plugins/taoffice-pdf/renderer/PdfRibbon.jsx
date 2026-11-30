@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs.tsx";
+import tabStyles from "../../../crates/taomni-plugin-api/frontend/ui/documentRibbonTabs.css?inline";
 
 const { React } = globalThis.__taomniHost;
 
@@ -14,8 +15,9 @@ export function PdfRibbon({ label, ready, tab, expanded, activate, toggle, root,
     { name: "protect", label: label("保护", "Protect"), testId: "taoffice-pdf-ribbon-protect" },
   ];
   return <div ref={root} className="taoffice-pdf-ribbon">
+    <style>{tabStyles}</style>
     <div className="taoffice-pdf-ribbon-nav">
-      <SectionTabs aria-label={label("PDF 功能区", "PDF ribbon")} className="taoffice-pdf-ribbon-tabs">
+      <SectionTabs aria-label={label("PDF 功能区", "PDF ribbon")} className="taoffice-ribbon-tabs taoffice-pdf-ribbon-tabs">
         {tabs.map((entry) => <button key={entry.name} type="button" className="taomni-section-tab"
           {...sectionTab(tab === entry.name)} id={`${id}-${entry.name}`}
           aria-controls={`${id}-panel-${entry.name}`} disabled={!ready && entry.name !== "home"}

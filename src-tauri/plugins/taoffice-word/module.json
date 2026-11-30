@@ -3,7 +3,7 @@
   "slug": "taoffice-word",
   "name": "TaOffice Word",
   "description": "Edit DOCX, review comments and tracked changes, and save or recover drafts. Open DOC, ODT and RTF with optional DOCX conversion. Preview macro-enabled DOCM files read-only.",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

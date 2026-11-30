@@ -35,13 +35,8 @@
   padding-inline: 8px;
 }
 .taoffice-pdf-ribbon-tabs {
-  display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 4px;
-  min-width: 0;
 }
-.taoffice-pdf-ribbon-tabs > button { white-space: nowrap; }
 .taoffice-pdf-ribbon-panel[hidden] { display: none; }
 .taoffice-pdf-ribbon-panel > .taoffice-pdf-form-actions { padding: 8px 12px; }
 .taoffice-pdf-reading-bar {

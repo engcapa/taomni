@@ -1,0 +1,44 @@
+.taoffice-ribbon-tabs {
+  display: flex;
+  align-items: end;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow: auto;
+}
+
+.taoffice-ribbon-tabs > .taomni-section-tab {
+  flex: none;
+  min-height: max(24px, 2em);
+  margin: 0;
+  padding: 5px 12px 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--taomni-text-muted);
+  font-size: var(--taomni-fs-body);
+  white-space: nowrap;
+}
+
+.taoffice-ribbon-tabs > .taomni-section-tab:hover:not(:disabled),
+.taoffice-ribbon-tabs > .taomni-section-tab:active:not(:disabled) {
+  background: var(--taomni-hover);
+  color: var(--taomni-text);
+}
+
+.taoffice-ribbon-tabs > .taomni-section-tab[aria-selected="true"] {
+  border-bottom-color: currentColor;
+  color: var(--taomni-accent);
+  font-weight: 600;
+}
+
+.taoffice-ribbon-tabs > .taomni-section-tab:focus-visible {
+  outline: 2px solid var(--taomni-focus-ring);
+  outline-offset: -3px;
+}
+
+.taoffice-ribbon-tabs > .taomni-section-tab:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

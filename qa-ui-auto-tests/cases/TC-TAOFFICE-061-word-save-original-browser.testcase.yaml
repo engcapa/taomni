@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-word]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-TAB-02, UI-BTN-03]
+ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-TAB-02, UI-BTN-03, UI-TAB-01, UI-FND-03c]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -33,6 +33,12 @@ steps:
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
 - assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-layout"]'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-word-ribbon-tab-layout"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-word-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
 - select_option: {selector: '[data-testid="taoffice-word-orientation"]', value: landscape}
 - wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
 - select_option: {selector: '[data-testid="taoffice-word-line-spacing"]', value: '360'}
@@ -68,25 +74,32 @@ verification:
   - id: save-original
     ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
     requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [16, 29, 34]
+    actions: [16, 30, 35]
     checkpoints:
-    - {step: 30, expectation: The revision is clean after the Save acknowledgement.}
-    - {step: 31, expectation: The edited paragraph retains focus.}
-    - {step: 36, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [30, 31, 36]
+    - {step: 31, expectation: The revision is clean after the Save acknowledgement.}
+    - {step: 32, expectation: The edited paragraph retains focus.}
+    - {step: 37, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
+    results: [31, 32, 37]
   - id: word-section-layout
     ui_standard: [UI-TAB-02, UI-BTN-03]
     requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
-    actions: [18, 20, 22, 24, 26, 37]
+    actions: [18, 21, 23, 25, 27, 38]
     checkpoints:
     - {step: 19, expectation: Right Arrow focuses Layout from Home.}
-    - {step: 21, expectation: The visible paper uses landscape dimensions.}
-    - {step: 23, expectation: The active paragraph uses 1.5-line spacing.}
-    - {step: 25, expectation: The active paragraph moves 0.25 inches inward.}
-    - {step: 27, expectation: Decrease Indent returns the paragraph to its original position.}
-    - {step: 38, expectation: The original file reopens in landscape.}
-    - {step: 39, expectation: The reopened paragraph retains both its spacing and indentation.}
-    results: [19, 21, 23, 25, 27, 38, 39]
+    - {step: 22, expectation: The visible paper uses landscape dimensions.}
+    - {step: 24, expectation: The active paragraph uses 1.5-line spacing.}
+    - {step: 26, expectation: The active paragraph moves 0.25 inches inward.}
+    - {step: 28, expectation: Decrease Indent returns the paragraph to its original position.}
+    - {step: 39, expectation: The original file reopens in landscape.}
+    - {step: 40, expectation: The reopened paragraph retains both its spacing and indentation.}
+    results: [19, 22, 24, 26, 28, 39, 40]
+  - id: ribbon-selected-marker
+    ui_standard: [UI-TAB-01, UI-FND-03c]
+    requirement: The selected ribbon tab identifies its state through the prototype underline.
+    actions: [18]
+    checkpoints:
+    - {step: 20, expectation: The active tab has an underline and the Home tab border is transparent.}
+    results: [20]
   visual:
   - {check: The saved revision renders as clean, method: automated, reason: The ribbon status is visible before reopening the original.}
   native:

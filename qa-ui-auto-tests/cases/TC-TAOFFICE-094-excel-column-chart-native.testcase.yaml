@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-excel, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15, UI-TAB-01, UI-FND-03c]
 timeout_sec: 340
 steps:
 - open: ${cfg.app.base_url}
@@ -33,6 +33,12 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-excel-cell"][aria-selected="true"]', equal: 6}
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', name: aria-selected, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-excel-ribbon-tab-insert"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-excel-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
 - assert_enabled: '[data-testid="taoffice-excel-insert-column-chart"]'
 - press: {selector: '[data-testid="taoffice-excel-insert-column-chart"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-chart"]'
@@ -60,17 +66,24 @@ verification:
   - id: native-chart-source-and-save
     ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
     requirement: The signed module binds the chart to the selected worksheet range and saves the updated chart series to the original XLSX.
-    actions: [20, 24, 27, 33, 36, 40]
+    actions: [20, 24, 28, 34, 37, 41]
     checkpoints:
     - {step: 23, expectation: Keyboard range selection contains the headings and both data rows.}
     - {step: 25, expectation: The Insert tab is active.}
-    - {step: 26, expectation: The chart action is enabled.}
-    - {step: 29, expectation: The chart starts with the selected source value.}
-    - {step: 34, expectation: The chart reads the edited source value.}
-    - {step: 37, expectation: Save clears the unsaved revision.}
-    - {step: 43, expectation: Reopening reads the new chart value from the original workbook.}
-    - {step: 44, expectation: Reopening also reads the recalculated formula value.}
-    results: [23, 25, 26, 29, 34, 37, 43, 44]
+    - {step: 27, expectation: The chart action is enabled.}
+    - {step: 30, expectation: The chart starts with the selected source value.}
+    - {step: 35, expectation: The chart reads the edited source value.}
+    - {step: 38, expectation: Save clears the unsaved revision.}
+    - {step: 44, expectation: Reopening reads the new chart value from the original workbook.}
+    - {step: 45, expectation: Reopening also reads the recalculated formula value.}
+    results: [23, 25, 27, 30, 35, 38, 44, 45]
+  - id: ribbon-selected-marker
+    ui_standard: [UI-TAB-01, UI-FND-03c]
+    requirement: The selected ribbon tab identifies its state through the prototype underline.
+    actions: [24]
+    checkpoints:
+    - {step: 26, expectation: The active tab has an underline and the Home tab border is transparent.}
+    results: [26]
   visual:
   - {check: Worksheet chart and changed series, method: automated, reason: The chart exposes the actual plotted values to accessibility APIs.}
   native:

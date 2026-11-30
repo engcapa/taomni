@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-TAB-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-TAB-02, UI-PAT-15, UI-TAB-01, UI-FND-03c]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -21,6 +21,12 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', key: End}
 - assert_focus_on: '[data-testid="taoffice-pdf-ribbon-protect"]'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-pdf-ribbon-protect"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-pdf-ribbon-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
 - assert_disabled: '[data-testid="taoffice-pdf-redact-apply"]'
 - assert_disabled: '[data-testid="taoffice-pdf-sanitize"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-protection-status"]', contains: require an editable desktop PDF}
@@ -43,20 +49,27 @@ verification:
   - id: protection-availability
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-TAB-02, UI-PAT-15]
     requirement: Ribbon navigation moves focus and activates the related panel. Collapsing or expanding the panel preserves the document and thumbnails.
-    actions: [12, 18, 20, 23, 27]
+    actions: [12, 19, 21, 24, 28]
     checkpoints:
     - {step: 13, expectation: End activates the Protect tab and retains keyboard focus there.}
-    - {step: 14, expectation: Apply redactions is disabled.}
-    - {step: 15, expectation: Sanitize is disabled.}
-    - {step: 16, expectation: The desktop requirement is visible.}
-    - {step: 17, expectation: The browser cannot mark a permanent redaction.}
-    - {step: 19, expectation: The previous tab owns focus.}
-    - {step: 22, expectation: Annotation markup is enabled in its own tab.}
-    - {step: 24, expectation: Escape restores focus to the active Annotate tab.}
-    - {step: 25, expectation: The collapsed ribbon hides the annotation controls.}
-    - {step: 26, expectation: The thumbnail rail stays available while the ribbon is collapsed.}
-    - {step: 28, expectation: Expansion restores the active annotation controls.}
-    results: [13, 14, 15, 16, 17, 19, 22, 24, 25, 26, 28]
+    - {step: 15, expectation: Apply redactions is disabled.}
+    - {step: 16, expectation: Sanitize is disabled.}
+    - {step: 17, expectation: The desktop requirement is visible.}
+    - {step: 18, expectation: The browser cannot mark a permanent redaction.}
+    - {step: 20, expectation: The previous tab owns focus.}
+    - {step: 23, expectation: Annotation markup is enabled in its own tab.}
+    - {step: 25, expectation: Escape restores focus to the active Annotate tab.}
+    - {step: 26, expectation: The collapsed ribbon hides the annotation controls.}
+    - {step: 27, expectation: The thumbnail rail stays available while the ribbon is collapsed.}
+    - {step: 29, expectation: Expansion restores the active annotation controls.}
+    results: [13, 15, 16, 17, 18, 20, 23, 25, 26, 27, 29]
+  - id: ribbon-selected-marker
+    ui_standard: [UI-TAB-01, UI-FND-03c]
+    requirement: The selected ribbon tab identifies its state through the prototype underline.
+    actions: [12]
+    checkpoints:
+    - {step: 14, expectation: The active tab has an underline and the Home tab border is transparent.}
+    results: [14]
   visual:
   - {check: Readable reason next to disabled controls, method: automated, reason: The case verifies the panel and its visible explanation.}
   native:

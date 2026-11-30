@@ -3,6 +3,7 @@ import { Button } from "./Button";
 import { IconButton } from "./IconButton";
 import { SectionTabs, sectionTab } from "./SectionTabs";
 import styles from "./documentRibbon.css?inline";
+import tabStyles from "./documentRibbonTabs.css?inline";
 
 const { React } = globalThis.__taomniHost;
 
@@ -26,7 +27,7 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
   }
 
   return <div className="taoffice-ribbon" data-testid={testId}>
-    <style>{styles}</style>
+    <style>{styles + tabStyles}</style>
     <div className="taoffice-ribbon-header">
       <div className="taoffice-ribbon-quick" role="group" aria-label={label("快速访问工具栏", "Quick Access Toolbar")} aria-describedby={`${id}-availability`}>
         {saveTestId && <IconButton className="taoffice-ribbon-icon" label={saveLabel} hint={`${saveLabel} (${command}S)`}

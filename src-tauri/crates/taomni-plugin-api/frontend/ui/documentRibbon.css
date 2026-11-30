@@ -80,18 +80,6 @@
   vertical-align: 0.1em;
 }
 
-.taoffice-ribbon-tabs {
-  flex: 1;
-  display: flex;
-  gap: 4px;
-  min-width: 0;
-  overflow: auto;
-}
-
-.taoffice-ribbon-tabs > button {
-  flex: none;
-}
-
 .taoffice-ribbon-panel {
   display: flex;
   min-height: 68px;

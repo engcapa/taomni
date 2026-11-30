@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-excel, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15, UI-TAB-01, UI-FND-03c]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -30,6 +30,12 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-excel-cell"][aria-selected="true"]', equal: 6}
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', name: aria-selected, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-excel-ribbon-tab-insert"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-excel-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
 - assert_enabled: '[data-testid="taoffice-excel-insert-column-chart"]'
 - press: {selector: '[data-testid="taoffice-excel-insert-column-chart"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-chart"]'
@@ -55,17 +61,24 @@ verification:
   - id: chart-from-selection
     ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
     requirement: The Insert ribbon offers a keyboard-accessible column chart that uses the selected cells and participates in workbook history.
-    actions: [13, 17, 20, 26, 28, 31]
+    actions: [13, 17, 21, 27, 29, 32]
     checkpoints:
     - {step: 16, expectation: Keyboard range selection contains the headings and both data rows.}
     - {step: 18, expectation: The Insert tab is active.}
-    - {step: 19, expectation: The chart action is enabled.}
-    - {step: 23, expectation: The chart exposes the first selected series value.}
-    - {step: 24, expectation: The chart exposes the second category.}
-    - {step: 27, expectation: Undo removes the chart.}
-    - {step: 29, expectation: Redo restores the chart.}
-    - {step: 33, expectation: The original workbook keeps its initial digest.}
-    results: [16, 18, 19, 23, 24, 27, 29, 33]
+    - {step: 20, expectation: The chart action is enabled.}
+    - {step: 24, expectation: The chart exposes the first selected series value.}
+    - {step: 25, expectation: The chart exposes the second category.}
+    - {step: 28, expectation: Undo removes the chart.}
+    - {step: 30, expectation: Redo restores the chart.}
+    - {step: 34, expectation: The original workbook keeps its initial digest.}
+    results: [16, 18, 20, 24, 25, 28, 30, 34]
+  - id: ribbon-selected-marker
+    ui_standard: [UI-TAB-01, UI-FND-03c]
+    requirement: The selected ribbon tab identifies its state through the prototype underline.
+    actions: [17]
+    checkpoints:
+    - {step: 19, expectation: The active tab has an underline and the Home tab border is transparent.}
+    results: [19]
   visual:
   - {check: Column chart on the worksheet, method: automated, reason: The case verifies the series and captures the actual chart and ribbon.}
   native:
