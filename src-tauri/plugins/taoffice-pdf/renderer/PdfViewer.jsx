@@ -161,9 +161,10 @@ export default function PdfViewer({ document: source, active, api }) {
   }
   function pageAction(action) {
     if (!selected) return;
-    const next = changePageLayout(draft.layout, selected.number, action);
-    if (next === draft.layout) return;
-    draft.changeLayout(next);
+    const next = action === "remove" ? draft.removePage(selected.number)
+      : changePageLayout(draft.layout, selected.number, action);
+    if (!next || next === draft.layout) return;
+    if (action !== "remove") draft.changeLayout(next);
     const index = next.findIndex((item) => item.number === selected.number);
     go(index < 0 ? currentPage : index + 1, next.length);
   }
@@ -306,7 +307,8 @@ export default function PdfViewer({ document: source, active, api }) {
       onClose={() => { changeNavigation(null); formButton.current?.focus(); }} />}
     {selected && navigation === "edit" && <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
       onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
-      onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active} />}
+      onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active}
+      onPartitioned={(remaining) => go(currentPage, remaining.length)} />}
     {pdf && navigation === "edit" && <PdfProtection draft={draft} label={label} active={active} source={source} />}
     <div className="taoffice-pdf-reading">
       {pdf && navigation === "outline" && <PdfOutline pdf={pdf} label={label} onGo={goSource}

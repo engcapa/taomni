@@ -60,6 +60,11 @@ steps:
       document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').nextElementSibling
       .querySelector('button').getAttribute('aria-label').includes('Shape 2')
 - assert_enabled: '[data-testid="taoffice-ppt-picture-forward"]'
+- press: {selector: '[data-testid="taoffice-ppt-picture-forward"]', key: Enter}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').previousElementSibling
+      .querySelector('button').getAttribute('aria-label').includes('Shape 2')
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
 - assert_no_runtime_errors: null
 verification:
@@ -79,18 +84,19 @@ verification:
     - {step: 26, expectation: Escape returns from the resize handle to the picture.}
     - {step: 30, expectation: Undo removes the new picture.}
     - {step: 32, expectation: Redo restores the picture.}
-    - {step: 47, expectation: The original retains its source digest.}
-    results: [13, 14, 18, 20, 21, 24, 26, 30, 32, 47]
+    - {step: 49, expectation: The original retains its source digest.}
+    results: [13, 14, 18, 20, 21, 24, 26, 30, 32, 49]
   - id: picture-placement
     ui_standard: [UI-DLG-06, UI-SEL-01, UI-FOC-02, UI-PAT-15]
     requirement: The picture aligns with the chosen shape and moves behind it in the canvas stacking order.
-    actions: [34, 35, 37, 38, 39, 43, 44]
+    actions: [34, 35, 37, 38, 39, 43, 44, 47]
     checkpoints:
     - {step: 36, expectation: The alignment dialog focuses the default reference shape.}
     - {step: 40, expectation: Applying alignment returns focus to its ribbon command.}
     - {step: 41, expectation: The picture shares the reference shape's left edge.}
     - {step: 45, expectation: Sending the picture back past the table and shape puts it immediately behind the shape.}
-    results: [36, 40, 41, 45]
+    - {step: 48, expectation: Bringing the picture forward one layer puts it immediately in front of the shape.}
+    results: [36, 40, 41, 45, 48]
   visual:
   - {check: Picture frame and focus, method: automated, reason: The case inspects the visible selection and reads the resulting frame.}
   native:

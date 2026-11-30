@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFSignature, degrees } from "@cantoo/pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFSignature, PDFStream, degrees } from "@cantoo/pdf-lib";
 import { appendPdfMarkup } from "./pdfMarkup.js";
 
 const INHERITED_PAGE_KEYS = ["Resources", "MediaBox", "CropBox", "Rotate"].map(PDFName.of);
@@ -40,7 +40,37 @@ function changePageOrder(pdf, pages, layout) {
   }
 }
 
-export async function savePdfPageEdits(source, layout, markup) {
+function keepExportObjects(pdf) {
+  const { context, catalog } = pdf;
+  // In the browser fallback the document-wide indexes cannot be remapped to
+  // a subset. Keep the form tree and the objects reachable from retained pages.
+  for (const key of ["Names", "Dests", "Outlines", "PageLabels", "OpenAction", "StructTreeRoot"]) {
+    catalog.delete(PDFName.of(key));
+  }
+  const retained = new Set();
+  const visited = new Set();
+  const pending = [context.trailerInfo.Root, context.trailerInfo.Info];
+  while (pending.length) {
+    const object = pending.pop();
+    if (!object || visited.has(object)) continue;
+    visited.add(object);
+    if (object instanceof PDFRef) {
+      retained.add(object);
+      pending.push(context.lookup(object));
+    } else if (object instanceof PDFDict) {
+      for (const [, value] of object.entries()) pending.push(value);
+    } else if (object instanceof PDFStream) {
+      pending.push(object.dict);
+    } else if (object instanceof PDFArray) {
+      for (const value of object.asArray()) pending.push(value);
+    }
+  }
+  for (const [ref] of context.enumerateIndirectObjects()) {
+    if (!retained.has(ref)) context.delete(ref);
+  }
+}
+
+export async function savePdfPageEdits(source, layout, markup, { standalone = false } = {}) {
   const pdf = await PDFDocument.load(source, { updateMetadata: false, preserveXFA: true });
   const form = pdf.catalog.getAcroForm() && pdf.getForm();
   if (pdf.isEncrypted || pdf.catalog.has(PDFName.of("Perms")) || form?.hasXFA() ||
@@ -61,5 +91,6 @@ export async function savePdfPageEdits(source, layout, markup) {
     if (rotation) page.setRotation(degrees((page.getRotation().angle + rotation) % 360));
     for (const annotation of markup.get(number) ?? []) appendPdfMarkup(pdf, page, annotation);
   }
+  if (standalone) keepExportObjects(pdf);
   return pdf.save({ updateFieldAppearances: false, addDefaultPage: false });
 }

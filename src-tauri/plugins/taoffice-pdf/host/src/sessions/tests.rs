@@ -9,6 +9,61 @@ const REDACTION_REVIEW: &[u8] =
     include_bytes!("../../../../../../qa-ui-auto-tests/fixtures/taoffice/redaction-review.pdf");
 
 #[test]
+fn extracts_the_current_page_by_id_and_writes_the_remaining_pages_as_a_clean_revision() {
+    let mut editor = Editor::open("Order.pdf".into(), ORDER_FORM, None).unwrap();
+    editor
+        .apply(
+            0,
+            vec![
+                Action::Field {
+                    name: "Contact".into(),
+                    value: FormInput::Text("Split contact".into()),
+                },
+                Action::Move {
+                    page_id: 1,
+                    index: 1,
+                },
+            ],
+        )
+        .unwrap();
+    assert!(editor.extracted_bytes(&[1, 1]).is_err());
+    assert!(editor.extracted_bytes(&[99]).is_err());
+    let bytes = editor.extracted_bytes(&[1]).unwrap();
+    let extracted = Editor::open("Part B.pdf".into(), &bytes, None).unwrap();
+    let part = extracted.engine.get(extracted.document).unwrap();
+    assert_eq!(part.info.pages.len(), 1);
+    assert!(
+        part.text_lines(0)
+            .iter()
+            .any(|line| line.text.contains("Purchase request"))
+    );
+    assert_eq!(
+        part.form
+            .iter()
+            .find(|field| field.name == "Contact")
+            .unwrap()
+            .value,
+        ["Split contact"],
+    );
+    assert_eq!(editor.page_order, [2, 1]);
+
+    editor
+        .apply(1, vec![Action::RemovePages { page_ids: vec![1] }])
+        .unwrap();
+    let remaining = editor.candidate_bytes().unwrap();
+    assert!(!remaining.starts_with(ORDER_FORM));
+    let reopened = Editor::open("Part A.pdf".into(), &remaining, None).unwrap();
+    let part = reopened.engine.get(reopened.document).unwrap();
+    assert_eq!(part.info.pages.len(), 1);
+    assert!(
+        part.text_lines(0)
+            .iter()
+            .any(|line| line.text.contains("Delivery details"))
+    );
+    assert!(part.form.iter().all(|field| field.name != "Contact"));
+}
+
+#[test]
 fn permanently_removes_redacted_objects_and_keeps_encryption_and_live_content() {
     const PASSWORD: &str = "qa-review-open";
     const MARKER: &str = "REVIEW-SENSITIVE-TEXT-4C81";

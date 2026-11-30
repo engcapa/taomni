@@ -1,6 +1,6 @@
 import { createDocumentCheckpoint } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
 import { applyFormValue, loadForm, MAX_EXPORTED_BYTES, originalValue } from "./pdfForms.js";
-import { sameLayout } from "./pdfEditorState.js";
+import { detachPages, NO_DETACHED_PAGES, sameLayout } from "./pdfEditorState.js";
 import { pdfHostActions } from "./pdfHost.js";
 
 const { React } = globalThis.__taomniHost;
@@ -15,6 +15,8 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   const [values, setValues] = useState(new Map());
   const saved = useRef(new Map());
   const [layoutDraft, setLayout] = useState(null);
+  const [detached, setDetached] = useState(NO_DETACHED_PAGES);
+  const [exporting, setExporting] = useState(false);
   const layout = layoutDraft ?? pages;
   const [markup, setMarkup] = useState(EMPTY_MARKUP);
   const [protection, setProtection] = useState(NO_PROTECTION);
@@ -41,6 +43,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   const writable = Boolean(source.saveCopy && source.trackDraft && !requiresReload && (!nativeWrite || hostCanWrite));
   const canEdit = writable && Boolean(model && (host ? host.info.canFill : model.editable) && !model.signed);
   const canAssemble = writable && Boolean(model && (host ? host.info.canAssemble : model.pageEditable) && !model.signed);
+  const canExtract = canAssemble && (!host || host.info.canExtract);
   const canAnnotate = writable && Boolean(model && (host ? host.info.canAnnotate : model.pageEditable) && !model.signed);
   const canProtect = writable && Boolean(model && host?.info.canModify && !model.signed);
   const markCount = (host?.info.redactionMarks ?? 0) + layout.reduce((count, { number }) =>
@@ -71,6 +74,8 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     setValues(new Map());
     saved.current = new Map();
     setLayout(null);
+    setDetached(NO_DETACHED_PAGES);
+    setExporting(false);
     setMarkup(EMPTY_MARKUP);
     setProtection(NO_PROTECTION);
     savedPages.current = null;
@@ -119,6 +124,21 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     changed();
   }
 
+  function removePage(number) {
+    if (!canAssemble || job.current) return;
+    const update = detachPages(layout, detached, number, "remove");
+    if (!update) return;
+    setDetached(update.detached);
+    changeLayout(update.remaining);
+    return update.remaining;
+  }
+
+  function mergePages() {
+    if (!canAssemble || job.current || !(detached.removed.length || detached.split.length)) return;
+    changeLayout([...layout, ...detached.removed, ...detached.split]);
+    setDetached(NO_DETACHED_PAGES);
+  }
+
   function addMarkup(number, annotation) {
     if (!canAnnotate || job.current || (annotation.kind === "redact" && !canProtect)) return;
     setMarkup((previous) => new Map(previous).set(number, [...(previous.get(number) ?? []), annotation]));
@@ -149,23 +169,59 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     changed();
   }
 
-  function candidate(owner, revision) {
+  function fromCurrentSnapshot(owner, read) {
     const task = Promise.resolve(owner.snapshot).catch(() => {}).then(async () => {
       if (live.current !== owner) throw new DOMException("PDF closed", "AbortError");
-      let bytes;
-      if (host) {
-        const baseline = original
-          ? { layout: savedLayout, values: saved.current, markup: savedPages.current?.markup ?? EMPTY_MARKUP }
-          : { layout: pages, values: EMPTY_MARKUP, markup: EMPTY_MARKUP };
-        const edits = pdfHostActions(baseline, { layout, values, markup, protection }, model.fields);
-        bytes = await host.snapshot(edits, revision);
-      } else {
-        bytes = await compatibilityBytes(pdf, values, layout, pages, markup);
-      }
+      const bytes = await read();
       if (bytes.length > MAX_EXPORTED_BYTES) throw new Error(label("PDF 副本超过 32 MiB。", "The PDF copy exceeds 32 MiB."));
       return bytes;
     }).finally(() => { if (owner.snapshot === task) owner.snapshot = null; });
     owner.snapshot = task;
+    return task;
+  }
+
+  function nativeActions() {
+    const baseline = original
+      ? { layout: savedLayout, values: saved.current, markup: savedPages.current?.markup ?? EMPTY_MARKUP }
+      : { layout: pages, values: EMPTY_MARKUP, markup: EMPTY_MARKUP };
+    return pdfHostActions(baseline, { layout, values, markup, protection }, model.fields);
+  }
+
+  function candidate(owner, revision) {
+    return fromCurrentSnapshot(owner, () => host
+      ? host.snapshot(nativeActions(), revision)
+      : compatibilityBytes(pdf, values, layout, pages, markup));
+  }
+
+  async function exportPages(number, operation) {
+    const owner = live.current;
+    if (!owner || !canExtract || job.current || rewrite || markCount) return null;
+    const update = detachPages(layout, detached, number, operation);
+    if (!update) return null;
+    const revision = nextRevision.current;
+    setExporting(true);
+    const task = (async () => {
+      try {
+        const bytes = await fromCurrentSnapshot(owner, () => host
+          ? host.extract(nativeActions(), revision, update.part.map(({ number }) => number))
+          : compatibilityBytes(pdf, values, update.part, pages, markup, true));
+        if (live.current !== owner) return null;
+        const path = await source.saveCopy(bytes);
+        if (!path || live.current !== owner) return null;
+        setLayout(update.remaining);
+        setDetached(update.detached);
+        changed();
+        setSavedCopy(true);
+        setStatus(label(`已保存副本 ${path}`, `Saved copy ${path}`));
+        return update.remaining;
+      } finally {
+        if (live.current === owner) {
+          job.current = null;
+          setExporting(false);
+        }
+      }
+    })();
+    job.current = task.then(() => false, () => false);
     return task;
   }
 
@@ -237,7 +293,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
           savedPages.current = { layout, markup };
           setSavedCopy(false);
           setStatus(label(`已保存 ${source.name}`, `Saved ${source.name}`));
-          if (rewrite) onRewritten(bytes);
+          if (rewrite || layout.length !== savedLayout.length) onRewritten(bytes);
           return true;
         }
         const path = await source.saveCopy(bytes);
@@ -276,6 +332,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     }
     setValues(new Map(saved.current));
     setLayout(savedPages.current?.layout ?? null);
+    setDetached(NO_DETACHED_PAGES);
     setMarkup(savedPages.current?.markup ?? EMPTY_MARKUP);
     setProtection(NO_PROTECTION);
     setRecovered(false);
@@ -305,7 +362,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
 
   useEffect(() => {
     const owner = live.current;
-    if (!draftEnabled || !owner || saving) return;
+    if (!draftEnabled || !owner || saving || exporting) return;
     if (!dirty) {
       void owner.checkpoint.discard({ current: () => !actions.current?.dirty && !job.current }).catch((failure) => {
         if (live.current === owner) setDraftError(failure.message);
@@ -315,18 +372,19 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     if (nextRevision.current === (source.recovered?.revision ?? 0)) return;
     const timer = setTimeout(() => { void actions.current.keep().catch(() => {}); }, 400);
     return () => clearTimeout(timer);
-  }, [dirty, nextRevision.current, draftEnabled, saving, source]);
+  }, [dirty, nextRevision.current, draftEnabled, saving, exporting, source]);
 
   useEffect(() => () => { saveAction.current = null; }, [saveAction]);
-  return { fields, values, dirty, error, draftError, status, savedCopy, saving, original, canEdit, canEditPages,
-    canAssemble, canAnnotate, canProtect, markCount, protection, requestProtection, cancelProtection,
+  return { fields, values, dirty, error, draftError, status, savedCopy, saving: saving || exporting, original, canEdit, canEditPages,
+    canAssemble, canExtract, exporting, detached, exportPages, removePage, mergePages, encrypted: Boolean(host?.info.encrypted),
+    canAnnotate, canProtect, markCount, protection, requestProtection, cancelProtection,
     canUndoMarkup, change, save, saveFocus: saveFocus.current,
     clearError: () => setError(""), layout: layout ?? EMPTY_LAYOUT, markup, changeLayout, addMarkup, undoMarkup };
 }
 
-async function compatibilityBytes(pdf, values, layout, pages, markup) {
+async function compatibilityBytes(pdf, values, layout, pages, markup, standalone = false) {
   const bytes = values.size ? await pdf.saveDocument() : await pdf.getData();
   if (!markup.size && sameLayout(layout, pages)) return bytes;
   const { savePdfPageEdits } = await import("./pdfPageEdits.js");
-  return savePdfPageEdits(bytes, layout, markup);
+  return savePdfPageEdits(bytes, layout, markup, { standalone });
 }

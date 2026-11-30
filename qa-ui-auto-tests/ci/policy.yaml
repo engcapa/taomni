@@ -100,6 +100,8 @@ requires_plugin:
   TC-TAOFFICE-096: taoffice-ppt
   TC-TAOFFICE-097: taoffice-excel
   TC-TAOFFICE-098: taoffice-excel
+  TC-TAOFFICE-099: taoffice-pdf
+  TC-TAOFFICE-100: taoffice-pdf
   TC-UIC-DLG-ppt-slide-show-browser: taoffice-ppt
   TC-UIC-DLG-ppt-slide-show-native: taoffice-ppt
   TC-UIC-DLG-ppt-picture-align-browser: taoffice-ppt
@@ -197,6 +199,8 @@ cases:
 - TC-TAOFFICE-096
 - TC-TAOFFICE-097
 - TC-TAOFFICE-098
+- TC-TAOFFICE-099
+- TC-TAOFFICE-100
 - TC-TAOFFICE-023
 - TC-TAOFFICE-024
 - TC-TAOFFICE-025
@@ -517,6 +521,8 @@ cases:
 - TC-UIC-DLG-excel-find-browser
 - TC-UIC-DLG-excel-find-native
 - TC-UIC-DLG-pdf-protection-native
+- TC-UIC-DLG-pdf-split-browser
+- TC-UIC-DLG-pdf-split-native
 - TC-UIC-DLG-ppt-slide-show-browser
 - TC-UIC-DLG-ppt-slide-show-native
 - TC-UIC-DLG-ppt-picture-align-browser

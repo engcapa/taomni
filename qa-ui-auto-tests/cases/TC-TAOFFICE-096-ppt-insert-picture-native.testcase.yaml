@@ -30,12 +30,17 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
 - assert_enabled: '[data-testid="taoffice-ppt-insert-picture"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-picture"]', name: aria-label, equals: 'Insert picture…'}
-- native_file_dialog: {kind: open, action: cancel, trigger: '[data-testid="taoffice-ppt-insert-picture"]'}
+- native_file_dialog:
+    kind: open
+    action: cancel
+    title: {linux: Select File, windows: Open, macos: Open}
+    trigger: '[data-testid="taoffice-ppt-insert-picture"]'
 - assert_focus_on: '[data-testid="taoffice-ppt-insert-picture"]'
 - assert_not_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
 - native_file_dialog:
     kind: open
     action: choose
+    title: {linux: Select File, windows: Open, macos: Open}
     path: ${fixture.file_open_root}/ppt-insert-picture.png
     trigger: '[data-testid="taoffice-ppt-insert-picture"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}

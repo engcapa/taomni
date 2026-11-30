@@ -4,13 +4,15 @@ mod sessions;
 use std::{io, sync::Arc, time::Duration};
 use taomni_plugin_sdk::{HostConfig, serve_stdio_with};
 
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 11] = [
     "pdf/begin",
     "pdf/append",
     "pdf/open",
     "pdf/apply",
     "pdf/history",
     "pdf/snapshot",
+    "pdf/extract",
+    "pdf/releaseExtract",
     "pdf/readChunk",
     "pdf/markSaved",
     "pdf/close",

@@ -16923,6 +16923,7 @@ files:
   - src-tauri/plugins/taoffice-pdf/renderer/PdfViewer.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPage.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfNavigation.jsx
+  - src-tauri/plugins/taoffice-pdf/renderer/PdfPagePartition.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPassword.jsx
   - src-tauri/plugins/taoffice-excel/renderer/**
   - src-tauri/plugins/taoffice-word/renderer/WordViewer.jsx
@@ -17967,6 +17968,9 @@ controls:
   - id: taoffice-pdf-edit-toggle
     selector: '[data-testid="taoffice-pdf-edit-toggle"]'
     kind: interactive
+  - id: taoffice-pdf
+    selector: '[data-testid="taoffice-pdf"]'
+    kind: display
   - id: taoffice-pdf-edit
     selector: '[data-testid="taoffice-pdf-edit"]'
     kind: display
@@ -17984,6 +17988,30 @@ controls:
     kind: interactive
   - id: taoffice-pdf-edit-remove
     selector: '[data-testid="taoffice-pdf-edit-remove"]'
+    kind: interactive
+  - id: taoffice-pdf-extract-page
+    selector: '[data-testid="taoffice-pdf-extract-page"]'
+    kind: interactive
+  - id: taoffice-pdf-split-document
+    selector: '[data-testid="taoffice-pdf-split-document"]'
+    kind: interactive
+  - id: taoffice-pdf-merge-pages
+    selector: '[data-testid="taoffice-pdf-merge-pages"]'
+    kind: interactive
+  - id: taoffice-pdf-partition-status
+    selector: '[data-testid="taoffice-pdf-partition-status"]'
+    kind: display
+  - id: taoffice-pdf-partition-dialog
+    selector: '[data-testid="taoffice-pdf-partition-dialog"]'
+    kind: display
+  - id: taoffice-pdf-partition-ranges
+    selector: '[data-testid="taoffice-pdf-partition-ranges"]'
+    kind: display
+  - id: taoffice-pdf-partition-cancel
+    selector: '[data-testid="taoffice-pdf-partition-cancel"]'
+    kind: interactive
+  - id: taoffice-pdf-partition-confirm
+    selector: '[data-testid="taoffice-pdf-partition-confirm"]'
     kind: interactive
   - id: taoffice-pdf-edit-rotate
     selector: '[data-testid="taoffice-pdf-edit-rotate"]'

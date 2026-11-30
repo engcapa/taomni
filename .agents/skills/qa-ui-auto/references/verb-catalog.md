@@ -226,7 +226,8 @@ explorer-preview-visibility.jsonl.
 `native_file_dialog: {kind: save|open|folder, action: choose|cancel, path?, trigger?, title?}`
 uses the same owned OS chooser transports for real plugin-dialog file saves,
 file opens and export-directory choices. Default titles are `Save as`,
-`Select file to open` and `Select save directory`. Save requires a fresh absolute
+`Select file to open` and `Select save directory`. For WebView-owned file inputs,
+`title` also accepts a map keyed by `linux`, `windows` and `macos`. Save requires a fresh absolute
 file path with an existing parent inside this run; open/folder require an existing
 file/directory. Arbitrary paths, symlink escape and overwrite acceptance are
 refused. Cancel may optionally type a fresh run-owned filename before cancelling,

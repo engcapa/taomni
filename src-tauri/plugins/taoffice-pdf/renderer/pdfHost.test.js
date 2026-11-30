@@ -19,7 +19,7 @@ describe("PDF host adapter", () => {
       { type: "field", name: "Approved", value: { type: "check", value: false } },
       { type: "annotate", pageId: 2, ...newNote },
       { type: "rotate", pageId: 2, degrees: 90 },
-      { type: "remove", pageId: 1 },
+      { type: "removePages", pageIds: [1] },
       { type: "move", pageId: 3, index: 0 },
     ]);
   });

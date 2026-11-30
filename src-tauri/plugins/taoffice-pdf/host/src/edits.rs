@@ -14,8 +14,8 @@ pub(super) enum Action {
         page_id: u64,
         degrees: i64,
     },
-    Remove {
-        page_id: u64,
+    RemovePages {
+        page_ids: Vec<u64>,
     },
     Move {
         page_id: u64,
@@ -75,13 +75,18 @@ pub(super) fn translate(
                     degrees,
                 }
             }
-            Action::Remove { page_id } => {
-                if pages.len() <= 1 {
+            Action::RemovePages { page_ids } => {
+                let indices = page_indices(pages, &page_ids)?;
+                if indices.len() == pages.len() {
                     return Err("Keep at least one page in the PDF".into());
                 }
-                let index = page(pages, page_id)?;
-                pages.remove(index);
-                Edit::DeletePages { pages: vec![index] }
+                let mut sorted = indices.clone();
+                sorted.sort_unstable();
+                for index in sorted.into_iter().rev() {
+                    pages.remove(index);
+                }
+                full_rewrite = true;
+                Edit::DeletePages { pages: indices }
             }
             Action::Move { page_id, index } => {
                 if index >= pages.len() {
@@ -142,6 +147,23 @@ fn page(pages: &[u64], id: u64) -> Result<usize, String> {
         .iter()
         .position(|page| *page == id)
         .ok_or_else(|| "The selected PDF page is no longer present".into())
+}
+
+pub(super) fn page_indices(pages: &[u64], ids: &[u64]) -> Result<Vec<usize>, String> {
+    use std::collections::HashSet;
+
+    if ids.is_empty() || ids.len() > pages.len() {
+        return Err("Invalid PDF page selection".into());
+    }
+    let mut seen = HashSet::with_capacity(ids.len());
+    ids.iter()
+        .map(|id| {
+            if !seen.insert(*id) {
+                return Err("A PDF page was selected more than once".into());
+            }
+            page(pages, *id)
+        })
+        .collect()
 }
 
 impl FormInput {

@@ -638,7 +638,28 @@
         },
         "viewer_raster": {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["action", "deltaY"], "properties": {"action": {"const": "wheel"}, "deltaY": {"type": "integer", "minimum": -1200, "maximum": 1200, "not": {"const": 0}}}}, {"type": "object", "additionalProperties": false, "required": ["action", "kind"], "properties": {"action": {"const": "clipboard"}, "kind": {"enum": ["image", "path"]}}}]},
         "show_explorer_preview": {"type": "null", "description": "Idempotent real active Explorer toolbar action: when preview hidden click cmd-preview once then require visible; never changes product state directly."},
-        "native_file_dialog": {"type": "object","additionalProperties": false,"required": ["kind","action"],"properties": {"kind": {"enum": ["save","open","folder"]},"action": {"enum": ["choose","cancel"]},"path": {"type": "string","minLength": 1},"trigger": {"$ref": "#/$defs/selector"},"title": {"type": "string","minLength": 1}}},
+        "native_file_dialog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "action"],
+          "properties": {
+            "kind": {"enum": ["save", "open", "folder"]},
+            "action": {"enum": ["choose", "cancel"]},
+            "path": {"type": "string", "minLength": 1},
+            "trigger": {"$ref": "#/$defs/selector"},
+            "title": {
+              "oneOf": [
+                {"type": "string", "minLength": 1},
+                {
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": {"enum": ["linux", "windows", "macos"]},
+                  "additionalProperties": {"type": "string", "minLength": 1}
+                }
+              ]
+            }
+          }
+        },
         "native_copy": {"type": "object","additionalProperties": false,"required": ["selector"],"properties": {"selector": {"$ref": "#/$defs/selector"}}},
         "native_paste": {"type": "object","additionalProperties": false,"required": ["selector"],"properties": {"selector": {"$ref": "#/$defs/selector"}}},
         "assert_markdown_artifact": {"type": "object","additionalProperties": false,"required": ["kind","path","source"],"properties": {"kind": {"enum": ["source","pasted-image","html","png","docx","markdown","absent"]},"path": {"type": "string","minLength": 1},"source": {"type": "string","minLength": 1},"timeout_sec": {"type": "number","minimum": 0,"maximum": 60}}},

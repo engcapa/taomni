@@ -1,11 +1,12 @@
 import { PdfAnnotationList } from "./PdfAnnotationList.jsx";
+import { PdfPagePartition } from "./PdfPagePartition.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useId, useLayoutEffect, useRef } = React;
 
 export function PdfEditPanel({
   draft, pdf, sourceNumber, page, count, onPageAction, annotations, tool, onTool, note, onNote,
-  onUndo, onClose, label, active,
+  onUndo, onClose, label, active, onPartitioned,
 }) {
   const heading = useId();
   const panel = useRef(null);
@@ -44,6 +45,8 @@ export function PdfEditPanel({
       <button type="button" className="taomni-btn" data-testid="taoffice-pdf-edit-remove" disabled={pagesLocked || count <= 1}
         onClick={() => onPageAction("remove")}>{label("移除当前页", "Remove page")}</button>
     </div>
+    <PdfPagePartition draft={draft} sourceNumber={sourceNumber} page={page} count={count}
+      active={active} label={label} onPartitioned={onPartitioned} />
     <div className="taoffice-pdf-form-actions">
       <label className="taoffice-pdf-edit-choice">
         {label("批注工具", "Annotation tool")}

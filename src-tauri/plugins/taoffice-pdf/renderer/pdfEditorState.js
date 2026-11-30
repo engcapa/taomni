@@ -7,6 +7,21 @@ export function sameLayout(first, second) {
     number === second[index].number && rotation === second[index].rotation);
 }
 
+export const NO_DETACHED_PAGES = Object.freeze({ removed: [], split: [] });
+
+export function detachPages(layout, detached, selected, operation) {
+  const pivot = layout.findIndex(({ number }) => number === selected);
+  if (pivot < 0 || layout.length < 2) return null;
+  if (operation === "split") {
+    if (pivot === 0 || detached.split.length) return null;
+    const part = layout.slice(pivot);
+    return { remaining: layout.slice(0, pivot), detached: { ...detached, split: part }, part };
+  }
+  const part = [layout[pivot]];
+  const remaining = layout.filter(({ number }) => number !== selected);
+  return { remaining, detached: { ...detached, removed: [...detached.removed, ...part] }, part };
+}
+
 export function changePageLayout(layout, pageNumber, action) {
   const index = layout.findIndex(({ number }) => number === pageNumber);
   const item = layout[index];
@@ -14,9 +29,6 @@ export function changePageLayout(layout, pageNumber, action) {
   const next = layout.slice();
   if (action === "rotate") {
     next[index] = { ...item, rotation: (item.rotation + 90) % 360 };
-  } else if (action === "remove") {
-    if (next.length <= 1) return layout;
-    next.splice(index, 1);
   } else {
     const destination = index + (action === "earlier" ? -1 : 1);
     if (destination < 0 || destination >= next.length) return layout;

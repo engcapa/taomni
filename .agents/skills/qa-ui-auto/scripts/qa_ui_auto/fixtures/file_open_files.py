@@ -137,8 +137,11 @@ def setup(ctx: Any) -> None:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))
     if ctx.case_id in {"TC-TAOFFICE-049", "TC-TAOFFICE-050"}:
         files.update(legacy_fixtures(TAOFFICE_ASSETS, ctx.values))
-    if ctx.case_id in {"TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079", "TC-TAOFFICE-091",
-                       "TC-UIC-DLG-pdf-protection-native"}:
+    if ctx.case_id in {
+        "TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079", "TC-TAOFFICE-091",
+        "TC-TAOFFICE-099", "TC-TAOFFICE-100", "TC-UIC-DLG-pdf-protection-native",
+        "TC-UIC-DLG-pdf-split-browser", "TC-UIC-DLG-pdf-split-native",
+    }:
         files["order-form.pdf"] = (TAOFFICE_ASSETS / "order-form.pdf").read_bytes()
         ctx.values["taoffice_pdf_form_sha"] = hashlib.sha256(files["order-form.pdf"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-074", "TC-TAOFFICE-092"}:

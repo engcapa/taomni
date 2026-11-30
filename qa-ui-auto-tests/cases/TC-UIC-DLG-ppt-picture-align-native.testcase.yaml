@@ -67,6 +67,10 @@ steps:
 - native_file_dialog:
     kind: open
     action: choose
+    title:
+      linux: Select File
+      windows: Open
+      macos: Open
     path: ${fixture.file_open_root}/ppt-insert-picture.png
     trigger: '[data-testid="taoffice-ppt-insert-picture"]'
 - wait_for:

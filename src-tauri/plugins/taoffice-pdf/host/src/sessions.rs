@@ -42,6 +42,7 @@ struct Editor {
     undo: Vec<HistoryEntry>,
     redo: Vec<HistoryEntry>,
     snapshot: Option<Snapshot>,
+    extraction: Option<Snapshot>,
     full_rewrite: bool,
 }
 
@@ -108,6 +109,14 @@ struct Chunk {
     #[serde(flatten)]
     key: SnapshotKey,
     offset: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Extract {
+    #[serde(flatten)]
+    key: SnapshotKey,
+    page_ids: Vec<u64>,
 }
 
 fn invalid(message: impl Into<String>) -> RpcError {
@@ -207,9 +216,22 @@ impl PluginHandler for Documents {
                 let key: SnapshotKey = request(params)?;
                 return editor(&mut documents, key.id)?.snapshot(key, operation);
             }
+            "pdf/extract" => {
+                let Extract { key, page_ids } = request(params)?;
+                return editor(&mut documents, key.id)?.extract(key, page_ids, operation);
+            }
+            "pdf/releaseExtract" => {
+                let key: SnapshotKey = request(params)?;
+                let editor = editor(&mut documents, key.id)?;
+                if matching_snapshot(&editor.extraction, &key).is_some() {
+                    editor.extraction = None;
+                }
+            }
             "pdf/readChunk" => {
                 let Chunk { key, offset } = request(params)?;
-                let snapshot = editor(&mut documents, key.id)?.find_snapshot(&key)?;
+                let editor = editor(&mut documents, key.id)?;
+                let snapshot = matching_snapshot(&editor.extraction, &key)
+                    .map_or_else(|| editor.find_snapshot(&key), Ok)?;
                 let end = offset.saturating_add(CHUNK_BYTES).min(snapshot.bytes.len());
                 if offset >= end {
                     return Err(invalid("PDF chunk offset is out of bounds"));
@@ -268,6 +290,7 @@ impl Editor {
             undo: Vec::new(),
             redo: Vec::new(),
             snapshot: None,
+            extraction: None,
             full_rewrite: false,
         })
     }
@@ -285,6 +308,7 @@ impl Editor {
             "encrypted": current.security_summary().is_some(),
             "canFill": current.allows_form_filling(),
             "canAssemble": current.allows_assembly(),
+            "canExtract": current.allows_page_extraction(),
             "canAnnotate": current.allows_annotation(),
             "canModify": current.allows_modification(),
             "redactionMarks": current.redaction_marks(),
@@ -405,10 +429,45 @@ impl Editor {
     }
 
     fn find_snapshot(&self, key: &SnapshotKey) -> Result<&Snapshot, RpcError> {
-        self.snapshot
-            .as_ref()
-            .filter(|entry| entry.id == key.snapshot_id && entry.revision == key.revision)
+        matching_snapshot(&self.snapshot, key)
             .ok_or_else(|| invalid("The requested PDF snapshot is unavailable"))
+    }
+
+    fn extract(
+        &mut self,
+        key: SnapshotKey,
+        page_ids: Vec<u64>,
+        operation: &Operation,
+    ) -> Result<Value, RpcError> {
+        self.check_revision(key.revision)?;
+        let bytes = self.extracted_bytes(&page_ids)?;
+        operation.check_current()?;
+        let size = bytes.len();
+        self.extraction = Some(Snapshot {
+            id: key.snapshot_id,
+            revision: key.revision,
+            bytes,
+        });
+        Ok(json!({ "size": size }))
+    }
+
+    fn extracted_bytes(&self, page_ids: &[u64]) -> Result<Arc<Vec<u8>>, RpcError> {
+        let document = self
+            .engine
+            .get(self.document)
+            .ok_or_else(|| invalid("PDF session has closed"))?;
+        if document.is_signed() || !document.allows_page_extraction() {
+            return Err(invalid("The PDF does not allow page extraction"));
+        }
+        let indices = edits::page_indices(&self.page_order, page_ids).map_err(invalid)?;
+        let bytes = self
+            .engine
+            .extract(self.document, &indices)
+            .map_err(|error| invalid(error.to_string()))?;
+        if bytes.is_empty() || bytes.len() > MAX_BYTES {
+            return Err(invalid("PDF extracts are limited to 32 MiB"));
+        }
+        Ok(bytes)
     }
 
     fn mark_saved(&mut self, key: SnapshotKey) -> Result<Value, RpcError> {
@@ -420,4 +479,9 @@ impl Editor {
         self.full_rewrite = false;
         self.describe()
     }
+}
+
+fn matching_snapshot<'a>(slot: &'a Option<Snapshot>, key: &SnapshotKey) -> Option<&'a Snapshot> {
+    slot.as_ref()
+        .filter(|entry| entry.id == key.snapshot_id && entry.revision == key.revision)
 }

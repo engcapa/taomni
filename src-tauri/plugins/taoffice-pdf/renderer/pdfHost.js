@@ -33,9 +33,8 @@ export function pdfHostActions(baseline, draft, fields) {
   }
   const retained = new Set(layout.map(({ number }) => number));
   const order = baseline.layout.filter(({ number }) => retained.has(number)).map(({ number }) => number);
-  for (const { number } of baseline.layout) {
-    if (!retained.has(number)) actions.push({ type: "remove", pageId: number });
-  }
+  const removed = baseline.layout.filter(({ number }) => !retained.has(number)).map(({ number }) => number);
+  if (removed.length) actions.push({ type: "removePages", pageIds: removed });
   layout.forEach(({ number }, index) => {
     if (order[index] !== number) {
       actions.push({ type: "move", pageId: number, index });
@@ -74,7 +73,7 @@ function pdfHostSnapshots(call, initialRevision) {
   let revision = initialRevision;
   let candidate = null;
 
-  async function snapshot(actions, draftRevision) {
+  async function prepare(actions, draftRevision) {
     if (candidate?.draftRevision !== draftRevision) {
       if (candidate?.applied) revision = (await call("history", { revision, redo: false })).revision;
       candidate = null;
@@ -85,12 +84,25 @@ function pdfHostSnapshots(call, initialRevision) {
         key: { revision, snapshotId: crypto.randomUUID() }, bytes: null,
       };
     }
-    if (!candidate.bytes) candidate.bytes = await readPdfSnapshot(call, candidate.key);
-    return candidate.bytes;
+    return candidate;
   }
 
   return {
-    snapshot,
+    async snapshot(actions, draftRevision) {
+      const prepared = await prepare(actions, draftRevision);
+      if (!prepared.bytes) prepared.bytes = await readPdfSnapshot(call, prepared.key);
+      return prepared.bytes;
+    },
+    async extract(actions, draftRevision, pageIds) {
+      await prepare(actions, draftRevision);
+      const key = { revision, snapshotId: crypto.randomUUID() };
+      try {
+        const { size } = await call("extract", { ...key, pageIds });
+        return await readPdfChunks(call, key, size);
+      } finally {
+        await call("releaseExtract", key).catch(() => {});
+      }
+    },
     async markSaved() {
       await call("markSaved", candidate.key);
       candidate = null;
@@ -100,6 +112,10 @@ function pdfHostSnapshots(call, initialRevision) {
 
 async function readPdfSnapshot(call, key) {
   const { size } = await call("snapshot", key);
+  return readPdfChunks(call, key, size);
+}
+
+async function readPdfChunks(call, key, size) {
   if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_EXPORTED_BYTES) {
     throw new Error("The PDF exceeded the write budget.");
   }
