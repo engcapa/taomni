@@ -343,9 +343,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
         roster = module_profile.roster()
         requires_plugin = policy.get("requires_plugin", {})
         module_slugs = {path.parent.name for path in Path("src-tauri/plugins").glob("*/module.json")}
-        crash_cases = {case.id for case in cases if "crash-regression" in case.tags}
-        if set(requires_plugin) - crash_cases or set(requires_plugin.values()) - module_slugs:
-            raise ValueError("invalid plugin dependency in the crash-regression case catalog")
+        if set(requires_plugin) - known or set(requires_plugin.values()) - module_slugs:
+            raise ValueError("invalid plugin dependency in the case catalog")
         installation = {"name": installation_profile, "source": head, "release_run": release_run,
                         "modules": roster if installation_profile == "full" else {}}
     changed, base, ancestor, impact = [], None, None, None
