@@ -45,9 +45,9 @@ steps:
     action: choose
     path: ${fixture.file_open_root}/changed-archive.7z
     trigger: '[data-testid="archive-compression-submit"]'
-- assert_text: {selector: '[data-testid="archive-compression-output"]', contains: changed-archive.7z}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-compression-output"]', contains: changed-archive.7z}
 - assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-entry"][data-name="notes.txt"]'
-- press: {selector: '[data-testid="archive-compression-open"]', key: Enter}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-compression-open"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-entry"][data-name="recovery.txt"]'
 - assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-entry"]', equal: 1}
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-extract-here"]', key: Enter}
