@@ -17805,6 +17805,78 @@ controls:
   - id: taoffice-word-ribbon-tab-layout
     selector: '[data-testid="taoffice-word-ribbon-tab-layout"]'
     kind: display
+  - id: taoffice-word-ribbon-tab-review
+    selector: '[data-testid="taoffice-word-ribbon-tab-review"]'
+    kind: interactive
+  - id: taoffice-word-comment-new
+    selector: '[data-testid="taoffice-word-comment-new"]'
+    kind: interactive
+  - id: taoffice-word-comments-toggle
+    selector: '[data-testid="taoffice-word-comments-toggle"]'
+    kind: interactive
+  - id: taoffice-word-comments
+    selector: '[data-testid="taoffice-word-comments"]'
+    kind: display
+  - id: taoffice-word-comment-dialog
+    selector: '[data-testid="taoffice-word-comment-dialog"]'
+    kind: display
+  - id: taoffice-word-comment-range
+    selector: '[data-testid="taoffice-word-comment-range"]'
+    kind: display
+  - id: taoffice-word-comment-text
+    selector: '[data-testid="taoffice-word-comment-text"]'
+    kind: interactive
+  - id: taoffice-word-comment-author
+    selector: '[data-testid="taoffice-word-comment-author"]'
+    kind: interactive
+  - id: taoffice-word-comment-add
+    selector: '[data-testid="taoffice-word-comment-add"]'
+    kind: interactive
+  - id: taoffice-word-comment
+    selector: '[data-testid="taoffice-word-comment"]'
+    kind: display
+  - id: taoffice-word-comment-locate
+    selector: '[data-testid="taoffice-word-comment-locate"]'
+    kind: interactive
+  - id: taoffice-word-comment-cancel
+    selector: '[data-testid="taoffice-word-comment-cancel"]'
+    kind: interactive
+  - id: taoffice-word-track-change
+    selector: '[data-testid="taoffice-word-track-change"]'
+    kind: interactive
+  - id: taoffice-word-track-dialog
+    selector: '[data-testid="taoffice-word-track-dialog"]'
+    kind: display
+  - id: taoffice-word-track-range
+    selector: '[data-testid="taoffice-word-track-range"]'
+    kind: display
+  - id: taoffice-word-track-text
+    selector: '[data-testid="taoffice-word-track-text"]'
+    kind: interactive
+  - id: taoffice-word-track-author
+    selector: '[data-testid="taoffice-word-track-author"]'
+    kind: interactive
+  - id: taoffice-word-track-add
+    selector: '[data-testid="taoffice-word-track-add"]'
+    kind: interactive
+  - id: taoffice-word-track-cancel
+    selector: '[data-testid="taoffice-word-track-cancel"]'
+    kind: interactive
+  - id: taoffice-word-revisions-toggle
+    selector: '[data-testid="taoffice-word-revisions-toggle"]'
+    kind: interactive
+  - id: taoffice-word-revisions-close
+    selector: '[data-testid="taoffice-word-revisions-close"]'
+    kind: interactive
+  - id: taoffice-word-revision
+    selector: '[data-testid="taoffice-word-revision"]'
+    kind: display
+  - id: taoffice-word-revision-accept
+    selector: '[data-testid="taoffice-word-revision-accept"]'
+    kind: interactive
+  - id: taoffice-word-revision-reject
+    selector: '[data-testid="taoffice-word-revision-reject"]'
+    kind: interactive
   - id: taoffice-word-orientation
     selector: '[data-testid="taoffice-word-orientation"]'
     kind: interactive

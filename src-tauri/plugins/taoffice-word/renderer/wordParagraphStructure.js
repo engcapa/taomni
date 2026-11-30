@@ -1,5 +1,5 @@
 import { wordFormatting } from "./wordFormatting.js";
-import { editableParagraphs, MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
+import { editableParagraphs, MAX_PARAGRAPH_LENGTH, validWordTextBoundary } from "./wordXml.js";
 
 const STRUCTURAL_PROPERTIES = new Set(["sectPr", "pPrChange", "numPr", "pageBreakBefore", "framePr"]);
 
@@ -8,7 +8,8 @@ export function ordinaryWordParagraph(model, node) {
   if (Array.from(node.children).some((child) => child.namespaceURI !== model.ns || !["pPr", "r"].includes(child.localName))) return false;
   const props = model.child(node, "pPr");
   return !model.children(props).some((child) => STRUCTURAL_PROPERTIES.has(child.localName))
-    && node.getElementsByTagNameNS(model.ns, "rPrChange").length === 0;
+    && node.getElementsByTagNameNS(model.ns, "rPrChange").length === 0
+    && node.getElementsByTagNameNS(model.ns, "commentReference").length === 0;
 }
 
 export function changeWordParagraph(xml, { kind, index, start, end }) {
@@ -35,11 +36,6 @@ function runs(model, node) {
 
 function runText(model, node) {
   return model.children(node).filter((child) => child.localName === "t");
-}
-
-function boundary(text, offset) {
-  return Number.isInteger(offset) && offset >= 0 && offset <= text.length
-    && !(offset > 0 && /[\uD800-\uDBFF]/u.test(text[offset - 1]) && /[\uDC00-\uDFFF]/u.test(text[offset]));
 }
 
 function setText(slot, value) {
@@ -69,7 +65,7 @@ function addEmptyRun(model, paragraph, styleRun) {
 }
 
 function splitParagraph(xml, model, node, paragraph, start, end) {
-  if (!boundary(paragraph.text, start) || !boundary(paragraph.text, end) || end < start) return null;
+  if (!validWordTextBoundary(paragraph.text, start) || !validWordTextBoundary(paragraph.text, end) || end < start) return null;
   const before = node.cloneNode(false);
   const after = node.ownerDocument.createElementNS(model.ns, node.nodeName);
   const props = model.child(node, "pPr");

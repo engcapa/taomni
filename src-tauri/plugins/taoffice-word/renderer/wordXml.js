@@ -54,10 +54,18 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
     if (!paragraph?.supported) return;
     const level = stack.length - paragraph.depth;
     const child = stack[paragraph.depth];
-    if (isWord(child, "pPr") || (isWord(child, "r") && isWord(stack[paragraph.depth + 1], "rPr"))) return;
+    const inserted = isWord(child, "ins");
+    if (level === 1 && (inserted || isWord(child, "del"))) paragraph.revisions = true;
+    if (isWord(child, "del")) return;
+    const run = inserted ? stack[paragraph.depth + 1] : child;
+    const runDepth = inserted ? 2 : 1;
+    if (isWord(child, "pPr") || (isWord(run, "r") && isWord(stack[paragraph.depth + runDepth], "rPr"))) return;
+    if (inserted && (level === 1 || (level === 2 && isWord(tag, "r")))) return;
     if (level === 1 && (isWord(tag, "r") || (tag.isSelfClosing && WORD_NS.has(tag.uri) && PARAGRAPH_MARKERS.has(tag.local)))) return;
-    if (level === 2 && isWord(parent, "r") && isWord(tag, "t")) {
+    if (level === 2 && isWord(parent, "r") && isWord(tag, "commentReference") && tag.isSelfClosing) return;
+    if (level === runDepth + 1 && isWord(parent, "r") && isWord(tag, "t")) {
       span = {
+        depth: stack.length,
         text: "",
         tagStart: xml.lastIndexOf("<", parser.position - 1),
         valueStart: parser.position,
@@ -74,16 +82,16 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
   parser.on("comment", preserveTextMarkup);
   parser.on("processinginstruction", preserveTextMarkup);
   parser.on("closetag", (tag) => {
-    if (span && stack.length === paragraph.depth + 2 && isWord(tag, "t")) {
+    if (span && stack.length === span.depth && isWord(tag, "t")) {
       paragraph.spans.push({ ...span, valueEnd: span.closeTag ? span.valueStart : xml.lastIndexOf("</", parser.position - 1) });
       span = undefined;
     }
     if (paragraph && stack.length === paragraph.depth) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
-      if (paragraph.supported && paragraph.spans.length && validText(text)) {
+      if (paragraph.supported && (paragraph.spans.length || paragraph.revisions) && validWordText(text)) {
         paragraphs.push({
           id: paragraphs.length, index: paragraph.index, tableDepth: paragraph.tableDepth,
-          start: paragraph.start, end: parser.position, text, spans: paragraph.spans,
+          start: paragraph.start, end: parser.position, text, spans: paragraph.spans, revisions: Boolean(paragraph.revisions),
         });
       }
       paragraph = undefined;
@@ -99,9 +107,14 @@ function xmlText(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function validText(value) {
+export function validWordText(value) {
   return typeof value === "string" && value.length <= MAX_PARAGRAPH_LENGTH
     && !/[\u0000-\u001f\uFFFE\uFFFF\p{Cs}]/u.test(value);
+}
+
+export function validWordTextBoundary(text, offset) {
+  return Number.isInteger(offset) && offset >= 0 && offset <= text.length
+    && !(offset > 0 && /[\uD800-\uDBFF]/u.test(text[offset - 1]) && /[\uDC00-\uDFFF]/u.test(text[offset]));
 }
 
 function textTag(xml, span, value) {
@@ -118,7 +131,8 @@ export function patchParagraphs(xml, paragraphs, edits) {
   for (const paragraph of paragraphs) {
     if (!edits.has(paragraph.id)) continue;
     const value = edits.get(paragraph.id);
-    if (!validText(value)) {
+    if (paragraph.revisions) throw new Error("Resolve tracked changes before editing this Word paragraph.");
+    if (!validWordText(value)) {
       throw new Error("Use one line of text with up to 4096 characters per paragraph.");
     }
     if (value === paragraph.text) continue;

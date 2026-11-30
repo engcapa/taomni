@@ -152,7 +152,7 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_redaction_sha"] = hashlib.sha256(files["redaction-review.pdf"]).hexdigest()
     if ctx.case_id in {
         "TC-TAOFFICE-021", "TC-TAOFFICE-022", "TC-TAOFFICE-061", "TC-TAOFFICE-062", "TC-TAOFFICE-066",
-        "TC-TAOFFICE-067", "TC-TAOFFICE-101", "TC-TAOFFICE-102",
+        "TC-TAOFFICE-067", "TC-TAOFFICE-101", "TC-TAOFFICE-102", "TC-TAOFFICE-103", "TC-TAOFFICE-104",
     }:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."

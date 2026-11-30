@@ -3,10 +3,11 @@ import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
 import { orientationKey } from "./wordFormatting.js";
 import { wordPageLayout, wordPaperStyle, wordParagraphStyle } from "./wordPageLayout.js";
 import { WordTextBox } from "./WordTextBox.jsx";
+import { ordinaryWordParagraph } from "./wordParagraphStructure.js";
 
 const { React } = globalThis.__taomniHost;
 
-export function WordEditingPage({ document, model, draft, editor, label, zoom, selectParagraph, onStructure }) {
+export function WordEditingPage({ document, model, draft, editor, label, zoom, selectParagraph, onSelectRange, onStructure }) {
   const { pages, sections, formatting, textBoxes } = React.useMemo(() => wordPageLayout(document, model), [document, model]);
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
@@ -32,10 +33,12 @@ export function WordEditingPage({ document, model, draft, editor, label, zoom, s
     return true;
   }
 
-  function rememberSelection(event) {
+  function rememberSelection(event, paragraph) {
     const control = event.currentTarget;
-    previousSelection.current = { control, start: control.selectionStart,
-      end: control.selectionEnd, direction: control.selectionDirection };
+    const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = control;
+    previousSelection.current = { control, start, end, direction };
+    onSelectRange({ index: paragraph.index, revisions: paragraph.revisions, start, end, selectedText: control.value.slice(start, end),
+      trackable: !paragraph.revisions && ordinaryWordParagraph(model, model.nodes[paragraph.index]) });
   }
 
   function handleParagraphKey(event, paragraph) {
@@ -81,16 +84,18 @@ export function WordEditingPage({ document, model, draft, editor, label, zoom, s
       <DocumentTextInput as="textarea" data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
         data-word-paragraph={paragraph.index}
         data-location={paragraph.tableDepth ? "table" : "body"} ref={paragraph.id === 0 ? editor : undefined}
-        aria-label={name + " " + (paragraph.id + 1)} value={value} maxLength={MAX_PARAGRAPH_LENGTH}
+        aria-label={name + " " + (paragraph.id + 1)} value={value} maxLength={MAX_PARAGRAPH_LENGTH} readOnly={paragraph.revisions}
+        aria-description={paragraph.revisions ? label("请先在审阅中处理修订。", "Resolve tracked changes in Review to edit this paragraph.") : undefined}
         onFocus={(event) => {
-          rememberSelection(event);
+          rememberSelection(event, paragraph);
           setSelectedBox(null);
           selectParagraph(paragraph.index);
         }}
-        onSelect={rememberSelection}
-        onBlur={rememberSelection}
-        onKeyDown={(event) => handleParagraphKey(event, paragraph)}
+        onSelect={(event) => rememberSelection(event, paragraph)}
+        onBlur={(event) => rememberSelection(event, paragraph)}
+        onKeyDown={(event) => { if (!paragraph.revisions) handleParagraphKey(event, paragraph); }}
         onEdit={(text) => {
+          if (paragraph.revisions) return;
           setStructureNotice("");
           draft.edit(paragraph.id, text.replace(/[\r\n]+$/, "").replace(/[\r\n\t]+/g, " "), paragraph.text);
         }} />
@@ -108,7 +113,7 @@ export function WordEditingPage({ document, model, draft, editor, label, zoom, s
         {textBoxes[index].map((box, item) => {
           const selection = index + "/" + box.id;
           return <WordTextBox key={box.id} box={box} paper={paper} draft={draft} label={label}
-            selected={selectedBox === selection} select={() => setSelectedBox(selection)} restoreBody={restoreBody}
+            selected={selectedBox === selection} select={() => { setSelectedBox(selection); onSelectRange(null); }} restoreBody={restoreBody}
             firstControl={index === firstBoxPage && item === 0 ? editor : undefined} />;
         })}
       </article>;

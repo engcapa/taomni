@@ -1,8 +1,9 @@
 import {
-  docxPreviewBytes, editWordStructure, saveDocxCopy, wordDocumentForStructure, WORD_BODY_STRUCTURE,
+  docxPreviewBytes, editWordStructure, saveDocxCopy, wordDocumentForStructure, WORD_BODY_STRUCTURE, WORD_REVIEW_PARTS,
 } from "./docxPackage.js";
 import { WordEditingPage } from "./WordEditingPage.jsx";
 import { wordLayoutTab } from "./WordLayoutRibbon.jsx";
+import { useWordReview } from "./WordReview.jsx";
 import { wordFormatting } from "./wordFormatting.js";
 import { renderWordPreview } from "./wordPreview.js";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
@@ -78,12 +79,16 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   const [previewing, setPreviewing] = useState(false);
   const toggle = useRef(null);
   const editor = useRef(null);
+  const workspace = useRef(null);
   const previewFrame = useRef(null);
   const [zoom, setZoom] = useState(100);
   const conversionNote = useId();
   const draft = useDocumentDraft(source, (edits) => saveDocxCopy(originalDocument, edits), { concurrentEdits: true });
   const structure = draft.edits.get(WORD_BODY_STRUCTURE);
-  const document = useMemo(() => wordDocumentForStructure(originalDocument, structure), [originalDocument, structure]);
+  const reviewParts = draft.edits.get(WORD_REVIEW_PARTS);
+  const document = useMemo(() => wordDocumentForStructure(originalDocument, structure, reviewParts),
+    [originalDocument, structure, reviewParts]);
+  const review = useWordReview({ document, draft, editing: editMode, active, workspace, label });
   const model = useMemo(() => wordFormatting(document.xml), [document]);
   const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
   const hasTextBox = [...document.textBoxes.values()].some((boxes) => boxes.length);
@@ -123,11 +128,12 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
 
   function save() { void draft.save().catch(() => {}); }
   function showPreview() {
+    review.select(null);
     setEditMode(false);
     toggle.current?.focus();
   }
   return <div className="taoffice-word-content" onKeyDown={(event) => {
-    if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (!active || event.nativeEvent.isComposing || event.keyCode === 229 || event.target.closest('[role="dialog"]')) return;
     if (canEdit && documentHistoryShortcut(event, source.platform, draft)) return;
     if (editMode && event.key === "Escape") {
       event.preventDefault();
@@ -166,6 +172,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
           </>,
         }] : [] },
         wordLayoutTab({ model, paragraph: selectedParagraph, draft, canEdit, label }),
+        { id: "review", label: label("审阅", "Review"), groups: review.groups },
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("显示比例", "Zoom"),
           content: <>
@@ -188,15 +195,18 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
     {!canEdit && !source.readOnly && <p className="taoffice-word-feedback" role="status">
       {label("此文档没有可编辑的段落。", "This document has no editable paragraphs.")}
     </p>}
-    {editMode ? <WordEditingPage document={document} model={model} draft={draft} editor={editor} label={label}
-      zoom={zoom / 100} selectParagraph={setSelectedParagraph} onStructure={(operation) => {
-        const result = editWordStructure(document, draft.edits, operation);
-        return result && draft.replaceEdits(result.edits) ? result.focus : null;
-      }} /> : <>
-      {previewing && <p className="taoffice-word-feedback" role="status">{label("正在更新预览…", "Updating preview…")}</p>}
-      <iframe ref={previewFrame} onLoad={applyPreviewZoom} className="taoffice-word-preview" data-testid="taoffice-word-preview" sandbox="allow-same-origin"
-        title={label("Word 页面预览", "Word page preview")} srcDoc={preview} />
-    </>}
+    {previewing && !editMode && <p className="taoffice-word-feedback" role="status">{label("正在更新预览…", "Updating preview…")}</p>}
+    <div className="taoffice-word-workspace" ref={workspace}>
+      {editMode ? <WordEditingPage document={document} model={model} draft={draft} editor={editor} label={label}
+        zoom={zoom / 100} selectParagraph={setSelectedParagraph} onSelectRange={review.select} onStructure={(operation) => {
+          const result = editWordStructure(document, draft.edits, operation);
+          return result && draft.replaceEdits(result.edits) ? result.focus : null;
+        }} /> : <iframe ref={previewFrame} onLoad={applyPreviewZoom} className="taoffice-word-preview"
+          data-testid="taoffice-word-preview" sandbox="allow-same-origin"
+          title={label("Word 页面预览", "Word page preview")} srcDoc={preview} />}
+      {review.pane}
+    </div>
+    {review.dialog}
     <footer className="taoffice-word-statusbar">
       <span>{editMode ? label("编辑", "Editing") : label("阅读", "Reading")}</span>
       <div role="group" aria-label={label("文档缩放", "Document zoom")}>

@@ -120,6 +120,8 @@ flowchart LR
 | --- | --- | --- |
 | Word 页面设置 | 目标节 `w:sectPr/w:pgSz` 的 `w:orient`、`w:w`、`w:h` 和适用的 `w:pgMar`。行距和缩进写入命中段落的 `w:pPr/w:spacing`、`w:ind`。 | 保留节结构、其它节的页面设置、样式与编号定义。允许后续段落及其锚定对象随文字自然重排，分页以 Word 对同一原件执行同一操作的结果为参照。 |
 | Word 文本框查看与修改 | 仅命中文本框所在的 header 或正文 part 及其 `wps`/`v:shape` 子树 | 保留未改文本框、`w:drawing` 锚点与图形关系；不重排 drawing 顺序 |
+| Word 批注 | `word/document.xml` 中目标选区的 `w:commentRangeStart`、`w:commentRangeEnd` 与 `w:commentReference`。写入批注部件。首次创建时登记在文档关系与 `[Content_Types].xml` 中。 | 批注复用已有关系，分配独立 ID。保留原有正文、其它批注、页眉页脚与附件部件。 |
+| Word 修订 | 仅改 `word/document.xml` 中命中的 `w:ins` 或 `w:del`，删除文本使用 `w:delText`。 | 每条修订有独立 ID。恢复删除时还原原 run 及格式。保留其它修订和部件。 |
 | PPT 切换与动画 | 仅所属 `ppt/slides/slideN.xml` 的 `p:transition`、`p:timing` 子树 | 不触碰其它页；只改文字时不得新增 `p:timing` |
 | PPT 连接器与普通形状新增 | 仅所属 slide XML 的 `p:cxnSp`/`p:sp` 子树及其必要关系 | `p:cNvPr/@id` 在页内合法且唯一，连接器的 `stCxn`/`endCxn` 指向页内现有形状 |
 | PPT 新增页与复制页 | 新增 `ppt/slides/slideN.xml`、`ppt/slides/_rels/slideN.xml.rels`，改 `ppt/presentation.xml` 的 `p:sldIdLst` 与 `[Content_Types].xml`；复制页另按源页重建其引用到的 notesSlide、媒体与 rels | 关系清单：新 slide 的 rels 至少引用所属 `slideLayout`，`presentation.xml.rels` 只追加新 slide 关系；`p:sldId/@id` 符合 OOXML 取值范围且在演示文稿内唯一，slide 部件名在包内唯一，`r:id` 在所属关系文件内唯一并可解析到正确目标 |
@@ -460,6 +462,8 @@ PDF「保护」使用窗口内确认提示。键盘在页面上依次标记矩�
 Word 的页内文本框对应 UI-INP-06、UI-LST-05、UI-FOC-02 和 UI-PAT-15。兼容编辑路径在已识别的正文或默认页眉锚点显示文本框，双击或 Enter 编辑，Escape 恢复先前的正文选区。同一对象的现代绘图与旧格式回退文本一致时同时更新两处文字，保留几何、run 属性和关系。
 
 Word 正文中的 Enter 从选区拆分段落，段首 Backspace 合并相邻的普通正文段落，两项命令均进入同一撤销历史。拆分保留两侧混合字符格式，合并后焦点回到接合处。节边界、批注锚点及表格保留原有结构。TC-TAOFFICE-101/102 核对 IME、焦点、撤销，以及原路径重开后的独立段落与未改表格，映射 UI-KEY-06、UI-INP-06、UI-FOC-02、UI-FBK-03 和 UI-PAT-15。
+
+Word 第二批的「审阅」功能区可对单段文字选区添加批注。窗口内对话框引用所选文字，显示作者并在取消时归还焦点。批注列表可回到锚点选区。记录修订支持在普通正文插入文字、删除选区或替换选区。替换产生可独立审阅的插入和删除。带待审修订的正文显示当前文字，可从侧栏接受或拒绝对应条目。添加、接受、拒绝、撤销、重做和保存使用同一文档草稿。TC-TAOFFICE-103/104 核对 UI-BTN-03、UI-DLG-04/06、UI-FOC-02 和 UI-PAT-15，以及签名插件原件重开的批注、作者和待审修订。
 
 ### 8.3 发布边界
 

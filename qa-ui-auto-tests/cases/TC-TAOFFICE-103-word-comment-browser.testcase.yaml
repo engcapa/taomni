@@ -1,0 +1,128 @@
+id: TC-TAOFFICE-103
+title: Review Word comments and accept or reject tracked text changes
+description: Exercise the Review ribbon, preserved selection, dialog focus and document history.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+timeout_sec: 375
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-word-comment-new"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-comment-new"]:enabled', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-word-comment-text"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: Owner}
+- assert_disabled: '[data-testid="taoffice-word-comment-add"]'
+- press: Escape
+- assert_not_visible: '[data-testid="taoffice-word-comment-dialog"]'
+- assert_focus_on: '[data-testid="taoffice-word-comment-new"]'
+- press: Enter
+- compose_text: {selector: '[data-testid="taoffice-word-comment-text"]', text: 复核条款, during_key: Enter}
+- fill: {selector: '[data-testid="taoffice-word-comment-author"]', value: Review lead}
+- press: {selector: '[data-testid="taoffice-word-comment-add"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] strong', equals: Review lead}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: 复核条款}
+- assert_focus_on: '[data-testid="taoffice-word-comment-locate"]'
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- eval_readonly:
+    expression: >-
+      document.activeElement.value.substring(document.activeElement.selectionStart, document.activeElement.selectionEnd) === 'Owner'
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_not_visible: '[data-testid="taoffice-word-comment"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-word-comment"]', contains: 复核条款}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', key: End, macos_key: Meta+ArrowRight}
+- press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-word-track-text"]'
+- assert_disabled: '[data-testid="taoffice-word-track-add"]'
+- fill: {selector: '[data-testid="taoffice-word-track-text"]', value: ' approved'}
+- press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"]', contains: approved}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', name: value, equals: Planning notes approved}
+- press: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"] [data-testid="taoffice-word-revision-accept"]', key: Enter}
+- assert_not_visible: '[data-testid="taoffice-word-revision"][data-kind="ins"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: Shift+ArrowRight
+- press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-track-range"]', equals: B}
+- press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] p', equals: B}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', name: value, equals: aseline plan & owners}
+- press: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] [data-testid="taoffice-word-revision-reject"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', name: value, equals: Baseline plan & owners}
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-word-revision"][data-kind="del"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
+- assert_not_visible: '[data-testid="taoffice-word-revision"][data-kind="del"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: Enter}
+- assert_download: {trigger: '[data-testid="taoffice-word-save"]', filename: planning-notes - copy.docx, contains: [word/comments.xml]}
+- screenshot: word-review-comment.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: comment-entry-and-focus
+    ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02]
+    requirement: Review takes an existing selection, keeps the author and comment dialog local, and restores focus on cancellation.
+    actions: [22, 23, 27, 30, 33, 37]
+    checkpoints:
+    - {step: 13, expectation: Reading view cannot add a comment without an editable selection.}
+    - {step: 24, expectation: The comment field owns the dialog's initial focus.}
+    - {step: 25, expectation: The dialog quotes exactly the selected text.}
+    - {step: 26, expectation: A blank comment cannot be submitted.}
+    - {step: 29, expectation: Escape returns to the opener.}
+    - {step: 36, expectation: After adding the comment its navigation control has focus.}
+    - {step: 39, expectation: Navigating restores the exact Word text selection.}
+    results: [13, 24, 25, 26, 29, 36, 39]
+  - id: comment-history-and-copy
+    ui_standard: [UI-PAT-15]
+    requirement: A composed comment is one history entry and exports as an OOXML comment part.
+    actions: [31, 33, 40, 42]
+    checkpoints:
+    - {step: 34, expectation: The panel displays the comment author.}
+    - {step: 35, expectation: The panel displays the complete composed comment.}
+    - {step: 41, expectation: Undo removes the comment.}
+    - {step: 43, expectation: Redo restores the same comment.}
+    - {step: 68, expectation: The downloaded DOCX includes its comments part.}
+    results: [34, 35, 41, 43, 68]
+  - id: tracked-text-history
+    ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+    requirement: An insertion or deletion is attached to its original selection and decisions are undoable.
+    actions: [45, 49, 52, 56, 58, 61, 63, 65]
+    checkpoints:
+    - {step: 46, expectation: The replacement field owns initial focus.}
+    - {step: 47, expectation: An empty insertion is disabled.}
+    - {step: 50, expectation: The panel shows the inserted text.}
+    - {step: 53, expectation: Accept removes the pending insertion.}
+    - {step: 57, expectation: The deletion targets the first letter selected on the page.}
+    - {step: 59, expectation: The panel shows the deleted letter.}
+    - {step: 62, expectation: Reject restores the original text.}
+    - {step: 64, expectation: Undo restores the pending deletion.}
+    - {step: 66, expectation: Redo resolves it again.}
+    results: [46, 47, 50, 53, 57, 59, 62, 64, 66]
+  visual:
+  - {check: Comments within the document workspace, method: automated, reason: The screenshot and selector checkpoints capture the side panel beside the page.}
+  native:
+  - {check: Original-path save, method: external, reason: TC-TAOFFICE-104 installs the signed module and reads back the original DOCX.}

@@ -45,13 +45,16 @@ describe("TaOffice Word document copies", () => {
     const mixed = "<w:p><w:r><w:t>😀 Alpha</w:t></w:r><w:r><w:t xml:space='default'>omega 📄</w:t></w:r></w:p>";
     const xml = wrap(revision + field + blank + mixed);
     const paragraphs = editableParagraphs(xml);
-    expect(paragraphs.map(({ text }) => text)).toEqual(["", "😀 Alphaomega 📄"]);
-    const copy = patchParagraphs(xml, paragraphs, new Map([[0, " Copy "], [1, "📄 Beta omega 😀 "]]));
+    expect(paragraphs.map(({ text, revisions }) => [text, revisions])).toEqual([
+      ["Review", true], ["", false], ["😀 Alphaomega 📄", false],
+    ]);
+    expect(() => patchParagraphs(xml, paragraphs, new Map([[0, "Overwrite revision"]]))).toThrow("Resolve tracked changes");
+    const copy = patchParagraphs(xml, paragraphs, new Map([[1, " Copy "], [2, "📄 Beta omega 😀 "]]));
     expect(copy).toContain(field);
     expect(copy).toContain(revision);
     expect(copy).toContain('<w:t xml:space="preserve"> Copy </w:t>');
     expect(copy).toContain('xml:space="preserve"> omega 😀 ');
-    expect(editableParagraphs(copy).map(({ text }) => text)).toEqual([" Copy ", "📄 Beta omega 😀 "]);
+    expect(editableParagraphs(copy).map(({ text }) => text)).toEqual(["Review", " Copy ", "📄 Beta omega 😀 "]);
   });
 
   it("rejects a package without a Word main document", () => {

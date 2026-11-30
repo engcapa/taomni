@@ -14,9 +14,36 @@
   width: 100%;
 }
 
+.taoffice-word-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.taoffice-word-review-pane {
+  flex: 0 0 min(320px, 42%);
+  min-width: 0;
+  overflow: auto;
+  padding: 8px;
+  border-inline-start: 1px solid var(--taomni-divider);
+  background: var(--taomni-panel-bg);
+  overflow-wrap: anywhere;
+}
+
+.taoffice-word-review-pane ul { list-style: none; margin: 0; padding: 0; }
+.taoffice-word-review-pane li { padding-block: 8px; border-bottom: 1px solid var(--taomni-divider); }
+.taoffice-word-review-pane p { margin-block: 4px; white-space: pre-wrap; user-select: text; }
+.taoffice-word-review-pane .taomni-btn { max-width: 100%; white-space: normal; }
+.taoffice-word-review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.taoffice-word-review-field { display: grid; gap: 4px; margin-block: 8px; }
+.taoffice-word-review-field .taomni-input { width: 100%; }
+.taoffice-word-comment-quote { margin: 0; max-height: 8em; overflow: auto; overflow-wrap: anywhere; user-select: text; }
+
 .taoffice-word-edit-surface {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow: auto;
   padding: 1em;
   background: var(--taomni-panel-bg);
