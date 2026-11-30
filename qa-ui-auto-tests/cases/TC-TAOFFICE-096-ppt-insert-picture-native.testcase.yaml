@@ -53,6 +53,7 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-ppt-picture-align"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', name: data-shape-x, equals: '731520'}
 - press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -77,7 +78,7 @@ verification:
   - id: choose-and-save-picture
     ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15]
     requirement: The owned chooser can cancel without editing, focus the inserted object and persist its proportional frame in the original PPTX.
-    actions: [20, 23, 26, 29, 42, 45]
+    actions: [20, 23, 26, 29, 43, 46]
     checkpoints:
     - {step: 21, expectation: Insert picture is enabled.}
     - {step: 22, expectation: The action has an accessible label.}
@@ -86,20 +87,20 @@ verification:
     - {step: 28, expectation: The new picture owns focus.}
     - {step: 30, expectation: Keyboard resizing changes the width.}
     - {step: 32, expectation: Shift+Tab returns from the resize handle to the picture.}
-    - {step: 43, expectation: Original-path save clears the dirty revision.}
-    - {step: 48, expectation: Reopening the saved deck reads the picture with its original aspect ratio.}
-    - {step: 51, expectation: The untouched appendix remains in the deck.}
-    results: [21, 22, 24, 25, 28, 30, 32, 43, 48, 51]
+    - {step: 44, expectation: Original-path save clears the dirty revision.}
+    - {step: 49, expectation: Reopening the saved deck reads the picture with its original aspect ratio.}
+    - {step: 52, expectation: The untouched appendix remains in the deck.}
+    results: [21, 22, 24, 25, 28, 30, 32, 44, 49, 52]
   - id: saved-picture-placement
     ui_standard: [UI-DLG-06, UI-SEL-01, UI-FOC-02, UI-PAT-15]
     requirement: Selecting an alignment and changing the picture's layer persists both changes in the original PPTX.
-    actions: [34, 36, 37, 38, 41, 42]
+    actions: [34, 36, 37, 38, 41, 42, 43]
     checkpoints:
     - {step: 35, expectation: The alignment dialog focuses the default reference shape.}
     - {step: 39, expectation: Applying alignment returns focus to the ribbon command.}
-    - {step: 49, expectation: The reopened picture shares the reference shape's left edge.}
-    - {step: 50, expectation: The reopened picture remains behind the shape.}
-    results: [35, 39, 49, 50]
+    - {step: 50, expectation: The reopened picture shares the reference shape's left edge.}
+    - {step: 51, expectation: The reopened picture remains behind the table and shape.}
+    results: [35, 39, 50, 51]
   visual:
   - {check: Current slide and picture, method: automated, reason: The case opens the signed slide renderer and inspects the saved picture frame.}
   native:

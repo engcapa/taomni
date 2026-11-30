@@ -54,6 +54,7 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', name: data-shape-x, equals: '731520'}
 - assert_disabled: '[data-testid="taoffice-ppt-picture-forward"]'
 - press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
 - eval_readonly:
     expression: >-
       document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').nextElementSibling
@@ -78,18 +79,18 @@ verification:
     - {step: 26, expectation: Escape returns from the resize handle to the picture.}
     - {step: 30, expectation: Undo removes the new picture.}
     - {step: 32, expectation: Redo restores the picture.}
-    - {step: 46, expectation: The original retains its source digest.}
-    results: [13, 14, 18, 20, 21, 24, 26, 30, 32, 46]
+    - {step: 47, expectation: The original retains its source digest.}
+    results: [13, 14, 18, 20, 21, 24, 26, 30, 32, 47]
   - id: picture-placement
     ui_standard: [UI-DLG-06, UI-SEL-01, UI-FOC-02, UI-PAT-15]
     requirement: The picture aligns with the chosen shape and moves behind it in the canvas stacking order.
-    actions: [34, 35, 37, 38, 39, 43]
+    actions: [34, 35, 37, 38, 39, 43, 44]
     checkpoints:
     - {step: 36, expectation: The alignment dialog focuses the default reference shape.}
     - {step: 40, expectation: Applying alignment returns focus to its ribbon command.}
     - {step: 41, expectation: The picture shares the reference shape's left edge.}
-    - {step: 44, expectation: Sending the picture backward puts it behind the shape.}
-    results: [36, 40, 41, 44]
+    - {step: 45, expectation: Sending the picture back past the table and shape puts it immediately behind the shape.}
+    results: [36, 40, 41, 45]
   visual:
   - {check: Picture frame and focus, method: automated, reason: The case inspects the visible selection and reads the resulting frame.}
   native:
