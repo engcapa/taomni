@@ -1,10 +1,13 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
+import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { MAX_SLIDE_TEXT } from "./slideText.js";
+import { shapeFrameKey, shapeFrameStyle } from "./presentationTransforms.js";
+import { useCanvasTransform } from "./useCanvasTransform.js";
 
 const { React } = globalThis.__taomniHost;
 
-export function SlideCanvas({ width, height, active, boxes, draft, requested, label, children }) {
+export function SlideCanvas({ width, height, active, boxes, draft, requested, label, dimensions, path, busy, platform, children }) {
   const root = React.useRef(null);
   const input = React.useRef(null);
   const buttons = React.useRef(new Map());
@@ -17,6 +20,18 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   const [editing, setEditing] = React.useState(null);
   const available = boxes.some(({ id }) => id === selected) ? selected : boxes[0]?.id;
   const editingBox = active && boxes.some(({ id }) => id === editing) ? editing : null;
+  const transform = useCanvasTransform({ dimensions, extent, revision: draft.revision, active, busy,
+    commit: dimensions && ((box, frame) => {
+      const key = shapeFrameKey(path, box.id);
+      const edits = new Map(draft.edits);
+      const original = box.frame;
+      const current = edits.get(key) ?? original;
+      if (Object.keys(current).every((name) => frame[name] === current[name])) return;
+      if (Object.keys(original).every((name) => frame[name] === original[name])) edits.delete(key);
+      else edits.set(key, frame);
+      draft.replaceEdits(edits);
+    }),
+  });
 
   React.useLayoutEffect(() => {
     const node = root.current;
@@ -52,6 +67,7 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   }, [active, boxes, editing]);
 
   function start(box) {
+    if (!box.paragraphs.length) return;
     setSelected(box.id);
     setEditing(box.id);
   }
@@ -75,15 +91,28 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
     else buttons.current.get(boxes[(next + boxes.length) % boxes.length]?.id)?.focus({ preventScroll: true });
   }
 
-  const objectLabel = label("幻灯片文本框", "Slide text box");
   return <div ref={root} className="taoffice-ppt-canvas">
     {children}
     {extent && active && <div className="taoffice-ppt-canvas-objects" style={extent}>
       {boxes.map((box, index) => {
         const text = box.paragraphs.map(({ id, text }) => draft.edits.get(id) ?? text).join(" ").trim();
+        const objectLabel = box.paragraphs.length ? label("幻灯片文本框", "Slide text box") : label("幻灯片形状", "Slide shape");
         const name = objectLabel + " · " + (text || box.name || index + 1);
-        return <div key={box.id} style={box.style} className="taoffice-ppt-canvas-box"
+        const frame = draft.edits.get(shapeFrameKey(path, box.id)) ?? box.frame;
+        const preview = transform.preview?.id === box.id ? transform.preview.frame : null;
+        const modifier = platform === "macos" ? "⌥" : "Alt";
+        const hint = box.move ? name + " (" + label(modifier + "+方向键移动", modifier + "+Arrow to move") + ")" : name;
+        const handle = label("缩放", "Resize") + " · " + (text || box.name || index + 1);
+        return <div key={box.id} style={dimensions ? shapeFrameStyle(preview ?? frame, dimensions) : box.style}
+          className="taoffice-ppt-canvas-box"
           data-editing={editingBox === box.id}
+          data-dragging={!!preview}
+          onKeyDown={(event) => {
+            if (!preview || event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            transform.clear();
+          }}
           onCompositionStartCapture={() => { composing.current = true; }}
           onCompositionEndCapture={() => { composing.current = false; }}
           onBlur={(event) => {
@@ -110,12 +139,29 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
                 if (event.key === "Escape" && !consumedByIme && !composing.current
                   && !event.nativeEvent.isComposing && event.keyCode !== 229) finish(event, box);
               }} />
-          )) : <Button variant="ghost" className="taoffice-ppt-canvas-box-target" ref={(node) => {
+          )) : <><Button variant="ghost" className="taoffice-ppt-canvas-box-target" ref={(node) => {
             if (node) buttons.current.set(box.id, node);
             else buttons.current.delete(box.id);
           }} data-testid="taoffice-ppt-canvas-box" aria-label={name} tabIndex={box.id === available ? 0 : -1}
+            aria-description={box.move ? hint : undefined} data-taomni-tooltip={box.move ? hint : undefined}
+            data-shape-x={frame?.x} data-shape-y={frame?.y} data-shape-width={frame?.width} data-shape-height={frame?.height}
+            data-movable={box.move || undefined} {...(box.move && transform.pointer(box, frame, false))}
             aria-pressed={box.id === selected} onFocus={() => setSelected(box.id)} onClick={() => setSelected(box.id)}
-            onDoubleClick={() => start(box)} onKeyDown={(event) => navigate(event, box, index)} />}
+            onDoubleClick={() => start(box)} onKeyDown={(event) => {
+              if (!box.move || !transform.nudge(event, box, frame, false)) navigate(event, box, index);
+            }} />
+            {box.id === selected && box.resize && <IconButton className="taomni-btn taoffice-ppt-canvas-resize"
+              data-testid="taoffice-ppt-canvas-resize" label={handle}
+              hint={handle + " (" + label("方向键", "Arrow keys") + ")"}
+              aria-disabled={busy || undefined}
+              {...transform.pointer(box, frame, true)} onKeyDown={(event) => {
+                if (event.key === "Escape" && !transform.preview && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  buttons.current.get(box.id)?.focus({ preventScroll: true });
+                } else transform.nudge(event, box, frame, true);
+              }} />}
+          </>}
         </div>;
       })}
     </div>}

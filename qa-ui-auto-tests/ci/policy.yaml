@@ -78,6 +78,8 @@ requires_plugin:
   TC-TAOFFICE-073: taoffice-excel
   TC-TAOFFICE-075: taoffice-ppt
   TC-TAOFFICE-076: taoffice-ppt
+  TC-TAOFFICE-077: taoffice-ppt
+  TC-TAOFFICE-078: taoffice-ppt
   TC-TAOFFICE-059: taoffice-ppt
   TC-TAOFFICE-060: taoffice-ppt
   TC-TAOFFICE-041: taoffice-visio
@@ -149,6 +151,8 @@ cases:
 - TC-TAOFFICE-074
 - TC-TAOFFICE-075
 - TC-TAOFFICE-076
+- TC-TAOFFICE-077
+- TC-TAOFFICE-078
 - TC-TAOFFICE-023
 - TC-TAOFFICE-024
 - TC-TAOFFICE-025

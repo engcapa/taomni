@@ -187,7 +187,8 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       sandbox="allow-scripts" hidden />
     {children || <div className="taoffice-ppt-slide" aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
       {canvas ? <SlideCanvas key={slideId} width={width} height={height} active={active}
-        boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested} label={label}>{content}</SlideCanvas> : content}
+        boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
+        dimensions={canvas.dimensions} path={slideId} busy={canvas.busy} platform={platform} label={label}>{content}</SlideCanvas> : content}
     </div>}
   </div>;
 }

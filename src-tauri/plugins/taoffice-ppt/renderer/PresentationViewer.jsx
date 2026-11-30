@@ -293,7 +293,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
-        canvas={permitTextBoxes ? { boxes, draft, requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
+        canvas={permitTextBoxes ? { boxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
+          requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
         transition={active && transitionPreview?.path === page.path ? transitionPreview : null}
         changeStructure={permitted && mode === "preview" ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>

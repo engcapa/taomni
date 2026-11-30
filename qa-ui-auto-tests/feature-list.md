@@ -16890,6 +16890,7 @@ TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、工作表和结构化表的列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
 TC-TAOFFICE-074 覆盖加密 PDF 表单原路径保存、密码拒绝、权限保留和同路径读回。
 TC-TAOFFICE-075/076 覆盖 PPT 切换功能区、当前页效果预览、撤销重做和同路径重开。
+TC-TAOFFICE-077/078 覆盖 PowerPoint 画布形状的指针移动、键盘缩放、焦点返回及原路径重开。
 TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复与 SVG 导出。
 TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放器的恢复操作。
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
@@ -17149,6 +17150,9 @@ controls:
     kind: interactive
   - id: taoffice-ppt-canvas-box
     selector: '[data-testid="taoffice-ppt-canvas-box"]'
+    kind: interactive
+  - id: taoffice-ppt-canvas-resize
+    selector: '[data-testid="taoffice-ppt-canvas-resize"]'
     kind: interactive
   - id: taoffice-ppt-canvas-text
     selector: '[data-testid="taoffice-ppt-canvas-text"]'

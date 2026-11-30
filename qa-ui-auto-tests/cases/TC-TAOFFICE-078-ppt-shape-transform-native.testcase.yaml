@@ -1,0 +1,64 @@
+id: TC-TAOFFICE-078
+title: PowerPoint saves a shape's new position and size to the original PPTX
+description: Exercise the signed plugin and verify keyboard move, resize, and original-path reopen.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-DND-05, UI-FBK-03, UI-FOC-02, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', key: Alt+Shift+ArrowRight}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"][data-shape-y="2743200"]:not([data-shape-x="731520"])'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+ArrowRight}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]:not([data-shape-width="2926080"])'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+Tab}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"][data-shape-y="2743200"][data-shape-height="2514600"]:not([data-shape-x="731520"]):not([data-shape-width="2926080"])'
+- screenshot: reopened-slide-shape.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: persist-shape-transform
+    ui_standard: [UI-DND-05, UI-FBK-03, UI-FOC-02, UI-PAT-15]
+    requirement: Keyboard move and resize affect the selected canvas shape and save through the original PPTX path.
+    actions: [20, 22, 24, 27, 31]
+    checkpoints:
+    - {step: 21, expectation: A horizontal move changes x and preserves y.}
+    - {step: 23, expectation: Resize changes the shape width.}
+    - {step: 25, expectation: Shift+Tab returns focus to the same shape.}
+    - {step: 26, expectation: The original PPTX bytes are intact before Save.}
+    - {step: 28, expectation: The original-path operation clears the dirty state.}
+    - {step: 33, expectation: The reopened shape preserves the new x and width and the original y and height.}
+    results: [21, 23, 25, 26, 28, 33]
+  visual:
+  - {check: Edited shape on the reopened slide, method: automated, reason: The case captures the decoded original-path output.}
+  native:
+  - {check: Save through a signed module and reopen the same path, method: automated, reason: The case installs the signed package and loads the edited slide from disk.}

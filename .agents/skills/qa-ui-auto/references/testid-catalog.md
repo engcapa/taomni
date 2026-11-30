@@ -1521,6 +1521,7 @@
 - `[data-testid="taoffice-ppt-transition-preview"]` — interactive — F-FILEOPEN-1.taoffice-ppt-transition-preview
 - `[data-testid="taoffice-ppt-insert-textbox"]` — interactive — F-FILEOPEN-1.taoffice-ppt-insert-textbox
 - `[data-testid="taoffice-ppt-canvas-box"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-box
+- `[data-testid="taoffice-ppt-canvas-resize"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-resize
 - `[data-testid="taoffice-ppt-canvas-text"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-text
 - `[data-testid="taoffice-ppt-edit"]` — interactive — F-FILEOPEN-1.taoffice-ppt-edit
 - `[data-testid="taoffice-ppt-error"]` — display — F-FILEOPEN-1.taoffice-ppt-error

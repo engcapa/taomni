@@ -419,6 +419,8 @@ PPT 新建、复制与删除页对应 UI-BTN-03、UI-TIP-02、UI-LST-05、UI-FOC
 
 PPT 画布中受支持的普通文本框按原文件坐标命中，双击或 Enter 编辑，Escape 返回文本框。功能区「插入」创建有独立 ID 的文本框。UI-LST-05、UI-FOC-02、UI-INP-06 和 UI-PAT-15 用例核对命中、组合输入、撤销与重开读回。
 
+PPT 画布中的普通形状可拖动位置或拖动右下角手柄缩放。形状焦点下用 Alt／Option 和方向键移动，Tab 进入缩放手柄后用方向键调节，Shift 增加步幅，Escape 回到形状。一次手势写入一个可撤销操作，保存修改目标页的 DrawingML 位置及范围。旋转、翻转及连接器已附着的形状保留原位置。TC-TAOFFICE-077/078 映射 UI-DND-01、UI-DND-05、UI-LST-05、UI-FOC-02、UI-TIP-02、UI-PAT-15 和 UI-FBK-03。
+
 PPT「切换」功能区可为当前页选择无、淡入淡出或推入，并从同一画布预览。保存只编辑所属 slide 的切换效果，保留点击或定时换页设置。预览尊重系统减少动效设置。用例映射 UI-TAB-02、UI-SEL-01、UI-BTN-03、UI-FOC-02、UI-FND-11、UI-PAT-15 和 UI-FBK-03。
 
 Excel 普通区域自动筛选从「数据」功能区启用。列标题上的筛选按钮在同一窗口锚定值列表，Space 切换复选框，Escape 关闭并返回触发器。筛选按原始行号隐藏整行，保存时写入工作表筛选条件和隐藏行。用例映射 UI-TAB-02、UI-BTN-03、UI-TIP-02、UI-CHK-01、UI-FOC-02、UI-LST-05、UI-PAT-15、UI-POP-01/03 和 UI-FBK-03。

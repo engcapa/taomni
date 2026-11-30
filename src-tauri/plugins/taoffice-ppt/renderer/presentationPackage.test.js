@@ -6,6 +6,8 @@ import { createPresentation } from "./createPresentation.js";
 import { openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { moveSlide, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import { slideTransitionKey } from "./presentationTransitions.js";
+import { canvasTextBoxes } from "./presentationTextBoxes.js";
+import { shapeFrameKey } from "./presentationTransforms.js";
 
 const bytes = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/ppt-review.pptx")));
 const decoder = new TextDecoder();
@@ -14,6 +16,33 @@ const encoder = new TextEncoder();
 function xml(data) { return decoder.decode(data); }
 
 describe("PPTX presentation packages", () => {
+  it("moves and resizes a shape by changing only its DrawingML geometry", () => {
+    const original = openPresentation(bytes);
+    const slide = original.slides[0];
+    const shape = canvasTextBoxes(original, slide).find(({ name }) => name === "Shape 2");
+    expect(shape).toMatchObject({ move: true, resize: true, paragraphs: [] });
+    const next = { ...shape.frame, x: shape.frame.x + 91440, width: shape.frame.width + 91440 };
+    const key = shapeFrameKey(slide.path, shape.id);
+    const changes = new Map([[key, next]]);
+    const reopened = openPresentation(savePresentationCopy(original, changes));
+    const restored = canvasTextBoxes(reopened, reopened.slides[0]).find(({ id }) => id === shape.id);
+    expect(restored.frame).toEqual(next);
+    const paragraphContents = ({ paragraphs }) => paragraphs.map(({ id, shapeId, text }) => ({ id, shapeId, text }));
+    expect(paragraphContents(reopened.slides[0])).toEqual(paragraphContents(slide));
+    for (const [name, content] of Object.entries(original.parts)) {
+      if (name !== slide.path) expect(reopened.parts[name], name).toEqual(content);
+    }
+    const before = slide.xml.replace(/^<\?xml.*?\?>\s*/u, "");
+    const after = reopened.slides[0].xml.replace(/^<\?xml.*?\?>\s*/u, "");
+    const doc = new DOMParser();
+    const shapeInAfter = doc.parseFromString(after, "application/xml").getElementsByTagNameNS("*", "sp")[2];
+    shapeInAfter.getElementsByTagNameNS("*", "off")[0].setAttribute("x", String(shape.frame.x));
+    shapeInAfter.getElementsByTagNameNS("*", "ext")[0].setAttribute("cx", String(shape.frame.width));
+    expect(shapeInAfter.ownerDocument.documentElement.isEqualNode(doc.parseFromString(before, "application/xml").documentElement)).toBe(true);
+    changes.set(key, { ...next, x: original.widthEmu });
+    expect(() => savePresentationCopy(original, changes)).toThrow("cannot be moved");
+  });
+
   it("saves the selected transition without changing sibling slides, timing, or advance settings", () => {
     const parts = unzipSync(bytes);
     const target = "ppt/slides/slide2.xml";
