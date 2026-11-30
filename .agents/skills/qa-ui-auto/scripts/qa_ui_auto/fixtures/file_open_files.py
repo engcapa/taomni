@@ -92,6 +92,13 @@ def setup(ctx: Any) -> None:
             bundle.writestr("file.txt", "First entry is safe.")
             bundle.writestr("../notes.txt", "This entry must be rejected.")
         files["unsafe.zip"] = rejected.getvalue()
+    if ctx.case_id == "TC-TAOFFICE-115":
+        for name, member in (("signed-sample.apk", "assets/readme.txt"), ("signed-library.jar", "data/readme.txt")):
+            extension = name.rsplit(".", 1)[-1]
+            files[name] = (TAOFFICE_ASSETS / name).read_bytes()
+            ctx.values[f"taoffice_{extension}_sha"] = hashlib.sha256(files[name]).hexdigest()
+            with zipfile.ZipFile(io.BytesIO(files[name])) as signed:
+                ctx.values[f"taoffice_{extension}_entry_sha"] = hashlib.sha256(signed.read(member)).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-009":
         files.update(tar_fixtures(TEXT.encode(), PNG))
         ctx.values["taoffice_tar_sha"] = hashlib.sha256(files["quarterly.TAR.GZ"]).hexdigest()

@@ -16898,6 +16898,7 @@ TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪�
 TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开、键盘浏览与源文件摘要。
 TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
 TC-TAOFFICE-113/114 验证 Word 的选区格式、内置段落样式、独立撤销、签名 BetterOffice 资源和原路径读回。
+TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
 
 <!-- feature
 id: F-FILEOPEN-1

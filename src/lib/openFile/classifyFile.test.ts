@@ -13,7 +13,7 @@ describe("file opening classification and identity", () => {
     ["/a.HEIC", "document"], ["/a.heif", "document"], ["/a.PSD", "document"],
     ["/a.CR2", "document"], ["/a.nef", "document"], ["/a.arw", "document"], ["/a.DNG", "document"],
     ["/a.CBZ", "archive"], ["/a.tar", "archive"], ["/a.TAR.GZ", "archive"],
-    ["/a.7Z", "archive"], ["/a.RAR", "archive"],
+    ["/a.7Z", "archive"], ["/a.RAR", "archive"], ["/signed.APK", "archive"], ["C:\\fixtures\\signed.JaR", "archive"],
     ["/a.tgz", "archive"], ["/a.tar.bz2", "archive"], ["/a.tar.xz", "archive"], ["/a.tar.zst", "archive"],
     ["/a.txt.gz", "archive"], ["/a.txt.bz2", "archive"], ["/a.txt.xz", "archive"],
     ["/a.txt.zst", "archive"], ["/a.tar.gz.txt", "text"],
