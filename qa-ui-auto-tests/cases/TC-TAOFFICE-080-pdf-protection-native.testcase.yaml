@@ -32,6 +32,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
 - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
+- wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', value: Confirmed reviewer}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/redaction-review.pdf', sha256: '${fixture.taoffice_redaction_sha}'}
@@ -75,6 +76,7 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Keep this appointment}
 - eval_readonly: {expression: "!document.querySelector('.taoffice-pdf-page .textLayer').textContent.includes('REVIEW-SENSITIVE-TEXT-4C81')"}
+- wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', name: value, equals: Confirmed reviewer}
 - press: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]', key: Enter}
@@ -95,29 +97,29 @@ verification:
   - id: redaction-confirmation
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-DST-05, UI-FOC-02, UI-PAT-15]
     requirement: The keyboard marks a rectangle and opens a confirmation with a backup notice and safe initial focus.
-    actions: [32, 37, 43, 45, 48]
+    actions: [33, 38, 44, 46, 49]
     checkpoints:
-    - {step: 31, expectation: Apply is disabled before marking an area.}
-    - {step: 44, expectation: The marked rectangle is visible on the document page.}
-    - {step: 46, expectation: Cancel receives initial focus.}
-    - {step: 47, expectation: The dialog explains that the local backup retains the original content.}
-    - {step: 49, expectation: Escape returns focus to the original trigger.}
-    - {step: 50, expectation: The original text remains before confirmation and save.}
-    results: [31, 44, 46, 47, 49, 50]
+    - {step: 32, expectation: Apply is disabled before marking an area.}
+    - {step: 45, expectation: The marked rectangle is visible on the document page.}
+    - {step: 47, expectation: Cancel receives initial focus.}
+    - {step: 48, expectation: The dialog explains that the local backup retains the original content.}
+    - {step: 50, expectation: Escape returns focus to the original trigger.}
+    - {step: 51, expectation: The original text remains before confirmation and save.}
+    results: [32, 45, 47, 48, 50, 51]
   - id: encrypted-full-rewrite-and-restore
     ui_standard: [UI-FBK-03, UI-DST-05]
     requirement: Saving replaces the original with the reordered encrypted PDF and the backup can be restored explicitly.
-    actions: [52, 54, 57, 59, 71, 75, 78]
+    actions: [53, 55, 58, 60, 73, 77, 80]
     checkpoints:
-    - {step: 60, expectation: The full rewrite completes.}
-    - {step: 62, expectation: The saved first page is the original second page.}
-    - {step: 63, expectation: The rewritten PDF remains encrypted.}
-    - {step: 66, expectation: Content outside the marked area is retained.}
-    - {step: 67, expectation: The sensitive text is absent from the rewritten text layer.}
-    - {step: 69, expectation: The updated live form value is retained.}
-    - {step: 74, expectation: The backup action requires a second confirmation.}
-    - {step: 80, expectation: Restoring and unlocking the previous revision recovers its original text.}
-    results: [60, 62, 63, 66, 67, 69, 74, 80]
+    - {step: 61, expectation: The full rewrite completes.}
+    - {step: 63, expectation: The saved first page is the original second page.}
+    - {step: 64, expectation: The rewritten PDF remains encrypted.}
+    - {step: 67, expectation: Content outside the marked area is retained.}
+    - {step: 68, expectation: The sensitive text is absent from the rewritten text layer.}
+    - {step: 71, expectation: The updated live form value is retained.}
+    - {step: 76, expectation: The backup action requires a second confirmation.}
+    - {step: 82, expectation: Restoring and unlocking the previous revision recovers its original text.}
+    results: [61, 63, 64, 67, 68, 71, 76, 82]
   visual:
   - {check: Marked rectangle and confirmation, method: automated, reason: 'The case checks the visible region, the backup notice and keyboard focus.'}
   native:
