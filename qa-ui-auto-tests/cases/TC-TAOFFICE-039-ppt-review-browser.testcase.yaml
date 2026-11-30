@@ -114,6 +114,7 @@ steps:
       document.querySelector('.taoffice-ppt-normal iframe').src.endsWith('/slide-engine.sandbox.html') &&
       document.querySelector('.taoffice-ppt-normal iframe').sandbox.contains('allow-scripts') &&
       document.querySelector('.taoffice-ppt-normal iframe').contentDocument === null
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
 - screenshot: ppt-normal-view.png
 - assert_no_runtime_errors: null
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: ArrowRight}
@@ -176,29 +177,29 @@ verification:
   - id: reorder-slides
     ui_standard: [UI-DND-01, UI-DND-05, UI-FOC-02]
     requirement: Dragging or using the ribbon moves slides while keeping the selected slide focused and supporting undo.
-    actions: [128, 132, 135, 137]
+    actions: [129, 133, 136, 138]
     checkpoints:
-    - {step: 129, expectation: The dragged appendix moves to the first position.}
-    - {step: 130, expectation: The review slide retains selection and focus in the second position.}
-    - {step: 131, expectation: The canvas still shows the selected review slide.}
-    - {step: 133, expectation: Move up focuses the review slide in its first position.}
-    - {step: 134, expectation: Restoring the initial order clears the unsaved change.}
-    - {step: 136, expectation: The keyboard command moves the slide down.}
-    - {step: 138, expectation: One undo restores the last order.}
-    - {step: 139, expectation: The original order is clean after undo.}
-    results: [129, 130, 131, 133, 134, 136, 138, 139]
+    - {step: 130, expectation: The dragged appendix moves to the first position.}
+    - {step: 131, expectation: The review slide retains selection and focus in the second position.}
+    - {step: 132, expectation: The canvas still shows the selected review slide.}
+    - {step: 134, expectation: Move up focuses the review slide in its first position.}
+    - {step: 135, expectation: Restoring the initial order clears the unsaved change.}
+    - {step: 137, expectation: The keyboard command moves the slide down.}
+    - {step: 139, expectation: One undo restores the last order.}
+    - {step: 140, expectation: The original order is clean after undo.}
+    results: [130, 131, 132, 134, 135, 137, 139, 140]
   - id: speaker-notes
     ui_standard: [UI-INP-06, UI-KEY-04]
     requirement: The collapsible notes panel follows the selected slide and commits the composed text as one undoable edit.
-    actions: [115, 117, 120, 122, 124, 126]
+    actions: [116, 118, 121, 123, 125, 127]
     checkpoints:
-    - {step: 116, expectation: The textarea is hidden when notes are collapsed.}
-    - {step: 118, expectation: Space reopens the notes panel.}
-    - {step: 121, expectation: The committed composition marks the presentation dirty.}
-    - {step: 123, expectation: The second slide shows its original note.}
-    - {step: 125, expectation: Returning to slide one shows its edited note.}
-    - {step: 127, expectation: One undo restores the original speaker note.}
-    results: [116, 118, 121, 123, 125, 127]
+    - {step: 117, expectation: The textarea is hidden when notes are collapsed.}
+    - {step: 119, expectation: Space reopens the notes panel.}
+    - {step: 122, expectation: The committed composition marks the presentation dirty.}
+    - {step: 124, expectation: The second slide shows its original note.}
+    - {step: 126, expectation: Returning to slide one shows its edited note.}
+    - {step: 128, expectation: One undo restores the original speaker note.}
+    results: [117, 119, 122, 124, 126, 128]
   - id: R1
     ui_standard: [UI-BTN-03]
     requirement: Save a copy stays disabled with a visible explanation until a slide has unsaved edits.
@@ -264,7 +265,8 @@ verification:
     - {step: 88, expectation: Up returns focus to the first slide.}
     - {step: 89, expectation: The other thumbnail is outside the Tab sequence.}
     - {step: 90, expectation: The slide position returns to the first slide.}
-    results: [79, 80, 84, 85, 86, 88, 89, 90]
+    - {step: 92, expectation: The first slide image is ready after returning from the last slide.}
+    results: [79, 80, 84, 85, 86, 88, 89, 90, 92]
   - id: preview-frame
     requirement: PowerPoint starts rendering from the packaged sandbox document with an isolated origin.
     actions: [12]
@@ -275,16 +277,16 @@ verification:
   - id: document-ribbon-history
     ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
-    actions: [94, 97, 102, 104, 109, 112]
+    actions: [95, 98, 103, 105, 110, 113]
     checkpoints:
-    - {step: 96, expectation: Right Arrow activates View.}
-    - {step: 98, expectation: Home focuses the first ribbon tab.}
-    - {step: 101, expectation: The unavailable history command is disabled.}
-    - {step: 105, expectation: Undo keeps focus on the same editable field.}
-    - {step: 107, expectation: Undo returns to saved content and clears the dirty indicator.}
-    - {step: 110, expectation: Redo restores the Chinese text.}
-    - {step: 113, expectation: Quick Access Undo restores the previously saved text.}
-    results: [96, 98, 101, 105, 107, 110, 113]
+    - {step: 97, expectation: Right Arrow activates Insert.}
+    - {step: 99, expectation: Home focuses the first ribbon tab.}
+    - {step: 102, expectation: The unavailable history command is disabled.}
+    - {step: 106, expectation: Undo keeps focus on the same editable field.}
+    - {step: 108, expectation: Undo returns to saved content and clears the dirty indicator.}
+    - {step: 111, expectation: Redo restores the Chinese text.}
+    - {step: 114, expectation: Quick Access Undo restores the previously saved text.}
+    results: [97, 99, 102, 106, 108, 111, 114]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:
