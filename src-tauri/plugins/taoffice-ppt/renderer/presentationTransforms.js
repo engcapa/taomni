@@ -10,9 +10,13 @@ function child(parent, name, namespace = parent?.namespaceURI) {
   return Array.from(parent?.children ?? []).find((node) => node.namespaceURI === namespace && node.localName === name);
 }
 
+export function slideShapeTree(root) {
+  return child(child(root, "cSld"), "spTree");
+}
+
 export function slideShapes(root) {
-  const tree = child(child(root, "cSld"), "spTree");
-  return Array.from(tree?.children ?? []).filter((node) => node.namespaceURI === root.namespaceURI && node.localName === "sp");
+  return Array.from(slideShapeTree(root)?.children ?? [])
+    .filter((node) => node.namespaceURI === root.namespaceURI && node.localName === "sp");
 }
 
 export function shapeIdentity(shape) {

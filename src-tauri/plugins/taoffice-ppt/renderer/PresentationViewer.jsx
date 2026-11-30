@@ -17,6 +17,7 @@ import { draftPresentation, useSlideStructure } from "./useSlideStructure.js";
 import { SlideStructureControls } from "./SlideStructureControls.jsx";
 import { SlideTransitions } from "./SlideTransitions.jsx";
 import { SlideMasterLayout } from "./SlideMasterLayout.jsx";
+import { SlideConnectorControl, useSlideConnectors } from "./SlideConnectors.jsx";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import styles from "./presentationViewer.css?inline";
 
@@ -194,6 +195,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const description = slideTitle ? pageStatus + " · " + slideTitle : pageStatus;
   const textBoxLabel = label("文本框", "Text box");
   const canvasUnavailable = mode !== "preview" || Boolean(master) || !permitTextBoxes || structure.pending || draft.saving;
+  const connector = useSlideConnectors({ presentation, path: page.path, boxes, draft, active,
+    editable: !canvasUnavailable, label });
   const canvasReason = !permitTextBoxes ? label("当前演示文稿为只读。", "This presentation is read-only.")
     : mode !== "preview" || master ? label("先返回幻灯片画布。", "Return to the slide canvas first.")
       : canvasUnavailable ? label("正在更新演示文稿…", "Updating presentation…") : "";
@@ -230,6 +233,12 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
 
   return <div ref={surface} className="taoffice-ppt-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (connector.choosing && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      connector.choosing.cancel();
+      return;
+    }
     const editingNotes = event.target.closest('[data-testid="taoffice-ppt-notes-input"]');
     if (mode !== "new" && canSave && !editingNotes && documentHistoryShortcut(event, source.platform, draft)) return;
     if (mode === "edit" && event.key === "Escape") {
@@ -299,6 +308,9 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             </IconButton>
             {canvasReason && <span role="status" id={canvasHint} className="taoffice-ppt-structure-status">{canvasReason}</span>}
           </>,
+        }, {
+          label: label("插图", "Illustrations"),
+          content: <SlideConnectorControl control={connector.control} label={label} />,
         }] },
         { id: "design", label: label("设计", "Design"), groups: [{
           label: label("母版", "Master"),
@@ -346,6 +358,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
         canvas={permitTextBoxes ? { boxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
+          connector: connector.choosing, connections: connector.connections,
           requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
         transition={active && transitionPreview?.path === page.path ? transitionPreview : null}
         changeStructure={permitted && mode === "preview" && !master ? structure.change : undefined}

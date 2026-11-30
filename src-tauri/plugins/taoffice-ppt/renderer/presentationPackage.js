@@ -5,6 +5,7 @@ import { applySlideOrder, slideIdList, slideRelationshipId, SLIDE_ORDER_EDIT } f
 import { changeSlideTransition, readSlideTransition, slideTransitionKey } from "./presentationTransitions.js";
 import { patchSlideFrames } from "./presentationTransforms.js";
 import { applySlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
+import { patchSlideConnectors, slideConnectorKey } from "./presentationConnections.js";
 import {
   checkedRelationships, CONTENT_TYPES, decoder, encoder, internalTarget,
   invalidPackage, MAX_XML_BYTES, parseXml, PRESENTATION_NS, relationshipOwner, relationshipPart, relationships, targetPath,
@@ -110,6 +111,7 @@ function changedParts(presentation, edits, { writeTransitions = false } = {}) {
   for (const slide of presentation.slides) {
     let xml = patchSlideText(slide.xml, slide.paragraphs, edits);
     xml = patchSlideFrames(xml, slide, presentation, edits);
+    xml = patchSlideConnectors(xml, presentation, edits.get(slideConnectorKey(slide.path)));
     const transition = writeTransitions && edits.get(slideTransitionKey(slide.path));
     if (transition) xml = changeSlideTransition(xml, transition);
     if (xml !== slide.xml) parts[slide.path] = encoder.encode(xml);

@@ -189,6 +189,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
       {canvas ? <SlideCanvas key={slideId} width={width} height={height} active={active}
         boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
+        connector={canvas.connector} connections={canvas.connections}
         dimensions={canvas.dimensions} path={slideId} busy={canvas.busy} platform={platform} label={label}>{content}</SlideCanvas> : content}
     </div>}
   </div>;

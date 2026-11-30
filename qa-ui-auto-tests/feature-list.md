@@ -17173,6 +17173,15 @@ controls:
   - id: taoffice-ppt-insert-textbox
     selector: '[data-testid="taoffice-ppt-insert-textbox"]'
     kind: interactive
+  - id: taoffice-ppt-connect-shapes
+    selector: '[data-testid="taoffice-ppt-connect-shapes"]'
+    kind: interactive
+  - id: taoffice-ppt-connector-status
+    selector: '[data-testid="taoffice-ppt-connector-status"]'
+    kind: display
+  - id: taoffice-ppt-canvas
+    selector: '[data-testid="taoffice-ppt-canvas"]'
+    kind: display
   - id: taoffice-ppt-canvas-box
     selector: '[data-testid="taoffice-ppt-canvas-box"]'
     kind: interactive

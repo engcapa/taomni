@@ -1,0 +1,81 @@
+id: TC-TAOFFICE-085
+title: PowerPoint attaches a straight connector between two slide shapes
+description: Select two canvas objects, cancel and retry, then undo and redo the connector.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-LST-05, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
+- press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]'
+- assert_text: {selector: '[data-testid="taoffice-ppt-connector-status"]', contains: Select the first shape}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"][data-connector-start="true"][aria-pressed="true"]'
+- assert_text: {selector: '[data-testid="taoffice-ppt-connector-status"]', contains: Select the second shape}
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-ppt-connect-shapes"]'
+- assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
+- press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]'
+- press: ArrowUp
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- press: Space
+- wait_for: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-connect-shapes"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Control+z, macos_key: Meta+z}
+- assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
+- press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- screenshot: slide-connector.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: connector-selection
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-LST-05, UI-PAT-15]
+    requirement: Choose two different shapes on the same slide with the pointer or keyboard and retain focus after the connector is created.
+    actions: [14, 17, 20, 23, 24, 25, 27]
+    checkpoints:
+    - {step: 13, expectation: The original slide has no connector.}
+    - {step: 15, expectation: The canvas receives keyboard focus.}
+    - {step: 16, expectation: The ribbon prompts for the first shape.}
+    - {step: 18, expectation: The chosen start is visibly and semantically selected.}
+    - {step: 19, expectation: The ribbon prompts for the second shape.}
+    - {step: 21, expectation: Escape restores focus to the ribbon command.}
+    - {step: 22, expectation: Cancelling adds no connector.}
+    - {step: 26, expectation: An arrow key focuses another eligible shape.}
+    - {step: 28, expectation: Space attaches the connector to the selected endpoints.}
+    - {step: 29, expectation: Focus returns to the command after connecting.}
+    - {step: 30, expectation: The updated slide preview finishes rendering.}
+    - {step: 31, expectation: The new connector marks the current presentation unsaved.}
+    results: [13, 15, 16, 18, 19, 21, 22, 26, 28, 29, 30, 31]
+  - id: connector-history
+    ui_standard: [UI-PAT-15]
+    requirement: The connector is a single undoable edit.
+    actions: [32, 34]
+    checkpoints:
+    - {step: 33, expectation: Undo removes the connector.}
+    - {step: 35, expectation: Redo restores both attachments.}
+    results: [33, 35]
+  visual:
+  - {check: Selected endpoint and decoded slide, method: automated, reason: The case reads the marked endpoint and captures the new slide preview.}
+  native:
+  - {check: Original-path attachments, method: external, reason: TC-TAOFFICE-086 exercises the signed plugin.}

@@ -2,6 +2,7 @@ import { parseXml, PRESENTATION_NS } from "./presentationOpc.js";
 import { openPresentation } from "./presentationPackage.js";
 import { DRAWING_NS } from "./presentationNotesTemplate.js";
 import { shapeFrameStyle, slideShapeFrames } from "./presentationTransforms.js";
+import { hasRectangleSites } from "./presentationConnections.js";
 
 const namespaces = [...PRESENTATION_NS];
 const first = (node, name, ns = node?.namespaceURI) => Array.from(node?.children ?? [])
@@ -20,8 +21,9 @@ export function canvasTextBoxes(presentation, slide) {
     const textBody = first(shape, "txBody");
     const editable = paragraphs.length === Array.from(textBody?.children ?? [])
       .filter((node) => node.localName === "p" && DRAWING_NS.includes(node.namespaceURI)).length;
-    if ((!editable || !paragraphs.length) && !move && !resize) continue;
-    boxes.push({ id, name, frame, move, resize, style: shapeFrameStyle(frame, presentation),
+    const connectable = hasRectangleSites(shape, id);
+    if ((!editable || !paragraphs.length) && !move && !resize && !connectable) continue;
+    boxes.push({ id, name, frame, move, resize, connectable, style: shapeFrameStyle(frame, presentation),
       paragraphs: editable ? paragraphs : [] });
   }
   return boxes;

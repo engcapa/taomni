@@ -10,6 +10,7 @@ import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import { shapeFrameKey } from "./presentationTransforms.js";
 import { availableSlideLayouts, currentSlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
 import { relationshipPart } from "./presentationOpc.js";
+import { readSlideConnectors, slideConnectorKey } from "./presentationConnections.js";
 
 const bytes = new Uint8Array(readFileSync(resolve("qa-ui-auto-tests/fixtures/taoffice/ppt-review.pptx")));
 const decoder = new TextDecoder();
@@ -18,6 +19,36 @@ const encoder = new TextEncoder();
 function xml(data) { return decoder.decode(data); }
 
 describe("PPTX presentation packages", () => {
+  it("saves an attached connector only in the selected slide and preserves both shape references", () => {
+    const base = openPresentation(bytes);
+    const slide = base.slides[0];
+    const key = slideConnectorKey(slide.path);
+    const change = new Map([[key, [{ start: "3", end: "4" }]]]);
+    for (const saved of [savePresentationCopy(base, change), presentationPreviewBytes(base, change)]) {
+      const reopened = openPresentation(saved);
+      expect(readSlideConnectors(reopened.parts, slide.path)).toEqual([{ start: "3", end: "4" }]);
+      const parser = new DOMParser();
+      const source = parser.parseFromString(slide.xml, "application/xml").documentElement;
+      const updated = parser.parseFromString(reopened.slides[0].xml, "application/xml").documentElement;
+      const connector = updated.getElementsByTagNameNS(updated.namespaceURI, "cxnSp")[0];
+      const properties = connector.getElementsByTagNameNS(updated.namespaceURI, "cNvPr")[0];
+      const existingIds = Array.from(source.getElementsByTagNameNS(source.namespaceURI, "cNvPr"))
+        .map((node) => node.getAttribute("id"));
+      expect(properties.getAttribute("id")).toMatch(/^[1-9]\d*$/u);
+      expect(existingIds).not.toContain(properties.getAttribute("id"));
+      expect(connector.getElementsByTagNameNS("*", "stCxn")[0].getAttribute("idx")).toBe("1");
+      expect(connector.getElementsByTagNameNS("*", "endCxn")[0].getAttribute("idx")).toBe("3");
+      connector.remove();
+      const serializer = new XMLSerializer();
+      expect(serializer.serializeToString(updated)).toBe(serializer.serializeToString(source));
+      for (const [part, content] of Object.entries(base.parts)) {
+        if (part !== slide.path) expect(reopened.parts[part], part).toEqual(content);
+      }
+    }
+    const invalid = new Map([[key, [{ start: "3", end: "4294967295" }]]]);
+    expect(() => savePresentationCopy(base, invalid)).toThrow("Choose two different supported shapes");
+  });
+
   it("applies a registered layout and remaps only the matching slide placeholder", () => {
     const input = readFileSync("qa-ui-auto-tests/fixtures/taoffice/ppt-master-layout.pptx");
     const original = openPresentation(input);
