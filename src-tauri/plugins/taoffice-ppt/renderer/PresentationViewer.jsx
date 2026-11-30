@@ -109,6 +109,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const count = slides.length;
   const canSave = Boolean(source.saveCopy);
   const saveOriginal = canSave && !legacy && presentation.editable && !!source.saveOriginal;
+  const canRecover = saveOriginal && Boolean(source.openRecovery || source.openDrafts);
   const conflict = saveOriginal && draft.error.startsWith("conflict:");
   const canSaveCopy = draft.dirty || (legacy && !draft.output);
   const canEdit = canSave && presentation.editable && page.paragraphs.length > 0;
@@ -277,7 +278,15 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
                 onClick={() => reorder(slide, slide + 1)}>{label("下移幻灯片", "Move slide down")}</Button>
             </>}
           </>,
-        }] },
+        }, ...(canRecover ? [{
+          label: label("恢复", "Recovery"),
+          content: <>
+            {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={draft.saving}
+              onClick={source.openRecovery}>{label("恢复上一版本…", "Restore previous version…")}</Button>}
+            {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={draft.saving}
+              onClick={source.openDrafts}>{label("恢复草稿…", "Recover draft…")}</Button>}
+          </>,
+        }] : [])] },
         { id: "insert", label: label("插入", "Insert"), groups: [{
           label: label("文本", "Text"),
           content: <>
@@ -327,6 +336,9 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
     </p>}
     {structure.error && <p className="taoffice-ppt-feedback" role="alert">{structure.error}</p>}
     {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
+    {draft.draftError && <p className="taoffice-ppt-feedback" role="status">
+      {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {draft.draftError}
+    </p>}
     {draft.error && !conflict && <p className="taoffice-ppt-feedback" role="alert">{draft.error}</p>}
     {draft.output && <p className="taoffice-ppt-feedback" role="status" data-testid="taoffice-ppt-output">{draft.output}</p>}
     {mode === "new" ? <NewPresentation source={source} active={active} label={label}

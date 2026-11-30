@@ -209,7 +209,8 @@ def setup(ctx: Any) -> None:
             ctx.values[f"taoffice_legacy_{extension}_sha"] = hashlib.sha256(files[name]).hexdigest()
         files["legacy-damaged.ppt"] = b"This is not a PowerPoint document."
     if ctx.case_id in {"TC-TAOFFICE-039", "TC-TAOFFICE-040", "TC-TAOFFICE-068", "TC-TAOFFICE-069",
-                       "TC-TAOFFICE-075", "TC-TAOFFICE-076", "TC-TAOFFICE-077", "TC-TAOFFICE-078"}:
+                       "TC-TAOFFICE-075", "TC-TAOFFICE-076", "TC-TAOFFICE-077", "TC-TAOFFICE-078",
+                       "TC-TAOFFICE-083", "TC-TAOFFICE-084"}:
         data = (TAOFFICE_ASSETS / "ppt-review.pptx").read_bytes()
         files["ppt-review.pptx"] = data
         files["ppt-damaged.pptx"] = b"This is not a PowerPoint package."

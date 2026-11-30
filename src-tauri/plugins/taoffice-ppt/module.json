@@ -3,7 +3,7 @@
   "slug": "taoffice-ppt",
   "name": "TaOffice PowerPoint",
   "description": "Insert, duplicate, delete and reorder slides. Apply existing master layouts and edit transitions, canvas objects and notes. Import PPT and ODP offline.",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",
@@ -15,7 +15,7 @@
   "permissions": ["fs.readUserFile"],
   "dataDir": "plugins/taoffice-ppt",
   "dataSchemaVersion": 1,
-  "backupPaths": ["plugins/taoffice-ppt/data/document-versions"],
+  "backupPaths": ["plugins/taoffice-ppt/data/document-versions", "plugins/taoffice-ppt/data/document-drafts"],
   "legacyTables": [],
   "vaultFixedKeys": [],
   "snapshot": "file"
