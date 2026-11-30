@@ -26,7 +26,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-excel-sort"]', key: Enter}
@@ -44,6 +44,7 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-excel"]', state: detached}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A2"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Monitor}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', equals: Keyboard}
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
@@ -56,7 +57,7 @@ verification:
   - id: save-structured-sort
     ui_standard: [UI-BTN-03, UI-SEL-01, UI-POP-01, UI-POP-03, UI-FOC-02, UI-PAT-15]
     requirement: The signed module records table sorting and reopens the physical workbook with the chosen order and valid formulas.
-    actions: [22, 25, 26, 27, 32, 36, 39]
+    actions: [22, 25, 26, 27, 32, 36, 40]
     checkpoints:
     - {step: 23, expectation: The column selector is enabled for the table.}
     - {step: 24, expectation: The column selector owns focus in the popover.}
@@ -64,9 +65,11 @@ verification:
     - {step: 30, expectation: The first sorted record is Monitor.}
     - {step: 31, expectation: The moved formula displays the recalculated result.}
     - {step: 33, expectation: The original XLSX receives the confirmed revision.}
-    - {step: 38, expectation: A fresh workbook edit session reads the saved row order.}
-    - {step: 40, expectation: The reopened first formula references the first data row.}
-    results: [23, 24, 29, 30, 31, 33, 38, 40]
+    - {step: 37, expectation: The reopened workbook has finished loading the active grid.}
+    - {step: 38, expectation: A fresh workbook edit session displays Monitor first.}
+    - {step: 39, expectation: The reopened second record is Keyboard.}
+    - {step: 41, expectation: The reopened first formula references the first data row.}
+    results: [23, 24, 29, 30, 31, 33, 37, 38, 39, 41]
   visual:
   - {check: Sort popover and calculated rows, method: automated, reason: The test reads the focused column selector and visible sheet values.}
   native:
