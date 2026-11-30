@@ -11,7 +11,7 @@ EXPORT_KINDS = {"pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf",
 
 
 VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy"}
-EXPORT_KINDS |= VISIO_DRAWIO_KINDS
+EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {"project-schedule-xlsx"}
 
 
 def inspect_png_document(path):
@@ -74,6 +74,9 @@ def raster_grid_pixels(image):
 
 
 def inspect_quality(path, kind):
+    if kind == "project-schedule-xlsx":
+        from .project_workbook_quality import inspect_project_workbook
+        return inspect_project_workbook(path)
     if kind in VISIO_DRAWIO_KINDS:
         from .visio_drawio_quality import inspect_visio_drawio
         return inspect_visio_drawio(path, kind)

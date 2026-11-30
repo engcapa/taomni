@@ -62,6 +62,7 @@ steps:
 - assert_download:
     trigger: '[data-testid="taoffice-project-exchange-confirm"]'
     filename: shift-plan - copy.xlsx
+    artifact: project-schedule-xlsx
 - assert_text:
     selector: '[data-testid="taoffice-project-exchange-result"]'
     contains: Exported 3 tasks
@@ -130,6 +131,8 @@ verification:
       expectation: Tab wraps to the cancel button.
     - step: 18
       expectation: Escape closes the dialog and restores focus.
+    - step: 20
+      expectation: The download contains editable schedule inputs, dynamic Gantt rules, and the original baseline.
     - step: 21
       expectation: The export announces three tasks.
     - step: 22
@@ -138,6 +141,7 @@ verification:
     - 14
     - 16
     - 18
+    - 20
     - 21
     - 22
   - id: project-excel-import
