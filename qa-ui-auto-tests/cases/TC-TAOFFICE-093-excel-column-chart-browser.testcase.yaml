@@ -13,6 +13,9 @@ steps:
 - seed_storage:
     key: taomni.preview.modules.taoffice-excel.v1
     value: '{"lifecycle":"enabled","values":[]}'
+- seed_storage:
+    key: taomni.preview.taoffice-excel.workbook.v1
+    value: '${fixture.taoffice_workbook_model}'
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
@@ -39,7 +42,10 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-chart"]'
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: Enter}
-- click: '[data-testid="taoffice-excel-save-copy"]'
+- assert_download:
+    trigger: '[data-testid="taoffice-excel-save-copy"]'
+    filename: quarterly - copy.xlsx
+    contains: ['xl/charts/chart1.xml', 'xl/drawings/drawing1.xml']
 - wait_for: '[data-testid="taoffice-excel-copy-output"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
@@ -49,17 +55,17 @@ verification:
   - id: chart-from-selection
     ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
     requirement: The Insert ribbon offers a keyboard-accessible column chart that uses the selected cells and participates in workbook history.
-    actions: [12, 16, 19, 25, 27, 30]
+    actions: [13, 17, 20, 26, 28, 31]
     checkpoints:
-    - {step: 15, expectation: Keyboard range selection contains the headings and both data rows.}
-    - {step: 17, expectation: The Insert tab is active.}
-    - {step: 18, expectation: The chart action is enabled.}
-    - {step: 22, expectation: The chart exposes the first selected series value.}
-    - {step: 23, expectation: The chart exposes the second category.}
-    - {step: 26, expectation: Undo removes the chart.}
-    - {step: 28, expectation: Redo restores the chart.}
-    - {step: 32, expectation: The original workbook keeps its initial digest.}
-    results: [15, 17, 18, 22, 23, 26, 28, 32]
+    - {step: 16, expectation: Keyboard range selection contains the headings and both data rows.}
+    - {step: 18, expectation: The Insert tab is active.}
+    - {step: 19, expectation: The chart action is enabled.}
+    - {step: 23, expectation: The chart exposes the first selected series value.}
+    - {step: 24, expectation: The chart exposes the second category.}
+    - {step: 27, expectation: Undo removes the chart.}
+    - {step: 29, expectation: Redo restores the chart.}
+    - {step: 33, expectation: The original workbook keeps its initial digest.}
+    results: [16, 18, 19, 23, 24, 27, 29, 33]
   visual:
   - {check: Column chart on the worksheet, method: automated, reason: The case verifies the series and captures the actual chart and ribbon.}
   native:
