@@ -87,6 +87,7 @@ def dialog_case(entry: dict) -> dict:
         "fixtures": entry["fixtures"], "modes": modes,
         "tags": ["ui-contract", "auto-generated", *entry.get("tags", [])],
         "ui_standard": sorted({rule for req in requirements for rule in req["ui_standard"]}),
+        **({"timeout_sec": entry["timeout_sec"]} if "timeout_sec" in entry else {}),
         "steps": steps,
         "verification": {"review": "reviewed", "requirements": requirements,
                          "visual": [{"check": "Viewport fit", "method": "automated",

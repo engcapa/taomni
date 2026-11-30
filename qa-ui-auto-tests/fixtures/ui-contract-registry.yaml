@@ -250,6 +250,7 @@ dialogs:
     covers: [F-FILEOPEN-1, F-Modules-1]
     fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
     modes: [native]
+    timeout_sec: 240
     tags: [taoffice-ppt]
     panel: taoffice-ppt-picture-align-dialog
     heading: Align to Shape

@@ -27,7 +27,7 @@ export async function paginateWord(input, fontBytes) {
   if (structured.truncated || layout.truncated || !layout.pages.length || layout.pages.length > 200) return null;
   const body = structured.stories.find((story) => story.story === "body");
   if (!body) return null;
-  const sourceBlocks = body.blocks.filter((block) => block.kind === "paragraph" || block.kind === "table");
+  const sourceBlocks = body.blocks.filter((block) => block.paragraph || block.kind === "table");
   const pages = layout.pages.map(({ sectionIndex, size }) => ({ section: sectionIndex, size }));
   const blocks = [];
   const byId = new Map(sourceBlocks.map((block, index) => [block.id, index]));
