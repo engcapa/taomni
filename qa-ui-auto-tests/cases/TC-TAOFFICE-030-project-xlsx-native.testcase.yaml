@@ -91,7 +91,7 @@ steps:
     path: ${fixture.file_open_root}/verified-schedule.xlsx
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/verified-schedule.xlsx
-    sha256: 6c283bbfb5c9ea20f56903f8beae1e52c71effc120887af26dc87bf7dad3f36e
+    sha256: 1db4adae4fa3a4fe541a4c517e9b9cf5c92855830b0661ddd3c1100751a89335
 - assert_text:
     selector: '[data-testid="taoffice-project-exchange-result"]'
     contains: Exported 3 tasks

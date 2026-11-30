@@ -29,12 +29,14 @@ export const headings = (values) => values.map((value) => styled(value, STYLE.he
 
 function writeCell(cell, row, column) {
   if (cell === undefined || cell === null) return "";
-  const { value, style, expression } = typeof cell === "object" ? cell : { value: cell };
+  const { value, style, expression, shared } = typeof cell === "object" ? cell : { value: cell };
   const start = `<c r="${columnName(column)}${row}"${style ? ` s="${style}"` : ""}`;
-  if (expression) {
+  if (expression || shared) {
     const type = typeof value === "string" ? ' t="str"' : "";
     const cache = value === undefined ? "" : `<v>${escape(value)}</v>`;
-    return `${start}${type}><f>${escape(expression)}</f>${cache}</c>`;
+    const attributes = shared ? ` t="shared" si="${shared.id}"${shared.range ? ` ref="${shared.range}"` : ""}` : "";
+    const encoded = expression ? `<f${attributes}>${escape(expression)}</f>` : `<f${attributes}/>`;
+    return `${start}${type}>${encoded}${cache}</c>`;
   }
   if (typeof value === "string") {
     // Excel treats literal _xNNNN_ sequences as escaped characters.

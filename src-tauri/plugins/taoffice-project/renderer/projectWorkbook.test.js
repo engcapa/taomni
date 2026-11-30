@@ -31,7 +31,10 @@ describe("Project Excel interchange", () => {
     const files = unzipSync(workbook);
     expect(strFromU8(files["xl/workbook.xml"])).toContain('calcMode="auto" fullCalcOnLoad="1"');
     expect(strFromU8(files["xl/worksheets/sheet2.xml"])).toContain('conditionalFormatting sqref="D3:CI5"');
-    expect(strFromU8(files["xl/worksheets/sheet7.xml"])).toContain("_xlfn.LET");
+    const schedule = strFromU8(files["xl/worksheets/sheet7.xml"]);
+    expect(schedule).toContain("_xlfn.LET");
+    expect(schedule).toContain('<f t="shared" si="0" ref="F2:H2">');
+    expect(schedule).toContain('<f t="shared" si="0"/>');
     expect(importProjectWorkbook(workbook).xml).toEqual(original.xml);
   });
 

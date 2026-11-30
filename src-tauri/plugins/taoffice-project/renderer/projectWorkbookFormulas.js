@@ -2,16 +2,13 @@ import { cell, hourTicks, letFormula, shiftBindings, shiftFormula, toTicks, work
 import { columnName, formula } from "./projectWorkbookFile.js";
 import { DAY } from "./scheduleTime.js";
 
-const START_COLUMN = 4;
-const END_COLUMN = 5;
-const CHANGED_COLUMN = 6;
 const taskCell = (column, row) => `Tasks!${column}${row}`;
 const linkCell = (column, row) => `Dependencies!${column}${row}`;
-const absolute = (column, first, last) => `$${columnName(column)}$${first}:$${columnName(column)}$${last}`;
-const stage = (index) => ({
-  start: START_COLUMN + index * 3,
-  finish: END_COLUMN + index * 3,
-  affected: CHANGED_COLUMN + index * 3,
+const taskRange = (column, last) => `${columnName(column)}$2:${columnName(column)}$${last}`;
+const stage = (index, passes) => ({
+  start: 4 + index,
+  finish: 4 + (passes + 1) + index,
+  affected: 4 + 2 * (passes + 1) + index,
 });
 
 function taskInputs(task, calendar) {
@@ -29,7 +26,6 @@ function taskInputs(task, calendar) {
     formula(`IF(${start}="","",${shiftFormula(calendar, `ROUND(${start}*${DAY},0)`, "0", 1)})`, ""),
     formula(`IF(${finish}="","",${shiftFormula(calendar, requestedFinish, "0", -1)})`, ""),
     formula(`--OR(A${row}<>${task.duration},${start}<>"",${finish}<>"",COUNTIF(D${first}:D${last},1)>0)`, 0),
-    "", "", 0,
   ];
 }
 
@@ -55,23 +51,23 @@ function linkInputs({ row, scheduleRow, original, task }, plan) {
       original ? original.lag * 6000 : 0),
     formula(`--OR(${predecessor}<>${originalUid},AND(${predecessor}<>"",OR(B${scheduleRow}<>"${originalType}",N(${lag})<>${originalLag},${normalizedMode}<>"${originalMode}")),`
       + `AND(${predecessor}<>"",COUNTIF(Dependencies!B${task.slots[0].row}:B${task.slots.at(-1).row},${predecessor})>1))`, 0),
-    "", "", 0,
   ];
 }
 
 function linkStage({ row, scheduleRow: index, task }, plan, calendar, previous) {
-  const predecessor = `A${index}`;
-  const range = (column) => absolute(column, 2, plan.tasks.length + 1);
+  const predecessor = `$A${index}`;
+  const range = (column) => taskRange(column, plan.tasks.length + 1);
   const predecessorStart = `INDEX(${range(previous.start)},${predecessor})`;
   const predecessorFinish = `INDEX(${range(previous.finish)},${predecessor})`;
-  const lag = `C${index}`;
-  const time = `IF(LEFT(B${index},1)="S",${predecessorStart},${predecessorFinish})`;
+  const lag = `$C${index}`;
+  const type = `$B${index}`;
+  const time = `IF(LEFT(${type},1)="S",${predecessorStart},${predecessorFinish})`;
   const valid = `AND(ISNUMBER(${predecessorStart}),ISNUMBER(${predecessorFinish}))`;
   const shift = shiftBindings(calendar, "anchor", lag, undefined, "lag");
   const bound = letFormula({ anchor: time, ...shift.variables },
-    `IF(${lag}=0,anchor,IF(LEFT(Dependencies!E${row},7)="Elapsed",anchor+${lag},${shift.result}))`);
-  const duplicate = `COUNTIF(Dependencies!B${task.slots[0].row}:B${task.slots.at(-1).row},Dependencies!B${row})>1`;
-  const value = (side) => `IF(${predecessor}=0,0,IF(${duplicate},NA(),IF(${valid},IF(RIGHT(B${index},1)="${side}",${bound},0),"")))`;
+    `IF(${lag}=0,anchor,IF(LEFT(Dependencies!$E${row},7)="Elapsed",anchor+${lag},${shift.result}))`);
+  const duplicate = `COUNTIF(Dependencies!$B${task.slots[0].row}:$B${task.slots.at(-1).row},Dependencies!$B${row})>1`;
+  const value = (side) => `IF(${predecessor}=0,0,IF(${duplicate},NA(),IF(${valid},IF(RIGHT(${type},1)="${side}",${bound},0),"")))`;
   return [
     formula(value("S"), 0), formula(value("F"), 0),
     formula(`IF(${predecessor}=0,0,INDEX(${range(previous.affected)},${predecessor}))`, 0),
@@ -91,9 +87,9 @@ function earliestFromFinish(calendar) {
 
 function taskStage(task, plan, calendar, bounds, current, previous) {
   const { row, slots, constraint, constraintDate } = task;
-  const duration = `A${row}`;
-  const requestedStart = `B${row}`;
-  const requestedFinish = `C${row}`;
+  const duration = `$A${row}`;
+  const requestedStart = `$B${row}`;
+  const requestedFinish = `$C${row}`;
   const originalStart = toTicks(task.start);
   const originalFinish = toTicks(task.finish);
   const affected = cell(current.affected, row);
@@ -137,26 +133,39 @@ function taskStage(task, plan, calendar, bounds, current, previous) {
   return [
     formula(`IF(ISNUMBER(${previousStart}),${previousStart},IF(${ready},IF(${affected}=0,${originalStart},${calculated}),""))`, originalStart),
     formula(`IF(ISNUMBER(${previousFinish}),${previousFinish},IF(ISNUMBER(${currentStart}),IF(${affected}=0,${originalFinish},${end}),""))`, originalFinish),
-    formula(`IF(ISNUMBER(${previousStart}),${previousAffected},MAX(D${row},${linkRange(current.affected)}))`, 0),
+    formula(`IF(ISNUMBER(${previousStart}),${previousAffected},MAX($D${row},${linkRange(current.affected)}))`, 0),
   ];
 }
 
 // Each pass reads only completed dates from the previous pass. A valid DAG
 // settles in at most one pass per non-summary task, even after editing links.
+// Contiguous columns let Excel reuse one relative formula per row and field.
 export function scheduleSheet(plan, bounds) {
   const rows = [["Duration", "Requested start", "Requested finish", "Changed"]];
   for (const task of plan.tasks) rows.push(task.summary ? [] : taskInputs(task, bounds.calendars.get(task.calendar)));
   for (const link of plan.links) rows.push(linkInputs(link, plan));
   const passes = plan.leafTasks.length;
-  for (let index = 1; index <= passes; index++) {
-    const current = stage(index);
-    const previous = stage(index - 1);
-    for (const task of plan.leafTasks) {
-      rows[task.row - 1].push(...taskStage(task, plan, bounds.calendars.get(task.calendar), bounds, current, previous));
-    }
-    for (const link of plan.links) {
-      rows[link.scheduleRow - 1].push(...linkStage(link, plan, bounds.calendars.get(link.task.calendar), previous));
-    }
+  const previous = stage(0, passes);
+  const current = stage(1, passes);
+  let id = 0;
+  function addStages(row, formulas) {
+    const cells = rows[row - 1];
+    cells[previous.affected] = 0;
+    Object.values(current).forEach((column, index) => {
+      const first = formulas[index];
+      const group = id++;
+      const range = `${cell(column, row)}:${cell(column + passes - 1, row)}`;
+      cells[column] = passes === 1 ? first : { ...first, shared: { id: group, range } };
+      for (let offset = 1; offset < passes; offset++) {
+        cells[column + offset] = { value: first.value, shared: { id: group } };
+      }
+    });
   }
-  return { sheet: { name: "Schedule", hidden: true, rows }, finalStage: stage(passes) };
+  for (const task of plan.leafTasks) {
+    addStages(task.row, taskStage(task, plan, bounds.calendars.get(task.calendar), bounds, current, previous));
+  }
+  for (const link of plan.links) {
+    addStages(link.scheduleRow, linkStage(link, plan, bounds.calendars.get(link.task.calendar), previous));
+  }
+  return { sheet: { name: "Schedule", hidden: true, rows }, finalStage: stage(passes, passes) };
 }
