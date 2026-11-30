@@ -94,6 +94,7 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-oversized.heic"]'
 - assert_text: {selector: '[data-testid="taoffice-image-error"]', contains: This HEIC photo exceeds the preview limits., timeout_sec: 45}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/image-damaged.heic', equals: This is not a HEIC image.}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -105,7 +106,8 @@ verification:
     checkpoints:
     - {step: 70, expectation: The damaged photo reports the decode error.}
     - {step: 73, expectation: The 9000-pixel photo reports the preview limit.}
-    results: [70, 73]
+    - {step: 74, expectation: The malformed source retains its bytes.}
+    results: [70, 73, 74]
   - id: image-recovery
     ui_standard: [UI-BTN-04, UI-FBK-03, UI-KEY-06]
     requirement: Keyboard activation copies the RAW preview error, reports an unavailable system app and retries the original file.

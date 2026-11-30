@@ -6,6 +6,17 @@ const MAX_AXIS = 1600;
 const MAX_PNG_BYTES = 12 * 1024 * 1024;
 const DECODE_TIMEOUT_MS = 25_000;
 
+function hasContainerHeader(bytes) {
+  if (bytes.byteLength < 8) return false;
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const length = header.getUint32(0);
+  if (length === 0) return true;
+  if (length !== 1) return length >= 8 && length <= bytes.byteLength;
+  if (bytes.byteLength < 16) return false;
+  const extended = header.getBigUint64(8);
+  return extended >= 16n && extended <= BigInt(bytes.byteLength);
+}
+
 async function decoderBytes(signal) {
   try {
     const response = await fetch(WASM_URL, { signal });
@@ -66,12 +77,12 @@ async function workerDecode(input, wasm, signal) {
 
 export async function decodeHeif(bytes, signal) {
   signal?.throwIfAborted();
-  if (!bytes.byteLength) throw new Error("format");
   if (bytes.byteLength > MAX_BYTES) throw new Error("limits");
+  if (!hasContainerHeader(bytes)) throw new Error("format");
   const task = new AbortController();
   const abort = () => task.abort(signal.reason);
   signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => task.abort(new Error("limits")), DECODE_TIMEOUT_MS);
+  const timer = setTimeout(() => task.abort(new Error("timeout")), DECODE_TIMEOUT_MS);
   try {
     const wasm = await decoderBytes(task.signal);
     task.signal.throwIfAborted();

@@ -45,6 +45,7 @@ export default function ImageViewer({ document: source }) {
     unsupported: label("此文件格式不支持缩略图。", "This file format does not support thumbnails."),
     format: label("无法解码此 HEIC 照片。", "Could not decode this HEIC photo."),
     limits: label("此 HEIC 照片超出预览限制。", "This HEIC photo exceeds the preview limits."),
+    timeout: label("读取此 HEIC 照片超时。请重试或用系统应用打开。", "This HEIC photo took too long to read. Retry or open it in the system app."),
     engine: label("无法加载 HEIC 解码器。", "Could not load the HEIC decoder."),
     empty: label("文件内容为空。", "The image file is empty."),
     size: label("图片文件超过 32 MiB 的预览上限。", "The image exceeds the 32 MiB preview limit."),

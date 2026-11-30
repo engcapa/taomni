@@ -84,6 +84,7 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-oversized.heic"]'
 - assert_text: {selector: '[data-testid="taoffice-image-error"]', contains: This HEIC photo exceeds the preview limits., timeout_sec: 45}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/image-damaged.heic', equals: This is not a HEIC image.}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -100,7 +101,8 @@ verification:
     - {step: 24, expectation: The damaged file has no rendered thumbnail.}
     - {step: 25, expectation: Opening the original with a system app remains available.}
     - {step: 65, expectation: Opening a 9000-pixel photo reaches the size limit error.}
-    results: [18, 20, 21, 23, 24, 25, 65]
+    - {step: 66, expectation: The malformed source retains its bytes.}
+    results: [18, 20, 21, 23, 24, 25, 65, 66]
   - id: native-image-reads
     ui_standard: [UI-SEL-01]
     requirement: The installed module decodes local files with the expected dimensions and exposes read-only zoom through a native select.
