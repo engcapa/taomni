@@ -5,6 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-pdf, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-PAT-15]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -26,8 +27,8 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-form-toggle"]'
-- click: '[data-testid="taoffice-pdf-form-toggle"]'
+- wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - wait_for: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]:not([readonly])'
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Avery}
 - click: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]'
@@ -56,11 +57,26 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="filled-form.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="filled-form.pdf"]'
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-toggle"]'
-- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-toggle"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
 - assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Avery}
 - eval_readonly:
     expression: document.querySelector('input[data-field]:checked')?.dataset.field === "Approved"
     expect_truthy: true
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: pdf-form-keyboard-entry
+    ui_standard: [UI-PAT-15]
+    requirement: Enter opens the Form tab once the signed editing session can accept input.
+    actions: [21, 41]
+    checkpoints:
+    - {step: 22, expectation: The Contact field is available for keyboard editing.}
+    - {step: 43, expectation: The saved copy opens through the same keyboard command and shows the updated value.}
+    results: [22, 43]
+  visual:
+  - {check: Form editing and saved field, method: automated, reason: The case checks an editable text field and its value after reopening.}
+  native:
+  - {check: Signed module file copy, method: automated, reason: The native file dialog saves the edited PDF and the case checks the source digest.}
