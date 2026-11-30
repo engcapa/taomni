@@ -237,7 +237,7 @@ export default function PdfViewer({ document: source, active, api }) {
       </Button>}
       <span className="taoffice-pdf-title" data-taomni-tooltip={source.name}>{source.name}</span>
     </div>
-    <PdfRibbon label={label} ready={Boolean(selected)} tab={tab} expanded={ribbonExpanded}
+    <PdfRibbon label={label} ready={Boolean(selected && (!nativeWrite || engine))} tab={tab} expanded={ribbonExpanded}
       activate={activateTab} toggle={toggleRibbon} root={ribbon}>
       {(current) => {
         if (current === "home") return <div className="taoffice-pdf-toolbar" role="group"

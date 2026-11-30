@@ -62,7 +62,7 @@ steps:
     selector: '[data-testid="taoffice-pdf-next"]:enabled'
     key: Enter
 - press:
-    selector: '[data-testid="taoffice-pdf-split-document"]'
+    selector: '[data-testid="taoffice-pdf-split-document"]:enabled'
     key: Enter
 - wait_for: '[data-testid="taoffice-pdf-partition-dialog"][role="dialog"][aria-modal="true"]'
 - assert_labelledby_text:

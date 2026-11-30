@@ -9,9 +9,14 @@ ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
 timeout_sec: 450
 steps:
 - open: ${cfg.app.base_url}
-- vault_first_run: taoffice-document
 - wait_for: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- click: '[data-testid="vault-init-button"]'
+- fill: {selector: '[data-testid="vault-setup-pw1"]', value: taoffice-document}
+- fill: {selector: '[data-testid="vault-setup-pw2"]', value: taoffice-document}
+- click: '[data-testid="vault-setup-confirm"]'
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
@@ -102,27 +107,27 @@ verification:
   - id: retain-pdf-form
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
     requirement: The recovery prompt can be dismissed and reopened, then restores the edited field without changing the original file.
-    actions: [32, 59, 48]
+    actions: [37, 64, 53]
     checkpoints:
-    - {step: 31, expectation: Keep uses a close confirmation focused on Cancel.}
-    - {step: 34, expectation: The original bytes match its initial digest.}
-    - {step: 43, expectation: Recovery initially focuses read-only preview.}
-    - {step: 49, expectation: Escape closes the recovery prompt.}
-    - {step: 75, expectation: The edited field is recovered with its value.}
-    results: [31, 34, 43, 49, 75]
+    - {step: 36, expectation: Keep uses a close confirmation focused on Cancel.}
+    - {step: 39, expectation: The original bytes match its initial digest.}
+    - {step: 48, expectation: Recovery initially focuses read-only preview.}
+    - {step: 54, expectation: Escape closes the recovery prompt.}
+    - {step: 80, expectation: The edited field is recovered with its value.}
+    results: [36, 39, 48, 54, 80]
   - id: vault-and-source-password
     ui_standard: [UI-FBK-03, UI-PAT-15]
     requirement: Vault protects the checkpoint and the recovered PDF retains its document password and original-path save.
-    actions: [37, 44, 46, 62, 76]
+    actions: [42, 49, 51, 67, 81]
     checkpoints:
-    - {step: 45, expectation: Recovery explains how to unlock Vault in Settings.}
-    - {step: 47, expectation: The dialog confirms that error details were copied.}
-    - {step: 63, expectation: Cancelling the password prompt leaves a way to retry.}
-    - {step: 67, expectation: The retained PDF rejects the wrong document password.}
-    - {step: 71, expectation: The recovered document still reports encryption.}
-    - {step: 77, expectation: Saving the recovered revision writes it to the original.}
-    - {step: 86, expectation: Reopening the original reads back the edited field.}
-    results: [45, 47, 63, 67, 71, 77, 86]
+    - {step: 50, expectation: Recovery explains how to unlock Vault in Settings.}
+    - {step: 52, expectation: The dialog confirms that error details were copied.}
+    - {step: 68, expectation: Cancelling the password prompt leaves a way to retry.}
+    - {step: 72, expectation: The retained PDF rejects the wrong document password.}
+    - {step: 76, expectation: The recovered document still reports encryption.}
+    - {step: 82, expectation: Saving the recovered revision writes it to the original.}
+    - {step: 91, expectation: Reopening the original reads back the edited field.}
+    results: [50, 52, 68, 72, 76, 82, 91]
   visual:
   - {check: Draft prompt and recovered field, method: automated, reason: The case observes prompt focus and reads the visible input after recovery.}
   native:

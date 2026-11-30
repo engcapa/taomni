@@ -117,7 +117,7 @@ dialogs:
       - &pdf_split_file {dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'}
       - &pdf_split_edit {press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]:enabled', key: Enter}}
       - &pdf_split_next {press: {selector: '[data-testid="taoffice-pdf-next"]:enabled', key: Enter}}
-      - &pdf_split_open {press: {selector: '[data-testid="taoffice-pdf-split-document"]', key: Enter}}
+      - &pdf_split_open {press: {selector: '[data-testid="taoffice-pdf-split-document"]:enabled', key: Enter}}
   - slug: pdf-split-native
     title: The signed PDF split confirmation restores focus to its page action
     covers: [F-FILEOPEN-1, F-Modules-1]

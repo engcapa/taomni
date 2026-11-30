@@ -27,9 +27,9 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: ArrowRight}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]:enabled', key: ArrowRight}
 - assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
-- select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: note}
+- select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]:enabled', value: note}
 - fill: {selector: '[data-testid="taoffice-pdf-edit-note"]', value: Check contract totals}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: ArrowRight}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: Enter}
