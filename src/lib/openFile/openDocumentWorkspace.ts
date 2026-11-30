@@ -3,6 +3,7 @@ import { useExplorerStore } from "../../stores/explorerStore";
 import { useRecentFilesStore } from "../../stores/app/recentFiles";
 import type { FileViewerTabInfo } from "../../types";
 import { isDocumentWorkspace, type DocumentWorkspace } from "../documentWorkspaces";
+import { isDelimitedFile } from "./classifyFile";
 import { documentProvider } from "./documentProvider";
 import { documentPathKey } from "./pathIdentity";
 
@@ -20,7 +21,8 @@ export function openDocumentWorkspace(workspace: DocumentWorkspace, viewer: File
 }
 
 export function workspaceForViewer(viewer: FileViewerTabInfo): DocumentWorkspace | undefined {
-  if (viewer.mode === "notepad" || viewer.mode === "source" || viewer.kind === "text") return "notepad";
+  if (viewer.mode === "notepad" || viewer.mode === "source") return "notepad";
+  if (viewer.kind === "text" && !isDelimitedFile(viewer.path)) return "notepad";
   const slug = documentProvider(viewer.path, viewer.kind === "document")?.slug;
   return slug && isDocumentWorkspace(slug) ? slug : undefined;
 }

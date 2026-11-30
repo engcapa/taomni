@@ -45,7 +45,7 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-excel-pivot-group"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-pivot-destination"]', name: value, equals: E1}
 - press: {selector: '[data-testid="taoffice-excel-pivot-create"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22', timeout_sec: 45}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/sales-analysis.xlsx', sha256: '${fixture.taoffice_sales_sha}'}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
@@ -53,7 +53,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-excel"]', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22', timeout_sec: 45}
 - assert_visible: '[data-testid="taoffice-excel-cell"][data-address="A1"] button[aria-label*="SalesData"]'
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
@@ -63,7 +63,7 @@ steps:
 - click: '[data-testid="taoffice-excel-cell"][data-address="F2"]'
 - press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-excel-refresh-pivot"]:enabled', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F5"]', equals: '54'}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'

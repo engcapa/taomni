@@ -25,12 +25,14 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   addTab: (tab) =>
     set((s) => {
+      const activeSideTab = ["home", "workspaces", "agents", "explorer"].includes(s.activeSideTab)
+        || isDocumentWorkspace(s.activeSideTab) ? "sessions" : s.activeSideTab;
       if (tab.type === "servers") {
         const existing = s.tabs.find((item) => item.type === "servers");
         if (existing) {
           return {
             activeTabId: existing.id,
-            activeSideTab: ["home", "workspaces", "agents", "explorer"].includes(s.activeSideTab) ? "sessions" : s.activeSideTab,
+            activeSideTab,
             tabFilter: null,
             terminalSplitActive: false,
             statusMessage: tr("status.openedTab", { title: existing.title }),
@@ -52,7 +54,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       return {
         tabs: nextTabs,
         activeTabId: tab.id,
-        activeSideTab: ["home", "workspaces", "agents", "explorer"].includes(s.activeSideTab) ? "sessions" : s.activeSideTab,
+        activeSideTab,
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         // A freshly opened tab must be visible, so drop any active focus filter.

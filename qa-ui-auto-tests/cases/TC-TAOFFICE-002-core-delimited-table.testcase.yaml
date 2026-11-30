@@ -1,5 +1,5 @@
 id: TC-TAOFFICE-002
-title: Core opens a TSV table and switches the same document to Notepad source
+title: Core previews a TSV table and opens its source in Tao Notepad
 description: Verify quoted punctuation and multiline cells from an isolated file and use the source button from the keyboard.
 modes: [browser, native]
 covers: [F-FILEOPEN-1, F-EXPLORER-1]
@@ -30,7 +30,7 @@ steps:
 - press:
     selector: '[data-testid="delimited-source"]'
     key: Enter
-- wait_for: '[data-testid="viewer-editor"] .cm-content'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="viewer-editor"] .cm-content'
 - assert_text:
     selector: '[data-testid="viewer-editor"] .cm-content'
     contains: '"Metro, East"'

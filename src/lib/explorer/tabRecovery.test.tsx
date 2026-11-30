@@ -49,6 +49,15 @@ describe("dedicated Explorer recovery", () => {
     expect(readExplorerTabSnapshot().tabs).toEqual([]);
   });
 
+  it("restores a delimited table preview and its separate Notepad tab", () => {
+    const table: Tab = { ...viewer, title: "data.csv", fileViewer: { ...viewer.fileViewer!, path: "/current/data.csv" } };
+    const text: Tab = { ...table, id: "text", fileWorkspace: "notepad", fileViewer: { ...table.fileViewer!, mode: "notepad" } };
+    writeExplorerTabSnapshot([table, text], table.id, undefined, { notepad: text.id });
+    expect(readExplorerTabSnapshot()).toMatchObject({
+      tabs: [table, text], activeTabId: table.id, activeDocumentTabs: { notepad: text.id },
+    });
+  });
+
   it("restores into the dedicated store and records close removal including the final empty snapshot", () => {
     writeExplorerTabSnapshot([explorer], explorer.id);
     const { unmount } = renderHook(() => useExplorerTabRecovery());

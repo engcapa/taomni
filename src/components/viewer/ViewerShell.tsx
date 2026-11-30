@@ -9,7 +9,7 @@ import { useViewerLabels } from "./viewerLabels";
 import { ViewerDiff } from "./ViewerDialogs";
 import { NotepadEditor } from "../notepad/NotepadEditor";
 import { DelimitedDocumentPane } from "./DelimitedDocumentPane";
-import { fileExtension } from "../../lib/openFile/classifyFile";
+import { isDelimitedFile } from "../../lib/openFile/classifyFile";
 import { readViewerDrafts } from "../../stores/viewerDrafts";
 import { ModuleDocumentPane } from "./ModuleDocumentPane";
 import { viewerReleaseTemp } from "../../lib/viewer";
@@ -48,7 +48,7 @@ export function ViewerShell(props: ViewerShellProps) {
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
     return <ModuleDocumentPane key={viewer.path} viewer={viewer} active={active} />;
   }
-  if (viewer.mode !== "source" && viewer.mode !== "notepad" && ["csv", "tsv"].includes(fileExtension(viewer.path))
+  if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)
     && !useDocumentStore.getState().documents[key]?.dirty && !readViewerDrafts()[key]) {
     return <DelimitedDocumentPane key={key} {...props} host={explorerHost} />;
   }

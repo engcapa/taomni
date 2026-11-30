@@ -101,6 +101,18 @@ describe("global open file routing", () => {
     expect(useAppStore.getState().activeSideTab).toBe("taoffice-excel");
     expect(useExplorerStore.getState().tabs).toHaveLength(2);
   });
+  it.each(["CSV", "tsv"])("keeps the %s table preview in Explorer and supports explicit Notepad", async (extension) => {
+    const path = `/docs/table.${extension}`;
+    useAppStore.setState({ activeSideTab: "explorer" });
+    const preview = await openFile(path, { context: "explorer" });
+    expect(useExplorerStore.getState().activeTabId).toBe(preview);
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
+
+    const notepad = await openFile(path, { context: "explorer", mode: "notepad" });
+    expect(notepad).not.toBe(preview);
+    expect(useExplorerStore.getState().activeDocumentTabs.notepad).toBe(notepad);
+    expect(useAppStore.getState().activeSideTab).toBe("notepad");
+  });
   it("does not reroute Explorer double-clicks through a saved workspace association", async () => {
     useAppStore.setState({ activeSideTab: "explorer" });
     setFileOpenPreferences({ associations: { rs: "workspace", md: "workspace", html: "workspace" } });

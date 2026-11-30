@@ -8,7 +8,7 @@ import { useRecentFilesStore } from "../../stores/app/recentFiles";
 import { explorerCanonicalPath } from "../explorer";
 import { basename, sftpOpenPath } from "../sftp";
 import { openPlatformCodeWorkspace } from "../openPlatformCodeWorkspace";
-import { classifyFile, fileExtension, supportsFileViewer } from "./classifyFile";
+import { classifyFile, fileExtension, isDelimitedFile, supportsFileViewer } from "./classifyFile";
 import { getFileHandler, UnavailableFileHandlerError } from "./handlers";
 import { useFileOpenPreferences } from "./preferences";
 import { documentPathKey, UNTITLED_KEY_PREFIX } from "./pathIdentity";
@@ -172,8 +172,10 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     const key = documentPathKey(path);
     const readOnlyReason = input.readOnlyReason ?? (input.source && input.source !== "local" ? "只读副本 / Read-only copy" : undefined);
     const resolvedViewerMode: FileViewerTabInfo["mode"] = mode === "source" ? "source" : mode === "notepad" ? "notepad" : "taomni";
-    const workspace = explicitNotepad || (mode === "taomni" && !provider && kind === "text" && !options.workspaceId) ? "notepad"
-      : (!explicitNotepad && provider && isDocumentWorkspace(provider.slug) ? provider.slug : undefined);
+    const useNotepad = explicitNotepad || (
+      mode === "taomni" && !provider && kind === "text" && !options.workspaceId && !isDelimitedFile(input.path)
+    );
+    const workspace = useNotepad ? "notepad" : provider && isDocumentWorkspace(provider.slug) ? provider.slug : undefined;
     if (workspace) {
       if (!explicitNotepad && workspace === "notepad" && !readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty) {
         const code = activateCodeDocument(path);
