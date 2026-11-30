@@ -14,12 +14,16 @@ export function readSlideTransition(xml) {
   let transition;
   let effect;
   let unsupported = false;
+  let hidden = false;
   let prefix = "";
   parser.on("opentagstart", () => { start = xml.lastIndexOf("<", parser.position - 1); });
   parser.on("opentag", (tag) => {
     const parent = ancestors.at(-1);
     const node = { tag, start, openEnd: parser.position };
-    if (!ancestors.length && tag.prefix) prefix = tag.prefix + ":";
+    if (!ancestors.length) {
+      if (tag.prefix) prefix = tag.prefix + ":";
+      hidden = ["0", "false"].includes(tag.attributes.show?.value);
+    }
     if (ancestors.length === 1 && (isPresentation(node, "timing") || isPresentation(node, "extLst"))) {
       insertion ??= start;
     }
@@ -42,7 +46,7 @@ export function readSlideTransition(xml) {
   });
   parser.on("doctype", () => { throw new Error("Presentation XML cannot declare a document type."); });
   parser.write(xml).close();
-  return { prefix, insertion, transition, effect, value: unsupported ? "other" : effect?.tag.local ?? "none" };
+  return { prefix, insertion, transition, effect, hidden, value: unsupported ? "other" : effect?.tag.local ?? "none" };
 }
 
 export function changeSlideTransition(xml, value) {

@@ -1,0 +1,119 @@
+id: TC-TAOFFICE-088
+title: PowerPoint applies object animations and plays them in order
+description: Save and reopen both entrance effects through the signed plugin, then verify the rendered show.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-BTN-03, UI-CHK-01, UI-KEY-06, UI-FOC-02, UI-PAT-15, UI-PNL-01, UI-DLG-04, UI-DLG-07]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-animation"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-animation-open"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-animation-target"]'
+- select_option: {selector: '[data-testid="taoffice-ppt-animation-target"]', value: '3'}
+- press: {selector: '[data-testid="taoffice-ppt-animation-fade"]', key: Space}
+- wait_for: {selector: '[data-testid="taoffice-ppt-animation-item"][data-shape="3"][data-effect="fade"]', timeout_sec: 30}
+- select_option: {selector: '[data-testid="taoffice-ppt-animation-target"]', value: '4'}
+- press: {selector: '[data-testid="taoffice-ppt-animation-appear"]', key: Space}
+- wait_for: {selector: '[data-testid="taoffice-ppt-animation-item"][data-shape="4"][data-effect="appear"]', timeout_sec: 30}
+- assert_visible: '[data-testid="taoffice-ppt-animation-item"][data-shape="3"]:first-child + [data-testid="taoffice-ppt-animation-item"][data-shape="4"]'
+- press: {selector: '[data-testid="taoffice-ppt-animation-close"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-animation-open"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-animation-open"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-show"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-show-current"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-show-close"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"][data-step="0"][data-revealed=""]', timeout_sec: 30}
+- eval_readonly:
+    expression: >-
+      document.querySelector(".taoffice-ppt-show-stage canvas:first-child").getContext("2d").getImageData(
+      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").width * .13),
+      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").height * .52), 1, 1).data[0] > 200
+- press: ArrowRight
+- wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"][data-step="1"][data-revealed="3"]', timeout_sec: 30}
+- eval_readonly:
+    expression: >-
+      document.querySelector(".taoffice-ppt-show-stage canvas:first-child").getContext("2d").getImageData(
+      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").width * .13),
+      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").height * .52), 1, 1).data[0] > 200
+- press: {selector: '[data-testid="taoffice-ppt-show-next"]', key: Space}
+- wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"][data-step="2"][data-revealed="3 4"]', timeout_sec: 30}
+- eval_readonly:
+    expression: >-
+      document.querySelector(".taoffice-ppt-show-stage canvas:first-child").getContext("2d").getImageData(
+      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").width * .13),
+      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").height * .52), 1, 1).data[0] < 75
+- screenshot: power-point-playback.png
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-ppt-show-current"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: animation-effects
+    ui_standard: [UI-BTN-03, UI-CHK-01, UI-FOC-02, UI-KEY-06, UI-PNL-01]
+    requirement: The animation pane edits the selected objects in click order and returns focus to its ribbon trigger.
+    actions: [21, 23, 24, 26, 27, 30]
+    checkpoints:
+    - {step: 22, expectation: Opening the pane focuses its target input.}
+    - {step: 25, expectation: The first shape gains the Fade effect.}
+    - {step: 28, expectation: The second shape gains the Appear effect.}
+    - {step: 29, expectation: The pane lists the effects in their playback order.}
+    - {step: 31, expectation: Closing the pane restores ribbon focus.}
+    results: [22, 25, 28, 29, 31]
+  - id: signed-original
+    ui_standard: [UI-PAT-15]
+    requirement: The signed plugin writes the two effects to the original PPTX.
+    actions: [33, 37]
+    checkpoints:
+    - {step: 32, expectation: The bytes are unchanged until Save.}
+    - {step: 34, expectation: Save clears the unsaved indicator.}
+    - {step: 38, expectation: The same presentation is reopened.}
+    - {step: 48, expectation: Both effects load from the reopened file.}
+    results: [32, 34, 38, 48]
+  - id: slide-show
+    ui_standard: [UI-DLG-04, UI-DLG-07, UI-FOC-02, UI-KEY-06, UI-PAT-15]
+    requirement: The owning window shows one object per advance and Escape resumes the originating slide.
+    actions: [40, 44, 47, 51]
+    checkpoints:
+    - {step: 41, expectation: The close control receives focus.}
+    - {step: 42, expectation: Both animated objects start hidden.}
+    - {step: 43, expectation: The rendered rectangle area shows the slide background.}
+    - {step: 45, expectation: ArrowRight reveals only the first object.}
+    - {step: 46, expectation: The rectangle area still shows the slide background.}
+    - {step: 48, expectation: Space on Next reveals the second object.}
+    - {step: 49, expectation: The published canvas pixels contain the dark rectangle.}
+    - {step: 52, expectation: Escape restores the originating command.}
+    - {step: 53, expectation: The same slide remains selected in the document workspace.}
+    results: [41, 42, 43, 45, 46, 48, 49, 52, 53]
+  visual:
+  - {check: Revealed object pixels, method: automated, reason: Sample the rectangle location in the painted stage.}
+  native:
+  - {check: Original path, method: automated, reason: The signed plugin saves the original file and loads the effects after reopen.}

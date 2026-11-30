@@ -6,6 +6,7 @@ import { changeSlideTransition, readSlideTransition, slideTransitionKey } from "
 import { patchSlideFrames } from "./presentationTransforms.js";
 import { applySlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
 import { patchSlideConnectors, slideConnectorKey } from "./presentationConnections.js";
+import { hideAnimatedShapes, patchSlideAnimations, slideAnimationKey } from "./presentationAnimations.js";
 import {
   checkedRelationships, CONTENT_TYPES, decoder, encoder, internalTarget,
   invalidPackage, MAX_XML_BYTES, parseXml, PRESENTATION_NS, relationshipOwner, relationshipPart, relationships, targetPath,
@@ -62,7 +63,8 @@ function presentationSlides(parts, file, root) {
     seen.add(path);
     const xml = decoder.decode(parts[path]);
     const { paragraphs, visible } = slideParagraphs(xml);
-    return { path, relationshipId: id, xml, visible, transition: readSlideTransition(xml).value,
+    const transition = readSlideTransition(xml);
+    return { path, relationshipId: id, xml, visible, transition: transition.value, hidden: transition.hidden,
       paragraphs: paragraphs.map((paragraph) => ({ ...paragraph, id: index + "/" + paragraph.index })) };
   });
 }
@@ -104,7 +106,7 @@ export function openPresentation(bytes, sharedParts) {
   };
 }
 
-function changedParts(presentation, edits, { writeTransitions = false } = {}) {
+function changedParts(presentation, edits, { writeTiming = false, playback } = {}) {
   const parts = { ...presentation.parts };
   applySlideOrder(parts, presentation, edits.get(SLIDE_ORDER_EDIT));
   let layouts;
@@ -112,8 +114,10 @@ function changedParts(presentation, edits, { writeTransitions = false } = {}) {
     let xml = patchSlideText(slide.xml, slide.paragraphs, edits);
     xml = patchSlideFrames(xml, slide, presentation, edits);
     xml = patchSlideConnectors(xml, presentation, edits.get(slideConnectorKey(slide.path)));
-    const transition = writeTransitions && edits.get(slideTransitionKey(slide.path));
+    const transition = writeTiming && edits.get(slideTransitionKey(slide.path));
     if (transition) xml = changeSlideTransition(xml, transition);
+    if (writeTiming) xml = patchSlideAnimations(xml, presentation, edits.get(slideAnimationKey(slide.path)));
+    if (playback?.path === slide.path) xml = hideAnimatedShapes(xml, playback.hidden);
     if (xml !== slide.xml) parts[slide.path] = encoder.encode(xml);
     const layout = edits.get(slideLayoutKey(slide.path));
     if (layout) applySlideLayout(parts, slide.path, layout, layouts ??= slideLayouts(presentation));
@@ -121,8 +125,8 @@ function changedParts(presentation, edits, { writeTransitions = false } = {}) {
   return parts;
 }
 
-export function presentationPreviewBytes(presentation, edits) {
-  const parts = changedParts(presentation, edits);
+export function presentationPreviewBytes(presentation, edits, playback) {
+  const parts = changedParts(presentation, edits, { playback });
   for (const file of Object.keys(parts)) {
     if (!file.toLowerCase().endsWith(".rels")) continue;
     const root = relationships(parts, file);
@@ -141,7 +145,7 @@ export function presentationPreviewBytes(presentation, edits) {
 export function savePresentationCopy(presentation, edits) {
   if (!edits.size && presentation.bytes) return presentation.bytes;
   if (!presentation.editable) throw new Error("This presentation is read-only.");
-  const parts = changedParts(presentation, edits, { writeTransitions: true });
+  const parts = changedParts(presentation, edits, { writeTiming: true });
   applyPresentationNotes(parts, presentation, edits);
   const output = archive(parts, 6);
   if (output.length > MAX_COPY_BYTES) throw new Error("The presentation copy exceeds 32 MiB.");

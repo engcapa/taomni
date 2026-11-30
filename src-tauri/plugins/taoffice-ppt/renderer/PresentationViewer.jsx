@@ -19,7 +19,10 @@ import { SlideTransitions } from "./SlideTransitions.jsx";
 import { SlideMasterLayout } from "./SlideMasterLayout.jsx";
 import { SlideConnectorControl, useSlideConnectors } from "./SlideConnectors.jsx";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
+import { useSlideAnimationEditor } from "./SlideAnimations.jsx";
+import { SlideShow, SlideShowCommands } from "./SlideShow.jsx";
 import styles from "./presentationViewer.css?inline";
+import animationStyles from "./slideShow.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } = React;
@@ -63,7 +66,7 @@ export default function PresentationViewer({ document: source, active }) {
 
   const outcome = load?.source === source && load.attempt === attempt ? load : null;
   return <section className="taoffice-ppt" aria-label={source.name} data-testid="taoffice-ppt">
-    <style>{styles}</style>
+    <style>{styles}{animationStyles}</style>
     {outcome?.presentation ? <Presentation source={source} presentation={outcome.presentation} active={active} label={label} legacy={legacy} />
       : outcome?.converting ? <div className="taoffice-ppt-feedback">
         <p role="status">{label("正在转换演示文稿…", "Converting presentation…")}</p>
@@ -86,7 +89,9 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const [selectedSlide, setSelectedSlide] = useState(base.slides[0].path);
   const [mode, setMode] = useState("preview");
   const [requestedBox, setRequestedBox] = useState(null);
+  const [selectedShape, setSelectedShape] = useState(null);
   const [master, setMaster] = useState(null);
+  const [show, setShow] = useState(null);
   const editButton = useRef(null);
   const newButton = useRef(null);
   const editField = useRef(null);
@@ -117,7 +122,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new" && !master;
   const permitted = canSave && presentation.canReorder;
   const permitCanvasEdits = canSave && presentation.editable;
-  const boxes = useMemo(() => permitCanvasEdits ? canvasTextBoxes(presentation, page) : [], [permitCanvasEdits, presentation, page]);
+  const boxes = useMemo(() => canvasTextBoxes(presentation, page), [presentation, page]);
   const layouts = useMemo(() => slideLayouts(presentation), [presentation]);
   const editingMaster = Boolean(master);
   const layoutOptions = useMemo(() => editingMaster ? availableSlideLayouts(presentation.parts, page.path, layouts) : [],
@@ -190,13 +195,25 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
 
   const editReason = !presentation.editable ? label("此演示文稿受保护。", "This presentation is protected.")
     : !page.paragraphs.length ? label("此幻灯片没有可编辑的文本。", "This slide has no editable text.") : "";
-  const titles = slides.map(item => draft.edits.get(item.paragraphs[0]?.id) ?? item.visible[0] ?? "");
+  const titles = useMemo(() => slides.map(item => draft.edits.get(item.paragraphs[0]?.id) ?? item.visible[0] ?? ""),
+    [slides, draft.edits]);
   const slideTitle = titles[slide];
   const description = slideTitle ? pageStatus + " · " + slideTitle : pageStatus;
   const textBoxLabel = label("文本框", "Text box");
   const canvasUnavailable = mode !== "preview" || Boolean(master) || !permitCanvasEdits || structure.pending || draft.saving;
   const connector = useSlideConnectors({ presentation, path: page.path, boxes, draft, active,
     editable: !canvasUnavailable, label });
+  const canPlay = active && mode === "preview" && !master && !structure.pending && !connector.choosing && Boolean(preview);
+  const canStartShow = canPlay && slides.some((item) => !item.hidden);
+  const animationEditor = useSlideAnimationEditor({ slide: page, draft, boxes, selection: selectedShape,
+    available: mode === "preview" && !master, editable: !canvasUnavailable && !connector.choosing, active, label });
+  useEffect(() => { if (!active) setShow(null); }, [active]);
+
+  function startShow(current, trigger) {
+    if (!canStartShow) return;
+    const start = (current ? slides.slice(slide) : slides).find((item) => !item.hidden) ?? slides.find((item) => !item.hidden);
+    setShow({ path: start.path, trigger });
+  }
   const canvasReason = !permitCanvasEdits ? label("当前演示文稿为只读。", "This presentation is read-only.")
     : mode !== "preview" || master ? label("先返回幻灯片画布。", "Return to the slide canvas first.")
       : canvasUnavailable ? label("正在更新演示文稿…", "Updating presentation…") : "";
@@ -233,6 +250,13 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
 
   return <div ref={surface} className="taoffice-ppt-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (canStartShow && event.key === "F5" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey
+      && !event.target.closest('input, textarea, select, [contenteditable="true"]')) {
+      event.preventDefault();
+      event.stopPropagation();
+      startShow(event.shiftKey, document.activeElement);
+      return;
+    }
     if (connector.choosing && event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -332,6 +356,16 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             canPreview={mode === "preview" && active && !master} label={label}
             onPreview={(effect) => setTransitionPreview({ path: page.path, effect })} />,
         }] },
+        { id: "animation", label: label("动画", "Animations"), groups: [{
+          label: label("动画", "Animations"),
+          content: animationEditor.controls((entry, trigger) => {
+            if (canPlay && entry) setShow({ path: page.path, preview: entry, trigger });
+          }),
+        }] },
+        { id: "show", label: label("幻灯片放映", "Slide Show"), groups: [{
+          label: label("开始放映", "Start slide show"),
+          content: <SlideShowCommands canStart={canStartShow} platform={source.platform} onStart={startShow} label={label} />,
+        }] },
         { id: "view", label: label("视图", "View"), groups: [{
           label: label("导航", "Navigation"),
           content: <>
@@ -369,7 +403,10 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
         canvas={permitCanvasEdits ? { boxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
+          onSelect: (id) => setSelectedShape((previous) => previous?.id === id && previous.path === page.path
+            ? previous : { path: page.path, id }),
           requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
+        sidePanel={animationEditor.panel}
         transition={active && transitionPreview?.path === page.path ? transitionPreview : null}
         changeStructure={permitted && mode === "preview" && !master ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>
@@ -390,8 +427,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         <Button data-testid="taoffice-ppt-next" disabled={slide === count - 1}
           onClick={() => select(slide + 1)}>{label("下一张", "Next slide")}</Button>
       </footer>
-      {mode === "preview" && <p className="taoffice-ppt-feedback">{label("静态预览。动画和部分嵌入对象请在 PowerPoint 中查看。",
-        "Static preview. Open in PowerPoint for animations and some embedded objects.")}</p>}
     </> : editor || <p className="taoffice-ppt-feedback" role="alert">{label("无法准备演示文稿预览。", "Could not prepare the presentation preview.")}</p>}
+    {show && active && <SlideShow opening={show} presentation={presentation} slides={slides} titles={titles}
+      edits={draft.edits} close={() => setShow(null)} label={label} />}
   </div>;
 }

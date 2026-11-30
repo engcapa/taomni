@@ -17182,6 +17182,72 @@ controls:
   - id: taoffice-ppt-connector-status
     selector: '[data-testid="taoffice-ppt-connector-status"]'
     kind: display
+  - id: taoffice-ppt-animation-open
+    selector: '[data-testid="taoffice-ppt-animation-open"]'
+    kind: interactive
+  - id: taoffice-ppt-ribbon-tab-animation
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-animation"]'
+    kind: interactive
+  - id: taoffice-ppt-ribbon-tab-show
+    selector: '[data-testid="taoffice-ppt-ribbon-tab-show"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-close
+    selector: '[data-testid="taoffice-ppt-animation-close"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-preview
+    selector: '[data-testid="taoffice-ppt-animation-preview"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-clear
+    selector: '[data-testid="taoffice-ppt-animation-clear"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-target
+    selector: '[data-testid="taoffice-ppt-animation-target"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-appear
+    selector: '[data-testid="taoffice-ppt-animation-appear"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-fade
+    selector: '[data-testid="taoffice-ppt-animation-fade"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-fly
+    selector: '[data-testid="taoffice-ppt-animation-fly"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-zoom
+    selector: '[data-testid="taoffice-ppt-animation-zoom"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-none
+    selector: '[data-testid="taoffice-ppt-animation-none"]'
+    kind: interactive
+  - id: taoffice-ppt-animation-pane
+    selector: '[data-testid="taoffice-ppt-animation-pane"]'
+    kind: display
+  - id: taoffice-ppt-animation-item
+    selector: '[data-testid="taoffice-ppt-animation-item"]'
+    kind: display
+  - id: taoffice-ppt-show-first
+    selector: '[data-testid="taoffice-ppt-show-first"]'
+    kind: interactive
+  - id: taoffice-ppt-show-current
+    selector: '[data-testid="taoffice-ppt-show-current"]'
+    kind: interactive
+  - id: taoffice-ppt-show-close
+    selector: '[data-testid="taoffice-ppt-show-close"]'
+    kind: interactive
+  - id: taoffice-ppt-show-back
+    selector: '[data-testid="taoffice-ppt-show-back"]'
+    kind: interactive
+  - id: taoffice-ppt-show-next
+    selector: '[data-testid="taoffice-ppt-show-next"]'
+    kind: interactive
+  - id: taoffice-ppt-show
+    selector: '[data-testid="taoffice-ppt-show"]'
+    kind: display
+  - id: taoffice-ppt-show-scene
+    selector: '[data-testid="taoffice-ppt-show-scene"]'
+    kind: display
+  - id: taoffice-ppt-show-image
+    selector: '[data-testid="taoffice-ppt-show-image"]'
+    kind: display
   - id: taoffice-ppt-canvas
     selector: '[data-testid="taoffice-ppt-canvas"]'
     kind: display

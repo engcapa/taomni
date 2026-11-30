@@ -26,7 +26,7 @@ function isSameSlide(previous, next) {
 }
 
 export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder,
-  platform, changeStructure, canvas, transition, children }) {
+  platform, changeStructure, canvas, transition, onImageReady, sidePanel, children }) {
   const frame = useRef(null);
   const previewImage = useRef(null);
   const [previewedTransition, setPreviewedTransition] = useState(null);
@@ -173,7 +173,10 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   const transitionPlayed = transition && previewedTransition?.request === transition && previewedTransition.image === image;
   const content = image ? <img ref={previewImage} key={image} src={image} alt={description} data-testid="taoffice-ppt-preview"
     data-transition-preview={transitionPlayed ? transition.effect : undefined}
-    data-image-ready={current?.url === image && decoded === image} onLoad={() => setDecoded(image)}
+    data-image-ready={current?.url === image && decoded === image} onLoad={(event) => {
+      setDecoded(image);
+      if (current?.url === image) onImageReady?.(event.currentTarget);
+    }}
     onError={() => setResult(value => value?.url === image
       ? { ...value, url: undefined, failure: "image-decode" } : value)} /> : current?.failure ? <>
     <p role="alert" data-render-error={current.failure} className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
@@ -190,7 +193,9 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       {canvas ? <SlideCanvas key={slideId} width={width} height={height} active={active}
         boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
         connector={canvas.connector} connections={canvas.connections}
-        dimensions={canvas.dimensions} path={slideId} busy={canvas.busy} platform={platform} label={label}>{content}</SlideCanvas> : content}
+        onSelect={canvas.onSelect} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
+        platform={platform} label={label}>{content}</SlideCanvas> : content}
     </div>}
+    {sidePanel}
   </div>;
 }

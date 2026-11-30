@@ -8,7 +8,7 @@ import { useCanvasTransform } from "./useCanvasTransform.js";
 const { React } = globalThis.__taomniHost;
 
 export function SlideCanvas({ width, height, active, boxes, draft, requested, label, dimensions, path, busy, platform,
-  connector, connections = [], children }) {
+  connector, connections = [], onSelect, children }) {
   const root = React.useRef(null);
   const input = React.useRef(null);
   const buttons = React.useRef(new Map());
@@ -170,9 +170,15 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
             data-connector-start={startChosen || undefined}
             data-shape-x={frame?.x} data-shape-y={frame?.y} data-shape-width={frame?.width} data-shape-height={frame?.height}
             data-movable={!connector && box.move || undefined} {...(!connector && box.move && transform.pointer(box, frame, false))}
-            aria-pressed={connector ? startChosen : box.id === selected} onFocus={() => setSelected(box.id)} onClick={() => {
+            aria-pressed={connector ? startChosen : box.id === selected} onFocus={() => {
+              setSelected(box.id);
+              if (!connector) onSelect?.(box.id);
+            }} onClick={() => {
               if (connector) connector.pick(box.id);
-              else setSelected(box.id);
+              else if (selected !== box.id) {
+                setSelected(box.id);
+                onSelect?.(box.id);
+              }
             }}
             onDoubleClick={() => { if (!connector) start(box); }} onKeyDown={(event) => {
               if (connector || !box.move || !transform.nudge(event, box, frame, false)) navigate(event, box, index);
