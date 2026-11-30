@@ -16899,6 +16899,7 @@ TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开
 TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
 TC-TAOFFICE-113/114 验证 Word 的选区格式、内置段落样式、独立撤销、签名 BetterOffice 资源和原路径读回。
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
+TC-TAOFFICE-116/117 验证键盘新建 ZIP 与 7z、原生文件选择、在独立归档副本增删成员及精确提取。
 
 <!-- feature
 id: F-FILEOPEN-1
@@ -16911,6 +16912,7 @@ files:
   - src/components/viewer/DelimitedDocumentPane.tsx
   - src-tauri/src/viewer/tiff_preview.rs
   - src/components/viewer/ArchiveViewer.tsx
+  - src/components/viewer/ArchiveCompression.tsx
   - src-tauri/src/viewer/archive.rs
   - src-tauri/src/viewer/archive/tar_archive.rs
   - src-tauri/src/viewer/archive/compressed_file.rs
@@ -17089,6 +17091,46 @@ controls:
   - id: archive-preview
     selector: '[data-testid="archive-preview"]'
     kind: interactive
+  - id: archive-compression-new
+    selector: '[data-testid="archive-compression-new"]'
+    kind: interactive
+  - id: archive-compression-copy
+    selector: '[data-testid="archive-compression-copy"]'
+    kind: interactive
+  - id: archive-compression-dialog
+    selector: '[data-testid="archive-compression-dialog"]'
+    kind: display
+    optional: true
+  - id: archive-compression-format
+    selector: '[data-testid="archive-compression-format"]'
+    kind: interactive
+  - id: archive-compression-add
+    selector: '[data-testid="archive-compression-add"]'
+    kind: interactive
+  - id: archive-compression-include
+    selector: '[data-testid="archive-compression-include"]'
+    kind: interactive
+    optional: true
+  - id: archive-compression-remove
+    selector: '[data-testid="archive-compression-remove"]'
+    kind: interactive
+  - id: archive-compression-submit
+    selector: '[data-testid="archive-compression-submit"]'
+    kind: interactive
+  - id: archive-compression-close
+    selector: '[data-testid="archive-compression-close"]'
+    kind: interactive
+    optional: true
+  - id: archive-compression-output
+    selector: '[data-testid="archive-compression-output"]'
+    kind: display
+  - id: archive-compression-open
+    selector: '[data-testid="archive-compression-open"]'
+    kind: interactive
+  - id: archive-compression-error
+    selector: '[data-testid="archive-compression-error"]'
+    kind: display
+    optional: true
   - id: archive-output
     selector: '[data-testid="archive-output"]'
     kind: display

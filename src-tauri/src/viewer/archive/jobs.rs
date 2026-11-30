@@ -1,5 +1,8 @@
 //! Profile-owned background extraction independent of the file viewer.
-use super::stage::{Publication, Source, Stage, StageStamp, Target, read_json, save_json};
+use super::stage::{
+    Publication, Source, Stage, StageStamp, Target, read_json_with_limit, save_json,
+};
+use super::writer;
 use super::{Entry, MAX_TOTAL, Selection, invalid, output_paths, visit_open};
 use crate::viewer::paths::display;
 use rars::ReadCancellation;
@@ -10,11 +13,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
+mod compression;
+pub(crate) use compression::start_compression;
+
+const MAX_JOURNAL_BYTES: u64 = 8 * 1024 * 1024;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Phase {
     Preparing,
     Extracting,
+    Compressing,
     Verifying,
     Publishing,
     Cancelling,
@@ -25,7 +34,10 @@ enum Phase {
 
 impl Phase {
     fn cancellable(self) -> bool {
-        matches!(self, Self::Preparing | Self::Extracting | Self::Verifying)
+        matches!(
+            self,
+            Self::Preparing | Self::Extracting | Self::Compressing | Self::Verifying
+        )
     }
 
     fn active(self) -> bool {
@@ -57,11 +69,13 @@ struct Journal {
     source: Option<Source>,
     stage: Option<StageStamp>,
     publication: Option<Publication>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    compression: Option<writer::Request>,
 }
 
 impl Journal {
     fn load(key: &Path) -> Result<Option<Self>, String> {
-        let Some(mut journal) = read_json::<Self>(key)? else {
+        let Some(mut journal) = read_json_with_limit::<Self>(key, MAX_JOURNAL_BYTES)? else {
             return Ok(None);
         };
         if journal.version != 1 {
@@ -168,20 +182,35 @@ fn normalized_path(path: &str) -> String {
     path.to_owned()
 }
 
-fn key(profile: &Path, path: &str) -> Result<PathBuf, String> {
+fn operation_key(profile: &Path, path: &str, compress: bool) -> Result<PathBuf, String> {
     if !Path::new(path).is_absolute() {
-        return Err(invalid(
-            "Archive extraction requires an absolute source path",
-        ));
+        return Err(invalid("Archive jobs require an absolute path"));
     }
     let digest = Sha256::digest(normalized_path(path).as_bytes());
     Ok(profile
-        .join("archive-extractions")
+        .join(if compress {
+            "archive-compression"
+        } else {
+            "archive-extractions"
+        })
         .join(format!("{}.json", hex::encode(digest))))
 }
 
+fn key(profile: &Path, path: &str) -> Result<PathBuf, String> {
+    operation_key(profile, path, false)
+}
+
+#[cfg(test)]
 pub(crate) fn status(profile: &Path, path: &str) -> Result<Option<Snapshot>, String> {
-    let key = key(profile, path)?;
+    job_status(profile, path, false)
+}
+
+pub(crate) fn job_status(
+    profile: &Path,
+    path: &str,
+    compress: bool,
+) -> Result<Option<Snapshot>, String> {
+    let key = operation_key(profile, path, compress)?;
     let jobs = registry();
     if let Some(job) = jobs.get(&key) {
         return Ok(Some(job.snapshot().clone()));
@@ -234,12 +263,23 @@ pub(crate) fn start(
         source: None,
         stage: None,
         publication: None,
+        compression: None,
     };
     launch(&mut jobs, key, path, journal)
 }
 
+#[cfg(test)]
 pub(crate) fn cancel(profile: &Path, path: &str, id: &str) -> Result<Snapshot, String> {
-    let key = key(profile, path)?;
+    cancel_job(profile, path, id, false)
+}
+
+pub(crate) fn cancel_job(
+    profile: &Path,
+    path: &str,
+    id: &str,
+    compress: bool,
+) -> Result<Snapshot, String> {
+    let key = operation_key(profile, path, compress)?;
     let jobs = registry();
     if let Some(job) = jobs.get(&key).filter(|job| job.snapshot().id == id) {
         return Ok(job.request_cancel());
@@ -247,8 +287,18 @@ pub(crate) fn cancel(profile: &Path, path: &str, id: &str) -> Result<Snapshot, S
     Ok(load_current(&key, id)?.snapshot)
 }
 
+#[cfg(test)]
 pub(crate) fn resume(profile: &Path, path: String, id: &str) -> Result<Snapshot, String> {
-    let key = key(profile, &path)?;
+    resume_job(profile, path, id, false)
+}
+
+pub(crate) fn resume_job(
+    profile: &Path,
+    path: String,
+    id: &str,
+    compress: bool,
+) -> Result<Snapshot, String> {
+    let key = operation_key(profile, &path, compress)?;
     let mut jobs = registry();
     if let Some(job) = jobs.get(&key).filter(|job| job.snapshot().id == id) {
         return Ok(job.snapshot().clone());
@@ -261,8 +311,18 @@ pub(crate) fn resume(profile: &Path, path: String, id: &str) -> Result<Snapshot,
     launch(&mut jobs, key, path, journal)
 }
 
+#[cfg(test)]
 pub(crate) fn discard(profile: &Path, path: &str, id: &str) -> Result<(), String> {
-    let key = key(profile, path)?;
+    discard_job(profile, path, id, false)
+}
+
+pub(crate) fn discard_job(
+    profile: &Path,
+    path: &str,
+    id: &str,
+    compress: bool,
+) -> Result<(), String> {
+    let key = operation_key(profile, path, compress)?;
     let jobs = registry();
     if jobs.contains_key(&key) {
         return Err(invalid(
@@ -314,7 +374,11 @@ pub(crate) fn cancel_all() {
 }
 
 fn finish(key: &Path, path: &str, mut journal: Journal, job: &Job) {
-    let result = extract(key, path, &mut journal, job);
+    let result = if journal.compression.is_some() {
+        compression::compress(key, &mut journal, job)
+    } else {
+        extract(key, path, &mut journal, job)
+    };
     let completed = job.snapshot().clone();
     journal.snapshot = completed;
     match result {
@@ -341,7 +405,7 @@ fn finish(key: &Path, path: &str, mut journal: Journal, job: &Job) {
         }
     }
     if let Err(error) = save_json(key, &journal) {
-        tracing::warn!(%error, "Could not record archive extraction outcome");
+        tracing::warn!(%error, "Could not record archive job outcome");
     } else {
         journal.remove_completed_stage(key);
     }

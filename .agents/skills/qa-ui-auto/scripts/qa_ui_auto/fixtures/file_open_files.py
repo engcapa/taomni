@@ -99,6 +99,8 @@ def setup(ctx: Any) -> None:
             ctx.values[f"taoffice_{extension}_sha"] = hashlib.sha256(files[name]).hexdigest()
             with zipfile.ZipFile(io.BytesIO(files[name])) as signed:
                 ctx.values[f"taoffice_{extension}_entry_sha"] = hashlib.sha256(signed.read(member)).hexdigest()
+    if ctx.case_id == "TC-TAOFFICE-117":
+        ctx.values["file_open_recovery_sha"] = hashlib.sha256(files["recovery.txt"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-009":
         files.update(tar_fixtures(TEXT.encode(), PNG))
         ctx.values["taoffice_tar_sha"] = hashlib.sha256(files["quarterly.TAR.GZ"]).hexdigest()

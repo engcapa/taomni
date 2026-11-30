@@ -14,6 +14,7 @@ mod rar_archive;
 mod seven_zip;
 mod stage;
 mod tar_archive;
+pub(crate) mod writer;
 
 const MAX_ARCHIVE: u64 = 64 << 20;
 const MAX_ENTRY: u64 = 32 << 20;

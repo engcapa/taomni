@@ -108,6 +108,10 @@ async function htmlOpen(path: string, allowScripts: boolean) {
 
 export async function invokeViewer(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   const path = String(args.path ?? "");
+  if (command === "viewer_archive_compress_start" || (command.startsWith("viewer_archive_job_") && args.compression === true)) {
+    const { invokeArchiveCompression } = await import("../archiveCompression");
+    return invokeArchiveCompression(command, args);
+  }
   if (command.startsWith("viewer_archive_job_")) {
     const { invokeArchiveJob } = await import("../archiveExtraction");
     return invokeArchiveJob(command, path, args);

@@ -38,6 +38,7 @@ impl Fixture {
             source: None,
             stage: None,
             publication: None,
+            compression: None,
         };
         let key = tree.path().join("checkpoint.json");
         Self {

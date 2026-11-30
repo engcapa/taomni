@@ -10,6 +10,7 @@ import { fileOpenMenu } from "./fileOpenMenu";
 import { classifyFile, supportsFileViewer } from "../../lib/openFile";
 import { openFile } from "../../lib/openFile";
 import { EXPLORER_TEXT_FILE_TYPES } from "./explorerFileTypes";
+import { useArchiveCompression } from "../viewer/ArchiveCompression";
 
 export function ExplorerCommandBar({ path, workspaceId, selected, operations, onOpenTerminal, onOpenExplorer, previewVisible, onTogglePreview, navigationId, onToggleNavigation }: {
   path: string; workspaceId?: string; selected: FileEntry[]; operations: ExplorerOperations;
@@ -20,6 +21,8 @@ export function ExplorerCommandBar({ path, workspaceId, selected, operations, on
   const preferences = useExplorerPreferences();
   const label = useExplorerLabels();
   const ctx = useContextMenu();
+  const compression = useArchiveCompression({ owner: path, active: true, workspaceId,
+    initial: selected.filter((entry) => entry.fileType === "file").map((entry) => entry.path) });
   const show = (event: React.MouseEvent, items: MenuItem[]) => { const rect = event.currentTarget.getBoundingClientRect(); ctx.showAt(rect.left, rect.bottom + 4, items); };
   const newMenu: MenuItem[] = [
     { label: label("文件夹", "Folder"), icon: <FolderPlus />, testId: "explorer-new-folder", onClick: () => void operations.create(true) },
@@ -65,6 +68,9 @@ export function ExplorerCommandBar({ path, workspaceId, selected, operations, on
       </button>
       <button type="button" className="ex-cbtn pri" data-testid="explorer-cmd-new" disabled={operations.busy || !path} onClick={(event) => show(event, newMenu)}><Plus />{label("新建", "New")}<ChevronDown className="ex-car" /></button>
       <span className="ex-vsep" />
+      <button type="button" className="ex-cbtn" {...compression.controls} data-testid="archive-compression-new">
+        {label("新建归档…", "New archive…")}
+      </button>
       <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-cut" label={label("剪切", "Cut")} disabled={operations.busy || !selected.length} onClick={() => void operations.copy(selected, true)}><Scissors /></IconButton>
       <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-copy" label={label("复制", "Copy")} disabled={!selected.length} onClick={() => void operations.copy(selected, false)}><Copy /></IconButton>
       <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-paste" label={label("粘贴", "Paste")} disabled={operations.busy || !path} onClick={() => void operations.paste()}><ClipboardPaste /></IconButton>
@@ -84,5 +90,6 @@ export function ExplorerCommandBar({ path, workspaceId, selected, operations, on
       <IconButton type="button" className="ex-cbtn icon" data-testid="explorer-cmd-more" label={label("更多", "More")} onClick={(event) => show(event, moreMenu)}><MoreHorizontal /></IconButton>
     </div>
     {ctx.render}
+    {compression.body}
   </>;
 }

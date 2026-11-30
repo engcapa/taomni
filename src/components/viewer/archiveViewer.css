@@ -5,6 +5,12 @@
 .archive-viewer button { min-height: var(--taomni-control-h-sm, 24px); padding-inline: .5em; }
 .archive-viewer :is(button, input):focus-visible { outline: 2px solid var(--taomni-focus-ring, var(--taomni-accent)); outline-offset: 1px; }
 .archive-viewer p { padding: .5em; overflow-wrap: anywhere; user-select: text; }
+.archive-compression-dialog { width: min(35rem, calc(100% - 2rem)); }
+.archive-compression-dialog form { display: grid; gap: .65em; padding: 1em; }
+.archive-compression-dialog label { display: flex; align-items: center; gap: .5em; overflow-wrap: anywhere; }
+.archive-compression-dialog fieldset { min-width: 0; }
+.archive-compression-members { max-height: 10em; overflow: auto; margin-block: .25em; padding-inline-start: .5em; list-style: none; }
+.archive-compression-dialog footer { display: flex; justify-content: flex-end; gap: .5em; }
 .archive-list { flex: 1; min-height: 0; overflow: auto; }
 .archive-list table { border-collapse: collapse; width: 100%; }
 .archive-list :is(td, th) { text-align: start; padding: .4em .55em; border-bottom: 1px solid var(--taomni-card-border); }
