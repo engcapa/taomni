@@ -1,5 +1,5 @@
 use pdfcraft_engine::{
-    Edit, FieldValue, Markup, NewAnnotation, NoteIcon, OverlayLook, Shape, Style, rect_quad,
+    Edit, FieldValue, Hidden, Markup, NewAnnotation, NoteIcon, OverlayLook, Shape, Style, rect_quad,
 };
 use serde::Deserialize;
 
@@ -120,7 +120,16 @@ pub(super) fn translate(
             }
             Action::Sanitize => {
                 full_rewrite = true;
-                Edit::Sanitize
+                Edit::RemoveHidden {
+                    which: vec![
+                        Hidden::Metadata,
+                        Hidden::Attachments,
+                        Hidden::HiddenText,
+                        Hidden::HiddenLayers,
+                        Hidden::LinksActionsScripts,
+                        Hidden::PrivateData,
+                    ],
+                }
             }
         };
         edits.push(edit);

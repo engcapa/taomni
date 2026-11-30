@@ -7,14 +7,16 @@ const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 
 const EMPTY_MARKUP = new Map();
 const EMPTY_LAYOUT = [];
+const NO_PROTECTION = Object.freeze({});
 
-export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pages, engine, nativeWrite) {
+export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pages, engine, nativeWrite, onRewritten) {
   const [loaded, setLoaded] = useState(null);
   const [values, setValues] = useState(new Map());
   const saved = useRef(new Map());
   const [layoutDraft, setLayout] = useState(null);
   const layout = layoutDraft ?? pages;
   const [markup, setMarkup] = useState(EMPTY_MARKUP);
+  const [protection, setProtection] = useState(NO_PROTECTION);
   const savedPages = useRef(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +37,10 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   const canEdit = writable && Boolean(model && (host ? host.info.canFill : model.editable) && !model.signed);
   const canAssemble = writable && Boolean(model && (host ? host.info.canAssemble : model.pageEditable) && !model.signed);
   const canAnnotate = writable && Boolean(model && (host ? host.info.canAnnotate : model.pageEditable) && !model.signed);
-  const canEditPages = canAssemble || canAnnotate;
+  const canProtect = writable && Boolean(model && host?.info.canModify && !model.signed);
+  const markCount = (host?.info.redactionMarks ?? 0) + layout.reduce((count, { number }) =>
+    count + (markup.get(number) ?? []).filter(({ kind }) => kind === "redact").length, 0);
+  const canEditPages = canAssemble || canAnnotate || canProtect;
   const original = Boolean(hostCanWrite && source.saveOriginal && (canEdit || canEditPages));
   const savedLayout = savedPages.current?.layout ?? pages;
   const formDirty = canEdit && model.fields.some((field) => {
@@ -50,7 +55,8 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     });
   }, [model, layout]);
   const pagesDirty = canEditPages && (!sameLayout(layout, savedLayout) || markup !== (savedPages.current?.markup ?? EMPTY_MARKUP));
-  const dirty = formDirty || pagesDirty;
+  const rewrite = canProtect && (protection.redact || protection.sanitize);
+  const dirty = formDirty || pagesDirty || Boolean(rewrite);
 
   useLayoutEffect(() => {
     const owner = { pdf };
@@ -59,6 +65,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     saved.current = new Map();
     setLayout(null);
     setMarkup(EMPTY_MARKUP);
+    setProtection(NO_PROTECTION);
     savedPages.current = null;
     setStatus("");
     setSavedCopy(false);
@@ -100,8 +107,20 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
   }
 
   function addMarkup(number, annotation) {
-    if (!canAnnotate || job.current) return;
+    if (!canAnnotate || job.current || (annotation.kind === "redact" && !canProtect)) return;
     setMarkup((previous) => new Map(previous).set(number, [...(previous.get(number) ?? []), annotation]));
+    changed();
+  }
+
+  function requestProtection(action) {
+    if (!canProtect || job.current || (action === "redact" && !markCount)) return;
+    setProtection((previous) => ({ ...previous, [action]: true }));
+    changed();
+  }
+
+  function cancelProtection() {
+    if (job.current) return;
+    setProtection(NO_PROTECTION);
     changed();
   }
 
@@ -134,7 +153,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
           const baseline = original
             ? { layout: savedLayout, values: saved.current, markup: savedPages.current?.markup ?? EMPTY_MARKUP }
             : { layout: pages, values: EMPTY_MARKUP, markup: EMPTY_MARKUP };
-          const edits = pdfHostActions(baseline, { layout, values, markup }, model.fields);
+          const edits = pdfHostActions(baseline, { layout, values, markup, protection }, model.fields);
           bytes = await host.snapshot(edits, revision);
         } else {
           bytes = await compatibilityBytes(pdf, values, layout, pages, markup);
@@ -165,6 +184,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
           savedPages.current = { layout, markup };
           setSavedCopy(false);
           setStatus(label(`已保存 ${source.name}`, `Saved ${source.name}`));
+          if (rewrite) onRewritten(bytes);
           return true;
         }
         const path = await source.saveCopy(bytes);
@@ -200,6 +220,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     setValues(new Map(saved.current));
     setLayout(savedPages.current?.layout ?? null);
     setMarkup(savedPages.current?.markup ?? EMPTY_MARKUP);
+    setProtection(NO_PROTECTION);
     onPreviewChange();
     changed();
   }
@@ -221,7 +242,8 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
 
   useEffect(() => () => { saveAction.current = null; }, [saveAction]);
   return { fields, values, dirty, error, status, savedCopy, saving, original, canEdit, canEditPages,
-    canAssemble, canAnnotate, canUndoMarkup, change, save, saveFocus: saveFocus.current,
+    canAssemble, canAnnotate, canProtect, markCount, protection, requestProtection, cancelProtection,
+    canUndoMarkup, change, save, saveFocus: saveFocus.current,
     clearError: () => setError(""), layout: layout ?? EMPTY_LAYOUT, markup, changeLayout, addMarkup, undoMarkup };
 }
 

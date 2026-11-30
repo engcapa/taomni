@@ -16889,6 +16889,7 @@ TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布�
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、工作表和结构化表的列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
 TC-TAOFFICE-074 覆盖加密 PDF 表单原路径保存、密码拒绝、权限保留和同路径读回。
+TC-TAOFFICE-079/080 覆盖 PDF 涂黑与清理的权限提示、键盘标记、原件备份确认、完整重写后的页序和表单值，以及恢复上一版本。
 TC-TAOFFICE-075/076 覆盖 PPT 切换功能区、当前页效果预览、撤销重做和同路径重开。
 TC-TAOFFICE-077/078 覆盖 PowerPoint 画布形状的指针移动、键盘缩放、焦点返回及原路径重开。
 TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复与 SVG 导出。
@@ -17816,6 +17817,28 @@ controls:
   - id: taoffice-pdf-edit-tool
     selector: '[data-testid="taoffice-pdf-edit-tool"]'
     kind: interactive
+  - id: taoffice-pdf-redact-apply
+    selector: '[data-testid="taoffice-pdf-redact-apply"]'
+    kind: interactive
+  - id: taoffice-pdf-sanitize
+    selector: '[data-testid="taoffice-pdf-sanitize"]'
+    kind: interactive
+  - id: taoffice-pdf-protection-dialog
+    selector: '[data-testid="taoffice-pdf-protection-dialog"]'
+    kind: display
+  - id: taoffice-pdf-protection-status
+    selector: '[data-testid="taoffice-pdf-protection-status"]'
+    kind: display
+  - id: taoffice-pdf-protection-cancel
+    selector: '[data-testid="taoffice-pdf-protection-cancel"]'
+    kind: interactive
+  - id: taoffice-pdf-protection-confirm
+    selector: '[data-testid="taoffice-pdf-protection-confirm"]'
+    kind: interactive
+  - id: taoffice-pdf-protection-undo
+    selector: '[data-testid="taoffice-pdf-protection-undo"]'
+    kind: interactive
+    optional: true
   - id: taoffice-pdf-edit-undo
     selector: '[data-testid="taoffice-pdf-edit-undo"]'
     kind: interactive

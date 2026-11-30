@@ -80,6 +80,8 @@ requires_plugin:
   TC-TAOFFICE-076: taoffice-ppt
   TC-TAOFFICE-077: taoffice-ppt
   TC-TAOFFICE-078: taoffice-ppt
+  TC-TAOFFICE-079: taoffice-pdf
+  TC-TAOFFICE-080: taoffice-pdf
   TC-TAOFFICE-059: taoffice-ppt
   TC-TAOFFICE-060: taoffice-ppt
   TC-TAOFFICE-041: taoffice-visio
@@ -153,6 +155,8 @@ cases:
 - TC-TAOFFICE-076
 - TC-TAOFFICE-077
 - TC-TAOFFICE-078
+- TC-TAOFFICE-079
+- TC-TAOFFICE-080
 - TC-TAOFFICE-023
 - TC-TAOFFICE-024
 - TC-TAOFFICE-025
@@ -472,6 +476,7 @@ cases:
 - TC-UIC-DLG-explorer-new-file
 - TC-UIC-DLG-excel-find-browser
 - TC-UIC-DLG-excel-find-native
+- TC-UIC-DLG-pdf-protection-native
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001

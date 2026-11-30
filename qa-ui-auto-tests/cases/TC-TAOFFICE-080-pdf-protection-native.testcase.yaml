@@ -1,0 +1,123 @@
+id: TC-TAOFFICE-080
+title: PDF permanently redacts and sanitizes an encrypted original
+description: Mark a rectangle with the keyboard, confirm the original backup notice, save the rewritten PDF and restore its previous version.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-pdf, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-DST-05, UI-FOC-02, UI-FBK-03, UI-PAT-15]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="redaction-review.pdf"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="redaction-review.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-password"]'
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: qa-review-open}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', value: Confirmed reviewer}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/redaction-review.pdf', sha256: '${fixture.taoffice_redaction_sha}'}
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-pdf-save-output"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-pdf-redact-apply"]'
+- select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: redact}
+- press: {selector: '[data-testid="taoffice-pdf-markup-surface"][data-tool="redact"]', key: Home}
+- press: ArrowDown
+- press: ArrowDown
+- press: ArrowDown
+- press: Enter
+- press: End
+- press: Shift+ArrowUp
+- press: Shift+ArrowUp
+- press: Shift+ArrowUp
+- press: Shift+ArrowUp
+- press: Enter
+- wait_for: '[data-testid="taoffice-pdf-markup"][data-kind="redact"]'
+- press: {selector: '[data-testid="taoffice-pdf-redact-apply"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-pdf-protection-cancel"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-protection-dialog"]', contains: The local original backup retains the content}
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-pdf-redact-apply"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
+- press: {selector: '[data-testid="taoffice-pdf-redact-apply"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-protection-confirm"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-sanitize"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-protection-confirm"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-edit-earlier"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="2"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-next"]', key: Control+s, macos_key: Meta+s}
+- wait_for: {selector: '[data-testid="taoffice-pdf-save-output"]', timeout_sec: 50}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="1"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Keep this second page}
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
+- press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Keep this appointment}
+- eval_readonly: {expression: "!document.querySelector('.taoffice-pdf-page .textLayer').textContent.includes('REVIEW-SENSITIVE-TEXT-4C81')"}
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', name: value, equals: Confirmed reviewer}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
+- wait_for: '[data-testid="document-backup-restore"]:enabled'
+- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
+- assert_text: {selector: '[data-testid="document-backup-restore"]', contains: Restore and reopen}
+- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-password"]'
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: qa-review-open}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: redaction-confirmation
+    ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-DST-05, UI-FOC-02, UI-PAT-15]
+    requirement: The keyboard marks a rectangle and opens a confirmation with a backup notice and safe initial focus.
+    actions: [32, 37, 43, 45, 48]
+    checkpoints:
+    - {step: 31, expectation: Apply is disabled before marking an area.}
+    - {step: 44, expectation: The marked rectangle is visible on the document page.}
+    - {step: 46, expectation: Cancel receives initial focus.}
+    - {step: 47, expectation: The dialog explains that the local backup retains the original content.}
+    - {step: 49, expectation: Escape returns focus to the original trigger.}
+    - {step: 50, expectation: The original text remains before confirmation and save.}
+    results: [31, 44, 46, 47, 49, 50]
+  - id: encrypted-full-rewrite-and-restore
+    ui_standard: [UI-FBK-03, UI-DST-05]
+    requirement: Saving replaces the original with the reordered encrypted PDF and the backup can be restored explicitly.
+    actions: [52, 54, 56, 58, 70, 74, 77]
+    checkpoints:
+    - {step: 59, expectation: The full rewrite completes.}
+    - {step: 61, expectation: The saved first page is the original second page.}
+    - {step: 62, expectation: The rewritten PDF remains encrypted.}
+    - {step: 65, expectation: Content outside the marked area is retained.}
+    - {step: 66, expectation: The sensitive text is absent from the rewritten text layer.}
+    - {step: 68, expectation: The updated live form value is retained.}
+    - {step: 73, expectation: The backup action requires a second confirmation.}
+    - {step: 79, expectation: Restoring and unlocking the previous revision recovers its original text.}
+    results: [59, 61, 62, 65, 66, 68, 73, 79]
+  visual:
+  - {check: Marked rectangle and confirmation, method: automated, reason: 'The case checks the visible region, the backup notice and keyboard focus.'}
+  native:
+  - {check: Signed native protection rewrite and restoration, method: automated, reason: The case reads the rewritten encrypted PDF and restores the previous copy through the core.}

@@ -1,10 +1,121 @@
 use super::*;
-use crate::edits::FormInput;
+use crate::edits::{Annotation, FormInput};
 
 const ORDER_FORM: &[u8] =
     include_bytes!("../../../../../../qa-ui-auto-tests/fixtures/taoffice/order-form.pdf");
 const LOCKED_FORM: &[u8] =
     include_bytes!("../../../../../../qa-ui-auto-tests/fixtures/taoffice/locked-order-form.pdf");
+const REDACTION_REVIEW: &[u8] =
+    include_bytes!("../../../../../../qa-ui-auto-tests/fixtures/taoffice/redaction-review.pdf");
+
+#[test]
+fn permanently_removes_redacted_objects_and_keeps_encryption_and_live_content() {
+    const PASSWORD: &str = "qa-review-open";
+    const MARKER: &str = "REVIEW-SENSITIVE-TEXT-4C81";
+    let mut editor = Editor::open("Review.pdf".into(), REDACTION_REVIEW, Some(PASSWORD)).unwrap();
+    let original = editor.engine.get(editor.document).unwrap();
+    let protection = original.security_summary().unwrap();
+    assert!(original.allows_modification() && original.allows_annotation());
+    assert!(
+        original
+            .text_lines(0)
+            .iter()
+            .any(|line| line.text.contains(MARKER))
+    );
+    assert!(
+        original
+            .editable_objects(0)
+            .unwrap()
+            .iter()
+            .any(|object| object.content_type == "image")
+    );
+    editor
+        .apply(
+            0,
+            vec![Action::Field {
+                name: "ReviewContact".into(),
+                value: FormInput::Text("Confirmed reviewer".into()),
+            }],
+        )
+        .unwrap();
+    let previous = editor.candidate_bytes().unwrap();
+    assert!(previous.starts_with(REDACTION_REVIEW) && previous.len() > REDACTION_REVIEW.len());
+    let prior = SnapshotKey {
+        id: Uuid::nil(),
+        snapshot_id: Uuid::from_u128(1),
+        revision: 1,
+    };
+    editor.snapshot = Some(Snapshot {
+        id: prior.snapshot_id,
+        revision: prior.revision,
+        bytes: previous.clone(),
+    });
+    editor.mark_saved(prior).unwrap();
+
+    editor
+        .apply(
+            1,
+            vec![
+                Action::Annotate {
+                    page_id: 1,
+                    kind: Annotation::Redact,
+                    points: vec![[28.0, 120.0], [330.0, 205.0]],
+                    text: String::new(),
+                },
+                Action::Move {
+                    page_id: 2,
+                    index: 0,
+                },
+                Action::Sanitize,
+                Action::ApplyRedactions,
+            ],
+        )
+        .unwrap();
+    assert_eq!(editor.page_order, [2, 1]);
+    let rewritten = editor.candidate_bytes().unwrap();
+    assert!(!rewritten.starts_with(REDACTION_REVIEW));
+    assert_eq!(
+        rewritten
+            .windows(5)
+            .filter(|bytes| *bytes == b"%%EOF")
+            .count(),
+        1
+    );
+    assert!(Editor::open("Review.pdf".into(), &rewritten, None).is_err());
+    assert!(Editor::open("Review.pdf".into(), &rewritten, Some("incorrect")).is_err());
+    let reopened = Editor::open("Review.pdf".into(), &rewritten, Some(PASSWORD)).unwrap();
+    let document = reopened.engine.get(reopened.document).unwrap();
+    assert_eq!(document.security_summary().unwrap(), protection);
+    assert_eq!(document.info.pages[0].rotation, 90);
+    assert_eq!(document.redaction_marks(), 0);
+    let text = |page| {
+        document
+            .text_lines(page)
+            .into_iter()
+            .map(|line| line.text)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert!(text(0).contains("Keep this second page"));
+    assert!(text(1).contains("Keep this appointment"));
+    assert!(!text(1).contains(MARKER));
+    assert!(
+        !document
+            .editable_objects(1)
+            .unwrap()
+            .iter()
+            .any(|object| object.content_type == "image")
+    );
+    assert_eq!(
+        document
+            .form
+            .iter()
+            .find(|field| field.name == "ReviewContact")
+            .unwrap()
+            .value,
+        ["Confirmed reviewer"]
+    );
+}
 
 #[test]
 fn rebases_pdfcraft_after_disk_acknowledgement_and_reopens_native_form_values() {

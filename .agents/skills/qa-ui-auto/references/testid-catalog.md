@@ -1743,6 +1743,13 @@
 - `[data-testid="taoffice-pdf-edit-rotate"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-rotate
 - `[data-testid="taoffice-pdf-edit-note"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-note
 - `[data-testid="taoffice-pdf-edit-tool"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-tool
+- `[data-testid="taoffice-pdf-redact-apply"]` — interactive — F-FILEOPEN-1.taoffice-pdf-redact-apply
+- `[data-testid="taoffice-pdf-sanitize"]` — interactive — F-FILEOPEN-1.taoffice-pdf-sanitize
+- `[data-testid="taoffice-pdf-protection-dialog"]` — display — F-FILEOPEN-1.taoffice-pdf-protection-dialog
+- `[data-testid="taoffice-pdf-protection-status"]` — display — F-FILEOPEN-1.taoffice-pdf-protection-status
+- `[data-testid="taoffice-pdf-protection-cancel"]` — interactive — F-FILEOPEN-1.taoffice-pdf-protection-cancel
+- `[data-testid="taoffice-pdf-protection-confirm"]` — interactive — F-FILEOPEN-1.taoffice-pdf-protection-confirm
+- `[data-testid="taoffice-pdf-protection-undo"]` — interactive [optional] — F-FILEOPEN-1.taoffice-pdf-protection-undo
 - `[data-testid="taoffice-pdf-edit-undo"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-undo
 - `[data-testid="taoffice-pdf-edit-output"]` — display — F-FILEOPEN-1.taoffice-pdf-edit-output
 - `[data-testid="taoffice-pdf-markup"]` — display — F-FILEOPEN-1.taoffice-pdf-markup

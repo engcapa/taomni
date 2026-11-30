@@ -54,6 +54,7 @@ export function PdfEditPanel({
           <option value="box">{label("方框", "Rectangle")}</option>
           <option value="ink">{label("墨迹", "Ink")}</option>
           <option value="note">{label("便笺", "Note")}</option>
+          {draft.canProtect && <option value="redact">{label("标记涂黑区域", "Mark redaction area")}</option>}
         </select>
       </label>
       {tool === "note" && <input className="taomni-input" data-testid="taoffice-pdf-edit-note"

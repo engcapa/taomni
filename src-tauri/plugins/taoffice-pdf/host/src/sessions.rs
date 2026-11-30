@@ -286,6 +286,8 @@ impl Editor {
             "canFill": current.allows_form_filling(),
             "canAssemble": current.allows_assembly(),
             "canAnnotate": current.allows_annotation(),
+            "canModify": current.allows_modification(),
+            "redactionMarks": current.redaction_marks(),
             "dirty": current.dirty,
             "canUndo": current.can_undo().is_some(),
             "canRedo": current.can_redo().is_some(),
@@ -364,6 +366,29 @@ impl Editor {
         if let Ok(snapshot) = self.find_snapshot(&key) {
             return Ok(json!({ "size": snapshot.bytes.len() }));
         }
+        let bytes = self.candidate_bytes()?;
+        operation.check_current()?;
+        let size = bytes.len();
+        self.snapshot = Some(Snapshot {
+            id: key.snapshot_id,
+            revision: key.revision,
+            bytes,
+        });
+        Ok(json!({ "size": size }))
+    }
+
+    fn candidate_bytes(&self) -> Result<Arc<Vec<u8>>, RpcError> {
+        if self.full_rewrite
+            && self
+                .engine
+                .get(self.document)
+                .and_then(|document| document.redaction_elsewhere())
+                .is_some_and(|remaining| remaining.total() > 0 || remaining.unsearched)
+        {
+            return Err(invalid(
+                "The PDF still contains redacted information in bookmarks, attachments, comments or metadata. Remove those references before saving.",
+            ));
+        }
         let bytes = if self.full_rewrite {
             self.engine.save_full_bytes(self.document)
         } else {
@@ -376,14 +401,7 @@ impl Editor {
         self.engine
             .check_save(self.document, &bytes)
             .map_err(|error| invalid(error.to_string()))?;
-        operation.check_current()?;
-        let size = bytes.len();
-        self.snapshot = Some(Snapshot {
-            id: key.snapshot_id,
-            revision: key.revision,
-            bytes,
-        });
-        Ok(json!({ "size": size }))
+        Ok(bytes)
     }
 
     fn find_snapshot(&self, key: &SnapshotKey) -> Result<&Snapshot, RpcError> {

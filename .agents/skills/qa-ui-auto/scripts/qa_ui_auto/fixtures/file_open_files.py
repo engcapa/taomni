@@ -135,12 +135,15 @@ def setup(ctx: Any) -> None:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))
     if ctx.case_id in {"TC-TAOFFICE-049", "TC-TAOFFICE-050"}:
         files.update(legacy_fixtures(TAOFFICE_ASSETS, ctx.values))
-    if ctx.case_id in {"TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065"}:
+    if ctx.case_id in {"TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079"}:
         files["order-form.pdf"] = (TAOFFICE_ASSETS / "order-form.pdf").read_bytes()
         ctx.values["taoffice_pdf_form_sha"] = hashlib.sha256(files["order-form.pdf"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-074":
         files["locked-order-form.pdf"] = (TAOFFICE_ASSETS / "locked-order-form.pdf").read_bytes()
         ctx.values["taoffice_locked_form_sha"] = hashlib.sha256(files["locked-order-form.pdf"]).hexdigest()
+    if ctx.case_id == "TC-TAOFFICE-080":
+        files["redaction-review.pdf"] = (TAOFFICE_ASSETS / "redaction-review.pdf").read_bytes()
+        ctx.values["taoffice_redaction_sha"] = hashlib.sha256(files["redaction-review.pdf"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-021", "TC-TAOFFICE-022", "TC-TAOFFICE-061", "TC-TAOFFICE-062", "TC-TAOFFICE-066", "TC-TAOFFICE-067"}:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."

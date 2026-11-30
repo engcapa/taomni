@@ -6,6 +6,7 @@ import { PdfThumbnails } from "./PdfThumbnails.jsx";
 import { PdfPassword } from "./PdfPassword.jsx";
 import { PdfForms } from "./PdfForms.jsx";
 import { PdfEditPanel } from "./PdfEditPanel.jsx";
+import { PdfProtection } from "./PdfProtection.jsx";
 import { changePageLayout, originalPages } from "./pdfEditorState.js";
 import { usePdfForms } from "./usePdfForms.js";
 import { openPdfHost } from "./pdfHost.js";
@@ -22,6 +23,7 @@ export default function PdfViewer({ document: source, active, api }) {
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
   const [pdf, setPdf] = useState(null);
   const [nativeDocument, setNativeDocument] = useState(null);
+  const [savedNotice, setSavedNotice] = useState("");
   const [revision, retry] = useState(0);
   const [failure, setFailure] = useState("");
   const [challenge, setChallenge] = useState(null);
@@ -49,12 +51,19 @@ export default function PdfViewer({ document: source, active, api }) {
   const outlineButton = useRef(null);
   const formButton = useRef(null);
   const editorButton = useRef(null);
+  const published = useRef(null);
+  const credential = useRef(null);
   const isMac = source.platform === "macos";
   const modifier = isMac ? "⌘" : "Ctrl";
   const pages = useMemo(() => originalPages(pdf?.numPages ?? 0), [pdf]);
   const nativeWrite = Boolean(api?.native && source.saveCopy);
   const engine = nativeDocument?.pdf === pdf ? nativeDocument : null;
-  const draft = usePdfForms(pdf, source, label, saveForm, updateFormPreview, pages, engine, nativeWrite);
+  const draft = usePdfForms(pdf, source, label, saveForm, updateFormPreview, pages, engine, nativeWrite, (bytes) => {
+    published.current = { source, bytes };
+    setSavedNotice(label(`已保存 ${source.name}`, `Saved ${source.name}`));
+    setHighlight("");
+    retry((value) => value + 1);
+  });
   const pageCount = draft.layout.length;
   const currentPage = Math.min(page, pageCount || 1);
   const selected = draft.layout[currentPage - 1];
@@ -64,7 +73,12 @@ export default function PdfViewer({ document: source, active, api }) {
     let alive = true;
     let task;
     let host;
-    let password;
+    if (published.current?.source !== source) {
+      published.current = null;
+      credential.current = null;
+      setSavedNotice("");
+    }
+    let password = credential.current?.value;
     const lifetime = new AbortController();
     setPdf(null);
     setFailure("");
@@ -73,9 +87,9 @@ export default function PdfViewer({ document: source, active, api }) {
     setNote("");
     if (cancelled) return;
     async function load() {
-      const bytes = await (await source.read()).arrayBuffer();
+      const bytes = published.current?.bytes.slice() ?? new Uint8Array(await (await source.read()).arrayBuffer());
       if (!alive) return;
-      task = openPdf(new Uint8Array(bytes));
+      task = openPdf(bytes, password);
       task.onPassword = (submit, reason) => {
         if (alive) setChallenge({
           submit(value) { password = value; submit(value); },
@@ -84,6 +98,7 @@ export default function PdfViewer({ document: source, active, api }) {
       };
       const opened = await task.promise;
       if (alive) {
+        credential.current = password ? { value: password } : null;
         setChallenge(null);
         setPdf(opened);
       }
@@ -270,6 +285,8 @@ export default function PdfViewer({ document: source, active, api }) {
     </div>}
     {draft.saving && <p role="status">{label("正在保存 PDF…", "Saving PDF…")}</p>}
     {draft.status && <p role="status" data-testid={saveOutput}>{draft.status}</p>}
+    {pdf && savedNotice && !draft.dirty && !draft.status
+      && <p role="status" data-testid="taoffice-pdf-save-output">{savedNotice}</p>}
     {draft.error && !conflict && <p role="alert" className="taoffice-pdf-error">{draft.error}</p>}
     {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
     {pageError && <p role="alert" data-testid="taoffice-pdf-page-error">
@@ -283,6 +300,7 @@ export default function PdfViewer({ document: source, active, api }) {
     {selected && navigation === "edit" && <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
       onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
       onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active} />}
+    {pdf && navigation === "edit" && <PdfProtection draft={draft} label={label} active={active} source={source} />}
     <div className="taoffice-pdf-reading">
       {pdf && navigation === "outline" && <PdfOutline pdf={pdf} label={label} onGo={goSource}
         onClose={() => { changeNavigation(null); outlineButton.current?.focus(); }} />}

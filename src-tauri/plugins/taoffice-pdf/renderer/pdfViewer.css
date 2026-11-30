@@ -171,6 +171,12 @@
   stroke-linecap: round;
 }
 .taoffice-pdf-markup-note { fill: #e8a62b; stroke: #79520f; stroke-width: 1px; }
+.taoffice-pdf-markup-redact {
+  fill: var(--taomni-selected);
+  stroke: var(--taomni-danger);
+  stroke-width: 2px;
+  stroke-dasharray: 5 3;
+}
 .taoffice-pdf-markup-cursor { visibility: hidden; fill: none; stroke: #245bc2; stroke-width: 2px; }
 .taoffice-pdf-markup-layer:focus-visible .taoffice-pdf-markup-cursor { visibility: visible; }
 

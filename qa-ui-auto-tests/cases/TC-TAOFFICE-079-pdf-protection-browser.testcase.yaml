@@ -1,0 +1,49 @@
+id: TC-TAOFFICE-079
+title: PDF protection controls explain their desktop edition requirements
+description: Use the page editing panel and verify that unavailable protection commands expose a readable reason without hiding normal annotation tools.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-pdf, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-FOC-02]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-pdf.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-pdf-edit"]'
+- assert_disabled: '[data-testid="taoffice-pdf-redact-apply"]'
+- assert_disabled: '[data-testid="taoffice-pdf-sanitize"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-protection-status"]', contains: require an editable desktop PDF}
+- assert_enabled: '[data-testid="taoffice-pdf-edit-tool"]'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-pdf-edit-toggle"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: protection-availability
+    ui_standard: [UI-BTN-03, UI-FOC-02]
+    requirement: Opening edit pages focuses the panel and shows why protection is unavailable. Closing the panel returns focus to its trigger.
+    actions: [12, 18]
+    checkpoints:
+    - {step: 13, expectation: Keyboard focus enters the page editor.}
+    - {step: 14, expectation: Apply redactions is disabled.}
+    - {step: 15, expectation: Sanitize is disabled.}
+    - {step: 16, expectation: The desktop requirement is visible.}
+    - {step: 17, expectation: Ordinary markup remains available.}
+    - {step: 19, expectation: Escape restores focus to Edit pages.}
+    results: [13, 14, 15, 16, 17, 19]
+  visual:
+  - {check: Readable reason next to disabled controls, method: automated, reason: The case verifies the panel and its visible explanation.}
+  native:
+  - {check: Actual encrypted full rewrite, method: external, reason: TC-TAOFFICE-080 exercises the signed PDF host.}

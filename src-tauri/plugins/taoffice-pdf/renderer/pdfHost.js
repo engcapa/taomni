@@ -11,7 +11,7 @@ function encode(bytes) {
 }
 
 export function pdfHostActions(baseline, draft, fields) {
-  const { layout, values, markup } = draft;
+  const { layout, values, markup, protection } = draft;
   const actions = [];
   for (const field of fields) {
     const original = originalValue(field);
@@ -43,6 +43,8 @@ export function pdfHostActions(baseline, draft, fields) {
       order.splice(index, 0, number);
     }
   });
+  if (protection?.sanitize) actions.push({ type: "sanitize" });
+  if (protection?.redact) actions.push({ type: "applyRedactions" });
   return actions;
 }
 
