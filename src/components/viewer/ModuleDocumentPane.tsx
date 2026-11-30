@@ -70,7 +70,10 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
     entries?: DocumentDraftEntry[];
   }>();
   const discovered = useRef<DocumentEditLease | null>(null);
-  const readOnly = !!viewer.readOnlyReason || (!!viewer.source && viewer.source !== "local");
+  const macroReadOnly = extension === "docm" || extension === "xlsm";
+  const readOnlyReason = viewer.readOnlyReason || (macroReadOnly
+    ? label("只读预览（包含宏的文件）", "Read-only preview for macro-enabled files") : undefined);
+  const readOnly = !!readOnlyReason || (!!viewer.source && viewer.source !== "local");
   const path = viewer.path;
   const originalPath = viewer.originalPath ?? path;
   const declaredWrite = record?.manifest?.backupPaths.includes(`plugins/${slug}/data/document-versions`) === true;
@@ -213,7 +216,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
   return <section className="fv module-document" data-testid="file-viewer" data-active={active}
     data-kind={viewer.kind} data-path={path} data-module={slug} aria-label={name}>
     {readOnly && <div className="fv-banner info" role="status" data-testid="document-readonly">
-      <Shield size={16} aria-hidden="true" />{viewer.readOnlyReason || label("只读副本", "Read-only copy")}
+      <Shield size={16} aria-hidden="true" />{readOnlyReason || label("只读副本", "Read-only copy")}
     </div>}
     {editNotice && <p className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
     {editLease && input?.document.saveCopy && recovery && <DocumentRecoveryDialogs

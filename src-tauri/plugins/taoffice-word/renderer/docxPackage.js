@@ -49,8 +49,10 @@ export function openDocx(bytes) {
   }
   const xml = decoder.decode(parts[DOCX_DOCUMENT]);
   const protection = parts["word/settings.xml"] && /<[\w.-]*:?documentProtection\b/.test(decoder.decode(parts["word/settings.xml"]));
-  const signed = [...names].some((name) => name.startsWith("_xmlsignatures/"));
-  return documentWithBody({ bytes, parts, editable: !protection && !signed }, xml);
+  const signed = [...names].some((name) => name.toLowerCase().startsWith("_xmlsignatures/"));
+  const macroEnabled = [...names].some((name) => name.toLowerCase() === "word/vbaproject.bin")
+    || decoder.decode(parts["[Content_Types].xml"]).includes("application/vnd.ms-word.document.macroEnabled.main+xml");
+  return documentWithBody({ bytes, parts, editable: !protection && !signed && !macroEnabled }, xml);
 }
 
 function documentWithBody(docx, xml) {

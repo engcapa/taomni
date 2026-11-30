@@ -2,7 +2,7 @@
 const families = [
   ["taoffice-pdf", "PDF", "pdf"],
   ["taoffice-excel", "Excel", "xlsx xls xlsm xlsb ods"],
-  ["taoffice-word", "Word", "docx doc odt rtf"],
+  ["taoffice-word", "Word", "docx doc docm odt rtf"],
   ["taoffice-ppt", "PowerPoint", "pptx ppt odp"],
   ["taoffice-image", "TaOffice Image", "heic heif psd cr2 nef arw dng"],
   ["taoffice-visio", "Visio", "vsdx vsdm vstx vsd vss vst"],

@@ -91,6 +91,24 @@ it("offers conversion destinations only to the authorized writable document", as
   await expect(writable.saveCopy!(contents, { extension: "mp4" })).rejects.toMatchObject({ name: "AbortError" });
 });
 
+it.each([
+  { slug: "taoffice-word", name: "Word", kind: "word", extension: "docm" },
+  { slug, name: "Excel", kind: "excel", extension: "xlsm" },
+])("grants read-only document access for $extension", async (owner) => {
+  install("enabled", owner);
+  const path = `/tmp/sample.${owner.extension.toUpperCase()}`;
+  vi.mocked(viewerReadBytes).mockResolvedValueOnce({ bytes: [80, 75], mime: "application/octet-stream", size: 2 });
+  render(<ModuleDocumentPane viewer={{ ...viewer, path }} active />);
+
+  expect(screen.getByRole("status")).toHaveTextContent("Read-only preview for macro-enabled files");
+  expect(attached.readOnly).toBe(true);
+  expect(attached.saveOriginal).toBeUndefined();
+  expect(attached.saveCopy).toBeUndefined();
+  expect(attached.trackDraft).toBeUndefined();
+  expect(await attached.read()).toHaveProperty("size", 2);
+  expect(viewerReadBytes).toHaveBeenCalledWith(path);
+});
+
 it("offers Visio page exports only on a writable Visio source", async () => {
   const viewer = { path: "/tmp/plan.vsdx", kind: "document" as const };
   install("enabled", { slug: "taoffice-visio", name: "Visio", kind: "visio", extension: "vsdx" });

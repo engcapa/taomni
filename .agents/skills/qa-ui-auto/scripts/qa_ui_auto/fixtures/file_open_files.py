@@ -18,7 +18,7 @@ from .taoffice_locked_pdf import document as locked_pdf_fixture
 from .taoffice_pdf import document as pdf_fixture
 from .taoffice_tar import archives as tar_fixtures, compressed_text
 from .taoffice_media_file import large_webm
-from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures
+from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures, macro_fixture
 from .explorer_files import PNG
 
 TEXT = "File open original\nSecond line\n中文\n"
@@ -137,6 +137,11 @@ def setup(ctx: Any) -> None:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))
     if ctx.case_id in {"TC-TAOFFICE-049", "TC-TAOFFICE-050"}:
         files.update(legacy_fixtures(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id in {"TC-TAOFFICE-107", "TC-TAOFFICE-108"}:
+        files["macro-notes.docm"] = (TAOFFICE_ASSETS / "macro-notes.docm").read_bytes()
+        ctx.values["taoffice_macro_word_sha"] = hashlib.sha256(files["macro-notes.docm"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-109", "TC-TAOFFICE-110"}:
+        files.update(macro_fixture(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id in {"TC-TAOFFICE-105", "TC-TAOFFICE-106"}:
         files["sales-analysis.xlsx"] = (TAOFFICE_ASSETS / "sales-analysis.xlsx").read_bytes()
         ctx.values["taoffice_sales_sha"] = hashlib.sha256(files["sales-analysis.xlsx"]).hexdigest()

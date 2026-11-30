@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { openDocx, saveDocxCopy } from "./docxPackage.js";
+import { docxPreviewBytes, openDocx, saveDocxCopy } from "./docxPackage.js";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -59,6 +59,19 @@ describe("TaOffice Word document copies", () => {
 
   it("rejects a package without a Word main document", () => {
     expect(() => openDocx(new TextEncoder().encode("Unreadable DOCX"))).toThrow();
+  });
+
+  it("reads the DOCM body and preserves its VBA project without exposing editable paragraphs", () => {
+    const original = new Uint8Array(readFileSync(resolve(here, "../../../../qa-ui-auto-tests/fixtures/taoffice/macro-notes.docm")));
+    const docm = openDocx(original);
+    const macro = docm.parts["word/vbaProject.bin"];
+    expect(macro.byteLength).toBeGreaterThan(0);
+    expect(docm.xml).toContain("This is a macro word processing document");
+    expect(docm.editable).toBe(false);
+    expect(docm.paragraphs).toEqual([]);
+    expect(unzipSync(docxPreviewBytes(docm, new Map()))["word/vbaProject.bin"]).toEqual(macro);
+    expect(saveDocxCopy(docm, new Map())).toBe(original);
+    expect(() => saveDocxCopy(docm, new Map([[0, "Override"]]))).toThrow();
   });
 });
 

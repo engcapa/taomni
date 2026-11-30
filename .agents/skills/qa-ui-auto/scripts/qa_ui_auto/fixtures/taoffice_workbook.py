@@ -68,3 +68,21 @@ def legacy_fixtures(assets, values):
         models.append({"hash": digest, "format": format, "sheets": sheets})
     values["taoffice_workbook_model"] = json.dumps(models, ensure_ascii=False)
     return files
+
+
+def macro_fixture(assets, values):
+    name = "macro-workbook.xlsm"
+    data = (assets / name).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    values["taoffice_macro_excel_sha"] = digest
+    values["taoffice_workbook_model"] = json.dumps({
+        "hash": digest,
+        "sheets": {
+            "Sheet1": {"rows": 1, "columns": 1, "cells": [
+                {"row": 0, "column": 0, "value": "This is a macro workbook"},
+            ]},
+            "Sheet2": {"rows": 1, "columns": 1, "cells": []},
+            "Sheet3": {"rows": 1, "columns": 1, "cells": []},
+        },
+    })
+    return {name: data}
