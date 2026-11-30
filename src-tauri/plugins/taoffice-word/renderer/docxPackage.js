@@ -3,6 +3,8 @@ import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
 import { defaultHeaderPaths, readWordTextBoxes } from "./wordTextBoxes.js";
 import { changeWordParagraph } from "./wordParagraphStructure.js";
+import { patchWordParagraphMarks } from "./wordParagraphMarks.js";
+import { mergeWordEngineParagraph, wordEngineOperation } from "./wordEngineValidation.js";
 import { addWordComment } from "./wordComments.js";
 import { resolveWordRevision, trackWordRevision } from "./wordRevisions.js";
 
@@ -143,6 +145,30 @@ export function editWordStructure(docx, edits, operation) {
   if (!docx.editable) return null;
   const result = changeWordParagraph(wordBodyWithEdits(docx, edits), operation);
   return result && { edits: afterBodyRewrite(docx, edits, result.xml), focus: result.focus };
+}
+
+export function editWordParagraphMarks(docx, edits, operation) {
+  if (!docx.editable) return null;
+  const xml = patchWordParagraphMarks(wordBodyWithEdits(docx, edits), operation);
+  return xml && afterBodyRewrite(docx, edits, xml);
+}
+
+export function wordFormatEngineInput(docx, edits, operation) {
+  const original = wordBodyWithEdits(docx, edits);
+  const resolved = wordEngineOperation(original, operation);
+  if (!resolved) return null;
+  const bytes = zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(original) });
+  return bytes.length <= MAX_DOCX_BYTES ? { original, operation: resolved, bytes } : null;
+}
+
+export function wordFormatEngineCheckpoint(before, checkpoint, output) {
+  const candidate = openDocx(output);
+  const expected = decoder.decode(inflateSync(checkpoint));
+  const edited = mergeWordEngineParagraph(before.original, expected, candidate.xml, before.operation);
+  if (!edited) return null;
+  const bytes = encoder.encode(edited);
+  if (bytes.length > MAX_XML_BYTES) return null;
+  return deflateSync(bytes, { level: 1 });
 }
 
 export function editWordComment(docx, edits, operation) {

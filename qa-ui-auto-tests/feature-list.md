@@ -16897,6 +16897,7 @@ TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放�
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
 TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开、键盘浏览与源文件摘要。
 TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
+TC-TAOFFICE-113/114 验证 Word 的选区格式、内置段落样式、独立撤销、签名 BetterOffice 资源和原路径读回。
 
 <!-- feature
 id: F-FILEOPEN-1
@@ -17866,6 +17867,18 @@ controls:
     kind: display
   - id: taoffice-word-find-open
     selector: '[data-testid="taoffice-word-find-open"]'
+    kind: interactive
+  - id: taoffice-word-bold
+    selector: '[data-testid="taoffice-word-bold"]'
+    kind: interactive
+  - id: taoffice-word-italic
+    selector: '[data-testid="taoffice-word-italic"]'
+    kind: interactive
+  - id: taoffice-word-underline
+    selector: '[data-testid="taoffice-word-underline"]'
+    kind: interactive
+  - id: taoffice-word-paragraph-style
+    selector: '[data-testid="taoffice-word-paragraph-style"]'
     kind: interactive
   - id: taoffice-word-find-input
     selector: '[data-testid="taoffice-word-find-input"]'

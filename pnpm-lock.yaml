@@ -318,6 +318,12 @@ importers:
         specifier: 0.6.1
         version: 0.6.1
 
+  src-tauri/plugins/taoffice-word:
+    dependencies:
+      '@betteroffice/docx':
+        specifier: 0.6.1
+        version: 0.6.1
+
 packages:
 
   '@adobe/css-tools@4.5.0':
@@ -352,6 +358,9 @@ packages:
   '@babel/runtime@7.29.7':
     resolution: {integrity: sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==}
     engines: {node: '>=6.9.0'}
+
+  '@betteroffice/docx@0.6.1':
+    resolution: {integrity: sha512-CXOiqGF20cloKkw+ej3qktFB8Hl+vsBOZIEGrkdMF3aLcURtBhslhcNBiC32vvwFWsX2DQm/F9PxL000ite6qA==}
 
   '@betteroffice/fonts-latin@0.5.0':
     resolution: {integrity: sha512-5UJ1dXI16BP6CpyX+JDJgLb4zrKLIkjts6GUj+mGiSTHMJ2yv4EYn/Ln3zRkOVrJD/I9365+5ORJtwwqi/3U2Q==}
@@ -2569,6 +2578,13 @@ snapshots:
   '@babel/helper-validator-identifier@7.29.7': {}
 
   '@babel/runtime@7.29.7': {}
+
+  '@betteroffice/docx@0.6.1':
+    dependencies:
+      '@betteroffice/fonts': 0.5.0
+    transitivePeerDependencies:
+      - '@betteroffice/fonts-cjk'
+      - '@betteroffice/fonts-intl'
 
   '@betteroffice/fonts-latin@0.5.0': {}
 

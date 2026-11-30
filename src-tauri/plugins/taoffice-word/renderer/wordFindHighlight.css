@@ -7,7 +7,7 @@ mark[data-word-find-current] {
   background: #ffb648;
 }
 
-.taoffice-word-line > span > mark[data-word-find-hit] {
+.taoffice-word-line:not([data-word-rich]) > span > mark[data-word-find-hit] {
   visibility: visible;
   color: transparent;
 }

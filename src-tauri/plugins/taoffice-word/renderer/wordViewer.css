@@ -22,6 +22,15 @@
   min-width: 0;
 }
 
+.taoffice-word .taoffice-ribbon-icon:is([aria-pressed="true"], [aria-pressed="mixed"]) {
+  background: var(--taomni-selected);
+  box-shadow: inset 0 0 0 1px var(--taomni-selected-border);
+}
+
+.taoffice-word .taoffice-ribbon-icon[aria-pressed="mixed"] {
+  border-bottom: 2px dotted var(--taomni-text);
+}
+
 .taoffice-word-review-pane {
   flex: 0 0 min(320px, 42%);
   min-width: 0;
@@ -70,6 +79,9 @@
   margin-bottom: .35em;
 }
 .taoffice-word-line[data-heading="true"] { font-size: 1.5em; font-weight: 600; }
+.taoffice-word-line[data-word-style="Heading1"] { font-size: 1.6em; }
+.taoffice-word-line[data-word-style="Heading2"] { font-size: 1.25em; }
+.taoffice-word-line[data-word-style="Quote"] { margin-inline: 1em; }
 .taoffice-word-line > span, .taoffice-word-line textarea {
   grid-area: 1 / 1;
   box-sizing: border-box;
@@ -82,6 +94,7 @@
   overflow-wrap: anywhere;
 }
 .taoffice-word-line > span { visibility: hidden; }
+.taoffice-word-line[data-word-rich] > span { visibility: visible; }
 .taoffice-word-line textarea {
   resize: none;
   width: 100%;
@@ -89,7 +102,9 @@
   background: transparent;
   color: inherit;
   text-align: inherit;
+  text-decoration: inherit;
 }
+.taoffice-word-line[data-word-rich] textarea { color: transparent; }
 .taoffice-word-line textarea:focus-visible { outline: 2px solid var(--taomni-focus-ring); outline-offset: 1px; }
 
 .taoffice-word-textbox {

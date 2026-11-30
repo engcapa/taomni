@@ -28,7 +28,7 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
     if slug == "taoffice-pdf":
         directories.update({"pdfjs", "pdfjs/cmaps", "pdfjs/iccs", "pdfjs/standard_fonts", "pdfjs/wasm"})
         expected.update({"pdfjs/LICENSE", "pdfjs/pdf.worker.mjs", "pdf-lib-LICENSE.md"})
-    if slug in {"taoffice-excel", "taoffice-ppt"}:
+    if slug in {"taoffice-excel", "taoffice-ppt", "taoffice-word"}:
         directories.add("BetterOffice-LICENSES")
         expected.update({
             "BetterOffice-LICENSE",
@@ -50,7 +50,8 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
         expected.update({"heif.wasm", "heif-third-party-notices.txt"})
     if slug == "taoffice-word":
         expected.update({"legacy-doc.worker.txt", "legacy-office.worker.txt", "doc-converter_bg.wasm",
-                         "doc-converter-NOTICES.txt", "OfficeParser-LICENSE.txt"})
+                         "doc-converter-NOTICES.txt", "OfficeParser-LICENSE.txt", "wordEngine.worker.txt", "word-edit.wasm",
+                         "BetterOffice-fonts-NOTICES.txt"})
     if with_receipt:
         expected.add("receipt.json")
     files = {}

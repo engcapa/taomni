@@ -3,18 +3,21 @@ import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
 import { orientationKey } from "./wordFormatting.js";
 import { wordPaperStyle, wordParagraphStyle } from "./wordPageLayout.js";
 import { WordFindText } from "./WordFind.jsx";
+import { WordFormattedText, wordCharacterStyle } from "./WordFormattedText.jsx";
+import { wordMarkedRuns, wordParagraphStyleId } from "./wordParagraphMarks.js";
 import { WordTextBox } from "./WordTextBox.jsx";
 import { ordinaryWordParagraph } from "./wordParagraphStructure.js";
 
 const { React } = globalThis.__taomniHost;
 
 export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
-  selectParagraph, onSelectRange, onStructure, matches, activeMatch }) {
+  selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine }) {
   const { pages, sections, formatting, textBoxes } = layout;
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
   const focusRequest = React.useRef(null);
   const [selectedBox, setSelectedBox] = React.useState(null);
+  const [focusedParagraph, setFocusedParagraph] = React.useState(null);
   const [structureNotice, setStructureNotice] = React.useState("");
   const firstBoxPage = document.paragraphs.length ? -1 : textBoxes.findIndex((boxes) => boxes.length);
 
@@ -82,24 +85,34 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
       <WordFindText text={block.text || "\u00a0"} matches={highlights} selected={activeMatch} />
     </p>;
     const value = draft.edits.get(paragraph.id) ?? paragraph.text;
+    const styleId = wordParagraphStyleId(model, styleCatalog, paragraph.index);
+    const runs = wordMarkedRuns(model, styleCatalog, paragraph, value);
+    const common = runs[0]?.marks;
+    const mixed = common && runs.some(({ marks }) => Object.keys(common).some((mark) => marks[mark] !== common[mark]));
+    const rich = mixed && paragraph.index !== focusedParagraph;
     const name = paragraph.tableDepth ? label("表格单元格段落", "Table cell paragraph") : label("正文段落", "Body paragraph");
-    return <label key={key} className="taoffice-word-line" data-heading={heading}
-      style={wordParagraphStyle(block, formatting, draft.edits)}>
+    return <label key={key} className="taoffice-word-line" data-heading={heading} data-word-style={styleId} data-word-rich={rich || undefined}
+      style={{ ...wordParagraphStyle(block, formatting, draft.edits), ...common && !mixed && wordCharacterStyle(common) }}>
       <span aria-hidden="true">
-        <WordFindText text={value} matches={highlights} selected={activeMatch} />{"\u200b"}
+        {rich ? <WordFormattedText runs={runs} value={value} matches={highlights} activeMatch={activeMatch} />
+          : <WordFindText text={value} matches={highlights} selected={activeMatch} />}{"\u200b"}
       </span>
       <DocumentTextInput as="textarea" data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
-        data-word-paragraph={paragraph.index}
+        data-word-paragraph={paragraph.index} data-word-style={styleId}
         data-location={paragraph.tableDepth ? "table" : "body"} ref={paragraph.id === 0 ? editor : undefined}
         aria-label={name + " " + (paragraph.id + 1)} value={value} maxLength={MAX_PARAGRAPH_LENGTH} readOnly={paragraph.revisions}
         aria-description={paragraph.revisions ? label("请先在审阅中处理修订。", "Resolve tracked changes in Review to edit this paragraph.") : undefined}
         onFocus={(event) => {
+          setFocusedParagraph(paragraph.index);
           rememberSelection(event, paragraph);
           setSelectedBox(null);
           selectParagraph(paragraph.index);
         }}
         onSelect={(event) => rememberSelection(event, paragraph)}
-        onBlur={(event) => rememberSelection(event, paragraph)}
+        onBlur={(event) => {
+          setFocusedParagraph(null);
+          rememberSelection(event, paragraph);
+        }}
         onKeyDown={(event) => { if (!paragraph.revisions) handleParagraphKey(event, paragraph); }}
         onEdit={(text) => {
           if (paragraph.revisions) return;
@@ -108,7 +121,7 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
         }} />
     </label>;
   }
-  return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor">
+  return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor" data-format-engine={formatEngine}>
     {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}
     {pages.map((blocks, index) => {
       const section = sections[index];

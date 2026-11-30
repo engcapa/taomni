@@ -1,7 +1,9 @@
 import {
-  docxPreviewBytes, editWordStructure, saveDocxCopy, wordDocumentForStructure, WORD_BODY_STRUCTURE, WORD_REVIEW_PARTS,
+  docxPreviewBytes, editWordStructure, wordDocumentForStructure, WORD_BODY_STRUCTURE, WORD_REVIEW_PARTS,
 } from "./docxPackage.js";
 import { WordEditingPage } from "./WordEditingPage.jsx";
+import { useWordFormattingRibbon } from "./WordFormatRibbon.jsx";
+import { useWordFormatEngine } from "./useWordFormatEngine.js";
 import { wordLayoutTab } from "./WordLayoutRibbon.jsx";
 import { useWordReview } from "./WordReview.jsx";
 import { wordFormatting } from "./wordFormatting.js";
@@ -86,13 +88,15 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   const previewFrame = useRef(null);
   const [zoom, setZoom] = useState(100);
   const conversionNote = useId();
-  const draft = useDocumentDraft(source, (edits) => saveDocxCopy(originalDocument, edits), { concurrentEdits: true });
+  const formatEngine = useWordFormatEngine(originalDocument);
+  const draft = useDocumentDraft(source, formatEngine.write, { concurrentEdits: true });
   const structure = draft.edits.get(WORD_BODY_STRUCTURE);
   const reviewParts = draft.edits.get(WORD_REVIEW_PARTS);
   const document = useMemo(() => wordDocumentForStructure(originalDocument, structure, reviewParts),
     [originalDocument, structure, reviewParts]);
   const review = useWordReview({ document, draft, editing: editMode, active, workspace, label });
   const model = useMemo(() => wordFormatting(document.xml), [document]);
+  const format = useWordFormattingRibbon({ document, model, draft, engine: formatEngine, editing: editMode, platform: source.platform, label });
   const layout = useMemo(() => editMode ? wordPageLayout(document, model) : null, [document, editMode, model]);
   const finder = useWordFind({ active, platform: source.platform, workspace, previewFrame, layout, draft, label });
   const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
@@ -134,12 +138,14 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   function save() { void draft.save().catch(() => {}); }
   function showPreview() {
     review.select(null);
+    format.select(null);
     setEditMode(false);
     toggle.current?.focus();
   }
   return <div className="taoffice-word-content" onKeyDown={(event) => {
     if (!active || event.nativeEvent.isComposing || event.keyCode === 229 || event.target.closest('[role="dialog"]')) return;
     if (finder.keyboard(event)) return;
+    if (format.keyboard(event)) return;
     if (canEdit && !finder.contains(event.target) && documentHistoryShortcut(event, source.platform, draft)) return;
     if (editMode && event.key === "Escape") {
       event.preventDefault();
@@ -176,7 +182,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
               {label("恢复草稿…", "Recover draft…")}
             </Button>}
           </>,
-        }] : []), wordFindGroup({ finder, platform: source.platform, canEdit, enterEdit: () => setEditMode(true), label })] },
+        }, ...format.groups] : []), wordFindGroup({ finder, platform: source.platform, canEdit, enterEdit: () => setEditMode(true), label })] },
         wordLayoutTab({ model, paragraph: selectedParagraph, draft, canEdit, label }),
         { id: "review", label: label("审阅", "Review"), groups: review.groups },
         { id: "view", label: label("视图", "View"), groups: [{
@@ -197,6 +203,9 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {draft.draftError}
     </p>}
     {!conflict && (draft.error || previewError) && <p className="taoffice-word-feedback" role="alert">{draft.error || previewError}</p>}
+    {format.failure && <p className="taoffice-word-feedback" role="status">
+      {label("无法更改所选文字的格式。", "Could not format the selected text.")}
+    </p>}
     {draft.output && <p className="taoffice-word-feedback" role="status" data-testid="taoffice-word-output">{draft.output}</p>}
     {!canEdit && !source.readOnly && <p className="taoffice-word-feedback" role="status">
       {label("此文档没有可编辑的段落。", "This document has no editable paragraphs.")}
@@ -205,8 +214,11 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
     <div className="taoffice-word-workspace" ref={workspace} tabIndex={-1}>
       {finder.open && <WordFind finder={finder} editing={editMode} label={label} />}
       {layout ? <WordEditingPage document={document} model={model} layout={layout} draft={draft} editor={editor} label={label}
-        matches={finder.highlights} activeMatch={finder.index}
-        zoom={zoom / 100} selectParagraph={setSelectedParagraph} onSelectRange={review.select} onStructure={(operation) => {
+        matches={finder.highlights} activeMatch={finder.index} styleCatalog={format.catalog} formatEngine={formatEngine.kind}
+        zoom={zoom / 100} selectParagraph={setSelectedParagraph} onSelectRange={(range) => {
+          review.select(range);
+          format.select(range);
+        }} onStructure={(operation) => {
           const result = editWordStructure(document, draft.edits, operation);
           return result && draft.replaceEdits(result.edits) ? result.focus : null;
         }} /> : <iframe ref={previewFrame} onLoad={() => { applyPreviewZoom(); finder.previewLoaded(); }} className="taoffice-word-preview"

@@ -46,7 +46,8 @@ jobs:
             taoffice-video) dependencies=(src-tauri/plugins/taoffice-video/frontend) ;;
             taoffice-word)
               dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js scripts/rust-wasm-notices.py
-                src-tauri/crates/taomni-plugin-api/frontend/documentConversion.js src-tauri/plugins/taoffice-word/legacy-doc-wasm)
+                src-tauri/crates/taomni-plugin-api/frontend/documentConversion.js src-tauri/plugins/taoffice-word/legacy-doc-wasm
+                src-tauri/plugins/taoffice-word/package.json)
               ;;
             taoffice-ppt)
               dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js scripts/rust-wasm-notices.py

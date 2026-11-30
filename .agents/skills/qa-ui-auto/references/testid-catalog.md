@@ -1758,6 +1758,10 @@
 - `[data-testid="taoffice-word-ribbon-tab-review"]` — interactive — F-FILEOPEN-1.taoffice-word-ribbon-tab-review
 - `[data-testid="taoffice-word-find"]` — display — F-FILEOPEN-1.taoffice-word-find
 - `[data-testid="taoffice-word-find-open"]` — interactive — F-FILEOPEN-1.taoffice-word-find-open
+- `[data-testid="taoffice-word-bold"]` — interactive — F-FILEOPEN-1.taoffice-word-bold
+- `[data-testid="taoffice-word-italic"]` — interactive — F-FILEOPEN-1.taoffice-word-italic
+- `[data-testid="taoffice-word-underline"]` — interactive — F-FILEOPEN-1.taoffice-word-underline
+- `[data-testid="taoffice-word-paragraph-style"]` — interactive — F-FILEOPEN-1.taoffice-word-paragraph-style
 - `[data-testid="taoffice-word-find-input"]` — interactive — F-FILEOPEN-1.taoffice-word-find-input
 - `[data-testid="taoffice-word-find-count"]` — display — F-FILEOPEN-1.taoffice-word-find-count
 - `[data-testid="taoffice-word-find-feedback"]` — display — F-FILEOPEN-1.taoffice-word-find-feedback

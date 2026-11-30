@@ -1,4 +1,4 @@
-import { cpSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +6,9 @@ import { defineConfig } from "vite";
 
 const require = createRequire(import.meta.url);
 const officeParserDir = dirname(dirname(require.resolve("officeparser/slim")));
+const docxDist = dirname(dirname(require.resolve("@betteroffice/docx/yrs")));
+const engineRequire = createRequire(require.resolve("@betteroffice/docx/yrs"));
+const fontPackage = dirname(dirname(engineRequire.resolve("@betteroffice/fonts")));
 const outDir = fileURLToPath(new URL("./dist/frontend", import.meta.url));
 const converter = fileURLToPath(new URL("./legacy-doc-wasm/target/frontend", import.meta.url));
 
@@ -34,6 +37,13 @@ export default defineConfig({
         cpSync(join(converter, name), join(outDir, name));
       }
       cpSync(join(officeParserDir, "LICENSE"), join(outDir, "OfficeParser-LICENSE.txt"));
+      cpSync(join(docxDist, "generated/edit/docx_edit_bg.wasm"), join(outDir, "word-edit.wasm"));
+      cpSync(join(docxDist, "..", "LICENSE"), join(outDir, "BetterOffice-LICENSE"));
+      cpSync(join(docxDist, "..", "LICENSES"), join(outDir, "BetterOffice-LICENSES"), { recursive: true });
+      const licenses = join(fontPackage, "LICENSES");
+      const fontNotices = [readFileSync(join(fontPackage, "LICENSE"), "utf8"), ...readdirSync(licenses).sort()
+        .map((name) => name + "\n\n" + readFileSync(join(licenses, name), "utf8"))];
+      writeFileSync(join(outDir, "BetterOffice-fonts-NOTICES.txt"), fontNotices.join("\n\n"));
     },
   }],
   build: {
@@ -48,6 +58,21 @@ export default defineConfig({
   },
   worker: {
     format: "es",
+    plugins: () => [{
+      name: "taoffice-word-offline-engine",
+      enforce: "pre",
+      resolveId(id) {
+        if (id === "taoffice-docx-edit-wasm") return join(docxDist, "wasm-edit.mjs");
+      },
+      transform(code, id) {
+        if (!id.startsWith(docxDist.replaceAll("\\", "/") + "/")) return;
+        // The Blob Worker receives the signed edit WASM from the renderer before opening the session.
+        return code.replace(/new URL\(("\.\/generated\/[^"\n]+\.wasm"),\s*import\.meta\.url\)/gu,
+          "new URL(/* @vite-ignore */ $1, import.meta.url)")
+          .replace('new Worker(new URL("./docxWorker.mjs",import.meta.url),',
+            'new Worker(new URL(/* @vite-ignore */ "./docxWorker.mjs", import.meta.url).href,');
+      },
+    }],
     // The asset is fetched as bytes before creating a Blob Worker.
     // A static extension also keeps Vite's dev-server transforms out of those bytes.
     rolldownOptions: { output: { entryFileNames: "[name].txt", codeSplitting: false } },

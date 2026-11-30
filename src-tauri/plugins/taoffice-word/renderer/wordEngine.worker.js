@@ -1,0 +1,37 @@
+import { createYrsSession, saveYrsDocx } from "@betteroffice/docx/yrs";
+import { editWasmState } from "taoffice-docx-edit-wasm";
+
+async function format(input, operation) {
+  const session = await createYrsSession();
+  try {
+    session.openDocx(new Uint8Array(input), true);
+    const story = "body";
+    const view = "accepted";
+    const paragraphs = session.readParagraphs({ story, view });
+    if (!paragraphs.ok || paragraphs.paragraphs.length !== operation.paragraphs.length
+      || paragraphs.paragraphs.some((paragraph, index) => paragraph.text !== operation.paragraphs[index])) return null;
+    const { paraId, text } = paragraphs.paragraphs[operation.position];
+    const step = typeof operation.styleId === "string"
+      ? { op: "setParagraphStyle", target: { story, paraId }, styleId: operation.styleId }
+      : { op: "formatText", target: { kind: "range", story, view,
+        start: { paraId, offset: operation.start }, end: { paraId, offset: operation.end } },
+      set: { [operation.mark]: operation.enabled }, expect: { text: text.slice(operation.start, operation.end) } };
+    const edited = session.applyEdits({ expectVersion: paragraphs.version, steps: [step] });
+    if (!edited.ok || !edited.applied) return null;
+    const saved = await saveYrsDocx(session, { updateModifiedDate: false });
+    return saved.conflicts?.length ? null : new Uint8Array(saved.bytes).slice().buffer;
+  } finally {
+    session.destroy();
+  }
+}
+
+self.onmessage = async ({ data }) => {
+  const { id, bytes, wasm, operation } = data;
+  try {
+    if (wasm) await editWasmState.preload(wasm);
+    const output = await format(bytes, operation);
+    self.postMessage({ id, output }, output ? [output] : []);
+  } catch {
+    self.postMessage({ id, output: null });
+  }
+};
