@@ -1,0 +1,78 @@
+id: TC-TAOFFICE-127
+title: Save a signed TaOffice Image edit of an EXIF-oriented JPEG
+description: Enter the installed Image plugin through Explorer and verify actual JPEG orientation, source preservation and native save cancellation.
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [taoffice, taoffice-image, native-boundary, file-open, ui-contract]
+modes: [native]
+fixtures: [reset_db, taoffice_raster_edit, taoffice_signed_image]
+ui_standard: [UI-KEY-06, UI-PAT-15, UI-FOC-02]
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-image-editor
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.image_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.image_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- press: {selector: '[data-testid="module-action-enable-taoffice-image"]:enabled', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-image"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- click: '[data-testid="explorer-file-row"][data-name="oriented.jpg"]'
+- click: '[data-testid="explorer-cmd-open-with"]'
+- click: '[data-testid="file-open-with-taoffice"]'
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-raster-size"][data-width="8"][data-height="12"]', timeout_sec: 45}
+- press: {selector: '[data-testid="taoffice-image-rotate-right"]', key: Space}
+- wait_for: '[data-testid="taoffice-raster-size"][data-width="12"][data-height="8"]'
+- wait_for: '[data-testid="taoffice-raster-editor"][data-dirty="true"]'
+- eval_readonly: {expression: 'document.querySelector(".taoffice-raster-editor select").value === "jpg"'}
+- native_file_dialog:
+    kind: save
+    action: cancel
+    trigger: '[data-testid="taoffice-image-export"]'
+- wait_for: '[data-testid="taoffice-image-export"]:enabled'
+- assert_focus_on: '[data-testid="taoffice-image-export"]'
+- assert_visible: '[data-testid="taoffice-raster-editor"][data-dirty="true"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/oriented - copy.jpg', absent: true}
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/rotated.jpg
+    trigger: '[data-testid="taoffice-image-export"]'
+- wait_for: '[data-testid="taoffice-raster-editor"][data-dirty="false"]'
+- assert_text: {selector: '[data-testid="taoffice-image-raster-output"]', contains: rotated.jpg}
+- assert_export_quality: {path: '${fixture.file_open_root}/rotated.jpg', kind: taoffice-raster-jpeg}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/oriented.jpg', sha256: '${fixture.raster_edit_jpeg_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: still-photo-source
+    ui_standard: [UI-KEY-06, UI-PAT-15]
+    requirement: A signed module uses oriented source pixels and exposes the dimensions before and after rotation.
+    actions: [7, 9, 16, 17, 18, 20]
+    checkpoints:
+    - {step: 8, expectation: Signed Image installation completes.}
+    - {step: 19, expectation: The plugin applies EXIF orientation to the 12 × 8 JPEG.}
+    - {step: 21, expectation: The edited 12 × 8 dimensions reflect the requested clockwise rotation.}
+    results: [8, 19, 21]
+  - id: save-copy-and-cancel
+    ui_standard: [UI-FOC-02, UI-PAT-15]
+    requirement: Native save cancellation preserves the draft and focus, and successful export preserves JPEG dimensions, color and source file bytes.
+    actions: [24, 29]
+    checkpoints:
+    - {step: 26, expectation: Cancellation restores focus to Save image copy.}
+    - {step: 27, expectation: The editing session remains dirty.}
+    - {step: 28, expectation: The cancelled save creates no file.}
+    - {step: 32, expectation: Pillow independently verifies the JPEG output.}
+    - {step: 33, expectation: The original JPEG SHA-256 still matches.}
+    results: [26, 27, 28, 32, 33]
+  visual:
+  - {check: Saved JPEG orientation, method: automated, reason: 'Compares original dimensions, edited dimensions and the reopened bytes.'}
+  native:
+  - {check: Signed source and real copy destination, method: automated, reason: Exercises registry trust and an actual operating system Save dialog.}

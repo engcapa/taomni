@@ -13,16 +13,17 @@ export default defineConfig({
     name: "taoffice-image-host",
     enforce: "pre",
     resolveId(id) {
-      if (id === "react" || id === "react/jsx-runtime" || id === "lucide-react") return `\0taoffice-image:${id}`;
+      if (["react", "react/jsx-runtime", "react-dom", "lucide-react"].includes(id)) return `\0taoffice-image:${id}`;
     },
     load(id) {
       if (id === "\0taoffice-image:react") {
-        return "const React = globalThis.__taomniHost.React; export default React; export const { useRef, useState } = React;";
+        return "const React = globalThis.__taomniHost.React; export default React; export const { useEffect, useId, useLayoutEffect, useRef, useState } = React;";
       }
       if (id === "\0taoffice-image:react/jsx-runtime") {
         return "export const { Fragment, jsx, jsxs } = globalThis.__taomniHost.jsxRuntime;";
       }
-      if (id === "\0taoffice-image:lucide-react") return "export const { Loader2 } = globalThis.__taomniHost.icons;";
+      if (id === "\0taoffice-image:react-dom") return "export const { createPortal } = globalThis.__taomniHost.ReactDOM;";
+      if (id === "\0taoffice-image:lucide-react") return "export const { Loader2, X } = globalThis.__taomniHost.icons;";
     },
     writeBundle() {
       for (const asset of assets) cpSync(join(wasmBuild, asset), join(outDir, asset));

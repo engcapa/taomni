@@ -1,0 +1,49 @@
+id: TC-TAOFFICE-107
+title: Open a macro-enabled DOCM as a read-only Word preview
+description: Read the OOXML body of a DOCM that contains vbaProject.bin without offering original-path editing.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word, compatibility, macros]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FBK-02, UI-FND-13, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.uiFontSize, value: '10'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="macro-notes.docm"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: Read-only preview for macro-enabled files}
+- assert_computed_style: {selector: '[data-testid="document-readonly"]', property: font-size, equals: '10px'}
+- assert_count: {selector: '[data-testid="taoffice-word-edit"], [data-testid="taoffice-word-save"], [data-testid="taoffice-document-save"]', equal: 0}
+- eval_readonly: {expression: "document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.innerText.includes('This is a macro word processing document')", expect_truthy: true, timeout_sec: 15}
+- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '110%'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-notes.docm', sha256: '${fixture.taoffice_macro_word_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: docm-read-only-preview
+    ui_standard: [UI-FBK-02, UI-FND-13, UI-PAT-15]
+    requirement: A real DOCM opens through the Word module, displays its body and keeps the source read-only.
+    actions: [11, 17]
+    checkpoints:
+    - {step: 13, expectation: The status banner identifies why the macro document is read-only.}
+    - {step: 14, expectation: The banner uses the configured 10px font size.}
+    - {step: 15, expectation: Editing and saving commands are absent.}
+    - {step: 16, expectation: The DOCM body text is visible in the page preview.}
+    - {step: 18, expectation: Enter on the zoom control changes the zoom to 110%.}
+    - {step: 19, expectation: The source digest matches the fixture.}
+    results: [13, 14, 15, 16, 18, 19]
+  visual:
+  - {check: DOCM page preview, method: automated, reason: The page preview contains the body text from the macro-enabled package.}
+  native:
+  - {check: Signed DOCM read, method: external, reason: TC-TAOFFICE-108 repeats the source read through the installed module.}

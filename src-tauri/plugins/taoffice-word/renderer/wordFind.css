@@ -1,0 +1,41 @@
+.taoffice-word-find {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 12px;
+  z-index: var(--taomni-z-sticky);
+  display: grid;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 6px;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 6px;
+  background: var(--taomni-card-bg);
+  color: var(--taomni-text);
+  box-shadow: var(--taomni-shadow-md);
+  font-size: var(--taomni-fs-body);
+}
+
+.taoffice-word-find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.taoffice-word-find-row .taomni-input {
+  flex: 1 1 12em;
+  min-width: 6em;
+}
+
+.taoffice-word-find .taomni-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+}
+
+.taoffice-word-find [role="status"],
+.taoffice-word-find [role="alert"] {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

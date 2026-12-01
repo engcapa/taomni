@@ -29,7 +29,7 @@ steps:
 - wait_for: '[data-testid="taoffice-media-error"]'
 - assert_count: {selector: '[data-testid="taoffice-media-error"] [role="alert"]', equal: 0}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/media-legacy.avi', sha256: '${fixture.taoffice_legacy_media_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="media-edit.webm"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] video[data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-media-export-open"]', key: Enter}
@@ -40,7 +40,8 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-video"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-media-export"]'
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-media-export-save"]', minimum: 4.5}
 - assert_computed_style: {selector: '[data-testid="taoffice-media-export-save"]', property: font-size, equals: '18px'}
@@ -67,14 +68,14 @@ verification:
   - id: media-appearance
     ui_standard: [UI-FND-03a, UI-FND-13]
     requirement: The open export form applies the live theme and user font size while keeping its fields and actions in view.
-    actions: [4, 6, 25, 28, 32, 33]
+    actions: [4, 6, 25, 28, 32, 34]
     checkpoints:
     - {step: 26, expectation: The primary action clears 4.5 to 1 contrast in light mode.}
     - {step: 27, expectation: The action uses the 10 px setting.}
-    - {step: 35, expectation: The primary action clears 4.5 to 1 contrast in dark mode.}
-    - {step: 36, expectation: The retained form uses the updated 18 px setting.}
-    - {step: 37, expectation: The export controls fit horizontally inside the form.}
-    results: [26, 27, 35, 36, 37]
+    - {step: 36, expectation: The primary action clears 4.5 to 1 contrast in dark mode.}
+    - {step: 37, expectation: The retained form uses the updated 18 px setting.}
+    - {step: 38, expectation: The export controls fit horizontally inside the form.}
+    results: [26, 27, 36, 37, 38]
   visual:
   - {check: Theme contrast and UI scale, method: automated, reason: Reads rendered color and geometry at both font endpoints.}
   native:

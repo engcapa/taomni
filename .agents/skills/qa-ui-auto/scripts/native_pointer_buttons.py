@@ -1,4 +1,4 @@
-"""Balanced non-left clicks on the owned X11 window, not GTK W3C button state."""
+"""Balanced physical clicks on the owned X11 window."""
 from __future__ import annotations
 
 from contextlib import suppress
@@ -136,15 +136,15 @@ def prepare_x11_button_target(session: ButtonSession, origin: dict, *, data_home
 
 
 def click_x11_button(session: ButtonSession, target: X11ButtonTarget, button: int,
-                     *, selector: str) -> dict[str, Any]:
-    """Never send a W3C non-left down, including on an uncertain OS failure.
+                     *, selector: str, repeat: int = 1) -> dict[str, Any]:
+    """Deliver a balanced click or double-click on the verified X11 target.
 
     WebKitGTK 2.52 Session::performActions drops pressedButton on pointerUp;
     GTK maps the resulting None to PRIMARY, leaving right/middle held in
-    m_currentModifiers. ReleaseActions resets sources without a mouse Up.
-    Use the existing X11 transport for the entire balanced non-left click.
+    m_currentModifiers. WebDriver ticks can also exceed GTK's multi-click
+    interval. X11 sends both button cycles in one command.
     """
-    observation = {"transport": "X11 xdotool -> GTK/WebKitGTK", "button": button,
+    observation = {"transport": "X11 xdotool -> GTK/WebKitGTK", "button": button, "repeat": repeat,
                    "session_id": session.session_id, "selector": selector,
                    "started_at_unix_ms": round(time.time() * 1000),
                    "window_id": target.window_id, "pid": target.pid,
@@ -158,11 +158,14 @@ def click_x11_button(session: ButtonSession, target: X11ButtonTarget, button: in
                 or _native_window(session) != target.viewport
                 or window_geometry(target.window_id) != target.geometry
                 or int(command("xdotool", "getactivewindow").strip(), 0) != int(target.window_id, 16)):
-            raise WebDriverError("Linux non-left click native window changed before input")
-        xbutton = {1: "2", 2: "3"}[button]
+            raise WebDriverError("Linux X11 click native window changed before input")
+        xbutton = {0: "1", 1: "2", 2: "3"}[button]
         observation["status"] = "input-started"
         try:
-            command("xdotool", "click", xbutton)
+            if repeat == 1:
+                command("xdotool", "click", xbutton)
+            else:
+                command("xdotool", "click", "--repeat", str(repeat), "--delay", "45", xbutton)
         except BaseException:
             # Delivery may have stopped after down. Release only; never replay.
             with suppress(Exception):

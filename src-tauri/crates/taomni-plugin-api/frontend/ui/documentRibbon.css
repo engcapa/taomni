@@ -1,0 +1,168 @@
+.taoffice-ribbon {
+  flex: none;
+  min-width: 0;
+  background: var(--taomni-chrome-bg);
+  color: var(--taomni-text);
+}
+
+.taoffice-ribbon-header,
+.taoffice-ribbon-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 10px;
+  border-bottom: 1px solid var(--taomni-card-border);
+}
+
+.taoffice-ribbon-header {
+  min-height: 36px;
+}
+
+.taoffice-ribbon-quick {
+  display: flex;
+  gap: 2px;
+  padding-inline-end: 6px;
+  border-inline-end: 1px solid var(--taomni-card-border);
+}
+
+.taoffice-ribbon-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  color: inherit;
+}
+
+.taoffice-ribbon-icon > svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.taoffice-ribbon-icon:hover:not(:disabled),
+.taoffice-ribbon-icon:active:not(:disabled) {
+  background: var(--taomni-hover);
+}
+
+.taoffice-ribbon-icon:disabled {
+  color: var(--taomni-text-muted);
+}
+
+.taoffice-ribbon-icon:focus-visible {
+  outline: 2px solid var(--taomni-focus-ring);
+  outline-offset: -2px;
+}
+
+.taoffice-ribbon-name,
+.taoffice-ribbon-state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taoffice-ribbon-name {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.taoffice-ribbon-state {
+  flex: none;
+  max-width: 45%;
+  padding: 1px 7px;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 999px;
+  font-size: var(--taomni-fs-small);
+  color: var(--taomni-text-muted);
+}
+
+.taoffice-ribbon-state[data-dirty="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.1em;
+}
+
+.taoffice-ribbon-panel {
+  position: relative;
+  border-bottom: 1px solid var(--taomni-card-border);
+}
+
+.taoffice-ribbon-commands {
+  display: flex;
+  min-height: 60px;
+  padding: 5px 4px;
+}
+
+.taoffice-ribbon-panel[hidden] {
+  display: none;
+}
+
+.taoffice-ribbon-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  inline-size: max-content;
+  padding-inline: 8px;
+  border-inline-end: 1px solid var(--taomni-card-border);
+}
+
+.taoffice-ribbon-group > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.taoffice-ribbon-group > span {
+  font-size: var(--taomni-fs-caption);
+  color: var(--taomni-text-muted);
+}
+
+.taoffice-ribbon-nav > .taoffice-ribbon-more {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.taoffice-ribbon-overflow {
+  position: absolute;
+  z-index: var(--taomni-z-popover);
+  inset-block-start: 4px;
+  inset-inline-end: 8px;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-inline-size: calc(100% - 16px);
+  max-block-size: min(48vh, 32rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 6px;
+  background: var(--taomni-card-bg);
+  box-shadow: var(--taomni-shadow-md);
+  /* Keep intrinsic widths measurable while hidden from pointer and keyboard input. */
+  visibility: hidden;
+}
+
+.taoffice-ribbon-overflow[data-open="true"] {
+  visibility: visible;
+}
+
+.taoffice-ribbon-overflow :is(button, input, select, textarea) {
+  /* The popup's visibility changes before its first command receives focus. */
+  transition-property: background-color, border-color, box-shadow, color;
+}
+
+.taoffice-ribbon-overflow .taoffice-ribbon-group {
+  align-items: start;
+  flex-direction: column-reverse;
+  border-inline-end-color: transparent;
+}

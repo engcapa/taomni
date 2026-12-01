@@ -328,8 +328,9 @@ class MarkdownNativeArtifactsTests(unittest.TestCase):
         with patch('qa_ui_auto.native_paste.platform.system', return_value='Windows'), \
              patch('qa_ui_auto.native_paste.subprocess.run', return_value=fake_completed) as run_mock:
             result = native_paste.run(ctx, {'selector': '[data-testid="markdown-editor"] .cm-content'})
-        self.assertIn('native OS paste chord', result)
+        self.assertIn('Windows OS Ctrl+V', result)
         run_mock.assert_called_once()
+        self.assertEqual(run_mock.call_args.kwargs['env']['QA_EDIT_KEY'], 'v')
         records = [json.loads(line) for line in (ctx.case_dir / 'native-paste.jsonl').read_text().splitlines()]
         self.assertEqual(records, [{'selector': '[data-testid="markdown-editor"] .cm-content', 'syntheticClipboardEvent': False, 'passed': True, 'pid': 42, 'window': 99, 'transport': 'Windows OS Ctrl+V'}])
 

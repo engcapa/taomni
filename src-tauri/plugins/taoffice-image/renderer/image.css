@@ -56,3 +56,16 @@
   outline: 2px solid var(--taomni-focus-ring);
   outline-offset: 2px;
 }
+.taoffice-raster-canvas {
+  background: repeating-conic-gradient(var(--taomni-card-bg) 0% 25%, var(--taomni-chrome-bg) 0% 50%) 0 0 / 20px 20px;
+}
+
+.taoffice-image-region {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block-start: 8px;
+}
+
+.taoffice-image-region label { display: grid; gap: 4px; }
+.taoffice-image-region input { width: 100%; min-width: 0; }

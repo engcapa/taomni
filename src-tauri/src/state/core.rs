@@ -16,6 +16,7 @@ pub struct CoreState {
     pub workspace: WorkspaceRuntime,
     pub terminal: TerminalRuntime,
     pub files: FileRuntime,
+    pub(crate) document_edits: crate::viewer::document_commit::DocumentEdits,
     pub database: DatabaseRuntime,
     pub agent: AgentRuntime,
     // Declared last: all stores and runtime owners close before profile locks release.
@@ -37,6 +38,7 @@ impl CoreState {
         let dap = Arc::new(crate::dap::DapManager::with_lsp(lsp.clone()));
         Self {
             paths,
+            document_edits: Default::default(),
             _profile: profile,
             tunnels: Arc::new(crate::tunnel::TunnelRegistry::new()),
             clipboard: Arc::new(Mutex::new(None)),

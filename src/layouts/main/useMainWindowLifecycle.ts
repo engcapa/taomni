@@ -103,6 +103,7 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
   useDetachedWindowEvents({
     tabsRef: layout.tabsRef,
     setActiveTab: layout.setActiveTab,
+    setActiveSideTab: layout.setActiveSideTab,
     addTab: layout.addTab,
     setStatusMessage: layout.setStatusMessage,
     showAttachedSftp,

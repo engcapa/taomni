@@ -10,7 +10,7 @@ import { ViewerDiff } from "./ViewerDialogs";
 import { ToastStack } from "../ui/Toast";
 import { NotepadEditor } from "../notepad/NotepadEditor";
 import { DelimitedDocumentPane } from "./DelimitedDocumentPane";
-import { fileExtension } from "../../lib/openFile/classifyFile";
+import { isDelimitedFile } from "../../lib/openFile/classifyFile";
 import { readViewerDrafts } from "../../stores/viewerDrafts";
 import { ModuleDocumentPane } from "./ModuleDocumentPane";
 import { viewerReleaseTemp } from "../../lib/viewer";
@@ -23,7 +23,7 @@ const MarkdownEditor = lazy(() => import("./markdown/MarkdownEditor").then((modu
 const hosts = new Map<string, number>();
 const ArchiveViewer = lazy(() => import("./ArchiveViewer").then((module) => ({ default: module.ArchiveViewer })));
 
-interface ViewerShellProps { viewer: FileViewerTabInfo; active?: boolean; workspaceId?: string; host?: "explorer" }
+interface ViewerShellProps { viewer: FileViewerTabInfo; active?: boolean; workspaceId?: string; host?: "explorer" | "notepad" }
 
 export function ViewerShell(props: ViewerShellProps) {
   const { viewer, active = true } = props;
@@ -42,15 +42,16 @@ export function ViewerShell(props: ViewerShellProps) {
       });
     };
   }, [key, viewer.path, temporary]);
+  const explorerHost = props.host === "explorer" ? props.host : undefined;
   if (viewer.kind === "archive" && viewer.mode !== "notepad" && viewer.mode !== "source") {
-    return <Suspense fallback={<span role="status">…</span>}><ArchiveViewer key={key} {...props} /></Suspense>;
+    return <Suspense fallback={<span role="status">…</span>}><ArchiveViewer key={key} {...props} host={explorerHost} /></Suspense>;
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
     return <ModuleDocumentPane key={viewer.path} viewer={viewer} active={active} />;
   }
-  if (viewer.mode !== "source" && viewer.mode !== "notepad" && ["csv", "tsv"].includes(fileExtension(viewer.path))
+  if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)
     && !useDocumentStore.getState().documents[key]?.dirty && !readViewerDrafts()[key]) {
-    return <DelimitedDocumentPane key={key} {...props} />;
+    return <DelimitedDocumentPane key={key} {...props} host={explorerHost} />;
   }
   return <BuiltinViewer {...props} />;
 }
@@ -100,7 +101,7 @@ function BuiltinViewer({ viewer, active = true, workspaceId, host }: ViewerShell
     const handle = await writeStreamOpen(path);
     try { await writeStreamAppend(handle, new Uint8Array(bytes.bytes)); await writeStreamClose(handle); }
     catch (failure) { await writeStreamAbort(handle).catch(() => {}); throw failure; }
-    await openFile({ path }, { context: "viewer-save-as", workspaceId, host });
+    await openFile({ path }, { context: "viewer-save-as", workspaceId, mode: host === "notepad" ? "notepad" : undefined, host: host === "explorer" ? host : undefined });
   };
   const showError = !document || !!document.error && !document.savedHash && !document.content;
   // AC-48: text documents, source mode and chunked large files are edited by

@@ -62,7 +62,7 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
                 (payload / linux_capture / "taomni-sockscap-trace-launcher").write_bytes(b"\x7fELF inert unit launcher")
         frontend = manifest["entry"].get("frontend")
         if frontend and module not in {"vnc-client", "rdp-client", "mail", "mfa", "screenshot", "sockscap",
-                                       "rdp-server", "vnc-server", "servers"}:
+                                       "rdp-server", "vnc-server", "servers", "taoffice-pdf"}:
             shutil.copytree(ROOT / "src-tauri/plugins" / module / "frontend", trusted / "frontend")
             shutil.copytree(trusted / "frontend", payload / "frontend")
         (payload / "module.json").write_text(json.dumps(manifest))
@@ -107,6 +107,24 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         target = payload / resource / "Mitmproxy Redirector.app.tar"
         target.write_bytes(archive)
         return target, archive
+
+    def test_pdf_requires_the_generated_dependency_notices(self):
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                payload = self.seed(root, "taoffice-pdf", platform)
+                notices = payload / "PdfCraft-NOTICES.txt"
+                with self.assertRaises(FileNotFoundError):
+                    self.guard(root, "taoffice-pdf", platform)
+                notices.write_bytes(b"TaOffice PDF native host dependency licenses\n\nfixture license\n")
+                self.guard(root, "taoffice-pdf", platform)
+                (payload / "other.txt").write_bytes(b"unexpected")
+                with self.assertRaisesRegex(AssertionError, "Unexpected files in official QA payload"):
+                    self.guard(root, "taoffice-pdf", platform)
+                (payload / "other.txt").unlink()
+                notices.write_bytes(b"MZ\0")
+                with self.assertRaisesRegex(AssertionError, "Invalid PdfCraft dependency notices"):
+                    self.guard(root, "taoffice-pdf", platform)
 
     def test_macos_sockscap_requires_the_exact_pinned_installer(self):
         for platform in ("darwin-aarch64", "darwin-x86_64"):
@@ -338,6 +356,80 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
             changed.write_bytes(changed.name.encode())
             helpers["stage_frontend"](trusted, payload, source, tooling, slug)
             self.assertEqual((payload / "frontend/screenshot-ocr/eng.traineddata.gz").read_bytes(), changed.read_bytes())
+
+    def test_calculator_stages_the_verified_renderer_and_decimal_license(self):
+        helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))
+        source, tooling, slug = "a" * 40, "b" * 40, "calculator"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = root / "unsigned-calculator"
+            payload.mkdir()
+            shutil.copyfile(ROOT / "src-tauri/plugins" / slug / "module.json", payload / "module.json")
+            trusted = root / "trusted-frontend"
+            trusted.mkdir()
+            (trusted / "index.js").write_bytes(b"export default function Calculator() {}")
+            license = trusted / "Decimal.js-LICENSE.md"
+            with self.assertRaisesRegex(ValueError, "Unexpected files"):
+                helpers["frontend_files"](trusted, slug, with_receipt=False)
+            license.write_bytes(b"decimal license fixture")
+            files = helpers["frontend_files"](trusted, slug, with_receipt=False)
+            receipt = helpers["frontend_receipt"](files, source, tooling, slug)
+            (trusted / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+            license.write_bytes(b"changed while staging")
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+            license.write_bytes(b"decimal license fixture")
+            helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+            self.assertEqual(set(receipt["files"]), {"index.js", license.name})
+            self.assertEqual((payload / "frontend" / license.name).read_bytes(), license.read_bytes())
+
+    def test_platform_qa_forwards_fixed_macos_signing_credentials(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())
+        jobs = workflow["jobs"]
+        self.assertTrue(jobs["signed-calculator"]["with"]["native_macos_signing"])
+        for name, job in jobs.items():
+            if (job.get("uses") != "./.github/workflows/qa-modular-packages.yml"
+                    or not job.get("with", {}).get("native_macos_signing")):
+                continue
+            with self.subTest(job=name):
+                for secret in ("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY"):
+                    self.assertEqual(job["secrets"].get(secret), f"${{{{ secrets.{secret} }}}}")
+
+    def test_visio_stages_the_verified_drawio_editor_and_licenses(self):
+        helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))
+        source, tooling, slug = "a" * 40, "b" * 40, "taoffice-visio"
+        assets = {
+            "index.js", "visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt",
+            "drawio-editor.sandbox.html", "drawio-resources.zip", "LICENSE.diagrams-net.txt",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = root / "unsigned-visio"
+            payload.mkdir()
+            shutil.copyfile(ROOT / "src-tauri/plugins" / slug / "module.json", payload / "module.json")
+            trusted = root / "trusted-frontend"
+            trusted.mkdir()
+            for name in assets:
+                (trusted / name).write_bytes(name.encode())
+            resources = trusted / "drawio-resources.zip"
+            resources.unlink()
+            with self.assertRaisesRegex(ValueError, "Unexpected files"):
+                helpers["frontend_files"](trusted, slug, with_receipt=False)
+            resources.write_bytes(resources.name.encode())
+            files = helpers["frontend_files"](trusted, slug, with_receipt=False)
+            receipt = helpers["frontend_receipt"](files, source, tooling, slug)
+            self.assertEqual(set(receipt["files"]), assets)
+            (trusted / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+            for name in ("drawio-editor.sandbox.html", "drawio-resources.zip", "LICENSE.diagrams-net.txt"):
+                with self.subTest(asset=name):
+                    asset = trusted / name
+                    asset.write_bytes(b"changed while staging")
+                    with self.assertRaisesRegex(ValueError, "receipt"):
+                        helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+                    self.assertFalse((payload / "frontend").exists())
+                    asset.write_bytes(name.encode())
+            helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+            self.assertEqual({file.name for file in (payload / "frontend").iterdir()}, assets)
 
     def test_source_module_metadata_and_unsigned_file_changes_are_rejected(self):
         for change in ["source", "module", "permissions", "frontend-entry", "extra-file", "frontend-bytes", "secondary-chunk"]:

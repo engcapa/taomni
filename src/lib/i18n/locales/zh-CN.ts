@@ -520,6 +520,7 @@ export const zhCN: DeepPartial<typeof en> = {
     codeWorkspace: "代码工作区…",
     fileExplorer: "文件资源管理器",
     codeWorkspaceActions: "代码工作区操作",
+    calculator: "计算器",
     mfa: "MFA 验证器",
   },
   ribbon: {

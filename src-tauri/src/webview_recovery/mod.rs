@@ -525,6 +525,7 @@ pub fn install(window: &WebviewWindow) {
             });
         }
         tauri::WindowEvent::Destroyed => {
+            close_app.state::<crate::state::AppState>().core.document_edits.close_window(&close_label);
             crate::servers::release_tab_lock_for_window(&close_app.state::<crate::state::AppState>(), &close_label);
             if let Ok(mut windows) = close_app.state::<Recovery>().windows.lock() { windows.remove(&close_label); }
         }

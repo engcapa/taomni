@@ -10,18 +10,20 @@ import { maxScrollLeft } from "../tabbar/tabs/scroll";
 import { IconBtn, TabIcon } from "../tabbar/tabs/TabItem";
 import { buildTabContextMenu } from "../tabbar/tabs/tabContextMenu";
 import { useTabStripScroll } from "../tabbar/tabs/useTabStripScroll";
-import { useExplorerStore } from "../../stores/explorerStore";
+import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
 import { useExplorerUiStore } from "../../stores/explorerUiStore";
 import { useSftpStore } from "../../stores/sftpStore";
 import { useAppStore } from "../../stores/appStore";
+import { documentWorkspaceName, type DocumentWorkspace } from "../../lib/documentWorkspaces";
 import type { Tab } from "../../types";
 import { ContextMenu } from "../ContextMenu";
 import { ViewerDirtyIndicator } from "../viewer/ViewerDirtyIndicator";
 import { useExplorerLabels } from "./explorerLabels";
 
-export function ExplorerTabStrip() {
-  const tabs = useExplorerStore((state) => state.tabs);
-  const activeTabId = useExplorerStore((state) => state.activeTabId);
+export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace } = {}) {
+  const allTabs = useExplorerStore((state) => state.tabs);
+  const tabs = useMemo(() => allTabs.filter((tab) => tab.fileWorkspace === workspace), [allTabs, workspace]);
+  const activeTabId = useExplorerStore((state) => activeFileWorkspaceTab(state, workspace));
   const setActiveTab = useExplorerStore((state) => state.setActiveTab);
   const closeTab = useExplorerStore((state) => state.closeTab);
   const closeTabs = useExplorerStore((state) => state.closeTabs);
@@ -32,20 +34,21 @@ export function ExplorerTabStrip() {
   const closeTabsRight = useExplorerStore((state) => state.closeTabsRight);
   const closeUnmodifiedTabs = useExplorerStore((state) => state.closeUnmodifiedTabs);
   const closeUnpinnedTabs = useExplorerStore((state) => state.closeUnpinnedTabs);
-  const filter = useExplorerUiStore((state) => state.tabFilter);
+  const explorerFilter = useExplorerUiStore((state) => state.tabFilter);
+  const filter = workspace ? undefined : explorerFilter;
   const label = useExplorerLabels();
   const [menu, setMenu] = useState<{ tab: Tab; x: number; y: number } | null>(null);
   const [keyboardNavigation, setKeyboardNavigation] = useState(false);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
-  const visibleTabs = useMemo(() => filterExplorerTabs(tabs, filter), [tabs, filter]);
-  const scroll = useTabStripScroll("explorer", visibleTabs, activeTabId);
+  const visibleTabs = useMemo(() => filter ? filterExplorerTabs(tabs, filter) : tabs, [tabs, filter]);
+  const scroll = useTabStripScroll(workspace ?? "explorer", visibleTabs, activeTabId);
   const previousActive = useRef(activeTabId);
   useEffect(() => {
     const previous = previousActive.current;
     previousActive.current = activeTabId;
     // A new or externally activated tab must not stay hidden behind a stale filter.
-    if (previous !== activeTabId && hasExplorerTabFilter(filter)
+    if (previous !== activeTabId && filter && hasExplorerTabFilter(filter)
       && !visibleTabs.some((tab) => tab.id === activeTabId)) {
       useExplorerUiStore.getState().clearTabFilter();
     }
@@ -60,7 +63,7 @@ export function ExplorerTabStrip() {
   }, [tabs, editingTabId]);
   const activate = (id: string) => {
     setActiveTab(id);
-    useAppStore.getState().setActiveSideTab("explorer");
+    useAppStore.getState().setActiveSideTab(workspace ?? "explorer");
   };
   const startRename = (tab: Tab) => {
     setActiveTab(tab.id);
@@ -139,14 +142,14 @@ export function ExplorerTabStrip() {
         togglePin: () => togglePinTab(tab.id),
         closeLeft: () => closeTabsLeft(tab.id),
         closeRight: () => closeTabsRight(tab.id),
-        closeUnmodified: () => closeUnmodifiedTabs((item) => Boolean(item.fileViewer && viewerHasChanges(item.fileViewer.path))),
-        closeUnpinned: () => closeUnpinnedTabs(),
+        closeUnmodified: () => closeUnmodifiedTabs((item) => Boolean(item.fileViewer && viewerHasChanges(item.fileViewer.path)), workspace),
+        closeUnpinned: () => closeUnpinnedTabs(workspace),
       },
     });
   };
-  const filterChipText = filter.query.trim() || (filter.category === "folders"
+  const filterChipText = filter?.query.trim() || (filter?.category === "folders"
     ? label("文件夹", "Folders")
-    : filter.category === "files" ? label("文件", "Files") : label("全部", "All"));
+    : filter?.category === "files" ? label("文件", "Files") : label("全部", "All"));
   return <div data-testid="explorer-tab-strip" className="relative flex h-full min-w-0 flex-1 items-end gap-0.5 overflow-hidden">
     {scroll.scrollState.overflow && <IconBtn
       testId="explorer-tab-scroll-left"
@@ -158,7 +161,7 @@ export function ExplorerTabStrip() {
     <div
       ref={scroll.scrollRef}
       role="tablist"
-      aria-label={label("文件浏览器标签", "File Explorer tabs")}
+      aria-label={workspace ? documentWorkspaceName(workspace) : label("文件浏览器标签", "File Explorer tabs")}
       data-testid="explorer-tab-scroll-area"
       data-keyboard-navigation={keyboardNavigation ? "true" : undefined}
       className="taomni-explorer-tab-scroll flex min-w-0 items-end gap-0.5 overflow-x-auto overflow-y-hidden"
@@ -255,17 +258,17 @@ export function ExplorerTabStrip() {
       onClick={() => scroll.scrollBy("right")}
       disabled={scroll.scrollState.atEnd}
     />}
-    {hasExplorerTabFilter(filter) && <button type="button" data-testid="explorer-tab-filter-chip"
+    {filter && hasExplorerTabFilter(filter) && <button type="button" data-testid="explorer-tab-filter-chip"
       className="taomni-toolbar-pill shrink-0 max-w-32" title={label("清除过滤", "Clear filter")}
       onClick={() => useExplorerUiStore.getState().clearTabFilter()}>
       <span className="truncate">{filterChipText}</span><span aria-hidden="true"> ×</span>
     </button>}
-    <IconButton type="button" data-testid="explorer-tab-new-home" label={label("新建主目录标签", "New home tab")} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-[var(--taomni-hover)]" onClick={() => {
+    {!workspace && <IconButton type="button" data-testid="explorer-tab-new-home" label={label("新建主目录标签", "New home tab")} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-[var(--taomni-hover)]" onClick={() => {
       void openExplorer(undefined, { forceNew: true }).catch((error) => useAppStore.getState().setStatusMessage(String(error)));
-    }}><Plus className="h-3.5 w-3.5" /></IconButton>
-    <IconButton type="button" data-testid="explorer-tab-new-notepad" label={label("新建文本文档", "New Notepad document")} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-[var(--taomni-hover)]" onClick={() => {
+    }}><Plus className="h-3.5 w-3.5" /></IconButton>}
+    {(!workspace || workspace === "notepad") && <IconButton type="button" data-testid="explorer-tab-new-notepad" label={label("新建文本文档", "New Notepad document")} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-[var(--taomni-hover)]" onClick={() => {
       openUntitledNotepadDocument({ host: "explorer" });
-    }}><NpFilePlus className="h-3.5 w-3.5" /></IconButton>
+    }}><NpFilePlus className="h-3.5 w-3.5" /></IconButton>}
     <div className="h-full min-w-[24px] flex-1" data-window-drag />
     {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={menuItems(menu.tab)} />}
   </div>;

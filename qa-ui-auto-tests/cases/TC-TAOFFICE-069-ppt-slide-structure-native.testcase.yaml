@@ -1,0 +1,108 @@
+id: TC-TAOFFICE-069
+title: Save duplicate and deleted slides through the signed PowerPoint module
+description: Duplicate the appendix after editing its speaker notes, remove the source slide, and reopen the original path to verify the independent copy.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-ppt, native-boundary, crash-regression]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-FOC-02, UI-LST-05, UI-PAT-15, UI-FBK-03]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 45}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: '分发版本 speaker notes'}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: Control+d, macos_key: Meta+d}
+- wait_for: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"][aria-selected="true"]', timeout_sec: 45}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === '分发版本 speaker notes'"}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- press: {selector: '[data-testid="taoffice-ppt-delete-slide"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]', timeout_sec: 45}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === '分发版本 speaker notes'"}
+- screenshot: saved-independent-slide.png
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-insert-textbox"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-text"]', timeout_sec: 45}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: '实机交付文本框', method: paste}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 实机交付文本框"]'
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Delivery appendix"]'
+- screenshot: reopened-standalone-textbox.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: edit-selected-slide-structure
+    ui_standard: [UI-FOC-02, UI-LST-05, UI-PAT-15]
+    requirement: The thumbnail shortcut copies the active slide and its unsaved notes. Deleting the source from the ribbon returns focus to the selected preceding slide.
+    actions: [21, 23, 27, 28]
+    checkpoints:
+    - {step: 25, expectation: Focus moves to the independent duplicate.}
+    - {step: 26, expectation: The duplicate includes the newly edited speaker notes.}
+    - {step: 30, expectation: Deleting the source focuses the preceding slide.}
+    results: [25, 26, 30]
+  - id: save-and-reopen-original
+    ui_standard: [UI-FBK-03]
+    requirement: The original bytes stay intact before save. Saving commits the new slide sequence and the reopened original shows the duplicate's notes.
+    actions: [33, 35, 37, 40]
+    checkpoints:
+    - {step: 32, expectation: Before save the original retains its SHA-256.}
+    - {step: 39, expectation: Two slides remain after reopening the original.}
+    - {step: 42, expectation: The recreated slide retains its own saved note.}
+    results: [32, 39, 42]
+  - id: reopen-canvas-text-box
+    ui_standard: [UI-FOC-02, UI-LST-05, UI-FBK-03]
+    requirement: The installed renderer creates an independent focused text box and reads it from the original after a real save and close.
+    actions: [44, 45, 48, 49, 51, 53, 55, 57]
+    checkpoints:
+    - {step: 47, expectation: The new box receives editing focus.}
+    - {step: 50, expectation: Escape selects and focuses the new drawing.}
+    - {step: 52, expectation: The save shortcut commits the new revision.}
+    - {step: 59, expectation: The reopened slide has the added shape and its Chinese text.}
+    - {step: 60, expectation: The original title still has a distinct shape.}
+    results: [47, 50, 52, 59, 60]
+  visual:
+  - {check: The saved PowerPoint shows the duplicate with its new notes, method: automated, reason: The case checks the decoded canvas and captures the reopened slide.}
+  native:
+  - {check: Original path save with the installed signed module, method: automated, reason: The case reopens the same path after saving and reads the independent note.}

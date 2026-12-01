@@ -3,7 +3,7 @@ title: Resume a cancelled archive extraction across an application restart
 description: Check physical staged progress, cancellation, restart recovery and exact file bytes from the original archive.
 modes: [native]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, archive, core-only, crash-regression]
+tags: [p0, file-open, taoffice, archive, archive-compat, core-only, crash-regression]
 fixtures: [reset_db, file_open_files]
 timeout_sec: 240
 ui_standard: [UI-BTN-03, UI-FBK-04, UI-A11Y-03, UI-PAT-09]
@@ -46,6 +46,7 @@ steps:
 - wait_for: '[data-testid="archive-extraction"][data-phase="cancelled"]:not([data-retained-bytes="0"])'
 - press: {selector: '[data-testid="archive-extraction-resume"]', key: Enter}
 - wait_for: {selector: '[data-testid="archive-output"]', timeout_sec: 90}
+# This member uses ZIP Stored. The large payload below uses ZIP Deflate.
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/transfer/notes/readme.txt', sha256: '${fixture.file_open_original_sha}'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/transfer/payload/chunk-04.bin', sha256: '${fixture.taoffice_extraction_large_sha}'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/transfer.zip', sha256: '${fixture.taoffice_extraction_archive_sha}'}

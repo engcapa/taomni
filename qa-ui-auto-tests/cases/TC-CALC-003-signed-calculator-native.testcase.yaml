@@ -1,0 +1,98 @@
+id: TC-CALC-003
+title: Signed calculator enters Tools and follows registry and window changes
+description: Install a current-source signed package, use the actual clipboard, move to a separate window, toggle the installed module and reopen its persisted preferences.
+covers: [F-CALC-1, F-Modules-1, F-Detach-1, F-NOTEPAD-1]
+tags: [calculator, modules, native-boundary, ui-contract]
+modes: [native]
+fixtures: [reset_db, calculator_signed]
+ui_standard: [UI-FOC-02, UI-KEY-06, UI-PNL-08, UI-WIN-03]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: calculator-qa
+- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- wait_for: '[data-testid="plugin-tab-unavailable"][data-reason="missing"]'
+- click: '[data-testid="plugin-tab-settings"]'
+- wait_for: '[data-testid="module-offline-install"]'
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.calculator_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.calculator_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- click: '[data-testid="module-action-enable-calculator"]'
+- wait_for: '[data-testid="module-action-open-calculator-calculator"]'
+- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- wait_for: '[data-testid="calculator"][data-mode="basic"]'
+- fill: {selector: '[data-testid="calculator-expression"]', value: '2+3*4'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '14'}
+- press: {selector: '[data-testid="calculator-options"]', key: Enter}
+- click: '[data-testid="calculator-options-copy"]'
+- host_clipboard: {action: assert, kind: text, equals: '14'}
+- click: '[data-testid="side-tab-notepad"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- type: {selector: '[data-testid="viewer-editor"] .cm-content', text: 'Total '}
+- press: {selector: '[data-testid="viewer-editor"] .cm-content', key: Control+v, macos_key: Meta+v}
+- assert_text_equals: {selector: '[data-testid="viewer-editor"] .cm-content', equals: Total 14}
+- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- select_option: {selector: '[data-testid="calculator-mode"]', value: advanced}
+- wait_for: '[data-testid="calculator"][data-mode="advanced"][data-preferences="saved"]'
+- click: '[data-testid="plugin-tab-detach"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]'}
+- wait_for: '[data-testid="calculator"][data-mode="advanced"]'
+- assert_focus_on: '[data-testid="calculator-expression"]'
+- switch_window: {selector: '[data-testid="status-bar"]'}
+- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- assert_count: {selector: '[data-testid="plugin-tab-panel"][data-plugin-slug="calculator"]', equal: 0}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="module-action-disable-calculator"]'
+- click: '[data-testid="module-action-disable-calculator"]'
+- wait_for: '[data-testid="module-action-enable-calculator"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]'}
+- wait_for: '[data-testid="plugin-tab-unavailable"][data-reason="disabled"]'
+- assert_count: {selector: '[data-testid="calculator"]', equal: 0}
+- switch_window: {selector: '[data-testid="status-bar"]'}
+- click: '[data-testid="module-action-enable-calculator"]'
+- wait_for: '[data-testid="module-action-open-calculator-calculator"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]'}
+- wait_for: '[data-testid="calculator"][data-mode="advanced"]'
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="status-bar"]', close_with: '[data-testid="plugin-tab-reattach"]'}
+- wait_for: '[data-testid="calculator"][data-mode="advanced"]'
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-id="plugin-calculator-main"][data-active="true"]', equal: 1}
+- assert_focus_on: '[data-testid="calculator-expression"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: signed-tools-clipboard
+    ui_standard: [UI-KEY-06]
+    requirement: The real Tools entry loads the signed calculator and copies its evaluated result to the desktop clipboard and into an open Tao Notepad document.
+    actions: [4, 6, 10, 12, 15, 18, 21, 23, 24, 25, 26]
+    checkpoints:
+    - {step: 5, expectation: A missing package exposes the module availability view.}
+    - {step: 11, expectation: The current signed package finishes installation.}
+    - {step: 19, expectation: Evaluating the expression yields 14.}
+    - {step: 22, expectation: An independent host read finds 14 on the clipboard.}
+    - {step: 27, expectation: Pasting appends 14 to the unsaved document text.}
+    results: [5, 11, 19, 22, 27]
+  - id: detached-lifecycle
+    ui_standard: [UI-FOC-02, UI-PNL-08, UI-WIN-03]
+    requirement: A separate calculator window persists preferences and follows registry changes, and Tools reactivates its existing instance.
+    actions: [30, 32, 33, 38, 42, 48, 53]
+    checkpoints:
+    - {step: 34, expectation: The separate view loads the persisted Advanced preference.}
+    - {step: 35, expectation: The independent window focuses its expression.}
+    - {step: 39, expectation: Reactivating Tools creates no second tab in the main window.}
+    - {step: 45, expectation: Disabling the module replaces the detached renderer.}
+    - {step: 51, expectation: Enabling it restores the saved mode in the same window.}
+    - {step: 55, expectation: Reattaching activates the original tab in the main Sessions strip.}
+    - {step: 56, expectation: The reattached expression receives focus.}
+    results: [34, 35, 39, 45, 51, 55, 56]
+  visual:
+  - {check: Visible calculator in both windows, method: automated, reason: Actual window switches verify the active renderer and focus.}
+  native:
+  - {check: Signed installation and system clipboard, method: automated, reason: The native module registry installs the package and an independent reader checks system clipboard bytes.}

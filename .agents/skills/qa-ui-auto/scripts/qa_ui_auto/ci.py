@@ -162,6 +162,8 @@ def capabilities(cases, mode: str) -> list[str]:
                 result.add("signed-taoffice-visio")
             if "taoffice_signed_image" in fixtures:
                 result.add("signed-taoffice-image")
+            if "calculator_signed" in fixtures:
+                result.add("signed-calculator")
             if "module_signed_voice_archive" in fixtures:
                 result.add("signed-local-voice")
             if "module_signed_sockscap_archive" in fixtures:
@@ -343,9 +345,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
         roster = module_profile.roster()
         requires_plugin = policy.get("requires_plugin", {})
         module_slugs = {path.parent.name for path in Path("src-tauri/plugins").glob("*/module.json")}
-        crash_cases = {case.id for case in cases if "crash-regression" in case.tags}
-        if set(requires_plugin) - crash_cases or set(requires_plugin.values()) - module_slugs:
-            raise ValueError("invalid plugin dependency in the crash-regression case catalog")
+        if set(requires_plugin) - known or set(requires_plugin.values()) - module_slugs:
+            raise ValueError("invalid plugin dependency in the case catalog")
         installation = {"name": installation_profile, "source": head, "release_run": release_run,
                         "modules": roster if installation_profile == "full" else {}}
     changed, base, ancestor, impact = [], None, None, None
@@ -377,7 +378,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
     ordered = dependency_order(selected | explicit, dependencies, known)
     for cid in ordered:
         reasons.setdefault(cid, ["prerequisite"])
-    entries, gaps, not_applicable, reachable = [], [], [], set()
+    entries, gaps, not_applicable, reachable, declared_applicable = [], [], [], set(), set()
     for platform_key in platforms:
         target, default_runner, arch = PLATFORMS[platform_key]
         if platform_key == "macos":
@@ -398,6 +399,9 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                         not_applicable.append({"case": cid, **combination,
                                                "reason": "case does not declare this mode"})
                         continue
+                    declared_platforms = case.native_platforms if mode == "native" else case.browser_platforms
+                    if not declared_platforms or target in declared_platforms:
+                        declared_applicable.add(cid)
                     if installation_profile == "core-only" and cid in requires_plugin:
                         not_applicable.append({"case": cid, **combination, "requires_plugin": requires_plugin[cid],
                                                "reason": "requires a module installed only in the full profile"})
@@ -489,13 +493,11 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                            and "rdp" in entry["capabilities"]), None)
     for entry in entries:
         entry["rdp_unit_contracts"] = entry["id"] == rdp_unit_owner
-    # Feature/tag selectors span both modes (including the mandatory crash
-    # suite). A browser-only iteration cannot execute native-only members, but
-    # literal case IDs remain strict so a mistyped/unsupported request fails.
-    mode_inapplicable = {cid for cid in explicit - requested
-                         if not set(by_id[cid].modes).intersection(modes)}
+    # Feature/tag selectors include members declared for other modes or
+    # platforms. Literal case IDs and unavailable eligible cases remain strict.
+    selector_inapplicable = explicit - requested - declared_applicable
     profile_inapplicable = requires_plugin.keys() if installation_profile == "core-only" else set()
-    unreachable = explicit - reachable - mode_inapplicable - profile_inapplicable
+    unreachable = explicit - reachable - selector_inapplicable - profile_inapplicable
     if unreachable:
         raise ValueError(f"explicit cases unavailable in requested combinations: {sorted(unreachable)}")
     if not entries and scope != "impacted":

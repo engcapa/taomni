@@ -3,9 +3,13 @@
 use super::integrity::{self, MAX_PACKAGE_BYTES};
 use super::*;
 use futures::StreamExt;
+use reqwest::header::{ETAG, IF_RANGE, RANGE};
 use rustls_platform_verifier::BuilderVerifierExt;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
+
+#[path = "snapshot_resume.rs"]
+mod snapshot_resume;
 
 /// Native HTTP implementation for plugin packages.
 ///
@@ -15,6 +19,7 @@ use tokio::io::AsyncWriteExt;
 #[derive(Clone)]
 pub struct HttpDownloadService {
     client: reqwest::Client,
+    snapshot_limit: Option<u64>,
 }
 
 impl HttpDownloadService {
@@ -44,6 +49,22 @@ impl HttpDownloadService {
     /// explicit proxy without importing Vault or AppState into the transport.
     /// An absent proxy always bypasses environment/system proxy discovery.
     pub fn with_explicit_proxy(proxy: Option<reqwest::Proxy>) -> Result<Self, DownloadError> {
+        Self::client(proxy, None)
+    }
+
+    /// A small, mutable snapshot needs an entity validator for resuming and
+    /// follows only its configured origin. It has no advertised package hash.
+    pub(crate) fn for_snapshot(
+        proxy: Option<reqwest::Proxy>,
+        limit: u64,
+    ) -> Result<Self, DownloadError> {
+        Self::client(proxy, Some(limit))
+    }
+
+    fn client(
+        proxy: Option<reqwest::Proxy>,
+        snapshot_limit: Option<u64>,
+    ) -> Result<Self, DownloadError> {
         let mut builder = reqwest::Client::builder()
             .tls_backend_preconfigured(download_tls_config()?)
             .no_proxy()
@@ -53,12 +74,18 @@ impl HttpDownloadService {
             .no_brotli()
             .no_deflate()
             .no_zstd();
+        if snapshot_limit.is_some() {
+            builder = builder.redirect(reqwest::redirect::Policy::none());
+        }
         if let Some(proxy) = proxy {
             builder = builder.proxy(proxy);
         }
         builder
             .build()
-            .map(|client| Self { client })
+            .map(|client| Self {
+                client,
+                snapshot_limit,
+            })
             .map_err(|error| DownloadError::Http(error.to_string()))
     }
 
@@ -168,7 +195,8 @@ impl HttpDownloadService {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
             Err(error) => return Err(error.into()),
         };
-        if existing_len > MAX_PACKAGE_BYTES
+        let limit = self.snapshot_limit.unwrap_or(MAX_PACKAGE_BYTES);
+        if existing_len > limit
             || request
                 .expected_total
                 .is_some_and(|total| existing_len > total)
@@ -191,8 +219,18 @@ impl HttpDownloadService {
             .client
             .get(&request.url)
             .header(reqwest::header::ACCEPT_ENCODING, "identity");
-        if existing_len > 0 {
-            builder = builder.header(reqwest::header::RANGE, format!("bytes={existing_len}-"));
+        let validator = if self.snapshot_limit.is_some() && existing_len > 0 {
+            snapshot_resume::read(&request.partial_path).await?
+        } else {
+            None
+        };
+        let allow_range =
+            existing_len > 0 && (self.snapshot_limit.is_none() || validator.is_some());
+        if allow_range {
+            builder = builder.header(RANGE, format!("bytes={existing_len}-"));
+        }
+        if let Some(validator) = &validator {
+            builder = builder.header(IF_RANGE, validator);
         }
         set_task_phase(
             &task,
@@ -211,6 +249,22 @@ impl HttpDownloadService {
         };
         let status = response.status().as_u16();
         validate_encoding(&response)?;
+        let response_tag = response.headers().get(ETAG);
+        if self.snapshot_limit.is_some() && allow_range && status == 416 {
+            snapshot_resume::write(&request.partial_path, None).await?;
+            return Err(DownloadError::Integrity(
+                "snapshot range is unavailable; retry to download from the beginning".into(),
+            ));
+        }
+        if self.snapshot_limit.is_some()
+            && status == 206
+            && (!allow_range || response_tag.is_some_and(|tag| Some(tag) != validator.as_ref()))
+        {
+            snapshot_resume::write(&request.partial_path, None).await?;
+            return Err(DownloadError::Integrity(
+                "snapshot changed; retry to download from the beginning".into(),
+            ));
+        }
         let content_length = response.content_length();
         let content_range = response
             .headers()
@@ -235,6 +289,11 @@ impl HttpDownloadService {
             content_range,
             content_length,
         )?;
+        if total.is_some_and(|size| size > limit) {
+            return Err(DownloadError::Integrity(
+                "response exceeds snapshot size limit".into(),
+            ));
+        }
         if matches!(decision, ResumeDecision::Append { .. })
             && total.is_none()
             && request.expected_sha256.is_none()
@@ -252,6 +311,9 @@ impl HttpDownloadService {
             .append(append)
             .open(&request.partial_path)
             .await?;
+        if self.snapshot_limit.is_some() && !append {
+            snapshot_resume::write(&request.partial_path, response_tag).await?;
+        }
         let mut downloaded = offset;
         let mut body = response.bytes_stream();
         let transfer_result = async {
@@ -277,7 +339,7 @@ impl HttpDownloadService {
                 let next = downloaded
                     .checked_add(chunk.len() as u64)
                     .ok_or_else(|| DownloadError::Integrity("package size overflow".into()))?;
-                if next > MAX_PACKAGE_BYTES
+                if next > limit
                     || total.is_some_and(|total| next > total)
                     || response_bytes.is_some_and(|bytes| next - offset > bytes)
                 {

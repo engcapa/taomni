@@ -1,0 +1,192 @@
+use super::*;
+use std::fs;
+
+#[test]
+fn pdf_original_save_requires_the_pdf_module_and_a_bounded_file_envelope() {
+    let kind = DocumentKind::of("taoffice-pdf", Path::new("form.PDF")).unwrap();
+    assert!(kind.verify(b"%PDF-1.7\n%%EOF\n").is_ok());
+    assert!(kind.verify(b"%PDF-1.7\ntruncated").is_err());
+    assert!(kind.verify(b"not a PDF").is_err());
+    assert!(DocumentKind::of("taoffice-word", Path::new("form.pdf")).is_err());
+}
+
+#[test]
+fn drawio_original_saves_require_the_visio_module_and_a_complete_xml_envelope() {
+    let path = Path::new("route.DRAWIO");
+    let kind = DocumentKind::of("taoffice-visio", path).unwrap();
+    assert!(DocumentKind::of("taoffice-word", path).is_err());
+    assert!(DocumentKind::of("taoffice-visio", Path::new("route.vsdx")).is_err());
+    assert!(
+        kind.verify(b"<mxfile><diagram>compressed-page</diagram></mxfile>")
+            .is_ok()
+    );
+    assert!(
+        kind.verify(b"<?xml version=\"1.0\"?><mxGraphModel><root/></mxGraphModel>")
+            .is_ok()
+    );
+    for malformed in [
+        b"PK\x03\x04".as_slice(),
+        b"<mxfile><diagram>",
+        b"<mxfile/><mxGraphModel/>",
+        b"<!DOCTYPE mxfile [<!ENTITY item 'example'>]><mxfile/>",
+        b"<mxfile><diagram></mxfile>",
+        b"<mxfile/>other bytes",
+    ] {
+        assert!(kind.verify(malformed).is_err(), "{malformed:?}");
+    }
+}
+
+fn session(root: &Path) -> (Session, PathBuf) {
+    let profile = root.join("profile");
+    fs::create_dir(&profile).unwrap();
+    let path = root.join("notes.docx");
+    fs::write(&path, b"first").unwrap();
+    let path = path.canonicalize().unwrap();
+    let (target, baseline) = DocumentTarget::open(&path, &path).unwrap();
+    (
+        Session {
+            window: "main".into(),
+            slug: "taoffice-word".into(),
+            version: "1".into(),
+            path: path.clone(),
+            profile,
+            schema: 1,
+            kind: DocumentKind::Word,
+            active: AtomicBool::new(true),
+            edit: Mutex::new(Edit {
+                target,
+                baseline,
+                receipts: VecDeque::new(),
+                last_revision: 0,
+                draft_id: None,
+            }),
+        },
+        path,
+    )
+}
+
+#[test]
+fn indexes_only_confirmed_backups_and_retries_the_same_request() {
+    let temp = tempfile::tempdir().unwrap();
+    let (session, path) = session(temp.path());
+    let mut edit = session.edit.lock().unwrap();
+    let request = Uuid::new_v4();
+    let receipt = session.save(&mut edit, request, 1, b"second").unwrap();
+    assert_eq!(receipt.old_digest, digest(b"first"));
+    assert_eq!(receipt.digest, digest(b"second"));
+    assert_eq!(fs::read(&path).unwrap(), b"second");
+    assert_eq!(
+        session
+            .save(&mut edit, request, 1, b"second")
+            .unwrap()
+            .digest,
+        receipt.digest
+    );
+    assert!(
+        session
+            .save(&mut edit, request, 1, b"different")
+            .unwrap_err()
+            .starts_with("conflict:")
+    );
+    assert_eq!(session.backups().unwrap().read(request).unwrap(), b"first");
+    assert_eq!(session.backups().unwrap().list().len(), 1);
+
+    for revision in 2..=5 {
+        session
+            .save(
+                &mut edit,
+                Uuid::new_v4(),
+                revision,
+                revision.to_string().as_bytes(),
+            )
+            .unwrap();
+    }
+    let backups = session.backups().unwrap();
+    assert_eq!(backups.list().len(), 3);
+    assert_eq!(backups.list()[0].old_digest, digest(b"4"));
+    assert!(backups.read(request).is_err());
+}
+
+#[test]
+fn another_window_keeps_its_draft_when_the_first_changes_disk_bytes() {
+    let temp = tempfile::tempdir().unwrap();
+    let (session, path) = session(temp.path());
+    let (target, baseline) = DocumentTarget::open(&path, &path).unwrap();
+    let mut other = Edit {
+        target,
+        baseline,
+        receipts: VecDeque::new(),
+        last_revision: 0,
+        draft_id: None,
+    };
+    let mut current = session.edit.lock().unwrap();
+    session
+        .save(&mut current, Uuid::new_v4(), 1, b"first window")
+        .unwrap();
+    let result = session
+        .save(&mut other, Uuid::new_v4(), 1, b"second window")
+        .unwrap_err();
+    assert!(result.starts_with("conflict:"));
+    assert_eq!(other.last_revision, 0);
+    assert_eq!(other.baseline.digest, digest(b"first"));
+    assert_eq!(fs::read(&path).unwrap(), b"first window");
+    assert_eq!(session.backups().unwrap().list().len(), 1);
+}
+
+#[test]
+fn reconciles_pending_disk_outcomes_and_never_replays_a_write() {
+    let temp = tempfile::tempdir().unwrap();
+    let (session, path) = session(temp.path());
+    let edit = session.edit.lock().unwrap();
+    let mut backups = session.backups().unwrap();
+    let first = Uuid::new_v4();
+    backups
+        .prepare(first, &edit.baseline, digest(b"next"))
+        .unwrap();
+    assert!(backups.list().is_empty());
+    assert!(
+        backups
+            .reconcile(&digest(b"unexpected"))
+            .unwrap_err()
+            .starts_with("uncertain:")
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"first");
+    // A restarted application compares bytes before exposing the backup.
+    let mut restarted = session.backups().unwrap();
+    restarted.reconcile(&edit.baseline.digest).unwrap();
+    assert!(restarted.pending().is_none());
+    restarted
+        .prepare(first, &edit.baseline, digest(b"next"))
+        .unwrap();
+    fs::write(&path, b"next").unwrap();
+    let mut restarted = session.backups().unwrap();
+    restarted.reconcile(&digest(b"next")).unwrap();
+    assert_eq!(restarted.read(first).unwrap(), b"first");
+}
+
+#[test]
+fn revoked_publication_keeps_the_document_and_cleans_staging() {
+    let temp = tempfile::tempdir().unwrap();
+    let (session, path) = session(temp.path());
+    let mut edit = session.edit.lock().unwrap();
+    session.active.store(false, Ordering::Release);
+    let failure = session
+        .save(&mut edit, Uuid::new_v4(), 1, b"next")
+        .unwrap_err();
+    assert!(failure.starts_with("revoked:"));
+    assert_eq!(fs::read(&path).unwrap(), b"first");
+    assert!(session.backups().unwrap().pending().is_none());
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn hard_links_are_read_only_for_original_save() {
+    let temp = tempfile::tempdir().unwrap();
+    let (_session, path) = session(temp.path());
+    fs::hard_link(&path, path.with_file_name("alias.docx")).unwrap();
+    assert!(
+        DocumentTarget::open(&path, &path)
+            .unwrap_err()
+            .starts_with("read_only:")
+    );
+}

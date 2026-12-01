@@ -1,0 +1,69 @@
+id: TC-TAOFFICE-116
+title: Create a ZIP in Explorer with the keyboard and open the output
+description: Verify the archive format, required source selection, native-style path prompt, published output and original file digest.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, archive-compat, core-only, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-SEL-01, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- press: {selector: '[data-testid="archive-compression-new"]:enabled', key: Enter}
+- assert_focus_on: '[data-testid="archive-compression-format"]'
+- assert_disabled: '[data-testid="archive-compression-submit"]'
+- press: Shift+Tab
+- assert_focus_on: '[data-testid="archive-compression-close"]'
+- press: Escape
+- assert_focus_on: '[data-testid="archive-compression-new"]'
+- click: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
+- press: {selector: '[data-testid="archive-compression-new"]', key: Enter}
+- select_option: {selector: '[data-testid="archive-compression-format"]', value: zip}
+- assert_attribute: {selector: '[data-testid="archive-compression-format"]', name: value, equals: zip}
+- assert_visible: '[data-testid="archive-compression-include"]:checked'
+- press: {selector: '[data-testid="archive-compression-include"]', key: Space}
+- assert_disabled: '[data-testid="archive-compression-submit"]'
+- press: {selector: '[data-testid="archive-compression-add"]', key: Enter}
+- fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/notes.txt'}
+- press: {selector: '[data-testid="text-input-dialog-confirm"]', key: Enter}
+- assert_visible: '[data-testid="archive-compression-include"]:checked'
+- press: {selector: '[data-testid="archive-compression-submit"]', key: Enter}
+- wait_for: '[data-testid="text-input-dialog-input"]'
+- fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/selected-notes.zip'}
+- press: {selector: '[data-testid="text-input-dialog-confirm"]', key: Enter}
+- assert_text: {selector: '[data-testid="archive-compression-output"]', contains: selected-notes.zip}
+- press: {selector: '[data-testid="archive-compression-open"]', key: Enter}
+- wait_for: '[data-testid="archive-entry"][data-name="notes.txt"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/notes.txt', sha256: '${fixture.file_open_original_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: archive-new-keyboard
+    ui_standard: [UI-SEL-01, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+    requirement: The New archive dialog owns keyboard focus and publishes the selected files to the chosen ZIP output.
+    actions: [9, 12, 14, 17, 18, 21, 23, 25, 27, 30, 32]
+    checkpoints:
+    - {step: 10, expectation: The format selector receives initial focus.}
+    - {step: 11, expectation: Creation requires an input file.}
+    - {step: 13, expectation: Reverse Tab wraps to Cancel.}
+    - {step: 15, expectation: Escape returns focus to New archive.}
+    - {step: 19, expectation: ZIP is the selected output format.}
+    - {step: 20, expectation: The selected input file is listed.}
+    - {step: 22, expectation: Removing the selected file makes creation unavailable.}
+    - {step: 26, expectation: The file chosen in the path prompt is included.}
+    - {step: 31, expectation: The job reports the complete archive path.}
+    - {step: 33, expectation: The published ZIP opens and contains the chosen member.}
+    - {step: 34, expectation: The input file retains its original digest.}
+    results: [10, 11, 13, 15, 19, 20, 22, 26, 31, 33, 34]
+  visual:
+  - {check: Archive setup and result, method: automated, reason: The case checks active focus and output underneath the originating Explorer pane.}
+  native:
+  - {check: Real archive output and independent copy, method: external, reason: TC-TAOFFICE-117 runs with the real filesystem and 7z writer.}

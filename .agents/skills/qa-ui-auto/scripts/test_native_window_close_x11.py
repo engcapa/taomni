@@ -71,14 +71,22 @@ class OwnedX11CloseTest(unittest.TestCase):
 
     def test_native_surface_disappearance_is_observed_without_input(self):
         observation = {"window_id": "0x123", "pid": 123}
-        with patch("native_window_close_x11.managed_windows", side_effect=[
-                [("0x123", 123)], [("0x123", 456)], [("0x456", 123)]]), \
-                patch("native_window_close_x11.subprocess.run") as run:
+        with patch("native_window_close_x11.subprocess.run", side_effect=[
+                subprocess.CompletedProcess([], 0, "_NET_WM_PID(CARDINAL) = 123", ""),
+                subprocess.CompletedProcess([], 0, "_NET_WM_PID(CARDINAL) = 456", ""),
+                subprocess.CompletedProcess([], 1, "", "BadWindow\n  Resource id in failed request: 0x123")]) as run:
             self.assertFalse(x11_window_closed(observation))
             self.assertFalse(x11_window_closed(observation))
             self.assertTrue(x11_window_closed(observation))
             self.assertTrue(observation["window_closed"])
-            run.assert_not_called()
+            self.assertTrue(all(call.args[0] == ["xprop", "-id", "0x123"] for call in run.call_args_list))
+
+    def test_lost_display_or_other_xid_is_not_native_close_evidence(self):
+        for error in ("xprop: unable to open display", "BadWindow\n  Resource id in failed request: 0x456"):
+            with self.subTest(error=error), patch("native_window_close_x11.subprocess.run",
+                    return_value=subprocess.CompletedProcess([], 1, "", error)):
+                with self.assertRaisesRegex(WebDriverError, "Could not observe"):
+                    x11_window_closed({"window_id": "0x123", "pid": 123})
 
     def test_malformed_window_listing_and_command_failure_stay_failed(self):
         for text in ("unexpected", "not-an-id 0 123 host title", "0x1 0 invalid host title"):

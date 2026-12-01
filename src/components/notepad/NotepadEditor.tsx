@@ -43,7 +43,7 @@ export function NotepadEditor({
   onCursorChange,
 }: {
   document: ViewerDocument;
-  host?: "explorer";
+  host?: "explorer" | "notepad";
   workspaceId?: string;
   onError: (message: string | null) => void;
   onCursorChange: (cursor: { line: number; column: number }) => void;

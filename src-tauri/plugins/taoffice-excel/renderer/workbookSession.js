@@ -1,0 +1,601 @@
+import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
+import { unzipSync, zipSync } from "fflate";
+import { COLUMNS, ROWS, columnName } from "./workbook.js";
+import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
+import { WorkbookCharts } from "./workbookCharts.js";
+import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
+import { sortedWorkbookParts, workbookSortScope } from "./workbookSort.js";
+import { rectanglesOverlap } from "./workbookSortXml.js";
+import { stageWorkbookTable, workbookRangeAddress } from "./workbookTables.js";
+import { readWorkbookPivots, stageWorkbookPivot } from "./workbookPivotParts.js";
+import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues, sourcePivotTable,
+  workbookPivotBounds, workbookPivotModel } from "./workbookPivots.js";
+import { projectWorkbookStyles, workbookStylePatch } from "./workbookStyles.js";
+
+export const MAX_WORKBOOK_BYTES = 16 << 20;
+export const MAX_BATCH_CELLS = 4096;
+const LAST_ROW = 1048575;
+const LAST_COLUMN = 16383;
+const MAX_CONTEXT_BYTES = 192 << 20;
+
+function packageParts(bytes) {
+  if (!bytes.byteLength || bytes.byteLength > MAX_WORKBOOK_BYTES) {
+    throw new Error("Workbook preview is limited to 16 MiB.");
+  }
+  const names = new Set();
+  let expanded = 0;
+  return unzipSync(bytes, { filter(part) {
+    if (part.name.endsWith("/")) return false;
+    if (names.has(part.name) || part.name.split("/").some((segment) => !segment || segment === "..")
+      || /[:\\\x00]/.test(part.name)) throw new Error("Invalid workbook package part.");
+    names.add(part.name);
+    expanded += part.originalSize;
+    if (names.size > 8192 || expanded > 128 << 20) throw new Error("Expanded workbook exceeds preview limits.");
+    return true;
+  } });
+}
+
+function samePart(a, b) {
+  if (a.length === b.length && a.every((value, index) => value === b[index])) return true;
+  // The engine normalizes the line break following the XML declaration.
+  // Compare that serialization change only after checking both byte streams.
+  if (Math.abs(a.length - b.length) > 2 || a[0] !== 60 || b[0] !== 60) return false;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    const normalize = (part) => decoder.decode(part).replace(/^(<\?xml\s[^?]*\?>)\r?\n/u, "$1");
+    return normalize(a) === normalize(b);
+  } catch {
+    return false;
+  }
+}
+
+function checkedResult(result) {
+  if (!result.ok) throw new Error(result.failures?.map((failure) => failure.code).join(", ") || "The workbook rejected this operation.");
+  return result;
+}
+
+function address(row, column) {
+  return columnName(column) + (row + 1);
+}
+
+function rangeTarget(sheetId, start, end) {
+  return { sheetId, range: { kind: "rowCol", start: { row: start.row, col: start.column }, end: { row: end.row, col: end.column } } };
+}
+
+function rectangle(topLeft, rows, columns) {
+  const { row, column } = topLeft;
+  if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0
+    || rows < 1 || columns < 1 || rows * columns > MAX_BATCH_CELLS
+    || row + rows > LAST_ROW + 1 || column + columns > LAST_COLUMN + 1) {
+    throw new Error("The range exceeds the workbook editing limit.");
+  }
+  return { row: row + rows - 1, column: column + columns - 1 };
+}
+
+function decodeAddress(value) {
+  const match = /^([A-Z]+)(\d+)$/.exec(value);
+  if (!match) throw new Error("Invalid workbook range address.");
+  return {
+    row: Number(match[2]) - 1,
+    column: Array.from(match[1]).reduce((index, char) => index * 26 + char.charCodeAt(0) - 64, 0) - 1,
+  };
+}
+
+function workbookContext(bytes) {
+  const base = packageParts(bytes);
+  const handle = openWorkbook(bytes);
+  try {
+    const catalog = checkedResult(handle.readCells({ ranges: [] }));
+    const sheets = catalog.sheets.filter(({ visibility, kind }) => (!visibility || visibility === "visible") && kind === "worksheet");
+    const structure = handle.exportStructured({ maxCells: 4096, maxBytes: 4 << 20 });
+    if (!structure.ok || !sheets.length) throw new Error("The workbook has no accessible worksheet model.");
+    const tableHeaders = structure.content.sheets.flatMap((sheet) => sheet.tables.map((table) => {
+      const [start, end = start] = table.anchor.a1.split(":").map(decodeAddress);
+      return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
+    }));
+    const autoFilters = new WorkbookAutoFilters(handle, base, structure.content.sheets);
+    return { base, handle, sheets, tableHeaders, autoFilters, pivots: readWorkbookPivots(base, autoFilters.parts),
+      size: Object.values(base).reduce((size, bytes) => size + bytes.byteLength, 0),
+      readOnly: Object.keys(base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/")),
+      charts: new WorkbookCharts(handle, base), version: catalog.version };
+  } catch (error) {
+    handle.dispose();
+    throw error;
+  }
+}
+
+export class WorkbookSession {
+  constructor(bytes) {
+    const context = workbookContext(bytes);
+    this.revision = 0;
+    this.states = [{ context, identity: 0, styles: false, filters: new Map(), charts: [], engineDepth: 0 }];
+    this.position = 0;
+    this.version = context.version;
+  }
+
+  get context() { return this.states[this.position].context; }
+  get base() { return this.context.base; }
+  get handle() { return this.context.handle; }
+  get sheets() { return this.context.sheets; }
+  get readOnly() { return this.context.readOnly; }
+  get autoFilters() { return this.context.autoFilters; }
+  get charts() { return this.context.charts; }
+
+  describe() {
+    return { sheets: this.sheets, readOnly: this.readOnly, ...this.state() };
+  }
+
+  dispose() {
+    for (const context of this.contexts()) context.handle.dispose();
+  }
+
+  contexts() {
+    return new Set(this.states.map(({ context }) => context));
+  }
+
+  state() {
+    return { revision: this.revision, identity: this.states[this.position].identity,
+      canUndo: this.position > 0, canRedo: this.position + 1 < this.states.length };
+  }
+
+  view({ sheetId, row, column }) {
+    const index = this.sheetIndex(sheetId);
+    const { usedRange } = this.handle.selectionData(index, 0, 0, "usedRange");
+    const rows = Math.max(ROWS, (usedRange?.bottom ?? 0) + 1, row + 1);
+    const columns = Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
+    const end = rectangle({ row, column }, Math.min(ROWS, rows - row), Math.min(COLUMNS, columns - column));
+    const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
+    const styles = projectWorkbookStyles(this.handle, index, { row, column }, end);
+    const { frozenRows, frozenCols } = this.handle.sheetInfoFor(index);
+    const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
+      Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));
+    const hiddenRows = [];
+    for (let current = row; current <= end.row; current++) {
+      if (this.handle.cellRect(index, current, column).h === 0) hiddenRows.push(current);
+    }
+    const cells = ranges[0].cells.flatMap((line, offset) => line.map((cell, horizontal) => {
+      const rowIndex = row + offset;
+      const columnIndex = column + horizontal;
+      const tableMetadata = this.restrictedTableCell(sheetId, rowIndex, columnIndex);
+      return { row: rowIndex, column: columnIndex, value: cell.displayText, input: this.handle.cell(index, rowIndex, columnIndex).input,
+        style: styles[offset * columnWidths.length + horizontal],
+        formula: cell.formula, typedValue: cell.value, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
+          (sheet) => sheet.sheetId === sheetId && sheet.editable) ? "input" : undefined };
+    }));
+    const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
+    const charts = this.charts.view(this.states[this.position].charts, sheet, index, { row, column }, end);
+    const pivots = this.context.pivots.filter((pivot) => pivot.sheetId === sheetId);
+    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, charts, pivots,
+      autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
+      tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
+      recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
+      ...this.state() };
+  }
+
+  apply({ revision, sheetId, start, inputs }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    if (!Array.isArray(inputs) || !Array.isArray(inputs[0])) throw new Error("Enter a rectangular cell range.");
+    const rows = inputs.length;
+    const columns = inputs[0].length;
+    const end = rectangle(start, rows, columns);
+    for (let row = 0; row < rows; row++) {
+      if (inputs[row].length !== columns) throw new Error("Enter a rectangular cell range.");
+      for (let column = 0; column < columns; column++) {
+        if (typeof inputs[row][column] !== "string" || inputs[row][column].length > 32767
+          || this.restrictedTableCell(sheetId, start.row + row, start.column + column)) {
+          throw new Error("The range contains a table heading, total or invalid input.");
+        }
+      }
+    }
+    return this.applyBatch([{ op: "setCellInputs", target: rangeTarget(sheetId, start, end), inputs }]);
+  }
+
+  pasteSelection({ revision, sheetId, start, copy }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    const { origin, inputs } = copy;
+    const width = inputs[0]?.length ?? 0;
+    rectangle(origin, inputs.length, width);
+    rectangle(start, inputs.length, width);
+    const formulas = [];
+    const steps = [];
+    const targets = [];
+    inputs.forEach((line, row) => {
+      if (line.length !== width) throw new Error("Enter a rectangular cell range.");
+      line.forEach(({ value, formula }, column) => {
+        const point = { row: start.row + row, column: start.column + column };
+        if (this.restrictedTableCell(sheetId, point.row, point.column)) {
+          throw new Error("The range contains a table heading or total.");
+        }
+        const target = rangeTarget(sheetId, point, point);
+        if (formula) {
+          targets.push(target);
+          formulas.push({ formula,
+            from: { row: origin.row + row, col: origin.column + column },
+            to: { row: point.row, col: point.column } });
+        } else {
+          steps.push({ op: "setCellValues", target, values: [[value]] });
+        }
+      });
+    });
+    translateFormulasOn(this.handle, formulas).forEach((result, index) => {
+      if (!result.ok) throw new Error("Cannot translate a copied formula: " + result.error);
+      steps.push({ op: "setFormulas", target: targets[index], formulas: [[result.formula]] });
+    });
+    return this.applyBatch(steps);
+  }
+
+  findText({ revision, sheetId, query, range, limit = 500 }) {
+    this.checkRevision(revision, false);
+    this.sheetIndex(sheetId);
+    if (typeof query !== "string" || !query.length || query.length > 512) {
+      throw new Error("Enter a search term of up to 512 characters.");
+    }
+    return checkedResult(this.handle.findText({ text: query, sheetIds: [sheetId], range, limit }));
+  }
+
+  findNext({ revision, sheetId, query, cursor: { row, column } }) {
+    const blocks = [
+      [{ row, column: column + 1 }, { row, column: LAST_COLUMN }],
+      [{ row: row + 1, column: 0 }, { row: LAST_ROW, column: LAST_COLUMN }],
+      [{ row: 0, column: 0 }, { row: row - 1, column: LAST_COLUMN }],
+      [{ row, column: 0 }, { row, column }],
+    ];
+    for (const [start, end] of blocks) {
+      if (start.row > end.row || start.column > end.column) continue;
+      const range = rangeTarget(sheetId, start, end);
+      const { matches } = this.findText({ revision, sheetId, query, range, limit: 1 });
+      if (matches.length) return matches[0].cell;
+    }
+    return null;
+  }
+
+  replaceText({ revision, sheetId, query, replacement }) {
+    this.checkRevision(revision);
+    const { matches, truncated } = this.findText({ revision, sheetId, query });
+    if (truncated) throw new Error("Narrow the search before replacing more than 500 matches.");
+    if (typeof replacement !== "string" || replacement.length > 32767) throw new Error("The replacement is too long.");
+    const literal = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+    const steps = [];
+    for (const { cell } of matches) {
+      if (this.restrictedTableCell(sheetId, cell.row, cell.col)) continue;
+      const point = { row: cell.row, column: cell.col };
+      const target = rangeTarget(sheetId, point, point);
+      const original = checkedResult(this.handle.readCells({ ranges: [target] })).ranges[0].cells[0][0];
+      if (original.formula || original.value.kind !== "text") continue;
+      const value = original.value.value.replace(literal, () => replacement);
+      if (value === original.value.value) continue;
+      if (value.length > 32767) throw new Error("A replaced cell would exceed 32,767 characters.");
+      steps.push({ op: "setCellValues", target, values: [[{ kind: "text", value }]] });
+    }
+    return { state: steps.length ? this.applyBatch(steps) : this.state(), replaced: steps.length };
+  }
+
+  format({ revision, sheetId, start, end, format }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (!["automatic", "currency", "percent"].includes(format)) throw new Error("Choose a supported number format.");
+    const style = format === "percent" ? { type: "custom", pattern: "0%" } : format;
+    return this.applyBatch([{ op: "setNumberFormat", target: rangeTarget(sheetId, start, end), format: style }], true);
+  }
+
+  style({ revision, sheetId, start, end, field, value }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (!this.sheets.find((sheet) => sheet.sheetId === sheetId).editable) {
+      throw new Error("This worksheet is read only.");
+    }
+    const patch = workbookStylePatch(field, value);
+    return this.applyBatch([{ op: "patchStyle", target: rangeTarget(sheetId, start, end), patch }], true);
+  }
+
+  freeze({ revision, sheetId, frozen }) {
+    this.checkRevision(revision);
+    const index = this.sheetIndex(sheetId);
+    const pane = frozen ? { rows: 1, cols: 1, top_left: { row: 1, col: 1 } } : null;
+    const result = this.handle.applyOps([{ type: "setFreezePane", sheet: index, pane }]);
+    if (result.applied) this.advance();
+    return this.state();
+  }
+
+  resize({ revision, sheetId, first, last, width }) {
+    this.checkRevision(revision);
+    const index = this.sheetIndex(sheetId);
+    if (!Number.isFinite(width) || width < 3 || width > 60) throw new Error("Enter a column width between 3 and 60.");
+    rectangle({ row: 0, column: first }, 1, last - first + 1);
+    const operations = Array.from({ length: last - first + 1 }, (_, offset) => (
+      { type: "setColWidth", sheet: index, col: first + offset, width }
+    ));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  toggleFilter({ revision, sheetId, start, end }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    const filters = this.states[this.position].filters;
+    const change = this.autoFilters.toggle(filters, sheetId, index, start, end);
+    return this.applyFilter(filters, change);
+  }
+
+  filterValues({ revision, sheetId, column, tableKey }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    const { current, values } = this.autoFilters.values(this.states[this.position].filters, sheetId, index, column, tableKey);
+    return { current, values };
+  }
+
+  applyColumnFilter({ revision, sheetId, column, selected, tableKey }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    const filters = this.states[this.position].filters;
+    const change = this.autoFilters.set(filters, sheetId, index, column, selected, tableKey);
+    return change ? this.applyFilter(filters, change) : this.state();
+  }
+
+  checkWritableSheet(revision, sheetId) {
+    this.checkRevision(revision);
+    const index = this.sheetIndex(sheetId);
+    if (!this.sheets.find((sheet) => sheet.sheetId === sheetId).editable) throw new Error("This worksheet is read only.");
+    return index;
+  }
+
+  applyFilter(filters, { filter, ops }) {
+    const engineChanged = !!ops.length && this.handle.applyOps(ops).applied;
+    if (ops.length && !engineChanged) throw new Error("The workbook rejected the AutoFilter change.");
+    this.advance({ filters: new Map(filters).set(filter.key, filter), engineChanged });
+    return this.state();
+  }
+
+  insertColumnChart({ revision, sheetId, start, end }) {
+    this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
+    const chart = this.charts.insert(sheet, start, end, this.autoFilters.parts.get(sheetId), "new-" + (this.revision + 1));
+    const charts = [...this.states[this.position].charts, chart];
+    this.advance({ charts, engineChanged: false });
+    return this.state();
+  }
+
+  createTable({ revision, sheetId, start, end, name }) {
+    this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (start.row >= end.row) throw new Error("Select a header row and at least one data row.");
+    if (this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, { start, end }))) {
+      throw new Error("The selected cells already overlap an Excel table.");
+    }
+    const headerEnd = { row: start.row, column: end.column };
+    const { ranges } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, start, headerEnd)] }));
+    const headers = ranges[0].cells[0].map(({ value, formula }) => value.kind === "text" && !formula ? value.value : "");
+    const parts = packageParts(this.save({ revision }));
+    const { name: tableName, path } = stageWorkbookTable(parts, {
+      sheetPart: this.autoFilters.parts.get(sheetId), start, end, requested: name, headers,
+    });
+    this.adoptPackage(parts, (context) => {
+      const expected = workbookRangeAddress(start, end);
+      if (!context.autoFilters.tableFilters(new Map(), sheetId).some((table) => table.part === path && table.range === expected)) {
+        throw new Error("The new Excel table could not be reopened.");
+      }
+    });
+    return { state: this.state(), name: tableName };
+  }
+
+  pivotOptions({ revision, sheetId, start, end }) {
+    this.checkWritableSheet(revision, sheetId);
+    const range = this.pivotRange(sheetId, start, end);
+    const headers = pivotHeaders(this.readBlock(sheetId, range.start, { ...range.end, row: range.start.row })[0]);
+    return { headers, destination: pivotDestination(range), source: workbookRangeAddress(range.start, range.end) };
+  }
+
+  createPivot({ revision, sheetId, start, end, group, value, destination }) {
+    this.checkWritableSheet(revision, sheetId);
+    const range = this.pivotRange(sheetId, start, end);
+    const names = new Set(this.context.pivots.map(({ name }) => name?.toUpperCase()));
+    let index = 1;
+    while (names.has(`PIVOTTABLE${index}`)) index++;
+    return this.writePivot({ revision, sheetId, range, group, value, destination, name: `PivotTable${index}` });
+  }
+
+  refreshPivot({ revision, sheetId, path }) {
+    this.checkWritableSheet(revision, sheetId);
+    const existing = this.context.pivots.find((pivot) => pivot.sheetId === sheetId && pivot.path === path);
+    const sheet = this.sheets.find((sheet) => sheet.sheetId === sheetId);
+    if (!existing?.source || existing.source.name !== sheet.name
+      || this.context.pivots.some((pivot) => pivot.cacheId === existing.cacheId && pivot !== existing)) {
+      throw new Error("This pivot uses an unsupported source or a shared cache.");
+    }
+    const range = existing.source;
+    this.checkPivotRange(range);
+    const { group, value } = existing.source;
+    return this.writePivot({ revision, sheetId, range, group, value, destination: address(existing.bounds.start.row, existing.bounds.start.column),
+      name: existing.name, existing });
+  }
+
+  pivotRange(sheetId, start, end) {
+    const range = sourcePivotTable(this.autoFilters.tableFilters(this.states[this.position].filters, sheetId), start, end);
+    this.checkPivotRange(range);
+    return range;
+  }
+
+  checkPivotRange({ start, end }) {
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (start.row >= end.row || start.column >= end.column) throw new Error("The pivot source needs column headings and data.");
+  }
+
+  readBlock(sheetId, start, end) {
+    return checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, start, end)] })).ranges[0].cells;
+  }
+
+  writePivot({ revision, sheetId, range, group, value, destination, name, existing }) {
+    const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
+    const model = workbookPivotModel(this.readBlock(sheetId, range.start, range.end), { group, value, sheetName: sheet.name, range, name });
+    const bounds = workbookPivotBounds(destination, model.output.length);
+    this.checkPivotDestination(sheetId, bounds, existing);
+    const { start, end, values } = pivotWriteValues(model, bounds, existing?.bounds);
+    const staging = openWorkbook(this.save({ revision }));
+    try {
+      const { version } = checkedResult(staging.readCells({ ranges: [] }));
+      const request = { expectVersion: version, steps: [{ op: "setCellValues", target: rangeTarget(sheetId, start, end), values }] };
+      checkedResult(staging.validateEdits(request));
+      checkedResult(staging.applyEdits(request));
+      const snapshot = staging.saveWithWarnings();
+      if (snapshot.warnings.length) throw new Error("The pivot table could not preserve the worksheet.");
+      const parts = packageParts(snapshot.bytes);
+      const path = stageWorkbookPivot(parts, model, this.autoFilters.parts.get(sheetId), bounds, existing);
+      this.adoptPackage(parts, (context) => {
+        if (!context.pivots.some((item) => item.path === path && item.sheetId === sheetId && item.source)) {
+          throw new Error("The saved pivot table could not be reopened.");
+        }
+      });
+    } finally {
+      staging.dispose();
+    }
+    return { state: this.state(), name };
+  }
+
+  checkPivotDestination(sheetId, bounds, existing) {
+    if (this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, bounds))
+      || this.context.pivots.some((item) => item.sheetId === sheetId && item !== existing && rectanglesOverlap(item.bounds, bounds))) {
+      throw new Error("The pivot destination overlaps an existing table.");
+    }
+    const { start, end } = bounds;
+    const output = this.readBlock(sheetId, start, end);
+    const occupied = output.some((row, y) => row.some((cell, x) =>
+      (cell.value.kind !== "empty" || cell.formula) && (!existing || !includesWorkbookPoint(existing.bounds, {
+        row: start.row + y, column: start.column + x,
+      }))));
+    if (occupied) throw new Error("The pivot destination contains existing worksheet data.");
+  }
+
+  sortScope({ revision, sheetId, start, end, cursor }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    return workbookSortScope({ handle: this.handle, autoFilters: this.autoFilters,
+      filters: this.states[this.position].filters, index, sheetId, start, end, cursor });
+  }
+
+  sortOptions(request) {
+    const { columns, defaultColumn } = this.sortScope(request);
+    return { columns, defaultColumn };
+  }
+
+  sortRows(request) {
+    const { revision, sheetId, keyColumn, direction } = request;
+    const scope = this.sortScope(request);
+    const parts = packageParts(this.save({ revision }));
+    const sorted = sortedWorkbookParts({ parts, scope, handle: this.handle, index: this.sheetIndex(sheetId),
+      sheetId, keyColumn, direction });
+    this.adoptPackage(sorted.parts, (context) => {
+      const calculation = context.handle.recalculate();
+      if (calculation.truncated) throw new Error("Sorting exceeded the calculation budget. Try a smaller worksheet.");
+    });
+    return this.state();
+  }
+
+  adoptPackage(parts, verify) {
+    const context = workbookContext(zipSync(parts));
+    try {
+      const sameSheets = this.sheets.length === context.sheets.length && this.sheets.every(({ sheetId, name }, index) =>
+        sheetId === context.sheets[index].sheetId && name === context.sheets[index].name);
+      if (!sameSheets) throw new Error("The workbook operation did not preserve the worksheet list.");
+      verify(context);
+      this.advance({ context, styles: false, filters: new Map(), charts: [], engineChanged: false });
+    } catch (error) {
+      context.handle.dispose();
+      throw error;
+    }
+  }
+
+  applyBatch(steps, styles = false) {
+    const request = { expectVersion: this.version, steps };
+    checkedResult(this.handle.validateEdits(request));
+    const result = checkedResult(this.handle.applyEdits(request));
+    if (result.receipts?.some((receipt) => receipt.changed)
+      || this.handle.historyState().undoDepth > this.states[this.position].engineDepth) {
+      this.advance({ styles });
+    }
+    return this.state();
+  }
+
+  advance({ styles = false, filters, charts, engineChanged = true, context = this.context } = {}) {
+    const previous = this.states[this.position];
+    const contextChanged = context !== previous.context;
+    const abandoned = contextChanged || this.position + 1 < this.states.length ? this.contexts() : null;
+    const version = checkedResult(context.handle.readCells({ ranges: [] })).version;
+    this.position++;
+    this.states.length = this.position;
+    this.states.push({ context, identity: ++this.revision, styles: (!contextChanged && previous.styles) || styles,
+      filters: filters ?? previous.filters, charts: charts ?? previous.charts,
+      engineChanged, engineDepth: context.handle.historyState().undoDepth });
+    if (abandoned) {
+      const retained = this.contexts();
+      let total = [...retained].reduce((sum, book) => sum + book.size, 0);
+      for (const book of retained) {
+        if ((total <= MAX_CONTEXT_BYTES && retained.size <= 8) || retained.size <= 2) break;
+        const removed = this.states.findIndex((state) => state.context !== book);
+        this.states.splice(0, removed);
+        this.position -= removed;
+        total -= book.size;
+        retained.delete(book);
+      }
+      for (const book of abandoned) if (!retained.has(book)) book.handle.dispose();
+    }
+    this.version = version;
+  }
+
+  move({ revision, direction }) {
+    this.checkRevision(revision);
+    if (direction !== "undo" && direction !== "redo") throw new Error("Invalid history command.");
+    const next = this.position + (direction === "undo" ? -1 : 1);
+    if (!this.states[next]) return this.state();
+    const step = this.states[direction === "undo" ? this.position : next];
+    if (step.engineChanged && !step.context.handle[direction]().applied) throw new Error("Could not move through workbook history.");
+    this.position = next;
+    this.revision++;
+    this.version = checkedResult(this.handle.readCells({ ranges: [] })).version;
+    return this.state();
+  }
+
+  save({ revision }) {
+    this.checkRevision(revision);
+    const { bytes, warnings } = this.handle.saveWithWarnings();
+    if (warnings.length) throw new Error("Excel package changes need review before saving.");
+    const candidate = packageParts(bytes);
+    const { styles, filters, charts } = this.states[this.position];
+    const scopes = new Set([...filters.values()].filter((filter) => filter.type === "worksheet")
+      .map((filter) => this.sheetIndex(filter.key)));
+    const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
+    for (const part of changed) {
+      if (this.base[part] && candidate[part] && samePart(this.base[part], candidate[part])) continue;
+      if (/^xl\/worksheets\/sheet\d+\.xml$/.test(part) || part === "xl/sharedStrings.xml") continue;
+      if (part === "xl/styles.xml" && styles) continue;
+      if (part === "xl/workbook.xml" && scopes.size && this.base[part] && candidate[part]
+        && samePart(workbookWithoutChangedFilterNames(this.base[part], scopes),
+          workbookWithoutChangedFilterNames(candidate[part], scopes))) continue;
+      throw new Error("The workbook could not preserve package part " + part + ".");
+    }
+    if (!filters.size && !charts.length) return bytes;
+    this.autoFilters.stage(candidate, filters);
+    this.charts.stage(candidate, charts, this.sheets);
+    return zipSync(candidate);
+  }
+
+  checkRevision(revision, writing = true) {
+    if (writing && this.readOnly) throw new Error("This workbook bears a digital signature.");
+    if (revision !== this.revision) throw new Error("Refresh the current worksheet revision before trying again.");
+  }
+
+  sheetIndex(sheetId) {
+    const index = this.handle.sheetInfo().sheetIds.indexOf(sheetId);
+    if (index < 0 || !this.sheets.some((sheet) => sheet.sheetId === sheetId)) throw new Error("The worksheet is unavailable.");
+    return index;
+  }
+
+  restrictedTableCell(sheetId, row, column) {
+    return this.context.pivots.some((pivot) => pivot.sheetId === sheetId && includesWorkbookPoint(pivot.bounds, { row, column }))
+      || this.context.tableHeaders.some(({ sheetId: id, start, end, headers, totals }) => id === sheetId
+      && start.column <= column && column <= end.column && start.row <= row && row <= end.row
+      && (row < start.row + headers || row > end.row - totals));
+  }
+}

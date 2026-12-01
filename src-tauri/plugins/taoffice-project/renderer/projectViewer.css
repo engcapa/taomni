@@ -22,6 +22,20 @@
   font-size: var(--taomni-fs-title);
 }
 
+.taoffice-project-exchange-result {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.taoffice-project-exchange-steps {
+  margin-block: 0 12px;
+  padding-inline-start: 1.5em;
+}
+
+.taoffice-project-exchange-steps [aria-current="step"] {
+  font-weight: 600;
+}
+
 .taoffice-project > p,
 .taoffice-project-schedule > p {
   margin: 8px;

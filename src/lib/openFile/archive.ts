@@ -21,7 +21,7 @@ export function extractArchive(path: string, destination: string, entry?: Archiv
   return invoke<string>("viewer_archive_extract", { path, destination, entry });
 }
 
-export type ArchiveExtractionPhase = "preparing" | "extracting" | "verifying" | "publishing"
+export type ArchiveExtractionPhase = "preparing" | "extracting" | "compressing" | "verifying" | "publishing"
   | "cancelling" | "cancelled" | "completed" | "failed";
 
 export interface ArchiveExtraction {
@@ -38,7 +38,7 @@ export interface ArchiveExtraction {
 }
 
 export function archiveExtractionCanCancel(phase: ArchiveExtractionPhase) {
-  return phase === "preparing" || phase === "extracting" || phase === "verifying";
+  return phase === "preparing" || phase === "extracting" || phase === "compressing" || phase === "verifying";
 }
 
 export function archiveExtractionActive(phase: ArchiveExtractionPhase) {
@@ -46,19 +46,33 @@ export function archiveExtractionActive(phase: ArchiveExtractionPhase) {
 }
 
 export const archiveExtraction = {
-  status(path: string) {
-    return invoke<ArchiveExtraction | null>("viewer_archive_job_status", { path });
+  status(path: string, compression = false) {
+    return invoke<ArchiveExtraction | null>("viewer_archive_job_status", { path, compression });
   },
   start(path: string, destination: string, totalBytes: number, entry?: ArchiveEntry) {
     return invoke<ArchiveExtraction>("viewer_archive_job_start", { path, destination, entry, totalBytes });
   },
-  cancel(path: string, id: string) {
-    return invoke<ArchiveExtraction>("viewer_archive_job_cancel", { path, id });
+  cancel(path: string, id: string, compression = false) {
+    return invoke<ArchiveExtraction>("viewer_archive_job_cancel", { path, id, compression });
   },
-  resume(path: string, id: string) {
-    return invoke<ArchiveExtraction>("viewer_archive_job_resume", { path, id });
+  resume(path: string, id: string, compression = false) {
+    return invoke<ArchiveExtraction>("viewer_archive_job_resume", { path, id, compression });
   },
-  discard(path: string, id: string) {
-    return invoke<void>("viewer_archive_job_discard", { path, id });
+  discard(path: string, id: string, compression = false) {
+    return invoke<void>("viewer_archive_job_discard", { path, id, compression });
   },
 };
+
+export type ArchiveCompressionFormat = "zip" | "7z";
+
+export interface ArchiveCompressionRequest {
+  source?: string;
+  additions: string[];
+  removals: ArchiveEntry[];
+  destination: string;
+  format: ArchiveCompressionFormat;
+}
+
+export function startArchiveCompression(owner: string, request: ArchiveCompressionRequest) {
+  return invoke<ArchiveExtraction>("viewer_archive_compress_start", { owner, request });
+}

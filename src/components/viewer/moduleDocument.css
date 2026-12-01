@@ -41,3 +41,9 @@
   outline: 2px solid var(--taomni-focus-ring, var(--taomni-accent));
   outline-offset: 2px;
 }
+
+.module-document > .fv-banner.info {
+  font-size: inherit;
+  background: var(--taomni-info-bg);
+  color: var(--taomni-info-text);
+}

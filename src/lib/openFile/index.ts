@@ -8,13 +8,15 @@ import { useRecentFilesStore } from "../../stores/app/recentFiles";
 import { explorerCanonicalPath } from "../explorer";
 import { basename, sftpOpenPath } from "../sftp";
 import { openPlatformCodeWorkspace } from "../openPlatformCodeWorkspace";
-import { classifyFile, fileExtension, supportsFileViewer } from "./classifyFile";
+import { classifyFile, fileExtension, isDelimitedFile, supportsFileViewer } from "./classifyFile";
 import { getFileHandler, UnavailableFileHandlerError } from "./handlers";
 import { useFileOpenPreferences } from "./preferences";
 import { documentPathKey, UNTITLED_KEY_PREFIX } from "./pathIdentity";
 import type { FileViewerTabInfo } from "../../types";
 import { activateCodeDocument, removeCleanViewerTabs } from "./codeDocumentOwner";
 import { readViewerDrafts } from "../../stores/viewerDrafts";
+import { isDocumentWorkspace } from "../documentWorkspaces";
+import { openDocumentWorkspace } from "./openDocumentWorkspace";
 import { documentProvider } from "./documentProvider";
 import { isProjectXml } from "./projectXml";
 
@@ -103,7 +105,7 @@ function collectOpenNotepadTitles(): string[] {
   return titles;
 }
 
-/** Create a brand-new untitled Notepad document tab in the active or requested host. */
+/** Create a brand-new untitled document in Tao Notepad. */
 export function openUntitledNotepadDocument(options: {
   host?: "explorer" | "main";
   workspaceId?: string;
@@ -134,26 +136,7 @@ export function openUntitledNotepadDocument(options: {
     untitled: true,
     title,
   };
-  const useExplorer = options.host === "explorer" || (!options.workspaceId && useAppStore.getState().activeSideTab === "explorer");
-  if (useExplorer) {
-    const id = `explorer-viewer-${crypto.randomUUID()}`;
-    useExplorerStore.getState().openTab({ id, type: "file-viewer", title, closable: true, fileViewer: viewer }, true);
-    useAppStore.getState().setActiveSideTab("explorer");
-    return docId;
-  }
-  if (options.workspaceId) {
-    const store = useWorkspacePlatformStore.getState();
-    store.setActiveWorkspace(options.workspaceId);
-    store.openViewerTab(options.workspaceId, viewer);
-    useAppStore.getState().setActiveSideTab("workspaces");
-    return docId;
-  }
-  const app = useAppStore.getState();
-  const activeIndex = app.tabs.findIndex((tab) => tab.id === app.activeTabId);
-  const id = `viewer-${crypto.randomUUID()}`;
-  app.addTab({ id, type: "file-viewer", title, closable: true, fileViewer: viewer });
-  if (activeIndex >= 0) app.moveTabToIndex(id, activeIndex + 1);
-  activateMain(id);
+  openDocumentWorkspace("notepad", viewer, title);
   return docId;
 }
 
@@ -172,8 +155,8 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     if (options.alternate) mode = mode === "system" ? "taomni" : "system";
     const projectXml = extension === "xml" && (mode === "taomni" || mode === "taoffice") && await isProjectXml(path);
     const classified = classifyFile(input.path);
-    const provider = documentProvider(input.path, projectXml);
-    const kind = projectXml || (classified === "binary" && provider) ? "document" : classified;
+    const provider = documentProvider(input.path, projectXml, mode === "taoffice");
+    const kind = projectXml || ((classified === "binary" || classified === "image") && provider) ? "document" : classified;
 
     const descriptor = mode === "source" ? getFileHandler("notepad") : getFileHandler(mode);
     if (descriptor && !descriptor.available()) {
@@ -184,16 +167,33 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     if (mode === "system" || (!explicitNotepad && !supportsFileViewer(kind) && kind !== "source")) {
       return sftpOpenPath(path);
     }
-    // A workspace owns document tabs as well as code tabs.
     if (mode === "workspace" && provider) mode = "taomni";
 
     const key = documentPathKey(path);
     const readOnlyReason = input.readOnlyReason ?? (input.source && input.source !== "local" ? "只读副本 / Read-only copy" : undefined);
     const resolvedViewerMode: FileViewerTabInfo["mode"] = mode === "source" ? "source" : mode === "notepad" ? "notepad" : "taomni";
+    const useNotepad = explicitNotepad || (
+      mode === "taomni" && !provider && kind === "text" && !options.workspaceId && !isDelimitedFile(input.path)
+    );
+    const workspace = useNotepad ? "notepad" : provider && isDocumentWorkspace(provider.slug) ? provider.slug : undefined;
+    if (workspace) {
+      if (!explicitNotepad && workspace === "notepad" && !readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty) {
+        const code = activateCodeDocument(path);
+        if (code) return code;
+      }
+      return openDocumentWorkspace(workspace, {
+        path,
+        originalPath: input.path,
+        kind: workspace === "notepad" ? "text" : kind,
+        mode: workspace === "notepad" ? (mode === "source" ? "source" : "notepad") : "taomni",
+        readOnlyReason,
+        source: input.source ?? "local",
+      }, basename(path));
+    }
     const explorerHost = options.host === "explorer" || (!options.workspaceId && useAppStore.getState().activeSideTab === "explorer");
     if (explorerHost && (mode !== "workspace" || !options.mode)) {
       const explorer = useExplorerStore.getState();
-      const existing = explorer.tabs.find((tab) => tab.type === "file-viewer" && tab.fileViewer && documentPathKey(tab.fileViewer.path) === key);
+      const existing = explorer.tabs.find((tab) => tab.type === "file-viewer" && !tab.fileWorkspace && tab.fileViewer && documentPathKey(tab.fileViewer.path) === key);
       if (existing) {
         if (!useDocumentStore.getState().documents[key]?.dirty && (options.mode === "source" || options.mode === "taomni" || options.mode === "notepad" || options.mode === "taoffice")) {
           explorer.updateViewerMode(existing.id, resolvedViewerMode);
@@ -206,6 +206,7 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
       const id = `explorer-viewer-${crypto.randomUUID()}`;
       const viewer: FileViewerTabInfo = {
         path,
+        originalPath: input.path,
         kind: (readOnlyReason && kind === "source") || (mode === "notepad" && !provider) ? "text" : kind,
         mode: resolvedViewerMode,
         readOnlyReason,
@@ -251,6 +252,7 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     }
     const viewer: FileViewerTabInfo = {
       path,
+      originalPath: input.path,
       kind: (readOnlyReason && kind === "source") || (mode === "notepad" && !provider) ? "text" : kind,
       mode: mode === "source" ? "source" : mode === "notepad" ? "notepad" : "taomni",
       readOnlyReason,

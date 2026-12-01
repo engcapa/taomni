@@ -351,6 +351,34 @@ pub(super) fn rename_file_on_unsupported_fs(
     ))
 }
 
+pub(super) fn create_file_with_content(
+    directory: &Path,
+    name: &str,
+    content: &[u8],
+) -> OpResult<String> {
+    validate_name(name)?;
+    if content.is_empty() || content.len() > 4 * 1024 * 1024 {
+        return Err(OpError::new(
+            "invalid_input",
+            "New document content must be between 1 byte and 4 MiB",
+        ));
+    }
+    let target_dir = destination_dir(directory)?;
+    let path = target_dir.join(name);
+    let mut staged = tempfile::Builder::new()
+        .prefix(".taomni-new-")
+        .tempfile_in(&target_dir)
+        .map_err(|e| OpError::io("prepare new file", &path, e))?;
+    staged
+        .write_all(content)
+        .and_then(|()| staged.as_file().sync_all())
+        .map_err(|e| OpError::io("write new file", &path, e))?;
+    staged
+        .persist_noclobber(&path)
+        .map_err(|e| OpError::io("create new file", &path, e.error))?;
+    Ok(directory.join(name).to_string_lossy().into_owned())
+}
+
 pub(super) fn create_entry(directory: &Path, name: &str, folder: bool) -> OpResult<String> {
     validate_name(name)?;
     let display_directory = directory.to_path_buf();

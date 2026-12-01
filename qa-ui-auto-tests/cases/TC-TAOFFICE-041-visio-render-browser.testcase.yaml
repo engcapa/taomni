@@ -35,7 +35,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-visio-retry"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-visio-error"]', contains: The file is damaged}
 - assert_count: {selector: '[data-testid="taoffice-visio"] > [role="alert"]', equal: 0}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-routing.vsdx"]'
 - wait_for: {selector: '[data-testid="taoffice-visio-page"][data-page="1"][data-rendered="true"]', timeout_sec: 50}
 - assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page-name"]', equals: 'Routing overview · 1/2'}
@@ -76,7 +76,8 @@ steps:
 - press: {selector: '#ui-font-size-slider', key: End}
 - click: '[data-testid="app-theme-select"]'
 - click: '[data-testid="app-theme-dark"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-visio"]'
 - wait_for: 'html[data-app-theme="dark"] [data-testid="taoffice-visio-page"][data-page="2"][data-rendered="true"]'
 - assert_computed_style: {selector: '.taoffice-visio-toolbar', property: font-size, equals: 18px}
 - assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-fidelity"]', minimum: 4.5, composite_ancestors: true}
@@ -124,11 +125,11 @@ verification:
     checkpoints:
     - {step: 29, expectation: The light toolbar resolves to the 10px setting.}
     - {step: 30, expectation: The light footer text meets the 4.5:1 contrast threshold.}
-    - {step: 67, expectation: The same toolbar resolves to the 18px setting.}
-    - {step: 68, expectation: The dark footer text meets the 4.5:1 contrast threshold.}
-    - {step: 69, expectation: The browser decodes the second page at the expected diagram dimensions.}
-    - {step: 70, expectation: The exported second page retains the original shape fill.}
-    results: [29, 30, 67, 68, 69, 70]
+    - {step: 68, expectation: The same toolbar resolves to the 18px setting.}
+    - {step: 69, expectation: The dark footer text meets the 4.5:1 contrast threshold.}
+    - {step: 70, expectation: The browser decodes the second page at the expected diagram dimensions.}
+    - {step: 71, expectation: The exported second page retains the original shape fill.}
+    results: [29, 30, 68, 69, 70, 71]
   - id: R4
     ui_standard: [UI-BTN-04]
     requirement: Open in system app shows an actionable failure in the browser, re-enables the action, and clears its feedback on retrying the preview.

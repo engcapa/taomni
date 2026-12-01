@@ -40,6 +40,7 @@ steps:
 - press: {selector: '[data-testid="archive-entry"][data-name="notes/readme.txt"] [data-testid="archive-preview"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-kind="text"][data-active="true"] [data-testid="viewer-readonly"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-kind="text"][data-active="true"] [data-testid="viewer-readonly"]', contains: Read-only archive entry}
+- click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="unsafe.tgz"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-error"]'

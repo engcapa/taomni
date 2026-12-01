@@ -43,11 +43,11 @@ def inspect_visio_review(path):
     approval = shape_bounds(rgb, "approval node", (223, 237, 219), (72, 115.2, 216, 172.8))
     delivery = shape_bounds(rgb, "edited delivery node", (242, 239, 215), (234, 115.2, 378, 172.8))
 
-    # The updated label spans well beyond the original "Delivery". Measure
-    # only dark, neutral glyphs inside the node to exclude its blue outline.
+    # Count dark glyphs and their antialiased pixels. Thin Linux fallback
+    # fonts can render the full label with very few nearly black pixels.
     label = rgb[round(122 * PIXELS_PER_POINT):round(165 * PIXELS_PER_POINT),
                 round(235 * PIXELS_PER_POINT):round(376 * PIXELS_PER_POINT)]
-    ink = (label.max(axis=2) < 100) & (np.ptp(label, axis=2) < 20)
+    ink = (label.max(axis=2) < 160) & (np.ptp(label, axis=2) < 20)
     y, x = np.nonzero(ink)
     span = (int(np.ptp(x)) + 1) / PIXELS_PER_POINT if x.size else 0
     if span < 75 or x.size < 120 or np.ptp(y) < 5 * PIXELS_PER_POINT:

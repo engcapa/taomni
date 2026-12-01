@@ -1,0 +1,76 @@
+id: TC-TAOFFICE-079
+title: PDF protection controls explain their desktop edition requirements
+description: Use the ribbon to locate protection and annotation controls and verify the reason for unavailable commands.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-pdf, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-TAB-02, UI-PAT-15, UI-TAB-01, UI-FND-03c]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-pdf.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', key: End}
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-protect"]'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-pdf-ribbon-protect"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-pdf-ribbon-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
+- assert_disabled: '[data-testid="taoffice-pdf-redact-apply"]'
+- assert_disabled: '[data-testid="taoffice-pdf-sanitize"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-protection-status"]', contains: require an editable desktop PDF}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-tool"]'
+- press: ArrowLeft
+- assert_focus_on: '[data-testid="taoffice-pdf-form-toggle"]'
+- press: ArrowLeft
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
+- assert_enabled: '[data-testid="taoffice-pdf-edit-tool"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-close"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
+- assert_not_visible: '[data-testid="taoffice-pdf-edit-tool"]'
+- assert_visible: '[data-testid="taoffice-pdf-thumbnails"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-expand"]', key: Enter}
+- assert_enabled: '[data-testid="taoffice-pdf-edit-tool"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: protection-availability
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-TAB-02, UI-PAT-15]
+    requirement: Ribbon navigation moves focus and activates the related panel. Collapsing or expanding the panel preserves the document and thumbnails.
+    actions: [12, 19, 21, 24, 28]
+    checkpoints:
+    - {step: 13, expectation: End activates the Protect tab and retains keyboard focus there.}
+    - {step: 15, expectation: Apply redactions is disabled.}
+    - {step: 16, expectation: Sanitize is disabled.}
+    - {step: 17, expectation: The desktop requirement is visible.}
+    - {step: 18, expectation: The browser cannot mark a permanent redaction.}
+    - {step: 20, expectation: The previous tab owns focus.}
+    - {step: 23, expectation: Annotation markup is enabled in its own tab.}
+    - {step: 25, expectation: Escape restores focus to the active Annotate tab.}
+    - {step: 26, expectation: The collapsed ribbon hides the annotation controls.}
+    - {step: 27, expectation: The thumbnail rail stays available while the ribbon is collapsed.}
+    - {step: 29, expectation: Expansion restores the active annotation controls.}
+    results: [13, 15, 16, 17, 18, 20, 23, 25, 26, 27, 29]
+  - id: ribbon-selected-marker
+    ui_standard: [UI-TAB-01, UI-FND-03c]
+    requirement: The selected ribbon tab identifies its state through the prototype underline.
+    actions: [12]
+    checkpoints:
+    - {step: 14, expectation: The active tab has an underline and the Home tab border is transparent.}
+    results: [14]
+  visual:
+  - {check: Readable reason next to disabled controls, method: automated, reason: The case verifies the panel and its visible explanation.}
+  native:
+  - {check: Actual encrypted full rewrite, method: external, reason: TC-TAOFFICE-080 exercises the signed PDF host.}

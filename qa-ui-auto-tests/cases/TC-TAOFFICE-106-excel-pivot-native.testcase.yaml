@@ -1,0 +1,94 @@
+id: TC-TAOFFICE-106
+title: Reopen and refresh a PivotTable saved by the signed Excel plugin
+description: Create a linked sales summary, save it to the original file, reopen it, and refresh it from a changed source amount.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-excel, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+timeout_sec: 465
+steps:
+- open: ${cfg.app.base_url}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowDown
+- press: Shift+ArrowDown
+- press: Shift+ArrowDown
+- press: Shift+ArrowDown
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-create-table"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-table-name"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-range"]', equals: 'A1:C5'}
+- fill: {selector: '[data-testid="taoffice-excel-table-name"]', value: SalesData}
+- press: {selector: '[data-testid="taoffice-excel-table-create"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-created"]', equals: Created table SalesData.}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- press: {selector: '[data-testid="taoffice-excel-create-pivot"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-pivot-group"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-pivot-destination"]', name: value, equals: E1}
+- press: {selector: '[data-testid="taoffice-excel-pivot-create"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22', timeout_sec: 45}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/sales-analysis.xlsx', sha256: '${fixture.taoffice_sales_sha}'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-excel"]', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22', timeout_sec: 45}
+- assert_visible: '[data-testid="taoffice-excel-cell"][data-address="A1"] button[aria-label*="SalesData"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '30'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '30'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="F2"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-refresh-pivot"]:enabled', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42', timeout_sec: 45}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F5"]', equals: '54'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: signed-pivot-original-round-trip
+    ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+    requirement: The signed editor writes a linked pivot and can refresh its persisted source range after reopening.
+    actions: [27, 31, 34, 37, 40, 45, 51, 55, 58]
+    checkpoints:
+    - {step: 28, expectation: The native modal focuses its table name field.}
+    - {step: 29, expectation: The selected table uses the visible sales range.}
+    - {step: 35, expectation: The native pivot dialog focuses the grouping column.}
+    - {step: 36, expectation: The suggested destination is outside the source.}
+    - {step: 39, expectation: The original digest is unchanged before Save.}
+    - {step: 41, expectation: Waiting for Save confirms the first revision.}
+    - {step: 46, expectation: The original workbook reopens with the initial pivot value.}
+    - {step: 47, expectation: The original workbook also contains the named source table.}
+    - {step: 56, expectation: Refresh through the reopened model calculates East from the edited sales amount.}
+    - {step: 57, expectation: The grand total also updates.}
+    - {step: 59, expectation: Save confirms the refreshed revision.}
+    results: [28, 29, 35, 36, 39, 41, 46, 47, 56, 57, 59]
+  visual:
+  - {check: Saved and refreshed worksheet cells, method: automated, reason: The signed plugin is driven by the original document and inspected after reopening.}
+  native:
+  - {check: Signed XLSX save and modify, method: automated, reason: The case verifies both saves with the native document lease.}

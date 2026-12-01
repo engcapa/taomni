@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-001
 title: Explorer preserves separate document tabs when the Project module is absent
-description: Open MSPDI XML and binary MPP from the real file list, reopen the first, and enter the module store from its placeholder.
+description: Open MSPDI XML and MPX from the real file list, reopen the first, and enter the module store from its placeholder.
 modes: [browser, native]
 covers: [F-FILEOPEN-1, F-EXPLORER-1]
 tags: [p0, file-open, taoffice, crash-regression]
@@ -27,13 +27,13 @@ steps:
 - assert_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"] h2'
     contains: Build.mppx
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="Review.mpp"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="Review.mpx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-project"] [data-testid="document-module-state"]'
 - assert_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"] h2'
-    contains: Review.mpp
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+    contains: Review.mpx
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="Build.mppx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-project"] [data-testid="document-module-state"]'
 - assert_text:

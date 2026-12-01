@@ -1,0 +1,86 @@
+id: TC-TAOFFICE-076
+title: PowerPoint previews and saves the selected slide transition
+description: Verify a single slide transition edit, preview, undo, and readback.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-ppt, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-FND-11, UI-PAT-15, UI-FBK-03]
+timeout_sec: 250
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-ppt-transition-preview"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- select_option: {selector: '[data-testid="taoffice-ppt-transition-effect"]', value: push}
+- press: {selector: '[data-testid="taoffice-ppt-transition-preview"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][data-transition-preview="push"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-transition-preview"]'
+- press: {selector: '[data-testid="taoffice-ppt-transition-preview"]', key: Control+z, macos_key: Meta+z}
+- assert_disabled: '[data-testid="taoffice-ppt-transition-preview"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: push}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: none}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: none}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: push}
+- screenshot: slide-transition.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: selected-slide-effect
+    ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-FND-11, UI-PAT-15]
+    requirement: The Transitions ribbon changes the selected slide, previews it in the current canvas and supports undo and redo.
+    actions: [20, 22, 24, 25, 28, 30, 32]
+    checkpoints:
+    - {step: 21, expectation: The Preview command is disabled for a slide with no transition.}
+    - {step: 26, expectation: The decoded slide renders the Push preview.}
+    - {step: 27, expectation: Focus remains on Preview.}
+    - {step: 29, expectation: Undo restores the original None transition.}
+    - {step: 31, expectation: Redo restores Push.}
+    - {step: 33, expectation: The first slide keeps its original effect.}
+    results: [21, 26, 27, 29, 31, 33]
+  - id: save-and-reopen-transition
+    ui_standard: [UI-FBK-03]
+    requirement: Saving commits the effect to the selected slide in the original PPTX.
+    actions: [36, 40]
+    checkpoints:
+    - {step: 35, expectation: The original bytes remain unchanged before Save.}
+    - {step: 37, expectation: Save completes its write.}
+    - {step: 43, expectation: The reopened first slide keeps its original effect.}
+    - {step: 45, expectation: The reopened second slide displays the saved Push effect.}
+    results: [35, 37, 43, 45]
+  visual:
+  - {check: The transition ribbon shows the current effect and allows preview of the current slide., method: automated, reason: The case checks the viewport and captures the selected effect.}
+  native:
+  - {check: Read back the transition from the original file., method: automated, reason: TC-TAOFFICE-076 opens the original saved presentation through the installed signed module.}

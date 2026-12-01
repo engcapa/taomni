@@ -13,6 +13,8 @@ import { SessionEditor } from "../../components/session/SessionEditor";
 import { Sidebar } from "../../components/sidebar/Sidebar";
 import { StatusBar } from "../../components/statusbar/StatusBar";
 import { AgentsPlatformView } from "../../components/agents/AgentsPlatformView";
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
+import { DocumentWorkspacesView } from "../../components/documentworkspace/DocumentWorkspacesView";
 import { ExplorerPlatformView } from "../../components/explorer/ExplorerPlatformView";
 import { MfaFloatingPane } from "../../components/plugins/MfaSessionPane";
 import { GlobalCommandModal } from "../../components/search/GlobalCommandModal";
@@ -68,7 +70,8 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   // Explorer has no left sidebar panel at all. Do not merely collapse it:
   // unmounting the Panel and its resize handle removes the empty strip and the
   // draggable divider, so no gesture can pull the retired panel back open.
-  const railOnlyExplorer = activeSideTab === "explorer";
+  const documentWorkspace = isDocumentWorkspace(activeSideTab) ? activeSideTab : undefined;
+  const railOnlyExplorer = activeSideTab === "explorer" || !!documentWorkspace;
   const setForceRailMerge = useWorkspaceRailStore((s) => s.setForceMerge);
   const openGlobalSearch = useWorkspaceUiStore((s) => s.openGlobalSearch);
   usePlatformShortcuts();
@@ -285,7 +288,8 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                   </div>
                   {activeSideTab === "agents" && <AgentsPlatformView />}
                   <ExplorerPlatformView visible={activeSideTab === "explorer"} onOpenTerminal={(path) => { void sessionActions.openLocalTab(undefined, undefined, undefined, undefined, path); }} />
-                  <div data-testid="global-session-surface" className="flex min-h-0 flex-1 flex-col" style={{ display: activeSideTab === "workspaces" || activeSideTab === "agents" || activeSideTab === "explorer" ? "none" : "flex" }}>
+                  <DocumentWorkspacesView workspace={documentWorkspace} />
+                  <div data-testid="global-session-surface" className="flex min-h-0 flex-1 flex-col" style={{ display: activeSideTab === "workspaces" || activeSideTab === "agents" || railOnlyExplorer ? "none" : "flex" }}>
                   <TabContentRouter
                     activeTab={activeSideTab === "home" ? undefined : layout.activeTab}
                     showHome={activeSideTab === "home"}
@@ -306,7 +310,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                     revealRecentCodeWorkspace={workspaceOpening.revealRecentCodeWorkspace}
                     openNewCodeWorkspaceFromWelcome={workspaceOpening.openNewCodeWorkspaceFromWelcome}
                     openSettingsTab={utilityTabs.openSettingsTab}
-                    terminalSplitVisible={activeSideTab !== "home" && activeSideTab !== "workspaces" && activeSideTab !== "agents" && activeSideTab !== "explorer" && chrome.terminalSplitVisible}
+                    terminalSplitVisible={activeSideTab !== "home" && activeSideTab !== "workspaces" && activeSideTab !== "agents" && !railOnlyExplorer && chrome.terminalSplitVisible}
                     terminalSplitLayout={layout.terminalSplitLayout}
                     terminalSplitInputLockedTabIds={layout.terminalSplitInputLockedTabIds}
                     setTerminalSplitLayout={layout.setTerminalSplitLayout}
@@ -317,7 +321,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                     splitGridColumnTemplate={chrome.splitGridColumnTemplate}
                     splitGridRowTemplate={chrome.splitGridRowTemplate}
                     terminalTabs={chrome.terminalTabs}
-                    activeTabId={activeSideTab === "home" || activeSideTab === "workspaces" || activeSideTab === "agents" || activeSideTab === "explorer" ? null : layout.activeTabId}
+                    activeTabId={activeSideTab === "home" || activeSideTab === "workspaces" || activeSideTab === "agents" || railOnlyExplorer ? null : layout.activeTabId}
                     attachedSidebars={layout.attachedSidebars}
                     terminalProfileOverrides={layout.terminalProfileOverrides}
                     terminalProfilesBySessionId={layout.terminalProfilesBySessionId}

@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<title>TaOffice Word 原型 · 季度回顾合同.docx</title>
+<style>
+:root[data-theme="light"]{
+  --bg:#f8fafc; --surface:#ffffff; --chrome:#f8fafc; --chrome-alt:#f1f5f9;
+  --border:#e2e8f0; --border-strong:#cbd5e1;
+  --text:#0f172a; --text-2:#475569; --text-muted:#64748b;
+  --accent:#1e40af; --accent-bg:rgba(30,64,175,.10); --accent-border:rgba(30,64,175,.45);
+  --danger:#d9363e; --danger-bg:rgba(217,54,62,.08); --warning:#c77700; --success:#1f8a4c;
+  --shadow-sm:0 1px 2px rgba(20,20,30,.06); --shadow-md:0 4px 14px rgba(20,20,30,.10); --shadow-lg:0 12px 32px rgba(20,20,30,.16);
+}
+:root[data-theme="dark"]{
+  --bg:#1e1f22; --surface:#26282e; --chrome:#1e1f22; --chrome-alt:#26282e;
+  --border:#35383f; --border-strong:#4b4f58;
+  --text:#e6eaf0; --text-2:#c6ccd6; --text-muted:#9ca3ad;
+  --accent:#6aa6f8; --accent-bg:rgba(106,166,248,.16); --accent-border:rgba(106,166,248,.5);
+  --danger:#ef5a60; --danger-bg:rgba(239,90,96,.12); --warning:#dd9a35; --success:#49b374;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow-md:0 4px 14px rgba(0,0,0,.4); --shadow-lg:0 12px 32px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+body{background:var(--bg);color:var(--text);font-size:13px;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+button{font-family:inherit;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+
+.titlebar{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--chrome);border-bottom:1px solid var(--border);}
+.titlebar .appicon{width:20px;height:20px;border-radius:5px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;flex:none;font-size:12px;font-weight:700;}
+.filemeta{display:flex;flex-direction:column;line-height:1.15;min-width:0;}
+.filemeta .name{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;}
+.filemeta .path{font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px;}
+.savestate{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-2);margin-left:6px;padding:2px 9px;border-radius:9999px;background:var(--chrome-alt);border:1px solid var(--border);}
+.savestate .dot{width:6px;height:6px;border-radius:50%;background:var(--text-muted);}
+.savestate[data-dirty="true"] .dot{background:var(--warning);}
+.savestate[data-dirty="false"] .dot{background:var(--success);}
+.titlebar .spacer{flex:1;}
+.iconbtn{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.iconbtn:hover{border-color:var(--border-strong);color:var(--text);}
+.iconbtn svg{width:14px;height:14px;}
+.iconbtn.close:hover{background:var(--danger-bg);color:var(--danger);border-color:var(--danger);}
+.scopebadge{font-size:10.5px;color:var(--text-muted);border:1px dashed var(--border-strong);border-radius:6px;padding:3px 8px;cursor:default;}
+
+.ribbon-tabs{display:flex;gap:2px;padding:4px 12px 0;background:var(--chrome);border-bottom:1px solid var(--border);}
+.rtab{font-size:12px;padding:6px 12px 8px;color:var(--text-2);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;}
+.rtab[data-active="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;}
+.rtab:hover:not([data-active="true"]){color:var(--text);}
+
+.ribbon{display:flex;align-items:stretch;gap:0;padding:6px 10px;background:var(--chrome);border-bottom:1px solid var(--border);overflow-x:auto;}
+.rgroup{display:flex;flex-direction:column;align-items:center;gap:4px;padding:2px 10px;border-right:1px solid var(--border);min-width:fit-content;}
+.rgroup:last-child{border-right:none;}
+.rgroup .rrow{display:flex;gap:3px;align-items:center;}
+.rgroup .label{font-size:10px;color:var(--text-muted);margin-top:1px;}
+.rbtn{width:28px;height:26px;border-radius:5px;border:1px solid transparent;background:none;color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;}
+.rbtn svg{width:14px;height:14px;}
+.rbtn:hover{background:var(--chrome-alt);border-color:var(--border);}
+.rbtn[data-on="true"]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent);}
+.rbtn:disabled{opacity:.38;cursor:not-allowed;}
+.rbtn:disabled:hover{background:none;border-color:transparent;}
+.rbtn-wide{width:auto;padding:0 8px;gap:5px;font-size:12px;}
+.rsplit{display:flex;}
+.rsplit .rbtn{border-radius:5px 0 0 5px;}
+.rsplit .rcaret{width:16px;height:26px;border-radius:0 5px 5px 0;border:1px solid transparent;background:none;color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.rsplit .rcaret:hover{background:var(--chrome-alt);border-color:var(--border);}
+.rsplit .rcaret svg{width:10px;height:10px;}
+.rselect{height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);font-size:11.5px;padding:0 6px;}
+.rdiv{width:1px;background:var(--border);margin:0 6px;align-self:stretch;}
+.tooltip-host{position:relative;}
+.tooltip-host .ttip{position:absolute;top:110%;left:50%;transform:translateX(-50%);background:#1f2328;color:#fff;font-size:10.5px;padding:4px 8px;border-radius:5px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:50;}
+.tooltip-host:hover .ttip{opacity:1;}
+
+.body-area{flex:1;display:flex;min-height:0;}
+.canvas-wrap{flex:1;overflow:auto;background:var(--bg);padding:28px 0 60px;display:flex;flex-direction:column;align-items:center;}
+.page{width:640px;min-height:900px;background:var(--surface);box-shadow:var(--shadow-md);border-radius:2px;padding:64px 56px;position:relative;line-height:1.75;font-size:14px;color:var(--text);}
+.page h1.doctitle{font-size:20px;font-weight:700;margin:0 0 4px;}
+.page .meta-line{font-size:11.5px;color:var(--text-muted);margin-bottom:22px;}
+.editable-block{outline:none;border-radius:3px;}
+.editable-block:focus{box-shadow:0 0 0 2px var(--accent-bg);}
+.p-style-title{font-size:17px;font-weight:700;margin:18px 0 8px;}
+.p-style-normal{font-size:14px;font-weight:400;margin:0 0 4px;}
+.p-style-heading2{font-size:15.5px;font-weight:700;margin:14px 0 6px;color:var(--text);}
+.p-style-quote{font-size:13.5px;font-style:italic;color:var(--text-2);margin:10px 0;padding:6px 14px;border-left:3px solid var(--accent-border);background:var(--chrome-alt);border-radius:0 4px 4px 0;}
+mark.findhit{background:#ffe27a;color:#1f2328;border-radius:2px;}
+mark.findhit.current{background:#ffb648;}
+
+table.doctable{border-collapse:collapse;width:100%;margin:14px 0 18px;font-size:12.5px;}
+table.doctable td,table.doctable th{border:1px solid var(--border-strong);padding:7px 10px;outline:none;}
+table.doctable th{background:var(--chrome-alt);font-weight:600;text-align:left;}
+table.doctable td:focus{box-shadow:inset 0 0 0 2px var(--accent-border);background:var(--accent-bg);}
+
+.textbox{position:absolute;min-width:120px;min-height:40px;border:1.5px dashed transparent;border-radius:3px;padding:8px 10px;cursor:move;}
+.textbox[data-selected="true"]{border-color:var(--accent-border);}
+.textbox[data-editing="true"]{border-style:solid;border-color:var(--accent);cursor:text;background:var(--surface);}
+.textbox .tb-content{outline:none;font-size:12.5px;line-height:1.5;width:100%;height:100%;}
+.textbox .handle{position:absolute;width:9px;height:9px;background:var(--accent);border-radius:1px;display:none;}
+.textbox[data-selected="true"] .handle{display:block;}
+.textbox .handle.nw{top:-5px;left:-5px;cursor:nwse-resize;}
+.textbox .handle.ne{top:-5px;right:-5px;cursor:nesw-resize;}
+.textbox .handle.sw{bottom:-5px;left:-5px;cursor:nesw-resize;}
+.textbox .handle.se{bottom:-5px;right:-5px;cursor:nwse-resize;}
+.tb-label{position:absolute;top:-18px;left:0;font-size:9.5px;color:var(--accent);background:var(--surface);padding:0 4px;border-radius:3px;display:none;white-space:nowrap;}
+.textbox[data-selected="true"] .tb-label{display:block;}
+
+.lockedobj{position:absolute;width:150px;height:56px;border:1.5px dashed var(--border-strong);border-radius:4px;background:var(--chrome-alt);display:flex;align-items:center;gap:6px;padding:8px 10px;cursor:not-allowed;color:var(--text-muted);font-size:11px;}
+.lockedobj[data-selected="true"]{border-color:var(--text-muted);box-shadow:0 0 0 2px var(--chrome-alt);}
+.lockedobj svg{width:13px;height:13px;flex:none;}
+.lockedobj .lo-label{position:absolute;top:-18px;left:0;font-size:9.5px;color:var(--text-muted);background:var(--surface);padding:0 4px;border-radius:3px;display:none;white-space:nowrap;}
+.lockedobj[data-selected="true"] .lo-label{display:block;}
+
+.findbar{position:absolute;top:8px;right:28px;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);display:none;align-items:center;gap:6px;padding:6px 8px;z-index:80;}
+.findbar[data-open="true"]{display:flex;}
+.findbar input{border:1px solid var(--border);border-radius:5px;height:26px;padding:0 8px;font-size:12px;background:var(--surface);color:var(--text);width:180px;}
+.findbar input:focus{outline:none;border-color:var(--accent);}
+.findbar .count{font-size:11px;color:var(--text-muted);min-width:40px;}
+.findbar button{width:24px;height:24px;border:none;background:none;color:var(--text-2);cursor:pointer;border-radius:4px;display:flex;align-items:center;justify-content:center;}
+.findbar button:hover{background:var(--chrome-alt);}
+.findbar button svg{width:13px;height:13px;}
+
+.ctxmenu{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:4px;z-index:120;display:none;min-width:150px;}
+.ctxmenu[data-open="true"]{display:block;}
+.ctxmenu button{width:100%;text-align:left;padding:6px 10px;border:none;background:none;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:7px;}
+.ctxmenu button:hover{background:var(--chrome-alt);}
+.ctxmenu button:disabled{opacity:.4;cursor:not-allowed;}
+.ctxmenu button svg{width:12px;height:12px;}
+.ctxmenu .sep{height:1px;background:var(--border);margin:4px 2px;}
+
+.statusbar{height:26px;flex:none;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--chrome);border-top:1px solid var(--border);font-size:11px;color:var(--text-2);}
+.statusbar .sep{width:1px;height:12px;background:var(--border);}
+.zoomctl{display:flex;align-items:center;gap:6px;margin-left:auto;}
+.zoomctl input{width:90px;}
+
+.toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%) translateY(10px);background:#1f2328;color:#fff;font-size:12px;padding:8px 16px;border-radius:7px;box-shadow:var(--shadow-lg);opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;z-index:200;max-width:420px;text-align:center;}
+.toast[data-show="true"]{opacity:1;transform:translateX(-50%) translateY(0);}
+
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:300;}
+.modal-mask[data-open="true"]{display:flex;}
+.modal{width:380px;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-lg);padding:18px;}
+.modal h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;}
+.modal h3 svg{width:15px;height:15px;color:var(--warning);}
+.modal p{margin:4px 0 14px;font-size:12px;color:var(--text-2);line-height:1.6;}
+.modal input{width:100%;height:30px;border:1px solid var(--border);border-radius:5px;padding:0 8px;font-size:12.5px;background:var(--surface);color:var(--text);margin-bottom:14px;}
+.modal .row{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.btn{height:28px;padding:0 14px;border-radius:5px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;}
+.btn:hover{border-color:var(--border-strong);}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+.btn.primary:hover{opacity:.9;}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;}
+.btn.danger:hover{opacity:.9;}
+
+.shortcuts-panel{position:absolute;top:44px;right:16px;width:260px;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow-lg);padding:14px;display:none;z-index:150;}
+.shortcuts-panel[data-open="true"]{display:block;}
+.shortcuts-panel h4{margin:0 0 8px;font-size:12.5px;}
+.shortcuts-panel table{width:100%;font-size:11.5px;border-collapse:collapse;}
+.shortcuts-panel td{padding:3px 0;color:var(--text-2);}
+.shortcuts-panel td.key{font-family:'SF Mono',Consolas,monospace;color:var(--text);white-space:nowrap;padding-right:10px;}
+
+.history-panel{position:absolute;top:44px;right:52px;width:260px;max-height:320px;overflow-y:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:var(--shadow-lg);padding:10px;display:none;z-index:150;}
+.history-panel[data-open="true"]{display:block;}
+.history-panel h4{margin:0 0 8px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;}
+.history-panel .hclear{font-size:10.5px;color:var(--text-muted);cursor:pointer;background:none;border:none;}
+.history-panel .hclear:hover{color:var(--accent);}
+.history-item{display:flex;gap:8px;padding:5px 2px;font-size:11.5px;border-bottom:1px solid var(--border-light,var(--border));}
+.history-item:last-child{border-bottom:none;}
+.history-item .htime{color:var(--text-muted);font-family:'SF Mono',Consolas,monospace;flex:none;width:44px;}
+.history-item .hmsg{color:var(--text-2);}
+.history-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:10px 0;}
+.savebusy{display:none;width:13px;height:13px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:savespin .6s linear infinite;}
+@keyframes savespin{to{transform:rotate(360deg);}}
+
+.colorpop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:8px;z-index:140;display:none;grid-template-columns:repeat(6,1fr);gap:5px;width:160px;}
+.colorpop[data-open="true"]{display:grid;}
+.colorpop .cswatch{width:20px;height:20px;border-radius:4px;border:1px solid var(--border);cursor:pointer;}
+.colorpop .cswatch:hover{border-color:var(--text);transform:scale(1.08);}
+.ribbon-more{position:fixed;top:46px;right:12px;z-index:60;display:none;align-items:center;gap:4px;height:24px;padding:0 9px;border:1px solid var(--border);border-radius:5px;background:var(--chrome-alt);color:var(--text);font-size:11.5px;cursor:pointer;}
+.ribbon-more[aria-expanded="true"]{border-color:var(--accent);color:var(--accent);}
+.ribbon-more-pop{position:absolute;z-index:160;width:240px;max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;display:none;}
+.ribbon-more-pop[data-open="true"]{display:block;}
+.ribbon-more-pop .mg-title{font-size:10px;color:var(--text-muted);padding:5px 7px 2px;}
+.ribbon-more-pop .mi{display:block;width:100%;text-align:left;padding:5px 8px;border:none;border-radius:4px;background:none;color:var(--text);font-size:12px;cursor:pointer;}
+.ribbon-more-pop .mi:hover{background:var(--chrome-alt);}
+.ribbon-more-pop .mi:disabled{opacity:.4;cursor:not-allowed;}
+.ribbon-more-pop .mi-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:10px 0;}
+/* ===== quick access toolbar ===== */
+.qat{display:flex;align-items:center;gap:2px;margin-left:2px;}
+.qat .rbtn{width:26px;height:26px;}
+.qat-pop{position:fixed;z-index:160;width:230px;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;display:none;}
+.qat-pop[data-open="true"]{display:block;}
+.qat-pop .mg-title{font-size:10px;color:var(--text-muted);padding:5px 7px 2px;}
+.qat-pop label{display:flex;align-items:center;gap:7px;padding:5px 8px;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;}
+.qat-pop label:hover{background:var(--chrome-alt);}
+/* ===== backstage ===== */
+.backstage{position:fixed;inset:0;background:var(--chrome);z-index:400;display:none;flex-direction:column;}
+.backstage[data-open="true"]{display:flex;}
+.bs-head{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--border);}
+.bs-head .bs-back{border:none;background:none;color:var(--accent);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:4px;}
+.bs-head .bs-title{font-size:13px;font-weight:600;}
+.bs-body{flex:1;display:flex;min-height:0;}
+.bs-nav{width:200px;flex:none;background:var(--chrome-alt);border-right:1px solid var(--border);padding:10px 0;overflow-y:auto;}
+.bs-nav button{display:block;width:100%;text-align:left;padding:9px 18px;border:none;background:none;font-size:12.5px;color:var(--text);cursor:pointer;border-left:3px solid transparent;}
+.bs-nav button:hover{background:var(--chrome);}
+.bs-nav button[data-active="true"]{background:var(--surface);border-left-color:var(--accent);color:var(--accent);font-weight:600;}
+.bs-nav button:disabled{opacity:.4;cursor:not-allowed;}
+.bs-content{flex:1;overflow:auto;padding:24px 28px;}
+.bs-panel{display:none;max-width:760px;}
+.bs-panel[data-open="true"]{display:block;}
+.bs-panel h2{margin:0 0 4px;font-size:17px;}
+.bs-panel .bs-sub{font-size:12px;color:var(--text-muted);margin:0 0 18px;}
+.bs-list{display:flex;flex-direction:column;gap:8px;}
+.bs-item{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);cursor:pointer;font-size:12.5px;color:var(--text);}
+.bs-item:hover{border-color:var(--accent-border);}
+.bs-item:disabled{opacity:.45;cursor:not-allowed;}
+.bs-item .bs-ic{width:32px;height:32px;flex:none;border-radius:6px;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;}
+.bs-item b{display:block;font-size:13px;margin-bottom:2px;}
+.bs-item span{color:var(--text-2);font-size:11.5px;line-height:1.5;}
+.bs-item .bs-tag{margin-left:auto;flex:none;font-size:10.5px;color:var(--text-muted);}
+.print-preview{border:1px solid var(--border-strong);background:#e8ebef;padding:18px 0;overflow:auto;max-height:52vh;}
+.print-page{width:560px;min-height:780px;margin:0 auto;background:#fff;box-shadow:var(--shadow-md);padding:52px 46px;font-size:12.5px;line-height:1.7;color:#0f172a;}
+.print-page h1{font-size:17px;margin:0 0 4px;}
+.print-page .meta-line{font-size:10.5px;color:#64748b;margin-bottom:16px;}
+.print-page table{border-collapse:collapse;width:100%;font-size:11.5px;margin:12px 0;}
+.print-page th,.print-page td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;}
+.print-page th{background:#f1f5f9;}
+/* ===== navigation pane ===== */
+.navpane{width:220px;flex:none;background:var(--chrome);border-right:1px solid var(--border);overflow-y:auto;padding:10px 12px;display:none;}
+.navpane[data-open="true"]{display:block;}
+.navpane h4{margin:2px 0 8px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;}
+.navpane h4 button{border:none;background:none;color:var(--text-muted);cursor:pointer;font-size:14px;padding:2px 6px;border-radius:4px;}
+.navpane input{width:100%;height:26px;border:1px solid var(--border);border-radius:5px;padding:0 8px;font-size:11.5px;background:var(--surface);color:var(--text);margin-bottom:8px;}
+.nav-item{display:block;width:100%;text-align:left;padding:5px 8px;border:none;background:none;font-size:12px;color:var(--text);border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.nav-item:hover{background:var(--chrome-alt);}
+.nav-item.h1{font-weight:700;}
+.nav-item.h2{padding-left:20px;color:var(--text-2);}
+.nav-empty{font-size:11.5px;color:var(--text-muted);text-align:center;padding:12px 0;}
+/* ===== view modes ===== */
+.canvas-wrap[data-view="reading"]{padding:20px 0 60px;}
+.canvas-wrap[data-view="reading"] .page{width:600px;min-height:0;box-shadow:none;border-left:1px solid var(--border);border-right:1px solid var(--border);border-radius:0;}
+.canvas-wrap[data-view="web"]{padding:0;}
+.canvas-wrap[data-view="web"] .page{width:100%;max-width:none;min-height:100%;box-shadow:none;border-radius:0;padding:48px 72px;}
+.viewbtns{display:flex;align-items:center;gap:2px;}
+.viewbtn{display:flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;border:1px solid transparent;background:none;color:var(--text-2);cursor:pointer;font-size:11px;}
+.viewbtn:hover{background:var(--chrome-alt);}
+.viewbtn[data-on="true"]{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-border);}
+.viewbtn svg{width:12px;height:12px;}
+/* ===== table picker ===== */
+.tablepicker{display:grid;grid-template-columns:repeat(8,26px);gap:3px;margin:6px 0 4px;}
+.tablepicker .tp-cell{width:26px;height:20px;border:1px solid var(--border-strong);border-radius:2px;background:var(--surface);cursor:pointer;}
+.tablepicker .tp-cell.on{background:var(--accent-bg);border-color:var(--accent);}
+.rtab.file-tab{color:var(--accent);font-weight:600;}
+@media (max-width:1180px){
+  .ribbon .rgroup:nth-child(n+4){display:none;}
+  .ribbon-more{display:inline-flex;}
+}
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <div class="appicon">W</div>
+  <div class="qat" id="qat">
+    <button class="rbtn tooltip-host" id="qatSave" aria-label="保存"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg><div class="ttip">保存 Ctrl/⌘+S</div></button>
+    <button class="rbtn tooltip-host" id="qatUndo" aria-label="撤销" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg><div class="ttip">撤销</div></button>
+    <button class="rbtn tooltip-host" id="qatRedo" aria-label="重做" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-redo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg><div class="ttip">重做</div></button>
+    <button class="rbtn tooltip-host" id="qatNew" aria-label="新建" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M9 15h6" /> <path d="M12 18v-6" /></svg><div class="ttip">新建</div></button>
+    <button class="rbtn tooltip-host" id="qatOpen" aria-label="打开" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.2 3.9A2 2 0 0 0 7.52 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg><div class="ttip">打开</div></button>
+    <button class="rbtn tooltip-host" id="qatPrint" aria-label="打印预览" style="display:none"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg><div class="ttip">打印预览</div></button>
+    <button class="rbtn" id="qatMore" aria-label="自定义快速访问工具栏" aria-haspopup="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+  </div>
+  <div class="qat-pop" id="qatPop" role="menu" aria-label="自定义快速访问工具栏"></div>
+  <div class="filemeta">
+    <div class="name">季度回顾合同.docx</div>
+    <div class="path">/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx</div>
+  </div>
+  <div class="savestate" id="savestate" data-dirty="false"><span class="dot"></span><span id="savestateText">已保存</span></div>
+  <div class="spacer"></div>
+  <div class="scopebadge">v2.3 首批原型 · Word</div>
+  <button class="iconbtn" id="historyBtn" title="操作历史" aria-label="操作历史"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></svg></button>
+  <button class="iconbtn" id="shortcutsBtn" title="快捷键一览 (F1)" aria-label="快捷键一览 (F1)"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01" /> <path d="M12 12h.01" /> <path d="M14 8h.01" /> <path d="M16 12h.01" /> <path d="M18 8h.01" /> <path d="M6 8h.01" /> <path d="M7 16h10" /> <path d="M8 12h.01" /> <rect width="20" height="16" x="2" y="4" rx="2" /></svg></button>
+  <button class="iconbtn" id="themeBtn" title="切换浅色/深色" aria-label="切换浅色/深色"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-sun-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v2" /> <path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715" /> <path d="M16 12a4 4 0 0 0-4-4" /> <path d="m19 5-1.256 1.256" /> <path d="M20 12h2" /></svg></button>
+  <button class="iconbtn close" id="closeBtn" title="关闭窗口" aria-label="关闭窗口"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button>
+</div>
+
+<div class="ribbon-tabs" id="ribbonTabs" role="tablist">
+  <button class="rtab file-tab" data-tab="file" role="tab" aria-selected="false">文件</button>
+  <button class="rtab" data-tab="start" data-active="true" role="tab" aria-selected="true">开始</button>
+  <button class="rtab" data-tab="insert" role="tab" aria-selected="false">插入</button>
+  <button class="rtab" data-tab="design" role="tab" aria-selected="false">设计</button>
+  <button class="rtab" data-tab="layout" role="tab" aria-selected="false">布局</button>
+  <button class="rtab" data-tab="refs" role="tab" aria-selected="false">引用</button>
+  <button class="rtab" data-tab="review" role="tab" aria-selected="false">审阅</button>
+  <button class="rtab" data-tab="view" role="tab" aria-selected="false">视图</button>
+</div>
+
+<button class="ribbon-more" id="ribbonMoreBtn" aria-expanded="false" aria-haspopup="true">更多</button>
+<div class="ribbon-more-pop" id="ribbonMorePop" role="menu" aria-label="更多命令"></div>
+
+<div class="ribbon" id="ribbon-start" data-panel="start">
+  <div class="rgroup">
+    <div class="rrow">
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnSave" aria-label="保存"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="saveIcon"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></svg><span class="savebusy" id="saveBusy"></span></button>
+        <button class="rcaret" id="btnSaveCaret" aria-label="保存选项"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+        <div class="ttip">保存 Ctrl/⌘+S · 原路径写回</div>
+      </div>
+      <button class="rbtn" id="btnUndo" disabled aria-label="撤销" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button>
+      <button class="rbtn" id="btnRedo" disabled aria-label="重做" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-redo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg></button>
+    </div>
+    <div class="label">保存 / 撤销</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnWordPaste" aria-label="粘贴"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg><div class="ttip">粘贴</div></button>
+      <button class="rbtn tooltip-host" id="btnWordCut" aria-label="剪切"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3" /> <path d="M8.12 8.12 12 12" /> <path d="M20 4 8.12 15.88" /> <circle cx="6" cy="18" r="3" /> <path d="M14.8 14.8 20 20" /></svg><div class="ttip">剪切</div></button>
+      <button class="rbtn tooltip-host" id="btnWordCopy" aria-label="复制"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg><div class="ttip">复制</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="格式刷 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-paintbrush" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.622 17.897-10.68-2.913" /> <path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z" /> <path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15" /></svg><div class="ttip">格式刷 · 后续增量</div></button>
+    </div>
+    <div class="label">剪贴板</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="fontFamily" style="width:76px;">
+        <option>微软雅黑</option>
+        <option>宋体</option>
+        <option>楷体</option>
+      </select>
+      <select class="rselect" id="fontSize" style="width:52px;">
+        <option value="3">12</option>
+        <option value="4">14</option>
+        <option value="5">16</option>
+        <option value="6">18</option>
+      </select>
+      <button class="rbtn" id="btnBold" aria-label="加粗"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h9a4 4 0 010 8H7a1 1 0 01-1-1V5a1 1 0 011-1h7a4 4 0 010 8" /></svg></button>
+      <button class="rbtn" id="btnItalic" aria-label="斜体"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-italic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4" /> <line x1="14" x2="5" y1="20" y2="20" /> <line x1="15" x2="9" y1="4" y2="20" /></svg></button>
+      <button class="rbtn" id="btnUnderline" aria-label="下划线"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-underline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v6a6 6 0 0 0 12 0V4" /> <line x1="4" x2="20" y1="20" y2="20" /></svg></button>
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnFontColor" style="position:relative;" aria-label="字体颜色">
+          <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-baseline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16" /> <path d="m6 16 6-12 6 12" /> <path d="M8 12h8" /></svg>
+          <span id="fontColorBar" style="position:absolute;bottom:3px;left:5px;right:5px;height:2.5px;background:#d9363e;border-radius:1px;"></span>
+        </button>
+        <button class="rcaret" id="btnFontColorCaret" aria-label="字体颜色选项"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+        <div class="ttip">字体颜色</div>
+      </div>
+      <div class="rsplit tooltip-host">
+        <button class="rbtn" id="btnHighlight" style="position:relative;" aria-label="突出显示">
+          <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-highlighter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3" /> <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" /></svg>
+          <span id="highlightColorBar" style="position:absolute;bottom:3px;left:5px;right:5px;height:2.5px;background:#ffe27a;border-radius:1px;"></span>
+        </button>
+        <button class="rcaret" id="btnHighlightCaret" aria-label="突出显示选项"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+        <div class="ttip">突出显示</div>
+      </div>
+      <button class="rbtn tooltip-host" id="btnClearFmt2" aria-label="清除格式"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></svg><div class="ttip">清除格式</div></button>
+    </div>
+    <div class="label">字体</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnAlignLeft2" aria-label="左对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M15 12H3" /> <path d="M17 19H3" /></svg><div class="ttip">左对齐</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignCenter2" aria-label="居中"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-center" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M17 12H7" /> <path d="M19 19H5" /></svg><div class="ttip">居中</div></button>
+      <button class="rbtn tooltip-host" id="btnAlignRight2" aria-label="右对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3" /> <path d="M21 12H9" /> <path d="M21 19H7" /></svg><div class="ttip">右对齐</div></button>
+      <button class="rbtn tooltip-host" id="btnBullets" aria-label="项目符号"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /></svg><div class="ttip">项目符号</div></button>
+      <button class="rbtn tooltip-host" id="btnNumbering" aria-label="编号"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list-ordered" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5h10" /> <path d="M11 12h10" /> <path d="M11 19h10" /> <path d="M4 4h1v5" /> <path d="M4 9h2" /> <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg><div class="ttip">编号</div></button>
+    </div>
+    <div class="label">段落</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="paraStyle" style="width:88px;">
+        <option value="normal">正文</option>
+        <option value="title">标题 1</option>
+        <option value="heading2">标题 2</option>
+        <option value="quote">引用</option>
+      </select>
+    </div>
+    <div class="label">样式</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn" id="btnFind" aria-label="查找"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg></button>
+      <button class="rbtn tooltip-host" id="btnFindReplaceHome" aria-label="替换"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a1 1 0 0 1 1-1" /> <path d="M15 10a1 1 0 0 1-1-1" /> <path d="M21 4a1 1 0 0 0-1-1" /> <path d="M21 9a1 1 0 0 1-1 1" /> <path d="m3 7 3 3 3-3" /> <path d="M6 10V5a2 2 0 0 1 2-2h2" /> <rect x="3" y="14" width="7" height="7" rx="1" /></svg><div class="ttip">替换</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="选择 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-mouse-pointer-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z" /></svg><div class="ttip">选择 · 后续增量</div></button>
+    </div>
+    <div class="label">编辑</div>
+  </div>
+
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnSimConflict"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg>模拟外部修改</button>
+    </div>
+    <div class="label">原型演示（非 Office 标准功能）</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-insert" data-panel="insert" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="空白页 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M9 15h6" /> <path d="M12 18v-6" /></svg><div class="ttip">空白页 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="分页符 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-separator-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 16-4 4-4-4" /> <path d="M3 12h18" /> <path d="m8 8 4-4 4 4" /></svg><div class="ttip">分页符 · 后续增量</div></button>
+    </div>
+    <div class="label">页面</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnInsertTable" aria-label="表格"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg><div class="ttip">插入表格</div></button>
+    </div>
+    <div class="label">表格</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="图片 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></svg><div class="ttip">图片 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="形状 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-shapes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" /> <rect x="3" y="14" width="7" height="7" rx="1" /> <circle cx="17.5" cy="17.5" r="3.5" /></svg><div class="ttip">形状 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="SmartArt · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1" /> <rect x="2" y="16" width="6" height="6" rx="1" /> <rect x="9" y="2" width="6" height="6" rx="1" /> <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" /> <path d="M12 12V8" /></svg><div class="ttip">SmartArt · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" id="btnLockedObj" aria-label="对象 · 内嵌电子表格示例，保留性验收"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-package" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /></svg><div class="ttip">对象 · 内嵌电子表格示例，保留性验收</div></button>
+    </div>
+    <div class="label">插图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnTextboxAdd" aria-label="文本框 · 首批支持查看与修改"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-square-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M8 12h8" /> <path d="M12 8v8" /></svg><div class="ttip">文本框 · 首批支持查看与修改</div></button>
+      <button class="rbtn tooltip-host" id="btnTextboxAdd2" disabled aria-label="艺术字 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-type" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16" /> <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" /> <path d="M9 20h6" /></svg><div class="ttip">艺术字 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="页眉和页脚 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-panel-top" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /></svg><div class="ttip">页眉和页脚 · 后续增量</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="页码 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="9" y2="9" /> <line x1="4" x2="20" y1="15" y2="15" /> <line x1="10" x2="8" y1="3" y2="21" /> <line x1="16" x2="14" y1="3" y2="21" /></svg><div class="ttip">页码 · 后续增量</div></button>
+    </div>
+    <div class="label">文本</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="批注 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-square-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /> <path d="M7 11h10" /> <path d="M7 15h6" /> <path d="M7 7h8" /></svg><div class="ttip">批注 · 保留性验收</div></button>
+    </div>
+    <div class="label">批注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="符号 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-pi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" x2="9" y1="4" y2="20" /> <path d="M4 7c0-1.7 1.3-3 3-3h13" /> <path d="M18 20c-1.7 0-3-1.3-3-3V4" /></svg><div class="ttip">符号 · 后续增量</div></button>
+    </div>
+    <div class="label">符号</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-layout" data-panel="layout" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="pageOrient" style="width:92px;">
+        <option value="portrait">纵向</option>
+        <option value="landscape">横向</option>
+      </select>
+    </div>
+    <div class="label">页面设置</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <select class="rselect" id="lineSpacing" style="width:92px;">
+        <option value="1.4">单倍行距</option>
+        <option value="1.75" selected>1.5 倍行距</option>
+        <option value="2.2">2 倍行距</option>
+      </select>
+    </div>
+    <div class="label">段落</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" id="btnIndentDec" aria-label="减少缩进"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-indent-decrease" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H11" /> <path d="M21 12H11" /> <path d="M21 19H11" /> <path d="m7 8-4 4 4 4" /></svg><div class="ttip">减少缩进</div></button>
+      <button class="rbtn tooltip-host" id="btnIndentInc" aria-label="增加缩进"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-indent-increase" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H11" /> <path d="M21 12H11" /> <path d="M21 19H11" /> <path d="m3 8 4 4-4 4" /></svg><div class="ttip">增加缩进</div></button>
+    </div>
+    <div class="label">缩进</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-review" data-panel="review" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnWordStat"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="9" y2="9" /> <line x1="4" x2="20" y1="15" y2="15" /> <line x1="10" x2="8" y1="3" y2="21" /> <line x1="16" x2="14" y1="3" y2="21" /></svg>字数统计</button>
+      <button class="rbtn tooltip-host" disabled aria-label="拼写检查 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-spell-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 15-5.5 5.5L12 18" /> <path d="m4 16 6-12 5.115 10.23" /> <path d="M6 12h8" /></svg><div class="ttip">拼写检查 · 后续增量</div></button>
+    </div>
+    <div class="label">校对</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="新建批注 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-circle-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /> <path d="M8 12h8" /> <path d="M12 8v8" /></svg><div class="ttip">新建批注 · 保留性验收</div></button>
+    </div>
+    <div class="label">批注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="修订 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-message-square-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /> <path d="M7 11h10" /> <path d="M7 15h6" /> <path d="M7 7h8" /></svg><div class="ttip">修订 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="显示标记 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg><div class="ttip">显示标记 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="接受 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-check-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5" /> <path d="m22 10-7.5 7.5L13 16" /></svg><div class="ttip">接受 · 保留性验收</div></button>
+      <button class="rbtn tooltip-host" disabled aria-label="拒绝 · 保留性验收" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-x-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="m15 9-6 6" /> <path d="m9 9 6 6" /></svg><div class="ttip">拒绝 · 保留性验收</div></button>
+    </div>
+    <div class="label">跟踪</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn tooltip-host" disabled aria-label="限制编辑 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /></svg><div class="ttip">限制编辑 · 后续增量</div></button>
+    </div>
+    <div class="label">保护</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-design" data-panel="design" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="主题 · 后续增量" aria-disabled="true">主题<div class="ttip">主题 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="变体 · 后续增量" aria-disabled="true">变体<div class="ttip">变体 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="颜色 · 后续增量" aria-disabled="true">颜色<div class="ttip">颜色 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="字体 · 后续增量" aria-disabled="true">字体<div class="ttip">字体 · 后续增量</div></button>
+    </div>
+    <div class="label">文档格式</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="页面颜色 · 后续增量" aria-disabled="true">页面颜色<div class="ttip">页面颜色 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="水印 · 后续增量" aria-disabled="true">水印<div class="ttip">水印 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="页面边框 · 后续增量" aria-disabled="true">页面边框<div class="ttip">页面边框 · 后续增量</div></button>
+    </div>
+    <div class="label">页面背景</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-refs" data-panel="refs" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="目录 · 后续增量" aria-disabled="true">目录<div class="ttip">目录 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="更新目录 · 后续增量" aria-disabled="true">更新目录<div class="ttip">更新目录 · 后续增量</div></button>
+    </div>
+    <div class="label">目录</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="插入脚注 · 后续增量" aria-disabled="true">插入脚注<div class="ttip">插入脚注 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="插入尾注 · 后续增量" aria-disabled="true">插入尾注<div class="ttip">插入尾注 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="下一条脚注 · 后续增量" aria-disabled="true">下一条脚注<div class="ttip">下一条脚注 · 后续增量</div></button>
+    </div>
+    <div class="label">脚注</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="插入引文 · 后续增量" aria-disabled="true">插入引文<div class="ttip">插入引文 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="书目 · 后续增量" aria-disabled="true">书目<div class="ttip">书目 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="题注 · 后续增量" aria-disabled="true">题注<div class="ttip">题注 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="交叉引用 · 后续增量" aria-disabled="true">交叉引用<div class="ttip">交叉引用 · 后续增量</div></button>
+    </div>
+    <div class="label">引文与书目</div>
+  </div>
+</div>
+
+<div class="ribbon" id="ribbon-view" data-panel="view" style="display:none">
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="viewPage" data-on="true" aria-label="页面视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg>页面视图<div class="ttip">页面视图</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="viewReading" data-on="false" aria-label="阅读视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg>阅读视图<div class="ttip">阅读视图</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" id="viewWeb" data-on="false" aria-label="Web 版式"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></svg>Web 版式<div class="ttip">Web 版式</div></button>
+    </div>
+    <div class="label">视图</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" id="btnNavPane" data-on="false" aria-label="导航窗格"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-panel-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /></svg>导航窗格<div class="ttip">导航窗格</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="标尺 · 后续增量" aria-disabled="true">标尺<div class="ttip">标尺 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="网格线 · 后续增量" aria-disabled="true">网格线<div class="ttip">网格线 · 后续增量</div></button>
+    </div>
+    <div class="label">显示</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="新建窗口 · 后续增量" aria-disabled="true">新建窗口<div class="ttip">新建窗口 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="全部重排 · 后续增量" aria-disabled="true">全部重排<div class="ttip">全部重排 · 后续增量</div></button>
+      <button class="rbtn-wide rbtn tooltip-host" disabled aria-label="拆分 · 后续增量" aria-disabled="true">拆分<div class="ttip">拆分 · 后续增量</div></button>
+    </div>
+    <div class="label">窗口</div>
+  </div>
+</div>
+
+<div class="backstage" id="backstage" role="dialog" aria-label="文件">
+  <div class="bs-head">
+    <button class="bs-back" id="bsBack">‹ 返回</button>
+    <span class="bs-title">季度回顾合同.docx</span>
+    <span style="font-size:11.5px;color:var(--text-muted)">/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx</span>
+  </div>
+  <div class="bs-body">
+    <div class="bs-nav" id="bsNav">
+      <button data-bs="new" data-active="false">新建</button>
+      <button data-bs="open" data-active="false">打开</button>
+      <button data-bs="save" data-active="false">保存</button>
+      <button data-bs="saveas" data-active="false">另存为</button>
+      <button data-bs="print" data-active="false">打印</button>
+      <button data-bs="export" data-active="false">导出</button>
+      <button data-bs="share" data-active="false">共享</button>
+      <button data-bs="close" data-active="false">关闭</button>
+    </div>
+    <div class="bs-content">
+      <div class="bs-panel" data-bs-panel="new" data-open="false">
+        <h2>新建</h2>
+        <p class="bs-sub">从空白文档或模板开始</p>
+        <div class="bs-list">
+          <button class="bs-item" id="bsNewBlank"><span class="bs-ic">空</span><span><b>空白文档</b><span>新建一个空白 Word 文档</span></span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">合</span><span><b>合同模板</b><span>采购框架合同模板</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">报</span><span><b>报告模板</b><span>季度回顾报告模板</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="open" data-open="false">
+        <h2>打开</h2>
+        <p class="bs-sub">最近使用的文档</p>
+        <div class="bs-list">
+          <button class="bs-item" data-recent="季度回顾合同.docx"><span class="bs-ic">W</span><span><b>季度回顾合同.docx</b><span>…/合同/季度回顾合同.docx · 当前文档</span></span></button>
+          <button class="bs-item" data-recent="采购框架合同-副本.docx"><span class="bs-ic">W</span><span><b>采购框架合同-副本.docx</b><span>…/合同/采购框架合同-副本.docx</span></span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">浏</span><span><b>浏览…</b><span>从本地或云端选择文件</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="save" data-open="false">
+        <h2>保存</h2>
+        <p class="bs-sub">季度回顾合同.docx · 保存状态见标题栏</p>
+        <div class="bs-list">
+          <button class="bs-item" id="bsSaveNow"><span class="bs-ic">✓</span><span><b>保存</b><span>Ctrl/⌘+S · 写回原路径</span></span></button>
+          <button class="bs-item" id="bsSaveAs2"><span class="bs-ic">⧉</span><span><b>另存为副本</b><span>原文件路径与未保存状态保持不变</span></span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="saveas" data-open="false">
+        <h2>另存为</h2>
+        <p class="bs-sub">选择副本格式</p>
+        <div class="bs-list">
+          <button class="bs-item" id="bsSaveAsDocx"><span class="bs-ic">W</span><span><b>Word 文档（.docx）</b><span>与当前文档相同格式</span></span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">P</span><span><b>PDF（.pdf）</b><span>固定版式，不可编辑</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">T</span><span><b>纯文本（.txt）</b><span>仅保留文字，不保留格式</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="print" data-open="false">
+        <h2>打印</h2>
+        <p class="bs-sub">份数与页面范围为原型演示；预览复用本文档内容</p>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+          <label style="font-size:12px;color:var(--text-2)">份数 <input type="number" id="bsPrintCopies" value="1" min="1" max="99" style="width:56px;height:26px;border:1px solid var(--border);border-radius:5px;padding:0 6px;background:var(--surface);color:var(--text);"></label>
+          <select class="rselect" id="bsPrintPages"><option>打印全部页面</option><option>打印当前页</option></select>
+          <button class="btn primary" id="bsPrintBtn">打印</button>
+        </div>
+        <div class="print-preview"><div class="print-page" id="printPage"></div></div>
+      </div>
+      <div class="bs-panel" data-bs-panel="export" data-open="false">
+        <h2>导出</h2>
+        <p class="bs-sub">将文档导出为其他格式</p>
+        <div class="bs-list">
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">P</span><span><b>创建 PDF/XPS 文档</b><span>导出为不可编辑的固定版式文件</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">W</span><span><b>更改文件类型</b><span>另存为 .doc / .rtf / .odt 等格式</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+      <div class="bs-panel" data-bs-panel="share" data-open="false">
+        <h2>共享</h2>
+        <p class="bs-sub">与他人协作前请先保存</p>
+        <div class="bs-list">
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">邮</span><span><b>通过电子邮件发送</b><span>以附件形式发送本文档</span></span><span class="bs-tag">后续增量</span></button>
+          <button class="bs-item" disabled aria-disabled="true"><span class="bs-ic">链</span><span><b>共享链接</b><span>生成可查看的链接（需云端）</span></span><span class="bs-tag">后续增量</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="body-area">
+  <div class="navpane" id="navPane" aria-label="导航窗格">
+    <h4>导航 <button id="navPaneClose" aria-label="关闭导航窗格">×</button></h4>
+    <input type="text" id="navSearch" placeholder="搜索标题…">
+    <div id="navList"></div>
+  </div>
+  <div class="canvas-wrap">
+    <div class="page" id="page">
+      <div class="findbar" id="findbar">
+        <input type="text" id="findInput" placeholder="在正文中查找…">
+        <span class="count" id="findCount">0/0</span>
+        <button id="findPrev" aria-label="上一个匹配"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg></button>
+        <button id="findNext" aria-label="下一个匹配"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+        <button id="findToggleReplace" title="展开替换" aria-label="展开替换"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a1 1 0 0 1 1-1" /> <path d="M15 10a1 1 0 0 1-1-1" /> <path d="M21 4a1 1 0 0 0-1-1" /> <path d="M21 9a1 1 0 0 1-1 1" /> <path d="m3 7 3 3 3-3" /> <path d="M6 10V5a2 2 0 0 1 2-2h2" /> <rect x="3" y="14" width="7" height="7" rx="1" /></svg></button>
+        <button id="findClose" aria-label="关闭查找栏"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button>
+      </div>
+      <div class="findbar" id="replacebar" style="top:44px;">
+        <input type="text" id="replaceInput" placeholder="替换为…">
+        <button id="replaceOne" style="width:auto;padding:0 8px;font-size:11px;">替换</button>
+        <button id="replaceAll" style="width:auto;padding:0 8px;font-size:11px;color:var(--accent);">全部替换</button>
+      </div>
+
+      <div class="shortcuts-panel" id="shortcutsPanel">
+        <h4>常用快捷键</h4>
+        <table>
+          <tr><td class="key">Ctrl/⌘ + S</td><td>保存</td></tr>
+          <tr><td class="key">Ctrl/⌘ + Z</td><td>撤销</td></tr>
+          <tr><td class="key">Ctrl/⌘ + Y / Shift+Z</td><td>重做</td></tr>
+          <tr><td class="key">Ctrl/⌘ + F</td><td>查找</td></tr>
+          <tr><td class="key">Enter</td><td>拆分段落</td></tr>
+          <tr><td class="key">Backspace（行首）</td><td>与上一段合并</td></tr>
+          <tr><td class="key">Delete</td><td>删除选中文本框</td></tr>
+          <tr><td class="key">Esc</td><td>关闭查找 / 退出编辑</td></tr>
+        </table>
+      </div>
+
+      <h1 class="doctitle">采购框架合同（草案）</h1>
+      <div class="meta-line">甲方：Taomni 科技有限公司 乙方：待填写  编号：CT-2026-1129</div>
+
+      <div id="docParagraphs">
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">本合同自双方签字盖章之日起生效。<span style="font-weight:600">乙方应于每月最后一个工作日</span>前向甲方提交当月交付清单，交付清单包括完成项、进度说明及下一阶段计划。双方同意按季度回顾合同履行情况，如有异议应在回顾会议后五个工作日内以书面形式提出。</div>
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">若因不可抗力导致交付延迟，乙方应在知悉后三个工作日内书面通知甲方，并提供预计恢复时间。甲方有权根据实际影响程度调整验收标准，调整结果以双方书面确认为准。</div>
+        <div class="editable-block p-style-heading2" contenteditable="true" spellcheck="false">第二条　付款与违约责任</div>
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">乙方应在<span style="color:#d9363e;font-weight:600">每季度结束后十个工作日内</span>向甲方提交结算单据，甲方核对无误后于<span style="background-color:#ffe27a">十五个工作日内完成付款</span>。逾期付款的，按日万分之五支付违约金。</div>
+        <div class="editable-block p-style-quote" contenteditable="true" spellcheck="false">"任何一方因本合同产生的争议，应优先通过友好协商解决；协商不成的，提交甲方所在地人民法院诉讼解决。"——争议解决条款摘录</div>
+      </div>
+
+      <table class="doctable">
+        <tr><th>条目</th><th>责任方</th><th>完成标准</th></tr>
+        <tr><td contenteditable="true">阶段一验收</td><td contenteditable="true">乙方</td><td contenteditable="true">核心功能可演示</td></tr>
+        <tr><td contenteditable="true">阶段二验收</td><td contenteditable="true">甲方 + 乙方</td><td contenteditable="true">性能与安全测试通过</td></tr>
+      </table>
+
+      <div id="docParagraphs2">
+        <div class="editable-block p-style-normal" contenteditable="true" spellcheck="false">本合同一式两份，甲乙双方各执一份，具有同等法律效力。</div>
+      </div>
+
+      <div class="textbox" id="tb1" style="left:380px; top:620px; width:180px; height:56px;" data-selected="false" data-editing="false">
+        <span class="tb-label">文本框</span>
+        <div class="handle nw"></div><div class="handle ne"></div><div class="handle sw"></div><div class="handle se"></div>
+        <div class="tb-content" contenteditable="false" spellcheck="false">备注：此处为补充条款占位文本框，支持查看与修改（首批）。</div>
+      </div>
+
+      <div class="lockedobj" id="lockedObj" style="left:70px; top:620px;" data-selected="false">
+        <span class="lo-label">嵌入对象 · 保留性验收</span>
+        <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+        <span>内嵌电子表格对象（原样保留，不可编辑）</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span>第 1 页，共 1 页</span>
+  <div class="sep"></div>
+  <span id="wordCount">— 字</span>
+  <div class="sep"></div>
+  <span>中文（中国）</span>
+  <div class="sep"></div>
+  <span style="display:flex;align-items:center;gap:4px;"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-check-circle-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;color:var(--success)"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></svg> 原格式保留</span>
+  <div class="viewbtns" role="group" aria-label="视图">
+    <button class="viewbtn" id="sbViewPage" data-on="true" aria-label="页面视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></svg>页面视图</button>
+    <button class="viewbtn" id="sbViewReading" data-on="false" aria-label="阅读视图"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg>阅读视图</button>
+    <button class="viewbtn" id="sbViewWeb" data-on="false" aria-label="Web 版式"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></svg>Web 版式</button>
+  </div>
+  <div class="zoomctl">
+    <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;"><path d="M5 12h14" /></svg>
+    <input type="range" id="zoomRange" min="60" max="150" value="100">
+    <svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:11px;height:11px;"><path d="M5 12h14" /> <path d="M12 5v14" /></svg>
+    <span id="zoomLabel">100%</span>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="ctxmenu" id="ctxMenu">
+  <button id="ctxCut"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3" /> <path d="M8.12 8.12 12 12" /> <path d="M20 4 8.12 15.88" /> <circle cx="6" cy="18" r="3" /> <path d="M14.8 14.8 20 20" /></svg>剪切</button>
+  <button id="ctxCopy"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>复制</button>
+  <button id="ctxPaste" disabled aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>粘贴</button>
+  <div class="sep"></div>
+  <button id="ctxBold"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h9a4 4 0 010 8H7a1 1 0 01-1-1V5a1 1 0 011-1h7a4 4 0 010 8" /></svg>加粗</button>
+  <button id="ctxClearFmt"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></svg>清除格式</button>
+  <div class="sep"></div>
+  <button id="ctxFind"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg>查找</button>
+</div>
+
+<div class="modal-mask" id="saveAsMask">
+  <div class="modal">
+    <h3>另存副本</h3>
+    <p>原文件路径与未保存状态保持不变，副本将以独立命令保存。</p>
+    <input type="text" id="saveAsName" value="季度回顾合同-副本.docx">
+    <div class="row">
+      <button class="btn" id="saveAsCancel">取消</button>
+      <button class="btn primary" id="saveAsConfirm">保存副本</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="conflictMask">
+  <div class="modal">
+    <h3><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg>检测到磁盘版本变化</h3>
+    <p>保存期间文件在磁盘上被外部修改。继续保存会覆盖外部改动；也可以先查看磁盘版本，或改为另存副本以保留两份内容。首批只提供查看磁盘版本与另存副本两个出口。</p>
+    <div class="row">
+      <button class="btn" id="conflictViewDisk">查看磁盘版本</button>
+      <button class="btn" id="conflictSaveAs">另存为副本</button>
+      <button class="btn danger" id="conflictOverwrite" disabled aria-disabled="true" title="后续增量：首批不提供强制覆盖保存">覆盖保存（后续增量）</button>
+    </div>
+  </div>
+</div>
+
+<div class="history-panel" id="historyPanel">
+  <h4><span>操作历史</span><button class="hclear" id="historyClear">清空</button></h4>
+  <div id="historyList"><div class="history-empty">暂无操作记录</div></div>
+</div>
+
+<div class="colorpop" id="fontColorPop"></div>
+<div class="colorpop" id="highlightColorPop"></div>
+
+<div class="modal-mask" id="closeMask">
+  <div class="modal">
+    <h3><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></svg>关闭前确认</h3>
+    <p>当前文档有未保存的修改，关闭前请选择如何处理。</p>
+    <div class="row">
+      <button class="btn" id="closeCancel">取消</button>
+      <button class="btn" id="closeDiscard">不保存并关闭</button>
+      <button class="btn primary" id="closeSave">保存并关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="tablePickerMask">
+  <div class="modal" style="width:340px;">
+    <h3>插入表格</h3>
+    <p>在光标处插入表格，单元格可直接编辑。在下方网格中点选行列数。</p>
+    <div class="tablepicker" id="tablePicker"></div>
+    <p id="tablePickerLabel" style="margin:0 0 14px;">1 × 1 表格</p>
+    <div class="row">
+      <button class="btn" id="tablePickerCancel">取消</button>
+      <button class="btn primary" id="tablePickerInsert">插入表格</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================= ribbon tab switching =================
+document.querySelectorAll('.rtab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    if(tab.dataset.tab==='file'){ openBackstage('new'); return; }
+    document.querySelectorAll('.rtab').forEach(t=>{
+      t.setAttribute('data-active','false');
+      t.setAttribute('aria-selected','false');
+    });
+    tab.setAttribute('data-active','true');
+    tab.setAttribute('aria-selected','true');
+    const target=tab.dataset.tab;
+    document.querySelectorAll('.ribbon').forEach(panel=>{
+      panel.style.display = panel.dataset.panel===target ? 'flex' : 'none';
+    });
+  });
+});
+
+// ================= insert tab: textbox shortcut =================
+
+// ================= layout tab: orientation / spacing / indent =================
+document.getElementById('pageOrient').addEventListener('change', e=>{
+  const page=document.getElementById('page');
+  if(e.target.value==='landscape'){ page.style.width='900px'; page.style.minHeight='640px'; }
+  else { page.style.width='640px'; page.style.minHeight='900px'; }
+  toast(e.target.value==='landscape' ? '已切换为横向纸张' : '已切换为纵向纸张');
+});
+document.getElementById('lineSpacing').addEventListener('change', e=>{
+  document.querySelectorAll('.editable-block').forEach(el=> el.style.lineHeight=e.target.value);
+  toast('已应用段落间距：'+e.target.options[e.target.selectedIndex].text);
+});
+function adjustIndent(delta){
+  const sel=window.getSelection();
+  let node=sel.anchorNode;
+  while(node && !(node.classList && node.classList.contains('editable-block'))) node=node.parentNode;
+  if(!node){ toast('请先在段落中点击以选中位置'); return; }
+  const current=parseInt(node.style.marginLeft)||0;
+  node.style.marginLeft=Math.max(0, current+delta)+'px';
+  toast(delta>0 ? '已增加缩进':'已减少缩进');
+}
+document.getElementById('btnIndentInc').addEventListener('click', ()=>adjustIndent(24));
+document.getElementById('btnIndentDec').addEventListener('click', ()=>adjustIndent(-24));
+
+// ================= review tab: word count detail =================
+document.getElementById('btnWordStat').addEventListener('click', ()=>{
+  const body=(document.getElementById('docParagraphs').textContent+document.getElementById('docParagraphs2').textContent).trim();
+  const table=document.querySelector('table.doctable').textContent.trim();
+  const tbText=document.getElementById('tb1').textContent.trim();
+  toast('正文 '+body.length+' 字 · 表格 '+table.length+' 字 · 文本框 '+tbText.length+' 字');
+});
+
+let actionHistory=[];
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.setAttribute('data-show','true');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer=setTimeout(()=>t.setAttribute('data-show','false'),2400);
+  logAction(msg);
+}
+function logAction(msg){
+  const now=new Date();
+  const time=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  actionHistory.unshift({time, msg});
+  if(actionHistory.length>30) actionHistory.pop();
+  renderHistory();
+}
+function renderHistory(){
+  const list=document.getElementById('historyList');
+  if(!list) return;
+  if(!actionHistory.length){ list.innerHTML='<div class="history-empty">暂无操作记录</div>'; return; }
+  list.innerHTML=actionHistory.map(h=>'<div class="history-item"><span class="htime">'+h.time+'</span><span class="hmsg">'+h.msg.replace(/</g,'&lt;')+'</span></div>').join('');
+}
+const historyPanel=document.getElementById('historyPanel');
+document.getElementById('historyBtn').addEventListener('click', ()=>{
+  historyPanel.setAttribute('data-open', historyPanel.getAttribute('data-open')==='true' ? 'false':'true');
+});
+document.getElementById('historyClear').addEventListener('click', ()=>{
+  actionHistory=[]; renderHistory(); toast('已清空操作历史');
+});
+let lastSavedAt=null;
+function showSaveBusy(){
+  document.getElementById('saveIcon').style.display='none';
+  document.getElementById('saveBusy').style.display='inline-block';
+}
+function hideSaveBusy(){
+  document.getElementById('saveIcon').style.display='';
+  document.getElementById('saveBusy').style.display='none';
+}
+function markSaved(){
+  lastSavedAt=new Date();
+  const t=String(lastSavedAt.getHours()).padStart(2,'0')+':'+String(lastSavedAt.getMinutes()).padStart(2,'0');
+  document.getElementById('savestate').title='最后保存：'+t;
+}
+
+// ================= theme =================
+let dark=false;
+document.getElementById('themeBtn').addEventListener('click',()=>{
+  dark=!dark;
+  document.documentElement.setAttribute('data-theme', dark?'dark':'light');
+  toast(dark?'已切换为深色主题':'已切换为浅色主题');
+});
+
+// ================= shortcuts panel =================
+const shortcutsPanel=document.getElementById('shortcutsPanel');
+document.getElementById('shortcutsBtn').addEventListener('click', ()=>{
+  shortcutsPanel.setAttribute('data-open', shortcutsPanel.getAttribute('data-open')==='true' ? 'false':'true');
+});
+
+// ================= dirty / save state =================
+const savestateEl=document.getElementById('savestate');
+const savestateText=document.getElementById('savestateText');
+let dirty=false;
+let simulateConflict=false;
+function setDirty(v){
+  dirty=v;
+  savestateEl.setAttribute('data-dirty', v?'true':'false');
+  savestateText.textContent = v?'未保存':'已保存';
+}
+function setDisabled(id, flag){
+  const btn=document.getElementById(id);
+  if(!btn) return;
+  btn.disabled=flag;
+  btn.setAttribute('aria-disabled', flag?'true':'false');
+}
+
+// ================= undo/redo via snapshot stack =================
+const page=document.getElementById('page');
+let undoStack=[], redoStack=[];
+function snapshotHTML(){
+  return {
+    p1: document.getElementById('docParagraphs').innerHTML,
+    p2: document.getElementById('docParagraphs2').innerHTML,
+    table: document.querySelector('table.doctable').innerHTML,
+    tb: document.getElementById('tb1').querySelector('.tb-content').innerHTML,
+    tbPos: {left: document.getElementById('tb1').style.left, top: document.getElementById('tb1').style.top, w: document.getElementById('tb1').style.width, h: document.getElementById('tb1').style.height}
+  };
+}
+function restoreHTML(snap){
+  document.getElementById('docParagraphs').innerHTML = snap.p1;
+  document.getElementById('docParagraphs2').innerHTML = snap.p2;
+  document.querySelector('table.doctable').innerHTML = snap.table;
+  document.getElementById('tb1').querySelector('.tb-content').innerHTML = snap.tb;
+  const tb=document.getElementById('tb1');
+  tb.style.left=snap.tbPos.left; tb.style.top=snap.tbPos.top; tb.style.width=snap.tbPos.w; tb.style.height=snap.tbPos.h;
+  updateWordCount();
+}
+function pushUndo(){
+  undoStack.push(snapshotHTML());
+  if(undoStack.length>50) undoStack.shift();
+  redoStack=[];
+  setDisabled('btnUndo', false);
+  setDisabled('btnRedo', true);
+  setDirty(true);
+}
+let lastSnapshotBeforeEdit=snapshotHTML();
+let savedSnapshot=JSON.stringify(snapshotHTML());
+function syncDirtyFromSnapshot(){
+  setDirty(JSON.stringify(snapshotHTML())!==savedSnapshot);
+}
+function markChanged(){
+  // called frequently (on input); commit a coarse undo point only when content actually differs from last pushed
+  setDirty(true);
+}
+function commitUndoPoint(){
+  const current=snapshotHTML();
+  if(JSON.stringify(current)!==JSON.stringify(lastSnapshotBeforeEdit)){
+    undoStack.push(lastSnapshotBeforeEdit);
+    if(undoStack.length>50) undoStack.shift();
+    redoStack=[];
+    setDisabled('btnUndo', false);
+    setDisabled('btnRedo', true);
+    lastSnapshotBeforeEdit=current;
+  }
+}
+document.getElementById('btnUndo').addEventListener('click',()=>{
+  if(!undoStack.length) return;
+  redoStack.push(snapshotHTML());
+  const snap=undoStack.pop();
+  restoreHTML(snap);
+  lastSnapshotBeforeEdit=snap;
+  setDisabled('btnUndo', undoStack.length===0);
+  setDisabled('btnRedo', false);
+  syncDirtyFromSnapshot();
+  toast('已撤销上一次操作');
+});
+document.getElementById('btnRedo').addEventListener('click',()=>{
+  if(!redoStack.length) return;
+  undoStack.push(snapshotHTML());
+  const snap=redoStack.pop();
+  restoreHTML(snap);
+  lastSnapshotBeforeEdit=snap;
+  setDisabled('btnRedo', redoStack.length===0);
+  setDisabled('btnUndo', false);
+  syncDirtyFromSnapshot();
+  toast('已重做');
+});
+
+// ================= word count =================
+function updateWordCount(){
+  const t = (document.getElementById('docParagraphs').textContent + document.getElementById('docParagraphs2').textContent +
+    document.querySelector('table.doctable').textContent + document.getElementById('tb1').textContent).trim();
+  document.getElementById('wordCount').textContent = t.length + ' 字';
+}
+updateWordCount();
+
+// ================= save =================
+function doSave(onDone){
+  if(simulateConflict){
+    document.getElementById('conflictMask').setAttribute('data-open','true');
+    return false;
+  }
+  showSaveBusy();
+  setTimeout(()=>{
+    hideSaveBusy();
+    setDirty(false);
+    commitUndoPoint();
+    markSaved();
+    savedSnapshot=JSON.stringify(snapshotHTML());
+    if(typeof onDone==='function') onDone();
+    else toast('已保存到原路径');
+  }, 420);
+  return true;
+}
+document.getElementById('btnSave').addEventListener('click', ()=>doSave());
+document.getElementById('btnSimConflict').addEventListener('click', ()=>{
+  simulateConflict=true;
+  toast('已模拟磁盘外部修改：下一次保存将触发冲突处理');
+});
+document.getElementById('conflictViewDisk').addEventListener('click', ()=>{
+  document.getElementById('conflictMask').setAttribute('data-open','false');
+  toast('已在只读模式打开磁盘版本对照（原型演示）');
+  simulateConflict=false;
+});
+document.getElementById('conflictSaveAs').addEventListener('click', ()=>{
+  document.getElementById('conflictMask').setAttribute('data-open','false');
+  document.getElementById('saveAsMask').setAttribute('data-open','true');
+  simulateConflict=false;
+});
+document.getElementById('conflictOverwrite').addEventListener('click', ()=>{
+  toast('覆盖保存为后续增量，首批不提供强制覆盖');
+});
+
+window.addEventListener('keydown', e=>{
+  if(e.isComposing || e.keyCode===229) return; // IME guard
+  const mod = e.ctrlKey || e.metaKey;
+  if(mod && e.key.toLowerCase()==='s'){ e.preventDefault(); doSave(); }
+  if(mod && e.key.toLowerCase()==='f'){ e.preventDefault(); openFind(); }
+  if(mod && !e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); document.getElementById('btnUndo').click(); }
+  if(mod && (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){ e.preventDefault(); document.getElementById('btnRedo').click(); }
+  if(e.key==='F1'){ e.preventDefault(); shortcutsPanel.setAttribute('data-open', shortcutsPanel.getAttribute('data-open')==='true' ? 'false':'true'); }
+  if(e.key==='Escape'){ closeFind(); ctxMenu.setAttribute('data-open','false'); }
+  if(e.key==='Delete' && tb.getAttribute('data-selected')==='true' && tb.getAttribute('data-editing')!=='true'){
+    tb.style.display='none';
+    pushUndo();
+    toast('已删除所选文本框（原型演示，刷新可恢复）');
+  }
+});
+
+// ================= close window =================
+document.getElementById('closeBtn').addEventListener('click', ()=>{
+  if(dirty){ document.getElementById('closeMask').setAttribute('data-open','true'); }
+  else { toast('窗口已关闭（原型演示）'); }
+});
+document.getElementById('closeCancel').addEventListener('click', ()=>document.getElementById('closeMask').setAttribute('data-open','false'));
+document.getElementById('closeDiscard').addEventListener('click', ()=>{
+  document.getElementById('closeMask').setAttribute('data-open','false');
+  toast('未保存修改已放弃，窗口已关闭（原型演示）');
+});
+document.getElementById('closeSave').addEventListener('click', e=>{
+  if(simulateConflict){
+    document.getElementById('closeMask').setAttribute('data-open','false');
+    document.getElementById('conflictMask').setAttribute('data-open','true');
+    return;
+  }
+  const btn=e.currentTarget;
+  const oldText=btn.textContent;
+  btn.disabled=true;
+  btn.setAttribute('aria-disabled','true');
+  btn.textContent='保存中…';
+  doSave(()=>{
+    btn.disabled=false;
+    btn.removeAttribute('aria-disabled');
+    btn.textContent=oldText;
+    document.getElementById('closeMask').setAttribute('data-open','false');
+    toast('已保存并关闭窗口（原型演示）');
+  });
+});
+
+// ================= save as modal =================
+const saveAsMask=document.getElementById('saveAsMask');
+document.getElementById('btnSaveCaret').addEventListener('click',()=>saveAsMask.setAttribute('data-open','true'));
+document.getElementById('saveAsCancel').addEventListener('click',()=>saveAsMask.setAttribute('data-open','false'));
+document.getElementById('saveAsConfirm').addEventListener('click',()=>{
+  const name=document.getElementById('saveAsName').value || '副本.docx';
+  saveAsMask.setAttribute('data-open','false');
+  toast('已另存为 '+name+'，原文件仍待保存');
+});
+
+// ================= bold / italic / underline =================
+function toggleFormat(cmd, btn){
+  document.execCommand(cmd);
+  commitUndoPoint();
+  const active = document.queryCommandState(cmd);
+  btn.setAttribute('data-on', active ? 'true':'false');
+}
+document.getElementById('btnBold').addEventListener('click', e=>toggleFormat('bold', e.currentTarget));
+document.getElementById('btnItalic').addEventListener('click', e=>toggleFormat('italic', e.currentTarget));
+document.getElementById('btnUnderline').addEventListener('click', e=>toggleFormat('underline', e.currentTarget));
+
+document.getElementById('paraStyle').addEventListener('change', e=>{
+  const sel=window.getSelection();
+  let node = sel.anchorNode;
+  while(node && !(node.classList && node.classList.contains('editable-block'))) node=node.parentNode;
+  if(!node){ toast('请先在段落中点击以选中位置'); return; }
+  node.classList.remove('p-style-normal','p-style-title','p-style-heading2','p-style-quote');
+  const map={title:'p-style-title', heading2:'p-style-heading2', quote:'p-style-quote', normal:'p-style-normal'};
+  node.classList.add(map[e.target.value] || 'p-style-normal');
+  commitUndoPoint();
+});
+
+// ================= font family / size =================
+document.getElementById('fontFamily').addEventListener('change', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要修改字体的文字'); return; }
+  document.execCommand('fontName', false, e.target.value);
+  commitUndoPoint();
+  toast('已应用字体：'+e.target.value);
+});
+document.getElementById('fontSize').addEventListener('change', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要修改字号的文字'); return; }
+  document.execCommand('fontSize', false, e.target.value);
+  commitUndoPoint();
+  toast('已应用字号');
+});
+
+// ================= font color / highlight color popovers =================
+const WORD_COLORS=['#1f2328','#d9363e','#c77700','#1f8a4c','#2f6fed','#6b3fa0','#5b616b','#ffffff'];
+const HIGHLIGHT_COLORS=['#ffe27a','#ffd6a5','#b9fbc0','#a0c4ff','#ffadad','#d0bfff','#fdffb6','transparent'];
+function buildColorPop(pop, colors, onPick){
+  pop.innerHTML = colors.map(c=>'<div class="cswatch" data-color="'+c+'" style="background:'+(c==='transparent'?'repeating-linear-gradient(45deg,#ccc 0 4px,#fff 4px 8px)':c)+'"></div>').join('');
+  pop.querySelectorAll('.cswatch').forEach(sw=>{
+    sw.addEventListener('click', ()=>{ onPick(sw.dataset.color); pop.setAttribute('data-open','false'); });
+  });
+}
+function openColorPop(pop, anchor){
+  document.querySelectorAll('.colorpop').forEach(p=>{ if(p!==pop) p.setAttribute('data-open','false'); });
+  const r=anchor.getBoundingClientRect();
+  pop.style.left=r.left+'px'; pop.style.top=(r.bottom+4)+'px';
+  pop.setAttribute('data-open', pop.getAttribute('data-open')==='true' ? 'false':'true');
+}
+const fontColorPop=document.getElementById('fontColorPop');
+const highlightColorPop=document.getElementById('highlightColorPop');
+buildColorPop(fontColorPop, WORD_COLORS, color=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要改色的文字'); return; }
+  document.execCommand('foreColor', false, color);
+  document.getElementById('fontColorBar').style.background=color;
+  commitUndoPoint();
+  toast('已应用字体颜色');
+});
+buildColorPop(highlightColorPop, HIGHLIGHT_COLORS, color=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要突出显示的文字'); return; }
+  document.execCommand('hiliteColor', false, color==='transparent'?'transparent':color);
+  document.getElementById('highlightColorBar').style.background=color==='transparent'?'#fff':color;
+  commitUndoPoint();
+  toast('已应用突出显示');
+});
+document.getElementById('btnFontColorCaret').addEventListener('click', e=>{ e.stopPropagation(); openColorPop(fontColorPop, e.currentTarget); });
+document.getElementById('btnFontColor').addEventListener('click', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要改色的文字'); return; }
+  document.execCommand('foreColor', false, document.getElementById('fontColorBar').style.background);
+  commitUndoPoint();
+});
+document.getElementById('btnHighlightCaret').addEventListener('click', e=>{ e.stopPropagation(); openColorPop(highlightColorPop, e.currentTarget); });
+document.getElementById('btnHighlight').addEventListener('click', e=>{
+  const sel=window.getSelection();
+  if(!sel.rangeCount || sel.isCollapsed){ toast('请先选中要突出显示的文字'); return; }
+  document.execCommand('hiliteColor', false, document.getElementById('highlightColorBar').style.background);
+  commitUndoPoint();
+});
+document.addEventListener('click', e=>{
+  if(!fontColorPop.contains(e.target) && e.target.id!=='btnFontColorCaret') fontColorPop.setAttribute('data-open','false');
+  if(!highlightColorPop.contains(e.target) && e.target.id!=='btnHighlightCaret') highlightColorPop.setAttribute('data-open','false');
+});
+
+// ================= clear formatting (ribbon button) =================
+document.getElementById('btnClearFmt2').addEventListener('click', ()=>{
+  document.execCommand('removeFormat');
+  commitUndoPoint();
+  toast('已清除所选文字格式');
+});
+
+// ================= paragraph split / merge (delegated) =================
+function placeCaretAtEnd(el){
+  const range=document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel=window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  el.focus();
+}
+function placeCaretAtStart(el){
+  const range=document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(true);
+  const sel=window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  el.focus();
+}
+page.addEventListener('keydown', e=>{
+  const block=e.target.closest ? e.target.closest('.editable-block') : null;
+  if(!block) return;
+  if(e.isComposing || e.keyCode===229) return; // IME guard
+
+  if(e.key==='Enter' && !e.shiftKey){
+    e.preventDefault();
+    const sel=window.getSelection();
+    if(!sel.rangeCount) return;
+    const range=sel.getRangeAt(0);
+    const afterRange=range.cloneRange();
+    afterRange.selectNodeContents(block);
+    afterRange.setStart(range.endContainer, range.endOffset);
+    const afterFrag=afterRange.extractContents();
+    const newBlock=document.createElement('div');
+    newBlock.className=block.className;
+    newBlock.contentEditable='true';
+    newBlock.spellcheck=false;
+    newBlock.appendChild(afterFrag);
+    if(!newBlock.textContent.trim() && !newBlock.querySelector('*')) newBlock.innerHTML='<br>';
+    block.parentNode.insertBefore(newBlock, block.nextSibling);
+    placeCaretAtStart(newBlock);
+    pushUndo();
+    updateWordCount();
+  } else if(e.key==='Backspace'){
+    const sel=window.getSelection();
+    if(!sel.rangeCount || !sel.isCollapsed) return;
+    const range=sel.getRangeAt(0);
+    const atStart = range.startOffset===0 && (!range.startContainer.previousSibling);
+    if(atStart && block.textContent.length>=0){
+      const checkStart=document.createRange();
+      checkStart.selectNodeContents(block);
+      checkStart.setEnd(range.startContainer, range.startOffset);
+      if(checkStart.toString().length>0) return; // not actually at very start
+      const prev=block.previousElementSibling;
+      if(prev && prev.classList.contains('editable-block')){
+        e.preventDefault();
+        const mergePoint=prev.textContent.length;
+        prev.innerHTML = prev.innerHTML + block.innerHTML;
+        block.remove();
+        const tn=findTextNodeAtOffset(prev, mergePoint);
+        if(tn){
+          const r=document.createRange();
+          r.setStart(tn.node, tn.offset); r.collapse(true);
+          const s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
+          prev.focus();
+        } else placeCaretAtEnd(prev);
+        pushUndo();
+        updateWordCount();
+      }
+    }
+  }
+}, true);
+function findTextNodeAtOffset(root, offset){
+  const walker=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node, total=0;
+  while(node=walker.nextNode()){
+    const len=node.nodeValue.length;
+    if(total+len>=offset) return {node, offset: offset-total};
+    total+=len;
+  }
+  return null;
+}
+page.addEventListener('input', e=>{
+  if(e.target.closest && (e.target.closest('.editable-block') || e.target.closest('td[contenteditable]'))){ markChanged(); updateWordCount(); }
+}, true);
+page.addEventListener('focusout', e=>{
+  if(e.target.closest && (e.target.closest('.editable-block') || e.target.closest('td[contenteditable]'))) commitUndoPoint();
+}, true);
+
+// ================= table cell edit =================
+document.querySelectorAll('table.doctable td').forEach(td=>{
+  td.addEventListener('input', ()=>{ markChanged(); updateWordCount(); });
+  td.addEventListener('blur', commitUndoPoint);
+});
+
+// ================= find bar =================
+const findbar=document.getElementById('findbar');
+const findInput=document.getElementById('findInput');
+function openFind(){ findbar.setAttribute('data-open','true'); findInput.focus(); findInput.select(); }
+function closeFind(){ findbar.setAttribute('data-open','false'); clearHighlights(); }
+document.getElementById('btnFind').addEventListener('click', openFind);
+document.getElementById('findClose').addEventListener('click', closeFind);
+
+function clearHighlights(){
+  document.querySelectorAll('mark.findhit').forEach(m=>{
+    const parent=m.parentNode;
+    parent.replaceChild(document.createTextNode(m.textContent), m);
+    parent.normalize();
+  });
+}
+let hits=[], hitIdx=0;
+function runFind(){
+  clearHighlights();
+  hits=[]; hitIdx=0;
+  const q = findInput.value.trim();
+  document.getElementById('findCount').textContent='0/0';
+  if(!q) return;
+  document.querySelectorAll('.editable-block').forEach(el=>{
+    const walker=document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const textNodes=[]; let n;
+    while(n=walker.nextNode()) textNodes.push(n);
+    textNodes.forEach(tn=>{
+      const text=tn.nodeValue; const lower=text.toLowerCase(); const ql=q.toLowerCase();
+      let idx=lower.indexOf(ql);
+      if(idx===-1) return;
+      const frag=document.createDocumentFragment();
+      let last=0;
+      while(idx!==-1){
+        frag.appendChild(document.createTextNode(text.slice(last,idx)));
+        const mark=document.createElement('mark');
+        mark.className='findhit';
+        mark.textContent=text.slice(idx, idx+q.length);
+        frag.appendChild(mark);
+        hits.push(mark);
+        last=idx+q.length;
+        idx=lower.indexOf(ql, last);
+      }
+      frag.appendChild(document.createTextNode(text.slice(last)));
+      tn.parentNode.replaceChild(frag, tn);
+    });
+  });
+  document.getElementById('findCount').textContent = hits.length ? ('1/'+hits.length) : '0/0';
+  if(hits.length){ hitIdx=0; hits[0].classList.add('current'); hits[0].scrollIntoView({block:'center'}); }
+}
+findInput.addEventListener('input', runFind);
+function stepHit(delta){
+  if(!hits.length) return;
+  hits[hitIdx].classList.remove('current');
+  hitIdx=(hitIdx+delta+hits.length)%hits.length;
+  hits[hitIdx].classList.add('current');
+  hits[hitIdx].scrollIntoView({block:'center'});
+  document.getElementById('findCount').textContent=(hitIdx+1)+'/'+hits.length;
+}
+document.getElementById('findNext').addEventListener('click',()=>stepHit(1));
+document.getElementById('findPrev').addEventListener('click',()=>stepHit(-1));
+
+// ================= find & replace =================
+const replacebar=document.getElementById('replacebar');
+document.getElementById('findToggleReplace').addEventListener('click', ()=>{
+  replacebar.setAttribute('data-open', replacebar.getAttribute('data-open')==='true' ? 'false':'true');
+});
+function replaceCurrent(){
+  if(!hits.length) return false;
+  const mark=hits[hitIdx];
+  const replacement=document.getElementById('replaceInput').value;
+  mark.replaceWith(document.createTextNode(replacement));
+  mark.parentNode && mark.parentNode.normalize && mark.parentNode.normalize();
+  return true;
+}
+document.getElementById('replaceOne').addEventListener('click', ()=>{
+  if(replaceCurrent()){ commitUndoPoint(); updateWordCount(); runFind(); toast('已替换当前匹配'); }
+  else toast('没有可替换的匹配项');
+});
+document.getElementById('replaceAll').addEventListener('click', ()=>{
+  const q=findInput.value.trim();
+  const replacement=document.getElementById('replaceInput').value;
+  if(!q){ toast('请先输入查找内容'); return; }
+  let count=0;
+  while(hits.length && count<500){ replaceCurrent(); count++; runFind(); if(!hits.length) break; }
+  commitUndoPoint();
+  updateWordCount();
+  toast('已全部替换，共 '+count+' 处');
+});
+
+// ================= textbox: select / edit / drag / resize =================
+const tb=document.getElementById('tb1');
+page.addEventListener('mousedown', e=>{
+  if(!tb.contains(e.target) && !document.getElementById('lockedObj').contains(e.target)){
+    tb.setAttribute('data-selected','false');
+    document.getElementById('lockedObj').setAttribute('data-selected','false');
+    if(tb.getAttribute('data-editing')==='true'){
+      tb.setAttribute('data-editing','false');
+      tb.querySelector('.tb-content').setAttribute('contenteditable','false');
+    }
+  }
+});
+tb.addEventListener('click', e=>{ e.stopPropagation(); tb.setAttribute('data-selected','true'); });
+tb.addEventListener('dblclick', e=>{
+  e.stopPropagation();
+  tb.setAttribute('data-editing','true');
+  const content=tb.querySelector('.tb-content');
+  content.setAttribute('contenteditable','true');
+  content.focus();
+});
+tb.querySelector('.tb-content').addEventListener('input', ()=>{ markChanged(); updateWordCount(); });
+tb.querySelector('.tb-content').addEventListener('blur', ()=>{
+  tb.setAttribute('data-editing','false');
+  tb.querySelector('.tb-content').setAttribute('contenteditable','false');
+  commitUndoPoint();
+  updateWordCount();
+});
+
+let dragging=false, dragMode=null, dragStartX=0, dragStartY=0, tbStart={};
+tb.addEventListener('mousedown', e=>{
+  if(tb.getAttribute('data-editing')==='true') return;
+  const handle=e.target.closest('.handle');
+  dragging=true;
+  dragMode = handle ? handle.className.split(' ')[1] : 'move';
+  dragStartX=e.clientX; dragStartY=e.clientY;
+  tbStart={left:parseInt(tb.style.left), top:parseInt(tb.style.top), w:tb.offsetWidth, h:tb.offsetHeight};
+  e.preventDefault(); e.stopPropagation();
+});
+window.addEventListener('mousemove', e=>{
+  if(!dragging) return;
+  const dx=e.clientX-dragStartX, dy=e.clientY-dragStartY;
+  if(dragMode==='move'){
+    tb.style.left=(tbStart.left+dx)+'px';
+    tb.style.top=(tbStart.top+dy)+'px';
+  } else {
+    let newW=tbStart.w, newH=tbStart.h, newL=tbStart.left, newT=tbStart.top;
+    if(dragMode.includes('e')) newW=Math.max(120, tbStart.w+dx);
+    if(dragMode.includes('w')) { newW=Math.max(120, tbStart.w-dx); newL=tbStart.left+dx; }
+    if(dragMode.includes('s')) newH=Math.max(40, tbStart.h+dy);
+    if(dragMode.includes('n')) { newH=Math.max(40, tbStart.h-dy); newT=tbStart.top+dy; }
+    tb.style.width=newW+'px'; tb.style.height=newH+'px'; tb.style.left=newL+'px'; tb.style.top=newT+'px';
+  }
+});
+window.addEventListener('mouseup', ()=>{ if(dragging){dragging=false; dragMode=null; pushUndo();} });
+
+document.getElementById('btnTextboxAdd').addEventListener('click', ()=>{
+  tb.setAttribute('data-selected','true');
+  tb.scrollIntoView({block:'center'});
+  toast('已选中现有文本框，双击可编辑文字，拖拽角点可调整大小');
+});
+
+// locked embedded object
+const lockedObj=document.getElementById('lockedObj');
+lockedObj.addEventListener('click', e=>{
+  e.stopPropagation();
+  lockedObj.setAttribute('data-selected','true');
+  tb.setAttribute('data-selected','false');
+});
+document.getElementById('btnLockedObj').addEventListener('click', ()=>{
+  lockedObj.setAttribute('data-selected','true');
+  lockedObj.scrollIntoView({block:'center'});
+  toast('嵌入对象优先做保留性验收，暂不支持编辑');
+});
+
+// ================= right-click context menu =================
+const ctxMenu=document.getElementById('ctxMenu');
+let wordClipboard=null;
+page.addEventListener('contextmenu', e=>{
+  if(e.target.closest('.textbox') || e.target.closest('.lockedobj') || e.target.closest('table.doctable')) return;
+  const block=e.target.closest('.editable-block');
+  if(!block) return;
+  e.preventDefault();
+  ctxMenu.style.left=e.clientX+'px'; ctxMenu.style.top=e.clientY+'px';
+  ctxMenu.setAttribute('data-open','true');
+  ctxMenu.dataset.targetBlock = '';
+  ctxMenu._target = block;
+  setDisabled('ctxPaste', !wordClipboard);
+});
+document.addEventListener('click', e=>{ if(!ctxMenu.contains(e.target)) ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxCut').addEventListener('click', ()=>{
+  const sel=window.getSelection();
+  const text=sel.toString();
+  if(text){ wordClipboard=text; document.execCommand('delete'); commitUndoPoint(); updateWordCount(); toast('已剪切'); }
+  else toast('请先选中要剪切的文字');
+  ctxMenu.setAttribute('data-open','false');
+});
+document.getElementById('ctxCopy').addEventListener('click', ()=>{
+  const text=window.getSelection().toString();
+  if(text){ wordClipboard=text; toast('已复制'); }
+  else toast('请先选中要复制的文字');
+  ctxMenu.setAttribute('data-open','false');
+});
+document.getElementById('ctxPaste').addEventListener('click', ()=>{
+  if(wordClipboard){ document.execCommand('insertText', false, wordClipboard); commitUndoPoint(); updateWordCount(); toast('已粘贴'); }
+  ctxMenu.setAttribute('data-open','false');
+});
+document.getElementById('ctxBold').addEventListener('click', ()=>{ document.execCommand('bold'); commitUndoPoint(); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxClearFmt').addEventListener('click', ()=>{ document.execCommand('removeFormat'); commitUndoPoint(); ctxMenu.setAttribute('data-open','false'); });
+document.getElementById('ctxFind').addEventListener('click', ()=>{ ctxMenu.setAttribute('data-open','false'); openFind(); });
+
+// ================= ribbon clipboard / paragraph / edit (real-office structure) =================
+document.getElementById('btnWordCopy').addEventListener('click', ()=>{
+  const text=window.getSelection().toString();
+  if(text){ wordClipboard=text; toast('已复制'); } else toast('请先选中要复制的文字');
+});
+document.getElementById('btnWordCut').addEventListener('click', ()=>{
+  const sel=window.getSelection(); const text=sel.toString();
+  if(text){ wordClipboard=text; document.execCommand('delete'); commitUndoPoint(); updateWordCount(); toast('已剪切'); }
+  else toast('请先选中要剪切的文字');
+});
+document.getElementById('btnWordPaste').addEventListener('click', ()=>{
+  if(wordClipboard){ document.execCommand('insertText', false, wordClipboard); commitUndoPoint(); updateWordCount(); toast('已粘贴'); }
+  else toast('剪贴板为空');
+});
+function wordAlign(mode){
+  document.execCommand(mode==='left'?'justifyLeft':mode==='center'?'justifyCenter':'justifyRight');
+  commitUndoPoint();
+  toast(mode==='left'?'已左对齐':mode==='center'?'已居中':'已右对齐');
+}
+document.getElementById('btnAlignLeft2').addEventListener('click', ()=>wordAlign('left'));
+document.getElementById('btnAlignCenter2').addEventListener('click', ()=>wordAlign('center'));
+document.getElementById('btnAlignRight2').addEventListener('click', ()=>wordAlign('right'));
+document.getElementById('btnFindReplaceHome').addEventListener('click', ()=>{
+  openFind();
+  replacebar.setAttribute('data-open','true');
+});
+
+// ================= zoom =================
+const zoomRange=document.getElementById('zoomRange');
+const zoomLabel=document.getElementById('zoomLabel');
+const pageEl=document.getElementById('page');
+zoomRange.addEventListener('input', ()=>{
+  const v=zoomRange.value;
+  zoomLabel.textContent=v+'%';
+  pageEl.style.transform='scale('+(v/100)+')';
+  pageEl.style.transformOrigin='top center';
+});
+// ================= narrow window: collapsed ribbon commands =================
+(function(){
+  const moreBtn=document.getElementById('ribbonMoreBtn');
+  const pop=document.getElementById('ribbonMorePop');
+  function activePanel(){ return Array.from(document.querySelectorAll('.ribbon')).find(p=>getComputedStyle(p).display!=='none'); }
+  function labelOf(btn){
+    const clone=btn.cloneNode(true);
+    clone.querySelectorAll('.ttip,.savebusy').forEach(n=>n.remove());
+    const text=clone.textContent.replace(/\s+/g,' ').trim();
+    return text || btn.getAttribute('aria-label') || btn.getAttribute('title') || '未命名命令';
+  }
+  function closeMore(){ pop.setAttribute('data-open','false'); pop.innerHTML=''; moreBtn.setAttribute('aria-expanded','false'); }
+  function openMore(){
+    const panel=activePanel();
+    const groups=panel ? Array.from(panel.children).filter(el=>el.classList && el.classList.contains('rgroup')) : [];
+    const hidden=groups.slice(3);
+    pop.innerHTML='';
+    let any=false;
+    if(groups.length<4){
+      const empty=document.createElement('div'); empty.className='mi-empty'; empty.textContent='当前窗口无需收合'; pop.appendChild(empty);
+    } else {
+      hidden.forEach(g=>{
+        const buttons=Array.from(g.querySelectorAll('button'));
+        if(!buttons.length) return;
+        any=true;
+        const title=document.createElement('div'); title.className='mg-title';
+        const labelEl=g.querySelector('.label'); title.textContent=labelEl ? labelEl.textContent : '更多';
+        pop.appendChild(title);
+        buttons.forEach(b=>{
+          const item=document.createElement('button'); item.type='button'; item.className='mi';
+          item.textContent=labelOf(b);
+          item.disabled=b.disabled;
+          if(b.disabled) item.setAttribute('aria-disabled','true');
+          item.addEventListener('click', ()=>{ closeMore(); b.click(); });
+          pop.appendChild(item);
+        });
+      });
+      if(!any){
+        const empty=document.createElement('div'); empty.className='mi-empty'; empty.textContent='当前窗口无需收合'; pop.appendChild(empty);
+      }
+    }
+    const r=moreBtn.getBoundingClientRect();
+    pop.style.left=Math.max(8, r.right-240+window.scrollX)+'px'; pop.style.top=(r.bottom+4+window.scrollY)+'px';
+    pop.setAttribute('data-open','true');
+    moreBtn.setAttribute('aria-expanded','true');
+  }
+  moreBtn.addEventListener('click', e=>{ e.stopPropagation(); if(pop.getAttribute('data-open')==='true') closeMore(); else openMore(); });
+  document.addEventListener('click', e=>{ if(pop.getAttribute('data-open')==='true' && !pop.contains(e.target) && e.target!==moreBtn) closeMore(); });
+  window.addEventListener('resize', ()=>{ if(window.innerWidth>1180) closeMore(); });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && pop.getAttribute('data-open')==='true') closeMore(); });
+})();
+// ================= quick access toolbar =================
+const QAT_CMDS=[
+  {id:'save', label:'保存', btn:'qatSave', on:true},
+  {id:'undo', label:'撤销', btn:'qatUndo', on:true},
+  {id:'redo', label:'重做', btn:'qatRedo', on:true},
+  {id:'new', label:'新建', btn:'qatNew', on:false},
+  {id:'open', label:'打开', btn:'qatOpen', on:false},
+  {id:'print', label:'打印预览', btn:'qatPrint', on:false},
+];
+const qatPop=document.getElementById('qatPop');
+qatPop.innerHTML='<div class="mg-title">自定义快速访问工具栏</div>'+QAT_CMDS.map(c=>'<label><input type="checkbox" data-qat="'+c.id+'"'+(c.on?' checked':'')+'> '+c.label+'</label>').join('');
+qatPop.querySelectorAll('input[data-qat]').forEach(cb=>{
+  cb.addEventListener('change', ()=>{
+    const cmd=QAT_CMDS.find(c=>c.id===cb.dataset.qat);
+    document.getElementById(cmd.btn).style.display = cb.checked ? '' : 'none';
+  });
+});
+document.getElementById('qatMore').addEventListener('click', e=>{
+  e.stopPropagation();
+  const r=e.currentTarget.getBoundingClientRect();
+  qatPop.style.left=r.left+'px'; qatPop.style.top=(r.bottom+4)+'px';
+  qatPop.setAttribute('data-open', qatPop.getAttribute('data-open')==='true' ? 'false':'true');
+});
+document.addEventListener('click', e=>{ if(!qatPop.contains(e.target) && e.target.id!=='qatMore') qatPop.setAttribute('data-open','false'); });
+document.getElementById('qatSave').addEventListener('click', ()=>doSave());
+document.getElementById('qatUndo').addEventListener('click', ()=>document.getElementById('btnUndo').click());
+document.getElementById('qatRedo').addEventListener('click', ()=>document.getElementById('btnRedo').click());
+document.getElementById('qatNew').addEventListener('click', ()=>openBackstage('new'));
+document.getElementById('qatOpen').addEventListener('click', ()=>openBackstage('open'));
+document.getElementById('qatPrint').addEventListener('click', ()=>openBackstage('print'));
+function mirrorQatDisabled(){
+  [['btnUndo','qatUndo'],['btnRedo','qatRedo']].forEach(([src,dst])=>{
+    const s=document.getElementById(src), d=document.getElementById(dst);
+    d.disabled=s.disabled; d.setAttribute('aria-disabled', s.disabled?'true':'false');
+  });
+}
+new MutationObserver(mirrorQatDisabled).observe(document.getElementById('btnUndo'), {attributes:true, attributeFilter:['disabled']});
+new MutationObserver(mirrorQatDisabled).observe(document.getElementById('btnRedo'), {attributes:true, attributeFilter:['disabled']});
+mirrorQatDisabled();
+
+// ================= backstage =================
+const backstage=document.getElementById('backstage');
+function openBackstage(panel){
+  backstage.setAttribute('data-open','true');
+  switchBsPanel(panel || 'new');
+}
+function closeBackstage(){ backstage.setAttribute('data-open','false'); }
+function switchBsPanel(name){
+  document.querySelectorAll('#bsNav button').forEach(b=>b.setAttribute('data-active', b.dataset.bs===name ? 'true':'false'));
+  document.querySelectorAll('.bs-panel').forEach(p=>p.setAttribute('data-open', p.dataset.bsPanel===name ? 'true':'false'));
+  if(name==='print') buildPrintPreview();
+}
+document.getElementById('bsBack').addEventListener('click', closeBackstage);
+document.querySelectorAll('#bsNav button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    if(b.dataset.bs==='close'){ closeBackstage(); document.getElementById('closeBtn').click(); return; }
+    switchBsPanel(b.dataset.bs);
+  });
+});
+document.getElementById('bsNewBlank').addEventListener('click', ()=>{ closeBackstage(); toast('已新建空白文档（原型演示）'); });
+document.querySelectorAll('[data-recent]').forEach(b=>{
+  b.addEventListener('click', ()=>{ closeBackstage(); toast('已打开 '+b.dataset.recent+'（原型演示）'); });
+});
+document.getElementById('bsSaveNow').addEventListener('click', ()=>{ doSave(()=>{ closeBackstage(); }); });
+document.getElementById('bsSaveAs2').addEventListener('click', ()=>{ closeBackstage(); saveAsMask.setAttribute('data-open','true'); });
+document.getElementById('bsSaveAsDocx').addEventListener('click', ()=>{ closeBackstage(); saveAsMask.setAttribute('data-open','true'); });
+document.getElementById('bsPrintBtn').addEventListener('click', ()=>{
+  const copies=document.getElementById('bsPrintCopies').value || 1;
+  toast('已发送打印任务：'+copies+' 份（原型演示）');
+});
+function buildPrintPreview(){
+  const pp=document.getElementById('printPage');
+  pp.innerHTML='';
+  const src=document.getElementById('page');
+  pp.appendChild(src.querySelector('h1.doctitle').cloneNode(true));
+  pp.appendChild(src.querySelector('.meta-line').cloneNode(true));
+  document.querySelectorAll('#docParagraphs .editable-block').forEach(b=>{
+    const c=b.cloneNode(true); c.removeAttribute('contenteditable'); pp.appendChild(c);
+  });
+  const tbl=document.querySelector('table.doctable').cloneNode(true);
+  tbl.querySelectorAll('[contenteditable]').forEach(n=>n.removeAttribute('contenteditable'));
+  pp.appendChild(tbl);
+  document.querySelectorAll('#docParagraphs2 .editable-block').forEach(b=>{
+    const c=b.cloneNode(true); c.removeAttribute('contenteditable'); pp.appendChild(c);
+  });
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && backstage.getAttribute('data-open')==='true') closeBackstage(); });
+// ================= view modes =================
+const canvasWrap=document.querySelector('.canvas-wrap');
+function setViewMode(mode){
+  const pageEl2=document.getElementById('page');
+  const orient=document.getElementById('pageOrient').value;
+  if(mode==='page'){ canvasWrap.removeAttribute('data-view'); pageEl2.style.width=orient==='landscape'?'900px':'640px'; pageEl2.style.minHeight=orient==='landscape'?'640px':'900px'; }
+  else if(mode==='reading'){ canvasWrap.setAttribute('data-view','reading'); pageEl2.style.width='600px'; pageEl2.style.minHeight=''; }
+  else if(mode==='web'){ canvasWrap.setAttribute('data-view','web'); pageEl2.style.width='100%'; pageEl2.style.minHeight=''; }
+  [['viewPage','page'],['viewReading','reading'],['viewWeb','web']].forEach(([id,m])=>{
+    document.getElementById(id).setAttribute('data-on', m===mode?'true':'false');
+  });
+  [['sbViewPage','page'],['sbViewReading','reading'],['sbViewWeb','web']].forEach(([id,m])=>{
+    document.getElementById(id).setAttribute('data-on', m===mode?'true':'false');
+  });
+  toast(mode==='page'?'已切换到页面视图':mode==='reading'?'已切换到阅读视图':'已切换到 Web 版式');
+}
+document.getElementById('viewPage').addEventListener('click', ()=>setViewMode('page'));
+document.getElementById('viewReading').addEventListener('click', ()=>setViewMode('reading'));
+document.getElementById('viewWeb').addEventListener('click', ()=>setViewMode('web'));
+document.getElementById('sbViewPage').addEventListener('click', ()=>setViewMode('page'));
+document.getElementById('sbViewReading').addEventListener('click', ()=>setViewMode('reading'));
+document.getElementById('sbViewWeb').addEventListener('click', ()=>setViewMode('web'));
+
+// ================= navigation pane =================
+const navPane=document.getElementById('navPane');
+const navList=document.getElementById('navList');
+function collectHeadings(){
+  const items=[];
+  const title=document.querySelector('h1.doctitle');
+  if(title && title.textContent.trim()) items.push({el:title, text:title.textContent.trim(), level:1});
+  document.querySelectorAll('#docParagraphs .editable-block, #docParagraphs2 .editable-block').forEach(b=>{
+    if(b.classList.contains('p-style-title')) items.push({el:b, text:b.textContent.trim(), level:1});
+    else if(b.classList.contains('p-style-heading2')) items.push({el:b, text:b.textContent.trim(), level:2});
+  });
+  return items.filter(i=>i.text);
+}
+function buildNav(){
+  const q=(document.getElementById('navSearch').value || '').trim();
+  const items=collectHeadings().filter(i=>!q || i.text.includes(q));
+  if(!items.length){ navList.innerHTML='<div class="nav-empty">'+(q?'没有匹配的标题':'文档中暂无标题')+'</div>'; return; }
+  navList.innerHTML='';
+  items.forEach(i=>{
+    const b=document.createElement('button');
+    b.type='button'; b.className='nav-item h'+i.level; b.textContent=i.text;
+    b.addEventListener('click', ()=>{ i.el.scrollIntoView({block:'center'}); if(i.el.focus) i.el.focus(); });
+    navList.appendChild(b);
+  });
+}
+function setNavPane(open){
+  navPane.setAttribute('data-open', open?'true':'false');
+  document.getElementById('btnNavPane').setAttribute('data-on', open?'true':'false');
+  if(open) buildNav();
+}
+document.getElementById('btnNavPane').addEventListener('click', ()=>setNavPane(navPane.getAttribute('data-open')!=='true'));
+document.getElementById('navPaneClose').addEventListener('click', ()=>setNavPane(false));
+document.getElementById('navSearch').addEventListener('input', buildNav);
+let navRebuildTimer=null;
+page.addEventListener('input', ()=>{
+  if(navPane.getAttribute('data-open')!=='true') return;
+  clearTimeout(navRebuildTimer);
+  navRebuildTimer=setTimeout(buildNav, 300);
+});
+document.getElementById('paraStyle').addEventListener('change', ()=>{ if(navPane.getAttribute('data-open')==='true') setTimeout(buildNav, 0); });
+
+// ================= bullets / numbering =================
+function currentBlock(){
+  const sel=window.getSelection();
+  let node=sel.anchorNode;
+  while(node && !(node.classList && node.classList.contains('editable-block'))) node=node.parentNode;
+  return node || null;
+}
+function syncListState(){
+  const on=(cmd)=>{ try{ return document.queryCommandState(cmd); }catch(e){ return false; } };
+  document.getElementById('btnBullets').setAttribute('data-on', on('insertUnorderedList')?'true':'false');
+  document.getElementById('btnNumbering').setAttribute('data-on', on('insertOrderedList')?'true':'false');
+}
+function applyList(cmd, label){
+  if(!currentBlock()){ toast('请先在段落中点击以选中位置'); return; }
+  document.execCommand(cmd);
+  commitUndoPoint();
+  updateWordCount();
+  syncListState();
+  toast(label);
+}
+document.getElementById('btnBullets').addEventListener('click', ()=>applyList('insertUnorderedList','已应用项目符号'));
+document.getElementById('btnNumbering').addEventListener('click', ()=>applyList('insertOrderedList','已应用编号'));
+document.addEventListener('selectionchange', ()=>{
+  const sel=window.getSelection();
+  if(!sel.anchorNode) return;
+  let n=sel.anchorNode;
+  while(n && !(n.classList && n.classList.contains('editable-block'))) n=n.parentNode;
+  if(n) syncListState();
+});
+
+// ================= insert table =================
+const tablePickerMask=document.getElementById('tablePickerMask');
+const tablePicker=document.getElementById('tablePicker');
+const tablePickerLabel=document.getElementById('tablePickerLabel');
+let tpRows=1, tpCols=1;
+for(let r=0;r<6;r++) for(let c=0;c<8;c++){
+  const cell=document.createElement('div');
+  cell.className='tp-cell'; cell.dataset.r=r+1; cell.dataset.c=c+1;
+  cell.addEventListener('mouseenter', ()=>{
+    tpRows=r+1; tpCols=c+1;
+    tablePicker.querySelectorAll('.tp-cell').forEach(x=>{
+      x.classList.toggle('on', +x.dataset.r<=tpRows && +x.dataset.c<=tpCols);
+    });
+    tablePickerLabel.textContent=tpRows+' × '+tpCols+' 表格';
+  });
+  cell.addEventListener('click', ()=>{ insertTableAtCursor(tpRows, tpCols); tablePickerMask.setAttribute('data-open','false'); });
+  tablePicker.appendChild(cell);
+}
+function insertTableAtCursor(rows, cols){
+  const block=currentBlock();
+  const table=document.createElement('table');
+  table.className='doctable';
+  for(let r=0;r<rows;r++){
+    const tr=document.createElement('tr');
+    for(let c=0;c<cols;c++){
+      const td=document.createElement('td');
+      td.contentEditable='true';
+      td.innerHTML='<br>';
+      td.addEventListener('input', ()=>{ markChanged(); updateWordCount(); });
+      td.addEventListener('blur', commitUndoPoint);
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+  if(block && block.parentNode) block.parentNode.insertBefore(table, block.nextSibling);
+  else document.getElementById('docParagraphs').appendChild(table);
+  commitUndoPoint();
+  updateWordCount();
+  table.querySelector('td').focus();
+  toast('已插入 '+rows+' × '+cols+' 表格');
+}
+document.getElementById('btnInsertTable').addEventListener('click', ()=>{
+  tpRows=1; tpCols=1;
+  tablePicker.querySelectorAll('.tp-cell').forEach(x=>x.classList.remove('on'));
+  tablePickerLabel.textContent='1 × 1 表格';
+  tablePickerMask.setAttribute('data-open','true');
+});
+document.getElementById('tablePickerCancel').addEventListener('click', ()=>tablePickerMask.setAttribute('data-open','false'));
+document.getElementById('tablePickerInsert').addEventListener('click', ()=>{ insertTableAtCursor(tpRows, tpCols); tablePickerMask.setAttribute('data-open','false'); });
+</script>
+</body>
+</html>

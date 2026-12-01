@@ -1,4 +1,4 @@
-import { classifyFile, editableFileExtensions, editableFileNames } from "../../lib/openFile/classifyFile";
+import { classifyFile, editableFileExtensions, editableFileNames, fileExtension } from "../../lib/openFile/classifyFile";
 
 type Label = (zh: string, en: string) => string;
 export interface NewFileType { id: string; title: string; name: string; group: string }
@@ -50,9 +50,13 @@ export function uniqueNewFileName(name: string, existing: readonly string[]): st
   return candidate;
 }
 
-export function newFileNameError(name: string, label: Label): string | null {
+export function newFileNameError(name: string, label: Label, extension?: string): string | null {
   if (!name.trim() || name === "." || name === ".." || /[\\/\0]/.test(name)) {
     return label("请输入当前目录下的有效文件名", "Enter a valid file name in the current folder");
+  }
+  if (extension) {
+    return fileExtension(name) === extension && name.length > extension.length + 1 ? null
+      : label(`文件名必须以 .${extension} 结尾`, `Use the .${extension} file extension`);
   }
   if (["binary", "image", "pdf", "document"].includes(classifyFile(name))) {
     return label("请选择 Taomni 支持编辑的文件类型或扩展名", "Choose a file type or extension Taomni can edit");

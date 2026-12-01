@@ -1,3 +1,5 @@
+export { createDocument } from "./createDocument.js";
+
 import { MAX_TASK_NAME, parseProject, projectCopy } from "./projectXml.js";
 import { readProject } from "./projectImport.js";
 import { recalculateSchedule, scheduleModel } from "./projectSchedule.js";
@@ -5,6 +7,7 @@ import { MINUTE, scheduleDateText } from "./scheduleTime.js";
 import { ProjectDetails, ProjectNewTask } from "./ProjectDetails.jsx";
 import { detailsFor, editProject, modelForProject, projectResources, taskRecords } from "./projectOperations.js";
 import { ProjectDuration } from "./ProjectDuration.jsx";
+import { ProjectInterchange } from "./ProjectInterchange.jsx";
 import { taskBar, timelineExtent } from "./timeline.js";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import styles from "./projectViewer.css?inline";
@@ -60,12 +63,12 @@ export default function ProjectViewer({ document: source, active, api }) {
           </div>
           {systemError && <p>{systemError}</p>}
         </div>
-        : <ProjectSchedule source={source} project={state.project} model={state.model}
+        : <ProjectSchedule source={source} api={api} project={state.project} model={state.model}
           modelError={state.calculationError} active={active} label={label} />}
   </section>;
 }
 
-function ProjectSchedule({ source, project: original, model: originalModel, modelError, active, label }) {
+function ProjectSchedule({ source, api, project: original, model: originalModel, modelError, active, label }) {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
   const [calculationError, setCalculationError] = useState("");
@@ -93,6 +96,20 @@ function ProjectSchedule({ source, project: original, model: originalModel, mode
   const focusedTask = allTasks.find((task) => task.uid === selected);
   const detail = focusedTask && { ...detailsFor(records, selected), start: focusedTask.start, finish: focusedTask.finish };
   const save = () => { void draft.save().catch(() => {}); };
+
+  function snapshot() {
+    return parseProject(projectCopy(project, draft.edits, schedule?.dates));
+  }
+
+  function importProject(project) {
+    const model = modelForProject(project);
+    draft.replaceEdits(new Map([[SCHEDULE, { project, model }]]));
+    setFilter("");
+    setPage(0);
+    setSelected(null);
+    setAdding(false);
+    setCalculationError("");
+  }
 
   function calculate(uid, duration) {
     const durations = new Map(schedule?.durations);
@@ -165,10 +182,12 @@ function ProjectSchedule({ source, project: original, model: originalModel, mode
         }}>{label("添加任务", "Add task")}</button>}
       {source.saveCopy && model && <button type="button" className="taomni-btn" data-testid="taoffice-project-recalculate"
         disabled={draft.saving} onClick={() => calculate()}>{label("重算排程", "Recalculate schedule")}</button>}
+      {source.saveCopy && <ProjectInterchange source={source} api={api} saving={draft.saving} dirty={draft.dirty}
+        model={model} snapshot={snapshot} importProject={importProject} label={label} />}
       {source.saveCopy && <button type="button" className="taomni-btn" data-variant="primary"
         data-testid="taoffice-project-save" disabled={!draft.dirty || draft.saving}
         aria-busy={draft.saving} onClick={save}>{draft.saving ? label("正在保存…", "Saving…")
-          : ["mpp", "mpx"].includes(source.extension) ? label("保存 XML 副本", "Save XML copy") : label("保存副本", "Save a copy")}</button>}
+          : source.extension === "mpx" ? label("保存 XML 副本", "Save XML copy") : label("保存副本", "Save a copy")}</button>}
     </div>
     {draft.output && <p role="status" data-testid="taoffice-project-output">{draft.output}</p>}
     {draft.error && <p role="alert">{draft.error}</p>}
@@ -195,7 +214,7 @@ function ProjectSchedule({ source, project: original, model: originalModel, mode
           </th>
         </tr></thead>
         <tbody>{visible.map((task) => <ProjectRow key={task.uid} task={task} extent={extent} draft={draft}
-          duration={schedule?.durations.get(task.uid) ?? model?.byId.get(task.uid)?.duration}
+          duration={schedule?.durations?.get(task.uid) ?? model?.byId.get(task.uid)?.duration}
           editDuration={source.saveCopy && model?.byId.has(task.uid) && !model.byId.get(task.uid).fixed && !task.summary
             ? (value) => calculate(task.uid, value) : undefined}
           editable={!!source.saveCopy && !!task.range} label={label}

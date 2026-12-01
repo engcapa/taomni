@@ -293,6 +293,33 @@ fn create_and_rename_preserve_the_listing_parent_spelling() {
 }
 
 #[test]
+fn create_content_publishes_once_without_replacing_the_winning_file() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path();
+    let attempt = |bytes: &[u8]| transfer::create_file_with_content(directory, "Plan.xlsx", bytes);
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| attempt(b"first"));
+        let second = attempt(b"second");
+        (first.join().unwrap(), second)
+    });
+    let expected: &[u8] = match (first, second) {
+        (Ok(_), Err(error)) => {
+            assert_eq!(error.code, "already_exists");
+            b"first"
+        }
+        (Err(error), Ok(_)) => {
+            assert_eq!(error.code, "already_exists");
+            b"second"
+        }
+        unexpected => panic!("Expected a successful publication and a conflict: {unexpected:?}"),
+    };
+    assert_eq!(fs::read(directory.join("Plan.xlsx")).unwrap(), expected);
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 1);
+    assert!(transfer::create_file_with_content(directory, "Blank.pdf", b"").is_err());
+    assert!(!directory.join("Blank.pdf").exists());
+}
+
+#[test]
 fn canonical_paths_resolve_directory_aliases_and_reject_files() {
     let root = tempfile::tempdir().unwrap();
     let child = root.path().join("child");

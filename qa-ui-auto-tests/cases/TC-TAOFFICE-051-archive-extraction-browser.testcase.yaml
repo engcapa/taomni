@@ -3,7 +3,7 @@ title: Cancel and resume an archive extraction after reopening the viewer
 description: Exercise keyboard controls, determinate progress, retained files, and publication in the browser VFS.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, archive, core-only, crash-regression]
+tags: [p0, file-open, taoffice, archive, archive-compat, core-only, crash-regression]
 fixtures: [reset_db, file_open_files]
 timeout_sec: 180
 ui_standard: [UI-BTN-03, UI-FBK-04, UI-A11Y-03, UI-PAT-09, UI-FND-03a]
@@ -41,6 +41,7 @@ steps:
 - press: {selector: '[data-testid="archive-extraction-resume"]', key: Enter}
 - wait_for: {selector: '[data-testid="archive-output"]', timeout_sec: 60}
 - assert_text: {selector: '[data-testid="archive-output"]', contains: /transfer}
+# This member uses ZIP Stored. The large payload below uses ZIP Deflate.
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/transfer/notes/readme.txt', sha256: '${fixture.file_open_original_sha}'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/transfer/payload/chunk-04.bin', sha256: '${fixture.taoffice_extraction_large_sha}'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/transfer.zip', sha256: '${fixture.taoffice_extraction_archive_sha}'}

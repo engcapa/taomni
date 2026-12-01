@@ -25,6 +25,7 @@ def dialog_case(entry: dict) -> dict:
     panel = selector("panel")
     first = selector("first")
     last = selector("last")
+    modes = entry.get("modes", ["browser", "native"])
     steps = list(entry["open"])
     if not steps:
         raise ValueError(f"{slug} needs a product entry")
@@ -73,7 +74,8 @@ def dialog_case(entry: dict) -> dict:
         for key in reversed(navigation):
             step("press", "Tab" if key == "Shift+Tab" else "Shift+Tab")
         step("assert_focus_on", initial)
-    close = step("press", "Escape")
+    escape = {"selector": initial, "key": "Escape"} if entry.get("focus_before_escape") else "Escape"
+    close = step("press", escape)
     gone = step("assert_not_visible", panel)
     returned = step("assert_focus_on", selector("return_to"))
     requirement("focus-cycle", "Tab wraps at both ends. Escape closes this form and restores the logical opener.",
@@ -83,14 +85,18 @@ def dialog_case(entry: dict) -> dict:
     step("assert_no_runtime_errors", None)
     return {
         "id": PREFIX + slug, "title": entry["title"], "covers": entry["covers"],
-        "fixtures": entry["fixtures"], "modes": ["browser", "native"], "tags": ["ui-contract", "auto-generated"],
+        "fixtures": entry["fixtures"], "modes": modes,
+        "tags": ["ui-contract", "auto-generated", *entry.get("tags", [])],
         "ui_standard": sorted({rule for req in requirements for rule in req["ui_standard"]}),
+        **({"timeout_sec": entry["timeout_sec"]} if "timeout_sec" in entry else {}),
         "steps": steps,
         "verification": {"review": "reviewed", "requirements": requirements,
                          "visual": [{"check": "Viewport fit", "method": "automated",
                                      "reason": "Measures the rendered dialog bounds."}],
                          "native": [{"check": "Packaged WebView", "method": "automated",
-                                     "reason": "Checks actual focus and geometry in the active desktop document."}]},
+                                     "reason": "Checks actual focus and geometry in the active desktop document."}]
+                         if "native" in modes else [{"check": "Packaged WebView", "method": "external",
+                                                      "reason": entry["native_evidence"]}]},
     }
 
 

@@ -99,7 +99,7 @@ function buildGraph(model) {
   return { ordered, followers };
 }
 
-function lagged(task, link, when, predecessorDuration, direction) {
+export function lagged(task, link, when, predecessorDuration, direction) {
   const amount = PERCENT_FORMATS.has(link.format)
     ? Math.round(predecessorDuration * link.lag / 100)
     : link.lag * MINUTE / 10;
@@ -107,7 +107,7 @@ function lagged(task, link, when, predecessorDuration, direction) {
   return shiftWork(ELAPSED_FORMATS.has(link.format) ? null : task.calendar, when, amount * direction);
 }
 
-function startForFinish(task, finish, duration) {
+export function startForFinish(task, finish, duration) {
   if (!duration || !task.calendar) return finish - duration;
   const start = shiftWork(task.calendar, finish, -duration);
   // A finish at the start of a working interval may require moving past a break.

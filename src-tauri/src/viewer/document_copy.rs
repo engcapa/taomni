@@ -24,15 +24,27 @@ fn extension<'a>(
     output: Option<&'a str>,
 ) -> Result<&'a OsStr, String> {
     if let Some(output) = output {
-        if matches!(
-            (slug, output),
-            ("taoffice-video", "mp4" | "webm") | ("taoffice-visio", "svg" | "pdf")
-        ) {
+        let drawio_source = slug == "taoffice-visio"
+            && source
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("drawio"));
+        if (drawio_source && output == "vsdx")
+            || matches!(
+                (slug, output),
+                ("taoffice-video", "mp4" | "webm")
+                    | ("taoffice-visio", "svg" | "pdf" | "drawio")
+                    | ("taoffice-project", "xlsx" | "mpp")
+                    | ("taoffice-image", "png" | "jpg")
+            )
+        {
             return Ok(OsStr::new(output));
         }
         return Err("permission: The requested document copy format is unavailable".into());
     }
     let extension = source.extension().ok_or("Missing document extension")?;
+    if slug == "taoffice-visio" && extension.eq_ignore_ascii_case("drawio") {
+        return Ok(OsStr::new("drawio"));
+    }
     if slug == "taoffice-ppt"
         && ["ppt", "odp"]
             .iter()
@@ -48,11 +60,7 @@ fn extension<'a>(
         return Ok(OsStr::new("docx"));
     }
     Ok(
-        if slug == "taoffice-project"
-            && ["mpp", "mpx"]
-                .iter()
-                .any(|ext| extension.eq_ignore_ascii_case(ext))
-        {
+        if slug == "taoffice-project" && extension.eq_ignore_ascii_case("mpx") {
             OsStr::new("xml")
         } else {
             extension
@@ -78,6 +86,7 @@ pub(crate) fn select_destination(
     output: Option<&str>,
 ) -> Result<Option<String>, String> {
     let name = suggested_name(source, slug, output)?;
+    let expected = extension(source, slug, output)?;
     let parent = source.parent().ok_or("Missing document directory")?;
     let selected = window
         .dialog()
@@ -90,7 +99,11 @@ pub(crate) fn select_destination(
     selected
         .map(|file| {
             let path = file.into_path().map_err(|error| error.to_string())?;
-            Ok(display(&path))
+            if slug == "taoffice-visio" && path.extension().is_none() {
+                Ok(display(&path.with_extension(expected)))
+            } else {
+                Ok(display(&path))
+            }
         })
         .transpose()
 }
@@ -119,6 +132,13 @@ pub(crate) fn write(
             "permission: Save with the .{} extension",
             expected.to_string_lossy()
         ));
+    }
+    if slug == "taoffice-visio" {
+        if expected == "drawio" {
+            super::document_diagram::verify_drawio(bytes)?;
+        } else if output == Some("vsdx") {
+            super::document_diagram::verify_vsdx(bytes)?;
+        }
     }
     let parent = selected
         .parent()
@@ -150,6 +170,45 @@ pub(crate) fn write(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn only_visio_can_select_a_drawio_copy() {
+        for name in ["layout.vsd", "layout.VSDX"] {
+            let source = Path::new(name);
+            assert_eq!(
+                suggested_name(source, "taoffice-visio", Some("drawio")).unwrap(),
+                "layout - copy.drawio"
+            );
+            assert!(suggested_name(source, "taoffice-pdf", Some("drawio")).is_err());
+        }
+    }
+
+    #[test]
+    fn drawio_copies_default_to_drawio_and_only_export_verified_vsdx() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("route.DRAWIO");
+        let contents = b"<mxGraphModel><root/></mxGraphModel>";
+        fs::write(&source, contents).unwrap();
+        let slug = "taoffice-visio";
+        assert_eq!(
+            suggested_name(&source, slug, None).unwrap(),
+            "route - copy.drawio"
+        );
+        assert_eq!(
+            suggested_name(&source, slug, Some("vsdx")).unwrap(),
+            "route - copy.vsdx"
+        );
+        assert!(suggested_name(Path::new("old.vsd"), slug, Some("vsdx")).is_err());
+        let path = root.path().join("copy.vsdx");
+        let destination = path.to_str().unwrap();
+        assert!(write(&source, slug, destination, &[], contents, None).is_err());
+        assert!(write(&source, slug, destination, &[], contents, Some("vsdx")).is_err());
+        assert!(!path.exists());
+        let path = root.path().join("copy.drawio");
+        write(&source, slug, path.to_str().unwrap(), &[], contents, None).unwrap();
+        assert_eq!(fs::read(source).unwrap(), contents);
+        assert_eq!(fs::read(path).unwrap(), contents);
+    }
 
     #[test]
     fn publishes_a_copy_and_preserves_existing_source_and_destinations() {
@@ -216,15 +275,11 @@ mod tests {
     }
 
     #[test]
-    fn a_project_import_saves_only_as_xml() {
+    fn project_copies_require_the_selected_format_and_preserve_the_source() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("plan.MPP");
+        let source = root.path().join("plan.MPX");
         let valid = root.path().join("plan - copy.xml");
         let invalid = root.path().join("other.mpp");
-        assert_eq!(
-            suggested_name(&root.path().join("plan.MPX"), "taoffice-project", None).unwrap(),
-            "plan - copy.xml"
-        );
         fs::write(&source, b"original").unwrap();
         let slug = "taoffice-project";
         assert_eq!(
@@ -234,6 +289,27 @@ mod tests {
         assert!(write(&source, slug, invalid.to_str().unwrap(), &[], b"xml", None).is_err());
         assert!(!invalid.exists());
         write(&source, slug, valid.to_str().unwrap(), &[], b"xml", None).unwrap();
+        for (extension, bytes) in [
+            ("xlsx", b"PK\x03\x04".as_slice()),
+            ("mpp", b"\xd0\xcf".as_slice()),
+        ] {
+            let selected = root.path().join(format!("schedule.{extension}"));
+            assert_eq!(
+                suggested_name(&source, slug, Some(extension)).unwrap(),
+                format!("plan - copy.{extension}")
+            );
+            write(
+                &source,
+                slug,
+                selected.to_str().unwrap(),
+                &[],
+                bytes,
+                Some(extension),
+            )
+            .unwrap();
+            assert_eq!(fs::read(selected).unwrap(), bytes);
+            assert!(suggested_name(&source, "taoffice-word", Some(extension)).is_err());
+        }
         assert_eq!(fs::read(&source).unwrap(), b"original");
         assert_eq!(fs::read(&valid).unwrap(), b"xml");
     }
@@ -350,5 +426,29 @@ mod tests {
         .unwrap();
         assert_eq!(fs::read(&source).unwrap(), b"source");
         assert_eq!(fs::read(&target).unwrap(), b"encoded");
+    }
+
+    #[test]
+    fn image_edits_can_publish_png_and_jpeg_copies() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("photo.jpg");
+        fs::write(&source, b"original photo").unwrap();
+        for extension in ["png", "jpg"] {
+            let name = suggested_name(&source, "taoffice-image", Some(extension)).unwrap();
+            assert_eq!(name, format!("photo - copy.{extension}"));
+            let destination = root.path().join(name);
+            let result = write(
+                &source,
+                "taoffice-image",
+                destination.to_str().unwrap(),
+                &[],
+                b"edited photo",
+                Some(extension),
+            );
+            assert!(result.is_ok());
+            assert_eq!(fs::read(destination).unwrap(), b"edited photo");
+        }
+        assert!(suggested_name(&source, "taoffice-image", Some("webp")).is_err());
+        assert_eq!(fs::read(source).unwrap(), b"original photo");
     }
 }

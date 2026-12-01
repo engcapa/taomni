@@ -2,12 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../runtime";
 import { viewerReadBytes, type ViewerBytes } from "../viewer";
 
-type CopyExtension = "mp4" | "webm" | "svg" | "pdf";
+type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio" | "vsdx" | "png" | "jpg";
 export interface ModuleSaveCopyOptions { extension?: CopyExtension }
 
 const copyExtensions: Readonly<Record<string, readonly CopyExtension[]>> = Object.freeze({
   "taoffice-video": Object.freeze(["mp4", "webm"] as const),
-  "taoffice-visio": Object.freeze(["svg", "pdf"] as const),
+  "taoffice-visio": Object.freeze(["svg", "pdf", "drawio", "vsdx"] as const),
+  "taoffice-project": Object.freeze(["xlsx", "mpp"] as const),
+  "taoffice-image": Object.freeze(["png", "jpg"] as const),
 });
 
 export function moduleCopyExtensions(slug: string): readonly CopyExtension[] | undefined {
@@ -20,6 +22,16 @@ export function readModuleDocument(path: string, slug: string, version: string):
   return isTauriRuntime() ? invoke("viewer_document_read", { path, slug, version }) : viewerReadBytes(path);
 }
 
+export async function selectModuleDocumentPicture(path: string, version: string): Promise<File | null> {
+  const selected = await invoke<(ViewerBytes & { name: string }) | null>("viewer_document_select_picture", { path, version });
+  return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
+}
+
+export async function selectModuleProjectWorkbook(path: string, version: string): Promise<File | null> {
+  const selected = await invoke<(ViewerBytes & { name: string }) | null>("viewer_document_select_project_workbook", { path, version });
+  return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
+}
+
 export function saveModuleDocumentCopy(
   path: string, name: string, slug: string, version: string, bytes: Uint8Array, options?: ModuleSaveCopyOptions,
 ): Promise<string | null> {
@@ -27,14 +39,15 @@ export function saveModuleDocumentCopy(
     return Promise.reject(new Error("Document copies are limited to 32 MiB."));
   }
   const outputExtension = options?.extension;
-  if (outputExtension !== undefined && !moduleCopyExtensions(slug)?.includes(outputExtension)) {
+  if (outputExtension !== undefined && (!moduleCopyExtensions(slug)?.includes(outputExtension)
+    || (slug === "taoffice-visio" && outputExtension === "vsdx" && !/\.drawio$/i.test(name)))) {
     return Promise.reject(new Error("The requested document copy format is unavailable."));
   }
   if (isTauriRuntime()) {
     return invoke("viewer_document_save_copy", { path, slug, version, bytes: Array.from(bytes), outputExtension });
   }
   const filename = name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {
-    const defaultExtension = slug === "taoffice-project" && ["mpp", "mpx"].includes(extension.toLowerCase()) ? "xml" : extension;
+    const defaultExtension = slug === "taoffice-project" && extension.toLowerCase() === "mpx" ? "xml" : extension;
     if (slug === "taoffice-ppt" && ["ppt", "odp"].includes(extension.toLowerCase())) {
       return " - copy.pptx";
     }

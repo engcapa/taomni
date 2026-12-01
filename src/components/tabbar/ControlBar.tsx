@@ -1,5 +1,6 @@
 import { pageZoomCommands, zoomBinding } from "../../lib/pageZoom";
 import {
+  Calculator,
   Download,
   FileText,
   FolderOpen,
@@ -41,6 +42,7 @@ import { PlatformToolbarActions } from "./PlatformToolbarActions";
 import { WorkspaceTabStrip } from "../workspace/WorkspaceTabStrip";
 import { ExplorerTabStrip } from "../explorer/ExplorerTabStrip";
 import { ExplorerTabsFilter } from "../explorer/ExplorerTabsFilter";
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { activeExplorerTab } from "../../stores/explorerStore";
 import { WorkspaceTabsFilter } from "../workspace/WorkspaceTabsFilter";
 import { useAppStore } from "../../stores/appStore";
@@ -126,10 +128,11 @@ export function ControlBar({
     // window to every editor selection, mount and command-state publication.
     const commands = getWorkspaceCommands ? getWorkspaceCommands()?.items ?? [] : workspaceCommands;
     const workspace = useWorkspacePlatformStore.getState().getWorkspace();
-    const canCloseActiveTab = useAppStore.getState().activeSideTab === "workspaces"
+    const mode = useAppStore.getState().activeSideTab;
+    const canCloseActiveTab = mode === "workspaces"
       ? !!workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.closable
-      : useAppStore.getState().activeSideTab === "explorer"
-        ? !!activeExplorerTab()?.closable
+      : mode === "explorer" || isDocumentWorkspace(mode)
+        ? !!activeExplorerTab(mode === "explorer" ? undefined : mode)?.closable
         : activeTabClosable;
     const importExportItems: MenuItem[] = [
       {
@@ -220,6 +223,7 @@ export function ControlBar({
           } satisfies MenuItem] : []),
           { label: t("tabs.mailUnified"), testId: "context-menu-item-mail-unified", icon: <Inbox className="w-3 h-3" />, onClick: () => onCommand("mail-unified") },
           { label: t("menu.mfa"), testId: "context-menu-item-mfa", icon: <KeyRound className="w-3 h-3" />, onClick: () => onCommand("mfa") },
+          { label: t("menu.calculator"), testId: "context-menu-item-calculator", icon: <Calculator className="w-3 h-3" />, onClick: () => onCommand("calculator") },
           { label: t("menu.networkTools"), testId: "context-menu-item-network-tools", icon: <Wrench className="w-3 h-3" />, onClick: () => onCommand("tools") },
         ],
         onClick: () => {},
@@ -246,7 +250,7 @@ export function ControlBar({
       {ctx.render}
       {previewNode}
       <div className="flex items-center gap-1 px-1.5 shrink-0">
-        {activeSideTab !== "home" && activeSideTab !== "explorer" && <BarButton
+        {activeSideTab !== "home" && activeSideTab !== "explorer" && !isDocumentWorkspace(activeSideTab) && <BarButton
           testId="toggle-left-sidebar"
           title={`${t("platform.toggleLeftSidebar")} (${IS_MAC ? "Cmd+B" : "Ctrl+B"})`}
           icon={leftSidebarCollapsed ? <PanelRight className="w-4 h-4" /> : <PanelLeft className="w-4 h-4" />}
@@ -266,8 +270,8 @@ export function ControlBar({
           <div className="flex h-full min-w-0 items-center gap-1">
             <WorkspaceTabStrip />
           </div>
-        ) : activeSideTab === "explorer" ? (
-          <ExplorerTabStrip />
+        ) : activeSideTab === "explorer" || isDocumentWorkspace(activeSideTab) ? (
+          <ExplorerTabStrip key={activeSideTab} workspace={activeSideTab === "explorer" ? undefined : activeSideTab} />
         ) : activeSideTab === "home" || activeSideTab === "agents" || (activeSideTab === "tools" && !hasToolsSurfaceTabs) ? (
           <div className="flex h-full items-center gap-2 px-2 text-ui-body font-semibold" data-testid="platform-mode-title">
             {t(activeSideTab === "home" ? "platform.homeTitle" : activeSideTab === "tools" ? "platform.tools" : "platform.agentsTitle")}

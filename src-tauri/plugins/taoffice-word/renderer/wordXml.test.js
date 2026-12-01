@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { openDocx, saveDocxCopy } from "./docxPackage.js";
+import { docxPreviewBytes, openDocx, saveDocxCopy } from "./docxPackage.js";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -45,17 +45,33 @@ describe("TaOffice Word document copies", () => {
     const mixed = "<w:p><w:r><w:t>😀 Alpha</w:t></w:r><w:r><w:t xml:space='default'>omega 📄</w:t></w:r></w:p>";
     const xml = wrap(revision + field + blank + mixed);
     const paragraphs = editableParagraphs(xml);
-    expect(paragraphs.map(({ text }) => text)).toEqual(["", "😀 Alphaomega 📄"]);
-    const copy = patchParagraphs(xml, paragraphs, new Map([[0, " Copy "], [1, "📄 Beta omega 😀 "]]));
+    expect(paragraphs.map(({ text, revisions }) => [text, revisions])).toEqual([
+      ["Review", true], ["", false], ["😀 Alphaomega 📄", false],
+    ]);
+    expect(() => patchParagraphs(xml, paragraphs, new Map([[0, "Overwrite revision"]]))).toThrow("Resolve tracked changes");
+    const copy = patchParagraphs(xml, paragraphs, new Map([[1, " Copy "], [2, "📄 Beta omega 😀 "]]));
     expect(copy).toContain(field);
     expect(copy).toContain(revision);
     expect(copy).toContain('<w:t xml:space="preserve"> Copy </w:t>');
     expect(copy).toContain('xml:space="preserve"> omega 😀 ');
-    expect(editableParagraphs(copy).map(({ text }) => text)).toEqual([" Copy ", "📄 Beta omega 😀 "]);
+    expect(editableParagraphs(copy).map(({ text }) => text)).toEqual(["Review", " Copy ", "📄 Beta omega 😀 "]);
   });
 
   it("rejects a package without a Word main document", () => {
     expect(() => openDocx(new TextEncoder().encode("Unreadable DOCX"))).toThrow();
+  });
+
+  it("reads the DOCM body and preserves its VBA project without exposing editable paragraphs", () => {
+    const original = new Uint8Array(readFileSync(resolve(here, "../../../../qa-ui-auto-tests/fixtures/taoffice/macro-notes.docm")));
+    const docm = openDocx(original);
+    const macro = docm.parts["word/vbaProject.bin"];
+    expect(macro.byteLength).toBeGreaterThan(0);
+    expect(docm.xml).toContain("This is a macro word processing document");
+    expect(docm.editable).toBe(false);
+    expect(docm.paragraphs).toEqual([]);
+    expect(unzipSync(docxPreviewBytes(docm, new Map()))["word/vbaProject.bin"]).toEqual(macro);
+    expect(saveDocxCopy(docm, new Map())).toBe(original);
+    expect(() => saveDocxCopy(docm, new Map([[0, "Override"]]))).toThrow();
   });
 });
 

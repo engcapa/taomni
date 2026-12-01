@@ -10,7 +10,7 @@ def archive(first: bytes, *, native: bool) -> tuple[bytes, str]:
     large = b"TaOffice archive extraction fixture.\n" * (786_432 if native else 4_096)
     result = io.BytesIO()
     with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as bundle:
-        bundle.writestr("notes/readme.txt", first)
+        bundle.writestr("notes/readme.txt", first, compress_type=zipfile.ZIP_STORED)
         # Native cancellation runs against independent files and real IO.
         for index in range(512 if native else 4):
             bundle.writestr(f"series/file-{index:04}.txt", first)

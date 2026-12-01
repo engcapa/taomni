@@ -18,7 +18,7 @@ from .taoffice_locked_pdf import document as locked_pdf_fixture
 from .taoffice_pdf import document as pdf_fixture
 from .taoffice_tar import archives as tar_fixtures, compressed_text
 from .taoffice_media_file import large_webm
-from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures
+from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures, macro_fixture
 from .explorer_files import PNG
 
 TEXT = "File open original\nSecond line\n中文\n"
@@ -92,6 +92,15 @@ def setup(ctx: Any) -> None:
             bundle.writestr("file.txt", "First entry is safe.")
             bundle.writestr("../notes.txt", "This entry must be rejected.")
         files["unsafe.zip"] = rejected.getvalue()
+    if ctx.case_id == "TC-TAOFFICE-115":
+        for name, member in (("signed-sample.apk", "assets/readme.txt"), ("signed-library.jar", "data/readme.txt")):
+            extension = name.rsplit(".", 1)[-1]
+            files[name] = (TAOFFICE_ASSETS / name).read_bytes()
+            ctx.values[f"taoffice_{extension}_sha"] = hashlib.sha256(files[name]).hexdigest()
+            with zipfile.ZipFile(io.BytesIO(files[name])) as signed:
+                ctx.values[f"taoffice_{extension}_entry_sha"] = hashlib.sha256(signed.read(member)).hexdigest()
+    if ctx.case_id == "TC-TAOFFICE-117":
+        ctx.values["file_open_recovery_sha"] = hashlib.sha256(files["recovery.txt"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-009":
         files.update(tar_fixtures(TEXT.encode(), PNG))
         ctx.values["taoffice_tar_sha"] = hashlib.sha256(files["quarterly.TAR.GZ"]).hexdigest()
@@ -118,26 +127,63 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_wav_sha"] = hashlib.sha256(files["sample.wav"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-001":
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
-        files["Review.mpp"] = (TAOFFICE_ASSETS / "linked-tasks.mpp").read_bytes()
+        files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {"TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034"}:
         files["report.pdf"] = pdf_fixture()
         files["locked.pdf"] = locked_pdf_fixture()
         files["damaged.pdf"] = b"This is not a PDF."
         ctx.values["taoffice_pdf_sha"] = hashlib.sha256(files["report.pdf"]).hexdigest()
         ctx.values["taoffice_locked_pdf_sha"] = hashlib.sha256(files["locked.pdf"]).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-015", "TC-TAOFFICE-016", "TC-TAOFFICE-019", "TC-TAOFFICE-020"}:
+    if ctx.case_id in {
+        "TC-TAOFFICE-015", "TC-TAOFFICE-016", "TC-TAOFFICE-019", "TC-TAOFFICE-020",
+        "TC-TAOFFICE-063", "TC-TAOFFICE-064", "TC-TAOFFICE-072", "TC-TAOFFICE-073",
+        "TC-TAOFFICE-089", "TC-TAOFFICE-090", "TC-TAOFFICE-093", "TC-TAOFFICE-094",
+        "TC-TAOFFICE-097", "TC-TAOFFICE-098", "TC-TAOFFICE-133", "TC-TAOFFICE-134",
+        "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
+    }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id in {"TC-TAOFFICE-035", "TC-TAOFFICE-036"}:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))
     if ctx.case_id in {"TC-TAOFFICE-049", "TC-TAOFFICE-050"}:
         files.update(legacy_fixtures(TAOFFICE_ASSETS, ctx.values))
-    if ctx.case_id in {"TC-TAOFFICE-017", "TC-TAOFFICE-018"}:
+    if ctx.case_id in {"TC-TAOFFICE-107", "TC-TAOFFICE-108"}:
+        files["macro-notes.docm"] = (TAOFFICE_ASSETS / "macro-notes.docm").read_bytes()
+        ctx.values["taoffice_macro_word_sha"] = hashlib.sha256(files["macro-notes.docm"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-109", "TC-TAOFFICE-110"}:
+        files.update(macro_fixture(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id == "TC-TAOFFICE-134":
+        files.update(macro_fixture(TAOFFICE_ASSETS, {}))
+        ctx.values["taoffice_macro_excel_sha"] = hashlib.sha256(files["macro-workbook.xlsm"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-105", "TC-TAOFFICE-106"}:
+        files["sales-analysis.xlsx"] = (TAOFFICE_ASSETS / "sales-analysis.xlsx").read_bytes()
+        ctx.values["taoffice_sales_sha"] = hashlib.sha256(files["sales-analysis.xlsx"]).hexdigest()
+    if ctx.case_id in {
+        "TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079", "TC-TAOFFICE-091",
+        "TC-TAOFFICE-099", "TC-TAOFFICE-100", "TC-UIC-DLG-pdf-protection-native",
+        "TC-UIC-DLG-pdf-split-browser", "TC-UIC-DLG-pdf-split-native",
+    }:
         files["order-form.pdf"] = (TAOFFICE_ASSETS / "order-form.pdf").read_bytes()
         ctx.values["taoffice_pdf_form_sha"] = hashlib.sha256(files["order-form.pdf"]).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-021", "TC-TAOFFICE-022"}:
+    if ctx.case_id in {"TC-TAOFFICE-074", "TC-TAOFFICE-092"}:
+        files["locked-order-form.pdf"] = (TAOFFICE_ASSETS / "locked-order-form.pdf").read_bytes()
+        ctx.values["taoffice_locked_form_sha"] = hashlib.sha256(files["locked-order-form.pdf"]).hexdigest()
+    if ctx.case_id == "TC-TAOFFICE-080":
+        files["redaction-review.pdf"] = (TAOFFICE_ASSETS / "redaction-review.pdf").read_bytes()
+        ctx.values["taoffice_redaction_sha"] = hashlib.sha256(files["redaction-review.pdf"]).hexdigest()
+    if ctx.case_id in {
+        "TC-TAOFFICE-021", "TC-TAOFFICE-022", "TC-TAOFFICE-061", "TC-TAOFFICE-062", "TC-TAOFFICE-066",
+        "TC-TAOFFICE-067", "TC-TAOFFICE-101", "TC-TAOFFICE-102", "TC-TAOFFICE-103", "TC-TAOFFICE-104",
+        "TC-TAOFFICE-111", "TC-TAOFFICE-112", "TC-TAOFFICE-113", "TC-TAOFFICE-114",
+    }:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."
         ctx.values["taoffice_word_sha"] = hashlib.sha256(files["planning-notes.docx"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-070", "TC-TAOFFICE-071"}:
+        files["planning-textboxes.docx"] = (TAOFFICE_ASSETS / "planning-textboxes.docx").read_bytes()
+        ctx.values["taoffice_word_box_sha"] = hashlib.sha256(files["planning-textboxes.docx"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-118", "TC-TAOFFICE-119"}:
+        files["planning-pagination.docx"] = (TAOFFICE_ASSETS / "planning-pagination.docx").read_bytes()
+        ctx.values["taoffice_word_pagination_sha"] = hashlib.sha256(files["planning-pagination.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-053", "TC-TAOFFICE-054"}:
         for extension in ("doc", "odt", "rtf"):
             name = f"legacy-notes.{extension}"
@@ -166,15 +212,17 @@ def setup(ctx: Any) -> None:
         plan = (TAOFFICE_ASSETS / "shift-work.mppx").read_bytes()
         files["shift-work.xml" if native else "shift-work.mppx"] = plan
         ctx.values["taoffice_schedule_sha"] = hashlib.sha256(plan).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-029", "TC-TAOFFICE-030"}:
-        files["linked-tasks.mpp"] = (TAOFFICE_ASSETS / "linked-tasks.mpp").read_bytes()
-        files["damaged.mpp"] = b"This is not a Project file."
-        digest = hashlib.sha256(files["linked-tasks.mpp"]).hexdigest()
-        ctx.values["taoffice_mpp_sha"] = digest
-        if not native:
-            ctx.values["taoffice_mpp_preview"] = json.dumps({
-                "hash": digest, "xml": (TAOFFICE_ASSETS / "linked-tasks-preview.xml").read_text(encoding="utf-8"),
-            })
+    if ctx.case_id in {"TC-TAOFFICE-029", "TC-TAOFFICE-030"} or ctx.case_id.startswith(
+        "TC-UIC-DLG-project-excel-"
+    ):
+        plan = (TAOFFICE_ASSETS / "shift-plan.mppx").read_bytes()
+        files["shift-plan.mppx"] = plan
+        files["project-edited.xlsx"] = (TAOFFICE_ASSETS / "project-edited.xlsx").read_bytes()
+        files["quarterly.xlsx"] = (TAOFFICE_ASSETS / "quarterly.xlsx").read_bytes()
+        ctx.values["taoffice_schedule_sha"] = hashlib.sha256(plan).hexdigest()
+        ctx.values["taoffice_edited_workbook_sha"] = hashlib.sha256(files["project-edited.xlsx"]).hexdigest()
+        ctx.values["taoffice_edited_workbook_path"] = str(TAOFFICE_ASSETS / "project-edited.xlsx")
+        ctx.values["taoffice_generic_workbook_path"] = str(TAOFFICE_ASSETS / "quarterly.xlsx")
     if ctx.case_id in {"TC-TAOFFICE-055", "TC-TAOFFICE-056"}:
         data = (TAOFFICE_ASSETS / "exchange-de.mpx").read_bytes()
         files["exchange-de.mpx"] = data
@@ -195,11 +243,27 @@ def setup(ctx: Any) -> None:
             files[name] = (TAOFFICE_ASSETS / name).read_bytes()
             ctx.values[f"taoffice_legacy_{extension}_sha"] = hashlib.sha256(files[name]).hexdigest()
         files["legacy-damaged.ppt"] = b"This is not a PowerPoint document."
-    if ctx.case_id in {"TC-TAOFFICE-039", "TC-TAOFFICE-040"}:
+    if ctx.case_id in {"TC-TAOFFICE-039", "TC-TAOFFICE-040", "TC-TAOFFICE-068", "TC-TAOFFICE-069",
+                       "TC-TAOFFICE-075", "TC-TAOFFICE-076", "TC-TAOFFICE-077", "TC-TAOFFICE-078",
+                       "TC-TAOFFICE-083", "TC-TAOFFICE-084", "TC-TAOFFICE-085", "TC-TAOFFICE-086",
+                       "TC-TAOFFICE-087", "TC-TAOFFICE-088", "TC-TAOFFICE-095", "TC-TAOFFICE-096",
+                       "TC-UIC-DLG-ppt-slide-show-browser", "TC-UIC-DLG-ppt-picture-align-browser",
+                       "TC-UIC-DLG-ppt-picture-align-native",
+                       "TC-UIC-DLG-ppt-slide-show-native"}:
         data = (TAOFFICE_ASSETS / "ppt-review.pptx").read_bytes()
         files["ppt-review.pptx"] = data
         files["ppt-damaged.pptx"] = b"This is not a PowerPoint package."
         ctx.values["taoffice_ppt_sha"] = hashlib.sha256(data).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-095", "TC-TAOFFICE-096", "TC-UIC-DLG-ppt-picture-align-browser",
+                       "TC-UIC-DLG-ppt-picture-align-native"}:
+        picture = TAOFFICE_ASSETS / "ppt-insert-picture.png"
+        files[picture.name] = picture.read_bytes()
+        ctx.values["taoffice_ppt_picture_input"] = str(picture.resolve())
+    if ctx.case_id in {"TC-TAOFFICE-081", "TC-TAOFFICE-082"}:
+        name = "ppt-master-layout.pptx"
+        data = (TAOFFICE_ASSETS / name).read_bytes()
+        files[name] = data
+        ctx.values["taoffice_master_ppt_sha"] = hashlib.sha256(data).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-041", "TC-TAOFFICE-042", "TC-TAOFFICE-057", "TC-TAOFFICE-058"}:
         for name, key in (("visio-routing.vsdx", "modern"), ("visio-legacy.vsd", "legacy")):
             asset = "visio-routing-office.vsdx" if key == "modern" else name
@@ -207,6 +271,17 @@ def setup(ctx: Any) -> None:
             files[name] = data
             ctx.values[f"taoffice_visio_{key}_sha"] = hashlib.sha256(data).hexdigest()
         files["visio-damaged.vsdx"] = b"This is not a Visio document."
+    if ctx.case_id in {"TC-TAOFFICE-122", "TC-TAOFFICE-123", "TC-UIC-DLG-taoffice-drawio-save-as-browser",
+                       "TC-UIC-DLG-taoffice-drawio-save-as-native"}:
+        data = (TAOFFICE_ASSETS / "visio-editable.drawio").read_bytes()
+        files["visio-editable.drawio"] = data
+        files["visio-damaged.drawio"] = b"<mxfile><diagram>incomplete"
+        ctx.values["taoffice_drawio_sha"] = hashlib.sha256(data).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-120", "TC-TAOFFICE-121"}:
+        for name, key in (("visio-glued-routing.vsdx", "glued"), ("visio-legacy.vsd", "legacy")):
+            data = (TAOFFICE_ASSETS / name).read_bytes()
+            files[name] = data
+            ctx.values[f"taoffice_visio_{key}_sha"] = hashlib.sha256(data).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-043", "TC-TAOFFICE-044", "TC-TAOFFICE-045", "TC-TAOFFICE-046"}:
         for name, key in (("media-legacy.avi", "legacy"), ("media-edit.webm", "edit"),
                           ("media-legacy.flv", "legacy_flv"), ("media-legacy.wmv", "legacy_wmv"), ("media-legacy.rm", "legacy_rm")):

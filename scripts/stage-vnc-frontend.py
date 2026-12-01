@@ -17,10 +17,12 @@ SCREENSHOT_ASSETS = {
 def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, Path]:
     if slug not in {"rdp-client", "vnc-client", "mail", "mfa", "screenshot", "sockscap",
                     "rdp-server", "vnc-server", "servers", "taoffice-pdf", "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-video",
-                    "taoffice-ppt", "taoffice-visio", "taoffice-image"}:
+                    "taoffice-ppt", "taoffice-visio", "taoffice-image", "calculator"}:
         raise ValueError("Unexpected module")
     expected = {"index.js"}
     directories = set()
+    if slug == "calculator":
+        expected.add("Decimal.js-LICENSE.md")
     if slug == "screenshot":
         directories.add("screenshot-ocr")
         expected.add("recorder.js")
@@ -28,19 +30,34 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
     if slug == "taoffice-pdf":
         directories.update({"pdfjs", "pdfjs/cmaps", "pdfjs/iccs", "pdfjs/standard_fonts", "pdfjs/wasm"})
         expected.update({"pdfjs/LICENSE", "pdfjs/pdf.worker.mjs", "pdf-lib-LICENSE.md"})
+    if slug in {"taoffice-excel", "taoffice-ppt", "taoffice-word"}:
+        directories.add("BetterOffice-LICENSES")
+        expected.update({
+            "BetterOffice-LICENSE",
+            "BetterOffice-LICENSES/MIT-ruzstd.txt", "BetterOffice-LICENSES/MIT-twox-hash.txt",
+            "BetterOffice-LICENSES/MIT-wuff.txt",
+        })
+    if slug == "taoffice-excel":
+        expected.update({"workbook.worker.txt", "xlsx-wasm.wasm"})
     if slug == "taoffice-video":
         expected.add("mediabunny-LICENSE.txt")
     if slug == "taoffice-ppt":
         expected.update({"slide-engine.js", "slide-engine.sandbox.html", "PPTXViewJS-LICENSE.txt", "Chart.js-LICENSE.txt",
                          "JSZip-LICENSE.txt", "PptxGenJS-LICENSE.txt", "OfficeParser-LICENSE.txt",
-                         "legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt"})
+                         "legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt",
+                         "slide-structure.worker.txt", "presentation-wasm.wasm"})
     if slug == "taoffice-visio":
-        expected.update({"visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt"})
+        expected.update({
+            "visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt",
+            "drawio-editor.sandbox.html", "drawio-resources.zip", "LICENSE.diagrams-net.txt",
+        })
     if slug == "taoffice-image":
         expected.update({"heif.wasm", "heif-third-party-notices.txt"})
     if slug == "taoffice-word":
         expected.update({"legacy-doc.worker.txt", "legacy-office.worker.txt", "doc-converter_bg.wasm",
-                         "doc-converter-NOTICES.txt", "OfficeParser-LICENSE.txt"})
+                         "doc-converter-NOTICES.txt", "OfficeParser-LICENSE.txt", "wordEngine.worker.txt", "word-edit.wasm",
+                         "BetterOffice-fonts-NOTICES.txt", "Word-NotoCJK-LICENSE.txt", "word-font-cjk.otf",
+                         *(f"word-font-{style}.ttf" for style in ("normal", "bold", "italic", "bold-italic"))})
     if with_receipt:
         expected.add("receipt.json")
     files = {}
@@ -73,7 +90,7 @@ def frontend_receipt(files: dict[str, Path], source: str, tooling: str, slug: st
         if artifact.stat().st_size == 0:
             raise ValueError("Empty module frontend file")
     receipt = {"sourceSha": source, "toolingSha": tooling, "slug": slug, "sha256": digests["index.js"]}
-    if slug in {"screenshot", "taoffice-pdf", "taoffice-video", "taoffice-ppt", "taoffice-visio", "taoffice-image", "taoffice-word"}:
+    if slug in {"calculator", "screenshot", "taoffice-pdf", "taoffice-excel", "taoffice-video", "taoffice-ppt", "taoffice-visio", "taoffice-image", "taoffice-word"}:
         receipt["files"] = digests
     return receipt
 

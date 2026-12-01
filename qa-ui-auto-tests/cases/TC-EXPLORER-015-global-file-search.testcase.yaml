@@ -46,7 +46,7 @@ steps:
 - press: {selector: '[data-testid="file-search-input"]', key: ArrowDown}
 - assert_focus_on: '[data-testid="file-search-result"]${fixture.global_file_match}'
 - press: Enter
-- wait_for: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-kind="text"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-kind="text"][data-active="true"]'
 - assert_text_equals: {selector: '[data-testid="viewer-editor"] .cm-line', equals: '${fixture.global_text}'}
 - assert_not_visible: '[data-testid="global-search-modal"]'
 - assert_no_runtime_errors: null
@@ -82,7 +82,7 @@ verification:
     - {step: 31, expectation: A noncontiguous filename query retrieves the unique file and full path.}
     - {step: 34, expectation: Escape restores the dedicated palette button.}
     - {step: 38, expectation: Arrow Down selects the intended file.}
-    - {step: 40, expectation: Enter opens the Explorer text viewer.}
+    - {step: 40, expectation: Enter opens the exact result in the dedicated Tao Notepad workspace.}
     - {step: 41, expectation: The editor contains the unique fixture text.}
     - {step: 42, expectation: Opening the target dismisses the parent palette.}
     results: [28, 31, 34, 38, 40, 41, 42]

@@ -47,7 +47,7 @@ describe("FileHandlerRegistry and Open With integration (V-49 / V-50)", () => {
     await openFile("/docs/weekly.docx", { context: "explorer" });
     const tabs = useExplorerStore.getState();
     expect(tabs.tabs.map((tab) => tab.fileViewer?.kind)).toEqual(["document", "document"]);
-    expect(tabs.activeTabId).toBe(tabs.tabs[0].id);
+    expect(tabs.activeDocumentTabs["taoffice-word"]).toBe(tabs.tabs[0].id);
   });
 
   it("names the responsible document module in Open With", () => {
@@ -62,7 +62,7 @@ describe("FileHandlerRegistry and Open With integration (V-49 / V-50)", () => {
     expect(docxItems.some((item) => item.testId === "file-open-with-notepad")).toBe(true);
 
     expect(txtItems.some((item) => item.testId === "file-open-with-taoffice")).toBe(false);
-    expect(txtItems.find((item) => item.testId === "file-open-with-taomni")?.label).toBe("Taomni Notepad");
+    expect(txtItems.find((item) => item.testId === "file-open-with-taomni")?.label).toBe("Tao Notepad");
   });
 
   it("offers TaOffice for document associations and opens untitled Notepad documents", () => {

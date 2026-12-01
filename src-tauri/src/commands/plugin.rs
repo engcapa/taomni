@@ -49,6 +49,11 @@ pub async fn plugin_set_enabled(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<PluginRecord, String> {
+    let _rates = if !enabled && slug == super::plugin_rates::CALCULATOR {
+        Some(state.rate_updates.quiesce(false).await?)
+    } else {
+        None
+    };
     #[cfg(target_os = "macos")]
     let _sockscap_disable = if !enabled && slug == taomni_sockscap_api::SLUG {
         Some(state.legacy.sockscap.prepare_module_disable().await?)
@@ -153,6 +158,11 @@ pub async fn plugin_uninstall(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<PluginRecord, String> {
+    let _rates = if slug == super::plugin_rates::CALCULATOR {
+        Some(state.rate_updates.quiesce(true).await?)
+    } else {
+        None
+    };
     let registry = state.plugins.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         registry
@@ -192,6 +202,9 @@ pub async fn plugin_invoke(
     request_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Value, taomni_plugin_api::RpcError> {
+    if slug == super::plugin_rates::CALCULATOR && super::plugin_rates::handles(&command) {
+        return super::plugin_rates::invoke(&state, &command, payload).await;
+    }
     if (slug == crate::vnc::MODULE_SLUG && command.starts_with("vnc/"))
         || (slug == taomni_server_process::vnc::SLUG
             && taomni_server_process::vnc::COMMANDS.contains(&command.as_str()))

@@ -1,0 +1,84 @@
+id: TC-TAOFFICE-071
+title: Reopen body and header text boxes saved by the signed Word module
+description: Edit positioned body and header text boxes, save to the original DOCX, and verify that their position and unrelated content remain readable on reopening.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, native-boundary, crash-regression]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FOC-02, UI-LST-05, UI-PAT-15, UI-FBK-03]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- dblclick: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Body textbox note"]'
+- assert_focus_on: '[data-testid="taoffice-word-textbox-paragraph"]'
+- fill: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', value: '正文合同备注'}
+- press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
+- press: {selector: '[data-testid="taoffice-word-sheet"][data-page="1"] [data-testid="taoffice-word-textbox-select"][aria-label="Text box · Header textbox note"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-word-textbox-paragraph"]'
+- fill: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', value: '页眉合同备注'}
+- press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Escape}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-textboxes.docx', sha256: '${fixture.taoffice_word_box_sha}'}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 正文合同备注"]'
+- assert_count: {selector: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 页眉合同备注"]', equal: 2}
+- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Separate textbox note"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-word-textbox').style.left === '2in' &&
+      Math.abs(document.querySelector('.taoffice-word-textbox').getBoundingClientRect().width - 205 * 96 / 72) < 1
+- screenshot: word-native-textboxes.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: edit-page-and-header-boxes
+    ui_standard: [UI-FOC-02, UI-LST-05, UI-PAT-15]
+    requirement: Double-click and Enter edit the corresponding body and header box. Escape restores focus to the body.
+    actions: [21, 23, 24, 26]
+    checkpoints:
+    - {step: 22, expectation: Double-click opens the body box input.}
+    - {step: 25, expectation: Escape returns to the previous body paragraph.}
+    - {step: 27, expectation: The first page header box receives input focus.}
+    results: [22, 25, 27]
+  - id: saved-textbox-contents
+    ui_standard: [UI-FBK-03]
+    requirement: The original remains byte-identical until the user saves. Reopening reads the edited boxes and their original geometry.
+    actions: [31, 33, 35, 37]
+    checkpoints:
+    - {step: 30, expectation: Unsaved text leaves the original byte digest intact.}
+    - {step: 32, expectation: Saving the original clears the dirty state.}
+    - {step: 38, expectation: The reopened body box contains its new Chinese note.}
+    - {step: 39, expectation: The reopened header note is used on both pages.}
+    - {step: 40, expectation: The unrelated body box is preserved.}
+    - {step: 41, expectation: The saved body's position and width are preserved.}
+    results: [30, 32, 38, 39, 40, 41]
+  visual:
+  - {check: The body and header boxes render on their pages after saving, method: automated, reason: The case checks the reopened layout and captures the page.}
+  native:
+  - {check: Real original path save from the independent Word module, method: automated, reason: Reopening the same filesystem path reads the new contents.}

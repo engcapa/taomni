@@ -1,3 +1,4 @@
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { type StateCreator } from "zustand";
 import type { Tab } from "../../types";
 import { t as tr } from "../../lib/i18n";
@@ -24,12 +25,14 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   addTab: (tab) =>
     set((s) => {
+      const activeSideTab = ["home", "workspaces", "agents", "explorer"].includes(s.activeSideTab)
+        || isDocumentWorkspace(s.activeSideTab) ? "sessions" : s.activeSideTab;
       if (tab.type === "servers") {
         const existing = s.tabs.find((item) => item.type === "servers");
         if (existing) {
           return {
             activeTabId: existing.id,
-            activeSideTab: ["home", "workspaces", "agents", "explorer"].includes(s.activeSideTab) ? "sessions" : s.activeSideTab,
+            activeSideTab,
             tabFilter: null,
             terminalSplitActive: false,
             statusMessage: tr("status.openedTab", { title: existing.title }),
@@ -51,7 +54,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       return {
         tabs: nextTabs,
         activeTabId: tab.id,
-        activeSideTab: ["home", "workspaces", "agents", "explorer"].includes(s.activeSideTab) ? "sessions" : s.activeSideTab,
+        activeSideTab,
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         // A freshly opened tab must be visible, so drop any active focus filter.
@@ -312,7 +315,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       return {
         activeTabId: id,
         ...(s.mergeToolWindowRail && tab?.type !== "welcome" ? { sidebarCollapsed: s.sidebarCollapsedByGroup[sidebarRailGroup(tab?.type)] } : {}),
-        activeSideTab: tab?.type === "welcome" ? "home" : s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "agents" || s.activeSideTab === "explorer" ? "sessions" : s.activeSideTab,
+        activeSideTab: tab?.type === "welcome" ? "home" : s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "agents" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab) ? "sessions" : s.activeSideTab,
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         terminalSplitActive: tab?.type === "terminal" ? s.terminalSplitActive : false,

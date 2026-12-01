@@ -1,4 +1,4 @@
-export type NotepadHostKind = "explorer" | "main" | "workspace";
+export type NotepadHostKind = "explorer" | "main" | "workspace" | "notepad";
 
 export interface NotepadHostContext {
   host: NotepadHostKind;

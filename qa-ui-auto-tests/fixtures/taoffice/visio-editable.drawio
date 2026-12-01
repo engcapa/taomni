@@ -1,0 +1,16 @@
+<mxfile host="app.diagrams.net" agent="QA" version="28.0.0">
+<diagram id="routing" name="Routing"><mxGraphModel page="1" pageWidth="770" pageHeight="450" background="#f8fafc">
+    <root><mxCell id="0"/><mxCell id="1" parent="0"/>
+      <object id="intake" label="Routing intake" reference="custom-ref"><mxCell parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;">
+        <mxGeometry x="48" y="72" width="165" height="68" as="geometry"/>
+      </mxCell></object>
+      <mxCell id="delivery" parent="1" vertex="1" value="&lt;b&gt;Delivery&lt;/b&gt;" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;gradientColor=#82b366;strokeColor=#82b366;">
+        <mxGeometry x="340" y="62" width="140" height="88" as="geometry"/>
+      </mxCell>
+      <mxCell id="route" parent="1" edge="1" source="intake" target="delivery" value="Next" style="edgeStyle=orthogonalEdgeStyle;rounded=0;dashed=1;endArrow=block;strokeColor=#6c8ebf;">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="270" y="106"/></Array></mxGeometry>
+      </mxCell>
+    </root>
+  </mxGraphModel></diagram>
+<diagram id="delivery-notes" name="Delivery notes">lVPBcoMgEP0a7gKjTa/RNL303DONqzDF4ABp9e+7CkEdm5n24Mzy3tvH7lMJL7vhbEUv30wNmrCsFy0QXhHGKD4ReFe1lwHND9mCv4JqpQ8Ef54JfiK8tMb4UHVDCXryVXWQhe6XB2y608LV/6WhtebWhybnRw1rlB/3bvGCL7AehhUU3c9gOvB2RElk87juuD1+L4ncR8zkKg16FwoXR0rOyzZYxIV+X+5qPLg4sNC3uBxhhcZbjgqLdioq0AoXmoaOHUGA9kmzi8hJ0U/l1IG89B1OUVEsG6V1abSxs5A3TcMuF8Sdt+YTVkxdfBR5kcx3mW6TT2/qYdR0GzVlu6jpU76P+vD/pPG4fKIzt/oH+OkH</diagram>
+</mxfile>

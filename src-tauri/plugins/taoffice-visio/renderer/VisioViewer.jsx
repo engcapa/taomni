@@ -1,6 +1,9 @@
+export { createDocument } from "./createDocument.js";
+
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { usePendingAction } from "../../../crates/taomni-plugin-api/frontend/ui/usePendingAction";
 import { VisioPages } from "./VisioPages.jsx";
+import { DrawioEditor } from "./DrawioEditor.jsx";
 import { openVisio } from "./visioDocument.js";
 import styles from "./visio.css?inline";
 
@@ -10,6 +13,12 @@ const { useEffect, useState } = React;
 export default function VisioViewer({ document: source, active }) {
   const { locale } = i18n.useLocale();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
+  return source.extension.toLowerCase() === "drawio"
+    ? <DrawioEditor source={source} label={label} locale={locale} />
+    : <VisioDocument source={source} label={label} active={active} />;
+}
+
+function VisioDocument({ source, label, active }) {
   const [state, setState] = useState(null);
   const [retry, setRetry] = useState(0);
   const [systemError, setSystemError] = useState("");
@@ -54,7 +63,8 @@ export default function VisioViewer({ document: source, active }) {
             {openSystem}
           </div>
         </div>
-        : <VisioPages initialPages={state.pages} diagram={state.diagram} source={source} active={active} label={label} openSystem={openSystem} />}
+        : <VisioPages initialPages={state.pages} diagram={state.diagram} topology={state.topology}
+            source={source} active={active} label={label} openSystem={openSystem} />}
     {systemError && <p className="taoffice-visio-status" role="alert">
       {label("系统应用打开失败。请检查文件关联。", "Could not open the system app. Check the file association.")} {systemError}
     </p>}

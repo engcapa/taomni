@@ -1,0 +1,131 @@
+id: TC-TAOFFICE-078
+title: PowerPoint saves a shape's new position and size to the original PPTX
+description: Exercise zoom, shape movement and resize in the signed plugin, then reopen the original PPTX.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-DND-05, UI-FBK-03, UI-FOC-02, UI-KEY-06, UI-OTH-01, UI-PAT-15, UI-ZOOM-03]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', key: Alt+Shift+ArrowRight}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"][data-shape-y="2743200"]:not([data-shape-x="731520"])'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+ArrowRight}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]:not([data-shape-width="2926080"])'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+Tab}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"][data-shape-y="2743200"][data-shape-height="2514600"]:not([data-shape-x="731520"]):not([data-shape-width="2926080"])'
+- screenshot: reopened-slide-shape.png
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: Home}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '10%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: Shift+ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '20%'}
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '60'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-slide-page"]', property: width, equals: '768px'}
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-fit"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-zoom-fit"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-slide-viewport"]', name: data-fit, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- screenshot: fitted-signed-slide.png
+- assert_no_runtime_errors: null
+- press: {selector: '.taoffice-ppt-statusbar [data-testid="taoffice-ppt-notes-toggle"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-notes-toggle"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'false'}
+- assert_not_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    timeout_sec: 4
+    expression: >-
+      document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().height === 0
+      && Math.abs(document.querySelector('.taoffice-ppt-slide-viewport').getBoundingClientRect().bottom
+        - document.querySelector('.taoffice-ppt-statusbar').getBoundingClientRect().top) <= 1
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Space}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'true'}
+- assert_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: persist-shape-transform
+    ui_standard: [UI-DND-05, UI-FBK-03, UI-FOC-02, UI-PAT-15]
+    requirement: Keyboard move and resize affect the selected canvas shape and save through the original PPTX path.
+    actions: [20, 22, 24, 27, 31]
+    checkpoints:
+    - {step: 21, expectation: A horizontal move changes x and preserves y.}
+    - {step: 23, expectation: Resize changes the shape width.}
+    - {step: 25, expectation: Shift+Tab returns focus to the same shape.}
+    - {step: 26, expectation: The original PPTX bytes are intact before Save.}
+    - {step: 28, expectation: The original-path operation clears the dirty state.}
+    - {step: 33, expectation: The reopened shape preserves the new x and width and the original y and height.}
+    results: [21, 23, 25, 26, 28, 33]
+  - id: native-slide-zoom
+    ui_standard: [UI-FOC-02, UI-OTH-01, UI-PAT-15, UI-ZOOM-03]
+    requirement: The native slide viewport scales the reopened image and shape hit target while the slide remains clean.
+    actions: [36, 38, 40, 41, 43, 45]
+    checkpoints:
+    - {step: 37, expectation: Home selects the low slider bound.}
+    - {step: 39, expectation: Holding Shift advances ten percentage points.}
+    - {step: 42, expectation: The 16 to 9 slide is 768 CSS pixels wide at 60 percent.}
+    - {step: 44, expectation: The pointer selects the shape in the visibly scaled slide.}
+    - {step: 46, expectation: Fit retains focus on its own button.}
+    - {step: 47, expectation: The live slide viewport reports fitted mode.}
+    - {step: 48, expectation: The previously selected shape remains selected.}
+    - {step: 49, expectation: Scaling and selection leave the reopened presentation clean.}
+    - {step: 51, expectation: Scaling the reopened presentation causes no runtime errors.}
+    results: [37, 39, 42, 44, 46, 47, 48, 49, 51]
+  - id: signed-normal-notes
+    ui_standard: [UI-FOC-02, UI-KEY-06, UI-PAT-15, UI-ZOOM-03]
+    requirement: A packaged viewport refits after the status bar closes notes. The slide's saved shape stays hittable and the current note is restored when notes reopen.
+    actions: [52, 57, 59]
+    checkpoints:
+    - {step: 53, expectation: The status bar control keeps keyboard focus after hiding notes.}
+    - {step: 54, expectation: Closed notes are reported by the same control.}
+    - {step: 56, expectation: The native viewport reaches the status bar and notes consume no height.}
+    - {step: 58, expectation: The refitted native canvas selects the saved shape at its new hit position.}
+    - {step: 60, expectation: Space reopens the notes from the keyboard.}
+    - {step: 62, expectation: The original speaker note remains intact after reopening its pane.}
+    - {step: 63, expectation: The shape remains selected through the geometry change.}
+    - {step: 64, expectation: Selection and note visibility keep the saved deck clean.}
+    - {step: 65, expectation: The native viewport and note transitions cause no runtime errors.}
+    results: [53, 54, 56, 58, 60, 62, 63, 64, 65]
+  visual:
+  - {check: Edited shape on the reopened slide, method: automated, reason: The case captures the decoded original-path output.}
+  native:
+  - {check: Save through a signed module and reopen the same path, method: automated, reason: The case installs the signed package and loads the edited slide from disk.}
+  - {check: The installed renderer scales the reopened canvas and hit target together, method: automated, reason: The case measures slide width and clicks the shape in the packaged WebView.}

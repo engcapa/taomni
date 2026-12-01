@@ -88,7 +88,7 @@ export async function decodePsd(bytes, signal) {
   for (const thumbnail of findThumbnails(bytes, view, resources)) {
     try {
       const preview = await decodeThumbnail(thumbnail, signal);
-      if (preview) return preview;
+      if (preview) return { ...preview, origin: "embedded" };
     } catch (error) {
       signal?.throwIfAborted();
       if (error.code === "image-preview-size") oversized = true;
@@ -100,8 +100,9 @@ export async function decodePsd(bytes, signal) {
   const mergedTransparency = layers.length >= 6 && view.getUint32(layers.start) >= 2
     && view.getUint32(layers.start) <= layers.length - 4 && view.getInt16(layers.start + 4) < 0;
   try {
-    return await decodeComposite(bytes.subarray(layers.end + 2), { ...header, transparent: mergedTransparency },
+    const preview = await decodeComposite(bytes.subarray(layers.end + 2), { ...header, transparent: mergedTransparency },
       view.getUint16(layers.end), signal);
+    return { ...preview, origin: "composite" };
   } catch (error) {
     if (oversized && error.code === "psd-no-preview") throw previewSizeError();
     throw error;

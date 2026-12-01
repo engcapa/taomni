@@ -1,0 +1,8 @@
+{
+  "name": "@taomni/taoffice-ppt-renderer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@betteroffice/pptx": "0.6.1"
+  }
+}

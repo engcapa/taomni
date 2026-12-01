@@ -521,6 +521,7 @@ const dict = {
     codeWorkspace: "Code workspace…",
     fileExplorer: "File Explorer",
     codeWorkspaceActions: "Code workspace actions",
+    calculator: "Calculator",
     mfa: "MFA authenticator",
   },
   ribbon: {

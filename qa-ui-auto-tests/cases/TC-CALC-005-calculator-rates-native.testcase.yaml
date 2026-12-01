@@ -1,0 +1,67 @@
+id: TC-CALC-005
+title: Signed calculator preserves its bundled quote after an invalid independent proxy
+covers: [F-CALC-1, F-Modules-1]
+tags: [calculator, ui-contract, native-boundary]
+modes: [native]
+fixtures: [reset_db, calculator_signed]
+ui_standard: [UI-DLG-04, UI-DLG-07, UI-FBK-03, UI-FBK-04]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: calculator-rates-qa
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: '[data-testid="module-offline-install"]'
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.calculator_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.calculator_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- click: '[data-testid="module-action-enable-calculator"]'
+- wait_for: '[data-testid="module-action-open-calculator-calculator"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-calculator"]'
+- select_option: {selector: '[data-testid="calculator-mode"]', value: financial}
+- fill: {selector: '[data-testid="calculator-expression"]', value: '100'}
+- assert_text: {selector: '[data-testid="calculator-conversion-result"]', contains: '108.94 USD'}
+- press: {selector: '[data-testid="calculator-rates"]', key: Enter}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="calculator-rate-proxy-mode"]', name: value, equals: app}
+- select_option: {selector: '[data-testid="calculator-rate-proxy-mode"]', value: custom}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- press: {selector: '[data-testid="calculator-rate-refresh"]', key: Enter}
+- wait_for: '[data-testid="calculator-rate-error"]'
+- assert_text: {selector: '[data-testid="calculator-rate-error"]', contains: Using the last verified rates}
+- press: Escape
+- assert_focus_on: '[data-testid="calculator-rates"]'
+- assert_text: {selector: '[data-testid="calculator-conversion-result"]', contains: '108.94 USD'}
+- press: {selector: '[data-testid="calculator-rates"]', key: Enter}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="calculator-rate-proxy-mode"]', name: value, equals: custom}
+- select_option: {selector: '[data-testid="calculator-rate-proxy-mode"]', value: none}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- press: Escape
+- press: {selector: '[data-testid="calculator-rates"]', key: Enter}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="calculator-rate-proxy-mode"]', name: value, equals: none}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: strict-independent-native-proxy
+    ui_standard: [UI-DLG-04, UI-DLG-07, UI-FBK-03, UI-FBK-04]
+    requirement: A signed calculator saves its own routes and the native update surfaces the invalid custom proxy while the bundled quote stays usable.
+    actions: [8, 10, 13, 17, 20, 22, 25, 28, 31, 34]
+    checkpoints:
+    - {step: 9, expectation: A separately signed calculator package finishes installing.}
+    - {step: 16, expectation: The bundled rate converts 100 EUR to 108.94 USD.}
+    - {step: 19, expectation: Application proxy is initially selected.}
+    - {step: 24, expectation: The failure tells the user that verified rates remain available.}
+    - {step: 26, expectation: Dismissal returns focus to Exchange rates.}
+    - {step: 27, expectation: The quote still uses the bundled rate.}
+    - {step: 30, expectation: Reopening loads the separate custom proxy choice.}
+    - {step: 36, expectation: Reopening also loads the saved direct connection choice.}
+    results: [9, 16, 19, 24, 26, 27, 30, 36]
+  visual:
+  - {check: Proxy status and modal focus, method: automated, reason: Checks the signed renderer's visible error and focus.}
+  native:
+  - {check: Native route validation and persisted proxy mode, method: automated, reason: The module invokes the core proxy resolver and reloads the stored configuration.}

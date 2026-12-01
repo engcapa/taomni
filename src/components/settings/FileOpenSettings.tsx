@@ -19,7 +19,7 @@ const GROUPS: Array<{ id: string; extensions: string[]; zh: string; en: string; 
   { id: "markdown", extensions: ["md", "markdown"], zh: "Markdown 编辑器（实时渲染）", en: "Markdown editor (live rendering)", handler: "taomni" },
   { id: "html", extensions: ["html", "htm"], zh: "HTML 预览", en: "HTML preview", handler: "taomni" },
   { id: "source", extensions: ["ts", "tsx", "js", "jsx", "rs", "py", "java", "go", "c", "cpp"], zh: "Code editor (Code Workspace)", en: "Code editor (Code Workspace)", handler: "workspace" },
-  { id: "binary", extensions: ["pdf", "docx", "xlsx", "pptx", "mpp", "vsdx"], zh: "文档", en: "Documents", handler: "taoffice", officeEligible: true },
+  { id: "binary", extensions: ["pdf", "docx", "xlsx", "pptx", "mpx", "vsdx"], zh: "文档", en: "Documents", handler: "taoffice", officeEligible: true },
 ];
 const KNOWN_EXTENSIONS = new Set(GROUPS.flatMap((group) => group.extensions));
 const SELECTABLE_HANDLERS: readonly FileHandler[] = ["taomni", "notepad", "workspace", "system"];

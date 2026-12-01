@@ -48,7 +48,7 @@ def validate(ctx, args):
 
 def operate(ctx, args, path, click=None):
     from .folder_dialog import linux_dialog, run_picker
-    title = args.get("title", TITLES[args["kind"]])
+    title = args.get("title") or TITLES[args["kind"]]
     step_index = getattr(getattr(ctx, "fixture_context", None), "step_index", 0)
     record = {"kind": args["kind"], "action": args["action"], "path": str(path) if path else None,
               "title": title, "trigger": args.get("trigger"), "step_index": step_index, "passed": False}

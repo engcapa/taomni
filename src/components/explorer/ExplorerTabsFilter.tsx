@@ -25,7 +25,8 @@ const CATEGORY_LABEL: Record<ExplorerTabCategory, [string, string]> = {
 /** Toolbar entry to search and filter the open Explorer tabs without closing any. */
 export function ExplorerTabsFilter() {
   const label = useExplorerLabels();
-  const tabs = useExplorerStore((s) => s.tabs);
+  const allTabs = useExplorerStore((s) => s.tabs);
+  const tabs = useMemo(() => allTabs.filter((tab) => !tab.fileWorkspace), [allTabs]);
   const activeTabId = useExplorerStore((s) => s.activeTabId);
   const filter = useExplorerUiStore((s) => s.tabFilter);
   const [open, setOpen] = useState(false);

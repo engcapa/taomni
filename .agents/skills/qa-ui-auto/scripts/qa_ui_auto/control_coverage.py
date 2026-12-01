@@ -70,7 +70,7 @@ INTERACTIVE_VERBS = {
     "middle_click",
     "click", "dblclick", "right_click", "hover", "drag_to", "drag_path", "native_click",
     "native_pointer_drag", "native_window_drag", "os_file_drag",
-    "native_folder_dialog", "native_file_dialog", "native_paste", "terminal_file_link",
+    "native_folder_dialog", "native_file_dialog", "native_copy", "native_paste", "terminal_file_link",
     "fill", "type", "send_keys", "terminal_input", "press", "blur", "select_option", "upload_file",
     "set_check", "send_text_via_label", "open_session", "click_menu",
     "quick_connect", "auth", "attach_sftp", "set_remote_path",

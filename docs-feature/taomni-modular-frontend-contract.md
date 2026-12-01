@@ -21,15 +21,37 @@
 
 查看器仅向已启用且持有 `fs.readUserFile` 的渲染器传入当前文件的读取操作。核心按当前清单版本与实际扩展名重新检查权限，并拒绝读取应用的配置、数据和缓存目录。关闭文件或停用模块会释放已打开的媒体流。发布器通过 `documentPermissions` 传递文档权限，使旧核心可以继续读取目录中的其他模块。核心逐包验证文档声明和权限。
 
-TaOffice Project 可通过原生模块导入 `.mpp`。核心为 Project 的 `.mpp` 源文件生成 `.xml` 另存建议名，并限制副本扩展名为 `.xml`。原生命令在用户选定目的地后重新验证源授权，沿用只读副本、应用目录保护和禁止覆盖的规则。TC-TAOFFICE-029 检查浏览器导出名与源字节，TC-TAOFFICE-030 验证签名宿主、原生另存和副本重开。
+TaOffice Project 读取 MPX 和 MSPDI，支持以 `.xlsx` 工作簿导出、编辑和导回任务排程。MPP 是仅导出格式，签名宿主在 Windows 上调用已激活的 Microsoft Project 桌面应用生成。核心在用户选定目的地后重新验证源授权，沿用只读副本、应用目录保护和禁止覆盖的规则。TC-TAOFFICE-029、030 和 119 验证工作簿导出和导回、取消及源文件字节。
 
 TaOffice PDF 与 TaOffice Media 声明了独立版本和四个包平台，两者均为纯前端模块。PDF.js、worker、字体和解码资产随 PDF 包签名。媒体模块使用平台 WebView 解码，在 Matroska 设备播放不可用时，通过同一个文档授权准备 MP4 或 WebM 兼容副本。Mediabunny 的发行版本、许可证和前端构建回执随模块交付。模块自身不写入用户文件或持有业务数据，清单中的备份路径和旧表迁移列表均为空。
 
 核心归档查看器支持 ZIP/CBZ、7z、TAR，以及 gzip、bzip2、xz、Zstandard 压缩的 TAR 和单文件。原生命令按条目读取并校验展开范围，在目标目录下暂存结果，校验完成后以禁止覆盖的方式提交。单文件压缩打开一个条目，解压直接生成文件。TC-TAOFFICE-006/009/010/011 覆盖核心归档视图和实际文件字节，TC-TAOFFICE-009 同时进入纯核心崩溃回归。浏览器预览支持常规 USTAR、gzip TAR 和单文件 gzip，TC-TAOFFICE-012 验证 7z 的桌面打开提示。
 
+核心直接依赖 `zip` 9.9.0，启用 `deflate-flate2`。`archive-compat` 回归（TC-TAOFFICE-051/052）分别校验同一 ZIP 中 Stored 成员、Deflate 成员及源包的 SHA-256，并验证取消后恢复。模块包、备份、DeepSeek 附件和 LSP 的 ZIP 路径使用同一核心版本。Windows 上 `tauri-plugin-updater` 2.11.0 仍解析到 `zip` 4.6.1，Windows 专用别名保留它的 Deflate 支持。工作区锁文件中的 Calamine、Excel 宿主及其它 9.x 消费者同步解析到 9.9.0。
+
+本地 Word 查看器通过可选的 `document.saveOriginal` 提交字节。核心用窗口、活动模块版本和同一打开句柄的文件身份与摘要建立租约。模块只提交请求 ID、编辑修订和候选字节。旧模块与非本地来源仍可使用其清单允许的查看和副本接口。Word 清单为原件备份声明 `plugins/taoffice-word/data/document-versions`。已有数据使用 schema 1，首次原路径提交时按文档建立版本目录。TC-TAOFFICE-061/062 覆盖原路径回读和保留冲突草稿，TC-TAOFFICE-021/022 覆盖独立副本与原稿脏状态。
+
+DOCM 和 XLSM 使用同一文档读取契约，传入 `document.readOnly: true`，写入和草稿回调为空。各插件解析格式内容。TC-TAOFFICE-107 至 110 覆盖普通文件入口、原生签名安装与源文件摘要。
+
+TaOffice Image 0.2.0 使用现有文档协议读取本地 PNG/JPEG，并通过 `document.copyExtensions` 协商 `png` 和 `jpg` 副本格式。核心按打开的文件和当前模块版本授权另存，写入时核对目标扩展名并保证目标路径为新文件。普通 PNG/JPEG 浏览仍可在仅装核心的配置中使用。TC-TAOFFICE-126/127 验证显式路由、像素读回和副本结果。Core-only 图片回归继续使用 F-FILEOPEN-1 的既有查看器用例。
+
+Explorer 可向已启用的 TaOffice 前端请求可选的 `createDocument(extension)`。调用只传扩展名，返回 `Uint8Array`，允许同步返回或 Promise。Core 把生成结果交给现有创建命令。该命令的可选 `content` 参数使用字节列表，最大 4 MiB，发布到发起目录中的精确新路径。当前写入权限和普通 `local_create_entry` 调用方式继续适用。TC-TAOFFICE-128/129 验证模块前端、文件创建和工作区路由。仅 Core 的 Explorer 仍由 TC-EXPLORER-013/014 覆盖。
+
+TaOffice Visio 0.2.0 通过 `document.copyExtensions` 协商 `drawio` 能力，以 `document.saveCopy(bytes, { extension: "drawio" })` 提交由独立插件生成的图形。核心向 Visio 授权该副本扩展名，继续检查当前文档授权、目标扩展名、受保护路径和重名，沿用原子提交。旧版核心提供它支持的导出入口。插件沿用四平台签名矩阵、API 1、schema 1 及空备份清单。TC-TAOFFICE-120/121 核对输出、源文件哈希与取消路径。
+
+TaOffice PDF 0.3.0 以独立签名宿主解析和重开保存候选。原生渲染器 API 提供可选的 `api.native`，由支持此字段的核心指出原生 IPC 是否可用。浏览器与旧核心使用 PDF 的副本模式。普通本地 PDF 使用同一原路径提交和版本目录契约，清单的数据 schema 继续使用 1。TC-TAOFFICE-065 覆盖同一文件连续写入两次、表单值读回和外部修改后的冲突。加密 PDF 目前使用由宿主验证的加密副本。
+
+当前核心可通过同一租约列出、读取和恢复已确认的备份。Word 0.5.1 在清单中登记 `plugins/taoffice-word/data/document-drafts`，并通过可选的 `document.drafts` 持久化压缩的 DOCX 检查点。核心将待发布记录重新解压校验后再原子替换。恢复绑定文件摘要和修订，并在窗口间独占草稿。TC-TAOFFICE-066 覆盖保留草稿、重启、继续编辑、原路径保存和精确恢复备份。
+
+PowerPoint 0.3.6 通过同一可选草稿租约登记 `plugins/taoffice-ppt/data/document-drafts`，保存完整的 PPTX 检查点。普通视图的待保存幻灯片、版式和备注可随草稿恢复。TC-TAOFFICE-083/084 从「保留草稿」验证重开和原件保护。原路径备份通过「恢复上一版本」返回。
+
 解压任务由当前应用配置持有。查看器显示准备、提取、校验、提交和终态，支持键盘取消、恢复和清除暂存文件。任务编号、输出目标和进度随查看器重开恢复，原生应用重启后会发现未完成的任务。已完成成员保存在目标目录下的独立暂存区，恢复时检查源压缩包和目的地的文件系统身份、源包的 SHA-256，以及暂存文件的大小和 SHA-256。固实格式重新遍历解码流。已校验结果通过一次禁止覆盖的重命名发布。TC-TAOFFICE-051/052 进入纯核心崩溃回归，并通过 UI-BTN-03、UI-FBK-04、UI-A11Y-03 和 UI-PAT-09 核对操作和进度。
 
+核心归档查看器用同一 ZIP 读入路径打开 APK 和 JAR。ZIP 和 7z 的新建及另存副本使用当前应用配置的压缩任务，按发起目录或源归档恢复状态。写入者在目标目录暂存候选，重开比较每个成员的字节摘要，再用禁止覆盖的原子操作发布。压缩中断后重试从头生成候选。核心 API 1 下更新的归档任务命令接受可选 `compression` 字段，省略时选中解压任务。TC-TAOFFICE-115 至 117 进入纯核心验证选集。
+
 PDF 工具栏使用应用按钮和字号。文档区域聚焦时，Windows/Linux 使用 Ctrl+F、Ctrl+=、Ctrl+-、Ctrl+0，macOS 使用 ⌘F、⌘=、⌘-、⌘0。查找输入接受 Enter 和 ↑/↓，在匹配页之间移动时保留输入焦点。Esc 回到原按钮或文档区域。按钮提示显示对应平台键位。TC-TAOFFICE-007 覆盖 UI-FND-13、UI-PAT-05/15 和 UI-ZOOM-02/03，TC-TAOFFICE-008 在原生 WebView 中验证查找、大纲跳转及缩放。媒体模块播放地址被 WebView 拒绝时，通过同一文档授权读取上限为 32 MiB 的本地 Blob，再尝试播放一次。
+
+macOS WKWebView 的媒体源允许核心签发的 `http://127.0.0.1:<port>/media/<token>` 地址。TC-TAOFFICE-026 用超过 32 MiB 准备上限的 WebM 文件验证原生流读取、实际播放、切换标签后的暂停及源文件摘要。
 
 加密 PDF 在当前文档内显示密码输入。Enter 提交，Esc 结束当前解码任务，用户可在同一标签重开提示。密码交给当前 PDF.js 任务后清空。TC-TAOFFICE-007/008 使用实际 AES-128 PDF 覆盖 UI-INP-02/04/06/07、错误反馈、重新打开和原始文件摘要。
 
@@ -40,6 +62,8 @@ PDF 0.1.4 在表单面板显示普通 AcroForm 文本、复选框和单选列表
 PDF 0.1.5 将表单更改同步到当前页面的画布。重绘保持当前缩放、文字层和表单输入焦点。TC-TAOFFICE-017/018 在保存前验证画布中的复选标记。
 
 PDF 0.2.0 增加页面旋转、前后移动、移除和批注工具。指针或键盘均可添加高亮、方框、墨迹和便笺。批注和表单编辑共用文档的未保存状态及另存操作。授权、备份和数据结构沿用 API 1。TC-TAOFFICE-033/034 从文件浏览器验证编辑与副本重开。
+
+PDF 0.3.4 通过现有文档租约声明草稿。加密检查点以 Vault 认证密文入库，备份会保留配套 Vault。PDF 宿主确认文件未加密时，渲染器可通过草稿写入的可选保护字段启用普通检查点。其它已安装模块沿用现有写入参数。TC-TAOFFICE-091/092 验证草稿恢复、锁定反馈、密码重试及原件读回。
 
 文档副本复用应用的 Tauri 文件对话框。核心通过调用方窗口打开对话框，以原文档目录和建议文件名初始化面板，返回后再次检查模块版本、文件权限和目标目录。原生用例操作属于 Taomni 进程的 GTK、AppKit 或 Windows 保存面板。
 
@@ -75,6 +99,8 @@ TaOffice Media 0.1.2 在已加载且聚焦的播放器中支持 Space 播放或�
 
 文档来源增加可选 `copyExtensions` 与 `saveCopy(bytes, { extension })`。核心按模块限制输出扩展名，Media 可另存 MP4 或 WebM，Visio 可另存 SVG 或 PDF。模块在 `copyExtensions` 提供目标格式时开放相应操作，以兼容较早的 API 1 核心。系统对话框和原始文件保护由核心负责。
 
+PowerPoint 的文档来源增加可选 `choosePicture()`。核心在所属窗口打开系统选择器，用户确认后重新校验当前文档的插件版本和授权，读取已选择的 PNG 或 JPEG，单张上限 8 MiB。取消返回 `null`。PowerPoint 插件负责解码尺寸、绑定选图时的幻灯片和编辑修订，以及写入 PPTX 部件。浏览器与没有该方法的 API 1 核心继续使用本地文件输入。TC-TAOFFICE-095/096 和 TC-UIC-DLG-ppt-picture-align-native 验证选图、取消、焦点及重开。
+
 Media 0.3.0 的原生宿主使用模块包内的 FFmpeg 库处理 AVI、FLV、WMV 和 RM 等旧格式。浏览器预览在支持 WebCodecs 的环境中使用 Mediabunny。转换分别限制输入和输出为 32 MiB，原生直播放继续流式读源。另存支持以毫秒为精度裁剪，按原比例缩小，并输出 VP8/Opus WebM 或 H.264/AAC MP4。处理期间可取消，转换数据随标签或宿主释放。TC-TAOFFICE-043 至 046 验证转换前预览、恢复、播放和副本重开。
 
 Media 0.3.2 在 macOS WKWebView 中预先转换 WebM，并通过相同签名宿主处理 Matroska 的兼容播放。准备播放优先选择设备支持的 MP4/H.264/AAC，缺少支持时保留 WebM。主动准备 WebM 若收到核心的 `too_large:` 读限制则退回已有授权流；权限、取消或解码错误不触发这条回退。显式另存继续使用用户选择的格式。事件观察只保留最多 48 条容器、解码、seek 和切源状态，不保留路径或源字节。观察器在 `HAVE_CURRENT_DATA` 且时长为有效正数后才读取 seekable/buffered，避免 WebKitGTK 将未就绪管线的未知时长改成当前位置；尚未读取的区间明确记为 null，timelineSampled 为 false。API 1、文档授权、32 MiB 边界、取消和清理、数据 schema 1、空迁移及空备份声明均沿用已有契约。四目标签名前端输入已覆盖整个 frontend 目录，包含观察器；没有新增控件或选择器，既有 testid 目录继续适用。003/005 记录实际 WAV 元数据，025/026、031/032 与 045 核对 UI-KEY-03/05/06 和实际 seeked 事件，026 还播放超过 32 MiB 的合法 WebM 并核对暂停及源摘要，043/044/046 保留导出重开的回归。
@@ -95,6 +121,7 @@ TaOffice Image 0.1.0 接管 HEIC、HEIF、PSD、CR2、NEF、ARW 和 DNG 的只�
 | `zustand` | `create`、`createStore`、`useStore` |
 | `icons` | 显式公开的 Check、Loader2、Package、RefreshCw、X |
 | `i18n` | `getLocale`、`t`、`useLocale`、`useT` |
+| `ui.AnchoredMenu` | 可选。SDK 的 `ModuleActionMenu` 传入翻译后的菜单项和当前窗口的触发控件。支持该字段的宿主使用与核心一致的键盘导航和焦点恢复。早期宿主显示共享对话框。 |
 | `formatShortcutDisplay` | 按当前平台显示快捷键。兼容旧版核心的模块可以回退到平台对应的标签 |
 
 组件的类型以 `src/lib/pluginFrontendHost.ts` 为准：
@@ -142,3 +169,7 @@ interface PluginFrontendProps {
 | 生命周期、晚到结果、render 错误、取消、保存清理和关闭失败 | pluginFrontendStore、pluginFrontendHost、PluginTabPane、PluginDetachedWindow 等单元 | 进程内行为；不能替代 native 副作用 |
 
 上述新增场景必须取得匹配源码的 runner 证据，并与受影响功能及完整 browser/native crash-regression 一起验收。验签成功不证明操作系统签名、Gatekeeper、TCC、性能预算或真实业务迁移，后者仍由 G 门和升级任务分别验证。
+
+TaOffice Visio 0.4.0 由已有文档宿主接收 .drawio。签名前端包携带 diagrams.net 的隔离文档、离线资源和许可证。新核心对本地 .drawio 提供可选的 `document.saveOriginal`、草稿及备份租约，并将显式 VSDX 请求限定在 .drawio 来源。已有读取及同格式副本回调继续兼容。Visio 数据 schema 为 1，新增声明的版本和草稿路径由 Core 按 profile 惰性创建。TC-TAOFFICE-122/123 检查文件会话与格式写出，TC-TAOFFICE-124/125 检查独立工作区路由。
+
+计算器签名包包含 Decimal.js 许可证，签名前端回执绑定入口和许可证的字节摘要。0.1.1 在渲染器 API 可选声明 `calculatorRateUpdates` 时启用汇率更新。核心代理只允许从固定的 ECB HTTPS 地址获取更新，签名宿主验证后将快照写入其 profile 数据目录。旧渲染器继续通过原有接口加载，旧核心上的计算器使用已验证或随包提供的快照。TC-CALC-003/005 分别覆盖安装与窗口生命周期、代理选择与失败反馈。 [计算器设计](tools-calculator-design.md)

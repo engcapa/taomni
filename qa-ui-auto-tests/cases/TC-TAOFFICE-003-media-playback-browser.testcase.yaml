@@ -32,14 +32,14 @@ steps:
     expect_truthy: true
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/sample.wav', sha256: '${fixture.taoffice_wav_sha}'}
 - media_playback_trace: {phase: metadata}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="damaged.wav"]'
 - wait_for: '[data-testid="taoffice-media-error"]'
 - press:
     selector: '[data-testid="taoffice-media-retry"]'
     key: Enter
 - wait_for: '[data-testid="taoffice-media-error"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="sample.wav"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] audio[data-ready="true"]'
 - assert_count:

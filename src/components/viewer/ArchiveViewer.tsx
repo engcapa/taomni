@@ -8,6 +8,7 @@ import type { FileViewerTabInfo } from "../../types";
 import { useViewerLabels } from "./viewerLabels";
 import { ArchiveExtractionPanel } from "./ArchiveExtractionPanel";
 import { useArchiveExtraction } from "./useArchiveExtraction";
+import { useArchiveCompression } from "./ArchiveCompression";
 import "./archiveViewer.css";
 
 const PAGE_SIZE = 100;
@@ -29,6 +30,10 @@ export function ArchiveViewer({ viewer, active = true, workspaceId, host }: {
   const extractTo = useRef<HTMLButtonElement>(null);
   const focusFrom = useRef<HTMLElement>(null);
   const extraction = useArchiveExtraction(path, active);
+  const format = /\.zip$/i.test(path) ? "zip" : /\.7z$/i.test(path) ? "7z" : null;
+  const source = format && entries && !viewer.readOnlyReason && viewer.source !== "remote-temp" && viewer.source !== "mail-attachment"
+    ? { path, entries, format } as const : undefined;
+  const compression = useArchiveCompression({ owner: source ? path : "", active, initial: [], source, workspaceId });
   const job = extraction.job;
   const extracting = job !== null && archiveExtractionActive(job.phase);
   const extractionBlocked = working || !extraction.ready || extracting || job?.canResume || !!extraction.pending;
@@ -109,12 +114,16 @@ export function ArchiveViewer({ viewer, active = true, workspaceId, host }: {
       <button type="button" className="taomni-btn" ref={extractTo} disabled={extractionBlocked || !entries?.length}
         aria-busy={extraction.pending === "start"} data-testid="archive-extract-to"
         onClick={(event) => extract(event.currentTarget, false)}>{label("解压到…", "Extract to…")}</button>
+      {source && <button type="button" className="taomni-btn" {...compression.controls} data-testid="archive-compression-copy">
+        {label("另存归档副本…", "Save archive copy…")}
+      </button>}
     </header>
     {viewer.readOnlyReason && <p role="status">{viewer.readOnlyReason}</p>}
     {error && <p role="alert" className="fv-banner warn" data-testid="archive-error">{error}</p>}
     {working && <p role="status">{label("正在处理…", "Working…")}</p>}
     {extraction.error && <p role="alert" className="fv-banner warn" data-testid="archive-error">{extraction.error}</p>}
     <ArchiveExtractionPanel path={path} extraction={extraction} fallback={extractHere.current ? extractHere : extractTo} focusFrom={focusFrom} />
+    {compression.body}
     {!entries && !error && <p role="status">{label("正在读取压缩包…", "Reading archive…")}</p>}
     {entries && <div className="archive-list">
       <table aria-label={label("压缩包内容", "Archive contents")}><thead><tr>

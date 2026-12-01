@@ -39,6 +39,10 @@ def setup_image(ctx):
     _setup(ctx, "taoffice-image", "image")
 
 
+def setup_calculator(ctx):
+    _setup(ctx, "calculator", "calculator")
+
+
 def _setup(ctx, slug, name):
     if ctx.cfg["app"]["mode"] != "native":
         raise ValueError("A signed TaOffice package requires the native installer")

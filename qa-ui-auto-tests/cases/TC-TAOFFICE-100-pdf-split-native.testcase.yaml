@@ -1,0 +1,95 @@
+id: TC-TAOFFICE-100
+title: Save and reopen independently editable pages from the signed PDF module
+description: Edit a field on page two, cancel extraction in the system picker, split at page two, and reopen the two saved PDFs.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-pdf, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-BTN-03, UI-BTN-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+timeout_sec: 400
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-form-toggle"]:enabled'
+- press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- select_option: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]:enabled', value: North}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-extract-page"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-pdf-partition-cancel"]'
+- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-pdf-partition-confirm"]'}
+- wait_for: '[data-testid="taoffice-pdf-partition-confirm"]:enabled'
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 2'}
+- press: {selector: '[data-testid="taoffice-pdf-partition-cancel"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-pdf-extract-page"]'
+- press: {selector: '[data-testid="taoffice-pdf-split-document"]', key: Enter}
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/order-part-b.pdf
+    trigger: '[data-testid="taoffice-pdf-partition-confirm"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-merge-pages"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
+- assert_file_contains: {path: '${fixture.file_open_root}/order-part-b.pdf', contains: '%PDF-'}
+- press: {selector: '[data-testid="taoffice-pdf-merge-pages"]', key: Control+s, macos_key: Meta+s}
+- wait_for: {selector: '[data-testid="taoffice-pdf-save-output"]', timeout_sec: 60}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-pdf"]', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Purchase request}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-part-b.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Delivery details}
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Region"]:has(option[value="North"]:checked)'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: split-signed-pdf
+    ui_standard: [UI-BTN-03, UI-BTN-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+    requirement: The split and extraction commands capture the source revision, and a native chooser cancellation leaves the source and selection intact.
+    actions: [24, 26, 29, 32, 37, 45, 51, 55]
+    checkpoints:
+    - {step: 25, expectation: The dialog initially focuses its cancellation button.}
+    - {step: 27, expectation: The dialog can retry after the native chooser closes.}
+    - {step: 28, expectation: Cancelling the native chooser leaves both pages in the draft.}
+    - {step: 30, expectation: Closing the dialog returns to the extraction command.}
+    - {step: 33, expectation: Focus moves to the available merge command after creating part B.}
+    - {step: 34, expectation: Part A in the editor holds only page 1.}
+    - {step: 35, expectation: Export has no effect on the original file until Save.}
+    - {step: 36, expectation: Part B is a real PDF in the chosen location.}
+    - {step: 48, expectation: The original reopens to its first page.}
+    - {step: 54, expectation: The split copy reopens to the second source page.}
+    - {step: 56, expectation: The export includes the committed form value from the source revision.}
+    results: [25, 27, 28, 30, 33, 34, 35, 36, 48, 54, 56]
+  visual:
+  - {check: Independent page and field views, method: automated, reason: Both PDFs reopen to one visible page with the expected text.}
+  native:
+  - {check: Native extraction and split confirmation, method: automated, reason: The system save chooser and two actual PDF files are used.}

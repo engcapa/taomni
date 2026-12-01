@@ -1,0 +1,67 @@
+id: TC-TAOFFICE-118
+title: Paginate a Chinese Word contract and keep the editing focus through reflow
+description: Render four measured pages with two sections and verify Chinese composition, page association and zoom.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-INP-06, UI-FOC-02, UI-ZOOM-02, UI-PAT-15]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 25}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-word-paragraph\x3d"5"]').closest('article').dataset.page === '2' &&
+      document.querySelector('[data-word-paragraph\x3d"14"]').closest('article').dataset.page === '4'
+- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '110%'}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="5"]', key: Control+Home, macos_key: Meta+ArrowLeft}
+- compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="5"]', text: '已审核 ', during_key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="5"]'
+- eval_readonly:
+    expression: >-
+      document.activeElement.textContent.startsWith('已审核 采购条款 05') &&
+      document.activeElement.closest('article').dataset.page === '2'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="5"]', key: Control+z, macos_key: Meta+z}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="5"]'
+- eval_readonly: {expression: "document.activeElement.textContent.startsWith('采购条款 05')"}
+- screenshot: word-paginated-chinese.png
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-pagination.docx', sha256: '${fixture.taoffice_word_pagination_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-pagination-chinese
+    ui_standard: [UI-INP-06, UI-FOC-02, UI-ZOOM-02, UI-PAT-15]
+    requirement: The same Chinese paragraphs stay on their measured pages while zoom and IME preserve the active editor.
+    actions: [12, 16, 18, 19, 23]
+    checkpoints:
+    - {step: 13, expectation: The bundled layout worker publishes a compatible page map.}
+    - {step: 14, expectation: The status shows the four pages of the fixture.}
+    - {step: 15, expectation: Clause 05 and the second section begin on pages 2 and 4.}
+    - {step: 17, expectation: Keyboard zoom raises the page scale to 110 percent.}
+    - {step: 20, expectation: Escape during composition leaves the same paragraph focused.}
+    - {step: 21, expectation: The committed prefix appears in clause 05 on page 2.}
+    - {step: 22, expectation: The page count remains stable for this edit.}
+    - {step: 24, expectation: Undo keeps the same paragraph focused.}
+    - {step: 25, expectation: One Undo removes the IME text.}
+    - {step: 27, expectation: The source digest is preserved before saving.}
+    results: [13, 14, 15, 17, 20, 21, 22, 24, 25, 27]
+  visual:
+  - {check: Contract page and zoom, method: automated, reason: The case records the paginated Chinese editing surface.}
+  native:
+  - {check: Signed pagination and saved DOCX, method: external, reason: TC-TAOFFICE-119 runs against the installed plugin.}

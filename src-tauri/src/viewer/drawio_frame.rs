@@ -8,9 +8,9 @@ use std::sync::OnceLock;
 const PREFIX: &str = "/_drawio-renderer/";
 const BRIDGE: &str = include_str!("../../../src/components/viewer/markdown/drawioFrame.js");
 const ENGINE: &str =
-    include_str!("../../../src/components/viewer/markdown/vendor/viewer-static.min.js");
+    include_str!("../../crates/taomni-plugin-api/frontend/drawio/vendor/viewer-static.min.js");
 const FONT: &[u8] =
-    include_bytes!("../../../src/components/viewer/markdown/vendor/architects-daughter.ttf");
+    include_bytes!("../../crates/taomni-plugin-api/frontend/drawio/vendor/architects-daughter.ttf");
 
 fn token() -> &'static str {
     static TOKEN: OnceLock<String> = OnceLock::new();

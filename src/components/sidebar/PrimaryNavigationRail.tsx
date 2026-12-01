@@ -4,11 +4,12 @@ import {
   Home,
   KeyRound,
   MessageSquare,
+  NotebookPen,
   PanelsTopLeft,
   Settings,
   Wrench,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useMainRailHostStore } from "../../stores/mainRailHostStore";
 import { ContextMenu } from "../ContextMenu";
 import { ScreenshotMenuButton } from "../screenshot/ScreenshotMenuButton";
@@ -24,6 +25,8 @@ import { LanguageSwitcher } from "../window/LanguageSwitcher";
 import { useAppThemeI18nLabel } from "../../lib/i18n/labels";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { useExplorerStore } from "../../stores/explorerStore";
+
+import { OfficeWorkspaceDrawer } from "./OfficeWorkspaceDrawer";
 
 const THEME_ORDER = ["light", "dark", "system"] as const;
 
@@ -59,7 +62,7 @@ export function PrimaryNavigationRail({
   const { mode: themeMode, setMode: setThemeMode } = useAppTheme();
   const themeLabel = useAppThemeI18nLabel();
   const activeSideTab = useAppStore((s) => s.activeSideTab);
-  const hasExplorerTabs = useExplorerStore((s) => s.tabs.length > 0);
+  const hasExplorerTabs = useExplorerStore((s) => s.tabs.some((tab) => !tab.fileWorkspace));
   const setActiveSideTab = useAppStore((s) => s.setActiveSideTab);
   const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const toggleFloatingMfa = useAppStore((s) => s.toggleFloatingMfa);
@@ -80,6 +83,7 @@ export function PrimaryNavigationRail({
     { mode: "workspaces", testId: "nav-mode-workspaces", label: t("platform.workspaces"), icon: <Boxes /> },
     { mode: "sessions", testId: "side-tab-sessions", label: t("sidebar.sideTabSessions"), icon: <PanelsTopLeft /> },
     { mode: "explorer", testId: "side-tab-explorer", label: t("menu.fileExplorer"), icon: <FolderOpen /> },
+    { mode: "notepad", testId: "side-tab-notepad", label: "Tao Notepad", icon: <NotebookPen /> },
     { mode: "tools", testId: "side-tab-tools", label: t("sidebar.sideTabTools"), icon: <Wrench /> },
   ];
 
@@ -90,8 +94,8 @@ export function PrimaryNavigationRail({
       else void openExplorer().catch((error) => useAppStore.getState().setStatusMessage(String(error)));
       return;
     }
-    if (mode === "home") {
-      setActiveSideTab("home");
+    if (mode === "home" || mode === "notepad") {
+      setActiveSideTab(mode);
       setSidebarCollapsed(true);
       return;
     }
@@ -129,8 +133,8 @@ export function PrimaryNavigationRail({
         <div ref={setMenuHost} data-testid="rail-app-menu-host" className="flex shrink-0 items-center justify-center" />
         <div data-testid="rail-mode-group" className="flex shrink-0 flex-col gap-1 px-1 py-1">
           {modes.map((entry) => (
+            <Fragment key={entry.mode}>
             <ToolWindowRailButton
-              key={entry.mode}
               item={{
                 id: entry.mode,
                 label: entry.label,
@@ -146,6 +150,8 @@ export function PrimaryNavigationRail({
                 if (entry.mode !== "explorer") setSidebarCollapsed(true);
               }}
             />
+            {entry.mode === "notepad" && <OfficeWorkspaceDrawer showNames={showNames} />}
+            </Fragment>
           ))}
         </div>
 

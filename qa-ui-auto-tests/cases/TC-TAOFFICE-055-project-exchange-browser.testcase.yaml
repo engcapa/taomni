@@ -26,7 +26,7 @@ steps:
 - click: '[data-testid="taoffice-project-open-system"]'
 - press: {selector: '[data-testid="taoffice-project-retry"]', key: Enter}
 - wait_for: '[data-testid="taoffice-project-error"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="exchange-de.mpx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="exchange-de.mpx"]'
 - wait_for: '[data-testid="taoffice-project-schedule"]'

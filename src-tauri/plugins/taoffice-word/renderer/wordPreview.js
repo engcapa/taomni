@@ -1,4 +1,5 @@
 import { parseAsync, renderDocument } from "docx-preview";
+import findHighlights from "./wordFindHighlight.css?inline";
 
 const options = {
   className: "taoffice-word-page",
@@ -17,5 +18,5 @@ export async function renderWordPreview(bytes) {
   }
   const policy = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
   return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'
-    + policy + '"></head><body style="margin:0">' + content.innerHTML + "</body></html>";
+    + policy + '"><style>' + findHighlights + '</style></head><body style="margin:0">' + content.innerHTML + "</body></html>";
 }

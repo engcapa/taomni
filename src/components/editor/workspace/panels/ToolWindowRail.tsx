@@ -262,9 +262,15 @@ export function ToolWindowRailButton({
   onClick,
   onContextMenu,
   onDoubleClick,
+  buttonRef,
+  menuId,
+  expanded,
 }: {
   item: ToolWindowRailItem;
   showNames?: boolean;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+  menuId?: string;
+  expanded?: boolean;
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onContextMenu?: (event: ReactMouseEvent, item: ToolWindowRailItem) => void;
   onDoubleClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
@@ -275,14 +281,17 @@ export function ToolWindowRailButton({
     onContextMenu: onContextMenu ? (event: ReactMouseEvent) => onContextMenu(event, item) : undefined,
   });
   const { onSelect: _onSelect, ...appearance } = item;
-  return <ToolWindowRailButtonView {...appearance} showNames={showNames} {...handlers} />;
+  return <ToolWindowRailButtonView {...appearance} showNames={showNames} buttonRef={buttonRef} menuId={menuId} expanded={expanded} {...handlers} />;
 }
 
 /** Stable visual inputs keep all unaffected stripe buttons out of file activation. */
 const ToolWindowRailButtonView = memo(function ToolWindowRailButtonView({
-  showNames, onClick, onDoubleClick, onContextMenu, ...item
+  showNames, onClick, onDoubleClick, onContextMenu, buttonRef, menuId, expanded, ...item
 }: Omit<ToolWindowRailItem, "onSelect"> & {
   showNames: boolean;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+  menuId?: string;
+  expanded?: boolean;
   onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onDoubleClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onContextMenu?: (event: ReactMouseEvent) => void;
@@ -293,6 +302,10 @@ const ToolWindowRailButtonView = memo(function ToolWindowRailButtonView({
   return (
     <button
       type="button"
+      ref={buttonRef}
+      aria-haspopup={menuId ? "menu" : undefined}
+      aria-controls={expanded ? menuId : undefined}
+      aria-expanded={expanded}
       role={item.testId?.startsWith("code-workspace-bottom-tab-") ? "tab" : undefined}
       data-testid={item.testId ?? `code-workspace-tool-rail-${item.id}`}
       data-tool-window-id={item.id}

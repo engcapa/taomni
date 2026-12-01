@@ -242,6 +242,7 @@ steps:
 
       '
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="authored.json"]'
 - wait_for: '[data-testid="file-viewer"][data-kind="text"]'
 - assert_items:
@@ -258,6 +259,7 @@ steps:
 - assert_count:
     selector: '[data-testid="file-viewer"]'
     equal: 0
+- click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-cmd-new"]'
 - click: '[data-testid="explorer-new-typed-file"]'
 - wait_for: '[data-testid="explorer-new-file-dialog"]'
@@ -268,6 +270,7 @@ steps:
     selector: '[data-testid="explorer-new-file-name"]'
     value: authored.ts
 - click: '[data-testid="explorer-new-file-create"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="authored.ts"][aria-selected="true"]'
 - assert_not_visible: '[data-testid="explorer-new-file-dialog"]'
 - assert_file_open_bytes:
@@ -367,8 +370,8 @@ verification:
     - 100
     - 101
     - 103
-    - 104
-    - 108
+    - 105
+    - 109
     checkpoints:
     - step: 18
       expectation: Successful creation closes the dialog.
@@ -415,11 +418,11 @@ verification:
       expectation: authored.json exists with exactly zero bytes, independently read from VFS or native disk.
     - step: 102
       expectation: authored.json saves exactly the authored UTF-8 source.
-    - step: 106
-      expectation: Reopened authored.json editor contains every saved line including its trailing newline.
     - step: 107
+      expectation: Reopened authored.json editor contains every saved line including its trailing newline.
+    - step: 108
       expectation: Reopening authored.json leaves all bytes unchanged.
-    - step: 109
+    - step: 110
       expectation: Closing the saved file releases its viewer before the next creation.
     results:
     - 18
@@ -444,45 +447,45 @@ verification:
     - 94
     - 95
     - 102
-    - 106
     - 107
-    - 109
+    - 108
+    - 110
   - id: R2
     requirement: New source files open in Code Workspace through Explorer’s Open with menu, save exact UTF-8 through the existing save command and survive renderer reload.
     actions:
-    - 110
-    - 111
+    - 112
     - 113
-    - 114
     - 115
-    - 119
-    - 120
-    - 121
+    - 116
+    - 117
     - 122
+    - 123
     - 124
     - 125
     - 127
     - 128
-    checkpoints:
-    - step: 117
-      expectation: Successful creation closes the dialog.
-    - step: 118
-      expectation: authored.ts exists with exactly zero bytes, independently read from VFS or native disk.
-    - step: 126
-      expectation: Code Workspace save writes all authored TypeScript bytes to the created file.
-    - step: 130
-      expectation: Reload recovers the actual loose source file and exact saved text.
-    - step: 131
-      expectation: Code recovery does not replace or truncate the saved source.
-    - step: 132
-      expectation: All preceding creation/edit/lifecycle actions have no uncaught renderer errors.
-    results:
-    - 117
-    - 118
-    - 126
     - 130
     - 131
-    - 132
+    checkpoints:
+    - step: 120
+      expectation: Successful creation closes the dialog.
+    - step: 121
+      expectation: authored.ts exists with exactly zero bytes, independently read from VFS or native disk.
+    - step: 129
+      expectation: Code Workspace save writes all authored TypeScript bytes to the created file.
+    - step: 133
+      expectation: Reload recovers the actual loose source file and exact saved text.
+    - step: 134
+      expectation: Code recovery does not replace or truncate the saved source.
+    - step: 135
+      expectation: All preceding creation/edit/lifecycle actions have no uncaught renderer errors.
+    results:
+    - 120
+    - 121
+    - 129
+    - 133
+    - 134
+    - 135
   visual:
   - check: New-file dialog and resulting editor/table layout.
     method: manual

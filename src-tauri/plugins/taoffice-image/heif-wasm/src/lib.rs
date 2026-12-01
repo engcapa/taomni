@@ -2,6 +2,10 @@ use std::borrow::Cow;
 
 use heic_rs::{DecodeOptions, Error, PixelLayout, context::Context};
 
+#[cfg(any(test, target_arch = "wasm32"))]
+mod raster;
+#[cfg(target_arch = "wasm32")]
+mod raster_wasm;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 

@@ -5,7 +5,7 @@ use crate::viewer::{
 };
 use tauri::{Manager, State, Window};
 
-async fn on_worker<T: Send + 'static>(
+pub(super) async fn on_worker<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(operation)
@@ -43,10 +43,32 @@ async fn viewer_archive_extract(
 #[tauri::command]
 async fn viewer_archive_job_status(
     path: String,
+    compression: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Option<viewer::archive::jobs::Snapshot>, String> {
     let profile = state.core.paths.data.clone();
-    on_worker(move || viewer::archive::jobs::status(&profile, &path)).await
+    on_worker(move || {
+        viewer::archive::jobs::job_status(&profile, &path, compression.unwrap_or(false))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn viewer_archive_compress_start(
+    owner: String,
+    request: viewer::archive::writer::Request,
+    state: State<'_, AppState>,
+) -> Result<viewer::archive::jobs::Snapshot, String> {
+    let profile = state.core.paths.clone();
+    on_worker(move || {
+        viewer::archive::jobs::start_compression(
+            &profile.data,
+            &[&profile.data, &profile.config, &profile.cache],
+            owner,
+            request,
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -68,30 +90,42 @@ async fn viewer_archive_job_start(
 async fn viewer_archive_job_cancel(
     path: String,
     id: String,
+    compression: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<viewer::archive::jobs::Snapshot, String> {
     let profile = state.core.paths.data.clone();
-    on_worker(move || viewer::archive::jobs::cancel(&profile, &path, &id)).await
+    on_worker(move || {
+        viewer::archive::jobs::cancel_job(&profile, &path, &id, compression.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]
 async fn viewer_archive_job_resume(
     path: String,
     id: String,
+    compression: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<viewer::archive::jobs::Snapshot, String> {
     let profile = state.core.paths.data.clone();
-    on_worker(move || viewer::archive::jobs::resume(&profile, path, &id)).await
+    on_worker(move || {
+        viewer::archive::jobs::resume_job(&profile, path, &id, compression.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]
 async fn viewer_archive_job_discard(
     path: String,
     id: String,
+    compression: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let profile = state.core.paths.data.clone();
-    on_worker(move || viewer::archive::jobs::discard(&profile, &path, &id)).await
+    on_worker(move || {
+        viewer::archive::jobs::discard_job(&profile, &path, &id, compression.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -175,6 +209,69 @@ async fn viewer_document_save_copy(
             output_extension.as_deref(),
         )
         .map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn viewer_document_select_picture(
+    path: String,
+    version: String,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Option<viewer::document_picture::DocumentPicture>, String> {
+    let registry = state.plugins.clone();
+    let profile = state.core.paths.clone();
+    on_worker(move || {
+        let roots = [&*profile.data, &*profile.config, &*profile.cache];
+        let source = viewer::document_access::approved_path(
+            &registry,
+            &roots,
+            &path,
+            "taoffice-ppt",
+            &version,
+        )?;
+        if viewer::is_owned_temp(&source) {
+            return Err("permission: Temporary documents are read-only".into());
+        }
+        let Some(selected) = viewer::document_picture::choose(&window, &source)? else {
+            return Ok(None);
+        };
+        viewer::document_access::approved_path(&registry, &roots, &path, "taoffice-ppt", &version)?;
+        viewer::document_picture::read(&selected, &roots).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn viewer_document_select_project_workbook(
+    path: String,
+    version: String,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Option<viewer::document_workbook::DocumentWorkbook>, String> {
+    let registry = state.plugins.clone();
+    let profile = state.core.paths.clone();
+    on_worker(move || {
+        let roots = [&*profile.data, &*profile.config, &*profile.cache];
+        let approved = || {
+            viewer::document_access::approved_path(
+                &registry,
+                &roots,
+                &path,
+                "taoffice-project",
+                &version,
+            )
+        };
+        let source = approved()?;
+        if viewer::is_owned_temp(&source) {
+            return Err("permission: Temporary documents are read-only".into());
+        }
+        let Some(selected) = viewer::document_workbook::choose(&window, &source)? else {
+            return Ok(None);
+        };
+        approved()?;
+        viewer::document_workbook::read(&selected, &roots).map(Some)
     })
     .await
 }
@@ -340,12 +437,15 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_archive_extract"
             | "viewer_archive_job_status"
             | "viewer_archive_job_start"
+            | "viewer_archive_compress_start"
             | "viewer_archive_job_cancel"
             | "viewer_archive_job_resume"
             | "viewer_archive_job_discard"
             | "viewer_media_open"
             | "viewer_document_read"
             | "viewer_document_save_copy"
+            | "viewer_document_select_picture"
+            | "viewer_document_select_project_workbook"
             | "viewer_media_close"
             | "viewer_read_text"
             | "viewer_read_bytes"
@@ -373,12 +473,15 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_archive_extract,
         crate::commands::viewer::viewer_archive_job_status,
         crate::commands::viewer::viewer_archive_job_start,
+        crate::commands::viewer::viewer_archive_compress_start,
         crate::commands::viewer::viewer_archive_job_cancel,
         crate::commands::viewer::viewer_archive_job_resume,
         crate::commands::viewer::viewer_archive_job_discard,
         crate::commands::viewer::viewer_media_open,
         crate::commands::viewer::viewer_document_read,
         crate::commands::viewer::viewer_document_save_copy,
+        crate::commands::viewer::viewer_document_select_picture,
+        crate::commands::viewer::viewer_document_select_project_workbook,
         crate::commands::viewer::viewer_media_close,
         crate::commands::viewer::viewer_read_text,
         crate::commands::viewer::viewer_read_bytes,

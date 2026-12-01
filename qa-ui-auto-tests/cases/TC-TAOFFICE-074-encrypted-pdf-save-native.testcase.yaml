@@ -1,0 +1,93 @@
+id: TC-TAOFFICE-074
+title: Fill and save an encrypted PDF without changing its password or permissions
+description: Install the signed PDF module and update a form using the restricted user password.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-pdf, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-FND-04, UI-FBK-03]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-pdf-password"]', timeout_sec: 30}
+- assert_focus_on: '[data-testid="taoffice-pdf-password"]'
+- assert_not_visible: '[data-testid="taoffice-document-save"]'
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save"]'
+- assert_disabled: '[data-testid="taoffice-document-save"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-rotate"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Protected contact}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/locked-order-form.pdf', sha256: '${fixture.taoffice_locked_form_sha}'}
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-pdf-save-output"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
+- assert_disabled: '[data-testid="taoffice-document-save"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-password"]'
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: invalid-password}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-pdf-password-status"]', contains: Incorrect password}
+- assert_not_visible: '[data-testid="taoffice-pdf-page"]'
+- fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}
+- press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-pdf-edit-rotate"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Protected contact}
+- screenshot: reopened-encrypted-form.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: password-and-form-permission
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-FND-04]
+    requirement: Enter opens the protected PDF form with the source permissions and the status area identifies the encrypted session.
+    actions: [18, 22, 23]
+    checkpoints:
+    - {step: 20, expectation: The password field receives focus.}
+    - {step: 21, expectation: Save is unavailable while the document is locked.}
+    - {step: 25, expectation: Save is disabled before changing the form.}
+    - {step: 26, expectation: The status area reports that the encrypted PDF is unlocked.}
+    - {step: 28, expectation: A form-only password keeps page rotation disabled.}
+    results: [20, 21, 25, 26, 28]
+  - id: verified-original-and-password
+    ui_standard: [UI-FBK-03, UI-FOC-02]
+    requirement: Saving commits the field to the original PDF, which still requires the original password and retains the form-only permissions.
+    actions: [30, 32, 36, 38, 41, 45, 49]
+    checkpoints:
+    - {step: 31, expectation: Before saving the original file retains the fixture digest.}
+    - {step: 33, expectation: The original-path save reports completion.}
+    - {step: 34, expectation: The editor keeps the Contact field focused after saving.}
+    - {step: 42, expectation: The reopened file rejects the incorrect password.}
+    - {step: 43, expectation: The failed password attempt keeps page content hidden.}
+    - {step: 48, expectation: The reopened form still refuses general page edits.}
+    - {step: 50, expectation: The original password opens the PDF and the field shows the saved value.}
+    results: [31, 33, 34, 42, 43, 48, 50]
+  visual:
+  - {check: File protection status and unlocked form values, method: automated, reason: The case checks the status and captures the reopened form.}
+  native:
+  - {check: Real original-path write of an encrypted PdfCraft candidate, method: automated, reason: The case reopens the same file with its original password after an in-place save.}

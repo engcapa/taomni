@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeHeif } from "./heif.js";
 
-const bytes = new Uint8Array([10, 20, 30, 40]);
+const container = [0, 0, 0, 16, 102, 116, 121, 112, 104, 101, 105, 99, 0, 0, 0, 0];
+const padded = new Uint8Array([10, ...container, 20]);
+const bytes = padded.subarray(1, -1);
 const wasm = new Uint8Array([0, 97, 115, 109]).buffer;
 const png = new Uint8Array([137, 80, 78, 71]).buffer;
 const URLClass = URL;
@@ -33,7 +35,7 @@ afterEach(() => {
 });
 
 async function startWorker(signal) {
-  const promise = decodeHeif(bytes.subarray(1, 3), signal);
+  const promise = decodeHeif(bytes, signal);
   await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledOnce());
   return { promise, worker: workers[0] };
 }
@@ -42,7 +44,7 @@ describe("HEIF Worker lifecycle", () => {
   it("returns a PNG Blob and transfers a private copy of just the selected bytes", async () => {
     const { promise, worker } = await startWorker();
     const [{ input, wasm: decoderBytes }, transfers] = worker.postMessage.mock.lastCall;
-    expect(new Uint8Array(input)).toEqual(new Uint8Array([20, 30]));
+    expect(new Uint8Array(input)).toEqual(new Uint8Array(container));
     expect(input).not.toBe(bytes.buffer);
     expect(transfers).toEqual([input, decoderBytes]);
     worker.onmessage({ data: { png, width: 160, height: 96 } });
@@ -66,7 +68,7 @@ describe("HEIF Worker lifecycle", () => {
   it("limits the decoding time, releases the worker, and supports a following request", async () => {
     vi.useFakeTimers();
     const { promise, worker } = await startWorker();
-    const result = expect(promise).rejects.toThrow("limits");
+    const result = expect(promise).rejects.toThrow("timeout");
     await vi.advanceTimersByTimeAsync(25_000);
     await result;
     expect(worker.terminate).toHaveBeenCalledOnce();
@@ -85,8 +87,11 @@ describe("HEIF Worker lifecycle", () => {
     expect(revokeUrl).toHaveBeenCalledOnce();
   });
 
-  it("rejects empty input, oversized input and prior cancellation before fetching the decoder", async () => {
+  it("rejects malformed headers, oversized input and prior cancellation before fetching the decoder", async () => {
     await expect(decodeHeif(bytes.subarray(0, 0))).rejects.toThrow("format");
+    await expect(decodeHeif(new TextEncoder().encode("This is not a HEIC image."))).rejects.toThrow("format");
+    const missingExtendedLength = new Uint8Array([0, 0, 0, 1, 102, 116, 121, 112]);
+    await expect(decodeHeif(missingExtendedLength)).rejects.toThrow("format");
     await expect(decodeHeif(new Uint8Array(32 * 1024 * 1024 + 1))).rejects.toThrow("limits");
     const reason = new DOMException("Viewer closed", "AbortError");
     await expect(decodeHeif(bytes, AbortSignal.abort(reason))).rejects.toBe(reason);

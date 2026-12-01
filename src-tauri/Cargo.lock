@@ -1270,7 +1270,7 @@ dependencies = [
  "log",
  "quick-xml 0.42.0",
  "serde",
- "zip 9.8.2",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -4902,7 +4902,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.20",
- "zip 9.8.2",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -11351,6 +11351,7 @@ dependencies = [
  "xz2",
  "zeroize",
  "zip 4.6.1",
+ "zip 9.9.0",
  "zlib-rs",
  "zookeeper-client",
  "zstd",
@@ -11635,6 +11636,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "taomni-plugin-calculator"
+version = "0.1.1"
+dependencies = [
+ "chrono",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "taomni-plugin-api",
+ "taomni-plugin-sdk",
+ "tempfile",
+]
+
+[[package]]
 name = "taomni-plugin-mail"
 version = "0.1.60"
 dependencies = [
@@ -11807,7 +11821,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-excel"
-version = "0.3.1"
+version = "0.4.13"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -11819,12 +11833,12 @@ dependencies = [
  "taomni-plugin-api",
  "taomni-plugin-sdk",
  "uuid",
- "zip 9.8.2",
+ "zip 9.9.0",
 ]
 
 [[package]]
 name = "taomni-plugin-taoffice-project"
-version = "0.5.1"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -11834,6 +11848,7 @@ dependencies = [
  "serde_json",
  "taomni-plugin-api",
  "taomni-plugin-sdk",
+ "tempfile",
  "uuid",
 ]
 
@@ -15090,9 +15105,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.8.2"
+version = "9.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d8dbe089cf6b0448b78f5fc50139ab5aaa40d08ac07cdc1baf2c13add35fcce"
+checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "constant_time_eq 0.6.2",
  "crc32fast",

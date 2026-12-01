@@ -1,0 +1,159 @@
+id: TC-TAOFFICE-133
+title: Format an Excel range from the Home ribbon using the keyboard
+description: Align and color a numeric and formula range, distinguish mixed formatting, and recover the source selection after closing a narrow color menu.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-FOC-02, UI-KEY-02, UI-LST-05, UI-MNU-02, UI-MNU-05, UI-TIP-01]
+timeout_sec: 270
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B2"]', timeout_sec: 45}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Shift+ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', name: aria-selected, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-align-left"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-excel-align-center"]'
+- wait_for: '[data-testid="taoffice-excel-align-center"][aria-checked="true"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: text-align, equals: center}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: text-align, equals: center}
+- press: {selector: '[data-testid="taoffice-excel-fill-color-options"]', key: ArrowDown}
+- assert_focus_on: '[data-testid="taoffice-excel-fill-color-menu"]'
+- assert_element_geometry: {selector: '[data-testid="taoffice-excel-fill-color-menu"]', min_width: 120, min_height: 32, viewport_margin: 0}
+- press: ArrowDown
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-excel-fill-color-options"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: background-color, equals: 'rgb(255, 226, 122)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: background-color, equals: 'rgb(255, 226, 122)'}
+- press: {selector: '[data-testid="taoffice-excel-font-color-options"]', key: Enter}
+- click: '[data-testid="taoffice-excel-font-color-d9363e"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: color, equals: 'rgb(217, 54, 62)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: color, equals: 'rgb(217, 54, 62)'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '24'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', equals: '8'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: color, equals: 'rgb(0, 0, 0)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: color, equals: 'rgb(0, 0, 0)'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: color, equals: 'rgb(217, 54, 62)'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Shift+ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-alignment"]', name: data-mixed, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-align-center"]', name: aria-checked, equals: 'false'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-fill-color-group"]', name: data-mixed, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-font-color-group"]', name: data-mixed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-fill-color-options"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-fill-color-reset"]', name: aria-checked, equals: 'false'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-fill-color-ffe27a"]', name: aria-checked, equals: 'false'}
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-excel-fill-color-options"]'
+- set_viewport: {width: 320, height: 760}
+- assert_not_visible: '[data-testid="taoffice-excel-fill-color-options"]'
+- press: {selector: '[data-testid="taoffice-ribbon-more"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-fill-color-options"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-fill-color-menu"]'
+- assert_element_geometry: {selector: '[data-testid="taoffice-excel-fill-color-menu"]', min_width: 120, min_height: 32, viewport_margin: 0}
+- assert_attribute: {selector: '[data-testid="taoffice-ribbon-more"]', name: aria-expanded, equals: 'true'}
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-excel-fill-color-options"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ribbon-more"]', name: aria-expanded, equals: 'true'}
+- assert_text: {selector: '[role="tooltip"]', contains: Fill color options}
+- press: Escape
+- assert_not_visible: '[role="tooltip"]'
+- assert_focus_on: '[data-testid="taoffice-excel-fill-color-options"]'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-ribbon-more"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ribbon-more"]', name: aria-expanded, equals: 'false'}
+- set_viewport: {width: 1440, height: 900}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
+- press: {selector: '[data-testid="taoffice-excel-fill-color-options"]', key: Enter}
+- click: '[data-testid="taoffice-excel-fill-color-reset"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: background-color, equals: 'rgb(255, 255, 255)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: color, equals: 'rgb(217, 54, 62)'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: background-color, equals: 'rgb(255, 226, 122)'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="A3"]'
+- press: {selector: '[data-testid="taoffice-excel-fill-color-options"]', key: Enter}
+- click: '[data-testid="taoffice-excel-fill-color-ffe27a"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', property: background-color, equals: 'rgb(255, 226, 122)'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', property: background-color, equals: 'rgb(255, 255, 255)'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- screenshot: excel-cell-appearance.png
+- assert_download: {trigger: '[data-testid="taoffice-excel-save-copy"]', filename: quarterly - copy.xlsx, contains: ['xl/styles.xml', 'xl/tables/table1.xml']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: range-appearance
+    ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-KEY-02, UI-LST-05]
+    requirement: Keyboard commands format the whole selected range while the calculation, adjacent data and last applied formats retain their values.
+    actions: [12, 13, 16, 21, 24, 25, 29, 30, 35, 38, 40, 41, 69, 71, 72, 75, 77, 78, 79, 81, 83]
+    checkpoints:
+    - {step: 14, expectation: Shift selection keeps the numeric cell selected.}
+    - {step: 15, expectation: Shift selection includes the dependent formula cell.}
+    - {step: 17, expectation: The next alignment receives keyboard focus.}
+    - {step: 18, expectation: The group reports Center selected.}
+    - {step: 19, expectation: The numeric cell is centered.}
+    - {step: 20, expectation: The formula result is centered.}
+    - {step: 27, expectation: The numeric cell displays the chosen fill.}
+    - {step: 28, expectation: The formula cell displays the same fill.}
+    - {step: 31, expectation: The numeric cell displays the chosen font color.}
+    - {step: 32, expectation: The formula result displays the same font color.}
+    - {step: 33, expectation: Formatting preserves the computed result.}
+    - {step: 34, expectation: The adjacent row keeps its original value.}
+    - {step: 36, expectation: One undo restores both cells' previous font color.}
+    - {step: 37, expectation: The formula cell also reverts in that undo.}
+    - {step: 39, expectation: Redo reapplies the font color.}
+    - {step: 42, expectation: A selection mixing explicit and automatic alignment is marked mixed.}
+    - {step: 43, expectation: A mixed range leaves the Center radio unselected.}
+    - {step: 44, expectation: A selection mixing filled and unfilled cells is marked mixed.}
+    - {step: 45, expectation: Mixed font color is exposed separately from the fill state.}
+    - {step: 70, expectation: The original formula remains visible in the formula bar.}
+    - {step: 73, expectation: No fill restores the worksheet surface.}
+    - {step: 74, expectation: Clearing the fill preserves the formula's font color.}
+    - {step: 76, expectation: One undo restores the cleared fill.}
+    - {step: 80, expectation: The yellow swatch formats a previously unfilled cell.}
+    - {step: 82, expectation: One undo restores the adjacent cell's original fill.}
+    - {step: 85, expectation: The copy contains a styles part and the original table part.}
+    results: [14, 15, 17, 18, 19, 20, 27, 28, 31, 32, 33, 34, 36, 37, 39, 42, 43, 44, 45, 70, 73, 74, 76, 80, 82, 85]
+  - id: palette-focus
+    ui_standard: [UI-FOC-02, UI-MNU-02, UI-MNU-05, UI-TIP-01]
+    requirement: The color palette fits the current viewport and closing it restores the trigger, including when it opens within More commands.
+    actions: [21, 25, 46, 49, 51, 53, 54, 58, 62, 65]
+    checkpoints:
+    - {step: 22, expectation: The color menu receives focus upon opening.}
+    - {step: 23, expectation: The menu fits inside the viewport.}
+    - {step: 26, expectation: Committing a menu choice returns to the split-button trigger.}
+    - {step: 47, expectation: No fill is unchecked for a mixed selection.}
+    - {step: 48, expectation: The selected palette color is also unchecked for a mixed selection.}
+    - {step: 50, expectation: Escape dismisses the palette and restores its trigger.}
+    - {step: 52, expectation: The narrow ribbon places the split button in More commands.}
+    - {step: 55, expectation: The nested palette still receives keyboard focus.}
+    - {step: 56, expectation: The nested palette remains inside the narrow viewport.}
+    - {step: 57, expectation: Opening a nested palette leaves More commands open.}
+    - {step: 59, expectation: The first Escape returns focus to the palette trigger.}
+    - {step: 60, expectation: More commands remains open after closing its palette.}
+    - {step: 61, expectation: Keyboard focus reveals the palette trigger's tooltip.}
+    - {step: 63, expectation: Escape first dismisses the visible tooltip.}
+    - {step: 64, expectation: Dismissing the tooltip leaves focus on its trigger.}
+    - {step: 66, expectation: The next Escape focuses the More commands button.}
+    - {step: 67, expectation: More commands has closed.}
+    results: [22, 23, 26, 47, 48, 50, 52, 55, 56, 57, 59, 60, 61, 63, 64, 66, 67]
+  visual:
+  - {check: Worksheet and nested palette, method: automated, reason: 'Cell typography, fills and menu geometry are measured directly.'}
+  native:
+  - {check: Real XLSX write and reopen, method: external, reason: TC-TAOFFICE-134 exercises the signed renderer and disk output.}

@@ -19,6 +19,7 @@ src-tauri/frameworks/
 # Node
 # =============================================================================
 /node_modules
+/src-tauri/plugins/*/node_modules/
 /dist
 /src-tauri/plugins/vnc-client/dist/
 /src-tauri/plugins/rdp-client/dist/
@@ -30,6 +31,7 @@ src-tauri/frameworks/
 /src-tauri/plugins/vnc-server/dist/
 /src-tauri/plugins/sockscap/dist/
 /src-tauri/plugins/taoffice-pdf/dist/
+/src-tauri/plugins/calculator/dist/
 /src-tauri/plugins/taoffice-excel/dist/
 /src-tauri/plugins/taoffice-word/dist/
 /src-tauri/plugins/taoffice-project/dist/

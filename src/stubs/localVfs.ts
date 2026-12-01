@@ -296,6 +296,7 @@ export async function vfsReadBytes(path: string): Promise<ArrayBuffer> {
 export async function vfsWriteBytes(
   path: string,
   data: ArrayBuffer,
+  exclusive = false,
 ): Promise<void> {
   const db = await openDb();
   const target = normalize(path);
@@ -303,6 +304,9 @@ export async function vfsWriteBytes(
   const parent = parentOf(target);
   if (parent && !(await get(store, parent))) {
     throw new Error(`Parent does not exist: ${parent}`);
+  }
+  if (exclusive && await get(store, target)) {
+    throw new Error("already_exists: This file already exists");
   }
   await put(store, {
     path: target,

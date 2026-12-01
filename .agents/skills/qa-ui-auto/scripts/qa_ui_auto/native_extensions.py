@@ -97,7 +97,7 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .media_playback_observation import native as media_playback_trace
     register_verb("media_playback_trace")(media_playback_trace)
     from .file_dialog import run as native_file_dialog
-    from .native_paste import run as native_paste
+    from .native_paste import copy as native_copy, run as native_paste
     from .export_quality import native as assert_export_quality
     register_verb("assert_export_quality")(assert_export_quality)
     from .drawio_roundtrip import assert_preview, assert_export
@@ -108,8 +108,11 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .markdown_export_observation import run as assert_markdown_artifact
     from .terminal_file_link import native as terminal_file_link
     from .html_preview_observation import native_click, native_observe
+    from .visio_drawio_input import add_rectangle
+    register_verb("drawio_add_rectangle")(add_rectangle)
     register_verb("native_file_dialog")(native_file_dialog)
     register_verb("native_paste")(native_paste)
+    register_verb("native_copy")(native_copy)
     register_verb("assert_markdown_artifact")(assert_markdown_artifact)
     register_verb("terminal_file_link")(terminal_file_link)
     register_verb("html_preview_click")(native_click)

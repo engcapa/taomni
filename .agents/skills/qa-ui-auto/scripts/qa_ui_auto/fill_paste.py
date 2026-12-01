@@ -50,7 +50,10 @@ def native(ctx, selector: str, text: str) -> str:
                    "clipboardRetained": False, "syntheticClipboardEvent": False}
     try:
         ctx.session.focus(selector)
-        ctx.session.press_combo("Mod+a")
+        if ctx.session.transport == "macOS WKWebView bridge":
+            native_paste.select_all(ctx, {"selector": selector})
+        else:
+            ctx.session.press_combo("Mod+a")
         host_clipboard.set_text(text)
         # Keep the fixture on the isolated runner clipboard. Restoring it
         # immediately could race the asynchronous WebView OS paste request.

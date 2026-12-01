@@ -1,0 +1,163 @@
+id: TC-TAOFFICE-064
+title: Excel saves formatting, column widths and frozen panes to the original XLSX
+description: Verify the packaged workbook engine, keyboard selection and the original-path save workflow.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-FBK-03, UI-KEY-02, UI-DLG-05]
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A2"]', timeout_sec: 45}
+- assert_visible: '[data-testid="taoffice-excel-ribbon"]'
+- fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: B2}
+- press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- click: '[data-testid="taoffice-excel-formula"]'
+- assert_focus_on: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '0.25'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B3"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-percent"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', equals: '8'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+z, macos_key: Meta+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '0.25'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
+- fill: {selector: '[data-testid="taoffice-excel-column-width"]', value: '24'}
+- press: {selector: '[data-testid="taoffice-excel-apply-width"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: End}
+- assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-view"]'
+- press: {selector: '[data-testid="taoffice-excel-freeze"]', key: Enter}
+- wait_for: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-view"]', key: Home}
+- assert_visible: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
+- wait_for: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+f, macos_key: Meta+f}
+- assert_focus_on: '[data-testid="taoffice-excel-find-input"]'
+- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: keyboard}
+- press: Enter
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
+- fill: {selector: '[data-testid="taoffice-excel-replacement"]', value: Mouse}
+- press: {selector: '[data-testid="taoffice-excel-replace-all"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Replaced text in 1 cell.'}
+- press: {selector: '[data-testid="taoffice-excel-find-input"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A2"]', timeout_sec: 45}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
+- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=B2+$B$2+B$2+$B2'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
+- native_copy: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="F3"]'
+- native_paste: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]'}
+- wait_for: '[data-testid="taoffice-excel-formula"][value="=C3+$B$2+C$2+$B3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+z, macos_key: Meta+z}
+- wait_for: '[data-testid="taoffice-excel-formula"][value=""]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: name-formula-workflow
+    ui_standard: [UI-INP-06, UI-FOC-02]
+    requirement: The Name box moves the selection, the formula bar enters editing, and Enter moves to the cell below.
+    actions: [23, 25, 28]
+    checkpoints:
+    - {step: 24, expectation: B2 receives grid focus.}
+    - {step: 26, expectation: The formula bar contains the active editor.}
+    - {step: 29, expectation: B3 receives the focus after committing the B2 edit.}
+    results: [24, 26, 29]
+  - id: formatting-and-view
+    ui_standard: [UI-LST-05, UI-TAB-02]
+    requirement: Ribbon and grid commands update one worksheet, including history, shape and selected view.
+    actions: [31, 34, 36, 39, 41, 43]
+    checkpoints:
+    - {step: 32, expectation: B2 displays 25 percent.}
+    - {step: 33, expectation: B3 keeps its original format and value.}
+    - {step: 35, expectation: Undo restores the unformatted number.}
+    - {step: 37, expectation: Redo restores the percent display.}
+    - {step: 40, expectation: The grid applies the selected column width.}
+    - {step: 42, expectation: End selects the View ribbon tab.}
+    - {step: 44, expectation: The leading row and column are marked frozen.}
+    results: [32, 33, 35, 37, 40, 42, 44]
+  - id: original-save
+    ui_standard: [UI-FBK-03, UI-FOC-02]
+    requirement: Save writes the active workbook and leaves focus on the selected cell.
+    actions: [47, 56]
+    checkpoints:
+    - {step: 48, expectation: The ribbon reports that the workbook was saved.}
+    - {step: 49, expectation: The selected cell retains focus.}
+    - {step: 58, expectation: The formatted value is read from the reopened original workbook.}
+    results: [48, 49, 58]
+  - id: find-and-replace-save
+    ui_standard: [UI-KEY-02, UI-FOC-02, UI-DLG-05, UI-FBK-03]
+    requirement: Search and replace the active sheet text and reopen the updated original XLSX.
+    actions: [61, 64, 67, 69, 72, 80]
+    checkpoints:
+    - {step: 62, expectation: The platform shortcut focuses the search field.}
+    - {step: 65, expectation: Enter locates A2.}
+    - {step: 68, expectation: The dialog reports one replacement.}
+    - {step: 70, expectation: Escape restores focus to the opener.}
+    - {step: 73, expectation: The ribbon reports a clean saved revision.}
+    - {step: 82, expectation: The reopened original contains the replacement text.}
+    results: [62, 65, 68, 70, 73, 82]
+  - id: native-formula-clipboard
+    ui_standard: [UI-FOC-02]
+    requirement: Copy and paste retains formula reference semantics in the native WebView and is one undoable action.
+    actions: [89, 91, 93]
+    checkpoints:
+    - {step: 92, expectation: The destination formula translates relative coordinates and retains the anchored coordinates.}
+    - {step: 94, expectation: One undo removes the pasted formula.}
+    results: [92, 94]
+  visual:
+  - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
+  native:
+  - {check: Save and reopen the original workbook, method: automated, reason: The signed Excel module writes the original path and reloads the saved worksheet.}

@@ -44,7 +44,7 @@ steps:
       document.querySelector('video[aria-label\u003d"media-legacy.avi"]').currentTime > 5.15
     timeout_sec: 8
 - media_playback_trace: {phase: seeked}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - eval_readonly:
     expression: document.querySelector('video[aria-label\u003d"media-legacy.avi"]').paused
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/media-legacy.avi', sha256: '${fixture.taoffice_legacy_media_sha}'}
@@ -53,13 +53,13 @@ steps:
 - eval_readonly:
     expression: document.querySelector('video[aria-label\u003d"media-legacy.flv"]').videoWidth === 80 && Math.abs(document.querySelector('video[aria-label\u003d"media-legacy.flv"]').duration - 1) < 0.15
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/media-legacy.flv', sha256: '${fixture.taoffice_legacy_flv_media_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="media-legacy.wmv"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] video[aria-label="media-legacy.wmv"][data-playback="native"][data-ready="true"]', timeout_sec: 45}
 - eval_readonly:
     expression: document.querySelector('video[aria-label\u003d"media-legacy.wmv"]').videoWidth === 80 && Math.abs(document.querySelector('video[aria-label\u003d"media-legacy.wmv"]').duration - 1) < 0.15
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/media-legacy.wmv', sha256: '${fixture.taoffice_legacy_wmv_media_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="media-legacy.rm"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] video[aria-label="media-legacy.rm"][data-playback="native"][data-ready="true"]', timeout_sec: 45}
 - eval_readonly:

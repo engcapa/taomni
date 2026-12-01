@@ -40,6 +40,25 @@ public:
     }
   }
 
+  void startLayer(const librevenge::RVNGPropertyList &properties) override {
+    if (const auto *id = properties["draw:id"]) {
+      librevenge::RVNGPropertyList tagged(properties);
+      librevenge::RVNGString name("Visio");
+      name.append(id->getStr());
+      tagged.insert("svg:id", name);
+      RVNGSVGDrawingGenerator::startLayer(tagged);
+    } else {
+      RVNGSVGDrawingGenerator::startLayer(properties);
+    }
+  }
+
+  void drawPath(const librevenge::RVNGPropertyList &properties) override {
+    const bool tagged = properties["draw:id"] != nullptr;
+    if (tagged) startLayer(properties);
+    RVNGSVGDrawingGenerator::drawPath(properties);
+    if (tagged) endLayer();
+  }
+
   bool exceeded = false;
 
 private:

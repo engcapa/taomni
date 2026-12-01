@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-039
 title: Navigate, edit, and create PowerPoint presentations
-description: Render both slides from a real PPTX, replace text with the shared draft, retain it after cancelling close, and download edited and newly created decks.
+description: Render both slides from a real PPTX, replace text with the shared draft, retain it after cancelling close, and save an edited deck and a newly created deck.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-06, UI-LST-03, UI-LST-05]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-04, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-05, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-KEY-06, UI-DND-01, UI-DND-05, UI-TAB-01, UI-FND-03c, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -25,7 +25,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
 - assert_disabled: '[data-testid="taoffice-ppt-prev"]'
 - assert_disabled: '[data-testid="taoffice-ppt-save"]'
-- assert_text: {selector: '[data-testid="taoffice-ppt-save-hint"]', contains: Edit slide text to enable saving a copy.}
+- assert_text: {selector: '[data-testid="taoffice-ppt-save-hint"]', contains: Edit the presentation to enable saving a copy.}
 - eval_readonly:
     expression: >-
       document.querySelector('.taoffice-ppt-slide img').naturalWidth >= 960
@@ -54,6 +54,9 @@ steps:
     filename: ppt-review - copy.pptx
     contains: ['ppt/slides/slide2.xml', 'ppt/charts/chart1.xml', 'ppt/notesSlides/notesSlide1.xml']
 - wait_for: '[data-testid="taoffice-ppt-output"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - press: {selector: '[data-testid="taoffice-ppt-new"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-ppt-new-title"]'
 - assert_disabled: '[data-testid="taoffice-ppt-new-save"]'
@@ -69,24 +72,28 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-new-output"]'
 - press: {selector: '[data-testid="taoffice-ppt-new-subtitle"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-ppt-new"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- assert_disabled: '[data-testid="taoffice-document-save"]'
 - click: 'button[aria-label="Cycle application theme"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: light}
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: Home}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-ppt"]'
 - assert_computed_style: {selector: '.taoffice-ppt-position', property: font-size, equals: '9px'}
 - assert_solid_text_contrast: {selector: '.taoffice-ppt-position', minimum: 4.5, composite_ancestors: true}
+- assert_solid_text_contrast: {selector: '.taoffice-ribbon-tabs [aria-selected="true"]', minimum: 4.5, composite_ancestors: true}
 - click: 'button[aria-label="Cycle application theme"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: dark}
 - click: '[data-testid="ribbon-settings"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-ppt"]'
 - assert_computed_style: {selector: '.taoffice-ppt-position', property: font-size, equals: '17px'}
 - assert_solid_text_contrast: {selector: '.taoffice-ppt-position', minimum: 4.5, composite_ancestors: true}
-- assert_element_geometry: {selector: '.taoffice-ppt-toolbar button', min_width: 24, min_height: 26, min_count: 5, viewport_margin: 0}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- assert_solid_text_contrast: {selector: '.taoffice-ribbon-tabs [aria-selected="true"]', minimum: 4.5, composite_ancestors: true}
+- assert_element_geometry: {selector: '.taoffice-ribbon-panel:not([hidden]) button, .taoffice-ribbon-quick button, .taoffice-ppt-statusbar button', min_width: 24, min_height: 24, min_count: 5, viewport_margin: 0}
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-damaged.pptx"]'
 - assert_text: {selector: '[data-testid="taoffice-ppt-error"]', contains: Could not open the PowerPoint file.}
 - press: {selector: '[data-testid="taoffice-ppt-retry"]', key: Enter}
@@ -111,11 +118,186 @@ steps:
       document.querySelector('.taoffice-ppt-normal iframe').src.endsWith('/slide-engine.sandbox.html') &&
       document.querySelector('.taoffice-ppt-normal iframe').sandbox.contains('allow-scripts') &&
       document.querySelector('.taoffice-ppt-normal iframe').contentDocument === null
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
 - screenshot: ppt-normal-view.png
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-insert"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', name: aria-selected, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-ppt-ribbon-tab-insert"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
+      '"taoffice-ppt-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Home}
+- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-home"]'
+- press: {selector: '[data-testid="taoffice-ppt-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]'
+- assert_disabled: '[data-testid="taoffice-ppt-ribbon-redo"]'
+- fill: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', value: 已审阅}
+- assert_enabled: '[data-testid="taoffice-ppt-ribbon-undo"]'
+- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', key: Control+z, macos_key: Meta+z}
+- assert_focus_on: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_enabled: '[data-testid="taoffice-ppt-ribbon-redo"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', name: value, equals: 已审阅}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', name: value, equals: Waiting for review}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Waiting for review"]', key: Escape}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Enter}
+- assert_not_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Space}
+- assert_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
+- compose_text: {selector: '[data-testid="taoffice-ppt-notes-input"]', text: '演讲提纲'}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'
+- press: {selector: '[data-testid="taoffice-ppt-prev"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value.includes('演讲提纲')
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
+- drag_to:
+    from: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+    to: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+    to_position: {x: 20, y: 8}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-label*="Delivery appendix"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-up"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-down"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-label*="Delivery appendix"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-label*="Quarterly review"]'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_no_runtime_errors: null
+- set_viewport: {width: 980, height: 680}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-thumbnails').getBoundingClientRect().right
+      <= document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().left
+      && document.querySelector('.taoffice-ppt-slide-viewport').getBoundingClientRect().bottom
+      <= document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().top + 1
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: Home}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '10%'}
+- assert_disabled: '[data-testid="taoffice-ppt-zoom-out"]'
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: Shift+ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '20%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '21%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: End}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '400%'}
+- assert_disabled: '[data-testid="taoffice-ppt-zoom-in"]'
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '500'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-ppt-zoom-limit"]', contains: '10%–400%'}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '400%'}
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '150'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-zoom-value"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-slide-page"]', property: width, equals: '1920px'}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-slide-page"]', property: height, equals: '1080px'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-slide-viewport').scrollLeft > 0
+      && document.querySelector('.taoffice-ppt-slide-viewport').scrollTop > 0
+      && Math.abs(document.querySelector('.taoffice-ppt-canvas-objects').lastElementChild.getBoundingClientRect().width
+        / document.querySelector('.taoffice-ppt-slide-page img').getBoundingClientRect().width - .24) < .001
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '75'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Escape}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '150%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-out"]', key: Space}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '140%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-in"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '150%'}
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-slide-viewport"]', name: data-zoom, equals: '150'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-fit"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-zoom-fit"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-fit"]', name: aria-pressed, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-slide-viewport').scrollWidth
+      <= document.querySelector('.taoffice-ppt-slide-viewport').clientWidth + 1
+      && document.querySelector('.taoffice-ppt-slide-viewport').scrollHeight
+      <= document.querySelector('.taoffice-ppt-slide-viewport').clientHeight + 1
+- assert_element_geometry: {selector: '.taoffice-ppt-zoom button, .taoffice-ppt-zoom input', min_width: 24, min_height: 26, min_count: 5, viewport_margin: 0}
+- assert_solid_text_contrast: {selector: '.taoffice-ppt-zoom-value input', minimum: 4.5, composite_ancestors: true}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- screenshot: ppt-normal-fit-and-notes.png
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-ppt-prev"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- assert_attribute: {selector: '.taoffice-ppt-statusbar [data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'true'}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().height <= 40
+- screenshot: ppt-normal-compact-notes.png
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: "Legal review\nRemember the appendix"}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-notes-toggle"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'false'}
+- assert_not_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    timeout_sec: 4
+    expression: >-
+      document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().height === 0
+      && Math.abs(document.querySelector('.taoffice-ppt-slide-viewport').getBoundingClientRect().bottom
+        - document.querySelector('.taoffice-ppt-statusbar').getBoundingClientRect().top) <= 1
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Space}
+- assert_focus_on: '[data-testid="taoffice-ppt-notes-toggle"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Legal review\nRemember the appendix'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_solid_text_contrast: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', minimum: 4.5, composite_ancestors: true}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: reorder-slides
+    ui_standard: [UI-DND-01, UI-DND-05, UI-FOC-02]
+    requirement: Dragging or using the ribbon moves slides while keeping the selected slide focused and supporting undo.
+    actions: [134, 138, 141, 143]
+    checkpoints:
+    - {step: 135, expectation: The dragged appendix moves to the first position.}
+    - {step: 136, expectation: The review slide retains selection and focus in the second position.}
+    - {step: 137, expectation: The canvas still shows the selected review slide.}
+    - {step: 139, expectation: Move up focuses the review slide in its first position.}
+    - {step: 140, expectation: Restoring the initial order clears the unsaved change.}
+    - {step: 142, expectation: The keyboard command moves the slide down.}
+    - {step: 144, expectation: One undo restores the last order.}
+    - {step: 145, expectation: The original order is clean after undo.}
+    results: [135, 136, 137, 139, 140, 142, 144, 145]
+  - id: speaker-notes
+    ui_standard: [UI-INP-06, UI-KEY-04]
+    requirement: The collapsible notes panel follows the selected slide and commits the composed text as one undoable edit.
+    actions: [121, 123, 126, 128, 130, 132]
+    checkpoints:
+    - {step: 122, expectation: The textarea is hidden when notes are collapsed.}
+    - {step: 124, expectation: Space reopens the notes panel.}
+    - {step: 127, expectation: The committed composition marks the presentation dirty.}
+    - {step: 129, expectation: The second slide shows its original note.}
+    - {step: 131, expectation: Returning to slide one shows its edited note.}
+    - {step: 133, expectation: One undo restores the original speaker note.}
+    results: [122, 124, 127, 129, 131, 133]
   - id: R1
     ui_standard: [UI-BTN-03]
     requirement: Save a copy stays disabled with a visible explanation until a slide has unsaved edits.
@@ -128,13 +310,13 @@ verification:
   - id: R2
     ui_standard: [UI-FOC-02]
     requirement: Edit and new-presentation keyboard paths place and restore focus on their owning controls.
-    actions: [24, 28, 39, 49]
+    actions: [24, 28, 42, 52]
     checkpoints:
     - {step: 25, expectation: The title paragraph receives focus on entering edit mode.}
     - {step: 29, expectation: Escape restores focus to Edit slide text.}
-    - {step: 40, expectation: The new presentation title receives focus.}
-    - {step: 50, expectation: Escape restores focus to New presentation.}
-    results: [25, 29, 40, 50]
+    - {step: 43, expectation: The new presentation title receives focus.}
+    - {step: 53, expectation: Escape restores focus to New presentation.}
+    results: [25, 29, 43, 53]
   - id: R3
     ui_standard: [UI-DLG-04, UI-DLG-06]
     requirement: The dirty-close prompt focuses Cancel and Escape retains the edited presentation.
@@ -148,47 +330,118 @@ verification:
   - id: R4
     ui_standard: [UI-INP-01, UI-INP-06]
     requirement: The new deck title is labelled and IME composition can complete before the user saves it.
-    actions: [39, 43]
+    actions: [42, 46]
     checkpoints:
-    - {step: 42, expectation: A visible Title label wraps the title input.}
-    - {step: 44, expectation: Composing Enter creates no saved presentation.}
-    - {step: 45, expectation: The committed title enables explicit saving.}
-    - {step: 47, expectation: Explicit saving downloads a new presentation.}
-    results: [42, 44, 45, 47]
+    - {step: 45, expectation: A visible Title label wraps the title input.}
+    - {step: 47, expectation: Composing Enter creates no saved presentation.}
+    - {step: 48, expectation: The committed title enables explicit saving.}
+    - {step: 50, expectation: Explicit saving downloads a new presentation.}
+    results: [45, 47, 48, 50]
   - id: R5
     ui_standard: [UI-FND-03a, UI-FND-13]
     requirement: The open deck adopts the current theme and UI font size while its controls and slide status remain readable at both endpoints.
-    actions: [52, 56, 60, 63]
+    actions: [55, 59, 65, 68]
     checkpoints:
-    - {step: 53, expectation: The app switches to light appearance.}
-    - {step: 58, expectation: Slide status uses the compact font token.}
-    - {step: 59, expectation: Light status text meets the 4.5 to 1 contrast minimum.}
-    - {step: 61, expectation: The app switches to dark appearance.}
-    - {step: 65, expectation: Slide status uses the large font token.}
-    - {step: 66, expectation: Dark status text meets the 4.5 to 1 contrast minimum.}
-    - {step: 67, expectation: Each toolbar button fits in the viewport with a minimum target size.}
-    results: [53, 58, 59, 61, 65, 66, 67]
+    - {step: 56, expectation: The app switches to light appearance.}
+    - {step: 62, expectation: Slide status uses the compact font token.}
+    - {step: 63, expectation: Light status text meets the 4.5 to 1 contrast minimum.}
+    - {step: 66, expectation: The app switches to dark appearance.}
+    - {step: 71, expectation: Slide status uses the large font token.}
+    - {step: 72, expectation: Dark status text meets the 4.5 to 1 contrast minimum.}
+    - {step: 74, expectation: Each toolbar button fits in the viewport with a minimum target size.}
+    results: [56, 62, 63, 66, 71, 72, 74]
   - id: R6
     ui_standard: [UI-LST-03, UI-LST-05]
     requirement: The thumbnail pane shows rendered slide miniatures and keeps the single focus stop, selection and large canvas synchronized.
-    actions: [78, 80, 84]
+    actions: [85, 87, 91]
     checkpoints:
-    - {step: 76, expectation: The first slide thumbnail's PNG decodes.}
-    - {step: 77, expectation: The second slide thumbnail's PNG decodes.}
-    - {step: 81, expectation: End focuses the last thumbnail.}
-    - {step: 82, expectation: The last slide is selected.}
-    - {step: 83, expectation: The large canvas displays Delivery appendix.}
-    - {step: 85, expectation: Up returns focus to the first slide.}
-    - {step: 86, expectation: The other thumbnail is outside the Tab sequence.}
-    - {step: 87, expectation: The slide position returns to the first slide.}
-    results: [76, 77, 81, 82, 83, 85, 86, 87]
+    - {step: 83, expectation: The first slide thumbnail's PNG decodes.}
+    - {step: 84, expectation: The second slide thumbnail's PNG decodes.}
+    - {step: 88, expectation: End focuses the last thumbnail.}
+    - {step: 89, expectation: The last slide is selected.}
+    - {step: 90, expectation: The large canvas displays Delivery appendix.}
+    - {step: 92, expectation: Up returns focus to the first slide.}
+    - {step: 93, expectation: The other thumbnail is outside the Tab sequence.}
+    - {step: 94, expectation: The slide position returns to the first slide.}
+    - {step: 96, expectation: The first slide image is ready after returning from the last slide.}
+    results: [83, 84, 88, 89, 90, 92, 93, 94, 96]
   - id: preview-frame
     requirement: PowerPoint starts rendering from the packaged sandbox document with an isolated origin.
     actions: [12]
     checkpoints:
     - {step: 13, expectation: The first slide's PNG decodes.}
-    - {step: 88, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
-    results: [13, 88]
+    - {step: 95, expectation: The renderer navigated to the sandbox document and its document is inaccessible to the host.}
+    results: [13, 95]
+  - id: document-ribbon-history
+    ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
+    requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
+    actions: [99, 103, 108, 110, 115, 118]
+    checkpoints:
+    - {step: 101, expectation: Right Arrow activates Insert.}
+    - {step: 104, expectation: Home focuses the first ribbon tab.}
+    - {step: 107, expectation: The unavailable history command is disabled.}
+    - {step: 111, expectation: Undo keeps focus on the same editable field.}
+    - {step: 113, expectation: Undo returns to saved content and clears the dirty indicator.}
+    - {step: 116, expectation: Redo restores the Chinese text.}
+    - {step: 119, expectation: Quick Access Undo restores the previously saved text.}
+    results: [101, 104, 107, 111, 113, 116, 119]
+  - id: ribbon-selected-marker
+    ui_standard: [UI-TAB-01, UI-FND-03c, UI-FND-03a]
+    requirement: The selected ribbon tab identifies its state through the prototype underline.
+    actions: [99]
+    checkpoints:
+    - {step: 102, expectation: The active tab has an underline and the Home tab border is transparent.}
+    - {step: 64, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
+    - {step: 73, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
+    results: [64, 73, 102]
+  - id: ordinary-view-zoom
+    ui_standard: [UI-BTN-03, UI-FND-04, UI-INP-05, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
+    requirement: In Normal view the central canvas and notes sit beside the thumbnail rail. Keyboard zoom changes only the slide and the hit map. Explicit zoom survives a slide change and Fit restores the full slide.
+    actions: [147, 150, 153, 155, 157, 160, 161, 164, 165, 170, 171, 173, 175, 177, 180]
+    checkpoints:
+    - {step: 149, expectation: Notes sit below the canvas and beside the thumbnail rail.}
+    - {step: 151, expectation: Home selects 10 percent.}
+    - {step: 152, expectation: The decrease button is disabled at the lower bound.}
+    - {step: 154, expectation: Shift plus one arrow advances ten percentage points.}
+    - {step: 156, expectation: An unmodified arrow advances one percentage point.}
+    - {step: 158, expectation: End selects 400 percent.}
+    - {step: 159, expectation: The increase button is disabled at the upper bound.}
+    - {step: 162, expectation: The out-of-range input is clamped with an announced description.}
+    - {step: 163, expectation: The committed percentage remains at the upper bound.}
+    - {step: 166, expectation: Enter keeps focus on the percentage field.}
+    - {step: 167, expectation: The 16 to 9 slide is 1920 CSS pixels wide at 150 percent.}
+    - {step: 168, expectation: The slide is 1080 CSS pixels tall at the same percentage.}
+    - {step: 169, expectation: Both scroll axes are available and the original object's hit rectangle stays aligned with the rendered slide.}
+    - {step: 172, expectation: Escape cancels the numeric edit and keeps the last committed percent.}
+    - {step: 174, expectation: Space decreases magnification one step.}
+    - {step: 176, expectation: Enter increases magnification one step.}
+    - {step: 179, expectation: An explicit percentage remains set on another slide.}
+    - {step: 181, expectation: The Fit command retains keyboard focus.}
+    - {step: 182, expectation: The Fit button indicates that automatic scaling is selected.}
+    - {step: 183, expectation: The entire slide fits the available client area.}
+    - {step: 184, expectation: Controls remain on screen at a narrow viewport and large font size.}
+    - {step: 185, expectation: The active theme preserves contrast in the percentage field.}
+    - {step: 186, expectation: Magnification alone creates no unsaved edits.}
+    results: [149, 151, 152, 154, 156, 158, 159, 162, 163, 166, 167, 168, 169, 172, 174, 176, 179, 181, 182, 183, 184, 185, 186]
+  - id: compact-notes
+    ui_standard: [UI-BTN-03, UI-FND-03a, UI-FOC-02, UI-KEY-06, UI-PAT-15, UI-ZOOM-03]
+    requirement: The status bar toggles speaker notes with either activation key. The fitted stage uses the vacated space and supports selecting the same rectangle. Reopening retains selection and the unsaved multiline notes.
+    actions: [189, 194, 195, 200, 202, 207]
+    checkpoints:
+    - {step: 191, expectation: The pane starts expanded and owns a disclosure in the document status bar.}
+    - {step: 192, expectation: The editable notes fit a compact initial row even at the largest interface font.}
+    - {step: 196, expectation: Closing the pane leaves focus on the Notes button.}
+    - {step: 197, expectation: The focused button reports the closed pane.}
+    - {step: 199, expectation: The notes pane consumes no height and the stage reaches the status bar.}
+    - {step: 201, expectation: The refitted canvas accepts a pointer hit on the rectangle.}
+    - {step: 203, expectation: Reopening with Space leaves focus on the Notes button.}
+    - {step: 204, expectation: The focused button reports the opened pane.}
+    - {step: 205, expectation: The same rectangle remains selected after opening the pane.}
+    - {step: 206, expectation: The complete unsaved multiline notes remain editable.}
+    - {step: 208, expectation: One undo restores the original notes.}
+    - {step: 209, expectation: The close and reopen actions add no edits to the original deck.}
+    - {step: 210, expectation: The expanded status control meets text contrast in the active dark theme.}
+    results: [191, 192, 196, 197, 199, 201, 203, 204, 205, 206, 208, 209, 210]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:

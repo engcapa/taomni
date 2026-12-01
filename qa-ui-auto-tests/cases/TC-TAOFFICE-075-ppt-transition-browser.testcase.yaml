@@ -1,0 +1,63 @@
+id: TC-TAOFFICE-075
+title: PowerPoint previews and saves the selected slide transition
+description: Verify a single slide transition edit, preview, undo, and readback.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [p0, file-open, taoffice, taoffice-ppt, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-FND-11, UI-PAT-15]
+timeout_sec: 250
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Enter}
+- assert_disabled: '[data-testid="taoffice-ppt-transition-preview"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- select_option: {selector: '[data-testid="taoffice-ppt-transition-effect"]', value: push}
+- press: {selector: '[data-testid="taoffice-ppt-transition-preview"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][data-transition-preview="push"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-transition-preview"]'
+- press: {selector: '[data-testid="taoffice-ppt-transition-preview"]', key: Control+z, macos_key: Meta+z}
+- assert_disabled: '[data-testid="taoffice-ppt-transition-preview"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: push}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: none}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: Enter}
+- assert_download:
+    trigger: '[data-testid="taoffice-ppt-save"]'
+    filename: ppt-review - copy.pptx
+    contains: ['ppt/slides/slide2.xml']
+- screenshot: slide-transition.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: selected-slide-effect
+    ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-FND-11, UI-PAT-15]
+    requirement: The Transitions ribbon changes the selected slide, previews it in the current canvas and supports undo and redo.
+    actions: [12, 14, 16, 17, 20, 22, 24]
+    checkpoints:
+    - {step: 13, expectation: The Preview command is disabled for a slide with no transition.}
+    - {step: 18, expectation: The decoded slide renders the Push preview.}
+    - {step: 19, expectation: Focus remains on Preview.}
+    - {step: 21, expectation: Undo restores the original None transition.}
+    - {step: 23, expectation: Redo restores Push.}
+    - {step: 25, expectation: The first slide keeps its original effect.}
+    results: [13, 18, 19, 21, 23, 25]
+  visual:
+  - {check: The transition ribbon shows the current effect and allows preview of the current slide., method: automated, reason: The case checks the viewport and captures the selected effect.}
+  native:
+  - {check: Read back the transition from the original file., method: external, reason: TC-TAOFFICE-076 opens the original saved presentation through the installed signed module.}

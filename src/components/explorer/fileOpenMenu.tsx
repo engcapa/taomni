@@ -14,6 +14,7 @@ export function fileOpenMenu(
   const kind = classifyFile(path);
   const supported = supportsFileViewer(kind);
   const office = documentProvider(path);
+  const explicitOffice = office ?? documentProvider(path, false, true);
   const run = (mode: OpenFileMode) => {
     void openFile({ path }, { context: "explorer", workspaceId, mode }).catch((error) => onError(String(error), error));
   };
@@ -28,18 +29,18 @@ export function fileOpenMenu(
   const extension = fileExtension(path);
   return [
     ...(supported && !office ? [{
-      label: kind === "text" ? "Taomni Notepad" : `Taomni ${names[kind]}`,
+      label: kind === "text" ? "Tao Notepad" : `Taomni ${names[kind]}`,
       icon: <ExternalLink />,
       testId: "file-open-with-taomni",
       onClick: () => run("taomni"),
     }] : []),
     ...(["svg", "markdown", "html"].includes(kind) ? [{
-      label: label("Notepad 打开源码", "Notepad (source)"),
+      label: label("Tao Notepad 打开源码", "Tao Notepad (source)"),
       icon: <Pencil />,
       testId: "file-open-with-source",
       onClick: () => run("source"),
     }] : kind !== "text" ? [{
-      label: label("Notepad 打开", "Open in Notepad"),
+      label: label("用 Tao Notepad 打开", "Open in Tao Notepad"),
       icon: <Pencil />,
       testId: "file-open-with-notepad",
       onClick: () => run("notepad"),
@@ -51,8 +52,8 @@ export function fileOpenMenu(
       disabled: !!office || (!supported && kind !== "source"),
       onClick: () => run("workspace"),
     },
-    ...(office ? [{
-      label: `TaOffice · ${office.name}`,
+    ...(explicitOffice ? [{
+      label: explicitOffice.slug === "taoffice-image" ? explicitOffice.name : `TaOffice · ${explicitOffice.name}`,
       icon: <FileText />,
       testId: "file-open-with-taoffice",
       onClick: () => run("taoffice"),

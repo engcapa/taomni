@@ -33,9 +33,10 @@ export function PdfMarkupLayer({ viewport, tool, note, annotations, onAdd, label
   const pointer = useRef(null);
   const [preview, setPreview] = useState(null);
   const [cursor, setCursor] = useState(null);
+  const [redactStart, setRedactStart] = useState(null);
   const enabled = Boolean(tool && (tool !== "note" || note.trim()));
   const toPdf = ([x, y]) => viewport.convertToPdfPoint(x, y);
-  const location = cursor ?? [viewport.width / 2, viewport.height / 2];
+  const location = cursor ? viewport.convertToViewportPoint(...cursor) : [viewport.width / 2, viewport.height / 2];
   function mark(points) {
     if (tool === "note") onAdd({ kind: tool, points: [toPdf(points[0])], text: note.trim() });
     else onAdd({ kind: tool, points: points.map(toPdf) });
@@ -44,15 +45,48 @@ export function PdfMarkupLayer({ viewport, tool, note, annotations, onAdd, label
     pointer.current = null;
     setPreview(null);
   }
+  function moveRedaction(event) {
+    const [x, y] = location;
+    const fraction = event.shiftKey ? 0.1 : 0.02;
+    const dx = fraction * viewport.width;
+    const dy = fraction * viewport.height;
+    const moves = {
+      ArrowLeft: [x - dx, y], ArrowRight: [x + dx, y],
+      ArrowUp: [x, y - dy], ArrowDown: [x, y + dy],
+      Home: [0, y], End: [viewport.width, y],
+    };
+    const next = moves[event.key];
+    if (next) {
+      setCursor(toPdf([clamp(next[0], viewport.width), clamp(next[1], viewport.height)]));
+    } else if (event.key === "Enter" || event.key === " ") {
+      const point = toPdf(location);
+      if (!redactStart) setRedactStart(point);
+      else if (Math.abs(redactStart[0] - point[0]) > 0.01 && Math.abs(redactStart[1] - point[1]) > 0.01) {
+        onAdd({ kind: "redact", points: [redactStart, point] });
+        setRedactStart(null);
+      }
+    } else if (event.key === "Escape" && redactStart) {
+      setRedactStart(null);
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
   if (!annotations.length && !tool) return null;
 
   return <svg className="taoffice-pdf-markup-layer" viewBox={`0 0 ${viewport.width} ${viewport.height}`}
     data-testid="taoffice-pdf-markup-surface" data-tool={tool || undefined} data-interactive={enabled}
     tabIndex={enabled ? 0 : undefined} role={enabled ? "button" : undefined}
-    aria-label={enabled ? label("在页面上添加批注", "Add an annotation to the page") : undefined}
+    aria-label={enabled ? tool === "redact" ? label("在页面上标记涂黑区域", "Mark a redaction area")
+      : label("在页面上添加批注", "Add an annotation to the page") : undefined}
+    aria-description={tool === "redact" ? label("方向键移动，按两次 Enter 确定矩形的两个角。",
+      "Use the arrow keys to move. Press Enter at each corner.") : undefined}
     aria-hidden={enabled ? undefined : true}
     onKeyDown={(event) => {
-      if (!enabled || event.nativeEvent.isComposing) return;
+      if (!enabled || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (tool === "redact") { moveRedaction(event); return; }
       const directions = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
       const direction = directions[event.key];
       if (!direction && event.key !== "Enter" && event.key !== " ") return;
@@ -60,7 +94,7 @@ export function PdfMarkupLayer({ viewport, tool, note, annotations, onAdd, label
       event.stopPropagation();
       const [x, y] = location;
       if (direction) {
-        setCursor([clamp(x + direction[0], viewport.width), clamp(y + direction[1], viewport.height)]);
+        setCursor(toPdf([clamp(x + direction[0], viewport.width), clamp(y + direction[1], viewport.height)]));
       } else {
         const left = clamp(x, Math.max(0, viewport.width - 24));
         const top = clamp(y, Math.max(0, viewport.height - 16));
@@ -71,6 +105,7 @@ export function PdfMarkupLayer({ viewport, tool, note, annotations, onAdd, label
       if (!enabled || event.button !== 0) return;
       event.preventDefault();
       event.currentTarget.focus();
+      setRedactStart(null);
       const point = fromPointer(event, viewport);
       if (tool === "note") { mark([point]); return; }
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -94,6 +129,7 @@ export function PdfMarkupLayer({ viewport, tool, note, annotations, onAdd, label
     }} onPointerCancel={clear} onLostPointerCapture={clear}>
     {annotations.map((item, index) => markupElement(item, viewport, index))}
     {preview && markupElement(preview, viewport, "preview")}
+    {redactStart && markupElement({ kind: "redact", points: [redactStart, toPdf(location)] }, viewport, "keyboard")}
     {enabled && <circle className="taoffice-pdf-markup-cursor" cx={location[0]} cy={location[1]} r={4} />}
   </svg>;
 }

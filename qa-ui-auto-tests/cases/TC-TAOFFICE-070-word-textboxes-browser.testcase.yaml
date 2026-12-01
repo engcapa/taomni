@@ -1,0 +1,69 @@
+id: TC-TAOFFICE-070
+title: Edit a positioned Word text box and return to the body selection
+description: Edit a body drawing through its page anchor, then undo and redo the Chinese text edit with the original selection and width preserved.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word, crash-regression]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-INP-06, UI-LST-05, UI-FOC-02, UI-PAT-15]
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Home}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Shift+End}
+- press: {selector: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Body textbox note"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-word-textbox-paragraph"]'
+- press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Control+a, macos_key: Meta+a}
+- compose_text: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', text: '正文文本框已更新'}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
+- eval_readonly:
+    expression: >-
+      window.getSelection().toString() === document.activeElement.textContent
+- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 正文文本框已更新"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-word-textbox').style.left === '2in' &&
+      Math.abs(document.querySelector('.taoffice-word-textbox').getBoundingClientRect().width - 205 * 96 / 72) < 1
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Body textbox note"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 正文文本框已更新"]'
+- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Separate textbox note"]'
+- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- screenshot: word-body-textbox.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: anchored-box-edit
+    ui_standard: [UI-INP-06, UI-LST-05, UI-FOC-02, UI-PAT-15]
+    requirement: Enter edits the selected drawing. Chinese composition changes the box text, Escape restores the full body selection, and history preserves the source box width and the neighboring box.
+    actions: [15, 17, 18, 20, 25, 27]
+    checkpoints:
+    - {step: 16, expectation: The box editing field receives focus.}
+    - {step: 19, expectation: A committed composition marks the document unsaved.}
+    - {step: 21, expectation: Escape restores the body field focus.}
+    - {step: 22, expectation: The body selection covers the same text.}
+    - {step: 24, expectation: The box has the original page-relative position and width.}
+    - {step: 26, expectation: Undo restores the original box text.}
+    - {step: 28, expectation: Redo restores the composed text.}
+    - {step: 29, expectation: The other drawing still has its original text.}
+    results: [16, 19, 21, 22, 24, 26, 28, 29]
+  visual:
+  - {check: The edited box retains its source position on the paper, method: automated, reason: The case reads the bounding box and captures the Word page.}
+  native:
+  - {check: Installed module and original path write, method: not-applicable, reason: TC-TAOFFICE-071 exercises the native boundary.}

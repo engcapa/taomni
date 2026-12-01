@@ -12,6 +12,7 @@ import { useSftpStore } from "../../stores/sftpStore";
 import { clipboardMatches, getExplorerClipboard, setExplorerClipboard } from "./explorerClipboard";
 import { useExplorerLabels } from "./explorerLabels";
 import { openFile, UnavailableFileHandlerError } from "../../lib/openFile";
+import { createOfficeDocument, type OfficeCreateExtension } from "../../lib/openFile/documentCreation";
 import { EXPLORER_TEXT_FILE_TYPES, newFileNameError, uniqueNewFileName, type ExplorerQuickExtension } from "./explorerFileTypes";
 import { useToastQueue } from "../ui/Toast";
 import { setExplorerPreferences } from "./explorerPreferences";
@@ -36,7 +37,7 @@ export function useExplorerOperations(tabId: string, workspaceId?: string) {
   const [properties, setProperties] = useState<FileEntry[] | null>(null);
   const [progress, setProgress] = useState<ExplorerProgress | null>(null);
   const [busy, setBusy] = useState(false);
-  const [newFile, setNewFile] = useState(false);
+  const [newFile, setNewFile] = useState<"text" | "taoffice" | null>(null);
   const operation = useRef<string | null>(null);
   const mounted = useRef(true);
   const lock = useRef(false);
@@ -227,23 +228,51 @@ export function useExplorerOperations(tabId: string, workspaceId?: string) {
     const name = directory ? label("新建文件夹", "New folder") : `${label(fileType.name[0], fileType.name[1])}.${extension}`;
     await createEntry(suggestFileName(name), directory);
   }), [createEntry, label, run, suggestFileName]);
-  const createFile = useCallback(async (name: string) => {
+  const createFile = useCallback(async (name: string, extension?: OfficeCreateExtension) => {
     let created = false;
     await run(async () => {
       setNewFileError("");
-      const error = newFileNameError(name, label);
+      const error = newFileNameError(name, label, extension);
       if (error) throw new Error(error);
-      const entries = useSftpStore.getState().sessions[tabId]?.local.entries ?? [];
-      if (entries.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
+      const pane = useSftpStore.getState().sessions[tabId]?.local;
+      if (!pane?.path) throw new Error(label("目录不可用", "Folder is unavailable"));
+      if (pane.entries.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
         throw new Error(label("该文件已存在，请选择其他名称", "This file already exists; choose another name"));
       }
-      await createEntry(name, false);
-      setNewFile(false);
+      if (extension) {
+        const content = await createOfficeDocument(extension, label);
+        if (!mounted.current) return;
+        const path = await localCreateEntry(pane.path, name, false, content);
+        if (name.startsWith(".")) setExplorerPreferences({ showHidden: true });
+        setNewFile(null);
+        await refreshAll();
+        if (mounted.current && useSftpStore.getState().sessions[tabId]?.local.path === pane.path) {
+          useSftpStore.getState().setSelection(tabId, "local", [path]);
+          try {
+            const tab = await openFile(path, { context: "explorer", workspaceId, mode: "taoffice" });
+            if (tab) requestAnimationFrame(() => {
+              if (document.activeElement === document.body) {
+                document.querySelector<HTMLElement>(
+                  `[role="tab"][data-tab-id="${CSS.escape(tab)}"][aria-selected="true"]`,
+                )?.focus();
+              }
+            });
+          } catch (openError) {
+            notify(String(openError), true, openError);
+          }
+        }
+      } else {
+        await createEntry(name, false);
+        setNewFile(null);
+      }
       created = true;
     }, setNewFileError);
     return created;
-  }, [createEntry, label, run, tabId]);
-  const startNewFile = useCallback(() => { setNewFileError(""); setNewFile(true); }, []);
+  }, [createEntry, label, notify, refreshAll, run, tabId, workspaceId]);
+  const startNewFile = useCallback((mode: "text" | "taoffice" = "text") => {
+    setNewFileError("");
+    setNewFile(mode);
+  }, []);
   const copyPath = useCallback(async (paths: string[]) => {
     try { await writeText(paths.join("\n")); notify(label("已复制路径", "Path copied")); }
     catch (error) { notify(String(error), true); }
@@ -255,7 +284,7 @@ export function useExplorerOperations(tabId: string, workspaceId?: string) {
     cancelled.current = true;
     if (operation.current) void explorerCancelOperation(operation.current).catch((error) => notify(String(error), true));
   }, [notify]);
-  return { toasts, dismiss, newFileError, notify, busy, progress, cancel, open, openWithSystemFallback, copy, paste, drop, transfer, remove, trash, permanentDelete,
+  return { toasts, dismiss, newFileError, setNewFileError, notify, busy, progress, cancel, open, openWithSystemFallback, copy, paste, drop, transfer, remove, trash, permanentDelete,
     rename, renamePath, setRenamePath, renameError, renameErrorId, create, createFile, suggestFileName, newFile, setNewFile, startNewFile,
     copyPath, reveal, deletePrompt, setDeletePrompt, unavailablePrompt, setUnavailablePrompt, properties, setProperties };
 }

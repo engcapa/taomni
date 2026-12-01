@@ -1,7 +1,9 @@
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { zoomFromMenu } from "../../lib/pageZoom";
 import type { AppCommand } from "../../components/menubar/commands";
 import type { Tab } from "../../types";
 import { openServersTab } from "../../lib/serversTab";
+import { openCalculatorTab } from "../../lib/calculatorTab";
 import { useAppStore } from "../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { activeExplorerTab, useExplorerStore } from "../../stores/explorerStore";
@@ -130,8 +132,9 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
           if (workspace && tab?.closable) platform.closeWorkspaceTab(workspace.id, tab.id);
           break;
         }
-        if (useAppStore.getState().activeSideTab === "explorer") {
-          const tab = activeExplorerTab();
+        const mode = useAppStore.getState().activeSideTab;
+        if (mode === "explorer" || isDocumentWorkspace(mode)) {
+          const tab = activeExplorerTab(mode === "explorer" ? undefined : mode);
           if (tab?.closable) useExplorerStore.getState().closeTab(tab.id);
           break;
         }
@@ -216,6 +219,10 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
         break;
       case "mfa":
         controllerContext.openMfaTab();
+        break;
+      case "calculator":
+        void openCalculatorTab(controllerContext.t("menu.calculator"))
+          .catch((error) => controllerContext.setStatusMessage(String(error)));
         break;
       case "help":
         controllerContext.setShowAbout(true);

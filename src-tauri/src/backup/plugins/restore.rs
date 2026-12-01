@@ -65,7 +65,7 @@ pub(crate) fn check_restore_dependencies(
     for owner in discover_owners(&plugins)? {
         let restored_with_vault = if matches!(
             owner.as_str(),
-            taomni_server_process::rdp::SLUG | taomni_server_process::local::SLUG
+            taomni_server_process::rdp::SLUG | taomni_server_process::local::SLUG | "taoffice-pdf"
         ) {
             manifest
                 .plugin_datasets
@@ -83,7 +83,14 @@ pub(crate) fn check_restore_dependencies(
                 continue;
             }
             let data = retained_data::discover(&plugins, &owner, 1).map_err(|e| e.to_string())?;
-            if !data.files.is_empty() {
+            let has_protected_data = if owner == "taoffice-pdf" {
+                data.files.iter().any(|file| {
+                    crate::viewer::document_draft_store::is_protected_pdf_draft(&file.path)
+                })
+            } else {
+                !data.files.is_empty()
+            };
+            if has_protected_data {
                 return Err(format!(
                     "Restoring Vault would leave encrypted plugin {owner} without its matching data key; use a backup containing this module or an empty profile"
                 ));

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, defineConfig } from "vite";
 
@@ -9,6 +10,7 @@ const rendererEntry = fileURLToPath(new URL("./renderer/PresentationViewer.jsx",
 const canvasEntry = fileURLToPath(new URL("./renderer/slideEngine.js", import.meta.url));
 const converter = fileURLToPath(new URL("./legacy-ppt-wasm/target/frontend/", import.meta.url));
 const modules = new URL("../../../node_modules/", import.meta.url);
+const engine = dirname(createRequire(import.meta.url).resolve("@betteroffice/pptx"));
 const licenses = [
   ["officeparser/LICENSE", "OfficeParser-LICENSE.txt"],
   ["pptxviewjs/LICENSE", "PPTXViewJS-LICENSE.txt"],
@@ -35,14 +37,18 @@ export default defineConfig({
     name: "taoffice-ppt-preview-bundle",
     enforce: "pre",
     resolveId(id) {
-      if (id === "react" || id === "react/jsx-runtime" || id === "lucide-react") return "\0taoffice-ppt:" + id;
+      if (id === "react" || id === "react-dom" || id === "react/jsx-runtime") return "\0taoffice-ppt:" + id;
     },
     load(id) {
-      if (id === "\0taoffice-ppt:react") return "export default globalThis.__taomniHost.React;";
+      if (id === "\0taoffice-ppt:react") {
+        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef } = globalThis.__taomniHost.React;";
+      }
+      if (id === "\0taoffice-ppt:react-dom") {
+        return "export const { createPortal } = globalThis.__taomniHost.ReactDOM;";
+      }
       if (id === "\0taoffice-ppt:react/jsx-runtime") {
         return "export const { Fragment, jsx, jsxs } = globalThis.__taomniHost.jsxRuntime;";
       }
-      if (id === "\0taoffice-ppt:lucide-react") return "export const { Loader2 } = globalThis.__taomniHost.icons;";
     },
     async writeBundle() {
       await build({
@@ -58,6 +64,9 @@ export default defineConfig({
       });
       mkdirSync(outDir, { recursive: true });
       writeSandboxDocument();
+      cpSync(join(engine, "generated", "pptx_wasm_lean_bg.wasm"), join(outDir, "presentation-wasm.wasm"));
+      cpSync(join(engine, "..", "LICENSE"), join(outDir, "BetterOffice-LICENSE"));
+      cpSync(join(engine, "..", "LICENSES"), join(outDir, "BetterOffice-LICENSES"), { recursive: true });
       for (const name of ["ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt"]) {
         cpSync(join(converter, name), join(outDir, name));
       }

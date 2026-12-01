@@ -1,0 +1,77 @@
+id: TC-CALC-004
+title: Exchange rates restore background progress and retain verified quotes on failure
+covers: [F-CALC-1]
+tags: [calculator, ui-contract]
+modes: [browser]
+fixtures: [reset_db]
+ui_standard: [UI-DLG-04, UI-DLG-07, UI-FBK-03, UI-FBK-04, UI-KEY-06]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- seed_storage: {key: taomni.preview.modules.calculator.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.calculator.rate-fixture.v1, value: '{"schema":1,"date":"2026-12-01","base":"EUR","rates":{"EUR":"1","USD":"1.25"}}'}
+- reload_window: null
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-calculator"]'
+- select_option: {selector: '[data-testid="calculator-mode"]', value: financial}
+- fill: {selector: '[data-testid="calculator-expression"]', value: '100'}
+- press: {selector: '[data-testid="calculator-rates"]', key: Enter}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="calculator-rate-proxy-mode"]', name: value, equals: app}
+- assert_focus_on: '[data-testid="calculator-close-rates"]'
+- select_option: {selector: '[data-testid="calculator-rate-proxy-mode"]', value: none}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- press: {selector: '[data-testid="calculator-rate-refresh"]', key: Enter}
+- wait_for: '[data-testid="calculator-rate-progress"][data-phase="downloading"]'
+- assert_attribute: {selector: '[data-testid="calculator-rate-progress"] progress', name: max, equals: '1600'}
+- press: Escape
+- assert_focus_on: '[data-testid="calculator-rates"]'
+- press: {selector: '[data-testid="calculator-rates"]', key: Enter}
+- wait_for: '[data-testid="calculator-rate-progress"][data-phase="downloading"]'
+- press: {selector: '[data-testid="calculator-rate-cancel"]', key: Space}
+- wait_for: '[data-testid="calculator-rate-progress"][data-phase="cancelled"]'
+- assert_text: {selector: '[data-testid="calculator-rate-progress"]', contains: starts from zero}
+- press: {selector: '[data-testid="calculator-rate-refresh"]', key: Enter}
+- wait_for: {selector: '[data-testid="calculator-rate-progress"][data-phase="completed"]', timeout_sec: 20}
+- press: Escape
+- wait_for: '[data-testid="calculator-rate-date"]'
+- assert_text: {selector: '[data-testid="calculator-rate-date"]', contains: '2026-12-01'}
+- assert_text: {selector: '[data-testid="calculator-conversion-result"]', contains: 125 USD}
+- press: {selector: '[data-testid="calculator-rates"]', key: Enter}
+- select_option: {selector: '[data-testid="calculator-rate-proxy-mode"]', value: custom}
+- wait_for: '[data-testid="calculator-rate-proxy-status"][data-state="saved"]'
+- press: {selector: '[data-testid="calculator-rate-refresh"]', key: Enter}
+- wait_for: {selector: '[data-testid="calculator-rate-progress"][data-phase="failed"]', timeout_sec: 20}
+- assert_text: {selector: '[data-testid="calculator-rate-error"]', contains: Using the last verified rates}
+- press: Escape
+- assert_text: {selector: '[data-testid="calculator-conversion-result"]', contains: 125 USD}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: background-and-cancel
+    ui_standard: [UI-DLG-04, UI-DLG-07, UI-FBK-04, UI-KEY-06]
+    requirement: The modal uses application proxy by default and can close and reopen while a cancellable download is running.
+    actions: [9, 13, 15, 18, 20, 22]
+    checkpoints:
+    - {step: 11, expectation: Application settings are the initial proxy route.}
+    - {step: 12, expectation: The modal opens at Close.}
+    - {step: 17, expectation: The visible progress indicator knows the fixture size.}
+    - {step: 19, expectation: Escape returns focus to Exchange rates.}
+    - {step: 21, expectation: The same download is still active after reopening.}
+    - {step: 23, expectation: Explicit cancellation makes the interrupted state visible.}
+    results: [11, 12, 17, 19, 21, 23]
+  - id: retain-verified-rates
+    ui_standard: [UI-FBK-03, UI-FBK-04]
+    requirement: Retry updates the conversion and the next failed request leaves the previous verified quote available.
+    actions: [25, 31, 32, 34, 37]
+    checkpoints:
+    - {step: 26, expectation: The retried fixture completes.}
+    - {step: 30, expectation: 100 EUR converts to 125 USD with the new fixture.}
+    - {step: 36, expectation: A failed update explains the retained quote and next action.}
+    - {step: 38, expectation: Conversion still returns the verified value.}
+    results: [26, 30, 36, 38]
+  visual:
+  - {check: Exchange rate modal status and progress, method: automated, reason: Reads dialog focus and the visible determinate progress.}
+  native:
+  - {check: Strict native proxy and preservation, method: external, reason: TC-CALC-005 exercises the signed module and the native application settings resolver.}

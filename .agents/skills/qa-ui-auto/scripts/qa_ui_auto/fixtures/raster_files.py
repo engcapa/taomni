@@ -36,11 +36,35 @@ def image_files() -> dict[str, bytes]:
 
 
 def setup(ctx: Any) -> None:
+    sizes = {"91-preview-limit.png": 20 * 1024 * 1024 + 1, "92-viewer-limit.png": 32 * 1024 * 1024 + 1}
+    root, hashes = seed_rasters(ctx, image_files(), sizes, oracle_name="01-landscape.png")
+    ctx.values.update({"raster_png": root + "/01-landscape.png",
+                       "raster_png_sha": hashes["01-landscape.png"], "raster_jpeg_sha": hashes["02-photo.jpg"],
+                       "raster_webp_sha": hashes["03-lossless.webp"], "raster_gif_sha": hashes["04-palette.gif"]})
+
+
+def setup_editor(ctx: Any) -> None:
+    from PIL import Image
+
+    transparent = Image.new("RGBA", (10, 8))
+    for y in range(8):
+        for x in range(10):
+            transparent.putpixel((x, y), (x * 21, y * 31, 70, (x * 19 + y * 23) % 256))
+    png = io.BytesIO()
+    transparent.save(png, "PNG")
+    jpeg = io.BytesIO()
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (12, 8), (94, 61, 26)).save(jpeg, "JPEG", quality=95, exif=exif)
+    _, hashes = seed_rasters(ctx, {"transparent.png": png.getvalue(), "oriented.jpg": jpeg.getvalue()}, {})
+    ctx.values.update({"raster_edit_png_sha": hashes["transparent.png"], "raster_edit_jpeg_sha": hashes["oriented.jpg"]})
+
+
+def seed_rasters(ctx: Any, files: dict[str, bytes], sizes: dict[str, int], *,
+                 oracle_name: str | None = None) -> tuple[str, dict[str, str]]:
     platform_workspace_root.setup(ctx)
     native = (ctx.cfg.get("app") or {}).get("mode") == "native"
     root = ctx.values["platform_workspace_root"] + "/raster-" + uuid4().hex[:10]
-    files = image_files()
-    sizes = {"91-preview-limit.png": 20 * 1024 * 1024 + 1, "92-viewer-limit.png": 32 * 1024 * 1024 + 1}
     if native:
         Path(root).mkdir(parents=True)
         for name, data in files.items():
@@ -62,17 +86,19 @@ def setup(ctx: Any) -> None:
         }""", {"root": root, "files": {name: base64.b64encode(data).decode("ascii") for name, data in files.items()}, "sizes": sizes})
     hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name not in sizes}
     ctx.case_dir.mkdir(parents=True, exist_ok=True)
-    oracle = ctx.case_dir / "raster-original.png"
-    oracle.write_bytes(files["01-landscape.png"])
-    ctx.values.update({"file_open_root": root, "raster_root": root, "raster_png": root + "/01-landscape.png",
-                       "raster_png_oracle": oracle.as_posix(), "raster_png_sha": hashes["01-landscape.png"],
-                       "raster_jpeg_sha": hashes["02-photo.jpg"], "raster_webp_sha": hashes["03-lossless.webp"],
-                       "raster_gif_sha": hashes["04-palette.gif"]})
-    (ctx.case_dir / "file-open-fixture.json").write_text(json.dumps({
+    ctx.values.update({"file_open_root": root, "raster_root": root})
+    receipt = {
         "schema": "qa.file-open-fixture.v1", "mode": "native" if native else "browser", "root": root,
-        "files": hashes, "size_boundaries": sizes, "raster_oracle": str(oracle),
+        "files": hashes, "size_boundaries": sizes,
         "boundary": "Real native files/OS clipboard or browser VFS/Chromium clipboard; no synthetic viewer state.",
-    }, indent=2) + "\n", encoding="utf-8")
+    }
+    if oracle_name:
+        oracle = ctx.case_dir / "raster-original.png"
+        oracle.write_bytes(files[oracle_name])
+        ctx.values["raster_png_oracle"] = oracle.as_posix()
+        receipt["raster_oracle"] = str(oracle)
+    (ctx.case_dir / "file-open-fixture.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    return root, hashes
 
 
 def teardown(ctx: Any) -> None:

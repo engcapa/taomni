@@ -4,7 +4,7 @@ import { archiveExtraction, archiveExtractionActive, type ArchiveExtraction } fr
 type Action = "start" | "cancel" | "resume" | "discard";
 type Result = ArchiveExtraction | null;
 
-export function useArchiveExtraction(path: string, active: boolean) {
+export function useArchiveExtraction(path: string, active: boolean, compression = false) {
   const [load, setLoad] = useState<{ path: string; job: Result }>();
   const [actionError, setActionError] = useState<{ path: string; reason: string }>();
   const [pollError, setPollError] = useState<{ path: string; reason: string }>();
@@ -21,7 +21,7 @@ export function useArchiveExtraction(path: string, active: boolean) {
       let running = false;
       if (!request.current) {
         try {
-          const job = await archiveExtraction.status(path);
+          const job = await archiveExtraction.status(path, compression);
           running = job !== null && archiveExtractionActive(job.phase);
           if (current && version === epoch.current) {
             setLoad({ path, job });
@@ -38,7 +38,7 @@ export function useArchiveExtraction(path: string, active: boolean) {
       current = false;
       clearTimeout(timer);
     };
-  }, [active, path]);
+  }, [active, path, compression]);
 
   useEffect(() => () => {
     epoch.current++;

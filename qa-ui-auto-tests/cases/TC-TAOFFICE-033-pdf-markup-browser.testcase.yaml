@@ -5,6 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-pdf, crash-regression]
 fixtures: [reset_db, file_open_files]
+ui_standard: [UI-TAB-02, UI-FOC-02, UI-PAT-15]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -19,25 +20,27 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
-- click: '[data-testid="taoffice-pdf-edit-toggle"]'
-- wait_for: '[data-testid="taoffice-pdf-edit"]:focus'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
 - select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: note}
 - fill: {selector: '[data-testid="taoffice-pdf-edit-note"]', value: Check contract totals}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: ArrowRight}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}
+- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - click: '[data-testid="taoffice-pdf-edit-rotate"]'
 - click: '[data-testid="taoffice-pdf-edit-later"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_disabled: '[data-testid="taoffice-pdf-edit-later"]'
 - click: '[data-testid="taoffice-pdf-previous"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-source-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Revenue by region}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-source-page="2"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Revenue by region}
 - click: '[data-testid="taoffice-pdf-edit-remove"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
 - assert_disabled: '[data-testid="taoffice-pdf-edit-remove"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}
 - select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: highlight}
 - press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: Enter}
@@ -47,7 +50,8 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-markup"][data-kind="note"]'
 - screenshot: pdf-annotated-page.png
 - press: {selector: '[data-testid="taoffice-pdf-edit-close"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-pdf-edit-toggle"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', key: Enter}
 - click: '[data-testid="taoffice-pdf-find"]'
 - fill: {selector: '[data-testid="taoffice-pdf-search-input"]', value: Revenue}
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Enter}
@@ -60,3 +64,23 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-edit-save"]:disabled'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: annotation-and-page-commands
+    ui_standard: [UI-TAB-02, UI-FOC-02, UI-PAT-15]
+    requirement: The Annotate and Page tabs act on the same PDF and preserve the edited page and its annotation.
+    actions: [12, 17, 19, 21, 28, 36, 40, 48]
+    checkpoints:
+    - {step: 13, expectation: ArrowRight moves focus to Annotate.}
+    - {step: 18, expectation: A keyboard-placed note appears in the annotation list.}
+    - {step: 22, expectation: The page keeps its source identity and rotation while reordering.}
+    - {step: 32, expectation: The note remains on the surviving page.}
+    - {step: 37, expectation: Undo removes only the last annotation.}
+    - {step: 41, expectation: Escape collapses the pane and returns focus to Annotate.}
+    - {step: 50, expectation: The download preserves the original bytes.}
+    results: [13, 18, 22, 32, 37, 41, 50]
+  visual:
+  - {check: Rotated PDF and annotation, method: automated, reason: The case checks the live page and captures its canvas.}
+  native:
+  - {check: Reopened PDF and retained annotation, method: external, reason: TC-TAOFFICE-034 uses the signed module and opens its saved copy.}

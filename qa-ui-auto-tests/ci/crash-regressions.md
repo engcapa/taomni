@@ -14,8 +14,12 @@
 | TC-TAOFFICE-034 | 用签名 PDF 模块和系统保存对话框写入副本，重开后核对旋转、页数及已保存便笺 | native/release |
 | TC-TAOFFICE-059/060 | PPT、ODP 离线导入、PPTX 副本另存和原件校验 | browser、native/release |
 | TC-TAOFFICE-039/040 | 两页 PPTX 渲染、文本修改、关闭焦点、签名安装和另存重开 | browser、native/release |
+| TC-TAOFFICE-068/069 | 版式选择焦点、缩略图新增、复制、删除、撤销，以及签名模块的页序和备注保存重开 | browser、native/release |
+| TC-TAOFFICE-070/071 | Word 页内文本框组合输入、正文选区恢复，以及正文与页眉文本框签名包保存和重开 | browser、native/release |
 | TC-TAOFFICE-057/058 | Visio 简单形状编辑、无效编辑反馈、另存与重开 | browser、native/release |
 | TC-TAOFFICE-041/042 | VSDX/VSD 渲染、跨页查找、坏文件重试与 SVG 导出 | browser、native/release |
+| TC-TAOFFICE-120/121 | VSDX/VSD 的可编辑 draw.io 导出，核对页面、分组、粘连端点、折点及签名模块的另存取消和磁盘回读 | browser、native/release |
+| TC-TAOFFICE-122/123 | 打开并编辑普通 XML 和压缩页的 draw.io 图形，核对撤销、重做、样式、连接和另存回读 | browser、native/release |
 | TC-TAOFFICE-043/044 | 视频裁剪、缩放、下载 WebM 与旧格式播放器的恢复操作 | browser |
 | TC-TAOFFICE-045/046 | 签名模块转码旧格式并实际播放、裁剪输出 MP4 和通过系统对话框保存重开 | native/release |
 | TC-TAOFFICE-047/048 | HEIC、PSD、DNG 缩略图，坏文件重试和签名图片模块启用、关闭与重开 | browser、native/release |
@@ -34,7 +38,7 @@
 | TC-IDE-C8-08 | 已挂载编辑器从 Actions 打开 Code Style 设置；关闭后重开仍有方案修改，dirty 正文保留且可继续输入，保护条件 Hooks 崩溃路径 | browser |
 | TC-MOBILE-012 | 带登录 Cookie 的反向代理返回 HTML／不完整 JSON／登录跳转时，不保存坏配对或进入 `:undefined`；畸形会话列表不白屏，重新登录可恢复 | browser |
 | TC-MOBILE-013 | 与 TC-MOBILE-012 对应的真实 Settings listener 与内嵌 mobile bundle；网关配对、真实 PTY／桌面 pane／独立磁盘 marker、释放与停止服务生命周期 | native/release |
-| TC-FILE-OPEN-001 | Explorer 默认打开、共享去重、文本保存字节、脏关闭取消/丢弃与重新打开 | browser |
+| TC-FILE-OPEN-001 | Explorer 打开独立 Tao Notepad、标签页去重、保存字节、关闭后自动保留并恢复草稿 | browser |
 | TC-FILE-OPEN-002 | 真实磁盘保存/冲突/diff/恢复、大文件分块及错误重试 | native |
 | TC-FILE-OPEN-003 | SVG 净化和代码/渲染/分栏切换、原始源码保存 | browser/native |
 | TC-FILE-OPEN-004 | Markdown 实时/源码/分栏、表格/图片粘贴/操作与导出生命周期 | browser |

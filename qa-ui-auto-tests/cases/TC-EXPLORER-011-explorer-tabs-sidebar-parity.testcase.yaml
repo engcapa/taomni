@@ -4,9 +4,9 @@ description: >-
   AC-5/AC-6/AC-7/AC-8 browser slice of the Explorer UX fixes (U4/U5/U6/U7). Activating the Explorer rail must
   remove the duplicated Explorer side panel and its left-sidebar control while keeping the rail, and switching
   back to Sessions must restore the per-mode sidebar control. The command-bar navigation toggle must expose the
-  distinct panel-left-close/panel-left-open icon and still hide/restore the navigation tree. Explorer tabs must
-  use the Sessions tab style marker, a type icon and a close control, and their right-click menu must follow the
-  shared Sessions order with Explorer-specific item ids; inline rename and move-to-first must work. A blank
+  distinct panel-left-close/panel-left-open icon and still hide/restore the navigation tree. Explorer and Tao Notepad
+  tabs use the Sessions tab style marker, a type icon and a close control. Their right-click menu follows the
+  shared Sessions order with Explorer-specific item ids and supports inline rename and Move to first. A blank
   pointer press outside a file-list menu must dismiss it (the rubber-band pointerdown regression), while a menu
   item click still executes and closes. Renderer/VFS evidence only; native disk, OS input and pointer delivery are
   covered by the native Explorer cases and are not claimed here.
@@ -21,6 +21,7 @@ tags:
 fixtures:
 - reset_db
 - explorer_files
+ui_standard: [UI-TAB-01, UI-TAB-03, UI-PNL-08]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -61,28 +62,30 @@ steps:
     name: data-icon
     equals: panel-left-close
 - assert_visible: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-nav-tree"]'
-# AC-5: open a Notepad viewer tab plus a second Explorer directory tab and check
-# the Sessions-parity tab chrome.
-- click: '[data-testid="explorer-tab-new-notepad"]'
-- wait_for: '[data-testid="notepad-workbench"]'
+# Check the shared tab style in Explorer, then create two documents in the
+# independent Tao Notepad workspace to exercise its rename and move actions.
 - click: '[data-testid="explorer-tab-new-home"]'
 - wait_for: ':nth-match([data-testid="explorer-workspace-tab"][data-tab-type="file-browser"], 2)'
 - assert_count:
-    selector: '[data-testid="explorer-workspace-tab"]'
-    min: 3
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-style="session"][data-tab-type="file-browser"]'
+    equal: 2
 - assert_count:
-    selector: '[data-testid="explorer-workspace-tab"]:not([data-tab-style="session"])'
-    equal: 0
-# The shared TabIcon renders ExplorerFileIcon (explicit size class) for viewer
-# tabs, so the stable anchor is the SVG icon inside the viewer tab.
+    selector: '[data-testid="explorer-workspace-tab"] [data-testid="tab-close"]'
+    equal: 2
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="notepad-workbench"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]'
+- assert_count:
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-style="session"][data-tab-type="file-viewer"]'
+    equal: 2
 - assert_count:
     selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"] svg'
     min: 1
 - assert_count:
     selector: '[data-testid="explorer-workspace-tab"] [data-testid="tab-close"]'
-    equal: 3
-# The tab context menu follows the Sessions order; Explorer adds dedicated ids.
-- right_click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+    equal: 2
+- right_click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]'
 - wait_for: '[data-testid="context-menu"]'
 - assert_menu_items:
   - Close
@@ -111,11 +114,11 @@ steps:
     selector: '[data-testid="explorer-tab-rename-input"]'
     state: detached
 - assert_attribute:
-    selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]'
     name: data-tab-title
     equals: renamed-note
-# The viewer tab is the second tab, so Move to first must reorder it to position 1.
-- right_click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+# Move to first puts the renamed document before the existing Notepad tab.
+- right_click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]'
 - wait_for: '[data-testid="context-menu"]'
 - click: '[data-testid="explorer-tab-context-move-first"]'
 - wait_for:
@@ -127,7 +130,10 @@ steps:
     equals: renamed-note
 # AC-6: activating a directory tab makes its file list visible for the
 # blank-dismiss regression (a rubber-band pointerdown used to swallow mousedown).
-- click: ':nth-match([data-testid="explorer-workspace-tab"][data-tab-type="file-browser"], 1)'
+- click: '[data-testid="side-tab-explorer"]'
+- assert_count:
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+    equal: 2
 - wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="README.md"]'
 - right_click:
     selector: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-list"]'
@@ -216,68 +222,61 @@ verification:
     - 19
     - 20
   - id: R3
+    ui_standard: [UI-TAB-01, UI-TAB-03, UI-PNL-08]
     requirement: >-
-      Explorer tabs use the Sessions tab style marker with a type icon and close control, and the tab context menu follows
-      the shared Sessions order with working Rename and Move to first actions.
+      Explorer and Tao Notepad show their own tabs with Sessions styling and close controls.
+      The document tab menu keeps its ordering, Rename and Move to first while Explorer preserves both directory tabs.
     actions:
     - 21
-    - 23
-    - 29
-    - 35
-    - 37
+    - 25
+    - 27
+    - 32
     - 38
-    - 41
-    - 43
-    checkpoints:
-    - {step: 22, expectation: The Notepad document opened inside the Explorer tab host.}
-    - {step: 24, expectation: A second Explorer directory tab exists.}
-    - {step: 25, expectation: At least two Explorer tabs plus the viewer tab are present.}
-    - {step: 26, expectation: Every Explorer tab carries the Sessions style marker.}
-    - {step: 27, expectation: The viewer tab renders its file-type icon.}
-    - {step: 28, expectation: Every Explorer tab carries a close control.}
-    - {step: 30, expectation: The tab context menu is open.}
-    - {step: 31, expectation: The required menu labels are present in Sessions order.}
-    - {step: 32, expectation: The Duplicate item has its Explorer test id.}
-    - {step: 33, expectation: The Copy path item has its Explorer test id.}
-    - {step: 34, expectation: The Move to last item has its Explorer test id.}
-    - {step: 36, expectation: Rename starts the inline rename input.}
-    - {step: 39, expectation: Pressing Enter commits and closes the rename input.}
-    - {step: 40, expectation: The viewer tab title becomes the new name.}
-    - {step: 42, expectation: The tab context menu reopens for the moved tab.}
-    - {step: 44, expectation: Choosing Move to first closes the menu.}
-    - {step: 45, expectation: The renamed tab is the first tab in the strip.}
-    results:
-    - 26
-    - 28
-    - 31
     - 40
-    - 45
+    - 41
+    - 44
+    - 46
+    - 49
+    checkpoints:
+    - {step: 23, expectation: Explorer shows two directory tabs with the Sessions style marker.}
+    - {step: 24, expectation: Both Explorer tabs have a close control.}
+    - {step: 26, expectation: The document opens in the Tao Notepad workbench.}
+    - {step: 29, expectation: The Notepad strip shows two viewer tabs with the Sessions style marker.}
+    - {step: 30, expectation: The viewer tabs show their file-type icons.}
+    - {step: 31, expectation: Both viewer tabs have a close control.}
+    - {step: 34, expectation: The required menu labels are present in Sessions order.}
+    - {step: 35, expectation: The Duplicate item keeps its test id.}
+    - {step: 36, expectation: The Copy path item keeps its test id.}
+    - {step: 37, expectation: The Move to last item keeps its test id.}
+    - {step: 39, expectation: Rename starts the inline rename input.}
+    - {step: 42, expectation: Pressing Enter commits and closes the rename input.}
+    - {step: 43, expectation: The active document tab has the new title.}
+    - {step: 47, expectation: Choosing Move to first closes the menu.}
+    - {step: 48, expectation: The renamed tab is first in the Notepad strip.}
+    - {step: 50, expectation: Returning to Explorer preserves both directory tabs.}
+    results: [23, 24, 26, 29, 30, 31, 34, 43, 48, 50]
   - id: R4
     requirement: >-
       Blank and row file-list context menus dismiss on an outside pointer press after the rubber-band pointerdown path, a
       menu item click still executes and closes, and the workflow raises no uncaught runtime errors.
     actions:
-    - 48
-    - 51
-    - 53
+    - 52
     - 55
     - 57
     - 59
+    - 61
+    - 63
     checkpoints:
-    - {step: 49, expectation: The blank-area right click opens the context menu.}
-    - {step: 50, expectation: The menu offers its executable Refresh item.}
-    - {step: 52, expectation: A blank pointer press dismisses the blank-area menu.}
-    - {step: 54, expectation: The row right click opens the item context menu.}
-    - {step: 56, expectation: A blank pointer press dismisses the row menu.}
-    - {step: 58, expectation: The blank-area menu opens again for the item-click path.}
-    - {step: 60, expectation: Clicking Refresh executes and closes the menu.}
-    - {step: 61, expectation: The file list survives the refresh action.}
-    - {step: 62, expectation: The whole workflow raises no uncaught runtime errors.}
-    results:
-    - 52
-    - 56
-    - 60
-    - 62
+    - {step: 53, expectation: The blank-area right click opens the context menu.}
+    - {step: 54, expectation: The menu offers its executable Refresh item.}
+    - {step: 56, expectation: A blank pointer press dismisses the blank-area menu.}
+    - {step: 58, expectation: The row right click opens the item context menu.}
+    - {step: 60, expectation: A blank pointer press dismisses the row menu.}
+    - {step: 62, expectation: The blank-area menu opens again for the item-click path.}
+    - {step: 64, expectation: Clicking Refresh executes and closes the menu.}
+    - {step: 65, expectation: The file list survives the refresh action.}
+    - {step: 66, expectation: The whole workflow raises no uncaught runtime errors.}
+    results: [56, 60, 64, 66]
   visual:
   - check: Explorer tab strip style parity and the rail-only layout screenshot.
     method: manual

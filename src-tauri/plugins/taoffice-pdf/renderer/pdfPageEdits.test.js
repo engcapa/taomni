@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { PDFDocument, PDFName, degrees } from "@cantoo/pdf-lib";
-import { changePageLayout, originalPages, sameLayout } from "./pdfEditorState.js";
+import { changePageLayout, detachPages, NO_DETACHED_PAGES, originalPages, sameLayout } from "./pdfEditorState.js";
 import { savePdfPageEdits } from "./pdfPageEdits.js";
 
 async function fixture() {
@@ -64,6 +64,30 @@ describe("PDF page editing", () => {
     await expect(savePdfPageEdits(await restricted.save(), originalPages(3), new Map())).rejects.toThrow("does not support");
   });
 
+  it("exports an independent partition with its form widget and drops orphaned page streams", async () => {
+    const original = await PDFDocument.load(await fixture());
+    const removedStream = original.getPage(0).node.Contents().get(0);
+    const exported = await savePdfPageEdits(await original.save(),
+      [{ number: 3, rotation: 90 }], new Map(), { standalone: true });
+    const result = await PDFDocument.load(exported);
+    expect(result.getPageCount()).toBe(1);
+    expect(result.getPage(0).getRotation().angle).toBe(180);
+    const reviewer = result.getForm().getTextField("Reviewer");
+    expect(reviewer.getText()).toBe("Ada");
+    expect(reviewer.acroField.getWidgets().map((widget) => widget.P())).toEqual([result.getPage(0).ref]);
+    expect(result.context.lookup(removedStream)).toBeUndefined();
+  });
+
+  it("splits before the selected page in visual order and keeps detached page identities", () => {
+    const [first, second, third] = originalPages(3);
+    const layout = [second, third, first];
+    expect(detachPages(layout, NO_DETACHED_PAGES, 2, "split")).toBeNull();
+    const { part, remaining, detached } = detachPages(layout, NO_DETACHED_PAGES, 3, "split");
+    expect({ part, remaining }).toEqual({ part: [third, first], remaining: [second] });
+    expect([...remaining, ...detached.removed, ...detached.split]).toEqual(layout);
+    expect(detachPages(remaining, detached, 2, "extract")).toBeNull();
+  });
+
   it("keeps the last page and reports the original layout after reversing a move or four rotations", () => {
     const initial = originalPages(2);
     let draft = changePageLayout(initial, 1, "later");
@@ -71,7 +95,7 @@ describe("PDF page editing", () => {
     draft = changePageLayout(draft, 1, "earlier");
     for (let count = 0; count < 4; count++) draft = changePageLayout(draft, 2, "rotate");
     expect(sameLayout(draft, initial)).toBe(true);
-    const single = changePageLayout(draft, 2, "remove");
-    expect(changePageLayout(single, 1, "remove")).toBe(single);
+    const single = detachPages(draft, NO_DETACHED_PAGES, 2, "remove");
+    expect(detachPages(single.remaining, single.detached, 1, "remove")).toBeNull();
   });
 });

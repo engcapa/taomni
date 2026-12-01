@@ -1,0 +1,103 @@
+id: TC-TAOFFICE-095
+title: PowerPoint inserts and scales a local picture on the current slide
+description: Choose a PNG from the Insert ribbon, scale it with the keyboard and use the document history.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15, UI-DLG-06, UI-SEL-01]
+timeout_sec: 285
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+- assert_enabled: '[data-testid="taoffice-ppt-insert-picture"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-picture"]', name: aria-label, equals: 'Insert picture…'}
+- press: {selector: '[data-testid="taoffice-ppt-insert-picture"]', key: Enter}
+- upload_file: {selector: '[data-testid="taoffice-ppt-picture-file"]', path: '${fixture.taoffice_ppt_picture_input}'}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+ArrowLeft}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][data-picture]:not([data-shape-width="5657850"])'
+- eval_readonly:
+    expression: >-
+      Math.abs(Number(document.querySelector('[data-picture][data-shape-width]').dataset.shapeWidth)
+      / Number(document.querySelector('[data-picture][data-shape-height]').dataset.shapeHeight) - 1.5) < .001
+- wait_for: '[role="tooltip"]'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-resize"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]', state: detached}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', key: Space}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-picture"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-picture-align"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-picture-align-target"]'
+- press: {selector: '[data-testid="taoffice-ppt-picture-align-dialog"] input[value="4"]', key: Space}
+- select_option: {selector: '[data-testid="taoffice-ppt-picture-align-side"]', value: left}
+- press: {selector: '[data-testid="taoffice-ppt-picture-align-apply"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-picture-align"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', name: data-shape-x, equals: '731520'}
+- assert_disabled: '[data-testid="taoffice-ppt-picture-forward"]'
+- press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').nextElementSibling
+      .querySelector('button').getAttribute('aria-label').includes('Shape 2')
+- assert_enabled: '[data-testid="taoffice-ppt-picture-forward"]'
+- press: {selector: '[data-testid="taoffice-ppt-picture-forward"]', key: Enter}
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').previousElementSibling
+      .querySelector('button').getAttribute('aria-label').includes('Shape 2')
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: insert-and-scale-picture
+    ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15]
+    requirement: Keyboard users can choose a picture, focus the inserted object, resize proportionally and undo or redo the insertion.
+    actions: [12, 15, 16, 19, 23, 25, 27, 29, 31]
+    checkpoints:
+    - {step: 13, expectation: The Insert ribbon enables the supported picture command.}
+    - {step: 14, expectation: The icon has the translated picture action label.}
+    - {step: 18, expectation: The new picture owns focus.}
+    - {step: 20, expectation: Keyboard resizing changes the width.}
+    - {step: 21, expectation: The picture preserves its original aspect ratio.}
+    - {step: 24, expectation: Dismissing the tooltip leaves focus on the resize handle.}
+    - {step: 26, expectation: Escape returns from the resize handle to the picture.}
+    - {step: 30, expectation: Undo removes the new picture.}
+    - {step: 32, expectation: Redo restores the picture.}
+    - {step: 49, expectation: The original retains its source digest.}
+    results: [13, 14, 18, 20, 21, 24, 26, 30, 32, 49]
+  - id: picture-placement
+    ui_standard: [UI-DLG-06, UI-SEL-01, UI-FOC-02, UI-PAT-15]
+    requirement: The picture aligns with the chosen shape and moves behind it in the canvas stacking order.
+    actions: [34, 35, 37, 38, 39, 43, 44, 47]
+    checkpoints:
+    - {step: 36, expectation: The alignment dialog focuses the default reference shape.}
+    - {step: 40, expectation: Applying alignment returns focus to its ribbon command.}
+    - {step: 41, expectation: The picture shares the reference shape's left edge.}
+    - {step: 45, expectation: Sending the picture back past the table and shape puts it immediately behind the shape.}
+    - {step: 48, expectation: Bringing the picture forward one layer puts it immediately in front of the shape.}
+    results: [36, 40, 41, 45, 48]
+  visual:
+  - {check: Picture frame and focus, method: automated, reason: The case inspects the visible selection and reads the resulting frame.}
+  native:
+  - {check: Native file picker and saved image, method: external, reason: TC-TAOFFICE-096 verifies the OS chooser and original-path save.}

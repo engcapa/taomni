@@ -550,7 +550,8 @@ class NativeSession(WebDriverTransport):
         return f"focused {selector}"
 
     def dblclick(self, selector: str) -> str:
-        return double_click(self, selector, is_stale=_is_stale_element_error)
+        return double_click(self, selector, data_home=self._window_focus.data_home,
+                            is_stale=_is_stale_element_error)
 
     def pointer_click(self, selector: str) -> dict[str, int]:
         """Click through W3C pointer actions instead of element /click."""

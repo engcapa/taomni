@@ -1,13 +1,14 @@
 import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
 import { useModuleMarketplaceStore } from "../../stores/moduleMarketplaceStore";
 import { classifyFile, fileExtension } from "./classifyFile";
-import { officialDocumentFormats, type DocumentProvider } from "./documentFormats";
+import { isTaOfficeRaster, officialDocumentFormats, type DocumentProvider } from "./documentFormats";
 
-export function documentProvider(path: string, projectXml = false): DocumentProvider | undefined {
+export function documentProvider(path: string, projectXml = false, explicitRaster = false): DocumentProvider | undefined {
   const kind = classifyFile(path);
   const extension = fileExtension(path);
   if (extension === "xml" && projectXml) return { slug: "taoffice-project", name: "MS Project" };
-  if (kind !== "document" && kind !== "binary" && kind !== "pdf") return;
+  if (kind !== "document" && kind !== "binary" && kind !== "pdf"
+    && !(explicitRaster && kind === "image" && isTaOfficeRaster(extension))) return;
   const official = officialDocumentFormats.get(extension);
   const matches = (provider: { slug: string; document?: { extensions: string[] } }) =>
     (!official || official.slug === provider.slug) && provider.document?.extensions.includes(extension);

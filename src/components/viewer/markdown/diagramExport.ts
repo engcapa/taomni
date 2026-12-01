@@ -2,7 +2,7 @@ import { portableWordSvg } from "./wordSvg";
 import { diagramBounds, normalizeRotation, type DiagramSnapshot, type DiagramTransform } from "./diagramModel";
 import { parseDrawio } from "./drawioCodec";
 import { renderDrawioPage } from "./drawioRender";
-import drawioFont from "./vendor/architects-daughter.ttf?inline";
+import drawioFont from "../../../../src-tauri/crates/taomni-plugin-api/frontend/drawio/vendor/architects-daughter.ttf?inline";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 export const DIAGRAM_PNG_DPI = 300;

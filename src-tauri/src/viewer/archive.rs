@@ -14,6 +14,7 @@ mod rar_archive;
 mod seven_zip;
 mod stage;
 mod tar_archive;
+pub(crate) mod writer;
 
 const MAX_ARCHIVE: u64 = 64 << 20;
 const MAX_ENTRY: u64 = 32 << 20;
@@ -70,7 +71,8 @@ fn zip_catalog<R: Read + io::Seek>(file: R) -> Result<(ZipArchive<R>, Vec<Entry>
     for index in 0..zip.len() {
         let file = zip.by_index_raw(index).map_err(invalid)?;
         let directory = file.is_dir();
-        let name = file.name().strip_suffix('/').unwrap_or(file.name());
+        let name = file.name().map_err(invalid)?;
+        let name = name.strip_suffix('/').unwrap_or(&name);
         let kind = file.unix_mode().unwrap_or(0) & 0o170000;
         if file.is_symlink() || !matches!(kind, 0 | 0o100000 | 0o040000) {
             return Err(invalid(UNSAFE_ENTRY));
@@ -332,7 +334,8 @@ mod tests {
         let files = tempfile::tempdir().unwrap();
         let path = files.path().join("bundle.zip");
         let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
-        let options = zip::write::SimpleFileOptions::default();
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
         zip.add_directory("empty/", options).unwrap();
         zip.start_file("notes/é.txt", options).unwrap();
         zip.write_all(b"hello").unwrap();
@@ -352,5 +355,23 @@ mod tests {
         assert!(extract(path, dest, None).is_err());
         extract(path, dest, Some(entries[1].clone())).unwrap();
         assert_eq!(std::fs::read(files.path().join("é.txt")).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn truncated_zip_fails_without_publishing_members() {
+        let files = tempfile::tempdir().unwrap();
+        let path = files.path().join("incomplete.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+        zip.start_file("readme.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"an unfinished archive").unwrap();
+        let file = zip.finish().unwrap();
+        file.set_len(file.metadata().unwrap().len() - 22).unwrap();
+        drop(file);
+
+        let source = path.to_str().unwrap();
+        assert!(list(source).is_err());
+        assert!(extract(source, files.path().to_str().unwrap(), None).is_err());
+        assert_eq!(std::fs::read_dir(files.path()).unwrap().count(), 1);
     }
 }

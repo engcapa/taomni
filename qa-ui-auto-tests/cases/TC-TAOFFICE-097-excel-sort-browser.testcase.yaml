@@ -1,0 +1,76 @@
+id: TC-TAOFFICE-097
+title: Excel sorts a structured table by its chosen numeric column
+description: Use the Data ribbon to open, cancel, and apply an anchored sort, then verify history and the downloaded workbook.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-TAB-02, UI-BTN-03, UI-SEL-01, UI-POP-01, UI-POP-03, UI-FOC-02, UI-PAT-15]
+timeout_sec: 320
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.taoffice-excel.workbook.v1, value: '${fixture.taoffice_workbook_model}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: ArrowRight}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-data"]'
+- press: {selector: '[data-testid="taoffice-excel-sort"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-sort-column"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-sort"]', name: aria-expanded, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-sort-column"]', key: Escape}
+- wait_for: {selector: '[data-testid="taoffice-excel-sort-popover"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-excel-sort"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Keyboard}
+- press: {selector: '[data-testid="taoffice-excel-sort"]', key: Enter}
+- select_option: {selector: '[data-testid="taoffice-excel-sort-column"]', value: '1'}
+- press: {selector: '[data-testid="taoffice-excel-sort-ascending"]', key: Space}
+- press: {selector: '[data-testid="taoffice-excel-sort-apply"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-excel-sort-popover"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-excel-sort"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Monitor}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '16'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', equals: Keyboard}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Keyboard}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Monitor}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Home}
+- assert_download:
+    trigger: '[data-testid="taoffice-excel-save-copy"]'
+    filename: quarterly - copy.xlsx
+    contains: ['xl/tables/table1.xml', 'xl/worksheets/sheet1.xml']
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: sort-table
+    ui_standard: [UI-TAB-02, UI-BTN-03, UI-SEL-01, UI-POP-01, UI-POP-03, UI-FOC-02, UI-PAT-15]
+    requirement: The keyboard can choose a table sort column, cancel without changing the table and apply a reversible sort.
+    actions: [14, 16, 19, 24, 25, 26, 32, 34, 37]
+    checkpoints:
+    - {step: 15, expectation: ArrowRight activates Data through the ribbon tab ring.}
+    - {step: 17, expectation: The sort opens with focus on the column selector.}
+    - {step: 18, expectation: The command reports the anchored input is expanded.}
+    - {step: 21, expectation: Escape returns focus to the sort trigger.}
+    - {step: 22, expectation: Cancelling preserves the first record.}
+    - {step: 28, expectation: Applying the sort returns focus to the sort trigger.}
+    - {step: 29, expectation: The smaller number is now associated with the first record.}
+    - {step: 30, expectation: The calculated value follows its source row.}
+    - {step: 33, expectation: Undo restores the original order.}
+    - {step: 35, expectation: Redo restores the sorted order.}
+    - {step: 38, expectation: Export leaves the original digest intact.}
+    results: [15, 17, 18, 21, 22, 28, 29, 30, 33, 35, 38]
+  visual:
+  - {check: Current-window sort popover and changed records, method: automated, reason: The case inspects focus and visible row values.}
+  native:
+  - {check: Sorted original XLSX, method: external, reason: TC-TAOFFICE-098 saves and reopens the original workbook.}

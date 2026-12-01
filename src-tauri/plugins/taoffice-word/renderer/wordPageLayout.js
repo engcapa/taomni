@@ -1,39 +1,49 @@
+import {
+  alignmentKey, indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH, wordFormatting,
+} from "./wordFormatting.js";
+
 // The editor retains document order, including identical text in different cells.
 // Only paragraphs approved by the package reader receive an editing control.
-export function wordPageLayout(document) {
-  const xml = new DOMParser().parseFromString(document.xml, "application/xml");
-  const ns = xml.documentElement.namespaceURI;
-  const wordChildren = node => Array.from(node.children).filter(item => item.namespaceURI === ns);
-  const child = (node, name) => wordChildren(node).find(item => item.localName === name);
-  const attr = (node, name) => node?.getAttributeNS(ns, name);
-  const body = child(xml.documentElement, "body");
-  const paragraphs = [...xml.getElementsByTagNameNS(ns, "p")];
+export function wordPageLayout(document, model = wordFormatting(document.xml)) {
+  const { ns, children: wordChildren, child, attr, body, nodes: paragraphs, sectionLookup } = model;
+  const indices = new Map(paragraphs.map((paragraph, index) => [paragraph, index]));
   const editable = new Map(document.paragraphs.map(paragraph => [paragraphs[paragraph.index], paragraph]));
+  const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
+  const boxContent = new Set(bodyBoxes.flatMap(({ blockIndices }) => blockIndices));
+  function bodyText(tag) {
+    for (let node = tag.parentElement; node; node = node.parentElement) {
+      if (indices.has(node)) return !boxContent.has(indices.get(node));
+    }
+    return true;
+  }
 
   function blocks(node) {
-    return wordChildren(node).flatMap(item => {
+    return wordChildren(node).flatMap((item, order) => {
       if (item.localName === "p") {
         const paragraph = editable.get(item);
         const properties = child(item, "pPr");
         const style = properties && attr(child(properties, "pStyle"), "val");
         const alignment = properties && attr(child(properties, "jc"), "val");
         const heading = /^(?:Title|Heading[1-6])$/i.test(style || "");
-        const text = paragraph?.text ?? Array.from(item.getElementsByTagNameNS(ns, "t"), tag => tag.textContent).join("");
-        const block = { kind: "paragraph", paragraph, text, heading,
-          align: ["center", "left", "right", "start", "end"].includes(alignment) ? alignment : undefined };
+        const text = paragraph?.text ?? Array.from(item.getElementsByTagNameNS(ns, "t"))
+          .filter(bodyText).map((tag) => tag.textContent).join("");
+        const block = { kind: "paragraph", paragraph, text, heading, section: sectionLookup.get(item),
+          order,
+          index: indices.get(item),
+          align: wordCssAlignment(alignment) };
         if (node !== body) return [block];
         const breakBefore = properties && child(properties, "pageBreakBefore");
         const prefix = breakBefore && !["0", "false", "off"].includes(attr(breakBefore, "val"))
-          ? [{ kind: "breakBefore" }] : [];
+          ? [{ kind: "breakBefore", section: block.section }] : [];
         if (paragraph || ![...item.getElementsByTagNameNS(ns, "br")].some(tag => attr(tag, "type") === "page")) {
           return [...prefix, block];
         }
         let fragment = "";
         for (const tag of item.getElementsByTagNameNS(ns, "*")) {
-          if (tag.localName === "t") fragment += tag.textContent;
+          if (tag.localName === "t" && bodyText(tag)) fragment += tag.textContent;
           if (tag.localName === "br" && attr(tag, "type") === "page") {
             if (fragment) prefix.push({ ...block, text: fragment });
-            prefix.push({ kind: "pageBreak" });
+            prefix.push({ kind: "pageBreak", section: block.section });
             fragment = "";
           }
         }
@@ -47,38 +57,78 @@ export function wordPageLayout(document) {
             const span = props && Number(attr(child(props, "gridSpan"), "val"));
             return { span: Number.isInteger(span) && span > 0 && span <= 63 ? span : 1, blocks: blocks(cell) };
           }));
-        return [{ kind: "table", rows }];
+        const first = item.getElementsByTagNameNS(ns, "p")[0];
+        return [{ kind: "table", rows, section: sectionLookup.get(first), order }];
       }
       return [];
     });
   }
-  if (!body) return { pages: [], paper: {} };
-  const section = child(body, "sectPr");
-  const size = section && child(section, "pgSz");
-  const margin = section && child(section, "pgMar");
-  function inches(node, name, fallback, max) {
-    const value = attr(node, name);
-    const measurement = value && Number(value) / 1440;
-    return Number.isFinite(measurement) && measurement >= 0 && measurement <= max
-      ? measurement : fallback;
-  }
-  const width = inches(size, "w", 8.5, 22) || 8.5;
-  const height = inches(size, "h", 11, 22) || 11;
-  const paper = {
-    width: width + "in", minHeight: height + "in",
-    paddingTop: inches(margin, "top", 1, height / 2) + "in",
-    paddingRight: inches(margin, "right", 1, width / 2) + "in",
-    paddingBottom: inches(margin, "bottom", 1, height / 2) + "in",
-    paddingLeft: inches(margin, "left", 1, width / 2) + "in",
-  };
+  if (!body) return { pages: [], paper: {}, sections: [], formatting: [] };
   const pages = [[]];
+  const sections = [0];
+  let activeSection = 0;
   for (const block of blocks(body)) {
+    if (block.section != null && block.section !== activeSection) {
+      const previous = sectionPaper(model, activeSection);
+      const next = sectionPaper(model, block.section);
+      activeSection = block.section;
+      if ((previous.direction !== "continuous" || previous.orientation !== next.orientation) && pages.at(-1).length) {
+        pages.push([]);
+        sections.push(activeSection);
+      } else if (!pages.at(-1).length) {
+        sections[sections.length - 1] = activeSection;
+      }
+    }
     const page = pages.at(-1);
     if (block.kind === "pageBreak" || block.kind === "breakBefore") {
-      if (block.kind === "pageBreak" || page.length) pages.push([]);
+      if (block.kind === "pageBreak" || page.length) {
+        pages.push([]);
+        sections.push(activeSection);
+      }
     } else {
       page.push(block);
     }
   }
-  return { pages, paper };
+  const textBoxes = wordTextBoxesOnPages(document, pages, sections);
+  const formatting = paragraphs.map((_, index) => paragraphFormatting(model, index));
+  const source = wordChildren(body).filter((node) => node.localName !== "sectPr");
+  return { pages, sections, formatting, textBoxes, source, paper: wordPaperStyle(model, sections[0]) };
+}
+
+export function wordTextBoxesOnPages(document, pages, sections) {
+  const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
+  function anchors(block) {
+    return block.kind === "table" ? block.rows.flatMap((row) => row.flatMap((cell) => cell.blocks.flatMap(anchors))) : [block.index];
+  }
+  return pages.map((blocks, index) => {
+    const owning = new Set(blocks.flatMap(anchors));
+    const page = bodyBoxes.filter(({ anchor }) => owning.has(anchor));
+    const header = document.headerPaths?.[sections[index]];
+    return [...page, ...(document.textBoxes?.get(header) ?? [])];
+  });
+}
+
+export function wordPaperStyle(model, section, edit) {
+  const { width, height, margin, orientation } = sectionPaper(model, section, edit);
+  const inches = (amount) => amount / TWIPS_PER_INCH + "in";
+  const inset = (name, maximum) => inches(twips(model.attr(margin, name), TWIPS_PER_INCH, 0, maximum));
+  return {
+    orientation, width: inches(width), minHeight: inches(height),
+    paddingTop: inset("top", height / 2), paddingRight: inset("right", width / 2),
+    paddingBottom: inset("bottom", height / 2), paddingLeft: inset("left", width / 2),
+  };
+}
+
+function wordCssAlignment(value) {
+  if (value === "both" || value === "distribute") return "justify";
+  return ["center", "left", "right", "start", "end"].includes(value) ? value : undefined;
+}
+
+export function wordParagraphStyle(block, formatting, edits, alignment) {
+  const { index, align } = block;
+  const line = edits.get(spacingKey(index)) ?? formatting[index]?.line;
+  const indent = edits.get(indentKey(index)) ?? formatting[index]?.indent;
+  const textAlign = wordCssAlignment(edits.get(alignmentKey(index)) ?? alignment) ?? align;
+  return { textAlign, lineHeight: line ? Number(line) / 240 : undefined,
+    marginInlineStart: indent ? Number(indent) / TWIPS_PER_INCH + "in" : undefined };
 }

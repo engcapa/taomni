@@ -106,7 +106,7 @@ pub(super) fn verified_archive_with_context(
     for i in 0..archive.len() {
         context.check()?;
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-        let name = file.name().to_owned();
+        let name = file.name().map_err(|error| error.to_string())?.into_owned();
         if !seen.insert(name.to_lowercase()) {
             return Err("Duplicate ZIP entry".into());
         }

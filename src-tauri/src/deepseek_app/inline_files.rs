@@ -141,8 +141,11 @@ fn office_text(bytes: &[u8]) -> Result<String, String> {
         let mut entry = archive
             .by_index(index)
             .map_err(|_| "file: Office document cannot be read")?;
-        if !(entry.name() == "word/document.xml"
-            || entry.name().starts_with("ppt/slides/slide") && entry.name().ends_with(".xml"))
+        let name = entry
+            .name()
+            .map_err(|_| "file: invalid Office document part name")?;
+        if !(name == "word/document.xml"
+            || name.starts_with("ppt/slides/slide") && name.ends_with(".xml"))
         {
             continue;
         }

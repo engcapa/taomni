@@ -10,6 +10,8 @@ export const MAX_PARAGRAPH_LENGTH = 4096;
 const isWord = (tag, name) => WORD_NS.has(tag?.uri) && tag.local === name;
 const TABLE_PATH = ["tbl", "tr", "tc"];
 const PARAGRAPH_MARKERS = new Set(["bookmarkStart", "bookmarkEnd", "proofErr", "commentRangeStart", "commentRangeEnd"]);
+const WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+const VML = "urn:schemas-microsoft-com:vml";
 
 function tableDepth(stack) {
   if (!isWord(stack[0], "document") || !isWord(stack[1], "body")) return -1;
@@ -19,7 +21,14 @@ function tableDepth(stack) {
   return ancestors.length / TABLE_PATH.length;
 }
 
-export function editableParagraphs(xml) {
+function boxParagraphDepth(stack) {
+  const shape = stack.at(-3);
+  if (!isWord(stack.at(-2), "txbxContent")) return -1;
+  const supported = (shape?.uri === WPS && shape.local === "txbx") || (shape?.uri === VML && shape.local === "textbox");
+  return supported ? 0 : -1;
+}
+
+export function editableParagraphs(xml, { insideTextBox = false } = {}) {
   const parser = new SaxesParser({ xmlns: true });
   const stack = [];
   const paragraphs = [];
@@ -35,17 +44,28 @@ export function editableParagraphs(xml) {
     if (isWord(tag, "p")) paragraphIndex++;
     if (stack.length === 2 && isWord(stack[0], "document") && isWord(tag, "body")) body = true;
     if (!paragraph && isWord(tag, "p")) {
-      const depth = tableDepth(stack);
-      if (depth >= 0) paragraph = { depth: stack.length, index: paragraphIndex, tableDepth: depth, supported: true, spans: [] };
+      const depth = insideTextBox ? boxParagraphDepth(stack) : tableDepth(stack);
+      if (depth >= 0) paragraph = {
+        depth: stack.length, index: paragraphIndex, tableDepth: depth,
+        start: xml.lastIndexOf("<", parser.position - 1), supported: true, spans: [],
+      };
       return;
     }
     if (!paragraph?.supported) return;
     const level = stack.length - paragraph.depth;
     const child = stack[paragraph.depth];
-    if (isWord(child, "pPr") || (isWord(child, "r") && isWord(stack[paragraph.depth + 1], "rPr"))) return;
+    const inserted = isWord(child, "ins");
+    if (level === 1 && (inserted || isWord(child, "del"))) paragraph.revisions = true;
+    if (isWord(child, "del")) return;
+    const run = inserted ? stack[paragraph.depth + 1] : child;
+    const runDepth = inserted ? 2 : 1;
+    if (isWord(child, "pPr") || (isWord(run, "r") && isWord(stack[paragraph.depth + runDepth], "rPr"))) return;
+    if (inserted && (level === 1 || (level === 2 && isWord(tag, "r")))) return;
     if (level === 1 && (isWord(tag, "r") || (tag.isSelfClosing && WORD_NS.has(tag.uri) && PARAGRAPH_MARKERS.has(tag.local)))) return;
-    if (level === 2 && isWord(parent, "r") && isWord(tag, "t")) {
+    if (level === 2 && isWord(parent, "r") && isWord(tag, "commentReference") && tag.isSelfClosing) return;
+    if (level === runDepth + 1 && isWord(parent, "r") && isWord(tag, "t")) {
       span = {
+        depth: stack.length,
         text: "",
         tagStart: xml.lastIndexOf("<", parser.position - 1),
         valueStart: parser.position,
@@ -62,21 +82,24 @@ export function editableParagraphs(xml) {
   parser.on("comment", preserveTextMarkup);
   parser.on("processinginstruction", preserveTextMarkup);
   parser.on("closetag", (tag) => {
-    if (span && stack.length === paragraph.depth + 2 && isWord(tag, "t")) {
+    if (span && stack.length === span.depth && isWord(tag, "t")) {
       paragraph.spans.push({ ...span, valueEnd: span.closeTag ? span.valueStart : xml.lastIndexOf("</", parser.position - 1) });
       span = undefined;
     }
     if (paragraph && stack.length === paragraph.depth) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
-      if (paragraph.supported && paragraph.spans.length && validText(text)) {
-        paragraphs.push({ id: paragraphs.length, index: paragraph.index, tableDepth: paragraph.tableDepth, text, spans: paragraph.spans });
+      if (paragraph.supported && (paragraph.spans.length || paragraph.revisions) && validWordText(text)) {
+        paragraphs.push({
+          id: paragraphs.length, index: paragraph.index, tableDepth: paragraph.tableDepth,
+          start: paragraph.start, end: parser.position, text, spans: paragraph.spans, revisions: Boolean(paragraph.revisions),
+        });
       }
       paragraph = undefined;
     }
     stack.pop();
   });
   parser.write(xml).close();
-  if (!body) throw new Error("The DOCX package has no Word document body.");
+  if (!body && !insideTextBox) throw new Error("The DOCX package has no Word document body.");
   return paragraphs;
 }
 
@@ -84,9 +107,14 @@ function xmlText(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function validText(value) {
+export function validWordText(value) {
   return typeof value === "string" && value.length <= MAX_PARAGRAPH_LENGTH
     && !/[\u0000-\u001f\uFFFE\uFFFF\p{Cs}]/u.test(value);
+}
+
+export function validWordTextBoundary(text, offset) {
+  return Number.isInteger(offset) && offset >= 0 && offset <= text.length
+    && !(offset > 0 && /[\uD800-\uDBFF]/u.test(text[offset - 1]) && /[\uDC00-\uDFFF]/u.test(text[offset]));
 }
 
 function textTag(xml, span, value) {
@@ -103,7 +131,8 @@ export function patchParagraphs(xml, paragraphs, edits) {
   for (const paragraph of paragraphs) {
     if (!edits.has(paragraph.id)) continue;
     const value = edits.get(paragraph.id);
-    if (!validText(value)) {
+    if (paragraph.revisions) throw new Error("Resolve tracked changes before editing this Word paragraph.");
+    if (!validWordText(value)) {
       throw new Error("Use one line of text with up to 4096 characters per paragraph.");
     }
     if (value === paragraph.text) continue;

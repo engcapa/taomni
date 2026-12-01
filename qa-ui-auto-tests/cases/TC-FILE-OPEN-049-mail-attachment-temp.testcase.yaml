@@ -50,13 +50,13 @@ steps:
       Save locally before editing.
 
       '
-- click: '[data-testid="tab-item"][data-tab-type="mail"]'
+- click: '[data-testid="side-tab-sessions"]'
 - dblclick: '[data-testid="mail-attachment-open"][data-name="policy.txt"]'
 - wait_for: '[data-testid="file-viewer"][data-readonly="true"]'
 - assert_count:
-    selector: '[data-testid="tab-item"][data-tab-type="file-viewer"]'
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
     equal: 1
-- click: '[data-testid="tab-item"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for:
     selector: '[data-testid="file-viewer"][data-readonly="true"]'
     state: detached
@@ -88,7 +88,7 @@ verification:
     - step: 18
       expectation: Independent VFS/native bytes match downloaded attachment and controlled path is retained.
     - step: 22
-      expectation: Reopening the same attachment reuses one main viewer.
+      expectation: Reopening the same attachment reuses one Tao Notepad viewer.
     - step: 25
       expectation: Closing the final host removes its observed controlled temp file.
     - step: 26

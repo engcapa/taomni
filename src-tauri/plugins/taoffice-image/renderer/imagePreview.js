@@ -8,7 +8,8 @@ const decoders = new Map([
 ]);
 
 export async function readImagePreview(source, signal) {
-  const decode = decoders.get(source.extension.toLowerCase());
+  const extension = source.extension.toLowerCase();
+  const decode = decoders.get(extension);
   if (!decode) throw new Error("unsupported");
   const file = await source.read();
   signal.throwIfAborted();
@@ -18,5 +19,6 @@ export async function readImagePreview(source, signal) {
   signal.throwIfAborted();
   const preview = await decode(bytes, signal);
   signal.throwIfAborted();
-  return preview;
+  const origin = extension === "heic" || extension === "heif" ? "heif" : "embedded";
+  return { origin, ...preview };
 }

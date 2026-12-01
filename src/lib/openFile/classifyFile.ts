@@ -19,6 +19,10 @@ export function fileExtension(path: string): string {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? "" : name.slice(dot + 1);
 }
+export function isDelimitedFile(path: string): boolean {
+  const extension = fileExtension(path);
+  return extension === "csv" || extension === "tsv";
+}
 export function classifyFile(path: string): FileKind {
   const name = path.split(/[\\/]/).pop()?.toLowerCase() ?? "";
   const extension = fileExtension(path);

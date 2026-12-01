@@ -1,0 +1,50 @@
+id: TC-TAOFFICE-109
+title: Open a macro-enabled XLSM as a read-only Excel preview
+description: Read worksheet cells from a real XLSM containing vbaProject.bin and keep the source read-only.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel, compatibility, macros]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FBK-02, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.taoffice-excel.workbook.v1, value: '${fixture.taoffice_workbook_model}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="macro-workbook.xlsm"]'
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: Read-only preview for macro-enabled files}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', equals: This is a macro workbook}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', name: aria-readonly, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-grid"]', key: F2}
+- assert_count: {selector: '[data-testid="taoffice-excel-input"], [data-testid="taoffice-excel-save-copy"]', equal: 0}
+- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]:focus', equals: Sheet2}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-workbook.xlsm', sha256: '${fixture.taoffice_macro_excel_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: xlsm-read-only-preview
+    ui_standard: [UI-FBK-02, UI-PAT-15]
+    requirement: A real XLSM opens through Excel, shows a read-only reason and supports keyboard worksheet navigation.
+    actions: [11, 16, 18]
+    checkpoints:
+    - {step: 13, expectation: The status banner identifies why the macro workbook is read-only.}
+    - {step: 14, expectation: The worksheet value from the XLSM is visible.}
+    - {step: 15, expectation: Accessibility properties identify A1 as read-only.}
+    - {step: 17, expectation: F2 leaves the cell in read-only mode and offers no save action.}
+    - {step: 19, expectation: Right Arrow selects and focuses Sheet2.}
+    - {step: 20, expectation: The source digest matches the fixture.}
+    results: [13, 14, 15, 17, 19, 20]
+  visual:
+  - {check: XLSM worksheet preview, method: automated, reason: The case reads the real worksheet cell and preview status.}
+  native:
+  - {check: Signed XLSM read, method: external, reason: TC-TAOFFICE-110 repeats the source read through the installed module.}

@@ -35,7 +35,8 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: End}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-word"]'
 - assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', property: font-size, equals: 17px}
 - assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', minimum: 4.5, composite_ancestors: true}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]', contains: Save DOCX copy}
@@ -44,7 +45,7 @@ steps:
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="0"]'
 - compose_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', text: 经审核, during_key: Escape}
 - eval_readonly:
-    expression: document.querySelector(".taoffice-word-sheet:has(textarea:focus)")?.querySelectorAll("textarea")[1]?.value.includes("经审核")
+    expression: document.activeElement.matches("[data-word-paragraph]") && document.activeElement.textContent.includes("经审核")
     expect_truthy: true
 - fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', value: Converted DOC review}
 - fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Reviewed}
@@ -62,7 +63,7 @@ steps:
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-output"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-notes.doc', sha256: '${fixture.taoffice_word_doc_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-notes.odt"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
 - eval_readonly:
@@ -91,7 +92,7 @@ steps:
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-output"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-notes.odt', sha256: '${fixture.taoffice_word_odt_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-notes.rtf"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
 - eval_readonly:
@@ -120,13 +121,13 @@ steps:
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-output"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-notes.rtf', sha256: '${fixture.taoffice_word_rtf_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-damaged.rtf"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-error"]', contains: "Could not convert this Word document"}
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-retry"]', key: Enter}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-error"]', contains: "Could not convert this Word document"}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-readonly.zip"]'
 - wait_for: '[data-testid="archive-entry"][data-name="archive-notes.rtf"]'
 - press: {selector: '[data-testid="archive-entry"][data-name="archive-notes.rtf"] [data-testid="archive-preview"]', key: Enter}
@@ -151,44 +152,44 @@ verification:
     - {step: 16, expectation: The layout limits are visible.}
     - {step: 17, expectation: The notice uses the small token at the lowest font size.}
     - {step: 18, expectation: Light theme notice contrast is at least 4.5.}
-    - {step: 25, expectation: The notice uses the small token at the highest font size.}
-    - {step: 26, expectation: Dark theme notice contrast is at least 4.5.}
-    results: [16, 17, 18, 25, 26]
+    - {step: 26, expectation: The notice uses the small token at the highest font size.}
+    - {step: 27, expectation: Dark theme notice contrast is at least 4.5.}
+    results: [16, 17, 18, 26, 27]
   - id: R2
     ui_standard: [UI-INP-06]
     requirement: Escape during a composition keeps the paragraph editor open and the committed text visible.
-    actions: [31]
+    actions: [32]
     checkpoints:
-    - {step: 32, expectation: The composing field remains visible with the committed text.}
-    results: [32]
+    - {step: 33, expectation: The composing field remains visible with the committed text.}
+    results: [33]
   - id: R3
     ui_standard: [UI-FOC-02, UI-BTN-03, UI-BTN-05]
     requirement: The editor manages keyboard focus and enables the explicit DOCX copy operation after an edit.
-    actions: [29, 35]
+    actions: [30, 36]
     checkpoints:
-    - {step: 27, expectation: The button identifies the DOCX copy.}
-    - {step: 28, expectation: The save action starts disabled.}
-    - {step: 30, expectation: The first paragraph is focused.}
-    - {step: 36, expectation: Escape returns focus to Edit paragraphs.}
-    results: [27, 28, 30, 36]
+    - {step: 28, expectation: The button identifies the DOCX copy.}
+    - {step: 29, expectation: The save action starts disabled.}
+    - {step: 31, expectation: The first paragraph is focused.}
+    - {step: 37, expectation: Escape returns focus to Edit paragraphs.}
+    results: [28, 29, 31, 37]
   - id: R4
     ui_standard: [UI-FBK-03]
     requirement: A corrupted input reports recovery instructions and can be retried.
-    actions: [79, 81]
+    actions: [80, 82]
     checkpoints:
-    - {step: 80, expectation: The status explains the failed conversion.}
-    - {step: 82, expectation: Retry returns a stable conversion error.}
-    results: [80, 82]
+    - {step: 81, expectation: The status explains the failed conversion.}
+    - {step: 83, expectation: Retry returns a stable conversion error.}
+    results: [81, 83]
   - id: R5
     ui_standard: [UI-KEY-06]
     requirement: Enter on the selected archive member opens its converted Word preview read-only.
-    actions: [87]
+    actions: [88]
     checkpoints:
-    - {step: 89, expectation: The active document displays the read-only notice.}
-    - {step: 90, expectation: The preview contains the member's paragraphs and table.}
-    - {step: 91, expectation: The active document has no paragraph editing action.}
-    - {step: 92, expectation: The active document has no save action.}
-    results: [89, 90, 91, 92]
+    - {step: 90, expectation: The active document displays the read-only notice.}
+    - {step: 91, expectation: The preview contains the member's paragraphs and table.}
+    - {step: 92, expectation: The active document has no paragraph editing action.}
+    - {step: 93, expectation: The active document has no save action.}
+    results: [90, 91, 92, 93]
   visual:
   - {check: Document preview, method: automated, reason: Assertions inspect visible layout guidance and page content.}
   native:

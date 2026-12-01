@@ -1,5 +1,5 @@
 id: TC-FILE-OPEN-001
-title: Explorer opens a shared text viewer, saves exact bytes and keeps a draft on close
+title: Explorer opens Tao Notepad, saves exact bytes and keeps a draft on close
 description: AC04/05/08/18/21. Real Explorer double-click and preview/edit entries share one canonical viewer. Edits, Save, Ctrl/Cmd+S,
   draft retention and reopen assert the restored text and original file bytes. Browser byte oracle reads IndexedDB VFS
   only; native disk effects are asserted independently in 002/003.
@@ -69,7 +69,7 @@ steps:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_saved_sha}
 - assert_disabled: '[data-testid="viewer-save"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - wait_for: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-content'
 - assert_count:
@@ -90,11 +90,12 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
 - assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
-- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - assert_localstorage: {key: taomni.viewer.drafts.v1, contains: Unsaved close guard}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_saved_sha}
+- click: '[data-testid="side-tab-explorer"]'
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - wait_for: '[data-testid="viewer-editor"] .cm-content'
 - assert_attribute: {selector: '[data-testid="file-viewer"]', name: data-dirty, equals: 'true'}
@@ -128,6 +129,7 @@ steps:
 - assert_no_runtime_errors: null
 - screenshot: file-open-text-save-close.png
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="binary.txt"]'
 - wait_for: '[data-testid="viewer-error"]'
 - click: '[data-testid="viewer-system"]'
@@ -168,47 +170,49 @@ verification:
   - id: R2
     ui_standard: [UI-DST-05, UI-TAB-03]
     requirement: Closing a named Notepad tab keeps unsaved edits without prompting. Reopen restores them and focused Ctrl/Cmd+S saves to the file.
-    actions: [27, 28, 34, 40, 41]
+    actions: [27, 28, 33, 35, 41, 42]
     checkpoints:
     - step: 29
       expectation: The close button removes the dirty viewer tab.
     - step: 30
       expectation: Closing the Notepad tab shows no draft decision.
     - step: 31
-      expectation: Explorer returns to the file browser.
-    - step: 33
+      expectation: The closed tab's unsaved text is stored for recovery.
+    - step: 32
       expectation: Closing leaves the previously saved bytes intact.
-    - step: 36
-      expectation: Reopen marks the restored file as dirty.
+    - step: 34
+      expectation: Switching back to Explorer reveals the original browser tab.
     - step: 37
+      expectation: Reopen marks the restored file as dirty.
+    - step: 38
       expectation: Reopen shows the exact draft text.
     - step: 43
+      expectation: The cursor reports line 2, column 1 after the line-terminated edit.
+    - step: 44
       expectation: Focused save chord writes exactly the edited text.
-    - step: 45
+    - step: 46
       expectation: Entry and dirty-close lifecycle has no uncaught runtime errors.
-    - step: 42
-      expectation: After editing the line-terminated shortcut-save text, actual status cursor reports line2 column1.
-    results: [29, 30, 31, 33, 36, 37, 42, 43, 45]
+    results: [29, 30, 31, 32, 34, 37, 38, 43, 44, 46]
   - id: R3
     requirement: Binary errors keep a real system-app action; browser inability to launch the OS app is explicit and recoverable, not
       a silent blank page.
     actions:
-    - 47
     - 48
     - 50
+    - 52
     checkpoints:
-    - step: 51
-      expectation: System-app failure is visible and actionable in browser mode.
-    - step: 52
-      expectation: Viewer error remains available after the handled launch failure.
     - step: 53
+      expectation: System-app failure is visible and actionable in browser mode.
+    - step: 54
+      expectation: Viewer error remains available after the handled launch failure.
+    - step: 55
       expectation: Fallback error has no unhandled exception.
     results:
-    - 51
-    - 52
     - 53
+    - 54
+    - 55
   visual:
-  - check: Viewer toolbar/status and dirty-close layout
+  - check: Viewer toolbar and status after draft recovery
     method: manual
     reason: Screenshot retained; full prototype fidelity is not certified by DOM assertions.
   native:

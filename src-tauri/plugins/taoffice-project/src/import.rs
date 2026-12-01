@@ -22,17 +22,13 @@ pub fn import_to_mspdi(
         return Err("Project previews are limited to 8 MiB".into());
     }
     check_current()?;
-    let mut input = Cursor::new(bytes);
-    let project = if bytes.starts_with(b"MPX") {
-        let mut reader = mpxj::mpx::mpx_reader::MPXReader::new();
-        reader.set_locale(mpx::locale(bytes));
-        reader.read(&mut input)
-    } else {
-        let mut reader = mpxj::mpp::mpp_reader::MPPReader::new();
-        reader.set_read_presentation_data(false);
-        reader.read_stream(&mut input)
+    if !bytes.starts_with(b"MPX") {
+        return Err("Select an MPX exchange file or a Microsoft Project XML schedule".into());
     }
-    .map_err(|error| error.to_string())?;
+    let mut input = Cursor::new(bytes);
+    let mut reader = mpxj::mpx::mpx_reader::MPXReader::new();
+    reader.set_locale(mpx::locale(bytes));
+    let project = reader.read(&mut input).map_err(|error| error.to_string())?;
     write_project(&project.borrow(), &mut check_current)
 }
 

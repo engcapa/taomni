@@ -1,5 +1,9 @@
 packages:
   - .
+  - src-tauri/plugins/calculator
+  - src-tauri/plugins/taoffice-excel
+  - src-tauri/plugins/taoffice-ppt
+  - src-tauri/plugins/taoffice-word
 
 allowBuilds:
   cpu-features: false

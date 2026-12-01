@@ -1,3 +1,4 @@
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { useAppStore } from "../../stores/appStore";
 
 /**
@@ -9,6 +10,6 @@ import { useAppStore } from "../../stores/appStore";
  */
 export function toggleSidebarForActiveMode(): void {
   const state = useAppStore.getState();
-  if (state.activeSideTab === "explorer") return;
+  if (state.activeSideTab === "explorer" || isDocumentWorkspace(state.activeSideTab)) return;
   state.toggleSidebar();
 }

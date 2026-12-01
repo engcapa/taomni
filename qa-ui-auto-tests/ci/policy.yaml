@@ -40,12 +40,24 @@ smoke:
 - TC-TAOFFICE-034
 - TC-TAOFFICE-039
 - TC-TAOFFICE-040
+- TC-TAOFFICE-068
+- TC-TAOFFICE-069
+- TC-TAOFFICE-070
+- TC-TAOFFICE-071
 - TC-TAOFFICE-059
 - TC-TAOFFICE-060
 - TC-TAOFFICE-041
 - TC-TAOFFICE-042
 - TC-TAOFFICE-057
 - TC-TAOFFICE-058
+- TC-TAOFFICE-120
+- TC-TAOFFICE-121
+- TC-TAOFFICE-122
+- TC-TAOFFICE-123
+- TC-UIC-DLG-taoffice-drawio-save-as-browser
+- TC-UIC-DLG-taoffice-drawio-save-as-native
+- TC-TAOFFICE-124
+- TC-TAOFFICE-125
 - TC-TAOFFICE-043
 - TC-TAOFFICE-044
 - TC-TAOFFICE-045
@@ -60,18 +72,89 @@ smoke:
 - TC-TAOFFICE-054
 unavailable: {}
 requires_plugin:
+  TC-CALC-001: calculator
+  TC-CALC-002: calculator
+  TC-CALC-003: calculator
+  TC-CALC-004: calculator
+  TC-CALC-005: calculator
+  TC-CALC-006: calculator
   TC-FILE-OPEN-049: mail
   TC-MODULES-102: mfa
   TC-TAOFFICE-033: taoffice-pdf
   TC-TAOFFICE-034: taoffice-pdf
   TC-TAOFFICE-039: taoffice-ppt
   TC-TAOFFICE-040: taoffice-ppt
+  TC-TAOFFICE-068: taoffice-ppt
+  TC-TAOFFICE-069: taoffice-ppt
+  TC-TAOFFICE-070: taoffice-word
+  TC-TAOFFICE-071: taoffice-word
+  TC-TAOFFICE-072: taoffice-excel
+  TC-TAOFFICE-073: taoffice-excel
+  TC-TAOFFICE-075: taoffice-ppt
+  TC-TAOFFICE-076: taoffice-ppt
+  TC-TAOFFICE-077: taoffice-ppt
+  TC-TAOFFICE-078: taoffice-ppt
+  TC-TAOFFICE-079: taoffice-pdf
+  TC-TAOFFICE-080: taoffice-pdf
+  TC-TAOFFICE-081: taoffice-ppt
+  TC-TAOFFICE-082: taoffice-ppt
+  TC-TAOFFICE-083: taoffice-ppt
+  TC-TAOFFICE-084: taoffice-ppt
+  TC-TAOFFICE-085: taoffice-ppt
+  TC-TAOFFICE-086: taoffice-ppt
+  TC-TAOFFICE-087: taoffice-ppt
+  TC-TAOFFICE-088: taoffice-ppt
+  TC-TAOFFICE-089: taoffice-excel
+  TC-TAOFFICE-090: taoffice-excel
+  TC-TAOFFICE-091: taoffice-pdf
+  TC-TAOFFICE-092: taoffice-pdf
+  TC-TAOFFICE-093: taoffice-excel
+  TC-TAOFFICE-094: taoffice-excel
+  TC-TAOFFICE-095: taoffice-ppt
+  TC-TAOFFICE-096: taoffice-ppt
+  TC-TAOFFICE-097: taoffice-excel
+  TC-TAOFFICE-098: taoffice-excel
+  TC-TAOFFICE-099: taoffice-pdf
+  TC-TAOFFICE-100: taoffice-pdf
+  TC-TAOFFICE-101: taoffice-word
+  TC-TAOFFICE-102: taoffice-word
+  TC-TAOFFICE-103: taoffice-word
+  TC-TAOFFICE-104: taoffice-word
+  TC-TAOFFICE-105: taoffice-excel
+  TC-TAOFFICE-106: taoffice-excel
+  TC-TAOFFICE-107: taoffice-word
+  TC-TAOFFICE-108: taoffice-word
+  TC-TAOFFICE-109: taoffice-excel
+  TC-TAOFFICE-110: taoffice-excel
+  TC-TAOFFICE-111: taoffice-word
+  TC-TAOFFICE-112: taoffice-word
+  TC-TAOFFICE-113: taoffice-word
+  TC-TAOFFICE-114: taoffice-word
+  TC-UIC-DLG-ppt-slide-show-browser: taoffice-ppt
+  TC-UIC-DLG-ppt-slide-show-native: taoffice-ppt
+  TC-UIC-DLG-ppt-picture-align-browser: taoffice-ppt
+  TC-UIC-DLG-ppt-picture-align-native: taoffice-ppt
   TC-TAOFFICE-059: taoffice-ppt
   TC-TAOFFICE-060: taoffice-ppt
   TC-TAOFFICE-041: taoffice-visio
   TC-TAOFFICE-042: taoffice-visio
   TC-TAOFFICE-057: taoffice-visio
   TC-TAOFFICE-058: taoffice-visio
+  TC-TAOFFICE-120: taoffice-visio
+  TC-TAOFFICE-121: taoffice-visio
+  TC-TAOFFICE-122: taoffice-visio
+  TC-TAOFFICE-123: taoffice-visio
+  TC-UIC-DLG-taoffice-drawio-save-as-browser: taoffice-visio
+  TC-UIC-DLG-taoffice-drawio-save-as-native: taoffice-visio
+  TC-TAOFFICE-126: taoffice-image
+  TC-TAOFFICE-127: taoffice-image
+  TC-TAOFFICE-128: taoffice-word
+  TC-TAOFFICE-129: taoffice-word
+  TC-TAOFFICE-130: taoffice-image
+  TC-TAOFFICE-133: taoffice-excel
+  TC-TAOFFICE-134: taoffice-excel
+  TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
+  TC-UIC-DLG-taoffice-image-crop-native: taoffice-image
   TC-TAOFFICE-043: taoffice-video
   TC-TAOFFICE-044: taoffice-video
   TC-TAOFFICE-045: taoffice-video
@@ -99,6 +182,12 @@ opt_in:
         - TAOMNI_QA_AGNES_KEY
         reason: Agnes key is not provisioned; the Agnes regression is opt-in
 cases:
+- TC-CALC-001
+- TC-CALC-002
+- TC-CALC-003
+- TC-CALC-004
+- TC-CALC-005
+- TC-CALC-006
 - TC-TAOFFICE-001
 - TC-TAOFFICE-002
 - TC-TAOFFICE-004
@@ -121,6 +210,86 @@ cases:
 - TC-TAOFFICE-020
 - TC-TAOFFICE-021
 - TC-TAOFFICE-022
+- TC-TAOFFICE-061
+- TC-TAOFFICE-062
+- TC-TAOFFICE-063
+- TC-TAOFFICE-064
+- TC-TAOFFICE-065
+- TC-TAOFFICE-066
+- TC-TAOFFICE-067
+- TC-TAOFFICE-068
+- TC-TAOFFICE-069
+- TC-TAOFFICE-070
+- TC-TAOFFICE-071
+- TC-TAOFFICE-072
+- TC-TAOFFICE-073
+- TC-TAOFFICE-074
+- TC-TAOFFICE-075
+- TC-TAOFFICE-076
+- TC-TAOFFICE-077
+- TC-TAOFFICE-078
+- TC-TAOFFICE-079
+- TC-TAOFFICE-080
+- TC-TAOFFICE-081
+- TC-TAOFFICE-082
+- TC-TAOFFICE-083
+- TC-TAOFFICE-084
+- TC-TAOFFICE-085
+- TC-TAOFFICE-086
+- TC-TAOFFICE-087
+- TC-TAOFFICE-088
+- TC-TAOFFICE-089
+- TC-TAOFFICE-090
+- TC-TAOFFICE-091
+- TC-TAOFFICE-092
+- TC-TAOFFICE-093
+- TC-TAOFFICE-094
+- TC-TAOFFICE-095
+- TC-TAOFFICE-096
+- TC-TAOFFICE-097
+- TC-TAOFFICE-098
+- TC-TAOFFICE-099
+- TC-TAOFFICE-100
+- TC-TAOFFICE-101
+- TC-TAOFFICE-102
+- TC-TAOFFICE-103
+- TC-TAOFFICE-104
+- TC-TAOFFICE-105
+- TC-TAOFFICE-106
+- TC-TAOFFICE-107
+- TC-TAOFFICE-108
+- TC-TAOFFICE-109
+- TC-TAOFFICE-110
+- TC-TAOFFICE-111
+- TC-TAOFFICE-112
+- TC-TAOFFICE-113
+- TC-TAOFFICE-114
+- TC-TAOFFICE-115
+- TC-TAOFFICE-116
+- TC-TAOFFICE-117
+- TC-TAOFFICE-118
+- TC-TAOFFICE-119
+- TC-TAOFFICE-120
+- TC-TAOFFICE-121
+- TC-TAOFFICE-122
+- TC-TAOFFICE-123
+- TC-UIC-DLG-taoffice-drawio-save-as-browser
+- TC-UIC-DLG-taoffice-drawio-save-as-native
+- TC-TAOFFICE-124
+- TC-TAOFFICE-125
+- TC-TAOFFICE-126
+- TC-TAOFFICE-127
+- TC-TAOFFICE-128
+- TC-TAOFFICE-129
+- TC-TAOFFICE-130
+- TC-TAOFFICE-133
+- TC-TAOFFICE-134
+- TC-UIC-DLG-taoffice-image-crop-browser
+- TC-UIC-DLG-taoffice-image-crop-native
+- TC-UIC-DLG-project-excel-export-native
+- TC-UIC-DLG-project-excel-import-native
+- TC-UIC-DLG-project-excel-export-browser
+- TC-UIC-DLG-project-excel-import-browser
 - TC-TAOFFICE-023
 - TC-TAOFFICE-024
 - TC-TAOFFICE-025
@@ -443,6 +612,15 @@ cases:
 - TC-UIC-036-screenshot-keyboard-controls
 - TC-UIC-037-workspace-keymap-layers
 - TC-UIC-DLG-explorer-new-file
+- TC-UIC-DLG-excel-find-browser
+- TC-UIC-DLG-excel-find-native
+- TC-UIC-DLG-pdf-protection-native
+- TC-UIC-DLG-pdf-split-browser
+- TC-UIC-DLG-pdf-split-native
+- TC-UIC-DLG-ppt-slide-show-browser
+- TC-UIC-DLG-ppt-slide-show-native
+- TC-UIC-DLG-ppt-picture-align-browser
+- TC-UIC-DLG-ppt-picture-align-native
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001

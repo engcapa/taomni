@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 
 static FILE_WRITES: Mutex<()> = Mutex::new(());
 
-pub(super) fn serialize_file_write() -> MutexGuard<'static, ()> {
+pub(crate) fn serialize_file_write() -> MutexGuard<'static, ()> {
     // A panicking writer releases its file handles; hash checks still establish
     // the next write's precondition, so poisoning must not disable all saves.
     FILE_WRITES
@@ -26,6 +26,10 @@ pub(crate) fn encode_text_bytes(text: &str, encoding: &str, bom: bool) -> Result
 
 pub(crate) fn text_encoding(label: &str) -> Result<&'static Encoding, String> {
     encoding_for_label(label)
+}
+
+pub(crate) fn reject_private_document_target(target: &Path) -> Result<(), String> {
+    reject_protected_loose_write(target)
 }
 
 pub(crate) fn atomic_viewer_write(

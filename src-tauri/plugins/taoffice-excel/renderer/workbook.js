@@ -41,7 +41,7 @@ export function cellKey(row, column) {
 
 export function moveInSheet(event, current, dimensions) {
   const { row, column } = current;
-  const { rows, columns } = dimensions;
+  const { rows, columns, hiddenRows = [] } = dimensions;
   let nextRow = row;
   let nextColumn = column;
   switch (event.key) {
@@ -57,8 +57,11 @@ export function moveInSheet(event, current, dimensions) {
     case "End": nextColumn = columns - 1; if (event.ctrlKey || event.metaKey) nextRow = rows - 1; break;
     default: return null;
   }
+  const direction = Math.sign(nextRow - row);
+  nextRow = Math.max(0, Math.min(rows - 1, nextRow));
+  while (direction && hiddenRows.includes(nextRow)) nextRow += direction;
   return {
-    row: Math.max(0, Math.min(rows - 1, nextRow)),
+    row: nextRow >= 0 && nextRow < rows ? nextRow : row,
     column: Math.max(0, Math.min(columns - 1, nextColumn)),
   };
 }

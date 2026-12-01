@@ -27,7 +27,7 @@ beforeEach(async () => {
   localStorage.clear();
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useAppStore.setState({ tabs: [{ id: "welcome", type: "welcome", title: "Welcome", closable: false }], activeTabId: "welcome", activeSideTab: "home" });
-  useExplorerStore.setState({ tabs: [], activeTabId: null });
+  useExplorerStore.setState({ tabs: [], activeTabId: null, activeDocumentTabs: {} });
 });
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -37,7 +37,8 @@ describe("dedicated Explorer recovery", () => {
     const unrelated: Tab = { id: "shell", type: "terminal", title: "Shell", closable: true };
     const remote = { ...viewer, id: "remote", fileViewer: { ...viewer.fileViewer!, source: "remote-temp" as const } };
     writeExplorerTabSnapshot([unrelated, explorer, viewer, remote], viewer.id);
-    expect(readExplorerTabSnapshot()).toEqual({ tabs: [explorer, viewer], activeTabId: viewer.id });
+    expect(readExplorerTabSnapshot()).toEqual({ tabs: [explorer, { ...viewer, fileWorkspace: "notepad",
+      fileViewer: { ...viewer.fileViewer!, mode: "notepad" } }], activeTabId: viewer.id, activeDocumentTabs: {} });
     expect(explorerTabSnapshot([explorer], null).tabs[0].fileBrowser?.initialPath).toBe("/current");
   });
 
@@ -46,6 +47,15 @@ describe("dedicated Explorer recovery", () => {
     expect(readExplorerTabSnapshot().tabs).toEqual([explorer]);
     localStorage.setItem(EXPLORER_TABS_KEY, "not-json");
     expect(readExplorerTabSnapshot().tabs).toEqual([]);
+  });
+
+  it("restores a delimited table preview and its separate Notepad tab", () => {
+    const table: Tab = { ...viewer, title: "data.csv", fileViewer: { ...viewer.fileViewer!, path: "/current/data.csv" } };
+    const text: Tab = { ...table, id: "text", fileWorkspace: "notepad", fileViewer: { ...table.fileViewer!, mode: "notepad" } };
+    writeExplorerTabSnapshot([table, text], table.id, undefined, { notepad: text.id });
+    expect(readExplorerTabSnapshot()).toMatchObject({
+      tabs: [table, text], activeTabId: table.id, activeDocumentTabs: { notepad: text.id },
+    });
   });
 
   it("restores into the dedicated store and records close removal including the final empty snapshot", () => {

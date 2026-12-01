@@ -292,6 +292,18 @@ impl DownloadManager {
         }
     }
 
+    pub(crate) async fn wait_idle(&self, id: &str) {
+        loop {
+            let changed = self.workers_changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            if !self.state.lock().await.cancellations.contains_key(id) {
+                return;
+            }
+            changed.await;
+        }
+    }
+
     pub async fn forget(&self, id: &str) -> Result<(), DownloadError> {
         self.recover().await;
         let mut state = self.state.lock().await;

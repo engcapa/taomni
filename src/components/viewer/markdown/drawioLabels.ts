@@ -1,7 +1,8 @@
 import DOMPurify from "dompurify";
 
-const LABEL_TAGS = ["b", "strong", "i", "em", "u", "s", "strike", "sub", "sup", "font", "span", "div", "p", "br", "pre", "h1", "h2", "h3", "h4", "ul", "ol", "li", "table", "tbody", "tr", "td", "th"];
-const LABEL_STYLES = ["color", "background-color", "font-family", "font-size", "font-style", "font-weight", "line-height", "text-align", "text-decoration", "vertical-align", "white-space", "padding", "margin"];
+import { LABEL_ATTRIBUTES, LABEL_TAGS } from "../../../../src-tauri/crates/taomni-plugin-api/frontend/drawio/drawioLabel";
+export { safeDrawioLabel } from "../../../../src-tauri/crates/taomni-plugin-api/frontend/drawio/drawioLabel";
+
 const IMAGE_HREF = /^data:image\/(?:png|jpeg|gif|webp|bmp|svg\+xml)[;,]/i;
 const XLINK = "http://www.w3.org/1999/xlink";
 let imageId = 0;
@@ -23,20 +24,6 @@ function keepImageReferences(svg: Element): void {
     use.setAttribute("href", target);
     use.setAttributeNS(XLINK, "xlink:href", target);
   }
-}
-
-export function safeDrawioLabel(value: string): string {
-  const content = DOMPurify.sanitize(value, { ALLOWED_TAGS: LABEL_TAGS, ALLOWED_ATTR: ["style", "color", "face", "size", "align", "colspan", "rowspan"], ALLOW_DATA_ATTR: false, RETURN_DOM_FRAGMENT: true });
-  content.querySelectorAll<HTMLElement>("[style]").forEach((element) => {
-    const safe = LABEL_STYLES.flatMap((property) => {
-      const value = element.style.getPropertyValue(property);
-      return value && !/[\\@]|(?:url|image|expression|var)\s*\(/i.test(value) ? [`${property}:${value}`] : [];
-    });
-    element.style.cssText = safe.join(";");
-  });
-  const template = document.createElement("template");
-  template.content.append(content);
-  return template.innerHTML;
 }
 
 export function safeDrawioSvg(markup: string): SVGSVGElement {
@@ -68,7 +55,7 @@ export function safeDrawioSvg(markup: string): SVGSVGElement {
       if (value !== null) label.setAttribute(name, value);
     }
     const content = DOMPurify.sanitize(original.innerHTML, {
-      ALLOWED_TAGS: LABEL_TAGS, ALLOWED_ATTR: ["style", "color", "face", "size", "align", "colspan", "rowspan"],
+      ALLOWED_TAGS: LABEL_TAGS, ALLOWED_ATTR: LABEL_ATTRIBUTES,
       ALLOW_DATA_ATTR: false, RETURN_DOM_FRAGMENT: true,
     });
     label.append(content);

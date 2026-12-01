@@ -127,6 +127,57 @@ function pageShapes(root) {
   return result;
 }
 
+function visiblePageParts(parts, document, rendered) {
+  const index = only(links(parts, document, "pages"));
+  const relations = links(parts, index, "page");
+  const descriptors = children(xml(parts, index, "Pages", VISIO), "Page")
+    .filter(page => !["1", "true"].includes(page.getAttribute("Background")));
+  if (descriptors.length !== rendered.length) throw invalid();
+  const paths = new Set();
+  return descriptors.map((page, number) => {
+    const path = relations.get(children(page, "Rel")[0]?.getAttributeNS(OFFICE_RELS, "id"));
+    if (!path || paths.has(path) || ![page.getAttribute("Name"), page.getAttribute("NameU")].includes(rendered[number].name)) throw invalid();
+    paths.add(path);
+    return path;
+  });
+}
+
+export function visioPageTopology(input, rendered, editable) {
+  try {
+    const parts = editable?.parts ?? loadParts(input);
+    const paths = editable?.pages.map(({ path }) => path) ?? visiblePageParts(parts, only(links(parts, "", "document")), rendered);
+    return paths.map((path) => {
+      const connections = new Map();
+      const parents = new Map();
+      const ids = new Set();
+      const page = xml(parts, path, "PageContents", VISIO);
+      for (const shape of page.getElementsByTagNameNS(VISIO, "Shape")) {
+        const id = shape.getAttribute("ID");
+        if (!/^\d+$/u.test(id ?? "") || ids.has(id)) throw invalid();
+        ids.add(id);
+        const group = shape.parentElement?.parentElement;
+        const groupId = group?.localName === "Shape" && group.namespaceURI === VISIO ? group.getAttribute("ID") : null;
+        if (id !== groupId && /^\d+$/u.test(id ?? "") && /^\d+$/u.test(groupId ?? "")) parents.set(id, groupId);
+      }
+      for (const list of children(page, "Connects")) {
+        for (const link of children(list, "Connect")) {
+          const from = link.getAttribute("FromSheet");
+          const to = link.getAttribute("ToSheet");
+          const side = /^(Begin|End)[XY]$/u.exec(link.getAttribute("FromCell") ?? "")?.[1];
+          if (!side || !/^\d+$/u.test(from ?? "") || !/^\d+$/u.test(to ?? "")) continue;
+          const pair = connections.get(from) ?? {};
+          const key = side === "Begin" ? "start" : "finish";
+          pair[key] = pair[key] === undefined || pair[key] === to ? to : null;
+          connections.set(from, pair);
+        }
+      }
+      return { connections, parents };
+    });
+  } catch {
+    return [];
+  }
+}
+
 export function editableVisio(bytes, rendered) {
   try {
     const parts = loadParts(bytes);
@@ -142,15 +193,7 @@ export function editableVisio(bytes, rendered) {
       if ([...settings.attributes].some(attr => /^Protect/u.test(attr.localName) && protectedFlag(attr.value))
         || [...settings.children].some(node => /^Protect/u.test(node.localName) && protectedFlag(node.textContent))) return null;
     }
-    const index = only(links(parts, document, "pages"));
-    const relations = links(parts, index, "page");
-    const descriptors = children(xml(parts, index, "Pages", VISIO), "Page").filter(page => !["1", "true"].includes(page.getAttribute("Background")));
-    if (descriptors.length !== rendered.length) return null;
-    const paths = new Set();
-    const pages = descriptors.map((page, number) => {
-      const path = relations.get(children(page, "Rel")[0]?.getAttributeNS(OFFICE_RELS, "id"));
-      if (!path || paths.has(path) || ![page.getAttribute("Name"), page.getAttribute("NameU")].includes(rendered[number].name)) throw invalid();
-      paths.add(path);
+    const pages = visiblePageParts(parts, document, rendered).map(path => {
       const shapes = pageShapes(xml(parts, path, "PageContents", VISIO)).map(({ id, fields }) => ({
         id, fields: Object.fromEntries(fields.map(([name, value]) => [name, value])),
       }));

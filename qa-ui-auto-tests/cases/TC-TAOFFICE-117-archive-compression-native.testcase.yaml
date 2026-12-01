@@ -1,0 +1,82 @@
+id: TC-TAOFFICE-117
+title: Create a 7z archive and save an independent copy with changed members
+description: Use native file choosers, publish verified compressed members, and confirm that the original archive still lists its original file.
+modes: [native]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, archive-compat, core-only, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-SEL-01, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- click: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
+- press: {selector: '[data-testid="archive-compression-new"]:enabled', key: Enter}
+- assert_focus_on: '[data-testid="archive-compression-format"]'
+- select_option: {selector: '[data-testid="archive-compression-format"]', value: '7z'}
+- assert_visible: '[data-testid="archive-compression-include"]:checked'
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/native-archive.7z
+    trigger: '[data-testid="archive-compression-submit"]'
+- assert_text: {selector: '[data-testid="archive-compression-output"]', contains: native-archive.7z}
+- press: {selector: '[data-testid="archive-compression-open"]', key: Enter}
+- wait_for: '[data-testid="archive-entry"][data-name="notes.txt"]'
+- press: {selector: '[data-testid="archive-compression-copy"]:enabled', key: Enter}
+- assert_focus_on: '[data-testid="archive-compression-add"]'
+- native_file_dialog:
+    kind: open
+    title: Select files to send
+    action: choose
+    path: ${fixture.file_open_root}/recovery.txt
+    trigger: '[data-testid="archive-compression-add"]'
+- assert_visible: '[data-testid="archive-compression-include"]:checked'
+- press: {selector: '[data-testid="archive-compression-remove"][data-name="notes.txt"]', key: Space}
+- assert_visible: '[data-testid="archive-compression-remove"][data-name="notes.txt"]:checked'
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/changed-archive.7z
+    trigger: '[data-testid="archive-compression-submit"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-compression-output"]', contains: changed-archive.7z}
+- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-entry"][data-name="notes.txt"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-compression-open"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-entry"][data-name="recovery.txt"]'
+- assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-entry"]', equal: 1}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-extract-here"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="archive-output"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/changed-archive/recovery.txt', sha256: '${fixture.file_open_recovery_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/notes.txt', sha256: '${fixture.file_open_original_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: archive-native-copy
+    ui_standard: [UI-SEL-01, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+    requirement: The native job publishes the chosen 7z, accepts copy-only file changes, and extracts the replacement exactly.
+    actions: [10, 14, 16, 18, 20, 22, 24, 27, 30]
+    checkpoints:
+    - {step: 11, expectation: New archive focuses the format picker.}
+    - {step: 13, expectation: The active file selection is included.}
+    - {step: 15, expectation: The 7z is published at the chosen path.}
+    - {step: 17, expectation: The new original opens with its selected file.}
+    - {step: 19, expectation: Copy mode starts at Add files.}
+    - {step: 21, expectation: The file chosen from disk is included in the new copy.}
+    - {step: 23, expectation: Keyboard input selects the original member for removal.}
+    - {step: 25, expectation: A new copy is published under a separate path.}
+    - {step: 26, expectation: The open original still lists the original member.}
+    - {step: 29, expectation: The newly opened copy contains exactly one new member.}
+    - {step: 32, expectation: Extraction recovers the replacement member bytes.}
+    - {step: 33, expectation: The input file keeps its original digest.}
+    results: [11, 13, 15, 17, 19, 21, 23, 25, 26, 29, 32, 33]
+  visual:
+  - {check: Native archive setup and result, method: automated, reason: The case checks chooser completion and the resulting focus and member list.}
+  native:
+  - {check: Native archive writer and extraction, method: automated, reason: Both packages and the extracted member are read from the actual disk.}

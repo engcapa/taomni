@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaOffice 恢复原型 · 季度回顾合同.docx</title>
+<style>
+/* ================= 1. 颜色令牌与基础 ================= */
+:root[data-theme="light"]{
+  --bg:#f8fafc; --surface:#ffffff; --chrome:#ffffff;
+  --text:#0f172a; --text-2:#475569; --text-muted:#64748b;
+  --border:#e2e8f0; --accent:#1e40af;
+  --danger:#b91c1c; --success:#15803d; --warning:#b45309;
+  --chrome-alt:#f1f5f9; --border-strong:#cbd5e1;
+  --accent-bg:rgba(30,64,175,.10); --accent-border:rgba(30,64,175,.42);
+  --danger-bg:rgba(185,28,28,.08); --success-bg:rgba(21,128,61,.09); --warning-bg:rgba(180,83,9,.10);
+  --shadow-sm:0 1px 2px rgba(15,23,42,.06); --shadow-md:0 4px 14px rgba(15,23,42,.10); --shadow-lg:0 12px 32px rgba(15,23,42,.18);
+}
+:root[data-theme="dark"]{
+  --bg:#1e1f22; --surface:#26282e; --chrome:#26282e;
+  --text:#e6eaf0; --text-2:#b6bcc6; --text-muted:#8b919b;
+  --border:#35383f; --accent:#6aa6f8;
+  --danger:#ef5a60; --success:#49b374; --warning:#dd9a35;
+  --chrome-alt:#2c2f35; --border-strong:#4b4f58;
+  --accent-bg:rgba(106,166,248,.16); --accent-border:rgba(106,166,248,.50);
+  --danger-bg:rgba(239,90,96,.12); --success-bg:rgba(73,179,116,.12); --warning-bg:rgba(221,154,53,.12);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow-md:0 4px 14px rgba(0,0,0,.4); --shadow-lg:0 12px 32px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box;}
+[hidden]{display:none !important;}
+html,body{margin:0;height:100%;}
+body{background:var(--bg);color:var(--text);font-size:13px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+button{font-family:inherit;}
+code{font-family:'SF Mono',Consolas,'Liberation Mono',monospace;font-size:11px;overflow-wrap:anywhere;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+
+/* ================= 2. 顶部标题栏 ================= */
+.titlebar{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--chrome);border-bottom:1px solid var(--border);min-width:0;}
+.titlebar .appicon{width:20px;height:20px;border-radius:5px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;flex:none;font-size:12px;font-weight:700;}
+.filemeta{display:flex;flex-direction:column;line-height:1.15;min-width:0;}
+.filemeta .name{font-size:12.5px;font-weight:600;white-space:nowrap;}
+.filemeta .path{font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px;}
+.savestate{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-2);margin-left:6px;padding:2px 9px;border-radius:9999px;background:var(--chrome-alt);border:1px solid var(--border);white-space:nowrap;}
+.savestate .dot{width:6px;height:6px;border-radius:50%;background:var(--text-muted);flex:none;}
+.savestate[data-dirty="true"] .dot{background:var(--warning);}
+.savestate[data-dirty="false"] .dot{background:var(--success);}
+.titlebar .spacer{flex:1;}
+.iconbtn{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;}
+.iconbtn:hover{border-color:var(--border-strong);color:var(--text);}
+.iconbtn svg{width:14px;height:14px;}
+.iconbtn.close:hover{background:var(--danger-bg);color:var(--danger);border-color:var(--danger);}
+.scopebadge{font-size:10.5px;color:var(--text-muted);border:1px dashed var(--border-strong);border-radius:6px;padding:3px 8px;white-space:nowrap;}
+
+/* ================= 3. 状态切换器 ================= */
+.statebar{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 12px;background:var(--chrome);border-bottom:1px solid var(--border);}
+.statebar-label{font-size:10.5px;color:var(--text-muted);letter-spacing:.04em;flex:none;}
+.state-tabs{display:flex;gap:4px;flex-wrap:wrap;min-width:0;}
+.state-tab{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:var(--chrome-alt);color:var(--text-2);font-size:11.5px;cursor:pointer;}
+.state-tab:hover{border-color:var(--border-strong);color:var(--text);}
+.state-tab .st-id{font-family:'SF Mono',Consolas,monospace;font-size:9.5px;color:var(--text-muted);}
+.state-tab[aria-selected="true"]{background:var(--accent-bg);border-color:var(--accent-border);color:var(--accent);font-weight:600;}
+.state-tab[aria-selected="true"] .st-id{color:var(--accent);}
+.statebar-hint{margin-left:auto;font-size:11px;color:var(--text-muted);white-space:nowrap;}
+
+/* ================= 4. 命令条 ================= */
+.ribbon{flex:none;display:flex;flex-wrap:wrap;align-items:stretch;padding:4px 8px;background:var(--chrome);border-bottom:1px solid var(--border);}
+.rgroup{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 9px;border-right:1px solid var(--border);}
+.rgroup:last-child{border-right:none;}
+.rrow{display:flex;gap:3px;align-items:center;}
+.rlabel{font-size:9.5px;color:var(--text-muted);}
+.rbtn{height:26px;border-radius:5px;border:1px solid transparent;background:none;color:var(--text);display:inline-flex;align-items:center;gap:5px;padding:0 8px;font-size:11.5px;cursor:pointer;}
+.rbtn svg{width:14px;height:14px;}
+.rbtn:not(:disabled):hover{background:var(--chrome-alt);border-color:var(--border);}
+.rbtn:disabled{opacity:.38;cursor:not-allowed;}
+.rbtn.icon-only{width:28px;padding:0;justify-content:center;}
+.tooltip-host{position:relative;}
+.tooltip-host .ttip{position:absolute;top:112%;left:50%;transform:translateX(-50%);background:#1f2328;color:#fff;font-size:10.5px;padding:4px 8px;border-radius:5px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:60;}
+.tooltip-host:hover .ttip,.tooltip-host:focus-visible .ttip{opacity:1;}
+.ribbon-note{font-size:10.5px;color:var(--text-muted);padding:0 10px;align-self:center;max-width:260px;line-height:1.45;}
+
+/* ================= 5. 内容区与通用面板 ================= */
+.state-view{flex:1;min-height:0;overflow:auto;padding:14px;}
+.state-panel{max-width:1180px;margin:0 auto;}
+.state-panel:focus{outline:none;}
+.stack{display:flex;flex-direction:column;gap:12px;}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:9px;box-shadow:var(--shadow-sm);min-width:0;}
+.panel-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.panel-head h2{margin:0;font-size:13.5px;}
+.helper{font-size:10.5px;color:var(--text-muted);line-height:1.55;margin:0;}
+.mono{font-family:'SF Mono',Consolas,'Liberation Mono',monospace;font-size:11px;overflow-wrap:anywhere;}
+.notice{display:flex;gap:9px;padding:10px 12px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:7px;background:var(--chrome-alt);color:var(--text-2);font-size:11.5px;line-height:1.55;min-width:0;}
+.notice svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--accent);}
+.notice .notice-body{min-width:0;}
+.notice strong{color:var(--text);}
+.notice.success{background:var(--success-bg);border-left-color:var(--success);}
+.notice.success svg{color:var(--success);}
+.notice.warning{background:var(--warning-bg);border-left-color:var(--warning);}
+.notice.warning svg{color:var(--warning);}
+.notice.danger{background:var(--danger-bg);border-left-color:var(--danger);}
+.notice.danger svg{color:var(--danger);}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:9999px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text-2);font-size:10px;white-space:nowrap;}
+.chip.success{color:var(--success);border-color:var(--success);background:var(--success-bg);}
+.chip.warning{color:var(--warning);border-color:var(--warning);background:var(--warning-bg);}
+.chip.danger{color:var(--danger);border-color:var(--danger);background:var(--danger-bg);}
+.chip.accent{color:var(--accent);border-color:var(--accent-border);background:var(--accent-bg);}
+.action-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.inline-result{padding:9px 10px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:6px;background:var(--chrome-alt);color:var(--text-2);font-size:11.5px;line-height:1.55;}
+.inline-result[data-tone="success"]{border-left-color:var(--success);background:var(--success-bg);}
+.inline-result[data-tone="warning"]{border-left-color:var(--warning);background:var(--warning-bg);}
+.inline-result[data-tone="danger"]{border-left-color:var(--danger);background:var(--danger-bg);}
+
+/* ================= 6. S1 保存成功与备份 ================= */
+.s1-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start;}
+.doc-panel{background:var(--bg);overflow:hidden;}
+.doc-toolbar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:10.5px;color:var(--text-muted);background:var(--surface);}
+.doc-toolbar .spacer{flex:1;}
+.page-preview{width:min(620px,calc(100% - 24px));margin:16px auto;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-md);padding:36px 40px;min-height:430px;line-height:1.75;font-size:12.5px;}
+.page-preview .doc-title{font-size:18px;font-weight:700;margin:0 0 3px;}
+.page-preview .doc-meta{font-size:10.5px;color:var(--text-muted);margin-bottom:16px;}
+.page-preview p{margin:0 0 10px;}
+.page-preview h4{font-size:13px;margin:16px 0 6px;}
+.page-preview .doc-quote{font-style:italic;color:var(--text-2);margin:10px 0;padding:6px 12px;border-left:3px solid var(--accent-border);background:var(--chrome-alt);border-radius:0 4px 4px 0;}
+.page-preview table{width:100%;border-collapse:collapse;font-size:11px;margin:12px 0;}
+.page-preview th,.page-preview td{border:1px solid var(--border-strong);padding:5px 8px;text-align:left;}
+.page-preview th{background:var(--chrome-alt);font-weight:600;}
+.page-preview .doc-foot{font-size:10px;color:var(--text-muted);text-align:center;margin-top:18px;}
+.side-panel{padding-bottom:12px;}
+.side-panel .notice{margin:12px;}
+.side-panel .backup-list{padding:0 12px;}
+.side-panel .helper,.side-panel .rule,.side-panel .btn{margin-left:12px;margin-right:12px;}
+.side-panel .helper{margin-top:8px;}
+.side-panel .rule{font-size:11.5px;font-weight:600;color:var(--text);margin-top:10px;margin-bottom:10px;padding:8px 10px;border:1px dashed var(--border-strong);border-radius:6px;background:var(--chrome-alt);}
+.side-panel .btn{margin-top:2px;}
+.backup-list{display:flex;flex-direction:column;gap:6px;}
+.backup-item{display:flex;flex-direction:column;gap:4px;text-align:left;width:100%;min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit;}
+.backup-item:hover{border-color:var(--border-strong);background:var(--chrome-alt);}
+.backup-item[aria-pressed="true"]{border-color:var(--accent-border);background:var(--accent-bg);}
+.bk-line{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;}
+.bk-size{margin-left:auto;font-size:10.5px;font-weight:400;color:var(--text-muted);}
+.bk-flag{font-size:9.5px;font-weight:600;color:var(--accent);background:var(--accent-bg);border:1px solid var(--accent-border);border-radius:4px;padding:1px 4px;}
+.bk-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:10.5px;color:var(--text-muted);min-width:0;}
+.bk-meta code{color:var(--text-2);}
+
+/* ================= 7. S2 保存冲突 ================= */
+.conflict-panel{padding-bottom:14px;}
+.conflict-panel>.panel-head,.conflict-panel>p,.conflict-panel>.diff-list,.conflict-panel>.inline-result,.conflict-panel>.action-row{margin-left:16px;margin-right:16px;}
+.conflict-panel>.panel-head{margin-left:0;margin-right:0;}
+.conflict-panel>p{font-size:12px;line-height:1.65;color:var(--text-2);margin-top:12px;margin-bottom:6px;}
+.diff-list{list-style:none;padding:0;margin-top:8px;margin-bottom:8px;}
+.diff-list li{display:flex;gap:9px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:11.5px;color:var(--text-2);line-height:1.5;}
+.diff-list li:last-child{border-bottom:none;}
+.diff-list .mark{color:var(--warning);font-weight:600;flex:none;width:30px;}
+.conflict-panel .inline-result{margin-top:10px;}
+
+/* ================= 8. S3 恢复上一版本 ================= */
+.s3-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start;}
+.s3-list-panel .panel-head{padding:11px 14px;}
+.s3-list-panel .helper{padding:0 12px;}
+.s3-list-panel .backup-list{padding:10px 12px 12px;}
+.s3-detail{padding:0 16px 16px;}
+.s3-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:14px 0 6px;flex-wrap:wrap;}
+.s3-title-row h2{margin:0 0 3px;font-size:15px;}
+.compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 12px;}
+.version-card{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--chrome-alt);min-width:0;}
+.version-card.disk{border-left:3px solid var(--danger);}
+.version-card.next{border-left:3px solid var(--accent);background:var(--accent-bg);}
+.vc-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;font-weight:600;flex-wrap:wrap;}
+.version-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 8px;margin:8px 0 6px;font-size:10.5px;}
+.version-card dl div{display:contents;}
+.version-card dt{color:var(--text-muted);}
+.version-card dd{margin:0;color:var(--text-2);}
+.version-card p{margin:0;font-size:10.5px;color:var(--text-muted);line-height:1.5;}
+.version-card.next p{color:var(--text-2);}
+.consequence{margin:0 0 2px;}
+.s3-detail .action-row{margin-top:12px;}
+.s3-detail .action-row .helper{margin-left:2px;}
+
+/* ================= 9. S4 崩溃草稿恢复 ================= */
+.draft-panel{padding-bottom:16px;}
+.draft-panel>.panel-head{padding:11px 14px;}
+.draft-body{padding:0 16px;}
+.draft-body>.helper{margin:12px 0 0;}
+.condition-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 12px;}
+.condition-card{display:flex;flex-direction:column;gap:6px;text-align:left;padding:11px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit;}
+.condition-card:hover{border-color:var(--border-strong);background:var(--chrome-alt);}
+.condition-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg);}
+.cc-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;font-weight:600;}
+.cc-desc{margin:0;font-size:10.8px;color:var(--text-2);line-height:1.55;}
+.cc-meta{font-size:10px;color:var(--text-muted);}
+.draft-detail{display:grid;grid-template-columns:1.4fr 1fr 1fr 1.2fr;gap:10px;border-top:1px solid var(--border);padding:11px 0 2px;}
+.detail-item{min-width:0;display:flex;flex-direction:column;gap:2px;}
+.detail-item .k{font-size:9.5px;color:var(--text-muted);}
+.detail-item .v{font-size:10.8px;color:var(--text-2);line-height:1.45;overflow-wrap:anywhere;}
+.draft-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;}
+.reason-line{font-size:10.5px;color:var(--warning);line-height:1.5;margin:8px 0 0;}
+.draft-preview{margin-top:12px;border:1px solid var(--border);border-radius:7px;background:var(--chrome-alt);padding:10px 12px;font-size:11.5px;color:var(--text-2);line-height:1.6;}
+.draft-preview strong{display:block;color:var(--text);margin-bottom:4px;font-size:11px;}
+.draft-preview ul{margin:4px 0 0;padding-left:18px;}
+.draft-preview li{margin-bottom:3px;}
+.result-banner{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-left:3px solid var(--success);border-radius:7px;background:var(--success-bg);font-size:11.5px;line-height:1.55;}
+.result-banner svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--success);}
+.result-banner[data-tone="danger"]{background:var(--danger-bg);border-left-color:var(--danger);}
+.result-banner[data-tone="danger"] svg{color:var(--danger);}
+.result-banner[data-tone="warning"]{background:var(--warning-bg);border-left-color:var(--warning);}
+.result-banner[data-tone="warning"] svg{color:var(--warning);}
+.result-banner[data-tone="info"]{background:var(--accent-bg);border-left-color:var(--accent);}
+.result-banner[data-tone="info"] svg{color:var(--accent);}
+.result-copy{min-width:0;flex:1;}
+.result-copy strong{color:var(--text);}
+.result-copy p{margin:2px 0 0;color:var(--text-2);}
+
+/* ================= 10. S5 只读与超限 ================= */
+.sample-switch{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.sample-panel{padding:0 16px 16px;}
+.sample-hero{display:flex;align-items:center;gap:10px;padding:13px 0 10px;flex-wrap:wrap;}
+.sample-hero .sample-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--danger-bg);color:var(--danger);flex:none;}
+.sample-hero .sample-icon svg{width:18px;height:18px;}
+.sample-hero h2{margin:0;font-size:15px;}
+.sample-hero .helper{margin-top:2px;}
+.reason-box{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;border:1px solid var(--danger);border-radius:7px;background:var(--danger-bg);color:var(--text);font-size:11.5px;line-height:1.55;}
+.reason-box svg{width:15px;height:15px;flex:none;color:var(--danger);margin-top:1px;}
+.reason-box strong{display:block;color:var(--danger);margin-bottom:1px;}
+.sample-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.sample-actions .helper{margin-left:2px;}
+.budget-line{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:12px 0 2px;}
+.budget-line .num{font-size:26px;font-weight:700;line-height:1;}
+.budget-line .num.bad{color:var(--danger);}
+.budget-line .of{font-size:11px;color:var(--text-muted);}
+.budget-track{position:relative;height:10px;margin:10px 0 4px;background:var(--chrome-alt);border:1px solid var(--border);border-radius:9999px;overflow:hidden;}
+.budget-fill{height:100%;width:100%;background:var(--danger);}
+.budget-mark{position:absolute;top:-2px;bottom:-2px;left:66.6%;width:2px;background:var(--text);}
+.budget-scale{display:flex;justify-content:space-between;gap:8px;font-size:9.5px;color:var(--text-muted);}
+.sample-detail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;}
+.sample-detail .detail-item{border-top:1px solid var(--border);padding-top:8px;}
+
+/* ================= 11. 状态栏 ================= */
+.statusbar{height:26px;flex:none;display:flex;align-items:center;gap:11px;padding:0 12px;background:var(--chrome);border-top:1px solid var(--border);font-size:10.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;}
+.statusbar .sep{width:1px;height:12px;background:var(--border);flex:none;}
+.statusbar span{overflow:hidden;text-overflow:ellipsis;}
+.statusbar .sb-right{margin-left:auto;display:flex;align-items:center;gap:11px;min-width:0;}
+
+/* ================= 12. 按钮 / 对话框 / 轻提示 ================= */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 13px;border-radius:6px;border:1px solid var(--border);background:var(--chrome-alt);color:var(--text);font-size:12px;cursor:pointer;white-space:nowrap;}
+.btn:hover:not(:disabled){border-color:var(--border-strong);}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+.btn.primary:hover:not(:disabled){opacity:.9;}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;}
+.btn.danger:hover:not(:disabled){opacity:.9;}
+.btn.small{height:26px;padding:0 10px;font-size:11px;}
+.btn:disabled{opacity:.42;cursor:not-allowed;}
+.btn svg{width:13px;height:13px;}
+.inline-link{padding:0;border:none;background:none;color:var(--accent);font-size:11px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+.modal-mask{position:fixed;inset:0;padding:16px;background:rgba(15,23,42,.42);display:none;align-items:center;justify-content:center;z-index:300;}
+.modal-mask[data-open="true"]{display:flex;}
+.modal{width:400px;max-width:100%;max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:9px;box-shadow:var(--shadow-lg);padding:18px;}
+.modal-wide{width:560px;}
+.modal h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:6px;line-height:1.4;}
+.modal h3 svg{width:15px;height:15px;flex:none;color:var(--warning);}
+.modal h3[data-tone="danger"] svg{color:var(--danger);}
+.modal h3[data-tone="success"] svg{color:var(--success);}
+.modal p{margin:4px 0 12px;font-size:12px;color:var(--text-2);line-height:1.65;}
+.modal .field-label{display:block;font-size:10.5px;color:var(--text-muted);margin:0 0 4px;}
+.modal input[type="text"]{width:100%;height:30px;border:1px solid var(--border);border-radius:5px;padding:0 8px;font-size:12.5px;background:var(--surface);color:var(--text);}
+.modal input[type="text"]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg);}
+.modal input[type="checkbox"]{width:14px;height:14px;margin:2px 0 0;accent-color:var(--accent);flex:none;}
+.modal .field-hint{font-size:10.5px;color:var(--text-muted);margin:5px 0 12px;line-height:1.5;}
+.modal .modal-note{font-size:11px;color:var(--text-2);background:var(--warning-bg);border-left:3px solid var(--warning);border-radius:0 5px 5px 0;padding:8px 10px;margin:10px 0;}
+.modal .confirm-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 12px;}
+.modal .confirm-summary .detail-item{border:1px solid var(--border);border-radius:6px;background:var(--chrome-alt);padding:7px 8px;}
+.modal .confirm-summary .v{font-size:11px;color:var(--text);}
+.modal .check-line{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:var(--text-2);line-height:1.5;margin:0 0 14px;cursor:pointer;}
+.modal .row{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px;}
+.modal .row.split{justify-content:space-between;}
+.seg{display:flex;gap:5px;flex-wrap:wrap;}
+.seg-btn{height:27px;padding:0 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-2);font-size:10.8px;cursor:pointer;white-space:nowrap;}
+.seg-btn:hover{border-color:var(--border-strong);}
+.seg-btn[aria-pressed="true"]{border-color:var(--accent-border);background:var(--accent-bg);color:var(--accent);font-weight:600;}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%) translateY(10px);max-width:min(520px,calc(100vw - 32px));padding:8px 16px;border-radius:7px;background:#1f2328;color:#fff;font-size:12px;line-height:1.45;text-align:center;box-shadow:var(--shadow-lg);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:500;}
+.toast[data-show="true"]{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* ================= 13. 窄窗自适应 ================= */
+@media (max-width:1180px){
+  .statebar-hint{display:none;}
+  .scopebadge{display:none;}
+  .filemeta .path{max-width:40vw;}
+  .s1-grid,.s3-grid{grid-template-columns:minmax(0,1fr);}
+  .backup-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}
+  .side-panel .backup-list{padding:0 12px;}
+  .condition-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .draft-detail{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .compare-grid{grid-template-columns:1fr;}
+  .page-preview{width:100%;padding:28px;}
+  .statusbar .sb-optional{display:none;}
+  .ribbon-note{display:none;}
+}
+@media (max-width:760px){
+  .titlebar{padding:0 8px;gap:6px;}
+  .filemeta .path{max-width:34vw;}
+  .savestate{margin-left:0;}
+  .state-tab{padding:0 8px;}
+  .backup-list{grid-template-columns:1fr;}
+  .condition-grid,.draft-detail,.sample-detail,.modal .confirm-summary{grid-template-columns:1fr;}
+  .page-preview{padding:22px 20px;}
+  .modal{padding:16px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= 顶部标题栏：全状态共享的文档身份 ================= -->
+<div class="titlebar">
+  <div class="appicon">W</div>
+  <div class="filemeta">
+    <div class="name">季度回顾合同.docx</div>
+    <div class="path" title="/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx">/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx</div>
+  </div>
+  <div class="savestate" id="savestate" data-dirty="false" title="上次保存 14:12"><span class="dot"></span><span id="savestateText">已保存</span></div>
+  <div class="spacer"></div>
+  <div class="scopebadge">v2.3 首批原型 · 恢复与草稿</div>
+  <button type="button" class="iconbtn" id="backupCenterBtn" title="打开原件备份" aria-label="打开原件备份"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
+  <button type="button" class="iconbtn" id="themeBtn" title="切换浅色/深色" aria-label="切换为深色" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v2"/><path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"/><path d="M16 12a4 4 0 0 0-4-4"/><path d="m19 5-1.256 1.256"/><path d="M20 12h2"/></svg></button>
+  <button type="button" class="iconbtn close" id="closeBtn" title="关闭窗口" aria-label="关闭窗口"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+</div>
+
+<!-- ================= 状态切换器：默认 S1 ================= -->
+<div class="statebar">
+  <span class="statebar-label" id="statebarLabel">演示状态</span>
+  <div class="state-tabs" id="stateTabs" role="tablist" aria-labelledby="statebarLabel">
+    <button type="button" class="state-tab" id="tab-s1" role="tab" aria-selected="true" aria-controls="panel-s1" tabindex="0" data-state="s1"><span class="st-id">S1</span>保存成功与备份生成</button>
+    <button type="button" class="state-tab" id="tab-s2" role="tab" aria-selected="false" aria-controls="panel-s2" tabindex="-1" data-state="s2"><span class="st-id">S2</span>保存冲突</button>
+    <button type="button" class="state-tab" id="tab-s3" role="tab" aria-selected="false" aria-controls="panel-s3" tabindex="-1" data-state="s3"><span class="st-id">S3</span>恢复上一版本</button>
+    <button type="button" class="state-tab" id="tab-s4" role="tab" aria-selected="false" aria-controls="panel-s4" tabindex="-1" data-state="s4"><span class="st-id">S4</span>崩溃草稿恢复</button>
+    <button type="button" class="state-tab" id="tab-s5" role="tab" aria-selected="false" aria-controls="panel-s5" tabindex="-1" data-state="s5"><span class="st-id">S5</span>只读与超限</button>
+  </div>
+  <span class="statebar-hint">同一文档 · 上次保存 14:12 · 摘要 7c4e82d1</span>
+</div>
+
+<!-- ================= 命令条：三个状态可直接跳转 ================= -->
+<div class="ribbon" aria-label="文档命令">
+  <div class="rgroup">
+    <div class="rrow">
+      <button type="button" class="rbtn icon-only tooltip-host" id="btnRibbonSave" aria-label="保存 Ctrl/⌘+S"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg><span class="ttip">保存 Ctrl/⌘+S</span></button>
+      <button type="button" class="rbtn" id="btnRibbonSaveAs"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>另存副本</button>
+    </div>
+    <div class="rlabel">文件</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button type="button" class="rbtn" id="btnRibbonBackups"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>原件备份</button>
+      <button type="button" class="rbtn" id="btnRibbonRestore"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>恢复上一版本</button>
+    </div>
+    <div class="rlabel">备份与恢复</div>
+  </div>
+  <div class="rgroup">
+    <div class="rrow">
+      <button type="button" class="rbtn" id="btnRibbonDraft"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-4"/><path d="M12 18h.01"/></svg>崩溃草稿</button>
+    </div>
+    <div class="rlabel">草稿恢复</div>
+  </div>
+  <div class="rgroup">
+    <div class="ribbon-note">每次提交前备份原件，保留最近三份；崩溃草稿恢复不自动写回原路径。</div>
+  </div>
+</div>
+
+<div class="state-view" id="stateView">
+
+  <!-- ================= S1 保存成功与备份生成 ================= -->
+  <section class="state-panel" id="panel-s1" role="tabpanel" aria-labelledby="tab-s1" tabindex="-1">
+    <div class="stack">
+      <div class="notice success" role="status">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+        <div class="notice-body"><strong>已保存到原路径 · 14:12</strong><div>原格式保留；本次提交前已自动生成一份原件备份，最近三份均可用。</div></div>
+      </div>
+      <div class="s1-grid">
+        <div class="panel doc-panel">
+          <div class="doc-toolbar"><span>正文视图（节选）</span><span class="spacer"></span><span>缩放 100%</span><span class="chip">第 1 页 / 共 3 页</span></div>
+          <div class="page-preview">
+            <h1 class="doc-title">季度回顾合同（草案）</h1>
+            <div class="doc-meta">甲方：Taomni 科技有限公司　乙方：待填写　编号：CT-2026-1129</div>
+            <p>本合同自双方签字盖章之日起生效。乙方应于每月最后一个工作日前向甲方提交当月交付清单，并按季度回顾合同履行情况。</p>
+            <p>若因不可抗力导致交付延迟，乙方应在知悉后三个工作日内书面通知甲方，并提供预计恢复时间。</p>
+            <h4>第二条　付款与违约责任</h4>
+            <p>乙方应在每季度结束后十个工作日内向甲方提交结算单据，甲方核对无误后于十五个工作日内完成付款。</p>
+            <p class="doc-quote">“任何一方因本合同产生的争议，应优先通过友好协商解决。”</p>
+            <table>
+              <thead><tr><th>条目</th><th>责任方</th><th>完成标准</th></tr></thead>
+              <tbody><tr><td>阶段一验收</td><td>乙方</td><td>核心功能可演示</td></tr><tr><td>阶段二验收</td><td>甲方 + 乙方</td><td>性能与安全测试通过</td></tr></tbody>
+            </table>
+            <div class="doc-foot">第 1 页 · 共 3 页</div>
+          </div>
+        </div>
+        <aside class="panel side-panel" aria-labelledby="s1BackupTitle">
+          <div class="panel-head"><h2 id="s1BackupTitle">原件备份</h2><span class="chip">保留最近 3 份</span></div>
+          <div class="notice success">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
+            <div class="notice-body"><strong>本次保存前自动生成了一份备份</strong><div>14:11:52 · 摘要 7c4e82d1 · 2.4 MiB</div></div>
+          </div>
+          <div class="backup-list" id="s1Backups" role="group" aria-label="最近三份原件备份"></div>
+          <p class="helper" id="s1BackupHint">点击任意备份行可选中；到「恢复上一版本」查看对照。</p>
+          <p class="rule">每次提交前备份原件，保留最近三份</p>
+          <button type="button" class="btn" id="s1GoRestore">前往恢复上一版本</button>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= S2 保存冲突 ================= -->
+  <section class="state-panel" id="panel-s2" role="tabpanel" aria-labelledby="tab-s2" tabindex="-1" hidden>
+    <div class="stack">
+      <div class="panel conflict-panel">
+        <div class="panel-head"><h2>保存被阻止</h2><span class="chip warning">你的编辑尚未提交</span><span class="chip danger">磁盘版本已变化</span></div>
+        <p>磁盘文件在 <code>14:32</code> 被外部修改，摘要为 <code>a91f3c02</code>；当前会话仍基于 <code>14:11:52</code> 的基线 <code>7c4e82d1</code>。直接写入会覆盖外部改动，因此本次保存没有发生。</p>
+        <ul class="diff-list">
+          <li><span class="mark">修改</span><span>第二条付款期限：「十个工作日」→「七个工作日」</span></li>
+          <li><span class="mark">修改</span><span>表格「阶段二验收」责任方：乙方 → 甲方</span></li>
+          <li><span class="mark">新增</span><span>文末新增一段外部批注（3 行）</span></li>
+        </ul>
+        <div class="inline-result" id="conflictResult" hidden></div>
+        <div class="action-row">
+          <button type="button" class="btn primary" id="reopenConflict">重新打开冲突对话框</button>
+          <span class="helper">保存状态仍为「未保存」；对话框里的两个出口都不会写回原路径。</span>
+        </div>
+      </div>
+      <div class="notice warning">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <div class="notice-body"><strong>首批不提供强制覆盖保存</strong><div>强制覆盖会绕过提交前摘要复查与原件备份，列入后续增量。</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= S3 恢复上一版本 ================= -->
+  <section class="state-panel" id="panel-s3" role="tabpanel" aria-labelledby="tab-s3" tabindex="-1" hidden>
+    <div class="s3-grid">
+      <aside class="panel s3-list-panel" aria-labelledby="s3ListTitle">
+        <div class="panel-head"><h2 id="s3ListTitle">原件备份</h2><span class="chip">保留 3 份</span></div>
+        <p class="helper">摘要为 SHA-256 前 8 位，最新在前。</p>
+        <div class="backup-list" id="s3Backups" role="group" aria-label="选择要恢复的原件备份"></div>
+      </aside>
+      <section class="panel s3-detail" aria-labelledby="s3DetailTitle">
+        <div class="s3-title-row">
+          <div><h2 id="s3DetailTitle">恢复上一版本</h2><p class="helper">选中左侧备份后，对照当前磁盘版本与本会话将恢复的版本。</p></div>
+          <span class="chip accent" id="s3SelectionChip">已选择 14:11:52</span>
+        </div>
+        <div class="compare-grid">
+          <article class="version-card disk">
+            <div class="vc-head"><span>当前磁盘版本</span><span class="chip danger">外部修改</span></div>
+            <dl><div><dt>时间</dt><dd id="s3DiskTime">14:32</dd></div><div><dt>摘要</dt><dd><code id="s3DiskHash">a91f3c02</code></dd></div><div><dt>大小</dt><dd id="s3DiskSize">2.5 MiB</dd></div></dl>
+            <p>包含 3 处外部修改，与当前会话基线不一致。</p>
+          </article>
+          <article class="version-card next">
+            <div class="vc-head"><span>将恢复的版本</span><span class="chip success">备份可用</span></div>
+            <dl><div><dt>时间</dt><dd id="s3SelectedTime">14:11:52</dd></div><div><dt>摘要</dt><dd><code id="s3SelectedHash">7c4e82d1</code></dd></div><div><dt>大小</dt><dd id="s3SelectedSize">2.4 MiB</dd></div></dl>
+            <p id="s3SelectedNote">本次保存前自动生成的原件。</p>
+          </article>
+        </div>
+        <div class="notice warning consequence">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          <div class="notice-body">恢复会覆盖当前磁盘文件；当前未保存的草稿会保留为草稿。</div>
+        </div>
+        <div class="action-row">
+          <button type="button" class="btn primary" id="restoreBtn">恢复</button>
+          <button type="button" class="btn" id="saveBackupBtn">另存该备份</button>
+          <button type="button" class="btn" id="cancelRestoreBtn">取消</button>
+          <span class="helper" id="s3ActionHint">恢复前会再次确认，确认后才写入。</span>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= S4 崩溃草稿恢复 ================= -->
+  <section class="state-panel" id="panel-s4" role="tabpanel" aria-labelledby="tab-s4" tabindex="-1" hidden>
+    <div class="stack">
+      <div class="notice warning">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-4"/><path d="M12 18h.01"/></svg>
+        <div class="notice-body"><strong>检测到崩溃草稿</strong><div>应用异常退出后重新打开同一文件：季度回顾合同.docx。草稿保存于 14:18:04，原路径文件未被自动改动；请按草稿基线与当前磁盘的匹配情况选择条件。</div></div>
+      </div>
+      <div class="panel draft-panel">
+        <div class="panel-head"><h2>崩溃草稿恢复</h2><span class="chip warning">3 种匹配条件</span><span class="helper">恢复动作不会自动写回原路径。</span></div>
+        <div class="draft-body">
+          <p class="helper">先选择草稿与磁盘的匹配条件；动作是否可用会随条件变化。</p>
+          <div class="condition-grid" id="draftCards" role="group" aria-label="草稿与磁盘的匹配条件">
+            <button type="button" class="condition-card" data-condition="consistent" aria-pressed="true">
+              <span class="cc-top">基线一致 <span class="chip success">可完整恢复</span></span>
+              <span class="cc-desc">草稿基线 7c4e82d1 与磁盘一致，包含 3 处未提交修改。</span>
+              <span class="cc-meta">草稿 14:18:04 · 12.4 KiB</span>
+            </button>
+            <button type="button" class="condition-card" data-condition="modified" aria-pressed="false">
+              <span class="cc-top">磁盘文件已被修改 <span class="chip warning">仅另存副本</span></span>
+              <span class="cc-desc">磁盘当前 a91f3c02 与草稿基线 7c4e82d1 不一致，不能自动写回原路径。</span>
+              <span class="cc-meta">草稿 14:18:04 · 13.1 KiB</span>
+            </button>
+            <button type="button" class="condition-card" data-condition="incompatible" aria-pressed="false">
+              <span class="cc-top">版本不兼容 / 已截断 <span class="chip danger">不可恢复</span></span>
+              <span class="cc-desc">草稿格式版本 2，当前读取器为 3；末尾缺失 1.2 KiB，仅保留路径。</span>
+              <span class="cc-meta">草稿 14:18:04 · 10.9 KiB</span>
+            </button>
+          </div>
+          <div class="draft-detail">
+            <div class="detail-item"><span class="k">草稿路径</span><span class="v mono" id="draftPath">—</span></div>
+            <div class="detail-item"><span class="k">草稿基线</span><span class="v" id="draftBaseline">7c4e82d1（与磁盘一致）</span></div>
+            <div class="detail-item"><span class="k">草稿大小 / 修订</span><span class="v" id="draftSize">12.4 KiB · 3 处修改</span></div>
+            <div class="detail-item"><span class="k">可用动作</span><span class="v" id="draftCapability">可恢复 / 可只读查看 / 可另存副本</span></div>
+          </div>
+          <div class="draft-actions">
+            <button type="button" class="btn primary" id="draftRestore">恢复</button>
+            <button type="button" class="btn" id="draftView">只读查看</button>
+            <button type="button" class="btn" id="draftSaveAs">另存副本</button>
+            <button type="button" class="btn danger" id="draftDiscard">丢弃</button>
+          </div>
+          <p class="reason-line" id="draftActionReason" hidden></p>
+          <div class="draft-preview" id="draftPreview" hidden>
+            <strong>草稿只读快照 · 未写入内存文档</strong>
+            <ul><li>第二条：付款期限改为「七个工作日」</li><li>表格：阶段二验收责任方增加甲方</li><li>文末：新增 3 行补充说明</li></ul>
+          </div>
+          <div class="result-banner" id="draftResult" data-tone="success" hidden>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+            <div class="result-copy"><strong id="draftResultTitle"></strong><p id="draftResultText"></p></div>
+            <button type="button" class="btn small" id="draftReset" hidden>重新检测草稿</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= S5 只读与超限 ================= -->
+  <section class="state-panel" id="panel-s5" role="tabpanel" aria-labelledby="tab-s5" tabindex="-1" hidden>
+    <div class="seg sample-switch" role="group" aria-label="选择只读或超限示例">
+      <button type="button" class="seg-btn" id="sampleReadonly" aria-pressed="true">只读样本 · 签名/受保护</button>
+      <button type="button" class="seg-btn" id="sampleOverlimit" aria-pressed="false">超限样本 · 48 MiB / 32 MiB</button>
+    </div>
+    <div class="panel sample-panel" id="sampleReadonlyPanel" aria-labelledby="readonlyTitle">
+      <div class="sample-hero">
+        <div class="sample-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div>
+        <div><h2 id="readonlyTitle">只读 · 签名有效</h2><div class="helper">季度回顾合同.docx · 文档受保护，当前会话只读。</div></div>
+        <span class="chip danger">保存不可用</span>
+      </div>
+      <div class="reason-box">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <div><strong>保存被禁用：文档受保护（签名）</strong>签名与保护标志由文档声明；只读打开不会生成备份，也不会写入任何字节。需要编辑时请用系统应用打开。</div>
+      </div>
+      <div class="sample-actions">
+        <button type="button" class="btn primary" id="openSystemApp"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>用系统应用打开</button>
+        <button type="button" class="btn" disabled aria-disabled="true" title="文档受保护（签名），当前会话只读">保存（不可用）</button>
+        <span class="helper">只读会话的保存按钮在命令条中同样为禁用态。</span>
+      </div>
+      <div class="inline-result" id="systemOpenResult" hidden></div>
+      <div class="sample-detail">
+        <div class="detail-item"><span class="k">保护来源</span><span class="v">文档签名 · 只读标志</span></div>
+        <div class="detail-item"><span class="k">允许的操作</span><span class="v">查看 / 查找 / 用系统应用打开</span></div>
+        <div class="detail-item"><span class="k">写入预算</span><span class="v">不适用（只读）</span></div>
+      </div>
+    </div>
+    <div class="panel sample-panel" id="sampleOverlimitPanel" aria-labelledby="limitTitle" hidden>
+      <div class="sample-hero">
+        <div class="sample-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg></div>
+        <div><h2 id="limitTitle">超限 · 48 MiB 文档</h2><div class="helper">超过 32 MiB 提交预算，保存被拒绝。</div></div>
+        <span class="chip danger">保存不可用</span>
+      </div>
+      <div class="budget-line"><span class="num bad">48.0</span><span class="of">MiB</span><span class="chip warning">提交预算 32 MiB</span></div>
+      <div class="budget-track" aria-hidden="true"><div class="budget-fill"></div><div class="budget-mark"></div></div>
+      <div class="budget-scale"><span>0</span><span>预算线 32 MiB</span><span>48.0 MiB</span></div>
+      <div class="reason-box">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <div><strong>保存被禁用：文档 48 MiB，超过 32 MiB 提交预算</strong>提交会在写入前停止，原路径没有产生任何新字节。建议清理内容，或将当前内容另存为副本后再处理。</div>
+      </div>
+      <div class="sample-actions">
+        <button type="button" class="btn primary" id="limitSaveAs"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>另存副本</button>
+        <button type="button" class="btn" disabled aria-disabled="true" title="文档 48 MiB，超过 32 MiB 提交预算">保存（不可用）</button>
+        <span class="helper">另存副本不受原路径提交预算限制。</span>
+      </div>
+      <div class="inline-result" id="limitCopyResult" hidden></div>
+      <div class="sample-detail">
+        <div class="detail-item"><span class="k">文档大小</span><span class="v">48.0 MiB（50.3 MB）</span></div>
+        <div class="detail-item"><span class="k">提交预算</span><span class="v">32 MiB · 超出 16.0 MiB</span></div>
+        <div class="detail-item"><span class="k">原路径写入</span><span class="v">0 字节（保存前已阻止）</span></div>
+      </div>
+      <p class="helper" style="margin-top:10px;">超限样本用于演示会话级提交预算拒绝；文档名、路径与上次保存时间与其他状态一致，大小为独立样本值。</p>
+    </div>
+  </section>
+
+</div>
+
+<!-- ================= 状态栏：全状态共享的保存时间 ================= -->
+<div class="statusbar">
+  <span id="statusState">已保存 · 备份 3/3</span>
+  <div class="sep"></div>
+  <span>第 1 页 / 共 3 页</span>
+  <div class="sep sb-optional"></div>
+  <span class="sb-optional">上次保存 14:12</span>
+  <div class="sep"></div>
+  <span id="statusBudget">提交预算 32 MiB</span>
+  <div class="sb-right">
+    <span>原件备份 3/3</span>
+    <span>v2.3 首批原型 · 恢复</span>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= S2 对话框：检测到磁盘版本变化 ================= -->
+<div class="modal-mask" id="conflictMask" data-open="false">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="conflictTitle">
+    <h3 id="conflictTitle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>检测到磁盘版本变化</h3>
+    <p>保存期间，磁盘文件被外部修改：14:32 的摘要为 <code>a91f3c02</code>，与当前会话基线 <code>7c4e82d1</code> 不一致。继续写入会覆盖外部改动，你的编辑也尚未提交。</p>
+    <p>可以先查看磁盘版本，或另存副本保留两份内容。首批只提供这两个出口，不会把保存状态改为「已保存」。</p>
+    <div class="row">
+      <button type="button" class="btn" id="conflictViewDisk" data-autofocus>查看磁盘版本</button>
+      <button type="button" class="btn" id="conflictSaveAs">另存副本</button>
+      <button type="button" class="btn danger" id="conflictOverwrite" disabled aria-disabled="true" title="后续增量：首批不提供强制覆盖保存">覆盖保存（后续增量）</button>
+    </div>
+    <p class="field-hint" style="margin-top:12px;margin-bottom:0;">按 Esc 关闭对话框并回到触发按钮；保存状态保持「未保存」。</p>
+  </div>
+</div>
+
+<!-- ================= S3 恢复确认 / 结果对话框 ================= -->
+<div class="modal-mask" id="restoreMask" data-open="false">
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="restoreTitle">
+    <div id="restoreConfirmView">
+      <h3 id="restoreTitle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>确认恢复备份</h3>
+      <p>将用选中的原件备份覆盖当前磁盘文件。写入前会再次校验磁盘摘要；需要一次显式确认。</p>
+      <div class="confirm-summary">
+        <div class="detail-item"><span class="k">将恢复的版本</span><span class="v" id="restoreTargetTime">14:11:52</span></div>
+        <div class="detail-item"><span class="k">版本摘要</span><span class="v mono" id="restoreTargetHash">7c4e82d1</span></div>
+        <div class="detail-item"><span class="k">大小</span><span class="v" id="restoreTargetSize">2.4 MiB</span></div>
+      </div>
+      <p class="modal-note">恢复会覆盖当前磁盘文件；当前未保存的草稿会保留为草稿。</p>
+      <label class="check-line" for="restoreConfirmCheck"><input type="checkbox" id="restoreConfirmCheck" data-autofocus> 我确认用该备份覆盖当前磁盘文件</label>
+      <div class="row"><button type="button" class="btn" id="restoreCancel">取消</button><button type="button" class="btn danger" id="restoreConfirm" disabled aria-disabled="true" title="请先勾选确认">恢复并校验</button></div>
+    </div>
+    <div id="restoreResultView" hidden>
+      <h3 id="restoreResultHeading" tabindex="-1"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg><span id="restoreResultHeadingText">恢复成功</span></h3>
+      <div class="result-banner" id="restoreResultBanner" data-tone="success">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+        <div class="result-copy"><strong id="restoreResultBadge">成功</strong><p id="restoreResultText"></p></div>
+      </div>
+      <div class="seg" role="group" aria-label="切换恢复结果" style="margin-top:10px;">
+        <button type="button" class="seg-btn" id="outcomeSuccess" aria-pressed="true">成功</button>
+        <button type="button" class="seg-btn" id="outcomeChanged" aria-pressed="false">目标被外部修改</button>
+        <button type="button" class="seg-btn" id="outcomeLocked" aria-pressed="false">文件被占用</button>
+        <button type="button" class="seg-btn" id="outcomeReadonly" aria-pressed="false">只读</button>
+      </div>
+      <p class="field-hint" style="margin:8px 0 0;">失败分支只展示恢复结果；任何失败都不会写入目标文件。</p>
+      <div class="row" style="margin-top:14px;"><button type="button" class="btn" id="restoreSaveAs">另存该备份</button><button type="button" class="btn primary" id="restoreResultClose">完成</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= S4 丢弃确认对话框 ================= -->
+<div class="modal-mask" id="discardMask" data-open="false">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="discardTitle">
+    <h3 id="discardTitle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>丢弃崩溃草稿？</h3>
+    <p>丢弃后无法再恢复该草稿；原路径文件保持当前磁盘版本，未被修改。</p>
+    <div class="row"><button type="button" class="btn" id="discardCancel" data-autofocus>取消</button><button type="button" class="btn danger" id="discardConfirm">丢弃草稿</button></div>
+  </div>
+</div>
+
+<!-- ================= 通用另存副本对话框 ================= -->
+<div class="modal-mask" id="saveAsMask" data-open="false">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="saveAsTitle">
+    <h3 id="saveAsTitle">另存副本</h3>
+    <p>副本写入新路径；原文件、原路径与未保存状态保持不变。</p>
+    <label class="field-label" for="saveAsName">副本文件名</label>
+    <input type="text" id="saveAsName" value="季度回顾合同-副本.docx" spellcheck="false" data-autofocus>
+    <p class="field-hint" id="saveAsHint">原文件与未保存状态保持不变。</p>
+    <div class="row"><button type="button" class="btn" id="saveAsCancel">取消</button><button type="button" class="btn primary" id="saveAsConfirm">保存副本</button></div>
+  </div>
+</div>
+
+<script>
+// ================= 1. 共享数据：所有状态使用同一文档、路径、保存时间与摘要 =================
+const DOC = {
+  name: '季度回顾合同.docx',
+  path: '/Users/jhambrick/Documents/Taomni/合同/季度回顾合同.docx',
+  lastSave: '14:12', baselineDigest: '7c4e82d1', diskDigest: 'a91f3c02', diskTime: '14:32', draftTime: '14:18:04',
+  draftPath: '/Users/jhambrick/Library/Application Support/Taomni/profiles/default/plugins/taoffice-word/data/drafts/季度回顾合同.docx.draft'
+};
+const DISK = { time: DOC.diskTime, digest: DOC.diskDigest, size: '2.5 MiB' };
+const BACKUPS = [
+  { id: 'b1', time: '14:11:52', size: '2.4 MiB', digest: '7c4e82d1', latest: true, note: '本次保存前自动生成的原件。' },
+  { id: 'b2', time: '13:47:10', size: '2.4 MiB', digest: '4be9a07c', latest: false, note: '同一会话的较早原件。' },
+  { id: 'b3', time: '11:22:35', size: '2.3 MiB', digest: 'd2c8f551', latest: false, note: '当天最早的一份原件。' }
+];
+const STATE_CHROME = {
+  s1: { dirty: false, text: '已保存', hint: '上次保存 14:12', status: '已保存 · 备份 3/3' },
+  s2: { dirty: true, text: '未保存 · 保存冲突', hint: '你的编辑尚未提交；磁盘版本已变化', status: '保存被阻止 · 磁盘版本冲突' },
+  s3: { dirty: false, text: '已保存', hint: '上次保存 14:12', status: '已保存 · 可恢复 3 份备份' },
+  s4: { dirty: true, text: '未保存 · 待处理草稿', hint: '崩溃草稿尚未处理', status: '草稿待处理 · 原路径未写回' },
+  s5: { dirty: false, text: '已保存 · 只读', hint: '上次保存 14:12', status: '只读 · 签名有效' }
+};
+const RESTORE_OUTCOMES = {
+  success: { badge: '成功', heading: '恢复成功，已重新打开校验', tone: 'success', toast: '已恢复备份并重新打开校验通过' },
+  changed: { badge: '失败 · 目标被外部修改', heading: '恢复失败：目标被外部修改', tone: 'danger', toast: '恢复失败：目标被外部修改；原文件未被修改' },
+  locked: { badge: '失败 · 文件被占用', heading: '恢复失败：文件被占用', tone: 'danger', toast: '恢复失败：文件被占用；原文件未被修改' },
+  readonly: { badge: '失败 · 只读', heading: '恢复失败：目标文件只读', tone: 'danger', toast: '恢复失败：目标文件只读；原文件未被修改' }
+};
+const OUTCOME_BUTTONS = { success: 'outcomeSuccess', changed: 'outcomeChanged', locked: 'outcomeLocked', readonly: 'outcomeReadonly' };
+const DRAFT_CONDITIONS = {
+  consistent: { title: '基线一致', baseline: '7c4e82d1（与磁盘一致）', size: '12.4 KiB · 3 处修改', capability: '可恢复 / 可只读查看 / 可另存副本', changes: '3 处', allowed: ['restore', 'view', 'saveAs', 'discard'], reason: '' },
+  modified: { title: '磁盘文件已被修改', baseline: '7c4e82d1（磁盘已变为 a91f3c02）', size: '13.1 KiB · 4 处修改', capability: '可只读查看 / 可另存副本', changes: '4 处', allowed: ['view', 'saveAs', 'discard'], reason: '磁盘文件与草稿基线不一致：恢复被禁用，只能另存副本。' },
+  incompatible: { title: '版本不兼容 / 已截断', baseline: '格式 v2（当前 v3） · 截断 1.2 KiB', size: '10.9 KiB · 校验失败', capability: '仅保留路径 / 可丢弃', changes: '0 处', allowed: ['discard'], reason: '草稿无法解析：恢复、只读查看与另存副本均不可用，仅保留草稿路径。' }
+};
+const DRAFT_ACTION_KEYS = { draftRestore: 'restore', draftView: 'view', draftSaveAs: 'saveAs', draftDiscard: 'discard' };
+
+// ================= 2. 运行状态 =================
+let activeState = 's1';
+let activeSample = 'readonly';
+let selectedBackupId = BACKUPS[0].id;
+let draftCondition = 'consistent';
+let draftFinished = false;
+let toastTimer = null;
+let saveAsHandler = null;
+const modalReturnFocus = new Map();
+
+// ================= 3. 基础界面工具 =================
+function toast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.setAttribute('data-show', 'true');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.setAttribute('data-show', 'false'), 2600);
+}
+function hideToast() {
+  document.getElementById('toast').setAttribute('data-show', 'false');
+  clearTimeout(toastTimer);
+}
+function setSaveState(dirty, text, hint) {
+  const el = document.getElementById('savestate');
+  el.setAttribute('data-dirty', dirty ? 'true' : 'false');
+  el.title = hint || ('上次保存 ' + DOC.lastSave);
+  document.getElementById('savestateText').textContent = text;
+}
+function setSaveButton(enabled, reason) {
+  const btn = document.getElementById('btnRibbonSave');
+  btn.disabled = !enabled;
+  btn.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+  btn.title = enabled ? '保存 Ctrl/⌘+S' : reason;
+}
+function updateStatus(text) {
+  document.getElementById('statusState').textContent = text;
+}
+function applyStateChrome(state) {
+  const chrome = STATE_CHROME[state];
+  setSaveState(chrome.dirty, chrome.text, chrome.hint);
+  setSaveButton(true);
+  document.getElementById('statusBudget').textContent = '提交预算 32 MiB';
+  updateStatus(chrome.status);
+  if (state === 's5') setSample(activeSample);
+}
+function closeAllModals(restoreFocus) {
+  document.querySelectorAll('.modal-mask[data-open="true"]').forEach(mask => closeModal(mask, restoreFocus));
+}
+
+// ================= 4. 备份列表：S1 / S3 共用同一份数据 =================
+function backupById(id) {
+  return BACKUPS.find(item => item.id === id) || BACKUPS[0];
+}
+function createBackupRow(backup) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'backup-item';
+  btn.dataset.backupId = backup.id;
+  btn.setAttribute('aria-pressed', String(backup.id === selectedBackupId));
+  btn.setAttribute('aria-label', '备份 ' + backup.time + '，摘要 ' + backup.digest + '，大小 ' + backup.size);
+  btn.innerHTML = '<span class="bk-line"><span>' + backup.time + '</span>' + (backup.latest ? '<span class="bk-flag">本次保存前</span>' : '') + '<span class="bk-size">' + backup.size + '</span></span><span class="bk-meta"><code>' + backup.digest + '</code><span>' + backup.note + '</span></span>';
+  return btn;
+}
+function renderBackupLists() {
+  ['s1Backups', 's3Backups'].forEach(id => document.getElementById(id).replaceChildren(...BACKUPS.map(createBackupRow)));
+}
+function updateBackupSelection() {
+  document.querySelectorAll('.backup-item').forEach(row => row.setAttribute('aria-pressed', String(row.dataset.backupId === selectedBackupId)));
+  const backup = backupById(selectedBackupId);
+  document.getElementById('s3SelectedTime').textContent = backup.time;
+  document.getElementById('s3SelectedHash').textContent = backup.digest;
+  document.getElementById('s3SelectedSize').textContent = backup.size;
+  document.getElementById('s3SelectedNote').textContent = backup.note;
+  document.getElementById('s3SelectionChip').textContent = '已选择 ' + backup.time;
+  document.getElementById('s1BackupHint').textContent = '已选中 ' + backup.time + ' · ' + backup.digest + '；到「恢复上一版本」查看对照';
+  document.getElementById('restoreTargetTime').textContent = backup.time;
+  document.getElementById('restoreTargetHash').textContent = backup.digest;
+  document.getElementById('restoreTargetSize').textContent = backup.size;
+}
+function selectBackup(id) {
+  selectedBackupId = id;
+  updateBackupSelection();
+  const backup = backupById(id);
+  toast('已选中备份 ' + backup.time + ' · ' + backup.digest + '（' + backup.size + '）');
+}
+
+// ================= 5. 状态切换与共享外壳 =================
+function setState(state) {
+  if (!STATE_CHROME[state]) return;
+  activeState = state;
+  hideToast();
+  closeAllModals(false);
+  document.querySelectorAll('.state-tab').forEach(tab => {
+    const selected = tab.dataset.state === state;
+    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+    tab.tabIndex = selected ? 0 : -1;
+  });
+  document.querySelectorAll('.state-panel').forEach(panel => { panel.hidden = panel.id !== 'panel-' + state; });
+  if (state === 's2') resetConflictDemo();
+  if (state === 's3') updateBackupSelection();
+  if (state === 's4') resetDraftDemo();
+  applyStateChrome(state);
+  if (state === 's2') requestAnimationFrame(() => openModal(document.getElementById('conflictMask'), document.getElementById('tab-s2')));
+}
+function gotoState(state) {
+  setState(state);
+  const tab = document.getElementById('tab-' + state);
+  if (tab) tab.focus({ preventScroll: true });
+}
+function resetConflictDemo() {
+  const result = document.getElementById('conflictResult');
+  result.hidden = true;
+  result.textContent = '';
+}
+
+// ================= 6. 对话框：焦点进入、焦点陷阱、Esc 归还 =================
+function getDialog(mask) {
+  return mask.querySelector('.modal');
+}
+function focusables(dialog) {
+  const selector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+  return Array.from(dialog.querySelectorAll(selector)).filter(el => el.getClientRects().length > 0 && !el.closest('[hidden]'));
+}
+function openModal(mask, trigger) {
+  if (!mask) return;
+  if (mask.getAttribute('data-open') !== 'true') {
+    modalReturnFocus.set(mask, trigger || document.activeElement);
+    mask.setAttribute('data-open', 'true');
+  }
+  const dialog = getDialog(mask);
+  const target = dialog.querySelector('[data-autofocus]') || focusables(dialog)[0] || dialog;
+  requestAnimationFrame(() => {
+    if (target && document.contains(target)) target.focus({ preventScroll: true });
+  });
+}
+function closeModal(mask, restoreFocus) {
+  if (!mask || mask.getAttribute('data-open') !== 'true') return;
+  mask.setAttribute('data-open', 'false');
+  const target = modalReturnFocus.get(mask);
+  modalReturnFocus.delete(mask);
+  if (restoreFocus !== false && target && document.contains(target) && !target.disabled) target.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', event => {
+  const openMasks = Array.from(document.querySelectorAll('.modal-mask[data-open="true"]'));
+  if (!openMasks.length) return;
+  const mask = openMasks[openMasks.length - 1];
+  const dialog = getDialog(mask);
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeModal(mask, true);
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const items = focusables(dialog);
+  if (!items.length) {
+    event.preventDefault();
+    dialog.focus();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (!items.includes(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+// ================= 7. S2：保存冲突的两个出口 =================
+function setConflictResult(message, tone) {
+  const el = document.getElementById('conflictResult');
+  el.hidden = false;
+  el.textContent = message;
+  el.dataset.tone = tone;
+}
+document.getElementById('reopenConflict').addEventListener('click', event => {
+  openModal(document.getElementById('conflictMask'), event.currentTarget);
+});
+document.getElementById('conflictViewDisk').addEventListener('click', () => {
+  closeModal(document.getElementById('conflictMask'), true);
+  setConflictResult('已以只读对照打开磁盘版本 a91f3c02 · 14:32。原文件与当前编辑均未被修改，保存状态仍为「未保存」。', 'warning');
+  updateStatus('保存被阻止 · 磁盘版本对照已打开');
+  toast('已打开磁盘版本只读对照；未写入任何内容');
+});
+document.getElementById('conflictSaveAs').addEventListener('click', () => {
+  closeModal(document.getElementById('conflictMask'), false);
+  openSaveAs({
+    name: '季度回顾合同-副本.docx',
+    hint: '副本保留当前编辑内容；原路径仍处于未保存状态。',
+    trigger: document.getElementById('reopenConflict'),
+    onConfirm: name => {
+      setConflictResult('已另存副本「' + name + '」。原路径仍未写入，保存状态保持「未保存」。', 'success');
+      updateStatus('保存被阻止 · 已另存副本');
+      toast('已另存副本：' + name + '；原路径仍未保存');
+    }
+  });
+});
+
+// ================= 8. S3：恢复确认、显式勾选与四种结果 =================
+function syncRestoreConfirm() {
+  const checked = document.getElementById('restoreConfirmCheck').checked;
+  const btn = document.getElementById('restoreConfirm');
+  btn.disabled = !checked;
+  btn.setAttribute('aria-disabled', checked ? 'false' : 'true');
+  btn.title = checked ? '恢复并重新打开校验' : '请先勾选确认';
+}
+function openRestoreDialog() {
+  document.getElementById('restoreConfirmView').hidden = false;
+  document.getElementById('restoreResultView').hidden = true;
+  document.getElementById('restoreConfirmCheck').checked = false;
+  syncRestoreConfirm();
+  updateBackupSelection();
+  getDialog(document.getElementById('restoreMask')).setAttribute('aria-labelledby', 'restoreTitle');
+  openModal(document.getElementById('restoreMask'), document.getElementById('restoreBtn'));
+}
+function restoreOutcomeText(key, backup) {
+  if (key === 'success') return '备份 ' + backup.digest + ' 已写回原路径，并重新打开校验：段落、表格与关系校验通过（12 ms）。当前会话基于该备份继续。';
+  if (key === 'changed') return '校验发现原路径摘要在确认后再次变化（' + DISK.digest + ' → f30d7e18）。为避免覆盖新内容，恢复已中止。原文件未被修改。';
+  if (key === 'locked') return '原路径文件正被其他应用以独占方式打开，恢复无法取得写入机会。原文件未被修改。';
+  return '原路径文件或所在目录为只读，无法写入备份内容。原文件未被修改。';
+}
+function applyRestoreOutcome(key) {
+  const outcome = RESTORE_OUTCOMES[key];
+  const backup = backupById(selectedBackupId);
+  document.getElementById('restoreConfirmView').hidden = true;
+  document.getElementById('restoreResultView').hidden = false;
+  getDialog(document.getElementById('restoreMask')).setAttribute('aria-labelledby', 'restoreResultHeading');
+  document.getElementById('restoreResultHeadingText').textContent = outcome.heading;
+  document.getElementById('restoreResultHeading').setAttribute('data-tone', outcome.tone);
+  document.getElementById('restoreResultBanner').setAttribute('data-tone', outcome.tone);
+  document.getElementById('restoreResultBadge').textContent = outcome.badge;
+  document.getElementById('restoreResultText').textContent = restoreOutcomeText(key, backup);
+  Object.keys(OUTCOME_BUTTONS).forEach(item => {
+    document.getElementById(OUTCOME_BUTTONS[item]).setAttribute('aria-pressed', String(item === key));
+  });
+  document.getElementById('s3ActionHint').textContent = '上次结果：' + outcome.badge;
+  updateStatus(key === 'success' ? '已恢复 · 校验通过' : '恢复失败 · 原文件未修改');
+  toast(outcome.toast);
+}
+document.getElementById('restoreConfirmCheck').addEventListener('change', syncRestoreConfirm);
+document.getElementById('restoreConfirm').addEventListener('click', () => {
+  if (!document.getElementById('restoreConfirmCheck').checked) return;
+  applyRestoreOutcome('success');
+  document.getElementById('restoreResultHeading').focus();
+});
+document.getElementById('restoreCancel').addEventListener('click', () => {
+  closeModal(document.getElementById('restoreMask'), true);
+  toast('已取消恢复：未修改磁盘文件与备份列表');
+});
+Object.keys(OUTCOME_BUTTONS).forEach(key => {
+  document.getElementById(OUTCOME_BUTTONS[key]).addEventListener('click', () => applyRestoreOutcome(key));
+});
+document.getElementById('restoreResultClose').addEventListener('click', () => {
+  closeModal(document.getElementById('restoreMask'), true);
+  toast('已关闭恢复结果；可重新选择备份再次恢复');
+});
+document.getElementById('restoreSaveAs').addEventListener('click', () => {
+  const backup = backupById(selectedBackupId);
+  closeModal(document.getElementById('restoreMask'), false);
+  openSaveAs({
+    name: '季度回顾合同-备份-' + backup.digest + '.docx',
+    hint: '将所选备份另存为副本，不写回原路径。',
+    trigger: document.getElementById('restoreBtn'),
+    onConfirm: name => toast('已另存备份副本：' + name + '；原路径未修改')
+  });
+});
+document.getElementById('restoreBtn').addEventListener('click', openRestoreDialog);
+document.getElementById('cancelRestoreBtn').addEventListener('click', () => {
+  toast('已取消操作：备份列表、磁盘文件与草稿均未改变');
+});
+document.getElementById('saveBackupBtn').addEventListener('click', () => {
+  const backup = backupById(selectedBackupId);
+  openSaveAs({
+    name: '季度回顾合同-备份-' + backup.digest + '.docx',
+    hint: '把所选备份另存为副本，不写回原路径。',
+    trigger: document.getElementById('saveBackupBtn'),
+    onConfirm: name => toast('已另存备份副本：' + name + '；原路径未修改')
+  });
+});
+document.getElementById('s1GoRestore').addEventListener('click', () => gotoState('s3'));
+
+// ================= 9. S4：崩溃草稿的三种条件与动作 =================
+function syncDraftActions() {
+  const condition = DRAFT_CONDITIONS[draftCondition];
+  Object.keys(DRAFT_ACTION_KEYS).forEach(id => {
+    const btn = document.getElementById(id);
+    const enabled = !draftFinished && condition.allowed.includes(DRAFT_ACTION_KEYS[id]);
+    btn.disabled = !enabled;
+    btn.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+    btn.title = enabled ? '' : (draftFinished ? '草稿已处理；可点击「重新检测草稿」' : condition.reason);
+  });
+  const reason = document.getElementById('draftActionReason');
+  reason.hidden = !condition.reason;
+  reason.textContent = condition.reason;
+}
+function selectDraftCondition(key, silent) {
+  if (draftFinished) {
+    toast('草稿已处理；请点击「重新检测草稿」重置演示');
+    return;
+  }
+  if (!DRAFT_CONDITIONS[key]) return;
+  draftCondition = key;
+  document.querySelectorAll('.condition-card').forEach(card => card.setAttribute('aria-pressed', String(card.dataset.condition === key)));
+  const condition = DRAFT_CONDITIONS[key];
+  document.getElementById('draftBaseline').textContent = condition.baseline;
+  document.getElementById('draftSize').textContent = condition.size;
+  document.getElementById('draftCapability').textContent = condition.capability;
+  document.getElementById('draftPreview').hidden = true;
+  document.getElementById('draftResult').hidden = true;
+  document.getElementById('draftResultTitle').textContent = '';
+  document.getElementById('draftResultText').textContent = '';
+  document.getElementById('draftReset').hidden = true;
+  syncDraftActions();
+  if (!silent) toast('已选择条件：' + condition.title);
+}
+function showDraftResult(tone, title, text, showReset) {
+  const banner = document.getElementById('draftResult');
+  banner.hidden = false;
+  banner.setAttribute('data-tone', tone);
+  document.getElementById('draftResultTitle').textContent = title;
+  document.getElementById('draftResultText').textContent = text;
+  document.getElementById('draftReset').hidden = !showReset;
+}
+function resetDraftDemo() {
+  draftFinished = false;
+  draftCondition = 'consistent';
+  selectDraftCondition('consistent', true);
+}
+document.querySelectorAll('.condition-card').forEach(card => {
+  card.addEventListener('click', () => selectDraftCondition(card.dataset.condition));
+});
+document.getElementById('draftRestore').addEventListener('click', () => {
+  const condition = DRAFT_CONDITIONS[draftCondition];
+  draftFinished = true;
+  document.getElementById('draftPreview').hidden = true;
+  showDraftResult('success', '已恢复到最后一个确认的修订', '草稿中的 ' + condition.changes + '修改已载入为未保存内容；原路径文件未被自动写回。如需写回，请显式保存。', true);
+  setSaveState(true, '未保存 · 草稿已恢复', '草稿已恢复为未保存内容；原路径尚未写回');
+  updateStatus('草稿已恢复 · 原路径未写回');
+  syncDraftActions();
+  toast('已恢复到最后一个确认的修订；原路径文件未被自动写回');
+});
+document.getElementById('draftView').addEventListener('click', () => {
+  document.getElementById('draftPreview').hidden = false;
+  showDraftResult('info', '只读查看草稿', '已打开草稿只读快照，未写入内存文档，也未改动原路径。', false);
+  toast('已打开草稿只读查看；未写回原路径');
+});
+document.getElementById('draftSaveAs').addEventListener('click', () => {
+  openSaveAs({
+    name: '季度回顾合同-草稿副本.docx',
+    hint: '草稿副本保存到新路径；原文件与未保存状态保持不变。',
+    trigger: document.getElementById('draftSaveAs'),
+    onConfirm: name => {
+      showDraftResult('success', '已另存草稿副本', '副本「' + name + '」已保存；原路径文件未被自动写回。', false);
+      toast('已另存草稿副本：' + name + '；原路径未被修改');
+    }
+  });
+});
+document.getElementById('draftDiscard').addEventListener('click', event => {
+  openModal(document.getElementById('discardMask'), event.currentTarget);
+});
+document.getElementById('discardCancel').addEventListener('click', () => {
+  closeModal(document.getElementById('discardMask'), true);
+  toast('已取消丢弃：草稿仍保留');
+});
+document.getElementById('discardConfirm').addEventListener('click', () => {
+  closeModal(document.getElementById('discardMask'), false);
+  draftFinished = true;
+  document.getElementById('draftPreview').hidden = true;
+  showDraftResult('warning', '草稿已丢弃', '草稿副本已删除；原路径文件保持当前磁盘版本，未被修改。', true);
+  setSaveState(false, '已保存', '原路径文件未被改动');
+  updateStatus('草稿已丢弃 · 原路径未改动');
+  syncDraftActions();
+  document.getElementById('draftReset').focus();
+  toast('草稿已丢弃；原路径文件未被修改');
+});
+document.getElementById('draftReset').addEventListener('click', () => {
+  resetDraftDemo();
+  applyStateChrome('s4');
+  document.getElementById('draftRestore').focus();
+  toast('已重新检测草稿：恢复为基线一致示例');
+});
+
+// ================= 10. S5：只读样本与超限样本 =================
+function setSample(key) {
+  activeSample = key;
+  const readonly = key === 'readonly';
+  document.getElementById('sampleReadonly').setAttribute('aria-pressed', String(readonly));
+  document.getElementById('sampleOverlimit').setAttribute('aria-pressed', String(!readonly));
+  document.getElementById('sampleReadonlyPanel').hidden = !readonly;
+  document.getElementById('sampleOverlimitPanel').hidden = readonly;
+  document.getElementById('systemOpenResult').hidden = true;
+  document.getElementById('limitCopyResult').hidden = true;
+  if (readonly) {
+    setSaveState(false, '已保存 · 只读', '签名有效；保存不可用');
+    setSaveButton(false, '文档受保护（签名），当前会话只读');
+    document.getElementById('statusBudget').textContent = '提交预算 32 MiB · 只读';
+    updateStatus('只读 · 签名有效');
+  } else {
+    setSaveState(true, '未保存 · 超出预算', '48 MiB 超过 32 MiB 提交预算');
+    setSaveButton(false, '文档 48 MiB，超过 32 MiB 提交预算');
+    document.getElementById('statusBudget').textContent = '48.0 MiB / 32 MiB · 已阻止';
+    updateStatus('超限 · 48.0 MiB / 32 MiB');
+  }
+}
+document.getElementById('sampleReadonly').addEventListener('click', () => {
+  setSample('readonly');
+  toast('已切换到只读样本：签名 / 受保护');
+});
+document.getElementById('sampleOverlimit').addEventListener('click', () => {
+  setSample('overlimit');
+  toast('已切换到超限样本：48.0 MiB / 32 MiB 预算');
+});
+document.getElementById('openSystemApp').addEventListener('click', () => {
+  const result = document.getElementById('systemOpenResult');
+  result.hidden = false;
+  result.textContent = '已请求系统默认应用打开；本会话保持只读，未写入文件。';
+  toast('已用系统应用打开（原型演示）');
+});
+document.getElementById('limitSaveAs').addEventListener('click', () => {
+  openSaveAs({
+    name: '季度回顾合同-48MiB-副本.docx',
+    hint: '原路径不会被写入；副本不受 32 MiB 提交预算限制。',
+    trigger: document.getElementById('limitSaveAs'),
+    onConfirm: name => {
+      const result = document.getElementById('limitCopyResult');
+      result.hidden = false;
+      result.textContent = '副本「' + name + '」已保存；原路径未写入任何字节。';
+      toast('已另存副本：' + name + '；原路径未写入');
+    }
+  });
+});
+
+// ================= 11. 通用另存副本 =================
+function openSaveAs(options) {
+  saveAsHandler = options.onConfirm || null;
+  document.getElementById('saveAsName').value = options.name;
+  document.getElementById('saveAsHint').textContent = options.hint;
+  openModal(document.getElementById('saveAsMask'), options.trigger);
+}
+document.getElementById('saveAsCancel').addEventListener('click', () => {
+  saveAsHandler = null;
+  closeModal(document.getElementById('saveAsMask'), true);
+  toast('已取消另存副本');
+});
+document.getElementById('saveAsConfirm').addEventListener('click', () => {
+  const input = document.getElementById('saveAsName');
+  const name = input.value.trim() || '季度回顾合同-副本.docx';
+  const handler = saveAsHandler;
+  saveAsHandler = null;
+  closeModal(document.getElementById('saveAsMask'), true);
+  if (handler) handler(name);
+});
+
+// ================= 12. 命令条、主题与全局导航 =================
+document.getElementById('btnRibbonSave').addEventListener('click', () => {
+  if (activeState === 's2') {
+    openModal(document.getElementById('conflictMask'), document.getElementById('btnRibbonSave'));
+    toast('保存被阻止：请先处理磁盘版本冲突');
+    return;
+  }
+  if (activeState === 's1') return toast('已保存到原路径（14:12）；本次提交前的原件已备份');
+  if (activeState === 's3') return toast('当前无未提交修改；恢复请使用右侧「恢复」按钮');
+  if (activeState === 's4') toast('崩溃草稿尚未处理；原路径不会被自动写回');
+});
+document.getElementById('btnRibbonSaveAs').addEventListener('click', () => {
+  openSaveAs({
+    name: '季度回顾合同-副本.docx',
+    hint: '原文件、原路径与未保存状态保持不变。',
+    trigger: document.getElementById('btnRibbonSaveAs'),
+    onConfirm: name => toast('已另存副本：' + name + '；原路径未改动')
+  });
+});
+document.getElementById('btnRibbonBackups').addEventListener('click', () => gotoState('s1'));
+document.getElementById('btnRibbonRestore').addEventListener('click', () => gotoState('s3'));
+document.getElementById('btnRibbonDraft').addEventListener('click', () => gotoState('s4'));
+document.getElementById('backupCenterBtn').addEventListener('click', () => gotoState('s3'));
+document.getElementById('themeBtn').addEventListener('click', () => {
+  const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  const btn = document.getElementById('themeBtn');
+  btn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+  btn.setAttribute('aria-label', next === 'dark' ? '切换为浅色' : '切换为深色');
+  toast(next === 'dark' ? '已切换为深色主题' : '已切换为浅色主题');
+});
+document.getElementById('closeBtn').addEventListener('click', () => toast('窗口关闭（原型演示）；恢复状态保留在页面中'));
+['s1Backups', 's3Backups'].forEach(id => {
+  document.getElementById(id).addEventListener('click', event => {
+    const row = event.target.closest('.backup-item');
+    if (row) selectBackup(row.dataset.backupId);
+  });
+});
+
+// ================= 13. Tablist 键盘导航 =================
+const stateTabs = Array.from(document.querySelectorAll('.state-tab'));
+stateTabs.forEach(tab => {
+  tab.addEventListener('click', () => setState(tab.dataset.state));
+  tab.addEventListener('keydown', event => {
+    const index = stateTabs.indexOf(tab);
+    let next = null;
+    if (event.key === 'ArrowRight') next = stateTabs[(index + 1) % stateTabs.length];
+    if (event.key === 'ArrowLeft') next = stateTabs[(index - 1 + stateTabs.length) % stateTabs.length];
+    if (event.key === 'Home') next = stateTabs[0];
+    if (event.key === 'End') next = stateTabs[stateTabs.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+    setState(next.dataset.state);
+  });
+});
+
+// ================= 14. 初始化 =================
+renderBackupLists();
+document.getElementById('draftPath').textContent = DOC.draftPath;
+document.getElementById('s3DiskTime').textContent = DISK.time;
+document.getElementById('s3DiskHash').textContent = DISK.digest;
+document.getElementById('s3DiskSize').textContent = DISK.size;
+updateBackupSelection();
+syncRestoreConfirm();
+setState('s1');
+</script>
+</body>
+</html>

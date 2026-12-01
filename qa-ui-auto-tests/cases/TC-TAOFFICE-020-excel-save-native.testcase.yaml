@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-020
 title: Save edited XLSX cells through the signed Excel host and reopen the copy
-description: Install the signed module, protect a table heading, edit table data, cancel the save shortcut's desktop dialog, then save and reopen with the table and formula intact.
+description: Install the signed module, edit table data and a formula in the formula bar, then save and reopen a copy to verify the new expression and result.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-INP-07, UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-INP-02, UI-INP-07, UI-FOC-02, UI-KEY-04, UI-LST-08, UI-BTN-03]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -16,7 +16,7 @@ steps:
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
 - click: '[data-testid="module-offline-submit"]'
-- wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -30,7 +30,7 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
 - click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', name: aria-readonly, equals: 'true'}
-- assert_disabled: '[data-testid="taoffice-excel-edit-cell"]'
+- assert_visible: '[data-testid="taoffice-excel-formula"][readonly]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: F2}
 - assert_not_visible: '[data-testid="taoffice-excel-input"]'
 - assert_text: {selector: '[data-testid="taoffice-excel-table-readonly"]', contains: Table headers and totals rows are read-only}
@@ -41,8 +41,21 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]:focus'
 - dblclick: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - fill: {selector: '[data-testid="taoffice-excel-input"]', value: '15.5'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Control+s, macos_key: Meta+s}
-- native_file_dialog: {kind: save, action: cancel}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
+- assert_disabled: '[data-testid="taoffice-excel-formula-commit"]'
+- click: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '=B2*9'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '=B2*9'}
+- click: '[data-testid="taoffice-excel-formula-cancel"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '31'}
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '=B2*3'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Shift+Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C1"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '46.5'}
+- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-excel-save-copy"]'}
 - wait_for: '[data-testid="taoffice-excel-save-copy"]:enabled'
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: '15.5'}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
@@ -53,10 +66,11 @@ steps:
     trigger: '[data-testid="taoffice-excel-save-copy"]'
 - wait_for: '[data-testid="taoffice-excel-copy-output"]'
 - assert_text: {selector: '[data-testid="taoffice-excel-copy-output"]', contains: edited.xlsx}
-- wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', state: detached}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
+- click: '[data-testid="side-tab-explorer"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
@@ -68,8 +82,8 @@ steps:
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', contains: Mechanical Keyboard}
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: '15.5'}
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '31'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*3'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '46.5'}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: ArrowLeft}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - dblclick: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
@@ -88,14 +102,31 @@ verification:
     - id: R1
       ui_standard: [UI-INP-07, UI-FOC-02, UI-KEY-04]
       requirement: Cell editing owns keyboard input until a commit moves the selection or Escape restores the selected cell.
-      actions: [59, 61, 63, 64, 67, 68]
+      actions: [73, 75, 77, 78, 81, 82]
       checkpoints:
-        - {step: 60, expectation: Left Arrow selects the reopened B2.}
-        - {step: 62, expectation: The native WebView focuses the editor inside B2.}
-        - {step: 65, expectation: Escape restores B2 focus.}
-        - {step: 66, expectation: Cancelling preserves the saved number.}
-        - {step: 69, expectation: Shift+Enter selects the row above.}
-      results: [60, 62, 65, 66, 69]
+        - {step: 74, expectation: Left Arrow selects the reopened B2.}
+        - {step: 76, expectation: The native WebView focuses the editor inside B2.}
+        - {step: 79, expectation: Escape restores B2 focus.}
+        - {step: 80, expectation: Cancelling preserves the saved number.}
+        - {step: 83, expectation: Shift+Enter selects the row above.}
+      results: [74, 76, 79, 80, 83]
+    - id: formula-bar
+      ui_standard: [UI-INP-02, UI-INP-07, UI-FOC-02, UI-LST-08, UI-BTN-03]
+      requirement: Direct formula-bar edits support cancellation and Shift+Enter. The saved workbook reopens with the exact revised expression and result.
+      actions: [21, 35, 38, 39, 41, 44, 45, 48, 52, 64, 70]
+      checkpoints:
+        - {step: 23, expectation: The protected heading exposes a read-only formula input.}
+        - {step: 36, expectation: The formula bar shows C2's raw expression.}
+        - {step: 37, expectation: The commit control is disabled before an edit.}
+        - {step: 40, expectation: The pending expression is mirrored in C2.}
+        - {step: 42, expectation: Clicking Cancel returns focus to the edited cell.}
+        - {step: 43, expectation: Cancelling leaves the prior calculated value.}
+        - {step: 46, expectation: Shift+Enter commits and selects the cell above.}
+        - {step: 47, expectation: The new expression recalculates in the grid.}
+        - {step: 56, expectation: Saving a copy leaves the original workbook bytes unchanged.}
+        - {step: 71, expectation: The reopened XLSX contains the exact new formula.}
+        - {step: 72, expectation: The reopened workbook displays the exact calculated result.}
+      results: [23, 36, 37, 40, 42, 43, 46, 47, 56, 71, 72]
   visual:
     - {check: Active worksheet cell, method: automated, reason: The editor belongs to the selected gridcell and keyboard navigation restores visible focus.}
   native:

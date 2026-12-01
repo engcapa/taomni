@@ -1,3 +1,4 @@
+import type { DocumentWorkspace } from "../lib/documentWorkspaces";
 import type { SshConnectInfo } from "../components/terminal/TerminalPanel";
 import type { TerminalProfile } from "../lib/terminalProfile";
 import type { NetworkSettingsPayload } from "../lib/networkSettings";
@@ -124,6 +125,7 @@ export interface ProxyTestTabInfo {
 
 export interface FileViewerTabInfo {
   path: string;
+  originalPath?: string;
   kind: import("../lib/openFile/classifyFile").FileKind;
   mode?: "taomni" | "source" | "notepad";
   readOnlyReason?: string;
@@ -314,6 +316,7 @@ export interface RecentWorkspace {
 }
 
 export interface Tab {
+  fileWorkspace?: DocumentWorkspace;
   id: string;
   /**
    * Stable id used for AI chat thread binding when it should outlive a visual

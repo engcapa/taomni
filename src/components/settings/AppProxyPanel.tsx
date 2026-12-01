@@ -48,8 +48,11 @@ interface Props {
   value?: AppProxyConfig;
   onSave?: (config: AppProxyConfig) => Promise<void>;
   testHost?: string;
+  passwordKind?: string;
+  passwordLabel?: string;
 }
-export function AppProxyPanel({ value, onSave, testHost = "www.google.com" }: Props = {}) {
+export function AppProxyPanel({ value, onSave, testHost = "www.google.com",
+  passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password" }: Props = {}) {
   const fieldGroup = useId();
   const embedded = !!onSave;
   const t = useT();
@@ -108,7 +111,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com" }: Pr
         setMsg({ ok: false, text: t("settings.appProxyVaultLocked") });
         return;
       }
-      const res = await vaultPut("app_proxy_password", "Application Proxy Password", password);
+      const res = await vaultPut(passwordKind, passwordLabel, password);
       await persist({ password_ref: res.reference });
       setPassword("");
       setMsg({ ok: true, text: t("settings.appProxySaved") });
@@ -196,7 +199,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com" }: Pr
           setMsg({ ok: false, text: t("settings.appProxyVaultLocked") });
           return;
         }
-        const res = await vaultPut("app_proxy_password", "Application Proxy Password", password);
+        const res = await vaultPut(passwordKind, passwordLabel, password);
         passwordRef = res.reference;
         await persist({ password_ref: passwordRef });
         setPassword("");
@@ -214,7 +217,7 @@ export function AppProxyPanel({ value, onSave, testHost = "www.google.com" }: Pr
         port,
         username: cfg.username.trim() || null,
         auth_method: cfg.username.trim() ? "Password" : "None",
-        options_json: JSON.stringify({ proxyKind: kind, testUrl: "www.google.com:443", passwordRef }),
+        options_json: JSON.stringify({ proxyKind: kind, testUrl: `${testHost}:443`, passwordRef }),
         created_at: now,
         updated_at: now,
         last_connected_at: null,

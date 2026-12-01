@@ -1,11 +1,20 @@
-import { unzipSync, zipSync } from "fflate";
+import { deflateSync, inflateSync, unzipSync, zipSync } from "fflate";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
+import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
+import { defaultHeaderPaths, readWordTextBoxes } from "./wordTextBoxes.js";
+import { changeWordParagraph } from "./wordParagraphStructure.js";
+import { patchWordParagraphMarks } from "./wordParagraphMarks.js";
+import { mergeWordEngineParagraph, wordEngineOperation } from "./wordEngineValidation.js";
+import { addWordComment } from "./wordComments.js";
+import { resolveWordRevision, trackWordRevision } from "./wordRevisions.js";
 
 export const MAX_DOCX_BYTES = 16 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 64 * 1024 * 1024;
 const MAX_XML_BYTES = 8 * 1024 * 1024;
 const MAX_PARTS = 2048;
 const DOCX_DOCUMENT = "word/document.xml";
+export const WORD_BODY_STRUCTURE = "word/body";
+export const WORD_REVIEW_PARTS = "word/review-parts";
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
 
@@ -41,21 +50,156 @@ export function openDocx(bytes) {
     }
   }
   const xml = decoder.decode(parts[DOCX_DOCUMENT]);
-  const paragraphs = editableParagraphs(xml);
   const protection = parts["word/settings.xml"] && /<[\w.-]*:?documentProtection\b/.test(decoder.decode(parts["word/settings.xml"]));
-  const signed = [...names].some((name) => name.startsWith("_xmlsignatures/"));
-  return { bytes, parts, xml, paragraphs: protection || signed ? [] : paragraphs };
+  const signed = [...names].some((name) => name.toLowerCase().startsWith("_xmlsignatures/"));
+  const macroEnabled = [...names].some((name) => name.toLowerCase() === "word/vbaproject.bin")
+    || decoder.decode(parts["[Content_Types].xml"]).includes("application/vnd.ms-word.document.macroEnabled.main+xml");
+  return documentWithBody({ bytes, parts, editable: !protection && !signed && !macroEnabled }, xml);
+}
+
+function documentWithBody(docx, xml) {
+  const { parts, editable } = docx;
+  const paragraphs = editableParagraphs(xml);
+  const headerPaths = editable && Object.keys(parts).some((path) => /^word\/header.*\.xml$/u.test(path))
+    ? defaultHeaderPaths(wordFormatting(xml), parts) : [];
+  const textBoxes = new Map();
+  if (editable) {
+    textBoxes.set(DOCX_DOCUMENT, readWordTextBoxes(xml, DOCX_DOCUMENT));
+    for (const path of new Set(headerPaths.filter((path) => path && parts[path]))) {
+      textBoxes.set(path, readWordTextBoxes(decoder.decode(parts[path]), path));
+    }
+  }
+  return { ...docx, xml, paragraphs: editable ? paragraphs : [], textBoxes, headerPaths };
+}
+
+function reviewParts(value) {
+  if (!value) return {};
+  const entries = Object.entries(JSON.parse(decoder.decode(inflateSync(value))));
+  if (entries.length > 3) throw new Error("Invalid Word review parts.");
+  return Object.fromEntries(entries.map(([path, xml]) => {
+    if (path !== "[Content_Types].xml" && path !== "word/_rels/document.xml.rels"
+      && (!/^word\/(?:[\w.-]+\/)*[\w.-]+\.xml$/iu.test(path) || path === DOCX_DOCUMENT
+        || path.split("/").some((part) => [".", "..", "constructor", "prototype", "__proto__"].includes(part)))) {
+      throw new Error("Invalid Word review part path.");
+    }
+    if (typeof xml !== "string" || /<!DOCTYPE/i.test(xml)) throw new Error("Invalid Word review XML.");
+    const bytes = encoder.encode(xml);
+    if (bytes.length > MAX_XML_BYTES) throw new Error("The edited Word review part exceeds the supported size.");
+    return [path, bytes];
+  }));
+}
+
+export function wordDocumentForStructure(docx, structure, review) {
+  if (!structure && !review) return docx;
+  const parts = review ? { ...docx.parts, ...reviewParts(review) } : docx.parts;
+  const xml = structure ? decoder.decode(inflateSync(structure)) : docx.xml;
+  return documentWithBody({ ...docx, parts }, xml);
+}
+
+function updatedPart(original, body, targets, docx, edits) {
+  targets.sort((a, b) => a.spans[0].tagStart - b.spans[0].tagStart);
+  const text = patchParagraphs(original, targets, edits);
+  return body ? patchWordFormatting(text, edits, docx.paragraphs) : text;
+}
+
+function editedParts(originalDocx, edits) {
+  if (!edits.size) return originalDocx.parts;
+  if (!originalDocx.editable) throw new Error("The DOCX is protected.");
+  const docx = wordDocumentForStructure(originalDocx, edits.get(WORD_BODY_STRUCTURE), edits.get(WORD_REVIEW_PARTS));
+  const updates = {};
+  for (const [path, boxes] of docx.textBoxes) {
+    const body = path === DOCX_DOCUMENT;
+    const original = body ? docx.xml : decoder.decode(docx.parts[path]);
+    const targets = boxes.flatMap(({ fragments }) => fragments);
+    if (body) targets.push(...docx.paragraphs);
+    const xml = updatedPart(original, body, targets, docx, edits);
+    if (xml !== (body ? originalDocx.xml : original)) updates[path] = encoder.encode(xml);
+  }
+  return Object.keys(updates).length ? { ...docx.parts, ...updates } : docx.parts;
+}
+
+function wordBodyWithEdits(docx, edits) {
+  const boxes = docx.textBoxes.get(DOCX_DOCUMENT);
+  const targets = [...docx.paragraphs, ...boxes.flatMap(({ fragments }) => fragments)];
+  return updatedPart(docx.xml, true, targets, docx, edits);
+}
+
+function afterBodyRewrite(docx, edits, xml) {
+  const bytes = encoder.encode(xml);
+  if (bytes.length > MAX_XML_BYTES) throw new Error("The edited Word document body exceeds the supported size.");
+  const next = new Map();
+  if (edits.has(WORD_REVIEW_PARTS)) next.set(WORD_REVIEW_PARTS, edits.get(WORD_REVIEW_PARTS));
+  for (const [path, boxes] of docx.textBoxes) {
+    if (path === DOCX_DOCUMENT) continue;
+    for (const { fragments } of boxes) {
+      for (const { id } of fragments) {
+        if (edits.has(id)) next.set(id, edits.get(id));
+      }
+    }
+  }
+  next.set(WORD_BODY_STRUCTURE, deflateSync(bytes, { level: 1 }));
+  return next;
+}
+
+export function editWordStructure(docx, edits, operation) {
+  if (!docx.editable) return null;
+  const result = changeWordParagraph(wordBodyWithEdits(docx, edits), operation);
+  return result && { edits: afterBodyRewrite(docx, edits, result.xml), focus: result.focus };
+}
+
+export function editWordParagraphMarks(docx, edits, operation) {
+  if (!docx.editable) return null;
+  const xml = patchWordParagraphMarks(wordBodyWithEdits(docx, edits), operation);
+  return xml && afterBodyRewrite(docx, edits, xml);
+}
+
+export function wordFormatEngineInput(docx, edits, operation) {
+  const original = wordBodyWithEdits(docx, edits);
+  const resolved = wordEngineOperation(original, operation);
+  if (!resolved) return null;
+  const bytes = zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(original) });
+  return bytes.length <= MAX_DOCX_BYTES ? { original, operation: resolved, bytes } : null;
+}
+
+export function wordFormatEngineCheckpoint(before, checkpoint, output) {
+  const candidate = openDocx(output);
+  const expected = decoder.decode(inflateSync(checkpoint));
+  const edited = mergeWordEngineParagraph(before.original, expected, candidate.xml, before.operation);
+  if (!edited) return null;
+  const bytes = encoder.encode(edited);
+  if (bytes.length > MAX_XML_BYTES) return null;
+  return deflateSync(bytes, { level: 1 });
+}
+
+export function editWordComment(docx, edits, operation) {
+  if (!docx.editable) return null;
+  const result = addWordComment({ ...docx, xml: wordBodyWithEdits(docx, edits) }, operation);
+  if (!result) return null;
+  const next = afterBodyRewrite(docx, edits, result.xml);
+  const previous = reviewParts(edits.get(WORD_REVIEW_PARTS));
+  const parts = { ...Object.fromEntries(Object.entries(previous).map(([path, bytes]) => [path, decoder.decode(bytes)])), ...result.parts };
+  for (const xml of Object.values(parts)) {
+    if (encoder.encode(xml).length > MAX_XML_BYTES) throw new Error("The edited Word review part exceeds the supported size.");
+  }
+  next.set(WORD_REVIEW_PARTS, deflateSync(encoder.encode(JSON.stringify(parts)), { level: 1 }));
+  return { edits: next, id: result.id };
+}
+
+export function editWordRevision(docx, edits, operation) {
+  if (!docx.editable) return null;
+  const xml = wordBodyWithEdits(docx, edits);
+  const result = "accept" in operation ? resolveWordRevision(xml, operation) : trackWordRevision(xml, operation);
+  return result && { edits: afterBodyRewrite(docx, edits, result.xml) };
 }
 
 export function docxPreviewBytes(docx, edits) {
-  const xml = patchParagraphs(docx.xml, docx.paragraphs, edits);
-  return zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(xml) }, { level: 0 });
+  return zipSync(editedParts(docx, edits), { level: 0 });
 }
 
 export function saveDocxCopy(docx, edits) {
-  const xml = patchParagraphs(docx.xml, docx.paragraphs, edits);
-  if (xml === docx.xml) return docx.bytes;
-  const output = zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(xml) });
+  const parts = editedParts(docx, edits);
+  if (parts === docx.parts) return docx.bytes;
+  const output = zipSync(parts);
   if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 16 MiB.");
   return output;
 }

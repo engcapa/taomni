@@ -19,8 +19,8 @@ steps:
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_count: {selector: '[data-testid="viewer-draft-restored"]', equal: 0}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-notepad"]'
 - assert_count: {selector: '[data-testid="viewer-draft-restored"]', equal: 0}
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
 - screenshot: explorer-restored-untitled.png
@@ -29,7 +29,7 @@ steps:
 - click: '[data-testid="notepad-menu-item-file.close"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
 - assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
-- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="document-workspace-open"]'
 - reload_window: null
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
@@ -58,7 +58,7 @@ verification:
     checkpoints:
     - {step: 21, expectation: File > Close removes the editor without another action.}
     - {step: 22, expectation: No save or discard choice is shown for the untitled draft.}
-    - {step: 23, expectation: The file browser becomes active after the editor closes.}
+    - {step: 23, expectation: The separate Tao Notepad workspace remains open after the editor closes.}
     - {step: 25, expectation: Startup restores the closed tab as an untitled dirty editor.}
     - {step: 26, expectation: Both lines of the closed draft survived.}
     - {step: 27, expectation: No disk-file recovery notice appears above the restored untitled editor.}

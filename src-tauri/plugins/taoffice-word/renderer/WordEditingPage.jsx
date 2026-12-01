@@ -1,34 +1,139 @@
+import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
-import { wordPageLayout } from "./wordPageLayout.js";
+import { orientationKey } from "./wordFormatting.js";
+import { wordPaperStyle, wordParagraphStyle } from "./wordPageLayout.js";
+import { WordFindText } from "./WordFind.jsx";
+import { WordParagraphEditor } from "./WordParagraphEditor.jsx";
+import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
+import { wordParagraphAlignment, wordParagraphStyleId } from "./wordParagraphMarks.js";
+import { WordTextBox } from "./WordTextBox.jsx";
+import { ordinaryWordParagraph } from "./wordParagraphStructure.js";
 
 const { React } = globalThis.__taomniHost;
 
-export function WordEditingPage({ document, draft, editor, label, zoom }) {
-  const { pages, paper } = React.useMemo(() => wordPageLayout(document), [document]);
-  function renderBlock(block, key) {
+export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
+  selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
+  const { pages, sections, formatting, textBoxes } = layout;
+  const previousSelection = React.useRef(null);
+  const surface = React.useRef(null);
+  const focusRequest = React.useRef(null);
+  const [selectedBox, setSelectedBox] = React.useState(null);
+  const [structureNotice, setStructureNotice] = React.useState("");
+  const firstBoxPage = document.paragraphs.length ? -1 : textBoxes.findIndex((boxes) => boxes.length);
+
+  React.useLayoutEffect(() => {
+    const focus = focusRequest.current;
+    focusRequest.current = null;
+    if (!focus) return;
+    const control = wordParagraphEditor(surface.current, focus.index);
+    if (!control) return;
+    control.focus();
+    setWordParagraphSelection(control, focus.caret);
+  }, [document]);
+
+  function restoreBody() {
+    const previous = previousSelection.current;
+    if (!previous) return false;
+    const control = wordParagraphEditor(surface.current, previous.index);
+    if (!control) return false;
+    control.focus({ preventScroll: true });
+    setWordParagraphSelection(control, previous.start, previous.end, previous.direction);
+    return true;
+  }
+
+  function rememberSelection(paragraph, range, text) {
+    if (!range) return;
+    const { start, end, direction } = range;
+    previousSelection.current = { index: paragraph.index, start, end, direction };
+    onSelectRange({ index: paragraph.index, revisions: paragraph.revisions, start, end, selectedText: text.slice(start, end),
+      trackable: !paragraph.revisions && ordinaryWordParagraph(model, model.nodes[paragraph.index]) });
+  }
+
+  function handleParagraphKey(event, paragraph, range) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Enter") event.preventDefault();
+    if (!range || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const { start, end } = range;
+    const kind = event.key === "Enter" ? "split"
+      : event.key === "Backspace" && start === 0 && end === 0 ? "merge" : null;
+    if (!kind) return;
+    try {
+      const focus = onStructure({ kind, index: paragraph.index, start, end });
+      if (!focus) {
+        setStructureNotice(kind === "split"
+          ? label("此段落无法拆分。", "This paragraph cannot be split.")
+          : label("此段落无法与上一段合并。", "This paragraph cannot be merged with the preceding paragraph."));
+        return;
+      }
+      focusRequest.current = focus;
+      event.preventDefault();
+      setStructureNotice("");
+    } catch (failure) {
+      setStructureNotice(failure?.message ?? String(failure));
+    }
+  }
+
+  function renderBlock(block) {
+    const key = `${block.kind}-${block.index ?? ""}-${block.order}`;
     if (block.kind === "table") return <table key={key}>
       <tbody>{block.rows.map((row, index) => <tr key={index}>{row.map((cell, col) =>
         <td key={col} colSpan={cell.span}>{cell.blocks.map(renderBlock)}</td>)}</tr>)}</tbody>
     </table>;
     const { paragraph, heading, align } = block;
-    if (!paragraph) return <p key={key} style={{ textAlign: align }}>{block.text || "\u00a0"}</p>;
+    const highlights = matches?.get(block);
+    if (!paragraph) return <p key={key} style={{ textAlign: align }}>
+      <WordFindText text={block.text || "\u00a0"} matches={highlights} selected={activeMatch} />
+    </p>;
     const value = draft.edits.get(paragraph.id) ?? paragraph.text;
+    const styleId = wordParagraphStyleId(model, styleCatalog, paragraph.index);
+    const alignment = wordParagraphAlignment(model, styleCatalog, paragraph.index);
+    const paragraphStyle = wordParagraphStyle(block, formatting, draft.edits, alignment);
     const name = paragraph.tableDepth ? label("表格单元格段落", "Table cell paragraph") : label("正文段落", "Body paragraph");
-    return <label key={key} className="taoffice-word-line" data-heading={heading} style={{ textAlign: align }}>
-      <span aria-hidden="true">{value + "\u200b"}</span>
-      <textarea data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
-        data-location={paragraph.tableDepth ? "table" : "body"} ref={paragraph.id === 0 ? editor : undefined}
-        aria-label={name + " " + (paragraph.id + 1)} value={value} maxLength={MAX_PARAGRAPH_LENGTH} disabled={draft.saving}
-        onKeyDown={event => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) event.preventDefault();
+    const fieldLabel = name + " " + (paragraph.id + 1);
+    function focusParagraph() {
+      setSelectedBox(null);
+      selectParagraph(paragraph.index);
+    }
+    function editParagraph(text) {
+      setStructureNotice("");
+      draft.edit(paragraph.id, text, paragraph.text);
+    }
+    const inputRef = paragraph.id === 0 ? editor : undefined;
+    if (!paragraph.revisions) return <WordParagraphEditor key={key} docx={document} model={model} styleCatalog={styleCatalog}
+      paragraph={paragraph} styleId={styleId} value={value} paragraphStyle={paragraphStyle} heading={heading}
+      matches={highlights} activeMatch={matches ? activeMatch : undefined} platform={platform} inputRef={inputRef}
+      name={fieldLabel} onFocus={focusParagraph} onSelect={(range, text) => rememberSelection(paragraph, range, text)}
+      onStructure={(event, range) => handleParagraphKey(event, paragraph, range)} onEdit={editParagraph} />;
+    return <div key={key} className="taoffice-word-line" data-heading={heading} data-word-style={styleId} style={paragraphStyle}>
+      <span aria-hidden="true"><WordFindText text={value} matches={highlights} selected={activeMatch} />{"\u200b"}</span>
+      <DocumentTextInput as="textarea" data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
+        data-word-paragraph={paragraph.index} data-word-style={styleId} data-location={paragraph.tableDepth ? "table" : "body"}
+        ref={inputRef} aria-label={fieldLabel} value={value} maxLength={MAX_PARAGRAPH_LENGTH} readOnly
+        aria-description={label("请先在审阅中处理修订。", "Resolve tracked changes in Review to edit this paragraph.")}
+        onFocus={(event) => {
+          focusParagraph();
+          rememberSelection(paragraph, wordParagraphSelection(event.currentTarget), value);
         }}
-        onChange={event => draft.edit(paragraph.id, event.target.value.replace(/[\r\n\t]+/g, " "), paragraph.text)} />
-    </label>;
+        onSelect={(event) => rememberSelection(paragraph, wordParagraphSelection(event.currentTarget), value)} />
+    </div>;
   }
-  return <div className="taoffice-word-edit-surface" data-testid="taoffice-word-editor">
-    {pages.map((blocks, index) => <article key={index} className="taoffice-word-sheet"
-      aria-label={label("第 " + (index + 1) + " 页", "Page " + (index + 1))} style={{ ...paper, zoom }}>
-      {blocks.map(renderBlock)}
-    </article>)}
+  return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor"
+    data-format-engine={formatEngine} data-pagination={layout.measured ? "betteroffice" : "compatibility"}>
+    {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}
+    {pages.map((blocks, index) => {
+      const section = sections[index];
+      const { orientation, ...paper } = wordPaperStyle(model, section, draft.edits.get(orientationKey(section)));
+      return <article key={index} className="taoffice-word-sheet" data-testid="taoffice-word-sheet" data-page={index + 1}
+        data-orientation={orientation}
+        aria-label={label("第 " + (index + 1) + " 页", "Page " + (index + 1))} style={{ ...paper, zoom }}>
+        {blocks.map(renderBlock)}
+        {textBoxes[index].map((box, item) => {
+          const selection = index + "/" + box.id;
+          return <WordTextBox key={box.id} box={box} paper={paper} draft={draft} label={label}
+            selected={selectedBox === selection} select={() => { setSelectedBox(selection); onSelectRange(null); }} restoreBody={restoreBody}
+            firstControl={index === firstBoxPage && item === 0 ? editor : undefined} />;
+        })}
+      </article>;
+    })}
   </div>;
 }

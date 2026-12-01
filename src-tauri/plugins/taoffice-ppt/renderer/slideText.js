@@ -37,6 +37,7 @@ export function slideParagraphs(xml) {
   const stack = [];
   const paragraphs = [];
   const visible = [];
+  const shapeIds = new WeakMap();
   let paragraph;
   let span;
   let slide = false;
@@ -45,9 +46,12 @@ export function slideParagraphs(xml) {
     stack.push(tag);
     if (stack.length > 128) throw new Error("A presentation slide is nested too deeply.");
     if (stack.length === 1) slide = presentation(tag, "sld");
+    if (presentation(tag, "cNvPr") && presentation(parent, "nvSpPr") && presentation(stack.at(-3), "sp")) {
+      shapeIds.set(stack.at(-3), tag.attributes.id?.value);
+    }
 
     if (!paragraph && drawing(tag, "p") && supportsTextBody(stack)) {
-      paragraph = { depth: stack.length, supported: true, spans: [], visualText: "" };
+      paragraph = { depth: stack.length, supported: true, spans: [], visualText: "", shapeId: shapeIds.get(stack.at(-3)) };
       return;
     }
     if (!paragraph) return;
@@ -90,7 +94,7 @@ export function slideParagraphs(xml) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
       if (paragraph.visualText.trim()) visible.push(paragraph.visualText);
       if (paragraph.supported && paragraph.spans.length && validText(text)) {
-        paragraphs.push({ index: paragraphs.length, text, spans: paragraph.spans });
+        paragraphs.push({ index: paragraphs.length, text, spans: paragraph.spans, shapeId: paragraph.shapeId });
       }
       paragraph = undefined;
     }
@@ -101,7 +105,7 @@ export function slideParagraphs(xml) {
   return { paragraphs, visible };
 }
 
-function redistribute(spans, original, updated) {
+export function redistributeText(spans, original, updated) {
   if (spans.length === 1) return [updated];
   let offset = 0;
   const ranges = spans.map(({ text }) => {
@@ -148,7 +152,7 @@ export function patchSlideText(xml, paragraphs, edits) {
     const value = edits.get(paragraph.id);
     if (!validText(value)) throw new Error("Slide text must be a single line of at most 4096 characters.");
     if (value === paragraph.text) continue;
-    const replacement = redistribute(paragraph.spans, paragraph.text, value);
+    const replacement = redistributeText(paragraph.spans, paragraph.text, value);
     for (const [index, span] of paragraph.spans.entries()) {
       if (replacement[index] === span.text) continue;
       const closeTag = span.empty ? "</" + span.tagName + ">" : "";

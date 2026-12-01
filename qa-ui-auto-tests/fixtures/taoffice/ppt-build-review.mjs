@@ -67,12 +67,16 @@ await deck.writeFile({ fileName: file });
 const entries = unzipSync(new Uint8Array(await readFile(file)));
 const slidePath = "ppt/slides/slide1.xml";
 const xml = new TextDecoder().decode(entries[slidePath]);
-entries[slidePath] = new TextEncoder().encode(xml.replace(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/gu, (paragraph) => {
+const paragraphs = xml.replace(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/gu, (paragraph) => {
   let first = true;
   return paragraph.replace(/<a:pPr\b[^>]*(?:\/>|>[\s\S]*?<\/a:pPr>)/gu, (properties) => {
     if (!first) return "";
     first = false;
     return properties;
   });
-}));
+});
+// PptxGenJS gives the table and first text box the same drawing ID.
+entries[slidePath] = new TextEncoder().encode(paragraphs.replace(
+  /<p:cNvPr id="2" name="Table 0"/u, '<p:cNvPr id="9" name="Table 0"',
+));
 await writeFile(file, zipSync(entries, { level: 0 }));

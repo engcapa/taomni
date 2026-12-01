@@ -53,6 +53,14 @@ impl Source {
     pub(super) fn size(&self) -> u64 {
         self.size
     }
+
+    pub(super) fn sha256(&self) -> [u8; 32] {
+        self.sha256
+    }
+
+    pub(super) fn matches_path(&self, path: &str) -> bool {
+        display(&self.path) == path
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -186,6 +194,14 @@ impl Stage {
 
     fn checkpoint(&self, entry: &Entry) -> PathBuf {
         self.path.join(format!("{}.json", entry.index))
+    }
+
+    pub(super) fn create_candidate(&self, relative: &str) -> Result<File, String> {
+        self.tree.create(relative).map_err(invalid)
+    }
+
+    pub(super) fn open_candidate(&self, relative: &str) -> Result<File, String> {
+        self.tree.open(relative)
     }
 
     pub(super) fn write(
@@ -361,10 +377,22 @@ impl Stage {
 }
 
 pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
+    read_json_with_limit(path, 32 * 1024)
+}
+
+pub(super) fn read_json_with_limit<T: DeserializeOwned>(
+    path: &Path,
+    maximum: u64,
+) -> Result<Option<T>, String> {
     match File::open(path) {
-        Ok(file) => serde_json::from_reader(file.take(32 * 1024))
-            .map(Some)
-            .map_err(invalid),
+        Ok(file) if file.metadata().map_err(invalid)?.len() <= maximum => {
+            serde_json::from_reader(file.take(maximum + 1))
+                .map(Some)
+                .map_err(invalid)
+        }
+        Ok(_) => Err(invalid(
+            "Archive checkpoint exceeds the stored request limit",
+        )),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(invalid(error)),
     }

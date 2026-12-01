@@ -34,7 +34,8 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - click: '[data-testid="module-action-disable-taoffice-video"]'
 - wait_for: '[data-testid="module-action-enable-taoffice-video"]'
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-video"]'
 - wait_for: '[data-testid="document-module-state"]'
 - assert_count: {selector: '[data-testid="taoffice-media-player"]', equal: 0}
 - assert_no_runtime_errors: null

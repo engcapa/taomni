@@ -43,7 +43,8 @@ const area=candidates[0];
 const px=area.position[0]+x, py=area.position[1]+y;
 if(x<=0||y<=0||x>=area.size[0]||y>=area.size[1]) throw new Error("HTML target outside owned WebArea");
 const point=$.CGPointMake(px,py);
-if (read("QA_WEBVIEW_POINTER_ACTION") === "hover") {
+const action = read("QA_WEBVIEW_POINTER_ACTION");
+if (action === "hover") {
   const move = $.CGEventCreateMouseEvent(null, 5, point, 0);
   if (!move) throw new Error("CoreGraphics mouse move unavailable");
   $.CGEventPost(0, move);
@@ -53,5 +54,11 @@ if (read("QA_WEBVIEW_POINTER_ACTION") === "hover") {
   if(!down||!up)throw new Error("CoreGraphics mouse event unavailable; Accessibility/input permission required");
   $.CGEventPost(0,down);
   $.CGEventPost(0,up);
+  if (action === "insert-rectangle") {
+    $.NSThread.sleepForTimeInterval(0.15);
+    if (!process.frontmost()) throw new Error("QA window lost focus before Insert Rectangle");
+    // This key needs to reach the focused opaque diagrams.net frame.
+    events.keystroke("d");
+  }
 }
 JSON.stringify({transport:"CoreGraphics OS pointer",pid:owners[0],application,point:{x:px,y:py},webArea:area});

@@ -1,56 +1,128 @@
+import { Check, X } from "lucide-react";
+import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { numericCell } from "./workbookEdits.js";
 
 const { React } = globalThis.__taomniHost;
-const { useEffect, useId, useRef, useState } = React;
+const { useLayoutEffect, useId, useRef, useState } = React;
 
-export function CellEdit({ type, address, value, onChange, label, platform, onCommit, onCancel, onSave }) {
+export function CellEdit({ type, address, value, label, platform, onChange, onCommit, onCancel, onSave,
+  formula = false, editing = true, editable = true, onStart }) {
   const errorId = useId();
+  const editor = useRef(null);
   const input = useRef(null);
   const finished = useRef(false);
+  const committing = useRef(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    input.current?.focus();
-    const field = input.current;
-    field?.setSelectionRange(field.value.length, field.value.length);
-  }, []);
+  useLayoutEffect(() => {
+    if (!editing) {
+      finished.current = false;
+      setError("");
+    } else if (!formula) {
+      const field = input.current;
+      field?.focus();
+      field?.setSelectionRange(field.value.length, field.value.length);
+    }
+  }, [editing, formula]);
 
-  function commit(move = null, focusCell = true) {
-    if (finished.current) return false;
+  function commit(move = null, focusCell = true, relatedTarget = null) {
+    if (committing.current) return committing.current;
+    if (finished.current || !editing || !editable) return Promise.resolve(false);
     const next = type === "number" ? value.trim() : value;
     if (type === "number" && (!numericCell.test(next) || !Number.isFinite(Number(next)))) {
       setError(label("请输入有效数字。", "Enter a valid number."));
-      return false;
+      return Promise.resolve(false);
     }
-    if (!onCommit(next, move, focusCell)) {
-      setError(label("副本最多保存 128 处单元格更改。", "A copy can contain up to 128 edited cells."));
-      return false;
+    const node = editor.current;
+    const owner = node.ownerDocument;
+    const ownsFocus = node.contains(owner.activeElement);
+    const shouldRestoreFocus = () => focusCell && ownsFocus
+      && (node.contains(owner.activeElement) || owner.body === owner.activeElement);
+    const finish = (applied) => {
+      if (applied) finished.current = true;
+      else setError(label("此编辑超出工作簿限制。", "This edit exceeds the workbook's limits."));
+      return applied;
+    };
+    try {
+      const result = onCommit(next, move, shouldRestoreFocus, relatedTarget);
+      if (!(result instanceof Promise)) return Promise.resolve(finish(result));
+      setBusy(true);
+      committing.current = result.then(finish).catch((failure) => {
+        setError(failure?.message ?? String(failure));
+        return false;
+      }).finally(() => {
+        committing.current = null;
+        setBusy(false);
+      });
+      return committing.current;
+    } catch (failure) {
+      setError(failure?.message ?? String(failure));
+      return Promise.resolve(false);
     }
-    finished.current = true;
-    return true;
   }
 
-  return <div className="taoffice-excel-edit" data-testid="taoffice-excel-cell-editor">
-    <input ref={input} className="taomni-input" data-testid="taoffice-excel-input"
-      aria-label={label(`编辑单元格 ${address}`, `Edit cell ${address}`)} aria-invalid={!!error}
+  function cancel() {
+    finished.current = true;
+    onCancel();
+  }
+
+  const controlLabel = formula ? label("单元格内容或公式", "Cell value or formula")
+    : label(`编辑单元格 ${address}`, `Edit cell ${address}`);
+  return <div ref={editor} className={`taoffice-excel-edit${formula ? " taoffice-excel-formula-edit" : ""}`}
+    data-testid={editing ? "taoffice-excel-cell-editor" : undefined}
+    data-edit-place={editing ? (formula ? "formula" : "cell") : undefined}
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) void commit(null, false, event.relatedTarget);
+    }}>
+    {formula && <div className="taoffice-excel-formula-actions" data-editing={editing}>
+      <IconButton className="taomni-btn" data-variant="ghost" data-testid="taoffice-excel-formula-cancel"
+        label={label("取消单元格编辑", "Cancel cell edit")} hint={label("取消单元格编辑 (Esc)", "Cancel cell edit (Esc)")}
+        disabled={!editing || busy || !editable}
+        onPointerDown={(event) => event.preventDefault()} onClick={cancel}>
+        <X size={14} aria-hidden="true" />
+      </IconButton>
+      <IconButton className="taomni-btn" data-variant="ghost" data-testid="taoffice-excel-formula-commit"
+        label={label("提交单元格编辑", "Commit cell edit")} hint={label("提交单元格编辑", "Commit cell edit")}
+        disabled={!editing || busy || !editable}
+        onPointerDown={(event) => event.preventDefault()} onClick={() => void commit()}>
+        <Check size={14} aria-hidden="true" />
+      </IconButton>
+      <span aria-hidden="true" className="taoffice-excel-formula-mark">ƒx</span>
+    </div>}
+    <input ref={input} className="taomni-input" data-testid={formula ? "taoffice-excel-formula" : "taoffice-excel-input"}
+      aria-label={controlLabel} aria-invalid={!!error} autoComplete="off" spellCheck={false}
       aria-describedby={error ? errorId : undefined}
-      maxLength={960} value={value} onChange={(event) => { onChange(event.target.value); setError(""); }}
-      onBlur={() => commit(null, false)}
+      maxLength={type === "input" ? 32767 : 960} value={value} readOnly={!editable || busy}
+      onFocus={editable && !editing ? onStart : undefined}
+      aria-busy={busy} onChange={(event) => {
+        if (!editable || committing.current) return;
+        onChange(event.target.value);
+        setError("");
+      }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (!editing) {
+          if (formula && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          }
+          return;
+        }
         const mod = platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
         if (mod && !event.altKey && !event.shiftKey && event.key === "s") {
           event.preventDefault();
           event.stopPropagation();
-          if (commit()) onSave();
+          void commit().then((saved) => { if (saved) onSave(); });
           return;
         }
         if (event.ctrlKey || event.metaKey || event.altKey || !["Escape", "Enter", "Tab"].includes(event.key)) return;
         event.preventDefault();
         event.stopPropagation();
+        if (committing.current) return;
         if (event.key === "Escape") {
-          finished.current = true;
-          onCancel();
+          cancel();
         } else {
           commit(event);
         }

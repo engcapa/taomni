@@ -2,13 +2,15 @@ use std::{io, sync::Arc, time::Duration};
 use taomni_plugin_sdk::{HostConfig, serve_stdio_with};
 
 mod import;
+mod mpp_export;
 mod sessions;
 
 const ID: &str = "taomni-plugin-taoffice-project";
-const COMMANDS: [&str; 5] = [
+const COMMANDS: [&str; 6] = [
     "project/begin",
     "project/append",
     "project/convert",
+    "project/export-mpp",
     "project/read",
     "project/close",
 ];

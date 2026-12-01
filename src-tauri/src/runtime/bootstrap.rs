@@ -78,26 +78,36 @@ fn construct(
         vault.clone(),
         leases.clone(),
     )?);
+    let core = Arc::new(CoreState::new(
+        paths.clone(),
+        db,
+        notes,
+        vault,
+        leases.clone(),
+    ));
     let plugins = Arc::new(
         crate::plugin::PluginRegistry::with_services(paths.plugins.clone(), services)
             .with_module_cleanup(crate::sockscap::ModuleCleanup::new(
                 &legacy.sockscap,
                 &paths.data,
             ))
+            .with_module_cleanup(core.document_edits.clone())
             .with_module_cleanup(crate::mail::archive::ModuleCleanup::new(
                 &legacy.mail.mail_archive,
             )),
     );
     // Optional malformed packages are disabled records, never startup failures.
     let _ = plugins.scan();
+    let download_service = crate::plugin::download::HttpDownloadService::new(
+        &crate::plugin::download::ProxyRoute::NoProxy,
+    )
+    .map_err(|e| e.to_string())?;
     let plugin_downloads = Arc::new(crate::plugin::download::DownloadManager::persistent(
-        crate::plugin::download::HttpDownloadService::new(
-            &crate::plugin::download::ProxyRoute::NoProxy,
-        )
-        .map_err(|e| e.to_string())?,
+        download_service.clone(),
         paths.plugins.join(".downloads"),
     ));
-    let core = Arc::new(CoreState::new(paths, db, notes, vault, leases.clone()));
+    let rate_updates =
+        crate::plugin::rates_download::RateUpdates::new(download_service, plugins.clone());
     let observer: Arc<dyn crate::terminal::observation::TerminalObserver> =
         legacy.mobile.broker.clone();
     core.terminal
@@ -108,6 +118,7 @@ fn construct(
         core,
         plugins,
         plugin_downloads,
+        rate_updates,
         legacy,
         _profile: leases,
     })

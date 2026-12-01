@@ -1,4 +1,5 @@
 use crate::import::{MAX_BYTES, import_to_mspdi};
+use crate::mpp_export::{MAX_MPP_BYTES, export_mpp};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -75,7 +76,7 @@ impl Projects {
         Ok(sessions)
     }
 
-    fn convert(&self, operation: &Operation, id: Uuid) -> Result<Value, RpcError> {
+    fn convert(&self, operation: &Operation, id: Uuid, export: bool) -> Result<Value, RpcError> {
         let generation = Arc::new(());
         let bytes = {
             let mut sessions = self.sessions()?;
@@ -91,9 +92,12 @@ impl Projects {
             session.touched = Instant::now();
             bytes
         };
-        let converted = import_to_mspdi(&bytes, || {
-            operation.check_current().map_err(|error| error.message)
-        });
+        let check = || operation.check_current().map_err(|error| error.message);
+        let converted = if export {
+            export_mpp(&bytes, check)
+        } else {
+            import_to_mspdi(&bytes, check)
+        };
         let mut sessions = self.sessions()?;
         let same_import = |session: &Session| {
             matches!(&session.state,
@@ -109,6 +113,10 @@ impl Projects {
                     .filter(|session| same_import(session))
                     .ok_or_else(expired)?;
                 let size = xml.len();
+                if size > MAX_MPP_BYTES {
+                    sessions.remove(&id);
+                    return Err(invalid("Project output is too large"));
+                }
                 session.state = State::Ready(xml);
                 session.touched = Instant::now();
                 Ok(json!({ "size": size }))
@@ -131,8 +139,12 @@ impl PluginHandler for Projects {
         params: Option<Value>,
     ) -> Result<Value, RpcError> {
         operation.check_current()?;
-        if method == "project/convert" {
-            return self.convert(operation, request::<Identity>(params)?.id);
+        if matches!(method, "project/convert" | "project/export-mpp") {
+            return self.convert(
+                operation,
+                request::<Identity>(params)?.id,
+                method == "project/export-mpp",
+            );
         }
         let mut sessions = self.sessions()?;
         match method {

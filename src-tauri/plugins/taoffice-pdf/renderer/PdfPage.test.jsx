@@ -28,13 +28,13 @@ it("repaints form storage without recreating the text layer or moving focus", as
   const cancel = vi.fn();
   const page = {
     rotate: 0,
-    getViewport: ({ scale }) => ({ width: 420 * scale, height: 300 * scale }),
+    userUnit: 1,
+    getViewport: ({ scale, rotation }) => ({ rotation, width: 420 * scale, height: 300 * scale }),
     render: vi.fn(() => ({ cancel, promise: Promise.resolve() })),
     streamTextContent: vi.fn(),
   };
-  const pdf = { getPage: vi.fn().mockResolvedValue(page) };
-  const props = { pdf, number: 1, zoom: 1, rotation: 0, viewportWidth: 0,
-    highlight: "quarterly", onScale: vi.fn(), label: (_zh, en) => en };
+  const props = { page, number: 1, sourceNumber: 1, scale: 1, rotation: 0, current: true,
+    highlight: "quarterly", label: (_zh, en) => en };
   const preview = (formRevision) => <>
     <input aria-label="Contact" />
     <PdfPage {...props} formRevision={formRevision} />
@@ -47,7 +47,6 @@ it("repaints form storage without recreating the text layer or moving focus", as
   rerender(preview(1));
   await waitFor(() => expect(page.render).toHaveBeenCalledTimes(2));
   expect(page.render.mock.calls[1][0]).toMatchObject({ annotationMode: 3, canvas: page.render.mock.calls[0][0].canvas });
-  expect(pdf.getPage).toHaveBeenCalledOnce();
   expect(page.streamTextContent).toHaveBeenCalledOnce();
   expect(screen.getByText("Quarterly report")).toBe(text);
   expect(text).toHaveAttribute("data-search-hit");

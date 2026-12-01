@@ -27,7 +27,7 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
 - assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
-- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="document-workspace-open"]'
 - reload_window: null
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Restart 草稿']}
@@ -69,7 +69,7 @@ verification:
     checkpoints:
     - {step: 15, expectation: Clicking the close button removes the editor without another action.}
     - {step: 16, expectation: The untitled draft does not need a save or discard decision.}
-    - {step: 17, expectation: The file browser becomes active after the editor closes.}
+    - {step: 17, expectation: The separate Tao Notepad workspace remains open after the editor closes.}
     - {step: 19, expectation: The restarted renderer recovers the closed draft.}
     - {step: 20, expectation: The recovered editor shows the exact Unicode draft.}
     - {step: 24, expectation: The new disk file contains exactly the restored UTF-8 bytes.}
