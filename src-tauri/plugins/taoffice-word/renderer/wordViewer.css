@@ -31,6 +31,37 @@
   border-bottom: 2px dotted var(--taomni-text);
 }
 
+.taoffice-word-font {
+  display: grid;
+  gap: 2px;
+}
+
+.taoffice-word-edit-tools {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-content: start;
+  gap: 2px 4px;
+}
+
+.taoffice-word-edit-tools > :first-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.taoffice-word-font > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.taoffice-word-font .taomni-input {
+  min-height: 24px;
+  font-size: var(--taomni-fs-small);
+}
+
+.taoffice-word-font [data-testid="taoffice-word-font-family"] { inline-size: 8.5em; }
+.taoffice-word-font [data-testid="taoffice-word-font-size"] { inline-size: 4em; }
+
 .taoffice-word-review-pane {
   flex: 0 0 min(320px, 42%);
   min-width: 0;
@@ -104,7 +135,7 @@
   text-align: inherit;
   text-decoration: inherit;
 }
-.taoffice-word-line[data-word-rich] textarea { color: transparent; }
+.taoffice-word-line[data-word-rich] textarea { caret-color: #171717; color: transparent; }
 .taoffice-word-line textarea:focus-visible { outline: 2px solid var(--taomni-focus-ring); outline-offset: 1px; }
 
 .taoffice-word-textbox {

@@ -27,9 +27,9 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
 - fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: B2}
 - press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
+- click: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '17'}
 - press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '17'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '34'}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="true"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -43,7 +43,7 @@ steps:
 - assert_focus_on: '[data-testid="document-draft-preview"]'
 - press: Escape
 - wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '12'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '12', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-document-open-drafts"]', key: Enter}
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="true"]'

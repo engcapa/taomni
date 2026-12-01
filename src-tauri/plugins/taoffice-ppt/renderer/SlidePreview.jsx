@@ -1,6 +1,7 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { SlideNavigation } from "./SlideNavigation.jsx";
 import { SlideCanvas } from "./SlideCanvas.jsx";
+import { SlideViewport } from "./SlideViewport.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useEffect, useMemo, useRef, useState } = React;
@@ -26,7 +27,7 @@ function isSameSlide(previous, next) {
 }
 
 export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder,
-  platform, changeStructure, canvas, transition, onImageReady, sidePanel, children }) {
+  platform, changeStructure, canvas, transition, onImageReady, sidePanel, view, notes, children }) {
   const frame = useRef(null);
   const previewImage = useRef(null);
   const [previewedTransition, setPreviewedTransition] = useState(null);
@@ -182,20 +183,24 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     <p role="alert" data-render-error={current.failure} className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
     <Button onClick={retry}>{label("重试", "Retry")}</Button>
   </> : <p role="status" className="taoffice-ppt-feedback">{label("正在渲染幻灯片…", "Rendering slide…")}</p>;
+  const alternate = typeof children === "function" ? children(content) : children;
+  const busy = !current || (Boolean(current.url) && decoded !== current.url);
+  const page = view && !alternate ? <SlideViewport size={view.size} zoom={view.zoom} onFitChange={view.onFitChange}
+    description={description} busy={busy}>
+    {(extent) => canvas ? <SlideCanvas key={slideId} extent={extent} active={active}
+      boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
+      connector={canvas.connector} connections={canvas.connections}
+      onSelect={canvas.onSelect} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
+      platform={platform} label={label}>{content}</SlideCanvas> : content}
+  </SlideViewport> : null;
   return <div className="taoffice-ppt-normal">
     {titles && <SlideNavigation titles={titles} slideIds={slideIds} selected={slide} active={active} thumbnails={thumbnails}
       width={width} height={height} select={select} reorder={reorder} observe={setVisible} label={label}
       platform={platform} changeStructure={changeStructure} />}
     <iframe key={attempt} ref={frame} title={label("幻灯片渲染引擎", "Slide rendering engine")}
       sandbox="allow-scripts" hidden />
-    {(typeof children === "function" ? children(content) : children) || <div className="taoffice-ppt-slide"
-      aria-busy={!current || (Boolean(current.url) && decoded !== current.url)} aria-label={description}>
-      {canvas ? <SlideCanvas key={slideId} width={width} height={height} active={active}
-        boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
-        connector={canvas.connector} connections={canvas.connections}
-        onSelect={canvas.onSelect} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
-        platform={platform} label={label}>{content}</SlideCanvas> : content}
-    </div>}
+    {view ? <div className="taoffice-ppt-center">{alternate || page}{notes}</div>
+      : alternate || <div className="taoffice-ppt-slide" aria-busy={busy} aria-label={description}>{content}</div>}
     {sidePanel}
   </div>;
 }

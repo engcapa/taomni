@@ -44,9 +44,9 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-chart"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) td', equals: '12'}
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- click: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '-21'}
 - press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '-21'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) td', equals: '-21'}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '-42'}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}

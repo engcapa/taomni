@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { openDocx, saveDocxCopy } from "./docxPackage.js";
-import { indentKey, orientationKey, paragraphFormatting, patchWordFormatting, sectionPaper, spacingKey, wordFormatting } from "./wordFormatting.js";
+import { alignmentKey, indentKey, orientationKey, paragraphFormatting, patchWordFormatting, sectionPaper, spacingKey, wordFormatting } from "./wordFormatting.js";
+import { wordParagraphAlignment, wordStyleCatalog } from "./wordParagraphMarks.js";
 import { editableParagraphs } from "./wordXml.js";
-import { wordPageLayout } from "./wordPageLayout.js";
+import { wordPageLayout, wordParagraphStyle } from "./wordPageLayout.js";
 
 function layout(body) {
   const xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
@@ -66,5 +67,31 @@ describe("Word editing page", () => {
     const changed = wordFormatting(patchWordFormatting(xml, new Map([[orientationKey(section), "landscape"]]), paragraphs));
     expect(sectionPaper(changed, 0)).toMatchObject({ base: "portrait", width: 11906, height: 16838 });
     expect(sectionPaper(changed, 1)).toMatchObject({ base: "landscape", width: 15840, height: 12240 });
+  });
+
+  it("resolves alignment from a styled paragraph and writes the chosen alignment to the selected cell only", () => {
+    const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const styles = new TextEncoder().encode(`<w:styles xmlns:w="${ns}">
+      <w:style w:type="paragraph" w:styleId="Centered"><w:pPr><w:jc w:val="center"/></w:pPr></w:style>
+      <w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Centered"/></w:style>
+      </w:styles>`);
+    const xml = `<w:document xmlns:w="${ns}"><w:body>
+      <w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr><w:r><w:t>Body paragraph</w:t></w:r></w:p>
+      <w:tbl><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="Child"/>
+      <w:rPr><w:sz w:val="30"/></w:rPr></w:pPr><w:r><w:t>Table cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+      </w:body></w:document>`;
+    const model = wordFormatting(xml);
+    const catalog = wordStyleCatalog(styles, model);
+    expect(wordParagraphAlignment(model, catalog, 0)).toBe("center");
+    expect(wordParagraphAlignment(model, catalog, 1)).toBe("center");
+    const paragraphs = editableParagraphs(xml);
+    const { pages: [[, table]], formatting } = wordPageLayout({ xml, paragraphs }, model);
+    const edits = new Map([[alignmentKey(1), "both"]]);
+    expect(wordParagraphStyle(table.rows[0][0].blocks[0], formatting, edits, "center").textAlign).toBe("justify");
+    const updated = wordFormatting(patchWordFormatting(xml, edits, paragraphs));
+    expect(wordParagraphAlignment(updated, catalog, 0)).toBe("center");
+    expect(wordParagraphAlignment(updated, catalog, 1)).toBe("both");
+    const properties = updated.child(updated.nodes[1], "pPr");
+    expect(updated.children(properties).map((node) => node.localName)).toEqual(["pStyle", "jc", "rPr"]);
   });
 });

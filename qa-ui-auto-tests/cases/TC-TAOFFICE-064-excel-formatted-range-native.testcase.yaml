@@ -32,10 +32,10 @@ steps:
 - fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: B2}
 - press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- click: '[data-testid="taoffice-excel-formula"]'
+- assert_focus_on: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '0.25'}
 - press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
-- assert_focus_on: '.taoffice-excel-formula [data-testid="taoffice-excel-input"]'
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '0.25'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B3"]'
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - press: {selector: '[data-testid="taoffice-excel-percent"]', key: Enter}

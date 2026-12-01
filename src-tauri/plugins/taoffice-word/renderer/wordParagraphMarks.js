@@ -2,18 +2,21 @@ import { wordFormatting } from "./wordFormatting.js";
 import { wordRangeBoundary, wordRunLength, wordRunText, wordReviewElement, setWordReviewAttribute } from "./wordReviewRange.js";
 import { distributeText } from "./wordTextChanges.js";
 import { editableParagraphs, validWordTextBoundary } from "./wordXml.js";
+import { validWordFont, validWordFontSize, wordRunTypography, wordThemeFonts, WORD_FONT_SLOTS } from "./wordTypography.js";
 
 const MARKS = {
   bold: ["b", "bCs"],
   italic: ["i", "iCs"],
   underline: ["u"],
 };
+const TYPOGRAPHY = { fontFamily: ["rFonts"], fontSizePt: ["sz", "szCs"] };
+const DEFAULT_TYPOGRAPHY = { fontFamily: "Calibri", fontSizePt: 11 };
 const RUN_PROPERTIES = ["rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike",
   "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing",
   "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign",
   "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath", "rPrChange"];
 
-export function wordStyleCatalog(bytes, model) {
+export function wordStyleCatalog(bytes, model, parts) {
   const { ns, child, children, attr } = model;
   const root = bytes && new DOMParser().parseFromString(new TextDecoder().decode(bytes), "application/xml").documentElement;
   const styles = new Map(children(root).filter((node) => node.localName === "style")
@@ -24,34 +27,50 @@ export function wordStyleCatalog(bytes, model) {
   const paragraphStyles = [...styles].filter(([, node]) => node.namespaceURI === ns && attr(node, "type") === "paragraph")
     .map(([id]) => id);
 
-  function runProperties(id) {
+  function styleProperties(id, name) {
     const visited = new Set();
     const properties = [];
     while (id && styles.has(id) && !visited.has(id)) {
       visited.add(id);
       const node = styles.get(id);
-      const run = child(node, "rPr");
-      if (run) properties.unshift(run);
+      const definition = child(node, name);
+      if (definition) properties.unshift(definition);
       id = attr(child(node, "basedOn"), "val");
     }
     return properties;
   }
-  return { defaults, normal, paragraphStyles, runProperties };
+  return { defaults, normal, paragraphStyles, styleProperties, theme: wordThemeFonts(parts),
+    paragraphDefaults: child(child(child(root, "docDefaults"), "pPrDefault"), "pPr") };
 }
 
 export function wordParagraphStyleId(model, catalog, index) {
   return model.attr(model.child(model.child(model.nodes[index], "pPr"), "pStyle"), "val") ?? catalog.normal;
 }
 
+export function wordParagraphAlignment(model, catalog, index) {
+  const { child, attr } = model;
+  const styleId = wordParagraphStyleId(model, catalog, index);
+  const direct = child(model.nodes[index], "pPr");
+  const chain = [catalog.paragraphDefaults, ...catalog.styleProperties(styleId, "pPr"), direct];
+  const latest = (name) => chain.findLast((element) => child(element, name));
+  const value = attr(child(latest("jc"), "jc"), "val");
+  const bidi = child(latest("bidi"), "bidi");
+  const rtl = !!bidi && onValue(bidi, attr, "none");
+  if (!value || value === "start") return rtl ? "right" : "left";
+  if (value === "end") return rtl ? "left" : "right";
+  return value;
+}
+
 function onValue(node, attr, offValue) {
   return !["0", "false", "off", offValue].includes(attr(node, "val"));
 }
 
-function marksForRun(model, catalog, paragraphStyle, run) {
+function marksForRun(model, catalog, paragraphStyle, run, text) {
   const { child, attr } = model;
   const properties = child(run, "rPr");
-  const chain = [...catalog.runProperties(paragraphStyle), ...catalog.runProperties(attr(child(properties, "rStyle"), "val"))];
-  return Object.fromEntries(Object.entries(MARKS).map(([mark, [name]]) => {
+  const chain = [...catalog.styleProperties(paragraphStyle, "rPr"),
+    ...catalog.styleProperties(attr(child(properties, "rStyle"), "val"), "rPr")];
+  const flags = Object.fromEntries(Object.entries(MARKS).map(([mark, [name]]) => {
     const initial = child(catalog.defaults, name);
     let enabled = !!initial && onValue(initial, attr, "none");
     for (const style of chain) {
@@ -63,6 +82,8 @@ function marksForRun(model, catalog, paragraphStyle, run) {
     const direct = child(properties, name);
     return [mark, direct ? onValue(direct, attr, "none") : enabled];
   }));
+  const typography = wordRunTypography(model, catalog.theme, [catalog.defaults, ...chain, properties], text);
+  return { ...flags, ...typography };
 }
 
 function paragraphRuns(model, index) {
@@ -78,7 +99,7 @@ export function wordMarkedRuns(model, catalog, paragraph, value) {
     const count = wordRunText(model, run).length;
     const text = spans.slice(spanIndex, spanIndex + count).join("");
     spanIndex += count;
-    return text ? [{ text, marks: marksForRun(model, catalog, style, run) }] : [];
+    return text ? [{ text, marks: marksForRun(model, catalog, style, run, text) }] : [];
   });
 }
 
@@ -90,7 +111,7 @@ export function wordSelectedMark(docx, model, catalog, edits, { index, start, en
   let offset = 0;
   const selected = new Set();
   for (const run of wordMarkedRuns(model, catalog, paragraph, value)) {
-    if (offset < end && start < offset + run.text.length) selected.add(run.marks[mark]);
+    if (offset < end && start < offset + run.text.length) selected.add(run.marks[mark] ?? DEFAULT_TYPOGRAPHY[mark]);
     offset += run.text.length;
   }
   return selected.size > 1 ? "mixed" : selected.values().next().value ?? null;
@@ -106,8 +127,27 @@ function insertProperty(model, parent, name, order) {
   return node;
 }
 
+function updateRunProperty(model, properties, mark, value) {
+  const names = MARKS[mark] ?? TYPOGRAPHY[mark];
+  for (const name of names) {
+    const property = insertProperty(model, properties, name, RUN_PROPERTIES);
+    if (mark === "fontFamily") {
+      for (const [slot, theme] of WORD_FONT_SLOTS) {
+        property.removeAttributeNS(model.ns, theme);
+        setWordReviewAttribute(model, property, slot, value);
+      }
+    } else if (mark === "fontSizePt") {
+      setWordReviewAttribute(model, property, "val", value * 2);
+    } else {
+      const bool = mark === "underline" ? value ? "single" : "none" : value ? "1" : "0";
+      for (const attribute of [...property.attributes]) property.removeAttributeNode(attribute);
+      setWordReviewAttribute(model, property, "val", bool);
+    }
+  }
+}
+
 export function patchWordParagraphMarks(xml, operation) {
-  const { index, start, end, mark, enabled, styleId } = operation;
+  const { index, start, end, mark, enabled, value, styleId } = operation;
   const paragraph = editableParagraphs(xml).find((item) => item.index === index);
   if (!paragraph || paragraph.revisions) return null;
   const model = wordFormatting(xml);
@@ -126,7 +166,9 @@ export function patchWordParagraphMarks(xml, operation) {
     const written = model.child(properties, "pStyle");
     if (written && written !== properties.firstElementChild) properties.prepend(written);
   } else {
-    if (!Object.hasOwn(MARKS, mark) || typeof enabled !== "boolean" || !(end > start)
+    const validMark = Object.hasOwn(MARKS, mark) && typeof enabled === "boolean";
+    const validTypography = mark === "fontFamily" && validWordFont(value) || mark === "fontSizePt" && validWordFontSize(value);
+    if ((!validMark && !validTypography) || !(end > start)
       || !validWordTextBoundary(paragraph.text, start) || !validWordTextBoundary(paragraph.text, end)) return null;
     const runs = paragraphRuns(model, index);
     let offset = 0;
@@ -146,12 +188,7 @@ export function patchWordParagraphMarks(xml, operation) {
         properties = wordReviewElement(model, run.ownerDocument, "rPr");
         run.prepend(properties);
       }
-      for (const name of MARKS[mark]) {
-        const property = insertProperty(model, properties, name, RUN_PROPERTIES);
-        const value = mark === "underline" ? enabled ? "single" : "none" : enabled ? "1" : "0";
-        for (const attribute of [...property.attributes]) property.removeAttributeNode(attribute);
-        setWordReviewAttribute(model, property, "val", value);
-      }
+      updateRunProperty(model, properties, mark, validMark ? enabled : value);
     }
   }
   return xml.slice(0, paragraph.start) + new XMLSerializer().serializeToString(node) + xml.slice(paragraph.end);

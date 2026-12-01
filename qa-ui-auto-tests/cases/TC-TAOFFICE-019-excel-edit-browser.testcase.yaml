@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-019
 title: Edit XLSX cells with keyboard commit, cancellation and dirty close
-description: Protect table headings, expose formula editing, cancel an input, and preserve the edited worksheet when dismissing the close dialog.
+description: Protect table headings, edit directly from the formula bar and worksheet, and preserve the edited worksheet when dismissing the close dialog.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-INP-06, UI-INP-07, UI-FOC-02, UI-KEY-04]
-timeout_sec: 140
+ui_standard: [UI-INP-02, UI-INP-06, UI-INP-07, UI-FOC-02, UI-KEY-04, UI-LST-05, UI-LST-08, UI-BTN-03, UI-FND-03a, UI-FND-13]
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -30,12 +30,12 @@ steps:
     expect_truthy: true
 - click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', name: aria-readonly, equals: 'true'}
-- assert_disabled: '[data-testid="taoffice-excel-edit-cell"]'
+- assert_visible: '[data-testid="taoffice-excel-formula"][readonly]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: F2}
 - assert_not_visible: '[data-testid="taoffice-excel-input"]'
 - assert_text: {selector: '[data-testid="taoffice-excel-table-readonly"]', contains: Table headers and totals rows are read-only}
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_enabled: '[data-testid="taoffice-excel-edit-cell"]'
+- assert_visible: '[data-testid="taoffice-excel-formula"]:not([readonly])'
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
 - wait_for: '[data-testid="taoffice-excel-input"]:focus'
@@ -45,9 +45,9 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-input"]', key: Escape}
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]:focus'
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: '12'}
-- click: '[data-testid="taoffice-excel-edit-cell"]'
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '15.5'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Tab}
+- click: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '15.5'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Tab}
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"]:focus'
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: '15.5'}
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '31'}
@@ -76,6 +76,57 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B3"]'
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: '17'}
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '34'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: text-align, equals: end}
+- assert_disabled: '[data-testid="taoffice-excel-formula-commit"]'
+- click: '[data-testid="taoffice-excel-formula"]'
+- assert_focus_on: '[data-testid="taoffice-excel-formula"]'
+- assert_enabled: '[data-testid="taoffice-excel-formula-cancel"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '=B2*2'}
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '=B2*9'}
+- click: '[data-testid="taoffice-excel-formula-cancel"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '34'}
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '=B2*3'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '=B2*3'}
+- screenshot: taoffice-edit-formula.png
+- click: '[data-testid="taoffice-excel-formula-commit"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '51'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*3'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: '8'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '8'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Escape}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '51'}
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- press: {selector: '#ui-font-size-slider', key: Home}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-excel"]'
+- wait_for: 'html[data-app-theme="light"] [data-testid="taoffice-excel-formula"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-formula"]', property: font-size, equals: '10px'}
+- assert_solid_text_contrast: {selector: '[data-testid="taoffice-excel-formula"]', minimum: 4.5}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-grid"] thead th:first-child', property: width, equals: '36px'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: height, equals: '24px'}
+- click: '[data-testid="ribbon-settings"]'
+- press: {selector: '#ui-font-size-slider', key: End}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-excel"]'
+- wait_for: 'html[data-app-theme="dark"] [data-testid="taoffice-excel-formula"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-formula"]', property: font-size, equals: '18px'}
+- assert_solid_text_contrast: {selector: '[data-testid="taoffice-excel-formula"]', minimum: 4.5}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: height, equals: '26.5px'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '51'}
+- screenshot: taoffice-formula-dark-large.png
+- assert_download:
+    trigger: '[data-testid="taoffice-excel-save-copy"]'
+    filename: quarterly - copy.xlsx
+    contains: ['xl/worksheets/sheet1.xml', 'xl/tables/table1.xml']
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -94,6 +145,44 @@ verification:
         - {step: 61, expectation: B2 contains the committed number.}
         - {step: 62, expectation: The dependent formula displays the recalculated value.}
       results: [49, 51, 53, 54, 56, 60, 61, 62]
+    - id: formula-bar
+      ui_standard: [UI-INP-02, UI-INP-07, UI-FOC-02, UI-LST-05, UI-LST-08, UI-BTN-03]
+      requirement: An editable formula bar mirrors the pending expression in its cell. Cancel preserves the expression and result. Commit recalculates the cell and returns focus to it.
+      actions: [15, 21, 32, 33, 34, 63, 66, 70, 71, 75, 78, 82, 84]
+      checkpoints:
+        - {step: 17, expectation: A protected table header has a read-only formula input.}
+        - {step: 22, expectation: An editable cell makes the formula input writable.}
+        - {step: 35, expectation: Tab after a formula edit selects the next column.}
+        - {step: 64, expectation: The calculated number is aligned to the end of its cell.}
+        - {step: 65, expectation: The commit button is disabled when no cell is being edited.}
+        - {step: 67, expectation: A single click focuses the formula field.}
+        - {step: 68, expectation: Cancel is available during the edit.}
+        - {step: 69, expectation: During editing the active cell shows the raw formula.}
+        - {step: 72, expectation: Cancel returns focus to the original cell.}
+        - {step: 73, expectation: Cancel restores the original expression in the formula bar.}
+        - {step: 74, expectation: Cancel restores the original calculated result in the grid.}
+        - {step: 76, expectation: The pending expression is mirrored in the grid before commit.}
+        - {step: 79, expectation: Committing via the check button returns focus to C2.}
+        - {step: 80, expectation: The revised expression recalculates to 51.}
+        - {step: 81, expectation: The formula bar displays the committed expression.}
+        - {step: 83, expectation: Typing a printable character overwrites the pending cell entry and mirrors it in the formula bar.}
+        - {step: 85, expectation: Escaping the direct entry leaves the saved grid value intact.}
+        - {step: 110, expectation: The edited workbook downloads a copy containing the worksheet and its table part.}
+      results: [17, 22, 35, 64, 65, 67, 68, 69, 72, 73, 74, 76, 79, 80, 81, 83, 85, 110]
+    - id: worksheet-appearance
+      ui_standard: [UI-FND-03a, UI-FND-13]
+      requirement: The compact worksheet grid and formula field follow the desktop theme and both UI font-size endpoints.
+      actions: [86, 87, 88, 89, 90, 91, 92, 98, 99, 100, 101, 102, 103]
+      checkpoints:
+        - {step: 94, expectation: The light formula bar uses the smallest UI font.}
+        - {step: 95, expectation: The formula field text meets contrast in light mode.}
+        - {step: 96, expectation: The worksheet row gutter matches the prototype at the smallest UI font.}
+        - {step: 97, expectation: The compact worksheet row height matches the prototype.}
+        - {step: 105, expectation: The dark formula bar uses the largest UI font.}
+        - {step: 106, expectation: The formula field text meets contrast in dark mode.}
+        - {step: 107, expectation: The row expands to fit the largest UI font.}
+        - {step: 108, expectation: The edited workbook remains open with its recalculated cell.}
+      results: [94, 95, 96, 97, 105, 106, 107, 108]
   visual:
     - {check: Active worksheet cell, method: automated, reason: The editor belongs to the selected gridcell and keyboard navigation restores visible focus.}
   native:

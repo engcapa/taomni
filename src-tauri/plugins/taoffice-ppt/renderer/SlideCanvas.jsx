@@ -7,9 +7,8 @@ import { useCanvasTransform } from "./useCanvasTransform.js";
 
 const { React } = globalThis.__taomniHost;
 
-export function SlideCanvas({ width, height, active, boxes, draft, requested, label, dimensions, path, busy, platform,
+export function SlideCanvas({ extent, active, boxes, draft, requested, label, dimensions, path, busy, platform,
   connector, connections = [], onSelect, children }) {
-  const root = React.useRef(null);
   const input = React.useRef(null);
   const buttons = React.useRef(new Map());
   const consumed = React.useRef(null);
@@ -17,7 +16,6 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   const composing = React.useRef(false);
   const imeEscape = React.useRef(false);
   const focusedConnector = React.useRef(false);
-  const [extent, setExtent] = React.useState(null);
   const [selected, setSelected] = React.useState(null);
   const [editing, setEditing] = React.useState(null);
   const objects = connector ? boxes.filter(({ connectable }) => connectable)
@@ -29,25 +27,13 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
   });
 
   React.useLayoutEffect(() => {
-    const node = root.current;
-    if (!node) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width: availableWidth, height: availableHeight } = entry.contentRect;
-      const scale = Math.min(availableWidth / width, availableHeight / height);
-      setExtent({ width: width * scale, height: height * scale });
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [width, height]);
-
-  React.useLayoutEffect(() => {
-    if (!requested || requested === consumed.current || !extent || !active || !boxes.some(({ id }) => id === requested.id)) return;
+    if (!requested || requested === consumed.current || !active || !boxes.some(({ id }) => id === requested.id)) return;
     consumed.current = requested;
     if (requested.trigger !== document.activeElement) return;
     setSelected(requested.id);
     if (requested.editText) setEditing(requested.id);
     else buttons.current.get(requested.id)?.focus({ preventScroll: true });
-  }, [requested, extent, active, boxes]);
+  }, [requested, active, boxes]);
 
   React.useLayoutEffect(() => {
     composing.current = false;
@@ -68,7 +54,7 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
       focusedConnector.current = true;
       target.focus({ preventScroll: true });
     }
-  }, [connector, extent, available]);
+  }, [connector, available]);
   React.useEffect(() => {
     if (!active || (editing && !boxes.some(({ id }) => id === editing))) setEditing(null);
   }, [active, boxes, editing]);
@@ -102,10 +88,10 @@ export function SlideCanvas({ width, height, active, boxes, draft, requested, la
     }
   }
 
-  return <div ref={root} className="taoffice-ppt-canvas" data-testid="taoffice-ppt-canvas"
+  return <div className="taoffice-ppt-canvas" data-testid="taoffice-ppt-canvas"
     data-connectors={connections.map(({ start, end }) => start + ":" + end).join(" ")}>
     {children}
-    {extent && active && <div className="taoffice-ppt-canvas-objects" style={extent}>
+    {active && <div className="taoffice-ppt-canvas-objects">
       {objects.map((box, index) => {
         const text = box.paragraphs.map(({ id, text }) => draft.edits.get(id) ?? text).join(" ").trim();
         const objectLabel = box.picture ? label("幻灯片图片", "Slide picture")

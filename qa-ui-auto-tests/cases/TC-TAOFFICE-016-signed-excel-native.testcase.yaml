@@ -35,7 +35,7 @@ steps:
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', contains: 上海}
 - assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: 'TRUE'}
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- assert_enabled: '[data-testid="taoffice-excel-edit-cell"]'
+- assert_visible: '[data-testid="taoffice-excel-formula"]:not([readonly])'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
 - assert_focus_on: '[data-testid="taoffice-excel-input"]'
 - fill: {selector: '[data-testid="taoffice-excel-input"]', value: 'FALSE'}

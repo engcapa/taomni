@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.12
+# TaOffice 重设计方案 v2.13
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.12 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 68dfb2f6b` | 2026-12-01 |
+| v2.13 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 8b5e1f7aa` 起 | 2026-12-02 |
 
+- v2.13 补充 Office 365 与本机 WPS 对照后的功能区、字体与段落、公式栏、幻灯片缩放及备注布局。参见 §1.2、TASK-15 和 AC-18。
 - v2.12 增加 diagrams.net 经典编辑器与 `.drawio` 默认保存规则。参见 TASK-14、DEC-16 和 AC-17。
 - v2.11 增加 Explorer 新建 TaOffice 文件及配套核验。参见 TASK-13 和 AC-16。
 - v2.10 收录会话新增的独立工作区、旧版与宏文件、Project 工作簿与 MPP、Visio 双向 draw.io 交换。§6 的实施表和追踪表共同作为开发入口，§8 逐项验收。
@@ -41,10 +42,19 @@ Word、Excel、PPT、PDF 以四份高保真原型为布局和交互参照。功�
 | --- | --- | --- | --- |
 | 保存当前文档，焦点在其编辑区或工具栏 | Ctrl+S | ⌘S | 文件菜单显示实际目标「保存」或「另存副本」，一次投递，等待实际的磁盘写入结果后更新状态。 |
 | 撤销、重做，焦点在内容区 | Ctrl+Z / Ctrl+Y | ⌘Z / ⌘⇧Z | 编辑菜单和工具栏作用于当前文档的同一历史。文本输入尚未提交时先由输入控件处理本地历史。 |
-| Excel 活动单元格编辑 | F2 或双击，Enter/Shift+Enter 提交上下移，编辑中的 Tab/Shift+Tab 横移，Esc 取消 | 同样的工作表局部按键，系统键盘可能需要 Fn+F2 | 「编辑单元格」和公式栏可操作。浏览状态的 Tab 允许离开网格。PPT 的缩略图和画布各自拥有焦点及方向键。 |
+| Excel 活动单元格编辑 | F2 或双击进入单元格，Enter/Shift+Enter 提交并上下移动，编辑中的 Tab/Shift+Tab 横移，Esc 取消 | 同样的工作表局部按键，系统键盘可能需要 Fn+F2 | 单击或用 Tab 进入公式栏即可编辑。公式栏的勾号提交并留在原单元格，叉号取消并回到原单元格。浏览状态的 Tab 可离开网格。 |
 | 查找、关闭当前标签 | Ctrl+F / Ctrl+W | ⌘F / ⌘W | 查找后 Esc 恢复触发焦点。关闭复用窗口自己的草稿对话框及原生菜单分发。 |
 
 键盘句柄只在活跃窗口与选中文档生效，遵从有效键位映射。Excel 和 Word 的输入控件、PPT 画布编辑入口都检查 `isComposing` 和键码 229。正文文档 Tab 与功能区 Tabs 各自处理导航。跨窗口切换、弹窗忙碌期间的重复保存及系统菜单重复投递列入三端验证。[macOS 验证准则](../.agents/skills/qa-ui-auto/references/macos-ui-compatibility.md)
+
+### 1.2 Office 桌面体验对齐
+
+每批选用同一份实际文档，在 Microsoft 365、可用的桌面 WPS 和 TaOffice 核对打开后的页面、主要操作入口、焦点和编辑结果。四份已评审原型定义工作区构图。外围控件由 UI-STANDARD 约束。记录原应用版本、输入文件、关键画面、操作与保存后读回结果。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html)
+
+- Word 在「开始」保留紧凑的字体、段落、样式和查找命令。字体、字号和字符样式以当前文本范围为目标，段落对齐以当前段落为目标。标题和正文从 DOCX 样式及主题取有效格式。用同一份含多 run、标题、表格与中文的文档检查编辑态显示、撤销和原路径重开。[Word 选区功能区](../src-tauri/plugins/taoffice-word/renderer/WordFormatRibbon.jsx)
+- Excel 的名称框、取消、提交、公式标记和可编辑输入由左至右组成公式栏。选择公式格时，网格显示结果，公式栏显示原始表达式。编辑时两个入口同步当前输入，提交后按工作簿会话重算。行列标题与行高使用紧凑尺寸，与深浅主题及用户字号一起验收。[Excel 工作表](../src-tauri/plugins/taoffice-excel/renderer/Worksheet.jsx) · [Excel 桌面快捷键](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel)
+- PPT 的缩略图栏贯穿画布和备注区域，备注位于当前页画布下方。状态栏提供缩放滑块、步进按钮、可编辑的百分比与「适应窗口」。画布位图和可编辑对象共用缩放坐标。自动适应、手动缩放、滚动和切页后核对同一形状命中及可编辑性。[PPT 画布视口](../src-tauri/plugins/taoffice-ppt/renderer/SlideViewport.jsx)
+- Word、Excel 与 PPT 的功能区按当前工作区可用宽度和每组控件的实际占宽排布，空间不足的整组命令按顺序进入「更多」。展开后可直接操作表单和按钮。Escape 关闭当前对话框并回到原命令，后续 Escape 依次收起已显示的工具提示和「更多」。[共用功能区](../src-tauri/crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx)
 
 ## 2. 当前 Taomni 基线
 
@@ -390,6 +400,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-12 独立工作区 | 主导航、Tao Notepad 视图、TaOffice 抽屉、六类独立工作区、Tools 入口及打开方式统一路由。复用当前窗口的多标签、关闭保护及模块状态。 | AC-15，§5.3，V-01 至 V-03、V-06。 |
 | TASK-13 Explorer 新建 TaOffice 文件 | Explorer 菜单、对话框、创建操作、Core 文件写入及签名模块的空白文档生成器。更新模块清单、生产构建和用例目录。 | AC-16，§5.4，V-01 至 V-04、V-06。 |
 | TASK-14 Visio diagrams.net 编辑与原格式保存 | 签名编辑器、形状资源、文档会话、Core `.drawio` 编辑租约及显式 VSDX 输出。替换简化画布的属性面板与历史实现，更新签名资产和用例。 | TASK-03/11，AC-17，§5.2，V-01 至 V-04、V-06。 |
+| TASK-15 Office 桌面体验对齐 | 对照 §1.2 核验共用功能区、Word 字体和段落、Excel 公式编辑和网格、PPT 画布和状态栏。用现有保存、重开和撤销路径验证渲染与编辑结果，分别构建三个签名插件。 | TASK-04/05/06，AC-18，V-01 至 V-04、V-06。 |
 
 ### 6.1 开发与验收追踪
 
@@ -411,6 +422,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-12 | 主导航、工作区标签、文件路由和关闭保护 | AC-15，TC-TAOFFICE-124/125，并迁移受影响的现有入口用例 |
 | TASK-13 | Explorer 创建、模块模板及打开路由 | AC-16，TC-TAOFFICE-128/129、文件写入单测及原应用读回 |
 | TASK-14 | Visio 隔离的 diagrams.net 编辑器、同格式提交与显式转换 | AC-17，TC-TAOFFICE-122/123、文档会话单测和独立格式读回 |
+| TASK-15 | `DocumentRibbon.jsx`、`WordFormatRibbon.jsx`、`Worksheet.jsx`、`SlideViewport.jsx` | AC-18，TC-TAOFFICE-019/020/039/063/064/078/113/114，按模块保留原应用画面和可编辑文件 |
 
 ## 7. 决策记录
 
@@ -432,6 +444,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | DEC-16 diagrams.net 对齐 | Visio 默认保存为 `.drawio`，显式选择才转换。复用 diagrams.net 完整离线编辑器，提交由 Core 处理。 | 格式和参照由用户确定。签名随包作为部署方案。 | TASK-14，AC-17 |
 | DEC-14 主导航 | 截图红点位置加入独立 Tao Notepad，TaOffice 抽屉紧随其后。抽屉六个模块各自进入独立大视图。图像和视频归 Tools。「打开方式」进入相同工作区。 | 本会话用户已定布局和路由。 | TASK-12，AC-15 |
 | DEC-15 Explorer 新建 | 从「新建」对话框选择格式，当前插件生成文件，Core 发布到当前目录并打开工作区。 | 本会话用户指定 File Explorer 入口。格式和对话框根据各插件的编辑能力及现有 Explorer 流程确定。 | TASK-13，AC-16 |
+| DEC-17 Office 桌面体验 | 将按钮、工作区构图、文档展示及编辑过程对照 Microsoft 365，并用本机桌面 WPS 复测同一文档。功能区依据整组实测宽度安排可见命令。 | 本会话用户明确要求高保真对齐，并授权根据代码完善设计。测量方式与第一批走查顺序依据 §1.2。 | TASK-15，AC-18，V-01 至 V-04 |
 
 ### 7.1 回退与历史变更
 
@@ -461,6 +474,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | AC-15 独立工作区 | 紧凑或带名称左轨按 §5.3 显示。键盘打开 TaOffice 抽屉，按 Escape 核对焦点，选择六项逐个进入独立视图。用 Explorer 的「打开方式」和最近文件打开 Notepad、Word、Excel、PPT、PDF、Visio、Project，核对每个标签只出现在所属视图。跨视图往返保持草稿、选区和激活页。Tools 上可访问图像与视频。用退出与关闭对话框核对未保存保护和原窗口。 | TASK-12 · V-01/02/03/06 |
 | AC-16 Explorer 新建 | 从菜单用键盘选择格式和文件名。每种格式由插件生成可重开的文件，创建后进入对应独立工作区，返回 Explorer 可定位文件。验证原应用读回、重名保护、取消、停用恢复、路径归属、IME 和主题。 | TASK-13 · V-01/02/03/04/06 |
 | AC-17 draw.io 编辑与格式 | 在经典编辑器用形状库、连线、格式面板、编组、图层和多页编辑真实样本。检查剪贴板、撤销重做、应用主题、键盘和 IME。原路径保存后独立重开并核对物理文件、后缀和旧版备份。另存默认为 `.drawio`，显式选择 VSDX 才产生新格式。取消、冲突和转换失败保留图纸。对比独立编辑器的页面、对象、拓扑与样式。 | TASK-14 · V-01/02/03/04/06 |
+| AC-18 Office 桌面交互 | Word 对一段中部分文字设置字体和字号，再对齐段落，核对页面、撤销、原文件和重开效果。Excel 查看有计算结果的公式格，分别用取消、勾号、Enter、Tab 完成编辑并核对公式与缓存结果。PPT 在普通视图调节缩放、适应窗口、切页和写备注，按缩放后的几何选中同一对象并保存重开。窄窗从「更多」实际执行查找，验证逐层 Escape 的焦点和宽窗还原。核对应用深浅主题和字号两端。 | TASK-15 · V-01/02/03/04/06 |
 
 ### 8.1 验证层与三端运行
 
@@ -495,6 +509,7 @@ V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离
 | --- | --- | --- |
 | 功能区、工作表标签和工具栏 | UI-TAB-02、UI-BTN-03、UI-TIP-02、UI-FND-03a、UI-FND-13 | 键盘可到达、禁用原因可见、提示显示有效键位。浅色、深色、跟随系统与字号两端在当前和分离窗口均可用。 |
 | Word、Excel、PPT、PDF 功能区页签 | UI-TAB-01、UI-TAB-02、UI-FND-03a、UI-FND-03c | 复用分区标签。选中项使用原型的下划线与强调色，失焦后仍可辨认。键盘焦点单独描边，颜色和字号跟随应用设置。 |
+| Word、Excel、PPT 功能区溢出 | UI-PNL-04、UI-POP-01、UI-FOC-02、UI-BTN-07、UI-TIP-01 | 按实际宽度保留完整命令组。溢出面板中的按钮和字段可操作。对话框关闭后回到发起控件，Esc 依次收起工具提示和面板，焦点回到「更多」。TC-TAOFFICE-063 测量命令几何并检查焦点及宽度变化。 |
 | Word 纸张、Excel 网格/公式栏、PPT 缩略图与画布 | UI-INP-06、UI-FOC-02、UI-LST-05、UI-KEY-05/07、UI-PAT-15 | 纯键盘编辑可完成。IME 组词期间保持选区及未提交文本，退出后焦点返回。缩略图位置和选择区有视觉及可访问反馈，命令一次生效。 |
 | Word 正文查找和替换 | UI-INP-01/03/06、UI-FOC-02、UI-KEY-01/02/03、UI-PAT-05/15 | 「开始」功能区及 Ctrl/⌘+F 打开当前文档的查找栏。输入停顿后高亮正文与表格的匹配，显示计数，方向键和 Enter 定位。Esc 清空查找，再关闭并回到来源。编辑态可替换当前匹配或整批替换可编辑文本，整批作为一次撤销。 |
 | Word 字体和段落样式 | UI-BTN-03、UI-INP-06、UI-FOC-02、UI-KEY-01/02/06、UI-TIP-02、UI-PAT-15 | 「开始」中的字体按钮按正文选区应用字符格式，按钮反馈混合状态。样式选择器将内置段落样式应用于该段。Ctrl/⌘+B、I、U 在正文选区内调用同一命令。每次操作保留选区并形成一个撤销单位。 |

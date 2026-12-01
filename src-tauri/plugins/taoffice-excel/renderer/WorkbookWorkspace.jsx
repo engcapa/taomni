@@ -220,7 +220,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           revision: editor.revision, panelId: id + "-column-filter" });
       },
     },
-    apply: (sheetId, _address, _original, input) => editor.apply(sheetId, cursor, [[input]]),
+    apply: (sheetId, _address, _original, input, point) => editor.apply(sheetId, point, [[input]]),
     copy: (event, text, cells, first, last) => {
       event.preventDefault();
       event.clipboardData.setData("text/plain", text);

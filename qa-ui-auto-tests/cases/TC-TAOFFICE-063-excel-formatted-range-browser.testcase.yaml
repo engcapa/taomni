@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-KEY-02, UI-DLG-05, UI-POP-01]
+ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-KEY-02, UI-DLG-05, UI-POP-01, UI-PNL-04, UI-TIP-01]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -29,10 +29,10 @@ steps:
 - fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: B2}
 - press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- click: '[data-testid="taoffice-excel-formula"]'
+- assert_focus_on: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '0.25'}
 - press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
-- assert_focus_on: '.taoffice-excel-formula [data-testid="taoffice-excel-input"]'
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '0.25'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B3"]'
 - click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - press: {selector: '[data-testid="taoffice-excel-percent"]', key: Enter}
@@ -90,17 +90,26 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-find-next"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
 - press: {selector: '[data-testid="taoffice-excel-find-close"]', key: Enter}
-- set_viewport: {width: 960, height: 760}
+- set_viewport: {width: 740, height: 760}
 - assert_not_visible: '[data-testid="taoffice-excel-find"]'
 - press: {selector: '[data-testid="taoffice-ribbon-more"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="taoffice-ribbon-more"]', name: aria-expanded, equals: 'true'}
 - assert_focus_within: '[data-testid="taoffice-ribbon-overflow"][data-open="true"]'
 - assert_element_geometry: {selector: '[data-testid="taoffice-excel-find"]', min_width: 24, min_height: 24, viewport_margin: 0}
+- press: {selector: '[data-testid="taoffice-excel-find"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-find-input"]'
+- press: {selector: '[data-testid="taoffice-excel-find-input"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-find"]'
+- assert_text: {selector: '[role="tooltip"]', contains: Find}
+- press: Escape
+- assert_not_visible: '[role="tooltip"]'
+- assert_focus_on: '[data-testid="taoffice-excel-find"]'
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-ribbon-more"]'
 - assert_not_visible: '[data-testid="taoffice-excel-find"]'
-- set_viewport: {width: 1600, height: 960}
+- set_viewport: {width: 1150, height: 960}
 - assert_visible: '[data-testid="taoffice-excel-find"]'
+- assert_count: {selector: '[data-testid="taoffice-ribbon-more"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -149,16 +158,22 @@ verification:
     - {step: 70, expectation: One undo restores the original value.}
     results: [54, 57, 60, 61, 66, 68, 70]
   - id: narrow-ribbon
-    ui_standard: [UI-POP-01, UI-FOC-02]
-    requirement: At a narrow width, More opens the extra ribbon groups by keyboard and Escape returns focus.
-    actions: [76, 78, 82, 85]
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-PNL-04, UI-TIP-01]
+    requirement: When the workspace runs out of room, More exposes complete command groups. Escape closes the focused dialog, tooltip and popover in order. The command returns to the ribbon when the width accommodates it.
+    actions: [76, 78, 82, 84, 87, 90, 93]
     checkpoints:
     - {step: 79, expectation: More reports its commands expanded.}
     - {step: 80, expectation: Keyboard focus moves to a command in the popover.}
-    - {step: 81, expectation: The Find command is usable inside the window.}
-    - {step: 83, expectation: Escape restores focus to More.}
-    - {step: 86, expectation: Widening the window shows Find in the ribbon again.}
-    results: [79, 80, 81, 83, 86]
+    - {step: 81, expectation: The Find command has a full hit target inside the window.}
+    - {step: 83, expectation: The Find command opens its dialog directly from More.}
+    - {step: 85, expectation: Closing the dialog restores focus to Find inside More.}
+    - {step: 86, expectation: Focused Find shows its tooltip after the dialog closes.}
+    - {step: 88, expectation: Escape dismisses the focused tooltip.}
+    - {step: 89, expectation: Dismissing the tooltip keeps focus on Find.}
+    - {step: 91, expectation: Closing More restores focus to its trigger.}
+    - {step: 94, expectation: A wider workspace shows the Find command in the ribbon again.}
+    - {step: 95, expectation: More disappears when the complete ribbon fits.}
+    results: [79, 80, 81, 83, 85, 86, 88, 89, 91, 94, 95]
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:

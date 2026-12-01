@@ -14,14 +14,9 @@ afterEach(() => {
 });
 
 it("returns focus on a native Escape release and preserves active IME composition", () => {
-  vi.stubGlobal("ResizeObserver", class {
-    constructor(callback) { this.callback = callback; }
-    observe() { this.callback([{ contentRect: { height: 300, width: 400 } }]); }
-    disconnect() {}
-  });
   const box = { id: "shape", paragraphs: [{ id: "shape:0", text: "Title" }] };
   const edit = vi.fn();
-  render(<SlideCanvas width={400} height={300} active boxes={[box]} draft={{ edits: new Map(), edit }}
+  render(<SlideCanvas extent={{ width: 400, height: 300 }} active boxes={[box]} draft={{ edits: new Map(), edit }}
     label={(_, english) => english} />);
   const target = screen.getByRole("button", { name: "Slide text box · Title" });
   fireEvent.keyDown(target, { key: "Enter" });

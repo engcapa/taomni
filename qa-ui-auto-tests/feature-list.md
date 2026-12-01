@@ -17619,6 +17619,30 @@ controls:
   - id: taoffice-ppt-notes-input
     selector: '[data-testid="taoffice-ppt-notes-input"]'
     kind: interactive
+  - id: taoffice-ppt-zoom-out
+    selector: '[data-testid="taoffice-ppt-zoom-out"]'
+    kind: interactive
+  - id: taoffice-ppt-zoom-slider
+    selector: '[data-testid="taoffice-ppt-zoom-slider"]'
+    kind: interactive
+  - id: taoffice-ppt-zoom-in
+    selector: '[data-testid="taoffice-ppt-zoom-in"]'
+    kind: interactive
+  - id: taoffice-ppt-zoom-value
+    selector: '[data-testid="taoffice-ppt-zoom-value"]'
+    kind: interactive
+  - id: taoffice-ppt-zoom-fit
+    selector: '[data-testid="taoffice-ppt-zoom-fit"]'
+    kind: interactive
+  - id: taoffice-ppt-zoom-limit
+    selector: '[data-testid="taoffice-ppt-zoom-limit"]'
+    kind: display
+  - id: taoffice-ppt-slide-viewport
+    selector: '[data-testid="taoffice-ppt-slide-viewport"]'
+    kind: display
+  - id: taoffice-ppt-slide-page
+    selector: '[data-testid="taoffice-ppt-slide-page"]'
+    kind: display
   - id: taoffice-ppt-preview
     selector: '[data-testid="taoffice-ppt-preview"]'
     kind: display
@@ -17989,7 +18013,13 @@ controls:
     kind: display
   - id: taoffice-excel-formula
     selector: '[data-testid="taoffice-excel-formula"]'
-    kind: display
+    kind: interactive
+  - id: taoffice-excel-formula-cancel
+    selector: '[data-testid="taoffice-excel-formula-cancel"]'
+    kind: interactive
+  - id: taoffice-excel-formula-commit
+    selector: '[data-testid="taoffice-excel-formula-commit"]'
+    kind: interactive
   - id: taoffice-excel-error
     selector: '[data-testid="taoffice-excel-error"]'
     kind: display
@@ -18005,6 +18035,7 @@ controls:
   - id: taoffice-ribbon-overflow
     selector: '[data-testid="taoffice-ribbon-overflow"]'
     kind: display
+    note: Shows command groups that do not fit the current document workspace.
   - id: taoffice-excel-compatibility
     selector: '[data-testid="taoffice-excel-compatibility"]'
     kind: display
@@ -18301,6 +18332,24 @@ controls:
     kind: interactive
   - id: taoffice-word-underline
     selector: '[data-testid="taoffice-word-underline"]'
+    kind: interactive
+  - id: taoffice-word-font-family
+    selector: '[data-testid="taoffice-word-font-family"]'
+    kind: interactive
+  - id: taoffice-word-font-size
+    selector: '[data-testid="taoffice-word-font-size"]'
+    kind: interactive
+  - id: taoffice-word-align-left
+    selector: '[data-testid="taoffice-word-align-left"]'
+    kind: interactive
+  - id: taoffice-word-align-center
+    selector: '[data-testid="taoffice-word-align-center"]'
+    kind: interactive
+  - id: taoffice-word-align-right
+    selector: '[data-testid="taoffice-word-align-right"]'
+    kind: interactive
+  - id: taoffice-word-align-both
+    selector: '[data-testid="taoffice-word-align-both"]'
     kind: interactive
   - id: taoffice-word-paragraph-style
     selector: '[data-testid="taoffice-word-paragraph-style"]'

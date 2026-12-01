@@ -174,7 +174,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       groupsByTab={[
         { id: "home", label: label("开始", "Home"), groups: [...(canEdit ? [{
           label: label("编辑", "Editing"),
-          content: <>
+          content: <div className="taoffice-word-edit-tools">
             <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
               disabled={!canEdit} aria-describedby={legacy ? conversionNote : undefined}
               onClick={() => editMode ? showPreview() : setEditMode(true)}>
@@ -187,7 +187,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
             {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={draft.saving} onClick={source.openDrafts}>
               {label("恢复草稿…", "Recover draft…")}
             </Button>}
-          </>,
+          </div>,
         }, ...format.groups] : []), wordFindGroup({ finder, platform: source.platform, canEdit, enterEdit: () => setEditMode(true), label })] },
         wordLayoutTab({ model, paragraph: selectedParagraph, draft, canEdit, label }),
         { id: "review", label: label("审阅", "Review"), groups: review.groups },

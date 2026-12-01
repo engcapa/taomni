@@ -45,6 +45,34 @@ describe("Word paragraph formatting", () => {
     expect(wordParagraphStyleId(model, catalog, docx.paragraphs[0].index)).toBe("Heading1");
   });
 
+  it("resolves styles and theme fonts, then applies family and size to only the selected run text", () => {
+    const docx = openDocx(bytes);
+    const paragraph = docx.paragraphs[2];
+    const range = { index: paragraph.index, start: 0, end: 5 };
+    const model = wordFormatting(docx.xml);
+    const catalog = wordStyleCatalog(docx.parts["word/styles.xml"], model, docx.parts);
+    expect(wordMarkedRuns(model, catalog, docx.paragraphs[0], docx.paragraphs[0].text)[0].marks)
+      .toMatchObject({ fontFamily: "Calibri", fontSizePt: 14, color: "#365F91", bold: true });
+    expect(wordSelectedMark(docx, model, catalog, new Map(), range, "fontFamily")).toBe("Cambria");
+    expect(wordSelectedMark(docx, model, catalog, new Map(), range, "fontSizePt")).toBe(11);
+
+    const edited = (previous, mark, value) => openDocx(saveDocxCopy(previous,
+      editWordParagraphMarks(previous, new Map(), { ...range, mark, value })));
+    const updated = edited(edited(docx, "fontFamily", "Microsoft YaHei"), "fontSizePt", 18.5);
+    const updatedModel = wordFormatting(updated.xml);
+    const runs = wordMarkedRuns(updatedModel, catalog, updated.paragraphs[2], paragraph.text);
+    expect(runs.map(({ text, marks: { fontFamily, fontSizePt, bold, italic } }) =>
+      [text, fontFamily, fontSizePt, bold, italic])).toEqual([
+      ["Owner", "Microsoft YaHei", 18.5, false, true],
+      [" approval is ", "Cambria", 11, false, true],
+      ["required.", "Cambria", 11, true, true],
+    ]);
+    expect(updated.xml).toContain('w:eastAsia="Microsoft YaHei"');
+    expect(updated.xml).toContain('<w:szCs w:val="37"');
+    expect(wordSelectedMark(updated, updatedModel, catalog, new Map(), { ...range, end: 8 }, "fontSizePt")).toBe("mixed");
+    expect(updated.parts["word/styles.xml"]).toEqual(docx.parts["word/styles.xml"]);
+  });
+
   it("protects surrogate pairs and preserves comment boundaries when toggling a selected run", () => {
     const source = `<w:document xmlns:w="${ns}"><w:body><w:p>` +
       '<w:commentRangeStart w:id="1"/><w:r><w:t>👋 Hi</w:t></w:r><w:commentRangeEnd w:id="1"/>' +

@@ -30,7 +30,7 @@ export function useCanvasTransform({ dimensions, extent, commit, revision, activ
     setPreview(null);
   }
 
-  React.useEffect(clear, [active, busy, revision]);
+  React.useLayoutEffect(clear, [active, busy, revision, extent?.width, extent?.height]);
 
   function pointer(box, frame, resize) {
     return {

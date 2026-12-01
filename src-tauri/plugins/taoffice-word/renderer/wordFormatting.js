@@ -4,6 +4,7 @@ export const TWIPS_PER_INCH = POINTS_PER_INCH * TWIPS_PER_POINT;
 export const INDENT_STEP = 360;
 export const MAX_PARAGRAPH_INDENT = 2880;
 export const WORD_LINE_SPACING = [240, 360, 480];
+export const WORD_ALIGNMENT = ["left", "center", "right", "both"];
 
 export function wordFormatting(xml) {
   const root = new DOMParser().parseFromString(xml, "application/xml").documentElement;
@@ -77,6 +78,7 @@ export function paragraphFormatting(model, index) {
 export function orientationKey(section) { return `layout/section/${section}`; }
 export function spacingKey(paragraph) { return `layout/line/${paragraph}`; }
 export function indentKey(paragraph) { return `layout/indent/${paragraph}`; }
+export function alignmentKey(paragraph) { return `layout/align/${paragraph}`; }
 
 function ensureChild(model, parent, name, order) {
   const { ns, root, children, child } = model;
@@ -139,6 +141,8 @@ export function patchWordFormatting(xml, changes, editableParagraphs) {
       const { indentAttribute } = paragraphFormatting(model, index);
       set(indentation, indentAttribute, amount);
       indentation.removeAttributeNS(ns, indentAttribute + "Chars");
+    } else if (kind === "align" && WORD_ALIGNMENT.includes(value)) {
+      set(ensureChild(model, properties, "jc", PARAGRAPH_ORDER), "val", value);
     } else {
       throw new Error("Invalid Word paragraph layout value.");
     }

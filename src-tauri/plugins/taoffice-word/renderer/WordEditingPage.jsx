@@ -4,7 +4,7 @@ import { orientationKey } from "./wordFormatting.js";
 import { wordPaperStyle, wordParagraphStyle } from "./wordPageLayout.js";
 import { WordFindText } from "./WordFind.jsx";
 import { WordFormattedText, wordCharacterStyle } from "./WordFormattedText.jsx";
-import { wordMarkedRuns, wordParagraphStyleId } from "./wordParagraphMarks.js";
+import { wordMarkedRuns, wordParagraphAlignment, wordParagraphStyleId } from "./wordParagraphMarks.js";
 import { WordTextBox } from "./WordTextBox.jsx";
 import { ordinaryWordParagraph } from "./wordParagraphStructure.js";
 
@@ -89,11 +89,15 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     const styleId = wordParagraphStyleId(model, styleCatalog, paragraph.index);
     const runs = wordMarkedRuns(model, styleCatalog, paragraph, value);
     const common = runs[0]?.marks;
+    const alignment = wordParagraphAlignment(model, styleCatalog, paragraph.index);
     const mixed = common && runs.some(({ marks }) => Object.keys(common).some((mark) => marks[mark] !== common[mark]));
+    const characterStyle = common && (mixed
+      ? wordCharacterStyle({ fontFamily: common.fontFamily, fontSizePt: common.fontSizePt })
+      : wordCharacterStyle(common));
     const rich = mixed && paragraph.index !== focusedParagraph;
     const name = paragraph.tableDepth ? label("表格单元格段落", "Table cell paragraph") : label("正文段落", "Body paragraph");
     return <label key={key} className="taoffice-word-line" data-heading={heading} data-word-style={styleId} data-word-rich={rich || undefined}
-      style={{ ...wordParagraphStyle(block, formatting, draft.edits), ...common && !mixed && wordCharacterStyle(common) }}>
+      style={{ ...wordParagraphStyle(block, formatting, draft.edits, alignment), ...characterStyle }}>
       <span aria-hidden="true">
         {rich ? <WordFormattedText runs={runs} value={value} matches={highlights} activeMatch={activeMatch} />
           : <WordFindText text={value} matches={highlights} selected={activeMatch} />}{"\u200b"}

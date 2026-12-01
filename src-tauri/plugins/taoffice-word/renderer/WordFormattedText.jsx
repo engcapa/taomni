@@ -1,8 +1,12 @@
 import { WordFindText } from "./WordFind.jsx";
+import { wordCssFontFamily } from "./wordTypography.js";
 
-export function wordCharacterStyle({ bold, italic, underline }) {
+export function wordCharacterStyle({ bold, italic, underline, fontFamily, fontSizePt, color }) {
   return {
-    fontWeight: bold ? "bold" : undefined,
+    fontFamily: wordCssFontFamily(fontFamily),
+    fontSize: fontSizePt == null ? undefined : fontSizePt + "pt",
+    color,
+    fontWeight: bold ? "bold" : "normal",
     fontStyle: italic ? "italic" : undefined,
     textDecoration: underline ? "underline" : undefined,
   };

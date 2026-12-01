@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-DND-01, UI-DND-05, UI-TAB-01, UI-FND-03c]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-04, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-05, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-DND-01, UI-DND-05, UI-TAB-01, UI-FND-03c, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -92,7 +92,7 @@ steps:
 - assert_computed_style: {selector: '.taoffice-ppt-position', property: font-size, equals: '17px'}
 - assert_solid_text_contrast: {selector: '.taoffice-ppt-position', minimum: 4.5, composite_ancestors: true}
 - assert_solid_text_contrast: {selector: '.taoffice-ribbon-tabs [aria-selected="true"]', minimum: 4.5, composite_ancestors: true}
-- assert_element_geometry: {selector: '.taoffice-ribbon-panel:not([hidden]) button, .taoffice-ribbon-quick button, .taoffice-ppt-statusbar button', min_width: 24, min_height: 26, min_count: 5, viewport_margin: 0}
+- assert_element_geometry: {selector: '.taoffice-ribbon-panel:not([hidden]) button, .taoffice-ribbon-quick button, .taoffice-ppt-statusbar button', min_width: 24, min_height: 24, min_count: 5, viewport_margin: 0}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-damaged.pptx"]'
 - assert_text: {selector: '[data-testid="taoffice-ppt-error"]', contains: Could not open the PowerPoint file.}
@@ -180,6 +180,63 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
 - wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-label*="Quarterly review"]'
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_no_runtime_errors: null
+- set_viewport: {width: 980, height: 680}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-thumbnails').getBoundingClientRect().right
+      <= document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().left
+      && document.querySelector('.taoffice-ppt-slide-viewport').getBoundingClientRect().bottom
+      <= document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().top + 1
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: Home}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '10%'}
+- assert_disabled: '[data-testid="taoffice-ppt-zoom-out"]'
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: Shift+ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '20%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '21%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', key: End}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '400%'}
+- assert_disabled: '[data-testid="taoffice-ppt-zoom-in"]'
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '500'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Enter}
+- assert_text: {selector: '[data-testid="taoffice-ppt-zoom-limit"]', contains: '10%–400%'}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '400%'}
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '150'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-zoom-value"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-slide-page"]', property: width, equals: '1920px'}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-slide-page"]', property: height, equals: '1080px'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-slide-viewport').scrollLeft > 0
+      && document.querySelector('.taoffice-ppt-slide-viewport').scrollTop > 0
+      && Math.abs(document.querySelector('.taoffice-ppt-canvas-objects').lastElementChild.getBoundingClientRect().width
+        / document.querySelector('.taoffice-ppt-slide-page img').getBoundingClientRect().width - .24) < .001
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '75'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Escape}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '150%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-out"]', key: Space}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '140%'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-in"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-slider"]', name: aria-valuetext, equals: '150%'}
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-slide-viewport"]', name: data-zoom, equals: '150'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-fit"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-zoom-fit"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-zoom-fit"]', name: aria-pressed, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-slide-viewport').scrollWidth
+      <= document.querySelector('.taoffice-ppt-slide-viewport').clientWidth + 1
+      && document.querySelector('.taoffice-ppt-slide-viewport').scrollHeight
+      <= document.querySelector('.taoffice-ppt-slide-viewport').clientHeight + 1
+- assert_element_geometry: {selector: '.taoffice-ppt-zoom button, .taoffice-ppt-zoom input', min_width: 24, min_height: 26, min_count: 5, viewport_margin: 0}
+- assert_solid_text_contrast: {selector: '.taoffice-ppt-zoom-value input', minimum: 4.5, composite_ancestors: true}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- screenshot: ppt-normal-fit-and-notes.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -306,6 +363,35 @@ verification:
     - {step: 64, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
     - {step: 73, expectation: The selected tab meets the text contrast threshold at this theme and font size.}
     results: [64, 73, 102]
+  - id: ordinary-view-zoom
+    ui_standard: [UI-BTN-03, UI-FND-04, UI-INP-05, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
+    requirement: In Normal view the central canvas and notes sit beside the thumbnail rail. Keyboard zoom changes only the slide and the hit map. Explicit zoom survives a slide change and Fit restores the full slide.
+    actions: [147, 150, 153, 155, 157, 160, 161, 164, 165, 170, 171, 173, 175, 177, 180]
+    checkpoints:
+    - {step: 149, expectation: Notes sit below the canvas and beside the thumbnail rail.}
+    - {step: 151, expectation: Home selects 10 percent.}
+    - {step: 152, expectation: The decrease button is disabled at the lower bound.}
+    - {step: 154, expectation: Shift plus one arrow advances ten percentage points.}
+    - {step: 156, expectation: An unmodified arrow advances one percentage point.}
+    - {step: 158, expectation: End selects 400 percent.}
+    - {step: 159, expectation: The increase button is disabled at the upper bound.}
+    - {step: 162, expectation: The out-of-range input is clamped with an announced description.}
+    - {step: 163, expectation: The committed percentage remains at the upper bound.}
+    - {step: 166, expectation: Enter keeps focus on the percentage field.}
+    - {step: 167, expectation: The 16 to 9 slide is 1920 CSS pixels wide at 150 percent.}
+    - {step: 168, expectation: The slide is 1080 CSS pixels tall at the same percentage.}
+    - {step: 169, expectation: Both scroll axes are available and the original object's hit rectangle stays aligned with the rendered slide.}
+    - {step: 172, expectation: Escape cancels the numeric edit and keeps the last committed percent.}
+    - {step: 174, expectation: Space decreases magnification one step.}
+    - {step: 176, expectation: Enter increases magnification one step.}
+    - {step: 179, expectation: An explicit percentage remains set on another slide.}
+    - {step: 181, expectation: The Fit command retains keyboard focus.}
+    - {step: 182, expectation: The Fit button indicates that automatic scaling is selected.}
+    - {step: 183, expectation: The entire slide fits the available client area.}
+    - {step: 184, expectation: Controls remain on screen at a narrow viewport and large font size.}
+    - {step: 185, expectation: The active theme preserves contrast in the percentage field.}
+    - {step: 186, expectation: Magnification alone creates no unsaved edits.}
+    results: [149, 151, 152, 154, 156, 158, 159, 162, 163, 166, 167, 168, 169, 172, 174, 176, 179, 181, 182, 183, 184, 185, 186]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:

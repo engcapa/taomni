@@ -1,5 +1,4 @@
 .taoffice-ribbon {
-  container-type: inline-size;
   flex: none;
   min-width: 0;
   background: var(--taomni-chrome-bg);
@@ -30,10 +29,15 @@
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 5px;
   color: inherit;
+}
+
+.taoffice-ribbon-icon > svg {
+  inline-size: 14px;
+  block-size: 14px;
 }
 
 .taoffice-ribbon-icon:hover:not(:disabled),
@@ -91,8 +95,7 @@
 .taoffice-ribbon-commands {
   display: flex;
   min-height: 60px;
-  padding: 5px 2px;
-  overflow-x: auto;
+  padding: 5px 4px;
 }
 
 .taoffice-ribbon-panel[hidden] {
@@ -106,7 +109,8 @@
   flex: none;
   flex-direction: column;
   gap: 4px;
-  padding-inline: 10px;
+  inline-size: max-content;
+  padding-inline: 8px;
   border-inline-end: 1px solid var(--taomni-card-border);
 }
 
@@ -121,50 +125,44 @@
   color: var(--taomni-text-muted);
 }
 
-.taoffice-ribbon-overflow {
-  display: contents;
-}
-
 .taoffice-ribbon-nav > .taoffice-ribbon-more {
-  display: none;
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
 }
 
-@container (max-width: 1180px) {
-  .taoffice-ribbon-nav > .taoffice-ribbon-more {
-    display: inline-flex;
-    flex: none;
-    gap: 4px;
-  }
+.taoffice-ribbon-overflow {
+  position: absolute;
+  z-index: var(--taomni-z-popover);
+  inset-block-start: 4px;
+  inset-inline-end: 8px;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-inline-size: calc(100% - 16px);
+  max-block-size: min(48vh, 32rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 6px;
+  background: var(--taomni-card-bg);
+  box-shadow: var(--taomni-shadow-md);
+  /* Keep intrinsic widths measurable while hidden from pointer and keyboard input. */
+  visibility: hidden;
+}
 
-  .taoffice-ribbon-overflow {
-    display: none;
-  }
+.taoffice-ribbon-overflow[data-open="true"] {
+  visibility: visible;
+}
 
-  .taoffice-ribbon-overflow[data-open="true"] {
-    position: absolute;
-    z-index: var(--taomni-z-popover);
-    inset-block-start: 0;
-    inset-inline-end: 8px;
-    display: grid;
-    gap: 6px;
-    max-width: min(420px, calc(100% - 16px));
-    max-height: min(48vh, 32rem);
-    overflow: auto;
-    padding: 8px;
-    border: 1px solid var(--taomni-card-border);
-    border-radius: 6px;
-    background: var(--taomni-card-bg);
-    box-shadow: var(--taomni-shadow-md);
-  }
+.taoffice-ribbon-overflow :is(button, input, select, textarea) {
+  /* The popup's visibility changes before its first command receives focus. */
+  transition-property: background-color, border-color, box-shadow, color;
+}
 
-  .taoffice-ribbon-overflow .taoffice-ribbon-group {
-    align-items: start;
-    flex-direction: column-reverse;
-    border: 0;
-    padding: 0 4px;
-  }
-
-  .taoffice-ribbon-overflow .taoffice-ribbon-group > div {
-    flex-wrap: wrap;
-  }
+.taoffice-ribbon-overflow .taoffice-ribbon-group {
+  align-items: start;
+  flex-direction: column-reverse;
+  border-inline-end-color: transparent;
 }

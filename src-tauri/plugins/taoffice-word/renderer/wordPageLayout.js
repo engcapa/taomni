@@ -1,5 +1,5 @@
 import {
-  indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH, wordFormatting,
+  alignmentKey, indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH, wordFormatting,
 } from "./wordFormatting.js";
 
 // The editor retains document order, including identical text in different cells.
@@ -30,7 +30,7 @@ export function wordPageLayout(document, model = wordFormatting(document.xml)) {
         const block = { kind: "paragraph", paragraph, text, heading, section: sectionLookup.get(item),
           order,
           index: indices.get(item),
-          align: ["center", "left", "right", "start", "end"].includes(alignment) ? alignment : undefined };
+          align: wordCssAlignment(alignment) };
         if (node !== body) return [block];
         const breakBefore = properties && child(properties, "pageBreakBefore");
         const prefix = breakBefore && !["0", "false", "off"].includes(attr(breakBefore, "val"))
@@ -119,10 +119,16 @@ export function wordPaperStyle(model, section, edit) {
   };
 }
 
-export function wordParagraphStyle(block, formatting, edits) {
+function wordCssAlignment(value) {
+  if (value === "both" || value === "distribute") return "justify";
+  return ["center", "left", "right", "start", "end"].includes(value) ? value : undefined;
+}
+
+export function wordParagraphStyle(block, formatting, edits, alignment) {
   const { index, align } = block;
   const line = edits.get(spacingKey(index)) ?? formatting[index]?.line;
   const indent = edits.get(indentKey(index)) ?? formatting[index]?.indent;
-  return { textAlign: align, lineHeight: line ? Number(line) / 240 : undefined,
+  const textAlign = wordCssAlignment(edits.get(alignmentKey(index)) ?? alignment) ?? align;
+  return { textAlign, lineHeight: line ? Number(line) / 240 : undefined,
     marginInlineStart: indent ? Number(indent) / TWIPS_PER_INCH + "in" : undefined };
 }

@@ -1,6 +1,6 @@
 export { createDocument } from "./createPresentation.js";
 
-import { LayoutTemplate, Square, TextCursorInput } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutTemplate, Square, TextCursorInput } from "lucide-react";
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
@@ -13,6 +13,8 @@ import { MAX_SLIDE_TEXT } from "./slideText.js";
 import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
 import { SpeakerNotes } from "./SpeakerNotes.jsx";
+import { SlideZoom } from "./SlideZoom.jsx";
+import { slideSize } from "./slideZoom.js";
 import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import { availableSlideLayouts, currentSlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
 import { draftPresentation, useSlideStructure } from "./useSlideStructure.js";
@@ -97,6 +99,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const [selectedShape, setSelectedShape] = useState(null);
   const [master, setMaster] = useState(null);
   const [show, setShow] = useState(null);
+  const [zoom, setZoom] = useState(null);
+  const [fitZoom, setFitZoom] = useState(null);
   const editButton = useRef(null);
   const newButton = useRef(null);
   const editField = useRef(null);
@@ -107,6 +111,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const saveHint = useId();
   const canvasHint = useId();
   const masterHint = useId();
+  const positionId = useId();
   const draft = useDocumentDraft(source, (edits) => savePresentationCopy(draftPresentation(base, edits), edits), { concurrentEdits: true });
   const presentation = draftPresentation(base, draft.edits);
   const [transitionPreview, setTransitionPreview] = useState(null);
@@ -425,6 +430,9 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
+        view={{ size: slideSize(presentation.widthEmu, presentation.heightEmu), zoom, onFitChange: setFitZoom }}
+        notes={<SpeakerNotes note={note} label={label} editable={canSave && presentation.editable && note.editable}
+          value={draft.edits.get(note.key) ?? note.text} onEdit={(text) => draft.edit(note.key, text, note.text)} />}
         canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
           onSelect: (id) => setSelectedShape((previous) => previous?.id === id && previous.path === page.path
@@ -442,14 +450,20 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             closeMaster();
           }}>{content}</SlideMasterLayout> : editor}
       </SlidePreview>
-      <SpeakerNotes note={note} label={label} editable={canSave && presentation.editable && note.editable}
-        value={draft.edits.get(note.key) ?? note.text} onEdit={(text) => draft.edit(note.key, text, note.text)} />
       <footer className="taoffice-ppt-statusbar">
-        <Button data-testid="taoffice-ppt-prev" disabled={slide === 0}
-          onClick={() => select(slide - 1)}>{label("上一张", "Previous slide")}</Button>
-        <span aria-live="polite" data-testid="taoffice-ppt-position" className="taoffice-ppt-position">{pageStatus}</span>
-        <Button data-testid="taoffice-ppt-next" disabled={slide === count - 1}
-          onClick={() => select(slide + 1)}>{label("下一张", "Next slide")}</Button>
+        <span id={positionId} aria-live="polite" data-testid="taoffice-ppt-position" className="taoffice-ppt-position">{pageStatus}</span>
+        <IconButton className="taomni-btn taoffice-ppt-zoom-button" data-variant="ghost" data-testid="taoffice-ppt-prev"
+          disabled={slide === 0} aria-describedby={positionId}
+          label={label("上一张幻灯片", "Previous slide")} onClick={() => select(slide - 1)}>
+          <ChevronLeft size={14} aria-hidden="true" />
+        </IconButton>
+        <IconButton className="taomni-btn taoffice-ppt-zoom-button" data-variant="ghost" data-testid="taoffice-ppt-next"
+          disabled={slide === count - 1} aria-describedby={positionId}
+          label={label("下一张幻灯片", "Next slide")} onClick={() => select(slide + 1)}>
+          <ChevronRight size={14} aria-hidden="true" />
+        </IconButton>
+        {mode === "preview" && !master && <SlideZoom zoom={zoom ?? fitZoom ?? 100} fitted={zoom == null}
+          onChange={setZoom} label={label} />}
       </footer>
     </> : editor || <p className="taoffice-ppt-feedback" role="alert">{label("无法准备演示文稿预览。", "Could not prepare the presentation preview.")}</p>}
     {show && active && <SlideShow opening={show} presentation={presentation} slides={slides} titles={titles}

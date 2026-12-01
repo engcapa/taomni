@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-113
-title: Format selected Word text and apply a built-in paragraph style
-description: Exercise the Font and Styles groups, preserve a mixed-run selection, and undo each change independently.
+title: Format Word text and align or style the current paragraph
+description: Exercise the Home Font, Paragraph and Styles groups, preserve a mixed-run selection, and undo each change independently.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-KEY-06, UI-TIP-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-INP-06, UI-KEY-01, UI-KEY-02, UI-KEY-05, UI-KEY-06, UI-SEL-01, UI-TIP-02, UI-PAT-15]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -58,6 +58,49 @@ steps:
 - assert_not_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - assert_no_runtime_errors: null
+- assert_computed_style: {selector: '.taoffice-word-line[data-word-style="Heading1"]:has([data-index="0"])', property: font-size, equals: 18.6667px}
+- click: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+ArrowLeft}
+- assert_disabled: '[data-testid="taoffice-word-font-family"]'
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-word-font select:first-child').value === 'Cambria' &&
+      document.querySelector('.taoffice-word-font select:nth-child(2)').value === '11'
+- press: {selector: '[data-testid="taoffice-word-font-family"]', key: Tab}
+- assert_focus_on: '[data-testid="taoffice-word-font-size"]'
+- select_option: {selector: '[data-testid="taoffice-word-font-family"]', value: Times New Roman}
+- select_option: {selector: '[data-testid="taoffice-word-font-size"]', value: '18'}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-word-rich] > span > span:first-child')).fontFamily.includes('Times New Roman') &&
+      getComputedStyle(document.querySelector('[data-word-rich] > span > span:nth-child(2)')).fontFamily.includes('Cambria') &&
+      getComputedStyle(document.querySelector('[data-word-rich] > span > span:first-child')).fontSize === '24px'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+e, macos_key: Meta+e}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-align-center"]', name: aria-pressed, equals: 'true'}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: center}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', property: text-align, equals: left}
+- press: {selector: '[data-testid="taoffice-word-align-right"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: right}
+- press: {selector: '[data-testid="taoffice-word-align-center"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: center}
+- press: {selector: '[data-testid="taoffice-word-align-both"]', key: Space}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: justify}
+- press: {selector: '[data-testid="taoffice-word-align-left"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: left}
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-word-align-both"]', name: aria-pressed, equals: 'true'}
+- compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', text: 中文, during_key: Escape}
+- assert_visible: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, matches: '.*中文.*'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- screenshot: word-font-and-paragraph.png
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -89,6 +132,30 @@ verification:
     - {step: 44, expectation: Undo restores that paragraph to its original style.}
     - {step: 45, expectation: The source bytes remain intact before saving.}
     results: [41, 44, 45]
+  - id: word-font-and-alignment
+    ui_standard: [UI-SEL-01, UI-BTN-07, UI-FOC-02, UI-INP-06, UI-KEY-01, UI-KEY-05, UI-KEY-06, UI-TIP-02, UI-PAT-15]
+    requirement: Font selections style the exact range and paragraph commands align only their owning paragraph using the ribbon or platform shortcut.
+    actions: [49, 55, 57, 59, 60, 62, 67, 69, 71, 73, 75, 77]
+    checkpoints:
+    - {step: 47, expectation: The first heading uses the document's 14-point style.}
+    - {step: 50, expectation: Font commands require a selected text range.}
+    - {step: 56, expectation: The selected text's underlying font and size are shown.}
+    - {step: 58, expectation: Tab advances from the font name to the point size while preserving the document range.}
+    - {step: 61, expectation: Only the selected prefix is painted with the selected font and size.}
+    - {step: 63, expectation: The paragraph shortcut leaves focus in the source paragraph.}
+    - {step: 64, expectation: Center is reported as the active alignment.}
+    - {step: 65, expectation: The selected paragraph becomes centered on paper.}
+    - {step: 66, expectation: The adjacent paragraph remains left-aligned.}
+    - {step: 68, expectation: Keyboard activation of Align Right updates the text alignment.}
+    - {step: 70, expectation: Keyboard activation of Center returns the paragraph to centered alignment.}
+    - {step: 72, expectation: The Justify button acts on the same paragraph.}
+    - {step: 74, expectation: Align Left uses the same paragraph.}
+    - {step: 76, expectation: Undo restores the previous alignment.}
+    - {step: 78, expectation: Escape during IME composition leaves the editing view open.}
+    - {step: 79, expectation: The composing text commits to the focused paragraph.}
+    - {step: 80, expectation: The source bytes remain intact before saving.}
+    - {step: 82, expectation: Typography and paragraph commands leave the runtime healthy.}
+    results: [47, 50, 56, 58, 61, 63, 64, 65, 66, 68, 70, 72, 74, 76, 78, 79, 80, 82]
   visual:
   - {check: Font toggle and styled paragraph, method: automated, reason: The captured document shows the Font and Styles groups and formatted page.}
   native:
