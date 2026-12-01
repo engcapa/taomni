@@ -383,6 +383,18 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
             self.assertEqual(set(receipt["files"]), {"index.js", license.name})
             self.assertEqual((payload / "frontend" / license.name).read_bytes(), license.read_bytes())
 
+    def test_platform_qa_forwards_fixed_macos_signing_credentials(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())
+        jobs = workflow["jobs"]
+        self.assertTrue(jobs["signed-calculator"]["with"]["native_macos_signing"])
+        for name, job in jobs.items():
+            if (job.get("uses") != "./.github/workflows/qa-modular-packages.yml"
+                    or not job.get("with", {}).get("native_macos_signing")):
+                continue
+            with self.subTest(job=name):
+                for secret in ("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY"):
+                    self.assertEqual(job["secrets"].get(secret), f"${{{{ secrets.{secret} }}}}")
+
     def test_visio_stages_the_verified_drawio_editor_and_licenses(self):
         helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))
         source, tooling, slug = "a" * 40, "b" * 40, "taoffice-visio"
