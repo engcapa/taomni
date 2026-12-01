@@ -2,13 +2,13 @@
 
 | 版本 | 产品基线 | 状态 |
 | --- | --- | --- |
-| v1.2 | `feat/taoffice-document-modules` · `d3fa3e1fd` | 五种模式、Tools 入口与签名模块已进入联调，三端验收继续进行 |
+| v1.3 | `feat/taoffice-document-modules` · `d3fa3e1fd` 起 | 五种模式、Tools 入口与签名模块已进入联调，开发时优先进行本机验证 |
 
 ## 目标
 
-在 Taomni 的 Tools 中增加计算器。以本机 Linux 的 GNOME Calculator 41.1 为参照，覆盖基本、科学、财务、程序员和纯键盘五种模式。Windows、macOS 和 Linux 采用同一计算规则、键盘行为和界面结构。
+在 Taomni 的 Tools 中增加计算器。以 GNOME Calculator 41.1 的实测界面为参照，覆盖基本、科学、财务、程序员和纯键盘五种模式。Windows、macOS 和 Linux 采用同一计算规则、键盘行为和界面结构。
 
-## 本机参照
+## GNOME Calculator 参照
 
 Linux Mint 的 `org.gnome.Calculator.desktop` 执行 `gnome-calculator`，系统包版为 `1:41.1+mint1+wilma`。在独立 Xvfb 和 D-Bus 会话中以默认设置启动五种模式，窗口宽度为 370 px。截图包含实际求值后的历史和结果。 [五种模式实测图](tools-calculator/gnome-calculator-reference.png)
 
@@ -102,15 +102,15 @@ Linux Mint 的 `org.gnome.Calculator.desktop` 执行 `gnome-calculator`，系统
 | ID | 范围及输入 | 产物 |
 | --- | --- | --- |
 | V-01 单元 | 运行计算模块的 Vitest。覆盖参照表、百分号语义、指数结合性、小数舍入、单位正反算、现金流符号及 BigInt 位宽，给出逐输入预期。 | 单测日志、参照值及显示精度 |
-| V-02 Browser | `TC-CALC-001/002` 覆盖 Tools、键盘、历史、模式转换和财务与进制。`TC-CALC-004` 验证代理默认项、模态焦点、后台进度、取消、重试及已有汇率保留。`TC-CALC-006` 验证窄窗口、主题、最大最小字号和浏览器 IME 组词。 | 当前源码、用例摘要与同尺寸截图 |
-| V-03 Native | `TC-CALC-003` 验证签名安装、系统剪贴板、独立窗口、重新激活、停用回退与模块资源。`TC-CALC-005` 验证持久化的独立代理和失败反馈。Linux 本机用隔离 Xvfb、D-Bus 和 `com.taomni.app.qa` 各目录执行。Windows 与 macOS 用 `qa-ui-auto-platforms.yml` 执行 Browser 与 Native，含 `ui-contract` 和 `crash-regression`。 | 系统、WebView、模式、源 SHA、模块包、用例摘要、执行回执 |
+| V-02 Browser | 优先在本机执行。`TC-CALC-001/002` 覆盖 Tools、键盘、历史、模式转换和财务与进制。`TC-CALC-004` 验证代理默认项、模态焦点、后台进度、取消、重试及已有汇率保留。`TC-CALC-006` 验证窄窗口、主题、最大最小字号和浏览器 IME 组词。 | 当前源码、用例摘要与同尺寸截图 |
+| V-03 Native | `TC-CALC-003` 验证签名安装、系统剪贴板、独立窗口、重新激活、停用回退与模块资源。`TC-CALC-005` 验证持久化的独立代理和失败反馈。先在本机使用 `com.taomni.app.qa` 的隔离目录执行。多个功能累计后纳入 `qa-ui-auto-platforms.yml` 的 Linux 和 Windows 批次，包含 Browser、Native、`ui-contract` 和 `crash-regression`。集成与发布阶段完成 macOS 验证。 | 系统、WebView、模式、源 SHA、模块包、用例摘要、执行回执 |
 | V-04 保留行为 | 检查 Tools 的原有模块和 TaOffice Image/Video 可访问，切回文档时原选区、焦点与草稿保留。校验共享命令、模块注册、`pnpm check:refactor` 和四个平台目标的签名前端构建输入。 | 受影响回归与构建记录 |
 
 ## 决策
 
 | ID | 决定 | 来源与状态 |
 | --- | --- | --- |
-| DEC-01 | 在 Tools 中增加计算器，功能和布局参照本机 Linux。 | 用户已定 |
-| DEC-02 | 以本机桌面「Calculator」实际执行的 GNOME Calculator 41.1 为对照，覆盖其五种模式。 | 本机桌面入口、程序版本和实际截图 |
+| DEC-01 | 在 Tools 中增加计算器，功能和布局采用实测的 GNOME Calculator 参照。 | 用户已定 |
+| DEC-02 | 以 GNOME Calculator 41.1 的五种模式为对照。 | 实测桌面入口、程序版本和截图 |
 | DEC-03 | 复用官方签名模块标签，保留已有分离窗口入口。模式与显示偏好持久化，算式和计算历史属于当前会话。 | 设计选择，关联 AC-01/06 |
 | DEC-04 | 用应用内计算与格式化确保三端一致。财务换算采用 ECB 公开参考汇率，保留来源和发布日期。 | 设计选择，关联 AC-02–05。[ECB 版权声明](https://www.ecb.europa.eu/services/disclaimer/html/index.en.html) |

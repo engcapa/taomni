@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.17
+# TaOffice 重设计方案 v2.18
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.17 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 4cdbafcec` 起 | 2026-12-02 |
+| v2.18 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 5ff652b4f` 起 | 2026-12-02 |
 
+- v2.18 明确本机 WPS 高保真对照、本机优先验证和 GitHub 批量复验。
 - v2.17 补齐 Word 的连续节与节级页面方向，对应 TASK-05、TASK-15、AC-04 和 AC-18。
 - v2.16 补齐 PowerPoint 的幻灯片浏览与备注页视图，对应 TASK-06、TASK-15、AC-05 和 AC-18。
 - v2.15 补齐 PDF 原型的缩略图和大纲页签、独立查找栏与状态栏缩放滑块，对应 TASK-15 和 AC-18。
@@ -53,7 +54,7 @@ Word、Excel、PPT、PDF 以四份高保真原型为布局和交互参照。功�
 
 ### 1.2 Office 桌面体验对齐
 
-每批选用同一份实际文档，在 Microsoft 365、可用的桌面 WPS 和 TaOffice 核对打开后的页面、主要操作入口、焦点和编辑结果。四份已评审原型定义工作区构图。外围控件由 UI-STANDARD 约束。记录原应用版本、输入文件、关键画面、操作与保存后读回结果。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html)
+TaOffice 系列以本机 WPS 桌面版作为高保真对照。对 WPS 支持的格式，在相同窗口尺寸、字体和缩放下打开同一份实际文件，逐项核对布局、按钮与命令分组、文档呈现、编辑时的选区和焦点、撤销以及保存后重开。Word、Excel、PPT、PDF 同时按四份已评审原型实施，外围控件遵循 UI-STANDARD。Microsoft 365、Microsoft Project、Microsoft Visio 和 diagrams.net 的原应用读回沿用各验收项要求。记录应用版本、输入摘要、操作步骤、对应画面与实际读回值。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html)
 
 - Word 在「开始」保留紧凑的字体、段落、样式和查找命令。字体、字号和字符样式以当前文本范围为目标，段落对齐以当前段落为目标。标题和正文从 DOCX 样式及主题取有效格式。用同一份含多 run、标题、表格与中文的文档检查编辑态显示、撤销和原路径重开。[Word 选区功能区](../src-tauri/plugins/taoffice-word/renderer/WordFormatRibbon.jsx)
 - Excel 的名称框、取消、提交、公式标记和可编辑输入由左至右组成公式栏。选择公式格时，网格显示结果，公式栏显示原始表达式。编辑时两个入口同步当前输入，提交后按工作簿会话重算。行列标题与行高使用紧凑尺寸，与深浅主题及用户字号一起验收。[Excel 工作表](../src-tauri/plugins/taoffice-excel/renderer/Worksheet.jsx) · [Excel 桌面快捷键](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel)
@@ -456,6 +457,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | DEC-14 主导航 | 截图红点位置加入独立 Tao Notepad，TaOffice 抽屉紧随其后。抽屉六个模块各自进入独立大视图。图像和视频归 Tools。「打开方式」进入相同工作区。 | 本会话用户已定布局和路由。 | TASK-12，AC-15 |
 | DEC-15 Explorer 新建 | 从「新建」对话框选择格式，当前插件生成文件，Core 发布到当前目录并打开工作区。 | 本会话用户指定 File Explorer 入口。格式和对话框根据各插件的编辑能力及现有 Explorer 流程确定。 | TASK-13，AC-16 |
 | DEC-17 Office 桌面体验 | 将按钮、工作区构图、文档展示及编辑过程对照 Microsoft 365，并用本机桌面 WPS 复测同一文档。功能区依据整组实测宽度安排可见命令。 | 本会话用户明确要求高保真对齐，并授权根据代码完善设计。测量方式与第一批走查顺序依据 §1.2。 | TASK-15，AC-18，V-01 至 V-04 |
+| DEC-18 本机验证与批量复验 | 各功能优先在本机验证。累计多个功能后在 GitHub 统一复验，平台安排见 §8.1。用本机 WPS 桌面版对照 TaOffice 的布局、操作和读回。 | 本会话用户已定。本机按实际操作系统运行。 | §1.2、§8.1，V-01 至 V-04 |
 
 ### 7.1 回退与历史变更
 
@@ -492,8 +494,8 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | ID | 执行方式及验收信号 | 基线或状态 |
 | --- | --- | --- |
 | V-01 本地单元、契约、构建 | `pnpm check:refactor`，对应 `pnpm exec vitest run <受影响文件>`，`cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`，从 `src-tauri/` 运行核心 viewer、workspace 原子写和各原生宿主的目标 `cargo test`。使用各模块生产 Vite 配置构建，查签名资源输入、旧核心可选字段和 no-op/脏状态/重试。 | 接续 `closeGuard.test.ts`、`workbookEdits.test.js`、`wordXml.test.js`、`presentationPackage.test.js`、`workspace/tests/atomic_writes.rs`。新实现待执行。 |
-| V-02 浏览器 | `TC-TAOFFICE-019/021/039/051` 继续验证原有导航、工作区内容和显式另存。为增强网格、Word/PPT 编辑面、冲突及草稿新增规则映射用例，拟用 `TC-TAOFFICE-061` 至 `TC-TAOFFICE-068`，提交前核对编号。另测只读、未安装、停用和失败回退。`ModuleDocumentPane` stub 只用于操作状态，系统对话、权限与磁盘结果交给 V-03。 | 本机 Linux 和 GitHub Windows、macOS 的选集见本节。 |
-| V-03 Native 与签名候选 | 运行受影响用例、`ui-contract` 和完整 `crash-regression`，核对 `assert_no_runtime_errors`。Windows 和 macOS 使用 `qa-ui-auto-platforms.yml`，固定 `head`，设置 `scope=selected`、`modes=browser,native`、`native_release=true`。本机 Linux 使用隔离的 X11 会话。记录 Windows WebView2、macOS WKWebView、Linux WebKitGTK 的实际执行条件。macOS x86_64 与 arm64 的构建和签名分别记录，桌面证据按实测架构注明。 | 副本 `020/022/040`、重算 `035/036`、PDF `017/018/033/034`、旧格式 `049/050、053/054、059/060`。新场景对应 §6.1。 |
+| V-02 浏览器 | 本机先跑本次变更及受影响入口，覆盖编辑、导航、保存状态、只读、未安装、停用和失败回退。`ModuleDocumentPane` stub 用于核对界面交互，系统对话、权限与磁盘结果交给 V-03。 | `TC-TAOFFICE-019/021/039/051` 及 §6.1 各任务的规则映射用例。 |
+| V-03 Native 与签名候选 | 本机先用匹配源码的 QA release 构建和签名模块验证受影响场景。多个功能累计后，运行受影响用例、`ui-contract` 和完整 `crash-regression`，核对 `assert_no_runtime_errors`。GitHub 批量执行见下文。记录实际系统、WebView、架构、模块和构建身份。macOS x86_64 与 arm64 的构建和签名分别记录。 | 副本 `020/022/040`、重算 `035/036`、PDF `017/018/033/034`、旧格式 `049/050、053/054、059/060`。新场景对应 §6.1。 |
 | V-04 格式互操作语料 | DOCX/XLSX/PPTX 各积累 20–50 份许可明确的真实样本作为建设目标。首批为每个承诺工作流、复杂保留对象、只读/拒绝、CJK/字体、已支持的旧格式及已知回归建立对应样本，记录覆盖项、编辑操作、输入/输出 SHA-256、原应用版本、修复提示、实际值与关键截图。缺少覆盖的场景补样本。先在原应用打开原件，再以同应用版本、字体和打印设置核对修改后的结果，按 AC-03/04/05 及第二批 AC-11 核对工作簿、文档和放映。哈希差异用于定位包内变化。PDF 永久涂黑和清理按 AC-06 独立复查。 | 前一批 reopen 记录可作基线。历史 WPS PPT 五份提取差异分别作模型读回与 PDF 导出对照。新的签名候选与新增场景待验证。 |
 | V-05 性能与大小 | 固定基线与候选各自的 SHA，使用同一硬件、字体、样本和采样方式比较首次打开到可编辑、按键/滚动到首帧、公式结果完成、序列化到持久提交、连续开关标签后的内存。记录 p50/p95 和原始样本。Excel 含跨窗口的大稀疏表、8×16 区域和超过单次 RPC 的批量操作、跨表重算。Word/PPT 含多页、多图和混合 CJK 内容。按 §4.3 测近限及超限候选件，记录三个进程的峰值内存、从生成到落盘的时延、替换前取消后的清理、替换后的结果核对与重复请求的磁盘结果。800 ms 初始目标仅适用于 ≤10 MB 文档。四平台包的签名身份和字节数一同归档。 | 100,000,000 字节包门已存在，Office 增强性能的初始目标见下表。接入期间采样，候选发布前完成校准与复测。 [采样机制](../qa-ui-auto-tests/ci/file-open-responsiveness.md) |
 | V-06 发布和核心边界 | 核心-only 无 Office 引擎和独立模块依赖进入，归档、文本 viewer、备份、模块生命周期按受影响路径验证。改动模块运行四目标生产包与签名资源校验。使用 `qa-modular-gates.yml` 及其子工作流收齐源 SHA 匹配的 G1–G11；保存签名身份、runner image、build identity、case digest、模块包摘要、选择、原始回执和报告。 | 核心变更和候选产品回执均待执行。 [GitHub QA](../.github/workflows/qa-ui-auto-platforms.yml) · [G1–G11](../.github/workflows/qa-modular-gates.yml) · [崩溃回归](../qa-ui-auto-tests/ci/crash-regressions.md) |
@@ -510,7 +512,9 @@ V-05 以下列数值作为性能采样的初始目标。
 
 在同一硬件、字体和样本上测量基线及接入后的表现。候选发布前登记最终阈值与校准依据，按锁定值复测候选并保存 p50、p95 和原始数据。
 
-Linux 在推送前运行本地单元测试、Browser 和 Native 用例。Native 使用 Xvfb 的独立 `DISPLAY`、独立 D-Bus 会话以及 `com.taomni.app.qa` 的独立数据、配置和缓存目录。缺少 SSH/SFTP 服务或测试账户时记录跳过的用例。推送后由 GitHub 运行 Windows 和 macOS 的 Browser、Native，逐批下载已完成的分片并处理相关失败。保留选集、源提交、构建身份、用例摘要和原始回执，清理重复测试产出。
+开发时每个功能先在本机运行单元测试及受影响的 Browser、Native 用例，通过后做检查点提交。本机按当前系统运行，Native 使用 `com.taomni.app.qa` 的独立数据、配置和缓存目录。X11 环境用 Xvfb 提供独立 `DISPLAY`，并用 `dbus-run-session` 启动独立 D-Bus 会话。缺少 SSH/SFTP 服务或测试账号时记录跳过的用例。
+
+累计多个已通过本机验证的功能后，用 GitHub 的 `qa-ui-auto-platforms.yml` 统一复验。常规批次覆盖 Linux 和 Windows。集成和发布阶段补齐 macOS 桌面验证及 V-06 回执。工作流固定候选 `head`，使用 `scope=selected`、`modes=browser,native` 和 `native_release=true`。分片完成即下载结果，修复与本次变更有关的失败并复跑。保留选集、源提交、构建身份、用例摘要和原始回执，及时清理重复产出。
 
 V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离 profile，在文件管理器打开夹具并记录基线摘要。覆盖选区、中文输入、快捷键、菜单保存、同路径重开、原件备份、两窗冲突、外部修改、系统另存取消、提交阶段强制退出后的磁盘核对。用 AC-10 的两窗口时序验收重启后各自可恢复的修订。每个场景读回实际文件及 UI 可见值，关闭后核对 Worker/host 会话及暂存清理。失败或跳过在台账保留原因。Project 原应用读回需独立记录可用安装和 COM 状态。
 
