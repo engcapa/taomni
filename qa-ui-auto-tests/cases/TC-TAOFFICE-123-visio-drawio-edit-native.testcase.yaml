@@ -30,20 +30,20 @@ steps:
 - assert_not_visible: '[data-testid="explorer-platform-view"]'
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-drawio-save"]', minimum: 4.5, composite_ancestors: true}
 - select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: intake}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Routing intake}
+- wait_for: '[data-testid="taoffice-drawio-label"][value="Routing intake"]'
 - fill: {selector: '[data-testid="taoffice-drawio-label"]', value: Release intake}
 - fill: {selector: '[data-testid="taoffice-drawio-fill"]', value: '#f8cecc'}
 - fill: {selector: '[data-testid="taoffice-drawio-x"]', value: '96'}
 - press: {selector: '[data-testid="taoffice-drawio-apply"]', key: Enter}
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-drawio-undo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Routing intake}
+- wait_for: '[data-testid="taoffice-drawio-label"][value="Routing intake"]'
 - press: {selector: '[data-testid="taoffice-drawio-redo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Release intake}
+- wait_for: '[data-testid="taoffice-drawio-label"][value="Release intake"]'
 - select_option: {selector: '[data-testid="taoffice-drawio-page"]', value: '1'}
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-ready="true"]'
 - select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: notes}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Delivery notes}
+- wait_for: '[data-testid="taoffice-drawio-label"][value="Delivery notes"]'
 - native_file_dialog:
     kind: save
     action: cancel
@@ -61,7 +61,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="edited.drawio"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
 - select_option: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-object"]', value: intake}
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-label"]', name: value, equals: Release intake}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-label"][value="Release intake"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
