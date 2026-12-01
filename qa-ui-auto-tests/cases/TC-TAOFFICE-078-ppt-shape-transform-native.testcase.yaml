@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-078
-title: PowerPoint saves a shape's new position and size to the original PPTX
-description: Exercise zoom, shape movement and resize in the signed plugin, then reopen the original PPTX.
+title: PowerPoint saves shape geometry, slide order and notes to the original PPTX
+description: Edit shape geometry, browse and reorder slides, and edit notes in the signed plugin. Reopen the original PPTX to verify the saved geometry, order and notes.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-DND-05, UI-FBK-03, UI-FOC-02, UI-KEY-06, UI-OTH-01, UI-PAT-15, UI-ZOOM-03]
+ui_standard: [UI-BTN-03, UI-DND-05, UI-FBK-03, UI-FOC-02, UI-KEY-06, UI-LST-03, UI-TAB-01, UI-TAB-02, UI-OTH-01, UI-PAT-15, UI-ZOOM-03]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -79,6 +79,43 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="taoffice-ppt-ribbon-tab-view"]'
+- press: {selector: '[data-testid="taoffice-ppt-view-normal"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-ppt-view-sorter"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-status-sorter"]', name: aria-selected, equals: 'true'}
+- wait_for: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"] img[data-image-ready="true"]'
+- wait_for: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"] img[data-image-ready="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"]', key: End}
+- assert_focus_on: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"][aria-selected="true"]'
+- click: '[data-testid="taoffice-ppt-ribbon-tab-home"]'
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-up"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"][aria-label*="Delivery appendix"][aria-selected="true"]'
+- screenshot: signed-ppt-slide-sorter.png
+- press: {selector: '[data-testid="taoffice-ppt-status-sorter"]', key: ArrowRight}
+- wait_for: '[data-testid="taoffice-ppt-notes-page"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_disabled: '[data-testid="taoffice-ppt-notes-prev"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-page textarea').value === 'Keep the appendix chart and its data.'
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: "Reordered appendix\nConfirm the source"}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-notes-input"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes textarea').value === 'Reordered appendix\nConfirm the source'
+- press: {selector: '[data-testid="taoffice-ppt-status-normal"]', key: End}
+- wait_for: '[data-testid="taoffice-ppt-notes-page"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- screenshot: reopened-signed-ppt-notes-page.png
+- press: {selector: '[data-testid="taoffice-ppt-notes-next"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-notes-page"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-page textarea').value === 'Preserve this original speaker note.'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -124,8 +161,28 @@ verification:
     - {step: 64, expectation: Selection and note visibility keep the saved deck clean.}
     - {step: 65, expectation: The native viewport and note transitions cause no runtime errors.}
     results: [53, 54, 56, 58, 60, 62, 63, 64, 65]
+  - id: signed-sorter-and-notes
+    ui_standard: [UI-BTN-03, UI-DND-05, UI-FBK-03, UI-FOC-02, UI-LST-03, UI-PAT-15, UI-TAB-01, UI-TAB-02]
+    requirement: The signed plugin switches views, keeps a reordered slide selected, and saves that slide's Notes Page edits and order to the original PPTX.
+    actions: [67, 72, 75, 78, 82, 84, 88, 92, 95]
+    checkpoints:
+    - {step: 68, expectation: ArrowRight focuses the newly active Slide Sorter ribbon tab.}
+    - {step: 69, expectation: The status bar reports the same view.}
+    - {step: 71, expectation: The signed module renders and decodes both thumbnails.}
+    - {step: 73, expectation: End selects and focuses the appendix in the sorter.}
+    - {step: 76, expectation: The keyboard reorder keeps the appendix selected at index one.}
+    - {step: 79, expectation: Notes Page switches to the selected appendix and shows its rendered slide.}
+    - {step: 80, expectation: The unavailable previous-slide action is disabled.}
+    - {step: 83, expectation: Notes Page edits mark the original presentation dirty.}
+    - {step: 85, expectation: Save clears the dirty state from the notes editor.}
+    - {step: 90, expectation: The reopened original deck starts with the reordered appendix.}
+    - {step: 91, expectation: The same slide's new multiline notes persist in the compact Notes pane.}
+    - {step: 97, expectation: The other slide retains its own original note after reordering and saving.}
+    - {step: 99, expectation: View changes and persistence complete without runtime errors.}
+    results: [68, 69, 71, 73, 76, 79, 80, 83, 85, 90, 91, 97, 99]
   visual:
   - {check: Edited shape on the reopened slide, method: automated, reason: The case captures the decoded original-path output.}
   native:
   - {check: Save through a signed module and reopen the same path, method: automated, reason: The case installs the signed package and loads the edited slide from disk.}
   - {check: The installed renderer scales the reopened canvas and hit target together, method: automated, reason: The case measures slide width and clicks the shape in the packaged WebView.}
+  - {check: Slide order and notes saved in the signed plugin, method: automated, reason: The original file is closed and reopened to verify both slides and their associated notes.}

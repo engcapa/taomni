@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.15
+# TaOffice 重设计方案 v2.16
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.15 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ b815603a4` 起 | 2026-12-02 |
+| v2.16 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 190ca746c` 起 | 2026-12-02 |
 
+- v2.16 补齐 PowerPoint 的幻灯片浏览与备注页视图，对应 TASK-06、TASK-15、AC-05 和 AC-18。
 - v2.15 补齐 PDF 原型的缩略图和大纲页签、独立查找栏与状态栏缩放滑块，对应 TASK-15 和 AC-18。
 - v2.14 增加 Word 混合格式编辑、Excel 选区外观、PPT 紧凑备注和 PDF 连续阅读，对应 TASK-15 和 AC-18。
 - v2.13 补充 Office 365 与本机 WPS 对照后的功能区、字体与段落、公式栏、幻灯片缩放及备注布局。参见 §1.2、TASK-15 和 AC-18。
@@ -60,6 +61,7 @@ Word、Excel、PPT、PDF 以四份高保真原型为布局和交互参照。功�
 - Word 的编辑段落按 DOCX run 绘制字体、字号和字符样式。浏览器和 WebView 在可编辑段落内执行点选、拖选和键盘选区。文本位置继续使用 UTF-16 偏移，与文档模型、查找命中、批注锚点和重新分页后恢复的选区相对应。输入法保留组合期间的原生光标与格式，结束后按一次编辑提交。 [Word 段落编辑](../src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx)
 - Excel 在「开始」提供水平对齐、字体色和背景填充，主按钮可复用最近一次所选颜色。色板与「更多」的所有权由触发按钮和菜单的可访问关联确定，关闭后焦点回到原按钮。选区格式统一时显示当前值，混合时显示未统一的状态。XLSX 选区格式由编辑会话写入样式及受影响工作表，可撤销和重做。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx)
 - PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
+- PPT 在「视图」功能区与状态栏提供普通视图、幻灯片浏览和备注页。幻灯片浏览使用独立渲染的真实缩略图。方向键移动选中页，拖放或功能区按钮重排，双击或 Enter 回到该页的普通视图。备注页显示当前幻灯片和该页可编辑的演讲备注。三种视图共享当前页、撤销和文件提交。 [PPT 视图](../src-tauri/plugins/taoffice-ppt/renderer/PresentationViewTabs.jsx) · [PPT 备注页](../src-tauri/plugins/taoffice-ppt/renderer/PresentationNotesPage.jsx)
 - PDF 采用原型的纵向连续纸面。同一视口保留实际页尺寸、旋转和页间间距。滚动、PageUp、PageDown、页码、缩略图、大纲和查找使用同一当前页。缩放及页面几何变化按原始页标识保留阅读位置。只绘制阅读窗口附近的完整页面，当前页承接页内表单和标注。 [PDF 连续阅读](../src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js)
 - PDF 的左侧导航使用「缩略图」和「大纲」页签。查找栏独立开合，保留左侧所选页签。Esc 关闭当前导航或查找并返回其触发控件。状态栏右侧显示缩放滑块、步进命令和实际百分比，滑块方向键移动一个百分点，Home/End 到达 20%/400%。「适应宽度」继续应用当前视口的自动缩放。调整缩放后仍可在同一页继续阅读。 [PDF 导航](../src-tauri/plugins/taoffice-pdf/renderer/PdfNavigationRail.jsx) · [PDF 状态栏](../src-tauri/plugins/taoffice-pdf/renderer/PdfReadingBar.jsx)
 
@@ -531,6 +533,7 @@ V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离
 | Word 页面设置下拉、Excel 冻结/筛选/排序 | UI-TIP-02、UI-BTN-03、UI-LST-05 | 纯图标按钮有名称与快捷键提示，只读或不可用原因可见。筛选项与排序列的悬停、选中、聚焦和禁用状态可分辨且不只靠颜色。 |
 | 文本框、形状与连接器选中及拖拽 handle | UI-LST-05、UI-FOC-02、UI-PAT-15 | 选中态与焦点态分离，拖拽目标可辨。删除对象后焦点移到相邻对象，选中、移动、缩放和删除可用纯键盘完成。 |
 | PPT 备注编辑与页结构命令 | UI-INP-06、UI-FOC-02、UI-DST-05 | 组词期间不提交备注，切页前提交当前备注。新增页后焦点到新页、删除后到相邻页。关闭时的未保存提示说明后果并提供保留草稿。 |
+| PPT 幻灯片浏览和备注页 | UI-TAB-01/02、UI-LST-03/05、UI-KEY-06、UI-DND-01/05、UI-INP-06、UI-FOC-02、UI-PAT-15 | 状态栏和视图功能区同步选中状态。浏览模式可键盘选页和重排，回普通视图聚焦当前页缩略图。备注页切换时保留各页备注，组词完成后应用到所属页。TC-TAOFFICE-039/078 核对缩略图、顺序、焦点、撤销和保存重开。 |
 | 「恢复上一版本」对话框 | UI-DLG-12、UI-BTN-03、UI-FBK-03/04、UI-FOC-02、UI-DST-05 | 文件名、当前版本与备份时间、将恢复的版本和预计影响可读；恢复在只读、冲突、超限时禁用并显示原因；恢复中的阶段与取消可见；取消后当前文件与草稿均不变，焦点返回触发按钮，全流程可用键盘完成。 |
 | 草稿恢复提示 | UI-DLG-12、UI-FBK-03/04、UI-FOC-02、UI-DST-05 | 摘要匹配、摘要不匹配与版本不兼容三种条件各自显示原因；恢复、只读查看、另存副本、丢弃的后果明确；恢复失败显示原因、草稿保留提示与重试入口，错误详情可复制。 |
 

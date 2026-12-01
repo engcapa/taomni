@@ -17415,6 +17415,15 @@ controls:
   - id: taoffice-ppt-view-master
     selector: '[data-testid="taoffice-ppt-view-master"]'
     kind: interactive
+  - id: taoffice-ppt-view-normal
+    selector: '[data-testid="taoffice-ppt-view-normal"]'
+    kind: interactive
+  - id: taoffice-ppt-view-sorter
+    selector: '[data-testid="taoffice-ppt-view-sorter"]'
+    kind: interactive
+  - id: taoffice-ppt-view-notes
+    selector: '[data-testid="taoffice-ppt-view-notes"]'
+    kind: interactive
   - id: taoffice-ppt-master-view
     selector: '[data-testid="taoffice-ppt-master-view"]'
     kind: display
@@ -17626,6 +17635,27 @@ controls:
     kind: interactive
   - id: taoffice-ppt-notes-input
     selector: '[data-testid="taoffice-ppt-notes-input"]'
+    kind: interactive
+  - id: taoffice-ppt-slide-sorter
+    selector: '[data-testid="taoffice-ppt-slide-sorter"]'
+    kind: display
+  - id: taoffice-ppt-notes-page
+    selector: '[data-testid="taoffice-ppt-notes-page"]'
+    kind: display
+  - id: taoffice-ppt-notes-prev
+    selector: '[data-testid="taoffice-ppt-notes-prev"]'
+    kind: interactive
+  - id: taoffice-ppt-notes-next
+    selector: '[data-testid="taoffice-ppt-notes-next"]'
+    kind: interactive
+  - id: taoffice-ppt-status-normal
+    selector: '[data-testid="taoffice-ppt-status-normal"]'
+    kind: interactive
+  - id: taoffice-ppt-status-sorter
+    selector: '[data-testid="taoffice-ppt-status-sorter"]'
+    kind: interactive
+  - id: taoffice-ppt-status-notes
+    selector: '[data-testid="taoffice-ppt-status-notes"]'
     kind: interactive
   - id: taoffice-ppt-zoom-out
     selector: '[data-testid="taoffice-ppt-zoom-out"]'

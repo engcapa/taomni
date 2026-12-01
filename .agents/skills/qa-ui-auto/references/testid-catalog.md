@@ -1547,6 +1547,9 @@
 - `[data-testid="taoffice-ppt-ribbon-tab-design"]` — interactive — F-FILEOPEN-1.taoffice-ppt-ribbon-tab-design
 - `[data-testid="taoffice-ppt-master-open"]` — interactive — F-FILEOPEN-1.taoffice-ppt-master-open
 - `[data-testid="taoffice-ppt-view-master"]` — interactive — F-FILEOPEN-1.taoffice-ppt-view-master
+- `[data-testid="taoffice-ppt-view-normal"]` — interactive — F-FILEOPEN-1.taoffice-ppt-view-normal
+- `[data-testid="taoffice-ppt-view-sorter"]` — interactive — F-FILEOPEN-1.taoffice-ppt-view-sorter
+- `[data-testid="taoffice-ppt-view-notes"]` — interactive — F-FILEOPEN-1.taoffice-ppt-view-notes
 - `[data-testid="taoffice-ppt-master-view"]` — display — F-FILEOPEN-1.taoffice-ppt-master-view
 - `[data-testid="taoffice-ppt-master-layout"]` — interactive — F-FILEOPEN-1.taoffice-ppt-master-layout
 - `[data-testid="taoffice-ppt-master-apply"]` — interactive — F-FILEOPEN-1.taoffice-ppt-master-apply
@@ -1618,6 +1621,13 @@
 - `[data-testid="taoffice-ppt-notes-toggle"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-toggle
   ↳ `.taoffice-ppt-statusbar [data-testid="taoffice-ppt-notes-toggle"]` — alias
 - `[data-testid="taoffice-ppt-notes-input"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-input
+- `[data-testid="taoffice-ppt-slide-sorter"]` — display — F-FILEOPEN-1.taoffice-ppt-slide-sorter
+- `[data-testid="taoffice-ppt-notes-page"]` — display — F-FILEOPEN-1.taoffice-ppt-notes-page
+- `[data-testid="taoffice-ppt-notes-prev"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-prev
+- `[data-testid="taoffice-ppt-notes-next"]` — interactive — F-FILEOPEN-1.taoffice-ppt-notes-next
+- `[data-testid="taoffice-ppt-status-normal"]` — interactive — F-FILEOPEN-1.taoffice-ppt-status-normal
+- `[data-testid="taoffice-ppt-status-sorter"]` — interactive — F-FILEOPEN-1.taoffice-ppt-status-sorter
+- `[data-testid="taoffice-ppt-status-notes"]` — interactive — F-FILEOPEN-1.taoffice-ppt-status-notes
 - `[data-testid="taoffice-ppt-zoom-out"]` — interactive — F-FILEOPEN-1.taoffice-ppt-zoom-out
 - `[data-testid="taoffice-ppt-zoom-slider"]` — interactive — F-FILEOPEN-1.taoffice-ppt-zoom-slider
 - `[data-testid="taoffice-ppt-zoom-in"]` — interactive — F-FILEOPEN-1.taoffice-ppt-zoom-in
