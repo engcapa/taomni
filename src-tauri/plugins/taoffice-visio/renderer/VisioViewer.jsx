@@ -14,7 +14,7 @@ export default function VisioViewer({ document: source, active }) {
   const { locale } = i18n.useLocale();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
   return source.extension.toLowerCase() === "drawio"
-    ? <DrawioEditor source={source} label={label} />
+    ? <DrawioEditor source={source} label={label} locale={locale} />
     : <VisioDocument source={source} label={label} active={active} />;
 }
 

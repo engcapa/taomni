@@ -139,6 +139,32 @@ fn pdf_backups_require_the_vault_only_for_sealed_drafts() {
 }
 
 #[test]
+fn visio_drawio_checkpoints_and_backups_use_the_plugin_profile_scope() {
+    let visio: crate::plugin::ModuleManifest =
+        serde_json::from_str(include_str!("../../../plugins/taoffice-visio/module.json")).unwrap();
+    assert_eq!(visio.data_schema_version, 1);
+    assert_eq!(
+        visio.backup_paths,
+        [
+            "plugins/taoffice-visio/data/document-versions",
+            "plugins/taoffice-visio/data/document-drafts",
+        ]
+    );
+    let export = manifest(dataset(
+        "taoffice-visio",
+        &[
+            (
+                "document-versions/1/original.document",
+                PluginDataFileKind::File,
+            ),
+            ("document-drafts/1/working.draft", PluginDataFileKind::File),
+        ],
+    ));
+    assert!(!export.plugin_datasets[0].requires_vault);
+    assert!(validate_manifest(&export).is_ok());
+}
+
+#[test]
 fn payloads_and_datasets_must_match_and_legacy_cannot_hide_plugin_data() {
     let mut value = manifest(dataset("hello", &[("blob", PluginDataFileKind::File)]));
     value.files.clear();

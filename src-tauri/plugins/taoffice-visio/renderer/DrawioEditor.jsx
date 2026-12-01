@@ -1,126 +1,142 @@
-import { DRAWIO_MAX_BYTES } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioCodec";
+import { DRAWIO_MAX_BYTES, parseDrawio } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioCodec";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
-import { useDrawioCanvas } from "./DrawioCanvas.jsx";
-import { DrawioProperties } from "./DrawioProperties.jsx";
-import { drawioObjects, mergeDrawioEdit, openDrawio, projectDrawioPage, saveDrawio } from "./drawioEditing.js";
+import { DrawioSaveAs } from "./DrawioSaveAs.jsx";
+import { encodeDrawio } from "./drawioFormat.js";
+import { useDrawioCanvas } from "./useDrawioCanvas.js";
 import editorStyles from "./drawioEditor.css?inline";
 import visioStyles from "./visio.css?inline";
 
 const { useEffect, useMemo, useRef, useState } = globalThis.__taomniHost.React;
 
-function DrawioWorkspace({ diagram, source, label }) {
-  const maxPageSize = Math.max(...diagram.pages.map((page) => page.xml.length));
-  const historyLimit = Math.max(4, Math.min(64, Math.floor(32 * 1024 * 1024 / Math.max(1, maxPageSize))));
-  const draft = useDocumentDraft(source, (edits) => saveDrawio(diagram, edits), { historyLimit, concurrentEdits: true });
-  const [index, setIndex] = useState(0);
-  const [sync, synchronize] = useState(0);
+function DrawioWorkspace({ xml, source, label, locale }) {
+  const base = useRef(null);
   const [loaded, setLoaded] = useState(false);
-  const [selection, setSelection] = useState(null);
-  const [missingImages, setMissingImages] = useState(0);
   const [error, setError] = useState("");
-  const page = diagram.pages[index];
-  const xml = draft.edits.get(page.id) ?? page.xml;
-  const currentXml = useRef(xml);
-  currentXml.current = xml;
-  const objects = useMemo(() => drawioObjects(xml), [xml]);
-  const writable = Boolean(source.saveCopy && !source.readOnly);
+  const [notice, setNotice] = useState("");
+  const [copy, setCopy] = useState(null);
+  const [restart, setRestart] = useState(null);
+  const inFlight = useRef(false);
+  const canWrite = Boolean(!source.readOnly && source.saveCopy);
+  const input = useMemo(() => ({
+    name: source.name, xml: restart?.xml ?? xml, writable: canWrite, locale,
+    canvasLabel: label("draw.io 图形编辑器", "draw.io diagram editor"),
+  }), [source.name, xml, restart, canWrite, locale]);
 
-  function reload() {
-    setLoaded(false);
-    synchronize((value) => value + 1);
+  const draft = useDocumentDraft(source, (edits) => encodeDrawio(edits.get("document") ?? xml), {
+    historyLimit: 0, concurrentEdits: true,
+  });
+
+  function update(snapshot) {
+    if (canWrite && typeof snapshot === "string") draft.edit("document", snapshot, base.current);
   }
 
   const canvas = useDrawioCanvas({
-    writable,
-    stateKey: page.id + ":" + sync,
-    getPage() {
-      const projected = projectDrawioPage(currentXml.current);
-      setMissingImages(projected.missingImages);
-      return { xml: projected.xml, selected: selection?.id ?? "" };
-    },
+    input,
     onEvent(event) {
-      if (event.type === "selection") setSelection(event.selection);
-      if (event.type === "loaded") setLoaded(true);
-      if (event.type === "error") setError(event.message);
-      if (event.type === "mutation" && writable) {
-        try {
-          const next = mergeDrawioEdit(currentXml.current, event.previous, event.xml);
-          currentXml.current = next;
-          draft.edit(page.id, next, page.xml);
-          setError("");
-        } catch (failure) {
-          setError(failure.message);
-          reload();
-        }
+      if (event.type === "loaded") {
+        if (base.current === null) base.current = event.xml;
+        setLoaded(true);
+      }
+      if (event.type === "change") {
+        update(event.xml);
+        setNotice("");
+      }
+      if (event.type === "command" && canWrite) {
+        if (event.action === "save") void save();
+        if (event.action === "saveCopy" || event.action === "export") showCopy(event.action === "export");
       }
     },
-    onError(message) {
-      setError(message || label("无法打开 draw.io 画布。", "Could not open the draw.io canvas."));
-    },
+    onError(failure) { setError(failure.message); },
   });
 
+  async function flush() {
+    const { xml: snapshot } = await canvas.read("snapshot");
+    update(snapshot);
+    return snapshot === base.current ? xml : snapshot;
+  }
+
+  async function save() {
+    if (!loaded || inFlight.current || copy || !canWrite) return;
+    inFlight.current = true;
+    setError("");
+    setNotice("");
+    try {
+      const { xml: snapshot } = await canvas.read("snapshot");
+      update(snapshot);
+      if (await draft.save({ allowUnedited: !source.saveOriginal })) {
+        canvas.send({ type: "saved", xml: snapshot });
+        setNotice(source.saveOriginal ? label("已保存。", "Saved.") : "");
+      }
+    } catch (failure) {
+      if (failure.name !== "AbortError") setError(failure.message ?? String(failure));
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  function showCopy(exporting, origin = canvas.frame.current) {
+    if (loaded && canWrite && !inFlight.current) setCopy({ exporting, origin });
+  }
+
   return <>
-    <div className="taoffice-drawio-toolbar" role="group" aria-label={label("draw.io 工具栏", "draw.io controls")}>
-      <label>{label("页面", "Page")}{" "}
-        <select className="taomni-input" data-testid="taoffice-drawio-page" value={index} disabled={draft.saving}
-          onChange={(event) => {
-            setSelection(null);
-            setLoaded(false);
-            setIndex(Number(event.target.value));
-          }}>
-          {diagram.pages.map((item, number) => <option key={item.id} value={number}>{item.name}</option>)}
-        </select>
-      </label>
-      {writable && <>
-        <Button data-testid="taoffice-drawio-undo" disabled={!draft.canUndo || draft.saving}
-          onClick={() => { if (draft.undo()) reload(); }}>{label("撤销", "Undo")}</Button>
-        <Button data-testid="taoffice-drawio-redo" disabled={!draft.canRedo || draft.saving}
-          onClick={() => { if (draft.redo()) reload(); }}>{label("重做", "Redo")}</Button>
-        <Button data-testid="taoffice-drawio-save" variant="primary" busy={draft.saving} disabled={!loaded}
-          onClick={() => void draft.save({ allowUnedited: true }).catch(() => {})}>
-          {label("另存为 draw.io…", "Save draw.io copy…")}
-        </Button>
-      </>}
-      {["out", "in", "fit"].map((direction, position) => (
-        <Button key={direction} disabled={!loaded} onClick={() => canvas.send({ type: "zoom", direction })}>
-          {[label("缩小", "Zoom out"), label("放大", "Zoom in"), label("适合窗口", "Fit")][position]}
-        </Button>
-      ))}
-    </div>
-    {(!loaded && !error) && <p role="status" className="taoffice-visio-status">
-      {label("正在加载图形…", "Loading diagram…")}
-    </p>}
-    {error && <div className="taoffice-drawio-toolbar">
-      <p role="alert">{error}</p>
-      <Button onClick={reload}>{label("重试", "Retry")}</Button>
+    {canWrite && <div className="taoffice-drawio-toolbar" role="group" aria-label={label("图形文件操作", "Diagram file actions")}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.key.toLowerCase() !== "s" || event.altKey
+          || !(source.platform === "macos" ? event.metaKey : event.ctrlKey)) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        if (event.shiftKey) showCopy(false, event.target);
+        else void save();
+      }}>
+      <Button variant="primary" busy={draft.saving} disabled={!loaded} data-testid="taoffice-drawio-save"
+        onClick={() => void save()}>{source.saveOriginal ? label("保存", "Save") : label("保存副本…", "Save copy…")}</Button>
+      <Button disabled={!loaded || draft.saving} data-testid="taoffice-drawio-save-as"
+        onClick={(event) => showCopy(false, event.currentTarget)}>{label("另存为…", "Save as…")}</Button>
+      {source.openRecovery && <Button onClick={source.openRecovery} disabled={draft.saving}>{label("版本历史…", "Version history…")}</Button>}
+      {source.openDrafts && <Button onClick={source.openDrafts} disabled={draft.saving}>{label("草稿…", "Drafts…")}</Button>}
     </div>}
-    {draft.error && <p role="alert" className="taoffice-visio-status">{draft.error}</p>}
-    {draft.output && <p role="status" className="taoffice-visio-status" data-testid="taoffice-drawio-saved">
-      {label("已保存 draw.io 副本。", "Saved draw.io copy.")} {draft.output}
+    {!loaded && !error && <p role="status" className="taoffice-visio-status">
+      {label("正在加载图形编辑器…", "Loading diagram editor…")}
     </p>}
-    {missingImages > 0 && <p role="status" className="taoffice-visio-status">
-      {label("部分图片引用仅在线可用，已保留源引用。", "Some images require an online source. Their references are preserved.")}
+    {(error || draft.error || draft.draftError) && <div className="taoffice-drawio-toolbar">
+      <p role="alert">{error || draft.error || draft.draftError}</p>
+      {!loaded && <Button onClick={() => {
+        setError("");
+        setRestart({ xml: draft.edits.get("document") ?? xml });
+      }}>{label("重试", "Retry")}</Button>}
+      {source.openDiskVersion && (error || draft.error).startsWith("conflict:") &&
+        <Button onClick={() => void source.openDiskVersion().catch((failure) => setError(String(failure)))}>
+          {label("查看磁盘版本", "View disk version")}
+        </Button>}
+    </div>}
+    {(notice || draft.output) && <p className="taoffice-visio-status" data-testid="taoffice-drawio-saved" role="status">
+      {notice || label("已保存 draw.io 副本。", "Saved draw.io copy.") + " " + draft.output}
     </p>}
-    <div className="taoffice-drawio-workspace" data-testid="taoffice-drawio-editor" data-ready={loaded ? "true" : "false"}
-      data-dirty={draft.dirty ? "true" : "false"}>
-      <iframe ref={canvas.frame} title={label("可编辑图形画布", "Diagram canvas")} sandbox="allow-scripts"
+    {copy && <DrawioSaveAs request={copy} source={source} label={label}
+      snapshot={flush} readSvg={async () => (await canvas.read("svg")).svg}
+      onClose={() => setCopy(null)} onSaved={(path, adjustment) => {
+        setError("");
+        setNotice(label("已另存。", "Saved as.") + " " + path + (adjustment ? " " + adjustment : ""));
+        setCopy(null);
+      }} />}
+    <div className="taoffice-drawio-workspace" data-testid="taoffice-drawio-editor" data-ready={loaded} data-dirty={draft.dirty}>
+      <iframe ref={canvas.frame} title={input.canvasLabel} sandbox="allow-scripts"
         className="taoffice-drawio-canvas" data-testid="taoffice-drawio-canvas" />
-      <DrawioProperties objects={objects} selection={selection} disabled={!loaded || draft.saving} writable={writable}
-        onSelect={(id) => canvas.send({ type: "select", id })} onAction={canvas.send} label={label} />
     </div>
   </>;
 }
 
-export function DrawioEditor({ source, label }) {
+export function DrawioEditor({ source, label, locale }) {
   const [result, setResult] = useState(null);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let disposed = false;
     source.read().then(async (blob) => {
-      if (blob.size > DRAWIO_MAX_BYTES) throw new Error(label("draw.io 文件超过 20 MiB。", "The draw.io file exceeds 20 MiB."));
-      const text = await blob.text();
-      if (!disposed) setResult({ source, attempt, diagram: openDrawio(text) });
+      if (blob.size > DRAWIO_MAX_BYTES) throw new Error("File exceeds 20 MiB.");
+      const xml = await blob.text();
+      parseDrawio(xml);
+      if (!disposed) setResult({ source, attempt, xml });
     }).catch(() => {
       if (!disposed) setResult({ source, attempt, error: true });
     });
@@ -135,6 +151,6 @@ export function DrawioEditor({ source, label }) {
         <p role="alert" data-testid="taoffice-visio-error">{label("无法读取 draw.io 图形。请检查文件格式和大小。", "Could not read this draw.io diagram. Check the format and size.")}</p>
         <Button onClick={() => retry((value) => value + 1)}>{label("重试", "Retry")}</Button>
       </div>
-      : <DrawioWorkspace diagram={result.diagram} source={source} label={label} />}
+      : <DrawioWorkspace xml={result.xml} source={source} label={label} locale={locale} />}
   </section>;
 }

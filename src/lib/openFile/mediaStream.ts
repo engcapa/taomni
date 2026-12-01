@@ -2,12 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../runtime";
 import { viewerReadBytes, type ViewerBytes } from "../viewer";
 
-type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio" | "png" | "jpg";
+type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio" | "vsdx" | "png" | "jpg";
 export interface ModuleSaveCopyOptions { extension?: CopyExtension }
 
 const copyExtensions: Readonly<Record<string, readonly CopyExtension[]>> = Object.freeze({
   "taoffice-video": Object.freeze(["mp4", "webm"] as const),
-  "taoffice-visio": Object.freeze(["svg", "pdf", "drawio"] as const),
+  "taoffice-visio": Object.freeze(["svg", "pdf", "drawio", "vsdx"] as const),
   "taoffice-project": Object.freeze(["xlsx", "mpp"] as const),
   "taoffice-image": Object.freeze(["png", "jpg"] as const),
 });
@@ -39,7 +39,8 @@ export function saveModuleDocumentCopy(
     return Promise.reject(new Error("Document copies are limited to 32 MiB."));
   }
   const outputExtension = options?.extension;
-  if (outputExtension !== undefined && !moduleCopyExtensions(slug)?.includes(outputExtension)) {
+  if (outputExtension !== undefined && (!moduleCopyExtensions(slug)?.includes(outputExtension)
+    || (slug === "taoffice-visio" && outputExtension === "vsdx" && !/\.drawio$/i.test(name)))) {
     return Promise.reject(new Error("The requested document copy format is unavailable."));
   }
   if (isTauriRuntime()) {

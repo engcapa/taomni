@@ -17703,41 +17703,23 @@ controls:
   - id: taoffice-drawio-canvas
     selector: '[data-testid="taoffice-drawio-canvas"]'
     kind: display
-  - id: taoffice-drawio-page
-    selector: '[data-testid="taoffice-drawio-page"]'
-    kind: interactive
-  - id: taoffice-drawio-object
-    selector: '[data-testid="taoffice-drawio-object"]'
-    kind: interactive
-  - id: taoffice-drawio-label
-    selector: '[data-testid="taoffice-drawio-label"]'
-    kind: interactive
-  - id: taoffice-drawio-x
-    selector: '[data-testid="taoffice-drawio-x"]'
-    kind: interactive
-  - id: taoffice-drawio-fill
-    selector: '[data-testid="taoffice-drawio-fill"]'
-    kind: interactive
-  - id: taoffice-drawio-stroke
-    selector: '[data-testid="taoffice-drawio-stroke"]'
-    kind: interactive
-  - id: taoffice-drawio-apply
-    selector: '[data-testid="taoffice-drawio-apply"]'
-    kind: interactive
   - id: taoffice-drawio-save
     selector: '[data-testid="taoffice-drawio-save"]'
     kind: interactive
-  - id: taoffice-drawio-undo
-    selector: '[data-testid="taoffice-drawio-undo"]'
+  - id: taoffice-drawio-save-as
+    selector: '[data-testid="taoffice-drawio-save-as"]'
     kind: interactive
-  - id: taoffice-drawio-redo
-    selector: '[data-testid="taoffice-drawio-redo"]'
+  - id: taoffice-drawio-save-dialog
+    selector: '[data-testid="taoffice-drawio-save-dialog"]'
+    kind: display
+  - id: taoffice-drawio-save-format
+    selector: '[data-testid="taoffice-drawio-save-format"]'
     kind: interactive
-  - id: taoffice-drawio-add
-    selector: '[data-testid="taoffice-drawio-add"]'
+  - id: taoffice-drawio-save-confirm
+    selector: '[data-testid="taoffice-drawio-save-confirm"]'
     kind: interactive
-  - id: taoffice-drawio-remove
-    selector: '[data-testid="taoffice-drawio-remove"]'
+  - id: taoffice-drawio-save-cancel
+    selector: '[data-testid="taoffice-drawio-save-cancel"]'
     kind: interactive
   - id: taoffice-drawio-saved
     selector: '[data-testid="taoffice-drawio-saved"]'

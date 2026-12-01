@@ -54,6 +54,8 @@ smoke:
 - TC-TAOFFICE-121
 - TC-TAOFFICE-122
 - TC-TAOFFICE-123
+- TC-UIC-DLG-taoffice-drawio-save-as-browser
+- TC-UIC-DLG-taoffice-drawio-save-as-native
 - TC-TAOFFICE-124
 - TC-TAOFFICE-125
 - TC-TAOFFICE-043
@@ -142,6 +144,8 @@ requires_plugin:
   TC-TAOFFICE-121: taoffice-visio
   TC-TAOFFICE-122: taoffice-visio
   TC-TAOFFICE-123: taoffice-visio
+  TC-UIC-DLG-taoffice-drawio-save-as-browser: taoffice-visio
+  TC-UIC-DLG-taoffice-drawio-save-as-native: taoffice-visio
   TC-TAOFFICE-126: taoffice-image
   TC-TAOFFICE-127: taoffice-image
   TC-TAOFFICE-128: taoffice-word
@@ -267,6 +271,8 @@ cases:
 - TC-TAOFFICE-121
 - TC-TAOFFICE-122
 - TC-TAOFFICE-123
+- TC-UIC-DLG-taoffice-drawio-save-as-browser
+- TC-UIC-DLG-taoffice-drawio-save-as-native
 - TC-TAOFFICE-124
 - TC-TAOFFICE-125
 - TC-TAOFFICE-126

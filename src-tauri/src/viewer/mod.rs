@@ -6,6 +6,7 @@ pub(crate) mod document_access;
 pub(crate) mod document_backup;
 pub(crate) mod document_commit;
 pub(crate) mod document_copy;
+mod document_diagram;
 pub(crate) mod document_draft_store;
 pub(crate) mod document_picture;
 mod document_target;

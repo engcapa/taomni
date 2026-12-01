@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-123
 title: Edit and save styled draw.io objects in TaOffice Visio (native)
-description: Open a two-page draw.io document, edit an object by keyboard, exercise undo and redo, and inspect the complete saved graph.
+description: Use the signed editor palette, verify real original and copy writes, and inspect the explicit Visio conversion.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_visio]
-ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02]
 timeout_sec: 315
 steps:
 - open: ${cfg.app.base_url}
@@ -29,56 +29,61 @@ steps:
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"]'
 - assert_not_visible: '[data-testid="explorer-platform-view"]'
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-drawio-save"]', minimum: 4.5, composite_ancestors: true}
-- select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: intake}
-- wait_for: '[data-testid="taoffice-drawio-label"][value="Routing intake"]'
-- fill: {selector: '[data-testid="taoffice-drawio-label"]', value: Release intake}
-- fill: {selector: '[data-testid="taoffice-drawio-fill"]', value: '#f8cecc'}
-- fill: {selector: '[data-testid="taoffice-drawio-x"]', value: '96'}
-- press: {selector: '[data-testid="taoffice-drawio-apply"]', key: Enter}
+- drawio_add_rectangle: null
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-drawio-undo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-drawio-label"][value="Routing intake"]'
-- press: {selector: '[data-testid="taoffice-drawio-redo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-drawio-label"][value="Release intake"]'
-- select_option: {selector: '[data-testid="taoffice-drawio-page"]', value: '1'}
-- wait_for: '[data-testid="taoffice-drawio-editor"][data-ready="true"]'
-- select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: notes}
-- wait_for: '[data-testid="taoffice-drawio-label"][value="Delivery notes"]'
+- press: {selector: '[data-testid="taoffice-drawio-save-as"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-drawio-save-format"]'
 - native_file_dialog:
     kind: save
     action: cancel
-    trigger: '[data-testid="taoffice-drawio-save"]'
+    trigger: '[data-testid="taoffice-drawio-save-confirm"]'
 - assert_visible: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
 - native_file_dialog:
     kind: save
     action: choose
     path: ${fixture.file_open_root}/edited.drawio
-    trigger: '[data-testid="taoffice-drawio-save"]'
-- assert_text: {selector: '[data-testid="taoffice-drawio-saved"]', contains: edited.drawio}
-- assert_export_quality: {path: '${fixture.file_open_root}/edited.drawio', kind: visio-drawio-edit}
+    trigger: '[data-testid="taoffice-drawio-save-confirm"]'
+- assert_focus_on: '[data-testid="taoffice-drawio-save-as"]'
+- assert_export_quality: {path: '${fixture.file_open_root}/edited.drawio', kind: visio-drawio-shape}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-editable.drawio', sha256: '${fixture.taoffice_drawio_sha}'}
+- press: {selector: '[data-testid="taoffice-drawio-save-as"]', key: Enter}
+- select_option: {selector: '[data-testid="taoffice-drawio-save-format"]', value: vsdx}
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/converted.vsdx
+    trigger: '[data-testid="taoffice-drawio-save-confirm"]'
+- assert_export_quality: {path: '${fixture.file_open_root}/converted.vsdx', kind: visio-vsdx-edit}
+- assert_visible: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-drawio-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="false"]'
+- assert_export_quality: {path: '${fixture.file_open_root}/visio-editable.drawio', kind: visio-drawio-shape}
 - click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="edited.drawio"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
-- select_option: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-object"]', value: intake}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-label"][value="Release intake"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="converted.vsdx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"]', timeout_sec: 45}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: editable-drawio
-    ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03]
-    requirement: Editing and saving a shape preserves the graph, both pages and the original file.
-    actions: [22, 27, 29, 31]
+  - id: editable-drawio-native
+    ui_standard: [UI-FND-03a, UI-PAT-15, UI-DLG-06, UI-FOC-02, UI-OTH-03]
+    requirement: The signed editor saves a changed graph to the original draw.io file and supports explicit conversion through the system picker.
+    actions: [22, 24, 26, 28, 32, 33, 34, 37, 41]
     checkpoints:
-    - {step: 21, expectation: The primary action remains legible.}
-    - {step: 28, expectation: A keyboard submission marks the diagram edited.}
-    - {step: 30, expectation: Undo restores the original text.}
-    - {step: 32, expectation: Redo restores the edited text.}
-    - {step: 36, expectation: The compressed page retained its shape and text.}
-    - {step: 41, expectation: Independent graph readback confirms the edits and retained styles.}
-    results: [21, 28, 30, 32, 36, 41]
+    - {step: 21, expectation: The Save action is legible.}
+    - {step: 23, expectation: Clicking the rectangle palette entry marks the graph dirty.}
+    - {step: 25, expectation: The format selector owns focus on opening the dialog.}
+    - {step: 27, expectation: Cancelling the native picker leaves the edits dirty.}
+    - {step: 29, expectation: Focus returns to the originating Save As button.}
+    - {step: 30, expectation: The default draw.io copy contains the new rectangle.}
+    - {step: 31, expectation: The original bytes survive the copy.}
+    - {step: 35, expectation: "VSDX output contains real shapes, pages and connectors."}
+    - {step: 36, expectation: Converting keeps the draft dirty.}
+    - {step: 38, expectation: Saving the original clears the dirty flag.}
+    - {step: 39, expectation: Original file now contains the rectangle and both original pages.}
+    - {step: 42, expectation: The Visio viewer reopens the converted diagram.}
+    results: [21, 23, 25, 27, 29, 30, 31, 35, 36, 38, 39, 42]
   visual:
-  - {check: Canvas and readable controls, method: automated, reason: The loaded graph exposes its objects and the toolbar contrast is measured.}
+  - {check: Classic diagram editor, method: automated, reason: The loaded palette handles a real pointer action and commits independent file evidence.}
   native:
-  - {check: Copy and reopen in the signed editor, method: automated, reason: The case cancels and retries the dialog before checking and reopening the physical draw.io file.}
+  - {check: Disk format and ownership, method: automated, reason: "The signed module and system picker verify file formats and cancellation."}

@@ -43,7 +43,7 @@ jobs:
             taoffice-pdf) dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentCheckpoint.js) ;;
             taoffice-excel) dependencies=(src-tauri/plugins/taoffice-excel/package.json src-tauri/crates/taomni-plugin-api/frontend/documentCheckpoint.js) ;;
             taoffice-image) dependencies=(src-tauri/plugins/taoffice-image/heif-wasm scripts/rust-wasm-notices.py) ;;
-            taoffice-visio) dependencies=(src-tauri/plugins/taoffice-visio/wasm src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js src-tauri/crates/taomni-plugin-api/frontend/drawio) ;;
+            taoffice-visio) dependencies=(src-tauri/plugins/taoffice-visio/wasm src-tauri/plugins/taoffice-visio/editor src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js src-tauri/crates/taomni-plugin-api/frontend/drawio) ;;
             taoffice-video) dependencies=(src-tauri/plugins/taoffice-video/frontend) ;;
             taoffice-word)
               dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js scripts/rust-wasm-notices.py

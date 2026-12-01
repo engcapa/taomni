@@ -113,7 +113,7 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false, 
     const snapshot = { ...entry, revision: revisionOffset + entry.revision };
     const session = scope.current;
     const original = !copy && source.saveOriginal;
-    if (!session || (!original && !source.saveCopy) || (!allowUnedited && !dirty)) return Promise.resolve(false);
+    if (!session || (!original && !source.saveCopy) || (!allowUnedited && !history.dirty && !recovered)) return Promise.resolve(false);
     if (original) saveFocus.current = document.activeElement;
     setSaving(true);
     if (!keepError) setError("");

@@ -1,5 +1,60 @@
 # Each entry reaches a private desktop control through its product UI.
 dialogs:
+  - slug: taoffice-drawio-save-as-browser
+    title: The draw.io format chooser keeps keyboard focus within the owning window
+    covers: [F-FILEOPEN-1]
+    fixtures: [reset_db, file_open_files]
+    modes: [browser]
+    native_evidence: TC-UIC-DLG-taoffice-drawio-save-as-native opens the chooser in the signed plugin.
+    tags: [taoffice, taoffice-visio]
+    panel: taoffice-drawio-save-dialog
+    heading: Save diagram as
+    first: taoffice-drawio-save-format
+    last: taoffice-drawio-save-confirm
+    return_to: taoffice-drawio-save-as
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: taoffice-document
+      - seed_storage: {key: taomni.preview.modules.taoffice-visio.v1, value: '{"lifecycle":"enabled","values":[]}'}
+      - reload_window: null
+      - &drawio_explorer {click: '[data-testid="side-tab-explorer"]'}
+      - &drawio_explorer_ready {wait_for: '[data-testid="explorer-tab"][data-active="true"]'}
+      - &drawio_folder_shortcut {press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}}
+      - &drawio_folder {fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}}
+      - &drawio_folder_submit {press: {selector: '[data-testid="explorer-address"]', key: Enter}}
+      - &drawio_open {dblclick: '[data-testid="explorer-file-row"][data-name="visio-editable.drawio"]'}
+      - &drawio_ready {wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 55}}
+      - &drawio_copy {press: {selector: '[data-testid="taoffice-drawio-save-as"]', key: Enter}}
+  - slug: taoffice-drawio-save-as-native
+    title: The signed Visio module returns focus to Save as when the chooser closes
+    covers: [F-FILEOPEN-1, F-Modules-1]
+    fixtures: [reset_db, file_open_files, taoffice_signed_visio]
+    modes: [native]
+    tags: [taoffice, taoffice-visio]
+    panel: taoffice-drawio-save-dialog
+    heading: Save diagram as
+    first: taoffice-drawio-save-format
+    last: taoffice-drawio-save-confirm
+    return_to: taoffice-drawio-save-as
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: taoffice-document
+      - click: '[data-testid="ribbon-settings"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+      - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.visio_archive}'}
+      - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.visio_signature}'}
+      - click: '[data-testid="module-offline-submit"]'
+      - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 65}
+      - press: {selector: '[data-testid="module-action-enable-taoffice-visio"]:enabled', key: Enter}
+      - wait_for: '[data-testid="module-action-disable-taoffice-visio"]'
+      - *drawio_explorer
+      - *drawio_explorer_ready
+      - *drawio_folder_shortcut
+      - *drawio_folder
+      - *drawio_folder_submit
+      - *drawio_open
+      - *drawio_ready
+      - *drawio_copy
   - slug: taoffice-image-crop-browser
     title: Image crop contains keyboard focus and returns it to the toolbar
     covers: [F-FILEOPEN-1]

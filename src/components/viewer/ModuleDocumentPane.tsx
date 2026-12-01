@@ -106,7 +106,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       return () => { if (drafts.delete(release)) release(); };
     };
     const initialize = async () => {
-      if (!readOnly && declaredWrite && ["docx", "xlsx", "pptx", "pdf"].includes(extension)) {
+      if (!readOnly && declaredWrite && ["docx", "xlsx", "pptx", "pdf", "drawio"].includes(extension)) {
         try {
           editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts);
           if (!alive) { editLease.close(); return; }

@@ -170,6 +170,6 @@ interface PluginFrontendProps {
 
 上述新增场景必须取得匹配源码的 runner 证据，并与受影响功能及完整 browser/native crash-regression 一起验收。验签成功不证明操作系统签名、Gatekeeper、TCC、性能预算或真实业务迁移，后者仍由 G 门和升级任务分别验证。
 
-TaOffice Visio 0.3.0 通过已有 `document.read` 和 `document.saveCopy` 读写 .drawio 副本。核心把该扩展名交给 Visio。签名前端包携带隔离画布、许可证和字体。核心与发布端保持 `coreApiVersion: 1`。插件数据 schema 与备份范围保持现有声明。独立工作区的标签和活动文档沿用主窗口文件标签快照，并读取旧版文件元数据。TC-TAOFFICE-122/123 和 TC-TAOFFICE-124/125 分别覆盖图形交换与导航。
+TaOffice Visio 0.4.0 由已有文档宿主接收 .drawio。签名前端包携带 diagrams.net 的隔离文档、离线资源和许可证。新核心对本地 .drawio 提供可选的 `document.saveOriginal`、草稿及备份租约，并将显式 VSDX 请求限定在 .drawio 来源。已有读取及同格式副本回调继续兼容。Visio 数据 schema 为 1，新增声明的版本和草稿路径由 Core 按 profile 惰性创建。TC-TAOFFICE-122/123 检查文件会话与格式写出，TC-TAOFFICE-124/125 检查独立工作区路由。
 
 计算器签名包包含 Decimal.js 许可证，签名前端回执绑定入口和许可证的字节摘要。0.1.1 在渲染器 API 可选声明 `calculatorRateUpdates` 时启用汇率更新。核心代理只允许从固定的 ECB HTTPS 地址获取更新，签名宿主验证后将快照写入其 profile 数据目录。旧渲染器继续通过原有接口加载，旧核心上的计算器使用已验证或随包提供的快照。TC-CALC-003/005 分别覆盖安装与窗口生命周期、代理选择与失败反馈。 [计算器设计](tools-calculator-design.md)

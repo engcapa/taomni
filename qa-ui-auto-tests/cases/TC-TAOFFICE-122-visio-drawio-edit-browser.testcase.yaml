@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-122
 title: Edit and save styled draw.io objects in TaOffice Visio (browser)
-description: Open a two-page draw.io document, edit an object by keyboard, exercise undo and redo, and inspect the complete saved graph.
+description: Edit the actual diagrams.net canvas, keep both pages, and verify default draw.io and explicit Visio output.
 modes: [browser]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02]
 timeout_sec: 315
 steps:
 - open: ${cfg.app.base_url}
@@ -24,26 +24,37 @@ steps:
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"]'
 - assert_not_visible: '[data-testid="explorer-platform-view"]'
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-drawio-save"]', minimum: 4.5, composite_ancestors: true}
-- select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: intake}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Routing intake}
-- fill: {selector: '[data-testid="taoffice-drawio-label"]', value: Release intake}
-- fill: {selector: '[data-testid="taoffice-drawio-fill"]', value: '#f8cecc'}
-- fill: {selector: '[data-testid="taoffice-drawio-x"]', value: '96'}
-- press: {selector: '[data-testid="taoffice-drawio-apply"]', key: Enter}
+- wait_for: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .geSidebarContainer input'
+- dblclick: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Routing intake"'
+- fill: {selector: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .mxCellEditor', value: Release intake}
+- click: {selector: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .geDiagramContainer', position: {x: 520, y: 280}}
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-drawio-undo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Routing intake}
-- press: {selector: '[data-testid="taoffice-drawio-redo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Release intake}
-- select_option: {selector: '[data-testid="taoffice-drawio-page"]', value: '1'}
-- wait_for: '[data-testid="taoffice-drawio-editor"][data-ready="true"]'
-- select_option: {selector: '[data-testid="taoffice-drawio-object"]', value: notes}
-- assert_attribute: {selector: '[data-testid="taoffice-drawio-label"]', name: value, equals: Delivery notes}
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> [title^="Undo"]'
+- wait_for: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Routing intake"'
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> [title^="Redo"]'
+- wait_for: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Release intake"'
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .geTabContainer >> text="Delivery notes"'
+- wait_for: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .geDiagramContainer >> text="Delivery notes"'
+- press: {selector: '[data-testid="taoffice-drawio-save-as"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-drawio-save-format"]'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-drawio-save-as"]'
+- press: {selector: '[data-testid="taoffice-drawio-save-as"]', key: Enter}
 - assert_download:
-    trigger: '[data-testid="taoffice-drawio-save"]'
+    trigger: '[data-testid="taoffice-drawio-save-confirm"]'
     filename: visio-editable - copy.drawio
     artifact: visio-drawio-edit
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-editable.drawio', sha256: '${fixture.taoffice_drawio_sha}'}
+- press: {selector: '[data-testid="taoffice-drawio-save-as"]', key: Enter}
+- select_option: {selector: '[data-testid="taoffice-drawio-save-format"]', value: vsdx}
+- assert_download:
+    trigger: '[data-testid="taoffice-drawio-save-confirm"]'
+    filename: visio-editable - copy.vsdx
+    artifact: visio-vsdx-edit
+- assert_visible: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-drawio-save"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="false"]'
+- assert_text: {selector: '[data-testid="taoffice-drawio-saved"]', contains: Saved.}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-damaged.drawio"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-error"]', contains: Could not read this draw.io diagram}
@@ -51,19 +62,32 @@ steps:
 verification:
   review: reviewed
   requirements:
-  - id: editable-drawio
-    ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03]
-    requirement: Editing and saving a shape preserves the graph, both pages and the original file.
-    actions: [15, 20, 22, 24]
+  - id: diagrams-net-editor
+    ui_standard: [UI-FND-03a, UI-PAT-15]
+    requirement: Edit a label in the classic canvas and retain the two pages through undo and redo.
+    actions: [16, 17, 18, 20, 22, 24]
     checkpoints:
-    - {step: 14, expectation: The primary action remains legible.}
-    - {step: 21, expectation: A keyboard submission marks the diagram edited.}
-    - {step: 23, expectation: Undo restores the original text.}
-    - {step: 25, expectation: Redo restores the edited text.}
-    - {step: 29, expectation: The compressed page retained its shape and text.}
-    - {step: 30, expectation: Independent graph readback confirms the edits and retained styles.}
-    results: [14, 21, 23, 25, 29, 30]
+    - {step: 14, expectation: The host Save action remains legible.}
+    - {step: 15, expectation: The shape library is available in the editing frame.}
+    - {step: 19, expectation: The graph mutation is recorded as unsaved.}
+    - {step: 21, expectation: Undo restores the original canvas label.}
+    - {step: 23, expectation: Redo restores the new canvas label.}
+    - {step: 25, expectation: The second page still contains its original object.}
+    results: [14, 15, 19, 21, 23, 25]
+  - id: document-formats
+    ui_standard: [UI-DLG-06, UI-FOC-02, UI-OTH-03, UI-PAT-15]
+    requirement: Save As defaults to draw.io, explicitly selected VSDX makes an editable copy, and the Save shortcut commits the original.
+    actions: [26, 28, 30, 33, 34, 37]
+    checkpoints:
+    - {step: 27, expectation: Opening the format dialog moves focus to its selector.}
+    - {step: 29, expectation: Escape returns focus to Save as.}
+    - {step: 31, expectation: The default copy has the draw.io suffix and keeps the actual graph.}
+    - {step: 32, expectation: Saving a copy preserves the source bytes.}
+    - {step: 35, expectation: Explicit VSDX export produces editable parts.}
+    - {step: 36, expectation: Converting keeps the source edits dirty.}
+    - {step: 38, expectation: The commit acknowledgement clears the dirty state.}
+    results: [27, 29, 31, 32, 35, 36, 38]
   visual:
-  - {check: Canvas and readable controls, method: automated, reason: The loaded graph exposes its objects and the toolbar contrast is measured.}
+  - {check: Classic editor surface, method: automated, reason: Checks the shape library and two drawn pages in the opaque frame.}
   native:
-  - {check: Signed file operation, method: manual, reason: TC-TAOFFICE-123 covers the same editing flow with the signed module and system dialog.}
+  - {check: Signed file writes, method: external, reason: TC-TAOFFICE-123 exercises actual signed resource and disk publication.}

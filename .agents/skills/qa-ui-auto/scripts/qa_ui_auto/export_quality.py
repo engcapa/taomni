@@ -11,7 +11,9 @@ EXPORT_KINDS = {"pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf",
 
 
 VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy"}
-EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {"project-schedule-xlsx", "visio-drawio-edit"}
+EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
+    "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
+}
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
 EXPORT_KINDS |= RASTER_EDIT_KINDS
 
@@ -105,6 +107,12 @@ def inspect_quality(path, kind):
     if kind == "visio-drawio-edit":
         from .visio_drawio_quality import inspect_edited_drawio
         return inspect_edited_drawio(path)
+    if kind == "visio-drawio-shape":
+        from .visio_drawio_quality import inspect_added_shape
+        return inspect_added_shape(path)
+    if kind == "visio-vsdx-edit":
+        from .visio_drawio_quality import inspect_vsdx
+        return inspect_vsdx(path)
     if kind in VISIO_DRAWIO_KINDS:
         from .visio_drawio_quality import inspect_visio_drawio
         return inspect_visio_drawio(path, kind)

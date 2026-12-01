@@ -10,6 +10,32 @@ fn pdf_original_save_requires_the_pdf_module_and_a_bounded_file_envelope() {
     assert!(DocumentKind::of("taoffice-word", Path::new("form.pdf")).is_err());
 }
 
+#[test]
+fn drawio_original_saves_require_the_visio_module_and_a_complete_xml_envelope() {
+    let path = Path::new("route.DRAWIO");
+    let kind = DocumentKind::of("taoffice-visio", path).unwrap();
+    assert!(DocumentKind::of("taoffice-word", path).is_err());
+    assert!(DocumentKind::of("taoffice-visio", Path::new("route.vsdx")).is_err());
+    assert!(
+        kind.verify(b"<mxfile><diagram>compressed-page</diagram></mxfile>")
+            .is_ok()
+    );
+    assert!(
+        kind.verify(b"<?xml version=\"1.0\"?><mxGraphModel><root/></mxGraphModel>")
+            .is_ok()
+    );
+    for malformed in [
+        b"PK\x03\x04".as_slice(),
+        b"<mxfile><diagram>",
+        b"<mxfile/><mxGraphModel/>",
+        b"<!DOCTYPE mxfile [<!ENTITY item 'example'>]><mxfile/>",
+        b"<mxfile><diagram></mxfile>",
+        b"<mxfile/>other bytes",
+    ] {
+        assert!(kind.verify(malformed).is_err(), "{malformed:?}");
+    }
+}
+
 fn session(root: &Path) -> (Session, PathBuf) {
     let profile = root.join("profile");
     fs::create_dir(&profile).unwrap();

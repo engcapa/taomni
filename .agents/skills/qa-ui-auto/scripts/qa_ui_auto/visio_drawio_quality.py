@@ -83,22 +83,26 @@ def inspect_visio_drawio(path, kind):
     return dict(pages=results)
 
 
-def inspect_edited_drawio(path):
+def edited_pages(path):
     document = ET.fromstring(Path(path).read_bytes())
     pages = document.findall("diagram")
     if [page.get("name") for page in pages] != ["Routing", "Delivery notes"]:
         raise StepError("The edited draw.io copy lost its pages.")
-    first, second = [page.find("mxGraphModel") for page in pages]
+    return [page.find("mxGraphModel") for page in pages]
+
+
+def inspect_edited_drawio(path):
+    first, second = edited_pages(path)
     source = first.find("./root/object[@id='intake']")
     if source is None or source.get("label") != "Release intake" or source.get("reference") != "custom-ref":
         raise StepError("The edited label or custom object property was lost.")
     cell = source.find("mxCell")
     move = cell.find("mxGeometry")
-    if not close((float(move.get("x")), float(move.get("width"))), (96, 165)):
-        raise StepError("The moved object geometry was lost.")
+    if not close((float(move.get("x")), float(move.get("width"))), (48, 165)):
+        raise StepError("The edited object lost its original geometry.")
     palette = styles(cell)
     if any(palette.get(key) != value for key, value in {
-        "fillColor": "#f8cecc", "strokeColor": "#6c8ebf", "strokeWidth": "2", "rounded": "1",
+        "fillColor": "#dae8fc", "strokeColor": "#6c8ebf", "strokeWidth": "2", "rounded": "1",
     }.items()):
         raise StepError("The edited fill or original shape style was lost.")
     delivery = first.find("./root/mxCell[@id='delivery']")
@@ -111,3 +115,40 @@ def inspect_edited_drawio(path):
     if notes is None or notes.get("parent") != "group" or styles(notes).get("shape") != "note":
         raise StepError("The originally compressed page lost the grouped shape.")
     return {"pages": 2, "editedShapes": 1, "attachedConnectors": 1}
+
+
+def inspect_added_shape(path):
+    first, second = edited_pages(path)
+    original = {"0", "1", "intake", "delivery", "route"}
+    added = [cell for cell in first.findall("./root/mxCell") if cell.get("id") not in original]
+    if len(added) != 1 or added[0].get("vertex") != "1":
+        raise StepError("The added rectangle is missing in the saved draw.io graph.")
+    if second.find("./root/mxCell[@id='notes']") is None:
+        raise StepError("The second page's notes are missing.")
+    return {"pages": 2, "addedShape": added[0].get("id")}
+
+
+def inspect_vsdx(path):
+    import zipfile
+
+    ns = {"v": "http://schemas.microsoft.com/office/visio/2012/main"}
+    with zipfile.ZipFile(path) as file:
+        pages = ET.fromstring(file.read("visio/pages/pages.xml"))
+        if [page.get("Name") for page in pages] != ["Routing", "Delivery notes"]:
+            raise StepError("The VSDX pages changed or are missing.")
+        first = ET.fromstring(file.read("visio/pages/page1.xml"))
+        second = ET.fromstring(file.read("visio/pages/page2.xml"))
+    shapes = first.findall("./v:Shapes/v:Shape", ns)
+    labels = {node.text for node in first.findall(".//v:Text", ns)}
+    if "Delivery" not in labels or not labels.intersection({"Routing intake", "Release intake"}):
+        raise StepError("The VSDX lost editable shape text.")
+    links = first.findall("./v:Connects/v:Connect", ns)
+    if {entry.get("FromCell") for entry in links} != {"BeginX", "EndX"}:
+        raise StepError("The VSDX lost draw.io connector endpoints.")
+    if len({entry.get("ToSheet") for entry in links}) != 2 or any(
+        entry.get("ToSheet") not in {shape.get("ID") for shape in shapes} for entry in links
+    ):
+        raise StepError("The VSDX connection points at the wrong objects.")
+    if len(shapes) < 3 or len(second.findall(".//v:Shape", ns)) < 2:
+        raise StepError("The VSDX has missing editable geometry.")
+    return {"pages": 2, "shapes": len(shapes), "connectedEndpoints": len(links)}
