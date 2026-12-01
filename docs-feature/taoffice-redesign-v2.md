@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.11
+# TaOffice 重设计方案 v2.12
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.11 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 4855d149d` | 2026-12-01 |
+| v2.12 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 68dfb2f6b` | 2026-12-01 |
 
+- v2.12 增加 diagrams.net 经典编辑器与 `.drawio` 默认保存规则。参见 TASK-14、DEC-16 和 AC-17。
 - v2.11 增加 Explorer 新建 TaOffice 文件及配套核验。参见 TASK-13 和 AC-16。
 - v2.10 收录会话新增的独立工作区、旧版与宏文件、Project 工作簿与 MPP、Visio 双向 draw.io 交换。§6 的实施表和追踪表共同作为开发入口，§8 逐项验收。
 - v2.8 确认的六项验收调整继续按 DEC-09 执行。v2.9 将后续评审采纳的草稿、保存传输、Microsoft 365 分批工作流、编辑器验证及其它格式交付决策写入 DEC-10 和 TASK-02 至 TASK-09。[四份原型评审与确认记录](taoffice-redesign-v2.6-review.md) · [全系列技术选型评审](taoffice-redesign-selection-review.md)
@@ -345,7 +346,9 @@ MPP 导出由 Windows 插件宿主把当前 MSPDI 交给本机 Microsoft Project
 
 Visio 签名插件随包提供锁定版本的 diagrams.net 编辑器和离线资源，保留独立 iframe 的不透明来源。编辑器资源由签名模块宿主验证。宿主通过专用 MessagePort 收发图纸、状态和有限命令，文件读取与发布由 Core 授权。应用依赖同一文档快照做原路径提交、草稿、关闭确认及导出。离线工作区提供本地编辑和导出，网站的云盘、分享、联机协作和外部插件属于在线服务范围。外部图像引用保留在图纸中，画布只加载本地资源和嵌入图像。沿用 20 MiB、100 页和 10,000 个图形单元的输入及写出限额。
 
-「保存」和 Ctrl/Cmd+S 提交到该文件的原 `.drawio` 路径，沿用 §4.1 的原路径租约、备份、版本冲突及恢复。仅有副本权限的本地会话将「保存」交给 `.drawio` 另存流程。每次进入「另存为」默认使用 `.drawio` 格式与后缀。通过格式选择明确指定 VSDX 生成独立、可编辑的 OPC 图纸，保留可转换对象和连接拓扑。转换结果报告简化项。其它格式使用显式导出命令。取消选择位置、转换失败或只发布其它格式时，保留当前 `.drawio` 草稿及文件关联。
+「保存」和 Ctrl/Cmd+S 提交到该文件的原 `.drawio` 路径，沿用 §4.1 的原路径租约、备份、版本冲突及恢复。仅有副本权限的本地会话将「保存」交给 `.drawio` 另存流程。每次进入「另存为」默认使用 `.drawio` 格式与后缀。明确指定 VSDX 后生成独立、可编辑的 OPC 图纸，保留可转换对象和连接拓扑。转换结果报告简化项。明确指定 SVG 后生成当前页图像。取消选择位置、转换失败或发布其它格式时，保留当前 `.drawio` 草稿及文件关联。
+
+经典编辑器的「文件 → 另存为」与宿主工具栏共用同一个格式选择器。「文件 → 导出为」可明确选择 VSDX 或当前页 SVG。系统选择器从所选格式生成建议后缀，缺少后缀时补齐。混用其它后缀时界面提示对应的格式要求。每次重新打开「另存为」回到 `.drawio`。编辑中的主题和字号变更保留会话及撤销记录，界面语言在重新打开图纸时应用。 [编辑器接入](../src-tauri/plugins/taoffice-visio/editor/frame.js) · [另存对话框](../src-tauri/plugins/taoffice-visio/renderer/DrawioSaveAs.jsx)
 
 宿主的保存按钮、格式选择、结果反馈和关闭确认遵循 UI-BTN-03/04、UI-DLG-03/04/06/07/09、UI-FOC-02、UI-INP-06、UI-KEY-02/07、UI-OTH-03 和 UI-PAT-15。图形编辑采用 UI Standard §9 的 EXC-DRAWIO-CANVAS，保留 diagrams.net 操作布局，随应用主题、语言和有效字号适配。
 
@@ -567,3 +570,24 @@ TC-TAOFFICE-107/108/109/110 对应 UI-FBK-02、UI-FND-13 和 UI-PAT-15。用带 
 核心-only zip 修复走核心安装包和 `latest.json`，带入最后验证的模块目录。仅模块变化发布各平台 `.taomni-plugin`、`.minisig`、`SHA256SUMS`、签名目录与原 `legacyUpgrade` 名册。首批原路径保存同时涉及核心与模块，使用同源候选包验证，依据各自签名门发布两个清单。发布后仍应兼容旧核心上的副本模式。稳定提升单独核对 `TC-TAOFFICE-005`、各模块签名包用例和目录规则。 [发布规则](../AGENTS.md) · [模块发布](../.github/workflows/release-modules.yml)
 
 四份产品原型用于实施对齐。以当前提交的用例结果、原应用读回和包部件校验记录验收状态。§6.1 给出全部任务的实现及证据入口。
+
+### 8.4 Visio 编辑与文件交换回执
+
+Linux 验证产品提交 `68dfb2f6be64b090b3fc4ce2eed61405b3ea9868`。Visio 0.4.0 QA 包使用本机隔离签名身份，包 SHA-256 为 `41f3498e69738c7e03ba2c191629dba9279416f539014eef52b432e46eae372d`。Native 使用 `com.taomni.app.qa` release 构建，二进制 SHA-256 为 `334427511651a08eb8630593a8195890a5a30a912a297009346a55625aa5cace`。执行期间使用独立 Xvfb、D-Bus 和应用数据目录。 [签名资源范围](../src-tauri/plugins/taoffice-visio/editor/README.md)
+
+| 验证 | 实测结果 | 收据 |
+| --- | --- | --- |
+| TC-TAOFFICE-122、格式对话框 Browser | 修改标签、切页、撤销重做及主题切换通过。默认 `.drawio` 副本保留两页、连接器和对象属性。明确选择 VSDX 生成可编辑的副本。 | `receipt-run-20261201-180747-095290749` |
+| TC-TAOFFICE-123 Native | 从签名编辑器插入矩形后，分别验证取消、原路径保存、`.drawio` 副本和显式 VSDX。写出两页和两个连接端点，TaOffice Visio 重新打开了转换后的文件。 | `receipt-run-20261201-184100-266526205` |
+| TC-TAOFFICE-042/058/121、格式对话框 Native | VSD/VSDX 查看、形状修改、导出及另存焦点通过。VSD 和 VSDX 导出的 `.drawio` 经独立解析检查。 | `receipt-run-20261201-184333-821764221` |
+| TC-TAOFFICE-127/129 Native | 更换正确的 Image WASM 后，签名 Image 的 JPEG 编辑和 Explorer 新建通过。 | `receipt-run-20261201-190007-624830774` |
+
+Linux Browser 的 TaOffice、归档、`ui-contract` 和 `crash-regression` 选集执行 142 项，140 项通过，TC-FILE-OPEN-008 缺少 SSH 夹具而跳过，TC-TAOFFICE-010 首轮失败后单跑通过。对应收据为 `receipt-run-20261201-181051-442537936` 和 `receipt-run-20261201-181941-801545808`。
+
+独立 draw.io Desktop 重开 `.drawio` 副本时显示两张图页，第二页保留组内的便笺样式。VSDX 读回证据来自 OPC 校验和 TaOffice Visio 重开。Microsoft Visio 真机读回待执行。
+
+测试提交 `815281af90e26d3f53796055d18d6a7a5076b31e` 修订签名资产样本并加入篡改检查。`8a0f76fd2441063c2d57c47fc085c7c927c2d54f` 将固定 macOS 证书参数传给 Calculator 签名任务，恢复原生崩溃回归选集依赖的签名包。Visio 相关 Vitest 64 项、Rust 查看器和备份契约 24 项、CI 签名规划契约 128 项通过。TypeScript、源码边界检查和用例目录门禁通过。 [首次规划失败](https://github.com/engcapa/taomni/actions/runs/46631804059) · [Browser 与签名验证](https://github.com/engcapa/taomni/actions/runs/46633113943) · [Native 复跑](https://github.com/engcapa/taomni/actions/runs/46638859068)
+
+Windows 主 Browser 分片 117 项全部通过。Windows 和 macOS 的独立 Browser 分片在 TC-FILE-OPEN-008 第 15 步报错，Notepad 文件内容已经符合预期，失败发生在固定聊天抽屉的关闭断言。该路径由聊天抽屉与 Notepad 路由处理。 [Browser 选集](https://github.com/engcapa/taomni/actions/runs/46633113943/artifacts/15480996169)
+
+本机回执、用例摘要和可编辑样本保存在 `qa-ui-auto-report/taoffice-visio/linux-68dfb2f6b/`。
