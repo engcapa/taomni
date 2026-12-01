@@ -19,8 +19,9 @@ it("reattaches only sanitized matching module identities and deduplicates across
   const tabsRef = { current: [] as Tab[] };
   const addTab = vi.fn((tab: Tab) => { tabsRef.current.push(tab); });
   const setActiveTab = vi.fn();
+  const setActiveSideTab = vi.fn();
   const view = renderHook(() => useDetachedWindowEvents({ tabsRef, addTab, setActiveTab,
-    setStatusMessage: vi.fn(), showAttachedSftp: vi.fn() }));
+    setActiveSideTab, setStatusMessage: vi.fn(), showAttachedSftp: vi.fn() }));
   const receive = mocks.subscribe.mock.calls[0][0] as (message: ReattachMessage) => void;
   const tab = { id: "plugin-original", type: "plugin", title: "Hello", closable: true,
     plugin: { slug: "hello-plugin", kind: "hello-plugin" } };
@@ -33,7 +34,12 @@ it("reattaches only sanitized matching module identities and deduplicates across
   await act(async () => receive({ ...envelope, id: "plugin-wrong", payload: tab }));
   expect(addTab).toHaveBeenCalledTimes(1);
   expect(setActiveTab).not.toHaveBeenCalled();
+  expect(setActiveSideTab).not.toHaveBeenCalled();
   expect(mocks.clear).toHaveBeenLastCalledWith("plugin", "plugin-wrong");
+  const calculator = { ...tab, id: "plugin-calculator-main", title: "Calculator", plugin: { slug: "calculator", kind: "calculator" } };
+  await act(async () => receive({ ...envelope, id: calculator.id, payload: calculator }));
+  expect(setActiveSideTab).toHaveBeenCalledExactlyOnceWith("sessions");
+  expect(addTab).toHaveBeenLastCalledWith(calculator);
   view.unmount();
   expect(mocks.stop).toHaveBeenCalledTimes(1);
 });

@@ -46,7 +46,7 @@ steps:
 - switch_window: {selector: '[data-testid="status-bar"]'}
 - press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
 - press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
-- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="plugin"]', equal: 0}
+- assert_count: {selector: '[data-testid="plugin-tab-panel"][data-plugin-slug="calculator"]', equal: 0}
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="module-action-disable-calculator"]'
 - click: '[data-testid="module-action-disable-calculator"]'
@@ -62,7 +62,7 @@ steps:
 - assert_no_runtime_errors: null
 - switch_window: {selector: '[data-testid="status-bar"]', close_with: '[data-testid="plugin-tab-reattach"]'}
 - wait_for: '[data-testid="calculator"][data-mode="advanced"]'
-- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="plugin"]', equal: 1}
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-id="plugin-calculator-main"][data-active="true"]', equal: 1}
 - assert_focus_on: '[data-testid="calculator-expression"]'
 - assert_no_runtime_errors: null
 verification:
@@ -89,7 +89,7 @@ verification:
     - {step: 39, expectation: Reactivating Tools creates no second tab in the main window.}
     - {step: 45, expectation: Disabling the module replaces the detached renderer.}
     - {step: 51, expectation: Enabling it restores the saved mode in the same window.}
-    - {step: 55, expectation: Reattaching inserts only one module tab.}
+    - {step: 55, expectation: Reattaching activates the original tab in the main Sessions strip.}
     - {step: 56, expectation: The reattached expression receives focus.}
     results: [34, 35, 39, 45, 51, 55, 56]
   visual:

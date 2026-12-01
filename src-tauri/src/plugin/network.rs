@@ -142,7 +142,7 @@ pub(crate) fn transport_proxy(
             } else {
                 endpoint
             };
-            reqwest::Proxy::all(endpoint).map_err(|_| "Module proxy configuration is invalid")
+            reqwest::Proxy::all(endpoint).map_err(|_| "Module proxy configuration is invalid".to_owned())
         })
         .transpose()
 }

@@ -1,13 +1,18 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useAppStore } from "../stores/appStore";
+import type { Tab } from "../types";
 import { isTauriRuntime } from "./runtime";
 
 const plugin = { slug: "calculator", kind: "calculator" };
 const tabId = "plugin-calculator-main";
 
+export function isCalculatorTab(tab: Tab): boolean {
+  return tab.type === "plugin" && tab.plugin?.slug === plugin.slug && tab.plugin.kind === plugin.kind;
+}
+
 export async function openCalculatorTab(title: string): Promise<void> {
   const app = useAppStore.getState();
-  const existing = app.tabs.find((tab) => tab.type === "plugin" && tab.plugin?.slug === plugin.slug && tab.plugin.kind === plugin.kind);
+  const existing = app.tabs.find(isCalculatorTab);
   if (existing) {
     app.setActiveSideTab("sessions");
     app.setActiveTab(existing.id);
