@@ -5072,6 +5072,44 @@
 - `[data-testid="welcome-wsl-distro"]` — interactive [optional] — F9.8.welcome-wsl-distro
 - `[data-testid="welcome-wsl-open"]` — interactive [optional] — F9.8.welcome-wsl-open
 
+## tools/calculator (F-CALC-1)
+
+- `[data-testid="sidebar-tool-calculator"]` — interactive — F-CALC-1.open-tools
+- `[data-testid="context-menu-item-calculator"]` — interactive [optional] — F-CALC-1.open-menu
+- `[data-testid="calculator"]` — display — F-CALC-1.workspace
+- `[data-testid="calculator-mode"]` — interactive — F-CALC-1.mode
+- `[data-testid="calculator-expression"]` — interactive — F-CALC-1.expression
+- `[data-testid="calculator-result"]` — display [optional] — F-CALC-1.result
+- `[data-testid="calculator-history"]` — display [optional] — F-CALC-1.history
+- `[data-testid="calculator-history-entry"]` — interactive — F-CALC-1.recall
+- `[data-testid="calculator-error"]` — display — F-CALC-1.error
+- `[data-testid="calculator-options"]` — interactive — F-CALC-1.options
+- `[data-testid="calculator-options-menu"]` — display — F-CALC-1.options-menu
+- `[data-testid="calculator-options-preferences"]` — interactive — F-CALC-1.preferences
+- `[data-testid="calculator-number-format"]` — display — F-CALC-1.number-format
+- `[data-testid="calculator-options-copy"]` — interactive — F-CALC-1.copy
+- `[data-testid="calculator-keypad"]` — display — F-CALC-1.keypad
+- `[data-testid="calculator-key-4"]` — interactive — F-CALC-1.key-four
+- `[data-testid="calculator-key-2"]` — display — F-CALC-1.key-two
+- `[data-testid="calculator-key-equals"]` — interactive — F-CALC-1.key-equals
+- `[data-testid="calculator-more"]` — interactive — F-CALC-1.more
+- `[data-testid="calculator-conversion-result"]` — display — F-CALC-1.converter
+- `[data-testid="calculator-unit-source"]` — interactive — F-CALC-1.source
+- `[data-testid="calculator-unit-target"]` — interactive [optional] — F-CALC-1.target
+- `[data-testid="calculator-unit-swap"]` — interactive — F-CALC-1.swap
+- `[data-testid="calculator-base"]` — interactive — F-CALC-1.base
+- `[data-testid="calculator-base-conversions"]` — display — F-CALC-1.bases
+- `[data-testid="calculator-bits"]` — display — F-CALC-1.bits
+- `[data-testid="calculator-bit-0"]` — interactive — F-CALC-1.lowest-bit
+- `[data-testid="calculator-more-pmt"]` — interactive — F-CALC-1.payment
+- `[data-testid="calculator-finance-principal"]` — interactive — F-CALC-1.principal
+- `[data-testid="calculator-finance-rate"]` — interactive — F-CALC-1.rate
+- `[data-testid="calculator-finance-periods"]` — interactive — F-CALC-1.periods
+- `[data-testid="calculator-finance-submit"]` — interactive — F-CALC-1.calculate-payment
+- `[data-testid="module-action-enable-calculator"]` — interactive — F-CALC-1.enable
+- `[data-testid="module-action-disable-calculator"]` — interactive — F-CALC-1.disable
+- `[data-testid="module-action-open-calculator-calculator"]` — display — F-CALC-1.open-installed
+
 ## tools/mfa (F-MFA-1)
 
 - `[data-testid="sidebar-tool-mfa"]` — interactive — F-MFA-1.open-sidebar

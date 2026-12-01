@@ -1,0 +1,21 @@
+{
+  "id": "taomni-plugin-calculator",
+  "slug": "calculator",
+  "name": "Calculator",
+  "description": "Calculate expressions, convert units and currencies, and work with financial formulas and exact bit operations.",
+  "version": "0.1.0",
+  "coreApiVersion": "1",
+  "kind": "collaboration",
+  "status": "provisional",
+  "platforms": ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"],
+  "entry": { "host": "taomni-plugin-calculator", "frontend": "frontend/index.js", "protocol": 1 },
+  "tabs": [{ "kind": "calculator", "title": "Calculator" }],
+  "commands": ["calculator/preferences/read", "calculator/preferences/write", "calculator/rates/read"],
+  "permissions": ["fs.dataDir"],
+  "dataDir": "plugins/calculator",
+  "dataSchemaVersion": 1,
+  "backupPaths": ["plugins/calculator/data/preferences.json"],
+  "legacyTables": [],
+  "vaultFixedKeys": [],
+  "snapshot": "file"
+}

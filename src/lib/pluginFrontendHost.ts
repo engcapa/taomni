@@ -8,6 +8,7 @@ import { cancelPluginRequest, invokePlugin } from "./ipc/plugin";
 import { formatShortcutDisplay } from "./notepad/commands/keymap";
 import { PLUGIN_CORE_API_VERSION } from "./pluginRegistry";
 import { isTauriRuntime } from "./runtime";
+import { AnchoredMenu } from "../components/ui/AnchoredMenu";
 
 export interface PluginFrontendApi {
   native?: boolean;
@@ -102,6 +103,7 @@ const host = Object.freeze({
   ReactDOM: Object.freeze({ createPortal, flushSync }),
   zustand: Object.freeze({ create, createStore, useStore }),
   icons: Object.freeze({ Check, Loader2, Package, RefreshCw, X }),
+  ui: Object.freeze({ AnchoredMenu }),
   i18n: Object.freeze({ getLocale, t, useLocale, useT }),
   formatShortcutDisplay,
 });

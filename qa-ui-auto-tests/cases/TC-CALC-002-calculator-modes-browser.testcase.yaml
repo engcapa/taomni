@@ -1,0 +1,95 @@
+id: TC-CALC-002
+title: Calculator switches modes and applies units finance and bit operations
+description: Use the mode selector, convert physical units, apply financial inputs, edit a binary word and verify keyboard-only layout.
+covers: [F-CALC-1]
+tags: [calculator, ui-contract]
+modes: [browser]
+fixtures: [reset_db]
+ui_standard: [UI-DLG-07, UI-FOC-02, UI-KEY-06, UI-PNL-08, UI-SEL-02]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- seed_storage: {key: taomni.preview.modules.calculator.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-calculator"]'
+- wait_for: '[data-testid="calculator-expression"]'
+- select_option: {selector: '[data-testid="calculator-mode"]', value: advanced}
+- fill: {selector: '[data-testid="calculator-expression"]', value: '180'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
+- assert_text: {selector: '[data-testid="calculator-conversion-result"]', contains: '3.141592654'}
+- press: {selector: '[data-testid="calculator-unit-source"]', key: Enter}
+- press: Escape
+- assert_focus_on: '[data-testid="calculator-unit-source"]'
+- press: {selector: '[data-testid="calculator-unit-swap"]', key: Space}
+- assert_text: {selector: '[data-testid="calculator-conversion-result"]', contains: '10313.240312'}
+- fill: {selector: '[data-testid="calculator-expression"]', value: 'sin(30)'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '0.5'}
+- select_option: {selector: '[data-testid="calculator-mode"]', value: financial}
+- click: '[data-testid="calculator-more"]'
+- click: '[data-testid="calculator-more-pmt"]'
+- assert_focus_on: '[data-testid="calculator-finance-principal"]'
+- fill: {selector: '[data-testid="calculator-finance-principal"]', value: '120'}
+- fill: {selector: '[data-testid="calculator-finance-rate"]', value: '0'}
+- fill: {selector: '[data-testid="calculator-finance-periods"]', value: '12'}
+- press: {selector: '[data-testid="calculator-finance-submit"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '10'}
+- click: '[data-testid="calculator-more"]'
+- click: '[data-testid="calculator-more-pmt"]'
+- press: Escape
+- assert_focus_on: '[data-testid="calculator-more"]'
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '10'}
+- select_option: {selector: '[data-testid="calculator-mode"]', value: programming}
+- fill: {selector: '[data-testid="calculator-expression"]', value: '255'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
+- assert_text: {selector: '[data-testid="calculator-base-conversions"]', contains: FF}
+- select_option: {selector: '[data-testid="calculator-base"]', value: '2'}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '11111111'}
+- assert_disabled: '[data-testid="calculator-key-2"]'
+- assert_count: {selector: '[data-testid="calculator-bits"] button', equal: 64}
+- press: {selector: '[data-testid="calculator-bit-0"]', key: Space}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '11111110'}
+- select_option: {selector: '[data-testid="calculator-mode"]', value: keyboard}
+- assert_not_visible: '[data-testid="calculator-keypad"]'
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '254'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: advanced-conversions
+    ui_standard: [UI-SEL-02, UI-FOC-02]
+    requirement: Advanced mode exposes keyboard unit choices and uses the selected direction for angle conversions.
+    actions: [7, 8, 9, 11, 12, 14, 16, 17]
+    checkpoints:
+    - {step: 10, expectation: 180 degrees converts to pi radians.}
+    - {step: 13, expectation: Escape restores the unit selector focus.}
+    - {step: 15, expectation: The swapped direction computes degrees from radians.}
+    - {step: 18, expectation: Scientific evaluation uses degrees by default.}
+    results: [10, 13, 15, 18]
+  - id: finance-dialog
+    ui_standard: [UI-DLG-07, UI-FOC-02]
+    requirement: The finance dialog computes a zero-interest payment and restores focus and input on cancel.
+    actions: [21, 23, 24, 25, 26, 29, 30]
+    checkpoints:
+    - {step: 22, expectation: The finance modal focuses the principal.}
+    - {step: 27, expectation: The payment for twelve periods is 10.}
+    - {step: 31, expectation: Cancelling returns focus to More.}
+    - {step: 32, expectation: The prior result is preserved.}
+    results: [22, 27, 31, 32]
+  - id: programmer-keyboard
+    ui_standard: [UI-KEY-06, UI-PNL-08]
+    requirement: Changing radix preserves value, Space toggles one bit and keyboard mode retains the result.
+    actions: [33, 34, 35, 37, 41, 43]
+    checkpoints:
+    - {step: 36, expectation: The hexadecimal representation is shown.}
+    - {step: 38, expectation: The same value is shown in binary.}
+    - {step: 39, expectation: Digit 2 is disabled in binary.}
+    - {step: 42, expectation: Clearing the lowest bit yields 254.}
+    - {step: 44, expectation: Keyboard mode removes the keypad.}
+    - {step: 45, expectation: Changing mode preserves the calculated value.}
+    results: [36, 38, 39, 42, 44, 45]
+  visual:
+  - {check: Mode-specific calculator controls, method: automated, reason: The case checks observable conversion and radix results and keypad visibility.}
+  native:
+  - {check: Native module ownership, method: external, reason: TC-CALC-003 verifies install and window lifecycle.}

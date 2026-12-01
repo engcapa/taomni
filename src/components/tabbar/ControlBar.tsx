@@ -1,5 +1,6 @@
 import { pageZoomCommands, zoomBinding } from "../../lib/pageZoom";
 import {
+  Calculator,
   Download,
   FileText,
   FolderOpen,
@@ -222,6 +223,7 @@ export function ControlBar({
           } satisfies MenuItem] : []),
           { label: t("tabs.mailUnified"), testId: "context-menu-item-mail-unified", icon: <Inbox className="w-3 h-3" />, onClick: () => onCommand("mail-unified") },
           { label: t("menu.mfa"), testId: "context-menu-item-mfa", icon: <KeyRound className="w-3 h-3" />, onClick: () => onCommand("mfa") },
+          { label: t("menu.calculator"), testId: "context-menu-item-calculator", icon: <Calculator className="w-3 h-3" />, onClick: () => onCommand("calculator") },
           { label: t("menu.networkTools"), testId: "context-menu-item-network-tools", icon: <Wrench className="w-3 h-3" />, onClick: () => onCommand("tools") },
         ],
         onClick: () => {},

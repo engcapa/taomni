@@ -52,6 +52,7 @@ members = [
     "plugins/ai-voice-local",
     "plugins/ai-voice-local/engine",
     "plugins/mail",
+    "plugins/calculator",
     "plugins/mfa",
     "plugins/rdp-client",
     "plugins/rdp-server",

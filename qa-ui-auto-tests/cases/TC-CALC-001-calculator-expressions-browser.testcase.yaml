@@ -1,0 +1,90 @@
+id: TC-CALC-001
+title: Tools opens one calculator with editable expressions and history
+description: Use the real Tools entry, calculate a mixed expression, correct a division error, recall history and recover focus from preferences.
+covers: [F-CALC-1]
+tags: [calculator, ui-contract]
+modes: [browser]
+fixtures: [reset_db]
+ui_standard: [UI-FOC-02, UI-INP-02, UI-KEY-06, UI-MNU-02, UI-PNL-08]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- seed_storage: {key: taomni.preview.modules.calculator.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- wait_for: '[data-testid="calculator"][data-mode="basic"]'
+- assert_focus_on: '[data-testid="calculator-expression"]'
+- fill: {selector: '[data-testid="calculator-expression"]', value: '2+3*4'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '14'}
+- assert_text: {selector: '[data-testid="calculator-history-entry"]', contains: '2+3*4'}
+- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="plugin"]', equal: 1}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '14'}
+- fill: {selector: '[data-testid="calculator-expression"]', value: '1/0'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
+- assert_text: {selector: '[data-testid="calculator-error"]', contains: Division by zero}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: aria-invalid, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '1/0'}
+- press: {selector: '[data-testid="calculator-expression"]', key: End}
+- press: Shift+ArrowLeft
+- press: {selector: '[data-testid="calculator-key-4"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '1/4'}
+- assert_not_visible: '[data-testid="calculator-error"]'
+- press: {selector: '[data-testid="calculator-key-equals"]', key: Space}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '0.25'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Control+z, macos_key: Meta+z}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '1/4'}
+- click: '[data-testid="calculator-history-entry"]'
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '2+3*4'}
+- press: {selector: '[data-testid="calculator-options"]', key: Enter}
+- assert_focus_on: '[data-testid="calculator-options-menu"]'
+- press: Escape
+- assert_focus_on: '[data-testid="calculator-options"]'
+- press: {selector: '[data-testid="calculator-options"]', key: Enter}
+- click: '[data-testid="calculator-options-preferences"]'
+- assert_focus_on: '[data-testid="calculator-number-format"]'
+- press: Escape
+- assert_focus_on: '[data-testid="calculator-options"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: tools-reuse
+    ui_standard: [UI-PNL-08, UI-FOC-02]
+    requirement: Tools focuses the new calculator and reopening it preserves one tab and its calculation.
+    actions: [4, 5, 9, 12, 13]
+    checkpoints:
+    - {step: 7, expectation: Calculator expression receives focus.}
+    - {step: 10, expectation: Keyboard evaluation displays 14.}
+    - {step: 14, expectation: The calculator reuses its existing tab.}
+    - {step: 15, expectation: The original result is still available.}
+    results: [7, 10, 14, 15]
+  - id: correct-and-recall
+    ui_standard: [UI-INP-02, UI-KEY-06]
+    requirement: Division errors preserve the expression and activating a keypad button edits only the selection.
+    actions: [16, 17, 21, 22, 23, 26, 28, 30]
+    checkpoints:
+    - {step: 18, expectation: The specific divide-by-zero error is visible.}
+    - {step: 20, expectation: The failing expression stays editable.}
+    - {step: 24, expectation: Key 4 replaces only the selected denominator.}
+    - {step: 27, expectation: Space on Calculate displays 0.25.}
+    - {step: 29, expectation: Undo restores the expression.}
+    - {step: 31, expectation: History recalls the earlier expression.}
+    results: [18, 20, 24, 27, 29, 31]
+  - id: options-keyboard
+    ui_standard: [UI-MNU-02, UI-FOC-02]
+    requirement: The options menu receives keyboard focus and Escape returns to the invoking button.
+    actions: [32, 34, 36, 37, 39]
+    checkpoints:
+    - {step: 33, expectation: The shared options menu owns keyboard focus.}
+    - {step: 35, expectation: Escape restores focus to Calculator options.}
+    - {step: 38, expectation: Preferences initially focus the number format selector.}
+    - {step: 40, expectation: Closing Preferences returns focus to Calculator options.}
+    results: [33, 35, 38, 40]
+  visual:
+  - {check: Calculator expression and history, method: automated, reason: The case reads the displayed expression and clickable history.}
+  native:
+  - {check: Native clipboard and module lifecycle, method: external, reason: TC-CALC-003 installs the signed package in a real desktop session.}

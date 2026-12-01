@@ -1,5 +1,6 @@
 import type { PluginManifest, PluginRecord } from "../lib/pluginRegistry";
 import voiceManifest from "../../src-tauri/plugins/ai-voice-local/module.json";
+import calculatorManifest from "../../src-tauri/plugins/calculator/module.json";
 import videoManifest from "../../src-tauri/plugins/taoffice-video/module.json";
 import pdfManifest from "../../src-tauri/plugins/taoffice-pdf/module.json";
 import excelManifest from "../../src-tauri/plugins/taoffice-excel/module.json";
@@ -33,6 +34,7 @@ export const previewHelloManifest: PluginManifest = {
   legacyTables: [], vaultFixedKeys: [], snapshot: "rpc",
 };
 const previewModules = [
+  [calculatorManifest, "calculator"],
   [videoManifest, "taoffice-video"],
   [pdfManifest, "taoffice-pdf"],
   [excelManifest, "taoffice-excel"],
@@ -117,6 +119,15 @@ export function invokeModulePreview(command: string, args?: Record<string, unkno
     return invokeExcelPreview(String(args.command), args.payload);
   } else if (command === "plugin_invoke" && manifest.slug === projectManifest.slug && state.lifecycle === "enabled") {
     return invokeProjectPreview(String(args.command), args.payload);
+  } else if (command === "plugin_invoke" && manifest.slug === calculatorManifest.slug && state.lifecycle === "enabled") {
+    const settings = "taomni.preview.calculator.preferences.v1";
+    if (args.command === "calculator/preferences/read") return JSON.parse(localStorage.getItem(settings) ?? "null");
+    if (args.command === "calculator/preferences/write") {
+      localStorage.setItem(settings, JSON.stringify(args.payload));
+      return null;
+    }
+    if (args.command === "calculator/rates/read") return null;
+    throw new Error("Unknown calculator preview operation");
   } else if (command === "plugin_invoke" && manifest === previewHelloManifest && state.lifecycle === "enabled") {
     if (args.command === "hello/ping") return { pluginId: previewHelloManifest.id, version: state.version ?? previewHelloManifest.version, enabled: true };
     if (args.command === "hello/read") return { values: [...state.values] };

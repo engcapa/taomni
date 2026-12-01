@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useT } from "../../lib/i18n";
 import { openPluginTab } from "../../lib/pluginTabs";
+import { openCalculatorTab } from "../../lib/calculatorTab";
 import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
 
 export function ModuleTabActions({ slug, disabled }: { slug: string; disabled: boolean }) {
@@ -14,6 +15,11 @@ export function ModuleTabActions({ slug, disabled }: { slug: string; disabled: b
       <button key={tab.kind} type="button" data-testid={`module-action-open-${slug}-${tab.kind}`}
         disabled={disabled || runtime.status !== "ready" || runtime.pending.has(slug)}
         className="taomni-btn h-7 px-2.5 text-ui-small" onClick={() => {
+          if (slug === "calculator" && tab.kind === slug) {
+            setError(null);
+            void openCalculatorTab(t("menu.calculator")).catch((reason) => setError(String(reason)));
+            return;
+          }
           try { openPluginTab({ slug, kind: tab.kind }); setError(null); }
           catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
         }}>{t("plugins.open", { title: tab.title })}</button>

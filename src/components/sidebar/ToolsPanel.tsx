@@ -1,4 +1,5 @@
 import {
+  Calculator,
   GitBranch,
   Inbox,
   Image,
@@ -71,6 +72,12 @@ export function ToolsPanel({ onCommand }: { onCommand?: (command: AppCommand) =>
       label: t("menu.mfa"),
       icon: <KeyRound className="w-4 h-4 shrink-0" />,
       testId: "sidebar-tool-mfa",
+    },
+    {
+      id: "calculator",
+      label: t("menu.calculator"),
+      icon: <Calculator className="w-4 h-4 shrink-0" />,
+      testId: "sidebar-tool-calculator",
     },
     {
       id: "tools",

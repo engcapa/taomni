@@ -121,6 +121,7 @@
           "taoffice_signed_ppt",
           "taoffice_signed_visio",
           "taoffice_signed_image",
+          "calculator_signed",
           "module_signed_voice_archive",
           "local_servers_http",
           "local_servers_ssh",

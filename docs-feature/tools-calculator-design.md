@@ -2,7 +2,7 @@
 
 | 版本 | 产品基线 | 状态 |
 | --- | --- | --- |
-| v1.1 | `feat/taoffice-document-modules` · `20a02b8c7` | 运算、物理单位与财务公式已实现并通过单测，界面和三端验收继续进行 |
+| v1.2 | `feat/taoffice-document-modules` · `d3fa3e1fd` | 五种模式、Tools 入口与签名模块已进入联调，三端验收继续进行 |
 
 ## 目标
 
@@ -67,7 +67,7 @@ Linux Mint 的 `org.gnome.Calculator.desktop` 执行 `gnome-calculator`，系统
 
 物理换算覆盖角度、长度、速度、面积、体积、质量、时长、频率、温度和数字存储。摄氏到华氏采用仿射公式，二进制存储单位独立于十进制。财务提供 Ctrm、Ddb、Fv、Gpm、Pmt、Pv、Rate、Sln、Syd、Term，期末付款采用每期利率分数和与本金一致的金额符号。 [GNOME Calculator 41 财务帮助](https://help.gnome.org/users/gnome-calculator/stable/financial.html.en)
 
-汇率入口先支持本地快照与新鲜度状态。若交付动态更新，采用可配置的合法来源，说明更新频率和许可。沿用应用代理、独立代理、直连三种模式。下载和验证使用可取消的后台所有者，关闭计算器可在重新打开后看到当前状态。中断与失败保留可用快照，并给出时间与重试信息。 [外网与下载约定](../AGENTS.md)
+首个签名包随附欧洲中央银行 2026-11-30 的 EUR 基准汇率快照，界面显示来源、日期及七日过期状态。动态更新的验收仍包含应用代理、独立代理、直连三种模式和可取消的后台任务。关闭计算器后重新打开时恢复进度，中断与失败保留可用快照。 [参考汇率](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) · [外网与下载约定](../AGENTS.md)
 
 ## UI 规范对应
 

@@ -1,6 +1,134 @@
 # Taomni 已完成功能清单
 
 <!-- feature
+id: F-CALC-1
+status: partial
+area: tools/calculator
+components: [CalculatorView, CalculatorKeypad, CalculatorProgrammer, CalculatorConverter]
+files:
+  - src-tauri/plugins/calculator/module.json
+  - src-tauri/plugins/calculator/renderer/CalculatorView.tsx
+  - src-tauri/plugins/calculator/src/main.rs
+  - src/lib/calculatorTab.ts
+  - src/components/sidebar/ToolsPanel.tsx
+controls:
+  - id: open-tools
+    selector: '[data-testid="sidebar-tool-calculator"]'
+    kind: interactive
+  - id: open-menu
+    selector: '[data-testid="context-menu-item-calculator"]'
+    kind: interactive
+    optional: true
+  - id: workspace
+    selector: '[data-testid="calculator"]'
+    kind: display
+  - id: mode
+    selector: '[data-testid="calculator-mode"]'
+    kind: interactive
+  - id: expression
+    selector: '[data-testid="calculator-expression"]'
+    kind: interactive
+  - id: result
+    selector: '[data-testid="calculator-result"]'
+    kind: display
+    optional: true
+  - id: history
+    selector: '[data-testid="calculator-history"]'
+    kind: display
+    optional: true
+  - id: recall
+    selector: '[data-testid="calculator-history-entry"]'
+    kind: interactive
+  - id: error
+    selector: '[data-testid="calculator-error"]'
+    kind: display
+  - id: options
+    selector: '[data-testid="calculator-options"]'
+    kind: interactive
+  - id: options-menu
+    selector: '[data-testid="calculator-options-menu"]'
+    kind: display
+  - id: preferences
+    selector: '[data-testid="calculator-options-preferences"]'
+    kind: interactive
+  - id: number-format
+    selector: '[data-testid="calculator-number-format"]'
+    kind: display
+  - id: copy
+    selector: '[data-testid="calculator-options-copy"]'
+    kind: interactive
+  - id: keypad
+    selector: '[data-testid="calculator-keypad"]'
+    kind: display
+  - id: key-four
+    selector: '[data-testid="calculator-key-4"]'
+    kind: interactive
+  - id: key-two
+    selector: '[data-testid="calculator-key-2"]'
+    kind: display
+  - id: key-equals
+    selector: '[data-testid="calculator-key-equals"]'
+    kind: interactive
+  - id: more
+    selector: '[data-testid="calculator-more"]'
+    kind: interactive
+  - id: converter
+    selector: '[data-testid="calculator-conversion-result"]'
+    kind: display
+  - id: source
+    selector: '[data-testid="calculator-unit-source"]'
+    kind: interactive
+  - id: target
+    selector: '[data-testid="calculator-unit-target"]'
+    kind: interactive
+    optional: true
+  - id: swap
+    selector: '[data-testid="calculator-unit-swap"]'
+    kind: interactive
+  - id: base
+    selector: '[data-testid="calculator-base"]'
+    kind: interactive
+  - id: bases
+    selector: '[data-testid="calculator-base-conversions"]'
+    kind: display
+  - id: bits
+    selector: '[data-testid="calculator-bits"]'
+    kind: display
+  - id: lowest-bit
+    selector: '[data-testid="calculator-bit-0"]'
+    kind: interactive
+  - id: payment
+    selector: '[data-testid="calculator-more-pmt"]'
+    kind: interactive
+  - id: principal
+    selector: '[data-testid="calculator-finance-principal"]'
+    kind: interactive
+  - id: rate
+    selector: '[data-testid="calculator-finance-rate"]'
+    kind: interactive
+  - id: periods
+    selector: '[data-testid="calculator-finance-periods"]'
+    kind: interactive
+  - id: calculate-payment
+    selector: '[data-testid="calculator-finance-submit"]'
+    kind: interactive
+  - id: enable
+    selector: '[data-testid="module-action-enable-calculator"]'
+    kind: interactive
+  - id: disable
+    selector: '[data-testid="module-action-disable-calculator"]'
+    kind: interactive
+  - id: open-installed
+    selector: '[data-testid="module-action-open-calculator-calculator"]'
+    kind: display
+-->
+
+## Tools 计算器
+
+在一个独立签名模块中提供基本、科学、财务、程序员和纯键盘模式。
+
+
+<!-- feature
 id: F-Modules-1
 status: partial
 area: modules/core-startup

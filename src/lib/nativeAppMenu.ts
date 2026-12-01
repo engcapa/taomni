@@ -116,6 +116,7 @@ export function buildAppMenuSpec(params: BuildAppMenuParams): AppMenuSpec {
     { type: "item", id: "file-explorer", label: t("menu.fileExplorer"), action: "file-explorer" },
     { type: "item", id: "mail-unified", label: t("tabs.mailUnified"), action: "mail-unified" },
     { type: "item", id: "mfa", label: t("menu.mfa"), action: "mfa" },
+    { type: "item", id: "calculator", label: t("menu.calculator"), action: "calculator" },
     { type: "item", id: "network-tools", label: t("menu.networkTools"), action: "tools" },
     { type: "separator" },
     { type: "item", id: "settings", label: t("menu.settings"), action: "settings", accelerator: "CmdOrCtrl+," },

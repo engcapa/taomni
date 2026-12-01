@@ -11622,6 +11622,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "taomni-plugin-calculator"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "taomni-plugin-api",
+ "taomni-plugin-sdk",
+ "tempfile",
+]
+
+[[package]]
 name = "taomni-plugin-mail"
 version = "0.1.60"
 dependencies = [

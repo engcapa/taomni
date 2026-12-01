@@ -162,6 +162,8 @@ def capabilities(cases, mode: str) -> list[str]:
                 result.add("signed-taoffice-visio")
             if "taoffice_signed_image" in fixtures:
                 result.add("signed-taoffice-image")
+            if "calculator_signed" in fixtures:
+                result.add("signed-calculator")
             if "module_signed_voice_archive" in fixtures:
                 result.add("signed-local-voice")
             if "module_signed_sockscap_archive" in fixtures:
