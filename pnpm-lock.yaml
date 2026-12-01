@@ -306,6 +306,12 @@ importers:
         specifier: ^8.21.3
         version: 8.21.3
 
+  src-tauri/plugins/calculator:
+    dependencies:
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
+
   src-tauri/plugins/taoffice-excel:
     dependencies:
       '@betteroffice/xlsx':
