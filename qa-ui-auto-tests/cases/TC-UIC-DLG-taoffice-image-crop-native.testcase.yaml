@@ -55,10 +55,17 @@ steps:
     selector: '[data-testid="explorer-address"]'
     key: Enter
 - click: '[data-testid="explorer-file-row"][data-name="transparent.png"]'
-- click: '[data-testid="explorer-cmd-open-with"]'
 - press:
-    selector: '[data-testid="file-open-with-taoffice"]'
+    selector: '[data-testid="explorer-cmd-open-with"]'
     key: Enter
+- wait_for: '[data-testid="file-open-with-taoffice"]'
+- press: Home
+- &id001
+  press: ArrowDown
+- *id001
+- *id001
+- wait_for: '[data-testid="file-open-with-taoffice"][data-active="true"]'
+- press: Enter
 - press:
     selector: '[data-testid="taoffice-image-crop"]:enabled'
     key: Enter
@@ -89,41 +96,41 @@ verification:
     - UI-DLG-03
     - UI-DLG-06
     actions:
-    - 19
+    - 25
     checkpoints:
-    - step: 21
+    - step: 27
       expectation: The modal references the expected title.
-    - step: 22
+    - step: 28
       expectation: All edges fit the viewport.
-    - step: 23
+    - step: 29
       expectation: The first control has focus.
     results:
-    - 21
-    - 22
-    - 23
+    - 27
+    - 28
+    - 29
   - id: focus-cycle
     requirement: Tab wraps at both ends. Escape closes this form and restores the logical opener.
     ui_standard:
     - UI-DLG-04
     - UI-DLG-07
     actions:
-    - 24
-    - 26
-    - 28
+    - 30
+    - 32
+    - 34
     checkpoints:
-    - step: 25
+    - step: 31
       expectation: Reverse Tab reaches the last action.
-    - step: 27
+    - step: 33
       expectation: Forward Tab returns to the first control.
-    - step: 29
+    - step: 35
       expectation: The form is closed.
-    - step: 30
+    - step: 36
       expectation: The logical opener has focus.
     results:
-    - 25
-    - 27
-    - 29
-    - 30
+    - 31
+    - 33
+    - 35
+    - 36
   visual:
   - check: Viewport fit
     method: automated

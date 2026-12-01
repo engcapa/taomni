@@ -25,7 +25,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - click: '[data-testid="explorer-file-row"][data-name="oriented.jpg"]'
 - click: '[data-testid="explorer-cmd-open-with"]'
-- press: {selector: '[data-testid="file-open-with-taoffice"]', key: Enter}
+- click: '[data-testid="file-open-with-taoffice"]'
 - wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-raster-size"][data-width="8"][data-height="12"]', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-image-rotate-right"]', key: Space}
 - wait_for: '[data-testid="taoffice-raster-size"][data-width="12"][data-height="8"]'

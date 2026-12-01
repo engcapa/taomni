@@ -24,8 +24,14 @@ dialogs:
       - &image_address_fill {fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}}
       - &image_address_enter {press: {selector: '[data-testid="explorer-address"]', key: Enter}}
       - &image_select {click: '[data-testid="explorer-file-row"][data-name="transparent.png"]'}
-      - &image_open_with {click: '[data-testid="explorer-cmd-open-with"]'}
-      - &image_edit {press: {selector: '[data-testid="file-open-with-taoffice"]', key: Enter}}
+      - &image_open_with {press: {selector: '[data-testid="explorer-cmd-open-with"]', key: Enter}}
+      - &image_menu_ready {wait_for: '[data-testid="file-open-with-taoffice"]'}
+      - &image_menu_start {press: Home}
+      - &image_menu_next {press: ArrowDown}
+      - *image_menu_next
+      - *image_menu_next
+      - &image_menu_selected {wait_for: '[data-testid="file-open-with-taoffice"][data-active="true"]'}
+      - &image_edit {press: Enter}
       - &image_crop {press: {selector: '[data-testid="taoffice-image-crop"]:enabled', key: Enter}}
   - slug: taoffice-image-crop-native
     title: The signed Image crop dialog returns keyboard focus to the current document
@@ -57,6 +63,12 @@ dialogs:
       - *image_address_enter
       - *image_select
       - *image_open_with
+      - *image_menu_ready
+      - *image_menu_start
+      - *image_menu_next
+      - *image_menu_next
+      - *image_menu_next
+      - *image_menu_selected
       - *image_edit
       - *image_crop
   - slug: excel-find-browser
