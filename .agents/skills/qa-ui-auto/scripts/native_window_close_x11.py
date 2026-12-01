@@ -1,7 +1,9 @@
 """Request normal closure of one X11 window owned by this QA launcher only."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import re
 import subprocess
 
 from native_webdriver_transport import WebDriverError
@@ -62,8 +64,15 @@ def close_x11_application_window(application: Path, processes: dict[int, str]) -
 
 
 def x11_window_closed(observation: dict) -> bool:
-    # XID reuse by another owner is not proof that the old window disappeared.
-    # Require that exact native surface to be absent, not just its title or PID.
-    observation["window_closed"] = all(
-        xid != observation["window_id"] for xid, _ in managed_windows())
+    # The window manager may already have withdrawn the window from its list.
+    # Query the actual XID, including if it has been reused by another owner.
+    xid = observation["window_id"]
+    result = subprocess.run(["xprop", "-id", xid],
+                            env={**os.environ, "LC_ALL": "C"},
+                            capture_output=True, text=True, timeout=5)
+    if result.returncode != 0:
+        missing = re.search(r"Resource id in failed request:\s+(0x[0-9a-f]+)", result.stderr)
+        if "BadWindow" not in result.stderr or not missing or int(missing.group(1), 16) != int(xid, 16):
+            raise WebDriverError("Could not observe the owned X11 window: " + result.stderr.strip())
+    observation["window_closed"] = result.returncode != 0
     return observation["window_closed"]
