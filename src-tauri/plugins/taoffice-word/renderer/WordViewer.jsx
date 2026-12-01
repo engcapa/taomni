@@ -1,3 +1,5 @@
+export { createDocument } from "./createDocument.js";
+
 import {
   docxPreviewBytes, editWordStructure, wordDocumentForStructure, WORD_BODY_STRUCTURE, WORD_REVIEW_PARTS,
 } from "./docxPackage.js";

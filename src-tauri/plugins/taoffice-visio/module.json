@@ -3,7 +3,7 @@
   "slug": "taoffice-visio",
   "name": "TaOffice Visio",
   "description": "Open and edit draw.io diagrams, preview and edit Visio files, and export editable draw.io or individual SVG and PDF pages.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

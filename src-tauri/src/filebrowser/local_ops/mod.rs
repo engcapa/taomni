@@ -181,9 +181,18 @@ pub async fn local_create_entry(
     dest_dir: String,
     name: String,
     directory: bool,
+    content: Option<Vec<u8>>,
 ) -> Result<String, String> {
     blocking(move || {
-        transfer::create_entry(Path::new(&dest_dir), &name, directory).map_err(|e| e.to_string())
+        let dest_dir = Path::new(&dest_dir);
+        let result = match content {
+            Some(_) if directory => {
+                return Err("invalid_input: A folder cannot have file content".into());
+            }
+            Some(content) => transfer::create_file_with_content(dest_dir, &name, &content),
+            None => transfer::create_entry(dest_dir, &name, directory),
+        };
+        result.map_err(|e| e.to_string())
     })
     .await
 }

@@ -1,0 +1,189 @@
+id: TC-TAOFFICE-128
+title: Create TaOffice files through File Explorer on browser preview
+description: Select each generated format and verify its own workspace and a new Explorer row.
+covers: [F-EXPLORER-1, F-FILEOPEN-1]
+tags: [taoffice, file-open, ui-contract, taoffice-word, taoffice-excel, taoffice-ppt, taoffice-pdf, taoffice-visio, taoffice-project, taoffice-image]
+modes: [browser]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02, UI-INP-02, UI-INP-07, UI-PAT-15, UI-SEL-01]
+timeout_sec: 540
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: explorer-office-create
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.modules.taoffice-pdf.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.modules.taoffice-visio.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.modules.taoffice-project.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.modules.taoffice-image.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="notes.txt"]', timeout_sec: 45}
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- assert_labelledby_text: {selector: '[data-testid="explorer-new-file-dialog"]', equals: New TaOffice file}
+- assert_focus_on: '[data-testid="explorer-new-file-type"]'
+- press: Shift+Tab
+- assert_focus_on: '[data-testid="explorer-new-file-create"]'
+- press: Escape
+- assert_focus_on: '[data-testid="explorer-cmd-new"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/New Word document.docx', absent: true}
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Invalid.txt'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="explorer-new-file-name"]', name: aria-invalid, equals: 'true'}
+- assert_text: {selector: '[data-testid="explorer-new-file-error"]', contains: .docx}
+- press: Escape
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: docx}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.docx'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]:enabled', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.docx"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: xlsx}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.xlsx'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.xlsx"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: pptx}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pptx'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-ppt"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.pptx"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: pdf}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pdf'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page"][data-ready="true"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.pdf"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: vsdx}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.vsdx'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.vsdx"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: drawio}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.drawio'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.drawio"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: mppx}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.mppx'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-project"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-add-task"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.mppx"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: png}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.png'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-raster-size"][data-width="1024"][data-height="768"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.png"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- select_option: {selector: '[data-testid="explorer-new-file-type"]', value: jpg}
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.jpg'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-raster-size"][data-width="1024"][data-height="768"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
+- assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.jpg"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-file"]'
+- fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.docx'}
+- press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
+- assert_text: {selector: '[data-testid="explorer-new-file-error"]', contains: already exists}
+- press: Escape
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/Explorer template (2).docx', absent: true}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: dialog-and-cancel
+    ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: The TaOffice creation form is labelled, wraps focus, and cancels without a write.
+    actions: [18, 23]
+    checkpoints:
+    - {step: 19, expectation: 'The dialog has the TaOffice creation title.'}
+    - {step: 20, expectation: 'The format selector owns the initial focus.'}
+    - {step: 22, expectation: 'Shift+Tab wraps to the create button.'}
+    - {step: 24, expectation: 'Escape returns focus to Explorer New.'}
+    - {step: 25, expectation: 'Cancelling leaves the proposed path absent.'}
+    results: [19, 20, 22, 24, 25]
+  - id: invalid-extension
+    ui_standard: [UI-INP-02, UI-INP-07]
+    requirement: Submitting an incompatible suffix keeps the filename field available with an associated error.
+    actions: [29]
+    checkpoints:
+    - {step: 30, expectation: 'The name is marked invalid.'}
+    - {step: 31, expectation: 'The error identifies the selected DOCX suffix.'}
+    results: [30, 31]
+  - id: create-and-open
+    ui_standard: [UI-SEL-01, UI-INP-07, UI-PAT-15]
+    requirement: The selected format publishes a usable file and opens it in its independent TaOffice workspace.
+    actions: [37, 46, 55, 64, 73, 82, 91, 100, 109]
+    checkpoints:
+    - {step: 38, expectation: 'The DOCX document has reached its usable workspace surface.'}
+    - {step: 41, expectation: 'Explorer lists the created .docx file in the originating folder.'}
+    - {step: 47, expectation: 'The XLSX document has reached its usable workspace surface.'}
+    - {step: 50, expectation: 'Explorer lists the created .xlsx file in the originating folder.'}
+    - {step: 56, expectation: 'The PPTX document has reached its usable workspace surface.'}
+    - {step: 59, expectation: 'Explorer lists the created .pptx file in the originating folder.'}
+    - {step: 65, expectation: 'The PDF document has reached its usable workspace surface.'}
+    - {step: 68, expectation: 'Explorer lists the created .pdf file in the originating folder.'}
+    - {step: 74, expectation: 'The VSDX document has reached its usable workspace surface.'}
+    - {step: 77, expectation: 'Explorer lists the created .vsdx file in the originating folder.'}
+    - {step: 83, expectation: 'The DRAWIO document has reached its usable workspace surface.'}
+    - {step: 86, expectation: 'Explorer lists the created .drawio file in the originating folder.'}
+    - {step: 92, expectation: 'The MPPX document has reached its usable workspace surface.'}
+    - {step: 95, expectation: 'Explorer lists the created .mppx file in the originating folder.'}
+    - {step: 101, expectation: 'The PNG document has reached its usable workspace surface.'}
+    - {step: 104, expectation: 'Explorer lists the created .png file in the originating folder.'}
+    - {step: 110, expectation: 'The JPG document has reached its usable workspace surface.'}
+    - {step: 113, expectation: 'Explorer lists the created .jpg file in the originating folder.'}
+    results: [38, 41, 47, 50, 56, 59, 65, 68, 74, 77, 83, 86, 92, 95, 101, 104, 110, 113]
+  - id: preserve-name
+    ui_standard: [UI-INP-02, UI-INP-07]
+    requirement: An exact-name conflict stays visible and does not create a numbered substitute.
+    actions: [117]
+    checkpoints:
+    - {step: 118, expectation: 'The name conflict appears beside the filename.'}
+    - {step: 120, expectation: 'No numbered variant was written.'}
+    results: [118, 120]
+  visual:
+  - {check: Dialog and activated workspace, method: automated, reason: Checks title and focus and waits for the format's usable document surface.}
+  native:
+  - {check: Signed module and folder write, method: external, reason: TC-TAOFFICE-129 exercises the signed renderers and native filesystem.}

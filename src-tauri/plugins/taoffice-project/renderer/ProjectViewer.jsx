@@ -1,3 +1,5 @@
+export { createDocument } from "./createDocument.js";
+
 import { MAX_TASK_NAME, parseProject, projectCopy } from "./projectXml.js";
 import { readProject } from "./projectImport.js";
 import { recalculateSchedule, scheduleModel } from "./projectSchedule.js";

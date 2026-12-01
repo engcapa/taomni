@@ -1,3 +1,5 @@
+export { createDocument } from "./createDocument.js";
+
 import { legacyWorkbookFormat, openWorkbook, ROWS, COLUMNS } from "./workbook.js";
 import { Worksheet } from "./Worksheet.jsx";
 import { useWorkbookEdits } from "./useWorkbookEdits.js";

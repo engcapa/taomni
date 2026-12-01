@@ -1,3 +1,5 @@
+export { createDocument } from "./createPresentation.js";
+
 import { LayoutTemplate, Square, TextCursorInput } from "lucide-react";
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";

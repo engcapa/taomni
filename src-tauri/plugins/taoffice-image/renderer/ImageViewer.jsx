@@ -1,3 +1,5 @@
+export { createDocument } from "./createDocument.js";
+
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { usePendingAction } from "../../../crates/taomni-plugin-api/frontend/ui/usePendingAction";
 import { readImagePreview } from "./imagePreview.js";

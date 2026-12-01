@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.10
+# TaOffice 重设计方案 v2.11
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.10 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ f774dcee9` | 2026-12-01 |
+| v2.11 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 4855d149d` | 2026-12-01 |
 
+- v2.11 增加 Explorer 新建 TaOffice 文件及配套核验。参见 TASK-13 和 AC-16。
 - v2.10 收录会话新增的独立工作区、旧版与宏文件、Project 工作簿与 MPP、Visio 双向 draw.io 交换。§6 的实施表和追踪表共同作为开发入口，§8 逐项验收。
 - v2.8 确认的六项验收调整继续按 DEC-09 执行。v2.9 将后续评审采纳的草稿、保存传输、Microsoft 365 分批工作流、编辑器验证及其它格式交付决策写入 DEC-10 和 TASK-02 至 TASK-09。[四份原型评审与确认记录](taoffice-redesign-v2.6-review.md) · [全系列技术选型评审](taoffice-redesign-selection-review.md)
 - 四份产品原型为 [Word](taoffice-prototype-word.html)、[Excel](taoffice-prototype-excel.html)、[PPT](taoffice-prototype-ppt.html) 和 [PDF](taoffice-prototype-pdf.html)。[恢复与草稿状态原型](taoffice-prototype-recovery.html) 单独演示跨模块流程。
@@ -352,6 +353,16 @@ TaOffice 按钮展开靠近左轨的抽屉，含 Word、Excel、PPT、PDF、Visi
 
 对应 UI-STANDARD 为 UI-PNL-03/08、UI-POP-01/03、UI-TAB-02/03、UI-FOC-02、UI-PAT-15、UI-SRF-01。以截图的红点位置为插入基准，沿用左轨的紧凑与带名称样式。
 
+### 5.4 File Explorer 新建 TaOffice 文件
+
+File Explorer 的「新建」菜单和目录空白处菜单提供「TaOffice 文件…」。入口复用现有新建对话框。选择文件类型时填入建议文件名，用户可以改名，扩展名须和所选格式匹配。创建成功后刷新 Explorer，在原目录选中新文件，并打开对应的独立 TaOffice 工作区。返回 Explorer 时仍选中该文件。
+
+新建类型为 Word `.docx`、Excel `.xlsx`、PowerPoint `.pptx`、PDF `.pdf`、Visio `.vsdx` 与 `.drawio`、Project `.mppx`、Image `.png` 与 `.jpg`。初始文档分别包含可输入段落、空白工作表、空白幻灯片、空白页、空白图页、带工作日历的空项目或空白位图。Video 从媒体文件打开和导出。旧格式、含宏格式和 MPP 适用各自的导入或导出约定。
+
+各签名插件在自己的前端入口提供可选 `createDocument(extension)`。回调只接收扩展名并返回规范文件字节。Core 使用当前启用的签名模块和现有文件关联，模块版本或创建会话变化时重新核对调用归属。缺少生成器时在对话框提示安装、启用或更新插件。模板与格式依赖随模块交付，沿用 `coreApiVersion` 1。
+
+Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内容的精确文件名创建，内容限制为 4 MiB。原生在目标目录暂存完整内容后原子发布。目标已经存在、格式生成失败或写入失败时保留输入，用户可改名或重试。创建期间显示进度并防重复提交。对话框的标签、错误、Esc、焦点返回和 IME 按 UI-BTN-04、UI-SEL-01、UI-INP-02/06/07、UI-DLG-03/04/06/07、UI-FOC-02 和 UI-PAT-15 验收。
+
 ## 6. 实施顺序
 
 开发完成可以按工作包验收。首批 Office 增强版在同一候选版本验收核心编辑、原路径保存、同格式往返和实际签名包。原路径写入的核心契约是首批四个模块生产启用的共同依赖，语料与交互实现可先使用已有副本发布通路验证。zip 升级作为独立的核心变更优先推进，后续模块按自身包边界落地。
@@ -370,6 +381,7 @@ TaOffice 按钮展开靠近左轨的抽屉，含 Word、Excel、PPT、PDF、Visi
 | TASK-10 旧格式与 Project 交换 | Word/Excel 增补 `.doc`、`.xls`、`.docm`、`.xlsm` 打开与原件保护。Project 插件负责 XLSX 导入导出、工作日历公式、甘特和 MPP 导出。 | AC-12/13，§5.1，V-01 至 V-04。 |
 | TASK-11 Visio draw.io 双向交换 | Visio 的原格式导出、`.drawio` 识别、隔离画布与文件编辑由签名插件负责。核心扩展文档路由，共享解析和渲染资产由插件 API 持有。 | AC-14，§5.2，V-01 至 V-04、V-06。 |
 | TASK-12 独立工作区 | 主导航、Tao Notepad 视图、TaOffice 抽屉、六类独立工作区、Tools 入口及打开方式统一路由。复用当前窗口的多标签、关闭保护及模块状态。 | AC-15，§5.3，V-01 至 V-03、V-06。 |
+| TASK-13 Explorer 新建 TaOffice 文件 | Explorer 菜单、对话框、创建操作、Core 文件写入及签名模块的空白文档生成器。更新模块清单、生产构建和用例目录。 | AC-16，§5.4，V-01 至 V-04、V-06。 |
 
 ### 6.1 开发与验收追踪
 
@@ -389,6 +401,7 @@ TaOffice 按钮展开靠近左轨的抽屉，含 Word、Excel、PPT、PDF、Visi
 | TASK-10 | 旧格式预览、Project 模块工作簿和 Windows MPP 宿主 | AC-12/13，TC-TAOFFICE-029/030/049/050/053/054/107–110，MPP 写出和重开待实机验证 |
 | TASK-11 | VSD/VSDX → draw.io 导出、draw.io 文档编辑 | AC-14，TC-TAOFFICE-120/121，TC-TAOFFICE-122/123 |
 | TASK-12 | 主导航、工作区标签、文件路由和关闭保护 | AC-15，TC-TAOFFICE-124/125，并迁移受影响的现有入口用例 |
+| TASK-13 | Explorer 创建、模块模板及打开路由 | AC-16，TC-TAOFFICE-128/129、文件写入单测及原应用读回 |
 
 ## 7. 决策记录
 
@@ -408,6 +421,7 @@ TaOffice 按钮展开靠近左轨的抽屉，含 Word、Excel、PPT、PDF、Visi
 | DEC-12 Project 交换 | Excel 表能编辑工期、起止和前置，自动重算和刷新甘特，导回保存日历及排程。MPP 用 Windows 已激活的 Microsoft Project 生成，范围为导出。 | 本会话用户已定 XLSX 往返和 MPP 仅导出。MPP 平台实现依据 §5.1。 | TASK-10，AC-13 |
 | DEC-13 Visio 交换 | VSD/VSDX 导出可编辑 draw.io。打开 draw.io 在独立 Visio 工作区编辑，另存继续保留 draw.io 对象与样式。 | 本会话用户已定双向交换和编辑保真。沿用现有文件打开与另存交互。 | TASK-11，AC-14 |
 | DEC-14 主导航 | 截图红点位置加入独立 Tao Notepad，TaOffice 抽屉紧随其后。抽屉六个模块各自进入独立大视图。图像和视频归 Tools。「打开方式」进入相同工作区。 | 本会话用户已定布局和路由。 | TASK-12，AC-15 |
+| DEC-15 Explorer 新建 | 从「新建」对话框选择格式，当前插件生成文件，Core 发布到当前目录并打开工作区。 | 本会话用户指定 File Explorer 入口。格式和对话框根据各插件的编辑能力及现有 Explorer 流程确定。 | TASK-13，AC-16 |
 
 ### 7.1 回退与历史变更
 
@@ -435,6 +449,7 @@ TaOffice 按钮展开靠近左轨的抽屉，含 Word、Excel、PPT、PDF、Visi
 | AC-13 Project 交换 | 导出含工作时间和假日例外的项目。在 Excel 修改任务工期、开始、结束及前置，核对受影响任务、动态甘特和其它任务。修改后导回核对任务 ID、排程、资源、依赖、基线与日历。对循环与不合法日期给出反馈。适用工作簿边界见 §5.1。Windows 用激活的 Microsoft Project 导出并重开 MPP，核对任务、前置和日历。 | TASK-10 · V-01/02/03/04 |
 | AC-14 Visio 与 draw.io | 从两页 VSD/VSDX 导出，独立读回样式、连接器、分组并在 draw.io Desktop 编辑保存。再把含压缩页、富文本、连接线、嵌入图片和不同形状的 .drawio 从 Explorer 打开。移动并缩放形状、编辑标签和填充、撤销重做，切页后另存副本。重开核对页、几何、边、未涉及对象样式及源摘要。坏文件给出反馈，退出或取消保存按窗口焦点规则处理。 | TASK-11 · V-01/02/03/04 |
 | AC-15 独立工作区 | 紧凑或带名称左轨按 §5.3 显示。键盘打开 TaOffice 抽屉，按 Escape 核对焦点，选择六项逐个进入独立视图。用 Explorer 的「打开方式」和最近文件打开 Notepad、Word、Excel、PPT、PDF、Visio、Project，核对每个标签只出现在所属视图。跨视图往返保持草稿、选区和激活页。Tools 上可访问图像与视频。用退出与关闭对话框核对未保存保护和原窗口。 | TASK-12 · V-01/02/03/06 |
+| AC-16 Explorer 新建 | 从菜单用键盘选择格式和文件名。每种格式由插件生成可重开的文件，创建后进入对应独立工作区，返回 Explorer 可定位文件。验证原应用读回、重名保护、取消、停用恢复、路径归属、IME 和主题。 | TASK-13 · V-01/02/03/04/06 |
 
 ### 8.1 验证层与三端运行
 

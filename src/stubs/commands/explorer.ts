@@ -312,6 +312,14 @@ export async function invokeExplorer<T>(command: string, args: Record<string, an
     case "local_create_entry": {
       validName(args.name);
       const parent = await directory(args.destDir);
+      if (args.content != null) {
+        if (args.directory || !Array.isArray(args.content) || !args.content.length || args.content.length > 4 * 1024 * 1024) {
+          throw new Error("invalid_input: New document content must be between 1 byte and 4 MiB");
+        }
+        const path = `${parent}/${args.name}`;
+        await vfsWriteBytes(path, Uint8Array.from(args.content).buffer, true);
+        return path as T;
+      }
       const dot = args.directory ? -1 : args.name.lastIndexOf(".");
       const stem = dot > 0 ? args.name.slice(0, dot) : args.name;
       const extension = dot > 0 ? args.name.slice(dot) : "";

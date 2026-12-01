@@ -123,6 +123,6 @@ export function localRenameEntry(path: string, name: string): Promise<string> {
   return invoke("local_rename_entry", { path, name });
 }
 
-export function localCreateEntry(destDir: string, name: string, directory: boolean): Promise<string> {
-  return invoke("local_create_entry", { destDir, name, directory });
+export function localCreateEntry(destDir: string, name: string, directory: boolean, content?: Uint8Array): Promise<string> {
+  return invoke("local_create_entry", { destDir, name, directory, content: content && Array.from(content) });
 }

@@ -1,3 +1,5 @@
+export { createDocument } from "./createDocument.js";
+
 import { openPdf, PasswordResponses } from "./pdfDocument.js";
 import { stepPageScale } from "./pdfGeometry.js";
 import { PdfPage } from "./PdfPage.jsx";

@@ -16810,6 +16810,13 @@ controls:
   - id: explorer-new-typed-file
     selector: '[data-testid="explorer-new-typed-file"]'
     kind: interactive
+  - id: explorer-new-taoffice-file
+    selector: '[data-testid="explorer-new-taoffice-file"]'
+    kind: interactive
+  - id: explorer-context-new-taoffice-file
+    selector: '[data-testid="explorer-context-new-taoffice-file"]'
+    kind: interactive
+    optional: true
   - id: explorer-context-new-typed-file
     selector: '[data-testid="explorer-context-new-typed-file"]'
     kind: interactive
@@ -16825,6 +16832,10 @@ controls:
   - id: explorer-new-file-error
     selector: '[data-testid="explorer-new-file-error"]'
     kind: display
+  - id: explorer-new-file-unavailable
+    selector: '[data-testid="explorer-new-file-unavailable"]'
+    kind: display
+    optional: true
   - id: explorer-new-file-cancel
     selector: '[data-testid="explorer-new-file-cancel"]'
     kind: interactive

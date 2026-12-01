@@ -3,7 +3,7 @@
   "slug": "taoffice-excel",
   "name": "TaOffice Excel",
   "description": "Edit, save and recover XLSX workbooks offline. Create tables and pivot summaries, calculate formulas, and sort or filter data. Preview XLSM, XLS, XLSB and ODS.",
-  "version": "0.4.10",
+  "version": "0.4.11",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",
