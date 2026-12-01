@@ -140,7 +140,7 @@ class BuildPipelineTests(unittest.TestCase):
                     'signed-mail', 'signed-screenshot', 'signed-vnc-server', 'signed-servers',
                     'signed-voice', 'signed-sockscap', 'signed-taoffice-video', 'signed-taoffice-pdf',
                     'signed-taoffice-excel', 'signed-taoffice-word', 'signed-taoffice-project',
-                    'signed-taoffice-ppt', 'signed-taoffice-visio', 'signed-taoffice-image', rdp_server_signer,
+                    'signed-taoffice-ppt', 'signed-taoffice-visio', 'signed-calculator', 'signed-taoffice-image', rdp_server_signer,
                 ],
             )
             self.assertIn(f'execute-{platform}-native', jobs['summarize']['needs'])
@@ -153,6 +153,9 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(jobs['signed-mail']['with']['module'], 'mail')
         self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-mail')", jobs['signed-mail']['if'])
         self.assertIn('signed-screenshot', jobs['summarize']['needs'])
+        self.assertIn('signed-calculator', jobs['summarize']['needs'])
+        self.assertEqual(jobs['signed-calculator']['with']['module'], 'calculator')
+        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-calculator')", jobs['signed-calculator']['if'])
         self.assertEqual(jobs['signed-screenshot']['with']['module'], 'screenshot')
         self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-screenshot')", jobs['signed-screenshot']['if'])
         self.assertIn('signed-vnc-server', jobs['summarize']['needs'])

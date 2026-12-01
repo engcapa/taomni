@@ -357,6 +357,32 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
             helpers["stage_frontend"](trusted, payload, source, tooling, slug)
             self.assertEqual((payload / "frontend/screenshot-ocr/eng.traineddata.gz").read_bytes(), changed.read_bytes())
 
+    def test_calculator_stages_the_verified_renderer_and_decimal_license(self):
+        helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))
+        source, tooling, slug = "a" * 40, "b" * 40, "calculator"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = root / "unsigned-calculator"
+            payload.mkdir()
+            shutil.copyfile(ROOT / "src-tauri/plugins" / slug / "module.json", payload / "module.json")
+            trusted = root / "trusted-frontend"
+            trusted.mkdir()
+            (trusted / "index.js").write_bytes(b"export default function Calculator() {}")
+            license = trusted / "Decimal.js-LICENSE.md"
+            with self.assertRaisesRegex(ValueError, "Unexpected files"):
+                helpers["frontend_files"](trusted, slug, with_receipt=False)
+            license.write_bytes(b"decimal license fixture")
+            files = helpers["frontend_files"](trusted, slug, with_receipt=False)
+            receipt = helpers["frontend_receipt"](files, source, tooling, slug)
+            (trusted / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+            license.write_bytes(b"changed while staging")
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+            license.write_bytes(b"decimal license fixture")
+            helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+            self.assertEqual(set(receipt["files"]), {"index.js", license.name})
+            self.assertEqual((payload / "frontend" / license.name).read_bytes(), license.read_bytes())
+
     def test_visio_stages_the_verified_drawio_editor_and_licenses(self):
         helpers = runpy.run_path(str(ROOT / "scripts/stage-vnc-frontend.py"))
         source, tooling, slug = "a" * 40, "b" * 40, "taoffice-visio"
