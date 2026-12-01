@@ -4,8 +4,8 @@ import { openPdf, PasswordResponses } from "./pdfDocument.js";
 import { stepPageScale } from "./pdfGeometry.js";
 import { PdfPageStrip } from "./PdfPageStrip.jsx";
 import { usePdfPageStrip } from "./usePdfPageStrip.js";
-import { PdfOutline, PdfSearch } from "./PdfNavigation.jsx";
-import { PdfThumbnails } from "./PdfThumbnails.jsx";
+import { PdfSearch } from "./PdfNavigation.jsx";
+import { PdfNavigationRail } from "./PdfNavigationRail.jsx";
 import { PdfPassword } from "./PdfPassword.jsx";
 import { PdfForms } from "./PdfForms.jsx";
 import { PdfEditPanel } from "./PdfEditPanel.jsx";
@@ -39,6 +39,7 @@ export default function PdfViewer({ document: source, active, api }) {
   const [zoom, setZoom] = useState(null);
   const [rotation, setRotation] = useState(0);
   const [navigation, setNavigation] = useState("thumbnails");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [tab, setTab] = useState("home");
   const [ribbonExpanded, setRibbonExpanded] = useState(true);
   const [fieldListOpen, setFieldListOpen] = useState(false);
@@ -53,8 +54,8 @@ export default function PdfViewer({ document: source, active, api }) {
   const searchInput = useRef(null);
   const searchReturnFocus = useRef(null);
   const thumbnailButton = useRef(null);
-  const focusThumbnails = useRef(false);
-  const outlineButton = useRef(null);
+  const railReturnFocus = useRef(null);
+  const focusRailPanel = useRef(false);
   const ribbon = useRef(null);
   const published = useRef(null);
   const credential = useRef(null);
@@ -156,10 +157,6 @@ export default function PdfViewer({ document: source, active, api }) {
   function changeZoom(step) {
     if (scale !== null) setZoom(stepPageScale(zoom ?? scale, step));
   }
-  function changeNavigation(next) {
-    setHighlight("");
-    setNavigation(next === navigation ? null : next);
-  }
   function activateTab(next) {
     if (next !== tab) setTool("");
     setTab(next);
@@ -184,25 +181,33 @@ export default function PdfViewer({ document: source, active, api }) {
     ribbon.current?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
   }
   function openSearch(origin) {
+    if (searchOpen) {
+      searchInput.current?.focus();
+      return;
+    }
     searchReturnFocus.current = origin;
-    if (navigation === "search") searchInput.current?.focus();
-    else changeNavigation("search");
+    setSearchOpen(true);
   }
   function closeSearch() {
-    changeNavigation(null);
-    searchReturnFocus.current?.focus();
+    setSearchOpen(false);
+    setHighlight("");
+    const origin = searchReturnFocus.current;
+    if (origin?.isConnected) origin.focus();
+    else viewport.current?.focus();
   }
-  function closeThumbnails() {
-    changeNavigation(null);
-    thumbnailButton.current?.focus();
+  function closeNavigation(origin = railReturnFocus.current ?? thumbnailButton.current) {
+    setNavigation(null);
+    if (origin?.isConnected) origin.focus();
+    else (ribbon.current?.querySelector('[role="tab"][aria-selected="true"]') ?? viewport.current)?.focus();
   }
-  function toggleThumbnails() {
-    if (navigation === "thumbnails") {
-      closeThumbnails();
-    } else {
-      focusThumbnails.current = true;
-      changeNavigation("thumbnails");
+  function toggleNavigation(next, origin) {
+    if (navigation === next) {
+      closeNavigation(origin);
+      return;
     }
+    railReturnFocus.current = origin;
+    focusRailPanel.current = true;
+    setNavigation(next);
   }
   function onViewportKey(event) {
     if (!active || !pdf || event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229
@@ -254,16 +259,16 @@ export default function PdfViewer({ document: source, active, api }) {
           aria-label={label("查找与视图", "Find and view")}>
           <Button data-testid="taoffice-pdf-fit" disabled={!pdf} aria-pressed={zoom === null}
             onClick={() => setZoom(null)}>{label("适应宽度", "Fit width")}</Button>
-          <Button data-testid="taoffice-pdf-find" disabled={!pdf} aria-expanded={navigation === "search"}
-            onClick={(event) => navigation === "search" ? closeSearch() : openSearch(event.currentTarget)}>
+          <Button data-testid="taoffice-pdf-find" disabled={!pdf} aria-expanded={searchOpen}
+            onClick={(event) => searchOpen ? closeSearch() : openSearch(event.currentTarget)}>
             {label("查找文字", "Find text")}
           </Button>
-          <Button ref={outlineButton} data-testid="taoffice-pdf-outline-toggle"
-            disabled={!pdf} aria-expanded={navigation === "outline"} onClick={() => changeNavigation("outline")}>
+          <Button data-testid="taoffice-pdf-outline-toggle" disabled={!pdf} aria-expanded={navigation === "outline"}
+            onClick={(event) => toggleNavigation("outline", event.currentTarget)}>
             {label("大纲", "Outline")}
           </Button>
           <Button ref={thumbnailButton} data-testid="taoffice-pdf-thumbnails-toggle" disabled={!pageCount}
-            aria-expanded={navigation === "thumbnails"} onClick={toggleThumbnails}>
+            aria-expanded={navigation === "thumbnails"} onClick={(event) => toggleNavigation("thumbnails", event.currentTarget)}>
             {label("缩略图", "Thumbnails")}
           </Button>
         </div>;
@@ -296,17 +301,14 @@ export default function PdfViewer({ document: source, active, api }) {
       {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {draft.draftError}
     </p>}
     {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
-    {pageError && <p role="alert" data-testid="taoffice-pdf-page-error">
-      {label("请输入文档范围内的页码。", "Enter a page number within the document.")}</p>}
-    {pdf && navigation === "search" && <PdfSearch pdf={pdf} layout={draft.layout} label={label} input={searchInput}
+    {pdf && searchOpen && <PdfSearch pdf={pdf} layout={draft.layout} label={label} input={searchInput}
       onMatch={(number, query) => { setHighlight(query); if (number) goSource(number); }}
       onClose={closeSearch} />}
     <div className="taoffice-pdf-reading">
-      {pdf && navigation === "outline" && <PdfOutline pdf={pdf} label={label} onGo={goSource}
-        onClose={() => { changeNavigation(null); outlineButton.current?.focus(); }} />}
-      {pdf && navigation === "thumbnails" && <PdfThumbnails pdf={pdf} layout={draft.layout}
-        page={currentPage} active={active} formRevision={previewRevision} initialFocus={focusThumbnails.current}
-        onSelect={go} onClose={closeThumbnails} label={label} />}
+      {pdf && navigation && <PdfNavigationRail pdf={pdf} layout={draft.layout} page={currentPage} active={active}
+        formRevision={previewRevision} mode={navigation} focusPanel={focusRailPanel.current}
+        onSelectPage={go} onGoSource={goSource} onClose={() => closeNavigation()} label={label}
+        onMode={(mode) => { focusRailPanel.current = false; setNavigation(mode); }} />}
       <div className="taoffice-pdf-viewport" ref={viewport} tabIndex={0} aria-label={source.name}
         data-testid="taoffice-pdf-viewport" onScroll={strip.onScroll} onKeyDown={onViewportKey}>
         {failure && <div className="taoffice-pdf-error">
@@ -336,7 +338,8 @@ export default function PdfViewer({ document: source, active, api }) {
       </div>
     </div>
     <PdfReadingBar ready={Boolean(pdf)} page={currentPage} pageCount={pageCount} pageInput={pageInput} pageError={pageError}
-      onPageInput={setPageInput} onPageError={setPageError} go={go} zoom={zoom} scale={scale} changeZoom={changeZoom}
+      onPageInput={setPageInput} onPageError={setPageError} go={go} scale={scale}
+      changeZoom={changeZoom} setZoom={setZoom}
       rotate={() => setRotation((value) => (value + 90) % 360)} encrypted={Boolean(engine?.host?.info.encrypted)} label={label} />
   </div>;
 }

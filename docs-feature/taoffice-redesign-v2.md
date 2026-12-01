@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.14
+# TaOffice 重设计方案 v2.15
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.14 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 8489187fc` 起 | 2026-12-02 |
+| v2.15 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ b815603a4` 起 | 2026-12-02 |
 
+- v2.15 补齐 PDF 原型的缩略图和大纲页签、独立查找栏与状态栏缩放滑块，对应 TASK-15 和 AC-18。
 - v2.14 增加 Word 混合格式编辑、Excel 选区外观、PPT 紧凑备注和 PDF 连续阅读，对应 TASK-15 和 AC-18。
 - v2.13 补充 Office 365 与本机 WPS 对照后的功能区、字体与段落、公式栏、幻灯片缩放及备注布局。参见 §1.2、TASK-15 和 AC-18。
 - v2.12 增加 diagrams.net 经典编辑器与 `.drawio` 默认保存规则。参见 TASK-14、DEC-16 和 AC-17。
@@ -60,6 +61,7 @@ Word、Excel、PPT、PDF 以四份高保真原型为布局和交互参照。功�
 - Excel 在「开始」提供水平对齐、字体色和背景填充，主按钮可复用最近一次所选颜色。色板与「更多」的所有权由触发按钮和菜单的可访问关联确定，关闭后焦点回到原按钮。选区格式统一时显示当前值，混合时显示未统一的状态。XLSX 选区格式由编辑会话写入样式及受影响工作表，可撤销和重做。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx)
 - PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
 - PDF 采用原型的纵向连续纸面。同一视口保留实际页尺寸、旋转和页间间距。滚动、PageUp、PageDown、页码、缩略图、大纲和查找使用同一当前页。缩放及页面几何变化按原始页标识保留阅读位置。只绘制阅读窗口附近的完整页面，当前页承接页内表单和标注。 [PDF 连续阅读](../src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js)
+- PDF 的左侧导航使用「缩略图」和「大纲」页签。查找栏独立开合，保留左侧所选页签。Esc 关闭当前导航或查找并返回其触发控件。状态栏右侧显示缩放滑块、步进命令和实际百分比，滑块方向键移动一个百分点，Home/End 到达 20%/400%。「适应宽度」继续应用当前视口的自动缩放。调整缩放后仍可在同一页继续阅读。 [PDF 导航](../src-tauri/plugins/taoffice-pdf/renderer/PdfNavigationRail.jsx) · [PDF 状态栏](../src-tauri/plugins/taoffice-pdf/renderer/PdfReadingBar.jsx)
 
 ## 2. 当前 Taomni 基线
 
@@ -427,7 +429,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-12 | 主导航、工作区标签、文件路由和关闭保护 | AC-15，TC-TAOFFICE-124/125，并迁移受影响的现有入口用例 |
 | TASK-13 | Explorer 创建、模块模板及打开路由 | AC-16，TC-TAOFFICE-128/129、文件写入单测及原应用读回 |
 | TASK-14 | Visio 隔离的 diagrams.net 编辑器、同格式提交与显式转换 | AC-17，TC-TAOFFICE-122/123、文档会话单测和独立格式读回 |
-| TASK-15 | `DocumentRibbon.jsx`、`WordParagraphEditor.jsx`、`WorkbookFormatRibbon.jsx`、`SlideViewport.jsx`、`usePdfPageStrip.js` | AC-18，TC-TAOFFICE-007/008/019/020/039/063/064/078/101/102/113/114/133/134，按模块保留原应用画面和可编辑文件 |
+| TASK-15 | `DocumentRibbon.jsx`、`WordParagraphEditor.jsx`、`WorkbookFormatRibbon.jsx`、`SlideViewport.jsx`、`usePdfPageStrip.js`、`PdfNavigationRail.jsx`、`PdfReadingBar.jsx` | AC-18，TC-TAOFFICE-007/008/019/020/039/063/064/078/101/102/113/114/133/134，按模块保留原应用画面和可编辑文件 |
 
 ## 7. 决策记录
 
@@ -479,7 +481,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | AC-15 独立工作区 | 紧凑或带名称左轨按 §5.3 显示。键盘打开 TaOffice 抽屉，按 Escape 核对焦点，选择六项逐个进入独立视图。用 Explorer 的「打开方式」和最近文件打开 Notepad、Word、Excel、PPT、PDF、Visio、Project，核对每个标签只出现在所属视图。跨视图往返保持草稿、选区和激活页。Tools 上可访问图像与视频。用退出与关闭对话框核对未保存保护和原窗口。 | TASK-12 · V-01/02/03/06 |
 | AC-16 Explorer 新建 | 从菜单用键盘选择格式和文件名。每种格式由插件生成可重开的文件，创建后进入对应独立工作区，返回 Explorer 可定位文件。验证原应用读回、重名保护、取消、停用恢复、路径归属、IME 和主题。 | TASK-13 · V-01/02/03/04/06 |
 | AC-17 draw.io 编辑与格式 | 在经典编辑器用形状库、连线、格式面板、编组、图层和多页编辑真实样本。检查剪贴板、撤销重做、应用主题、键盘和 IME。原路径保存后独立重开并核对物理文件、后缀和旧版备份。另存默认为 `.drawio`，显式选择 VSDX 才产生新格式。取消、冲突和转换失败保留图纸。对比独立编辑器的页面、对象、拓扑与样式。 | TASK-14 · V-01/02/03/04/06 |
-| AC-18 Office 桌面交互 | Word 在同段两种字号和字体间跨 run 选择，编辑、组合输入、撤销并重开原件核对格式。Excel 完成公式栏取消和提交，给数值与公式格的选区设置对齐及颜色，再清除、撤销并在重开后核对公式和样式。PPT 在普通视图切换备注、调整缩放及切页，按最终绘制几何选中对象并保存重开。PDF 在多页间连续滚动、用 PageUp 和 PageDown 导航，核对页码、缩略图和像素，再核对页面编辑及只读文件。窄窗中的查找和色板验证逐层 Escape 的焦点及宽窗还原。核对应用深浅主题和字号两端。 | TASK-15 · V-01/02/03/04/06 |
+| AC-18 Office 桌面交互 | Word 在同段两种字号和字体间跨 run 选择，编辑、组合输入、撤销并重开原件核对格式。Excel 完成公式栏取消和提交，给数值与公式格的选区设置对齐及颜色，再清除、撤销并在重开后核对公式和样式。PPT 在普通视图切换备注、调整缩放及切页，按最终绘制几何选中对象并保存重开。PDF 在多页间连续滚动、用 PageUp 和 PageDown 导航，核对页码、缩略图和像素。用方向键切到大纲，打开查找后保留大纲，从状态栏调整缩放后同一页重新绘制。再核对页面编辑及只读文件。窄窗中的查找和色板验证逐层 Escape 的焦点及宽窗还原。核对应用深浅主题和字号两端。 | TASK-15 · V-01/02/03/04/06 |
 
 ### 8.1 验证层与三端运行
 
@@ -522,6 +524,7 @@ V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离
 | Project 工作簿交换 | UI-BTN-04、UI-DLG-04/07/16、UI-FOC-02、UI-PAT-07/15 | 导出确认范围并选择目标，导入验证工作簿后显示任务数。取消和完成返回触发按钮。原生同窗口选择及写入由 TC-TAOFFICE-030 覆盖，浏览器流程由 TC-TAOFFICE-029 覆盖。 |
 | 原路径提交、另存、冲突及关闭 | UI-DLG-12、UI-FBK-03/04、UI-DST-05、UI-FOC-02 | 状态和可执行动作可见，系统对话属于发起窗口，取消后不会丢弃草稿或改变当前文件，恢复时结果可读回。 |
 | 导航栏缩放、面板和内容 | UI-ZOOM-02/03、UI-FND-04、UI-PNL-02 | 字号不改变文档原有样式。缩放时保留内容锚点、焦点和未保存输入。若新增可调整分隔条，键盘调整、默认尺寸和恢复均进入用例。 |
+| PDF 导航栏与状态栏 | UI-TAB-01/02、UI-INP-01/05/06、UI-FOC-02/03、UI-PAT-15 | 左右键切换缩略图和大纲，查找和导航关闭各自返回触发控件。滑块键盘和指针操作显示同一百分比，有界缩放保留当前页。TC-TAOFFICE-007/008 核对目的页、查找焦点、滑块和实际绘制比例。 |
 | APK 与 JAR 归档预览 | UI-FBK-03、UI-PAT-15 | 通过现有 ZIP 查看器键盘浏览、提取和只读预览条目。提取成功显示目标，源包摘要及签名文件保持一致。 |
 | ZIP 和 7z 新建与副本 | UI-SEL-01、UI-DLG-03/04/06、UI-FOC-02、UI-FBK-03、UI-PAT-15 | 新建归档选择格式和文件，归档工作区通过另存副本增删成员。目标已存在时保留原件及目标。进度、取消、重试和清理从发起的 Explorer 目录或归档视图重新打开。 |
 | PPT 设计/切换/动画页签与母版视图 | UI-TAB-02、UI-BTN-03、UI-FOC-02 | 左右键在页签间移动并激活，Tab 只进入当前页签；切入、退出母版视图后焦点回到进入前的页面对象或触发按钮；禁用项的原因可由键盘发现。 |

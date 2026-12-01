@@ -87,14 +87,14 @@ export function PdfSearch({ pdf, layout, label, input, onMatch, onClose }) {
   </form>;
 }
 
-export function PdfOutline({ pdf, label, onGo, onClose }) {
+export function PdfOutline({ pdf, label, onGo, initialFocus }) {
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState("");
   const list = useRef(null);
   const generation = useRef(0);
+  useEffect(() => { if (initialFocus) list.current?.focus(); }, [initialFocus]);
   useEffect(() => {
     let current = true;
-    list.current?.focus();
     pdf.getOutline().then((nodes) => { if (current) setEntries(outlineEntries(nodes)); })
       .catch((reason) => { if (current) setError(String(reason)); });
     return () => { current = false; generation.current += 1; };
@@ -114,10 +114,7 @@ export function PdfOutline({ pdf, label, onGo, onClose }) {
   }
 
   return <nav ref={list} tabIndex={-1} className="taoffice-pdf-outline"
-    aria-label={label("PDF 大纲", "PDF outline")} data-testid="taoffice-pdf-outline"
-    onKeyDown={(event) => {
-      if (event.key === "Escape") { event.stopPropagation(); onClose(); }
-    }}>
+    aria-label={label("PDF 大纲", "PDF outline")} data-testid="taoffice-pdf-outline">
     {error && <p role="alert">{error}</p>}
     {!entries && !error && <p role="status">{label("正在读取大纲…", "Reading outline…")}</p>}
     {entries?.length === 0 && <p role="status">{label("文档没有大纲", "This document has no outline")}</p>}

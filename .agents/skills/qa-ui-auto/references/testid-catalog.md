@@ -2048,6 +2048,8 @@
 - `[data-testid="taoffice-pdf-thumbnails-toggle"]` — interactive — F-FILEOPEN-1.taoffice-pdf-thumbnails-toggle
 - `[data-testid="taoffice-pdf-thumbnails"]` — display — F-FILEOPEN-1.taoffice-pdf-thumbnails
 - `[data-testid="taoffice-pdf-thumbnail"]` — interactive — F-FILEOPEN-1.taoffice-pdf-thumbnail
+- `[data-testid="taoffice-pdf-rail-thumbnails"]` — interactive — F-FILEOPEN-1.taoffice-pdf-rail-thumbnails
+- `[data-testid="taoffice-pdf-rail-outline"]` — interactive — F-FILEOPEN-1.taoffice-pdf-rail-outline
 - `[data-testid="taoffice-pdf-text"]` — display — F-FILEOPEN-1.taoffice-pdf-text
 - `[data-testid="taoffice-pdf-page-count"]` — display — F-FILEOPEN-1.taoffice-pdf-page-count
 - `[data-testid="taoffice-pdf-page-number"]` — interactive — F-FILEOPEN-1.taoffice-pdf-page-number
@@ -2055,6 +2057,7 @@
 - `[data-testid="taoffice-pdf-previous"]` — interactive — F-FILEOPEN-1.taoffice-pdf-previous
 - `[data-testid="taoffice-pdf-zoom-in"]` — interactive — F-FILEOPEN-1.taoffice-pdf-zoom-in
 - `[data-testid="taoffice-pdf-zoom-out"]` — interactive — F-FILEOPEN-1.taoffice-pdf-zoom-out
+- `[data-testid="taoffice-pdf-zoom-slider"]` — interactive — F-FILEOPEN-1.taoffice-pdf-zoom-slider
 - `[data-testid="taoffice-pdf-fit"]` — interactive — F-FILEOPEN-1.taoffice-pdf-fit
 - `[data-testid="taoffice-pdf-rotate"]` — interactive — F-FILEOPEN-1.taoffice-pdf-rotate
 - `[data-testid="taoffice-pdf-page-error"]` — display — F-FILEOPEN-1.taoffice-pdf-page-error

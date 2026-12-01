@@ -43,7 +43,7 @@ function PdfThumbnail({ pdf, number, rotation, active, formRevision }) {
   return <canvas ref={canvas} aria-hidden="true" data-ready={ready} />;
 }
 
-export function PdfThumbnails({ pdf, layout, page, active, formRevision, initialFocus, onSelect, onClose, label }) {
+export function PdfThumbnails({ pdf, layout, page, active, formRevision, initialFocus, onSelect, label }) {
   const selected = React.useRef(null);
   const focusSelection = React.useRef(initialFocus);
   const heading = label("页面缩略图", "Page thumbnails");
@@ -62,12 +62,6 @@ export function PdfThumbnails({ pdf, layout, page, active, formRevision, initial
     onKeyDown={(event) => {
       if (!active || event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey
         || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
       const next = thumbnailTarget(event.key, page, layout.length);
       if (next === null) return;
       event.preventDefault();

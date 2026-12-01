@@ -18949,6 +18949,12 @@ controls:
   - id: taoffice-pdf-thumbnail
     selector: '[data-testid="taoffice-pdf-thumbnail"]'
     kind: interactive
+  - id: taoffice-pdf-rail-thumbnails
+    selector: '[data-testid="taoffice-pdf-rail-thumbnails"]'
+    kind: interactive
+  - id: taoffice-pdf-rail-outline
+    selector: '[data-testid="taoffice-pdf-rail-outline"]'
+    kind: interactive
   - id: taoffice-pdf-text
     selector: '[data-testid="taoffice-pdf-text"]'
     kind: display
@@ -18969,6 +18975,9 @@ controls:
     kind: interactive
   - id: taoffice-pdf-zoom-out
     selector: '[data-testid="taoffice-pdf-zoom-out"]'
+    kind: interactive
+  - id: taoffice-pdf-zoom-slider
+    selector: '[data-testid="taoffice-pdf-zoom-slider"]'
     kind: interactive
   - id: taoffice-pdf-fit
     selector: '[data-testid="taoffice-pdf-fit"]'
