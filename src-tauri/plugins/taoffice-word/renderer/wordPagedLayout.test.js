@@ -38,4 +38,19 @@ describe("Word pagination projection", () => {
     result.blocks[0] = { ...result.blocks[0], page: 1 };
     expect(applyWordPageMap(document, layout, result, new Map())).toBeNull();
   });
+
+  it("ignores the measurement paragraph after a final table on its existing page", () => {
+    const document = openDocx(readFileSync("qa-ui-auto-tests/fixtures/taoffice/planning-sections.docx"));
+    const layout = wordPageLayout(document);
+    const order = layout.pages[0].map((block) => ({ kind: block.kind, text: block.text }));
+    order.push({ kind: "paragraph", text: "" });
+    const result = {
+      order, pages: [{ section: 0 }],
+      blocks: order.map((_, index) => ({ index, page: 0, rect })),
+    };
+    expect(applyWordPageMap(document, layout, result, new Map())?.pages).toEqual(layout.pages);
+    result.pages.push({ section: 1 });
+    result.blocks.at(-1).page = 1;
+    expect(applyWordPageMap(document, layout, result, new Map())).toBeNull();
+  });
 });

@@ -182,6 +182,8 @@ def setup(ctx: Any) -> None:
         files["planning-textboxes.docx"] = (TAOFFICE_ASSETS / "planning-textboxes.docx").read_bytes()
         ctx.values["taoffice_word_box_sha"] = hashlib.sha256(files["planning-textboxes.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-118", "TC-TAOFFICE-119"}:
+        files["planning-sections.docx"] = (TAOFFICE_ASSETS / "planning-sections.docx").read_bytes()
+        ctx.values["taoffice_word_sections_sha"] = hashlib.sha256(files["planning-sections.docx"]).hexdigest()
         files["planning-pagination.docx"] = (TAOFFICE_ASSETS / "planning-pagination.docx").read_bytes()
         ctx.values["taoffice_word_pagination_sha"] = hashlib.sha256(files["planning-pagination.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-053", "TC-TAOFFICE-054"}:

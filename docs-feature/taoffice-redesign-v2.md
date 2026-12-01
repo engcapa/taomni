@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.16
+# TaOffice 重设计方案 v2.17
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.16 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 190ca746c` 起 | 2026-12-02 |
+| v2.17 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 4cdbafcec` 起 | 2026-12-02 |
 
+- v2.17 补齐 Word 的连续节与节级页面方向，对应 TASK-05、TASK-15、AC-04 和 AC-18。
 - v2.16 补齐 PowerPoint 的幻灯片浏览与备注页视图，对应 TASK-06、TASK-15、AC-05 和 AC-18。
 - v2.15 补齐 PDF 原型的缩略图和大纲页签、独立查找栏与状态栏缩放滑块，对应 TASK-15 和 AC-18。
 - v2.14 增加 Word 混合格式编辑、Excel 选区外观、PPT 紧凑备注和 PDF 连续阅读，对应 TASK-15 和 AC-18。
@@ -59,6 +60,7 @@ Word、Excel、PPT、PDF 以四份高保真原型为布局和交互参照。功�
 - PPT 的缩略图栏贯穿画布和备注区域，备注位于当前页画布下方。状态栏提供缩放滑块、步进按钮、可编辑的百分比与「适应窗口」。画布位图和可编辑对象共用缩放坐标。自动适应、手动缩放、滚动和切页后核对同一形状命中及可编辑性。[PPT 画布视口](../src-tauri/plugins/taoffice-ppt/renderer/SlideViewport.jsx)
 - Word、Excel 与 PPT 的功能区按当前工作区可用宽度和每组控件的实际占宽排布，空间不足的整组命令按顺序进入「更多」。展开后可直接操作表单和按钮。Escape 关闭当前对话框并回到原命令，后续 Escape 依次收起已显示的工具提示和「更多」。[共用功能区](../src-tauri/crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx)
 - Word 的编辑段落按 DOCX run 绘制字体、字号和字符样式。浏览器和 WebView 在可编辑段落内执行点选、拖选和键盘选区。文本位置继续使用 UTF-16 偏移，与文档模型、查找命中、批注锚点和重新分页后恢复的选区相对应。输入法保留组合期间的原生光标与格式，结束后按一次编辑提交。 [Word 段落编辑](../src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx)
+- Word 打开有连续节的 DOCX 时按节定义和纸张大小安排页面。相同纸型的连续节可共用一页。改变当前节方向后，从目标节起按该纸型重新布局。撤销恢复原节方向和分页。保存只更新目标节的纸张属性。 [Word 纸张布局](../src-tauri/plugins/taoffice-word/renderer/wordPageLayout.js)
 - Excel 在「开始」提供水平对齐、字体色和背景填充，主按钮可复用最近一次所选颜色。色板与「更多」的所有权由触发按钮和菜单的可访问关联确定，关闭后焦点回到原按钮。选区格式统一时显示当前值，混合时显示未统一的状态。XLSX 选区格式由编辑会话写入样式及受影响工作表，可撤销和重做。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx)
 - PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
 - PPT 在「视图」功能区与状态栏提供普通视图、幻灯片浏览和备注页。幻灯片浏览使用独立渲染的真实缩略图。方向键移动选中页，拖放或功能区按钮重排，双击或 Enter 回到该页的普通视图。备注页显示当前幻灯片和该页可编辑的演讲备注。三种视图共享当前页、撤销和文件提交。 [PPT 视图](../src-tauri/plugins/taoffice-ppt/renderer/PresentationViewTabs.jsx) · [PPT 备注页](../src-tauri/plugins/taoffice-ppt/renderer/PresentationNotesPage.jsx)
@@ -421,7 +423,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-02 | 插件 API 文档修订、窗口关闭保护 | AC-01/02/09/10，TC-TAOFFICE-061/062/065/066/090 |
 | TASK-03 | 核心 viewer 文档租约、原路径提交、备份和草稿 | AC-02/09/10，TC-TAOFFICE-081/082、Rust viewer 单元测试 |
 | TASK-04 | TaOffice Excel 网格、公式、格式、筛选、排序和图表 | AC-03，TC-TAOFFICE-063/064/073/094/098 |
-| TASK-05 | TaOffice Word 纸面、选区、文本框、布局和查找 | AC-04，TC-TAOFFICE-061/062/071/072/112 |
+| TASK-05 | TaOffice Word 纸面、选区、文本框、节级布局和查找 | AC-04，TC-TAOFFICE-061/062/071/072/112/118/119 |
 | TASK-06 | TaOffice PPT 缩略图、选区、结构、备注和放映 | AC-05，TC-TAOFFICE-067/068/069/078/086 |
 | TASK-07 | PDF 独立宿主、图像、媒体、归档模块 | AC-06/07/08，TC-TAOFFICE-074/082/085/100/126/127，独立工具读回 |
 | TASK-08 | 签名包、模块注册和 QA 平台工作流 | TC-TAOFFICE-005、`qa-ui-auto-platforms.yml` 原始分片，V-06 的发布回执单独核对 |
@@ -523,6 +525,7 @@ V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离
 | Word 正文查找和替换 | UI-INP-01/03/06、UI-FOC-02、UI-KEY-01/02/03、UI-PAT-05/15 | 「开始」功能区及 Ctrl/⌘+F 打开当前文档的查找栏。输入停顿后高亮正文与表格的匹配，显示计数，方向键和 Enter 定位。Esc 清空查找，再关闭并回到来源。编辑态可替换当前匹配或整批替换可编辑文本，整批作为一次撤销。 |
 | Word 字体和段落样式 | UI-BTN-03、UI-INP-06、UI-FOC-02、UI-KEY-01/02/06、UI-TIP-02、UI-PAT-15 | 「开始」中的字体按钮按正文选区应用字符格式，按钮反馈混合状态。样式选择器将内置段落样式应用于该段。Ctrl/⌘+B、I、U 在正文选区内调用同一命令。每次操作保留选区并形成一个撤销单位。 |
 | Word 分页和页数 | UI-INP-06、UI-FOC-02、UI-ZOOM-02、UI-PAT-15 | Word 插件使用签名的本地字体和 BetterOffice 页映射更新编辑页。页映射与原始段落或表格对应，组词结束后应用当前修订结果并保留选区，底部显示页数。 |
+| Word 连续节和页面方向 | UI-LST-05、UI-FOC-02、UI-PAT-15 | 同纸型连续节共页，第二节改为横向时保留第一节纸张。TC-TAOFFICE-118/119 核对实际纸张尺寸、撤销、当前节及保存重开。 |
 | Project 工作簿交换 | UI-BTN-04、UI-DLG-04/07/16、UI-FOC-02、UI-PAT-07/15 | 导出确认范围并选择目标，导入验证工作簿后显示任务数。取消和完成返回触发按钮。原生同窗口选择及写入由 TC-TAOFFICE-030 覆盖，浏览器流程由 TC-TAOFFICE-029 覆盖。 |
 | 原路径提交、另存、冲突及关闭 | UI-DLG-12、UI-FBK-03/04、UI-DST-05、UI-FOC-02 | 状态和可执行动作可见，系统对话属于发起窗口，取消后不会丢弃草稿或改变当前文件，恢复时结果可读回。 |
 | 导航栏缩放、面板和内容 | UI-ZOOM-02/03、UI-FND-04、UI-PNL-02 | 字号不改变文档原有样式。缩放时保留内容锚点、焦点和未保存输入。若新增可调整分隔条，键盘调整、默认尺寸和恢复均进入用例。 |

@@ -69,6 +69,37 @@ describe("Word editing page", () => {
     expect(sectionPaper(changed, 1)).toMatchObject({ base: "landscape", width: 15840, height: 12240 });
   });
 
+  it("keeps a continuous section on the same paper unless its dimensions change", () => {
+    const file = readFileSync("qa-ui-auto-tests/fixtures/taoffice/planning-sections.docx");
+    const document = openDocx(file);
+    const model = wordFormatting(document.xml);
+    const original = wordPageLayout(document, model);
+    expect(original.sections).toEqual([0]);
+    expect(original.pages[0].map((block) => block.section)).toEqual([0, 0, 0, 1, 1, 1]);
+
+    const edits = new Map([[orientationKey(1), "landscape"]]);
+    const draft = wordPageLayout(document, model, edits);
+    expect(draft.sections).toEqual([0, 1]);
+    expect(draft.sectionStyles[0]).toMatchObject({ width: "7in", minHeight: "8in", orientation: "portrait" });
+    expect(draft.sectionStyles[1]).toMatchObject({ width: "8in", minHeight: "7in", orientation: "landscape" });
+    expect(draft.pages[1].at(-1)).toMatchObject({ kind: "table", section: 1 });
+
+    const saved = openDocx(saveDocxCopy(document, edits));
+    const savedModel = wordFormatting(saved.xml);
+    expect(wordPageLayout(saved, savedModel).pages.map((page) => page.map((block) => block.text)))
+      .toEqual(draft.pages.map((page) => page.map((block) => block.text)));
+    expect(sectionPaper(savedModel, 1)).toMatchObject({ base: "landscape", startType: "continuous" });
+    expect(sectionPaper(savedModel, 0)).toMatchObject({ base: "portrait", width: 10080, height: 11520 });
+    expect(saved.headerPaths).toEqual(["word/header1.xml", "word/header1.xml"]);
+    expect(saved.parts["word/header1.xml"]).toEqual(document.parts["word/header1.xml"]);
+  });
+
+  it("starts a new page at an incoming default section even when the preceding section was continuous", () => {
+    const { pages } = layout('<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/></w:sectPr></w:pPr>'
+      + '<w:r><w:t>First</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r></w:p><w:sectPr/>');
+    expect(pages.map((page) => page.map((block) => block.text))).toEqual([["First"], ["Second"]]);
+  });
+
   it("resolves alignment from a styled paragraph and writes the chosen alignment to the selected cell only", () => {
     const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     const styles = new TextEncoder().encode(`<w:styles xmlns:w="${ns}">

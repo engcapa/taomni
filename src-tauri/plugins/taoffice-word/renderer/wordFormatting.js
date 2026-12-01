@@ -54,7 +54,12 @@ export function sectionPaper(model, index, orientation) {
   const actual = orientation ?? base;
   const swap = actual !== base && width !== height;
   return { base, orientation: actual, width: swap ? height : width, height: swap ? width : height, margin,
-    direction: attr(child(section, "type"), "val") };
+    startType: attr(child(section, "type"), "val") };
+}
+
+export function wordSectionStartsPage(previous, next) {
+  return next.startType !== "continuous" || previous.width !== next.width || previous.height !== next.height
+    || previous.orientation !== next.orientation;
 }
 
 export function paragraphFormatting(model, index) {

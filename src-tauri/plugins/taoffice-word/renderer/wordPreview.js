@@ -1,5 +1,6 @@
 import { parseAsync, renderDocument } from "docx-preview";
 import findHighlights from "./wordFindHighlight.css?inline";
+import { mergeWordPreviewSections, prepareWordPreviewSections } from "./wordPreviewSections.js";
 
 const options = {
   className: "taoffice-word-page",
@@ -10,9 +11,11 @@ const options = {
 
 export async function renderWordPreview(bytes) {
   const file = await parseAsync(bytes, options);
+  const sections = prepareWordPreviewSections(file);
   const nodes = await renderDocument(file, options);
   const content = document.createElement("div");
   content.append(...nodes);
+  mergeWordPreviewSections(content, sections, options.className);
   for (const anchor of content.querySelectorAll("a[href]")) {
     if (!anchor.getAttribute("href").startsWith("#")) anchor.removeAttribute("href");
   }

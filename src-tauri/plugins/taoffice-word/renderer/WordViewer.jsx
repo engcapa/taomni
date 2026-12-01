@@ -102,7 +102,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   const model = useMemo(() => wordFormatting(document.xml), [document]);
   const format = useWordFormattingRibbon({ document, model, draft, engine: formatEngine, editing: editMode, platform: source.platform, label });
   const baseLayout = useMemo(() => editMode ? wordPageLayout(document, model) : null, [document, editMode, model]);
-  const layout = useWordPagination({ document, workspace, base: baseLayout, draft, active, composing, engine: formatEngine });
+  const layout = useWordPagination({ document, model, workspace, base: baseLayout, draft, active, composing, engine: formatEngine });
   const finder = useWordFind({ active, platform: source.platform, workspace, previewFrame, layout, draft, label });
   const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
   const hasTextBox = [...document.textBoxes.values()].some((boxes) => boxes.length);

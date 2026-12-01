@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-ZOOM-02, UI-PAT-15]
+ui_standard: [UI-FOC-02, UI-ZOOM-02, UI-PAT-15, UI-KEY-02, UI-SEL-01, UI-TAB-02]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -50,6 +50,62 @@ steps:
       document.querySelector('[data-word-paragraph\x3d"15"]').textContent === '验收记录已更新。'
 - screenshot: word-signed-chinese-reopen.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('.taoffice-word-page').length === 1 &&
+      frames[0].document.querySelector('.taoffice-word-page').style.width === '504pt' &&
+      /Quarterly planning[\s\S]*Section A[\s\S]*Section B[\s\S]*Dana/u.test(
+        frames[0].document.querySelector('.taoffice-word-page').textContent)
+    timeout_sec: 20
+- screenshot: word-continuous-section-reading.png
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"]):has([data-word-paragraph="3"])'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 1 page}
+- screenshot: word-continuous-section-editing.png
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-layout"]'
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-orientation"]', name: value, equals: portrait}
+- select_option: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-orientation"]', value: landscape}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"]):has(table)'
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"])', property: width, equals: 672px}
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]', property: width, equals: 768px}
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]', property: min-height, equals: 768px}
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]', property: min-height, equals: 672px}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 2 pages}
+- assert_file_open_bytes: {path: "${fixture.file_open_root}/planning-sections.docx", sha256: "${fixture.taoffice_word_sections_sha}"}
+- screenshot: word-section-landscape.png
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Mod+z}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"]):has([data-word-paragraph="3"])'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 1 page}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Control+y, macos_key: Meta+Shift+z}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"])'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Mod+s}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('.taoffice-word-page').length === 2 &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[0].style.width === '504pt' &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[1].style.width === '576pt' &&
+      /Quarterly planning[\s\S]*Section B[\s\S]*Dana/u.test(
+        frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent)
+    timeout_sec: 20
+- screenshot: word-signed-section-reading-reopen.png
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"])'
+- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"])'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 2 pages}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -67,6 +123,35 @@ verification:
     - {step: 36, expectation: The freshly opened document has the same page count.}
     - {step: 37, expectation: The second section is on page four and contains the saved Chinese text.}
     results: [21, 22, 24, 26, 27, 29, 36, 37]
+  - id: word-section-orientation
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-SEL-01, UI-TAB-02]
+    requirement: Save a section-specific orientation in the original DOCX and retain both sections and the inherited header on reopen.
+    actions: [41, 45, 49, 50, 53, 62, 66, 69, 71, 74, 78]
+    checkpoints:
+    - {step: 43, expectation: Reading shows both sections on one portrait sheet with the original table and header.}
+    - {step: 46, expectation: The measured editing page contains both section headings.}
+    - {step: 47, expectation: The continuous break does not add a page.}
+    - {step: 51, expectation: ArrowRight opens Layout and focuses its tab.}
+    - {step: 52, expectation: The second section starts in portrait.}
+    - {step: 54, expectation: The second heading and its table move to the landscape sheet.}
+    - {step: 55, expectation: The first section preserves its seven-inch width and its heading.}
+    - {step: 56, expectation: The landscape section measures eight inches wide.}
+    - {step: 57, expectation: The first section stays eight inches tall.}
+    - {step: 58, expectation: The landscape section measures seven inches tall.}
+    - {step: 59, expectation: Changing one section produces two sheets.}
+    - {step: 60, expectation: The original DOCX bytes are intact before saving.}
+    - {step: 63, expectation: Undo puts both headings on the portrait sheet.}
+    - {step: 64, expectation: Undo keeps keyboard focus in the second heading after it moves.}
+    - {step: 65, expectation: Undo restores the original one-page layout.}
+    - {step: 67, expectation: The redo moves the second heading to its landscape sheet.}
+    - {step: 68, expectation: Redo keeps keyboard focus in the moved heading.}
+    - {step: 70, expectation: The selected section's orientation save receives its acknowledgement.}
+    - {step: 76, expectation: A new reading view shows the portrait and landscape sheets with their text and inherited header.}
+    - {step: 79, expectation: The second heading stays in the landscape section when editing the reopened DOCX.}
+    - {step: 80, expectation: The first heading remains on the portrait section.}
+    - {step: 81, expectation: The signed renderer still shows two pages.}
+    - {step: 82, expectation: The signed layout and disk round trip raise no runtime errors.}
+    results: [43, 46, 47, 51, 52, 54, 55, 56, 57, 58, 59, 60, 63, 64, 65, 67, 68, 70, 76, 79, 80, 81, 82]
   visual:
   - {check: Signed pagination and edit surface, method: automated, reason: The case records the last section after reopening.}
   native:
