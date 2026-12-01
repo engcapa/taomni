@@ -75,7 +75,7 @@ steps:
 - click: '[data-testid="explorer-tab-new-notepad"]'
 - wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="notepad-workbench"]'
 - click: '[data-testid="explorer-tab-new-notepad"]'
-- wait_for: ':nth-match([data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"], 2)'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]'
 - assert_count:
     selector: '[data-testid="explorer-workspace-tab"][data-tab-style="session"][data-tab-type="file-viewer"]'
     equal: 2

@@ -38,7 +38,7 @@ steps:
     trigger: '[data-testid="taoffice-project-save"]'
 - wait_for: '[data-testid="taoffice-project-output"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/shift-plan.xml', sha256: '${fixture.taoffice_schedule_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}

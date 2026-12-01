@@ -41,7 +41,8 @@ steps:
     timeout_sec: 10
     expression: document.querySelector('video').paused === false && document.querySelector('video').currentTime > 5.2
 - click: '[data-testid="side-tab-explorer"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-video"]'
 - eval_readonly:
     expression: document.querySelector('video').paused === true
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/rollout-compatible.mkv', sha256: '${fixture.taoffice_mkv_sha}'}
@@ -60,8 +61,9 @@ verification:
     checkpoints:
     - {step: 24, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
     - {step: 26, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
-    - {step: 31, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
-    results: [24, 26, 31]
+    - {step: 30, expectation: The same player is paused when reopened through Tools.}
+    - {step: 32, expectation: The player retains its seeked event.}
+    results: [24, 26, 30, 32]
   visual:
   - {check: Decoded media dimensions, method: automated, reason: The real video element reports its frame dimensions and duration.}
   native:

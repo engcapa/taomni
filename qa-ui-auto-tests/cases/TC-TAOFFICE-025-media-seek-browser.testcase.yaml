@@ -34,7 +34,8 @@ steps:
     timeout_sec: 10
     expression: document.querySelector('video').paused === false && document.querySelector('video').currentTime > 5.2
 - click: '[data-testid="side-tab-explorer"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-video"]'
 - wait_for: 'video[data-testid="taoffice-media-player"][data-ready="true"]'
 - eval_readonly:
     expression: document.querySelector('video').paused === true
@@ -55,8 +56,9 @@ verification:
     checkpoints:
     - {step: 15, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
     - {step: 17, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
-    - {step: 24, expectation: The trace retains the actual seeked event and a timeline sampled after decoded metadata becomes available.}
-    results: [15, 17, 24]
+    - {step: 22, expectation: Returning through Tools shows the same player paused.}
+    - {step: 25, expectation: The trace retains the actual seeked event and a timeline sampled after decoded metadata becomes available.}
+    results: [15, 17, 22, 25]
   visual:
   - {check: Decoded media dimensions, method: automated, reason: The real video element reports its frame dimensions and duration.}
   native:

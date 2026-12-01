@@ -85,7 +85,7 @@ steps:
 - screenshot: image-preview-native.png
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="image-oversized.heic"]'
-- assert_text: {selector: '[data-testid="taoffice-image-error"]', contains: This HEIC photo exceeds the preview limits., timeout_sec: 45}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-image-error"]', contains: This HEIC photo exceeds the preview limits., timeout_sec: 45}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/image-damaged.heic', equals: This is not a HEIC image.}
 - assert_no_runtime_errors: null
 verification:

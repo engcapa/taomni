@@ -39,7 +39,8 @@ steps:
     timeout_sec: 10
     expression: document.querySelector('video').paused === false && document.querySelector('video').currentTime > 5.2
 - click: '[data-testid="side-tab-explorer"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-video"]'
 - wait_for: 'video[data-testid="taoffice-media-player"][data-ready="true"]'
 - eval_readonly:
     expression: document.querySelector('video').paused === true
@@ -49,7 +50,7 @@ steps:
     expression: >-
       document.querySelector('[data-testid\u003d"taoffice-media"]').dataset.mediaDiagnostics.includes('"event":"seeked"') && document.querySelector('[data-testid\u003d"taoffice-media"]').dataset.mediaDiagnostics.includes('"timelineSampled":true')
 - media_playback_trace: {phase: seeked}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="rollout-large.webm"]'
 - wait_for: {selector: 'video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"][data-ready="true"][data-playback="stream"]', timeout_sec: 30}
 - eval_readonly:
@@ -62,7 +63,8 @@ steps:
       document.querySelector('video[aria-label\u003d"rollout-large.webm"]').paused === false && document.querySelector('video[aria-label\u003d"rollout-large.webm"]').currentTime > 0.2
 - media_playback_trace: {phase: playing}
 - click: '[data-testid="side-tab-explorer"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-title="rollout-large.webm"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-video"]'
 - eval_readonly:
     expression: document.querySelector('video[aria-label\u003d"rollout-large.webm"]').paused === true
 - assert_count: {selector: 'video[data-testid="taoffice-media-player"][aria-label="rollout-large.webm"]', equal: 1}
@@ -78,20 +80,21 @@ verification:
     checkpoints:
     - {step: 22, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
     - {step: 24, expectation: The real player reaches the keyboard target or advances after Space and retains its seeked event.}
-    - {step: 31, expectation: The trace retains the actual seeked event and a timeline sampled after decoded metadata becomes available.}
-    results: [22, 24, 31]
+    - {step: 29, expectation: Returning through Tools shows the same player paused.}
+    - {step: 32, expectation: The trace retains the actual seeked event and a timeline sampled after decoded metadata becomes available.}
+    results: [22, 24, 29, 32]
   - id: large-media-streaming
     ui_standard: [UI-KEY-06]
     requirement: A valid WebM above the 32 MiB preparation read limit retains scoped streaming, Space playback, background pause, and its source hash.
-    actions: [34, 37, 40, 41]
+    actions: [35, 38, 41, 42, 43]
     checkpoints:
-    - {step: 35, expectation: The large WebM reaches ready state on the scoped stream path.}
-    - {step: 36, expectation: The decoded large WebM retains its 160 by 90 frame and 12-second duration.}
-    - {step: 38, expectation: Space advances the actual large-file player.}
-    - {step: 42, expectation: Switching to the browser tab pauses the same player.}
-    - {step: 43, expectation: Exactly one player owns the large file after switching back.}
-    - {step: 44, expectation: Streaming leaves the original large-file bytes unchanged.}
-    results: [35, 36, 38, 42, 43, 44]
+    - {step: 36, expectation: The large WebM reaches ready state on the scoped stream path.}
+    - {step: 37, expectation: The decoded large WebM retains its 160 by 90 frame and 12-second duration.}
+    - {step: 39, expectation: Space advances the actual large-file player.}
+    - {step: 44, expectation: Returning through Tools shows the same large-file player paused.}
+    - {step: 45, expectation: Exactly one player owns the large file after switching back.}
+    - {step: 46, expectation: Streaming leaves the original large-file bytes unchanged.}
+    results: [36, 37, 39, 44, 45, 46]
   visual:
   - {check: Decoded media dimensions, method: automated, reason: The real video element reports its frame dimensions and duration.}
   native:
