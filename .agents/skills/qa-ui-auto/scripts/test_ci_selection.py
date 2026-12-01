@@ -84,6 +84,19 @@ class ModuleProfileSelectionTests(unittest.TestCase):
 
 
 class MacosRunnerSelectionTests(unittest.TestCase):
+    def test_native_tags_keep_the_macos_subset_and_reject_an_unsupported_literal_id(self):
+        about = "TC-UIC-028-about-keyboard"
+        visio = "TC-TAOFFICE-123"
+        options = dict(scope="selected", platforms="macos", modes="native",
+                       tags="ui-contract,crash-regression")
+        plan = make_plan(args(**options, case_ids=visio))
+        self.assertIn(visio, {cid for entry in plan["entries"] for cid in entry["selected_ids"]})
+        self.assertTrue(any(entry["case"] == about and entry["platform"] == "macos"
+                            and entry["mode"] == "native" and "declares native platforms" in entry["reason"]
+                            for entry in plan["not_applicable"]))
+        with self.assertRaisesRegex(ValueError, f"unavailable.*{about}"):
+            make_plan(args(**options, case_ids=about))
+
     def test_macos_26_arm64_recovery_keeps_cases_crash_selection_and_release_architecture(self):
         selected = dict(scope="selected", platforms="macos", modes="native",
                         case_ids="TC-EXPLORER-006,TC-EXPLORER-010,TC-EXPLORER-013,TC-EXPLORER-012,"
@@ -220,7 +233,8 @@ class SelectionTests(unittest.TestCase):
                     'TC-FILE-OPEN-049', 'TC-MODULES-102', 'TC-TAOFFICE-001', 'TC-TAOFFICE-009',
                     'TC-TAOFFICE-034', 'TC-TAOFFICE-040', 'TC-TAOFFICE-060', 'TC-TAOFFICE-042', 'TC-TAOFFICE-058', 'TC-TAOFFICE-045', 'TC-TAOFFICE-046',
                     'TC-TAOFFICE-048', 'TC-TAOFFICE-050', 'TC-TAOFFICE-052', 'TC-TAOFFICE-054',
-                    'TC-TAOFFICE-069', 'TC-TAOFFICE-071', 'TC-TAOFFICE-121', 'TC-TAOFFICE-123', 'TC-TAOFFICE-125'}
+                    'TC-TAOFFICE-069', 'TC-TAOFFICE-071', 'TC-TAOFFICE-121', 'TC-TAOFFICE-123', 'TC-TAOFFICE-125',
+                    'TC-UIC-DLG-taoffice-drawio-save-as-native'}
         for entry in native:
             with self.subTest(profile=entry['linux_profile']):
                 self.assertEqual(set(entry['selected_ids']), expected)
