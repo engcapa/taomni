@@ -25,6 +25,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const id = React.useId();
   const cursors = React.useRef(new Map());
   const clipboard = React.useRef(null);
+  const sheetNavigation = React.useRef(null);
   const [sheetIndex, setSheetIndex] = React.useState(0);
   const [cursor, setCursor] = React.useState(ORIGIN);
   const [selection, setSelection] = React.useState(null);
@@ -60,17 +61,19 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     return () => { current = false; };
   }, [session, sheet.sheetId, row, column, editor.revision]);
 
-  function chooseSheet(index) {
-    if (index === sheetIndex) return;
-    cursors.current.set(sheetIndex, cursor);
+  function chooseSheet(index, point = null) {
+    if (index < 0 || index >= session.sheets.length || (index === sheetIndex && !point)) return;
+    if (!point) sheetNavigation.current?.switchSheet();
+    if (index !== sheetIndex) cursors.current.set(sheetIndex, cursor);
     setSheetIndex(index);
-    setCursor(cursors.current.get(index) ?? ORIGIN);
+    setCursor(point ?? cursors.current.get(index) ?? ORIGIN);
     setSelection(null);
     setFilterRequest(null);
     setSortRequest(null);
     setTableRequest(null);
     setPivotRequest(null);
     setColorRequest(null);
+    setLocated(null);
   }
 
   React.useEffect(() => {
@@ -313,17 +316,20 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       {filterUnavailable}
     </p>}
     {projectionError && <p role="alert" className="taoffice-excel-feedback">{projectionError}</p>}
-    {!visible && !projectionError && <p role="status" className="taoffice-excel-feedback">{label("正在读取工作表…", "Reading worksheet…")}</p>}
+    {!range && !projectionError && <p role="status" className="taoffice-excel-feedback">{label("正在读取工作表…", "Reading worksheet…")}</p>}
     <section id={`${id}-worksheet`} aria-labelledby={`${id}-sheet-${sheetIndex}`}
       role="tabpanel" className="taoffice-excel-panel">
-      {visible && <Worksheet key={sheet.sheetId} range={visible} cursor={cursor} move={setCursor}
+      {(visible || range) && <Worksheet range={visible ?? range} cursor={cursor} move={setCursor}
         active={active} pending={pending} label={label} platform={source.platform} editor={gridEditor}
-        located={located} />}
+        located={located} sheetName={sheet.name} loadingSheet={!visible} sheetNavigation={sheetNavigation}
+        onBrowseSheet={(delta) => chooseSheet(sheetIndex + delta)}
+        onReturnToSheet={(sheetId, point) => chooseSheet(session.sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
     </section>
     <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
       {session.sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
         type="button" className="taomni-section-tab" {...sectionTab(sheetIndex === index)}
         aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet"
+        onPointerDown={(event) => { if (index !== sheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
     {activeColorRequest && <WorkbookColorPalette key={activeColorRequest.field} label={label} request={activeColorRequest}

@@ -1,4 +1,4 @@
-import { Check, X } from "lucide-react";
+import { Check, LockKeyhole, X } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { numericCell } from "./workbookEdits.js";
 
@@ -6,10 +6,11 @@ const { React } = globalThis.__taomniHost;
 const { useLayoutEffect, useId, useRef, useState } = React;
 
 export function CellEdit({ type, address, value, label, platform, onChange, onCommit, onCancel, onSave,
-  formula = false, editing = true, editable = true, onStart }) {
+  formula = false, editing = true, editable = true, onStart, formulaPoint, onCycleReference }) {
   const errorId = useId();
   const editor = useRef(null);
   const input = useRef(null);
+  const field = formulaPoint?.field ?? input;
   const finished = useRef(false);
   const committing = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -20,11 +21,11 @@ export function CellEdit({ type, address, value, label, platform, onChange, onCo
       finished.current = false;
       setError("");
     } else if (!formula) {
-      const field = input.current;
-      field?.focus();
-      field?.setSelectionRange(field.value.length, field.value.length);
+      const node = field.current;
+      node?.focus();
+      node?.setSelectionRange(node.value.length, node.value.length);
     }
-  }, [editing, formula]);
+  }, [editing, formula, field]);
 
   function commit(move = null, focusCell = true, relatedTarget = null) {
     if (committing.current) return committing.current;
@@ -73,7 +74,9 @@ export function CellEdit({ type, address, value, label, platform, onChange, onCo
     data-testid={editing ? "taoffice-excel-cell-editor" : undefined}
     data-edit-place={editing ? (formula ? "formula" : "cell") : undefined}
     onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) void commit(null, false, event.relatedTarget);
+      if (!event.currentTarget.contains(event.relatedTarget) && !formulaPoint?.keepDraft(event.relatedTarget)) {
+        void commit(null, false, event.relatedTarget);
+      }
     }}>
     {formula && <div className="taoffice-excel-formula-actions" data-editing={editing}>
       <IconButton className="taomni-btn" data-variant="ghost" data-testid="taoffice-excel-formula-cancel"
@@ -90,11 +93,13 @@ export function CellEdit({ type, address, value, label, platform, onChange, onCo
       </IconButton>
       <span aria-hidden="true" className="taoffice-excel-formula-mark">ƒx</span>
     </div>}
-    <input ref={input} className="taomni-input" data-testid={formula ? "taoffice-excel-formula" : "taoffice-excel-input"}
+    <input ref={field} className="taomni-input" data-testid={formula ? "taoffice-excel-formula" : "taoffice-excel-input"}
       aria-label={controlLabel} aria-invalid={!!error} autoComplete="off" spellCheck={false}
       aria-describedby={error ? errorId : undefined}
       maxLength={type === "input" ? 32767 : 960} value={value} readOnly={!editable || busy}
       onFocus={editable && !editing ? onStart : undefined}
+      onCompositionStart={() => formulaPoint?.onComposition(true)}
+      onCompositionEnd={() => formulaPoint?.onComposition(false)}
       aria-busy={busy} onChange={(event) => {
         if (!editable || committing.current) return;
         onChange(event.target.value);
@@ -108,6 +113,11 @@ export function CellEdit({ type, address, value, label, platform, onChange, onCo
             event.stopPropagation();
             onCancel();
           }
+          return;
+        }
+        if (!committing.current && formulaPoint?.onKeyDown(event)) {
+          event.preventDefault();
+          event.stopPropagation();
           return;
         }
         const mod = platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
@@ -127,6 +137,15 @@ export function CellEdit({ type, address, value, label, platform, onChange, onCo
           commit(event);
         }
       }} />
+    {formula && onCycleReference && <IconButton className="taomni-btn taoffice-excel-reference-toggle" data-variant="ghost"
+      data-testid="taoffice-excel-reference-toggle"
+      label={label("切换引用类型", "Cycle reference type")}
+      disabled={busy}
+      hint={platform === "macos" ? label("切换引用类型（⌘T 或 F4）", "Cycle reference type (⌘T or F4)")
+        : label("切换引用类型 (F4)", "Cycle reference type (F4)")}
+      onPointerDown={(event) => event.preventDefault()} onClick={onCycleReference}>
+      <LockKeyhole size={14} aria-hidden="true" />
+    </IconButton>}
     {error && <span id={errorId} role="alert" data-testid="taoffice-excel-input-error">{error}</span>}
   </div>;
 }

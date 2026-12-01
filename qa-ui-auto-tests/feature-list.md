@@ -18058,6 +18058,9 @@ controls:
   - id: taoffice-excel-formula-commit
     selector: '[data-testid="taoffice-excel-formula-commit"]'
     kind: interactive
+  - id: taoffice-excel-reference-toggle
+    selector: '[data-testid="taoffice-excel-reference-toggle"]'
+    kind: interactive
   - id: taoffice-excel-error
     selector: '[data-testid="taoffice-excel-error"]'
     kind: display

@@ -1762,6 +1762,7 @@
 - `[data-testid="taoffice-excel-formula"]` — interactive — F-FILEOPEN-1.taoffice-excel-formula
 - `[data-testid="taoffice-excel-formula-cancel"]` — interactive — F-FILEOPEN-1.taoffice-excel-formula-cancel
 - `[data-testid="taoffice-excel-formula-commit"]` — interactive — F-FILEOPEN-1.taoffice-excel-formula-commit
+- `[data-testid="taoffice-excel-reference-toggle"]` — interactive — F-FILEOPEN-1.taoffice-excel-reference-toggle
 - `[data-testid="taoffice-excel-error"]` — display — F-FILEOPEN-1.taoffice-excel-error
 - `[data-testid="taoffice-excel-readonly"]` — display — F-FILEOPEN-1.taoffice-excel-readonly
 - `[data-testid="taoffice-excel-ribbon"]` — display — F-FILEOPEN-1.taoffice-excel-ribbon

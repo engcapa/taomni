@@ -69,6 +69,15 @@
   justify-content: center;
 }
 
+.taoffice-excel-reference-toggle {
+  flex: none;
+  width: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
 .taoffice-excel-formula-actions[data-editing="true"] .taomni-btn:last-of-type {
   color: var(--taomni-accent);
 }
@@ -393,8 +402,25 @@
   outline-offset: -2px;
 }
 
+.taoffice-excel-grid td[data-formula-reference] {
+  --reference-border: var(--taomni-accent);
+  border-style: solid;
+  border-block-start: 1px solid transparent;
+  border-inline-start: 1px solid transparent;
+}
+
+.taoffice-excel-grid td[data-reference-top] { border-block-start: 1px dashed var(--reference-border); }
+.taoffice-excel-grid td[data-reference-bottom] { border-block-end: 1px dashed var(--reference-border); }
+.taoffice-excel-grid td[data-reference-left] { border-inline-start: 1px dashed var(--reference-border); }
+.taoffice-excel-grid td[data-reference-right] { border-inline-end: 1px dashed var(--reference-border); }
+
 .taoffice-excel-pages {
   flex-wrap: wrap;
+}
+
+.taoffice-excel-pages[hidden],
+.taoffice-excel-grid[hidden] {
+  display: none;
 }
 
 .taoffice-excel-feedback {

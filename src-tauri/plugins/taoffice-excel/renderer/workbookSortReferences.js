@@ -28,6 +28,16 @@ export function a1Rectangle(ref) {
   return !extra && start && end && start.row <= end.row && start.column <= end.column ? { start, end } : null;
 }
 
+export function formulaReferenceAt(formula, start, end) {
+  for (const match of formula.matchAll(tokens)) {
+    const { col, row, endCol, endRow, sheet: qualifier } = match.groups;
+    if (!col || match.index > start || match.index + match[0].length < end) continue;
+    if (qualifier?.includes("[") || (!qualifier && formula[match.index - 1] === "!")) continue;
+    if (a1Cell(col + row) && (!endCol || a1Cell(endCol + endRow))) return match;
+  }
+  return null;
+}
+
 function mapArea(startRow, endRow, startCol, endCol, permutation) {
   const { start, end, rows } = permutation;
   if (endCol < start.column || startCol > end.column || endRow < start.row || startRow > end.row) {
