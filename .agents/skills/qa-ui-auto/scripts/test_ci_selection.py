@@ -43,13 +43,14 @@ class ModuleProfileSelectionTests(unittest.TestCase):
                          "TC-TAOFFICE-044": "taoffice-video", "TC-TAOFFICE-047": "taoffice-image",
                          "TC-TAOFFICE-049": "taoffice-excel", "TC-TAOFFICE-053": "taoffice-word",
                          "TC-TAOFFICE-068": "taoffice-ppt", "TC-TAOFFICE-070": "taoffice-word",
-                         "TC-TAOFFICE-120": "taoffice-visio"}
+                         "TC-TAOFFICE-120": "taoffice-visio", "TC-TAOFFICE-122": "taoffice-visio"}
         native_cases = {"TC-TAOFFICE-034": "taoffice-pdf", "TC-TAOFFICE-060": "taoffice-ppt", "TC-TAOFFICE-040": "taoffice-ppt",
                         "TC-TAOFFICE-042": "taoffice-visio", "TC-TAOFFICE-058": "taoffice-visio", "TC-TAOFFICE-045": "taoffice-video",
                         "TC-TAOFFICE-046": "taoffice-video", "TC-TAOFFICE-048": "taoffice-image",
                         "TC-TAOFFICE-050": "taoffice-excel",
                         "TC-TAOFFICE-054": "taoffice-word", "TC-TAOFFICE-069": "taoffice-ppt",
-                        "TC-TAOFFICE-071": "taoffice-word", "TC-TAOFFICE-121": "taoffice-visio"}
+                        "TC-TAOFFICE-071": "taoffice-word", "TC-TAOFFICE-121": "taoffice-visio",
+                        "TC-TAOFFICE-123": "taoffice-visio"}
         plugin_cases = {**common_mode_cases, **browser_cases, **native_cases}
         excludes = [entry for entry in core["not_applicable"] if "requires_plugin" in entry]
         self.assertEqual(len(excludes), len(plugin_cases) * 3 + len(common_mode_cases) * 3)
@@ -219,7 +220,7 @@ class SelectionTests(unittest.TestCase):
                     'TC-FILE-OPEN-049', 'TC-MODULES-102', 'TC-TAOFFICE-001', 'TC-TAOFFICE-009',
                     'TC-TAOFFICE-034', 'TC-TAOFFICE-040', 'TC-TAOFFICE-060', 'TC-TAOFFICE-042', 'TC-TAOFFICE-058', 'TC-TAOFFICE-045', 'TC-TAOFFICE-046',
                     'TC-TAOFFICE-048', 'TC-TAOFFICE-050', 'TC-TAOFFICE-052', 'TC-TAOFFICE-054',
-                    'TC-TAOFFICE-069', 'TC-TAOFFICE-071', 'TC-TAOFFICE-121'}
+                    'TC-TAOFFICE-069', 'TC-TAOFFICE-071', 'TC-TAOFFICE-121', 'TC-TAOFFICE-123', 'TC-TAOFFICE-125'}
         for entry in native:
             with self.subTest(profile=entry['linux_profile']):
                 self.assertEqual(set(entry['selected_ids']), expected)

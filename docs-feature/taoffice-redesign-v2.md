@@ -437,8 +437,8 @@ TaOffice 按钮展开靠近左轨的抽屉，含 Word、Excel、PPT、PDF、Visi
 | ID | 执行方式及验收信号 | 基线或状态 |
 | --- | --- | --- |
 | V-01 本地单元、契约、构建 | `pnpm check:refactor`，对应 `pnpm exec vitest run <受影响文件>`，`cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`，从 `src-tauri/` 运行核心 viewer、workspace 原子写和各原生宿主的目标 `cargo test`。使用各模块生产 Vite 配置构建，查签名资源输入、旧核心可选字段和 no-op/脏状态/重试。 | 接续 `closeGuard.test.ts`、`workbookEdits.test.js`、`wordXml.test.js`、`presentationPackage.test.js`、`workspace/tests/atomic_writes.rs`。新实现待执行。 |
-| V-02 GitHub 浏览器 | `TC-TAOFFICE-019/021/039/051` 继续验证原有导航、工作区内容和显式另存。为增强网格、Word/PPT 编辑面、冲突及草稿新增规则映射用例，拟用 `TC-TAOFFICE-061` 至 `TC-TAOFFICE-068`，提交前核对编号。另测只读、未安装、停用和失败回退。`ModuleDocumentPane` stub 只用于操作状态，系统对话、权限与磁盘结果交给 V-03。 | 新行为待执行。 |
-| V-03 GitHub Native / 签名候选 | `qa-ui-auto-platforms.yml` 选影响用例、`ui-contract` 和完整 `crash-regression`，首次回执同时验证 `assert_no_runtime_errors`。`head` 固定提交，`scope=selected`，`modes=browser,native`，`native_release=true`，候选模块在签名完整安装环境运行。覆盖 Windows WebView2 锁定/替换，macOS WKWebView 原生菜单及实际键盘输入，Linux WebKitGTK 的 X11 与适用 Wayland。macOS x86_64 与 arm64 的构建和签名分别记录，桌面证据按实测架构注明。 | 现有副本 `020/022/040`，重算 `035/036`，PDF `017/018/033/034`，旧格式 `049/050、053/054、059/060`。TASK-04/05/06 在编辑适配定稿前安排一次签名模块验证，输入、坐标和样本断言见 §4.4/4.5，再用候选包验证完整工作流。各新场景待执行。 |
+| V-02 浏览器 | `TC-TAOFFICE-019/021/039/051` 继续验证原有导航、工作区内容和显式另存。为增强网格、Word/PPT 编辑面、冲突及草稿新增规则映射用例，拟用 `TC-TAOFFICE-061` 至 `TC-TAOFFICE-068`，提交前核对编号。另测只读、未安装、停用和失败回退。`ModuleDocumentPane` stub 只用于操作状态，系统对话、权限与磁盘结果交给 V-03。 | 本机 Linux 和 GitHub Windows、macOS 的选集见本节。 |
+| V-03 Native 与签名候选 | 运行受影响用例、`ui-contract` 和完整 `crash-regression`，核对 `assert_no_runtime_errors`。Windows 和 macOS 使用 `qa-ui-auto-platforms.yml`，固定 `head`，设置 `scope=selected`、`modes=browser,native`、`native_release=true`。本机 Linux 使用隔离的 X11 会话。记录 Windows WebView2、macOS WKWebView、Linux WebKitGTK 的实际执行条件。macOS x86_64 与 arm64 的构建和签名分别记录，桌面证据按实测架构注明。 | 副本 `020/022/040`、重算 `035/036`、PDF `017/018/033/034`、旧格式 `049/050、053/054、059/060`。新场景对应 §6.1。 |
 | V-04 格式互操作语料 | DOCX/XLSX/PPTX 各积累 20–50 份许可明确的真实样本作为建设目标。首批为每个承诺工作流、复杂保留对象、只读/拒绝、CJK/字体、已支持的旧格式及已知回归建立对应样本，记录覆盖项、编辑操作、输入/输出 SHA-256、原应用版本、修复提示、实际值与关键截图。缺少覆盖的场景补样本。先在原应用打开原件，再以同应用版本、字体和打印设置核对修改后的结果，按 AC-03/04/05 及第二批 AC-11 核对工作簿、文档和放映。哈希差异用于定位包内变化。PDF 永久涂黑和清理按 AC-06 独立复查。 | 前一批 reopen 记录可作基线。历史 WPS PPT 五份提取差异分别作模型读回与 PDF 导出对照。新的签名候选与新增场景待验证。 |
 | V-05 性能与大小 | 固定基线与候选各自的 SHA，使用同一硬件、字体、样本和采样方式比较首次打开到可编辑、按键/滚动到首帧、公式结果完成、序列化到持久提交、连续开关标签后的内存。记录 p50/p95 和原始样本。Excel 含跨窗口的大稀疏表、8×16 区域和超过单次 RPC 的批量操作、跨表重算。Word/PPT 含多页、多图和混合 CJK 内容。按 §4.3 测近限及超限候选件，记录三个进程的峰值内存、从生成到落盘的时延、替换前取消后的清理、替换后的结果核对与重复请求的磁盘结果。800 ms 初始目标仅适用于 ≤10 MB 文档。四平台包的签名身份和字节数一同归档。 | 100,000,000 字节包门已存在，Office 增强性能的初始目标见下表。接入期间采样，候选发布前完成校准与复测。 [采样机制](../qa-ui-auto-tests/ci/file-open-responsiveness.md) |
 | V-06 发布和核心边界 | 核心-only 无 Office 引擎和独立模块依赖进入，归档、文本 viewer、备份、模块生命周期按受影响路径验证。改动模块运行四目标生产包与签名资源校验。使用 `qa-modular-gates.yml` 及其子工作流收齐源 SHA 匹配的 G1–G11；保存签名身份、runner image、build identity、case digest、模块包摘要、选择、原始回执和报告。 | 核心变更和候选产品回执均待执行。 [GitHub QA](../.github/workflows/qa-ui-auto-platforms.yml) · [G1–G11](../.github/workflows/qa-modular-gates.yml) · [崩溃回归](../qa-ui-auto-tests/ci/crash-regressions.md) |
@@ -455,7 +455,9 @@ V-05 以下列数值作为性能采样的初始目标。
 
 在同一硬件、字体和样本上测量基线及接入后的表现。候选发布前登记最终阈值与校准依据，按锁定值复测候选并保存 p50、p95 和原始数据。
 
-V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离 profile，在文件管理器打开夹具并记录基线摘要。覆盖选区、中文输入、快捷键、菜单保存、同路径重开、原件备份、两窗冲突、外部修改、系统另存取消、提交阶段强制退出后的磁盘核对。用 AC-10 的两窗口时序验收重启后各自可恢复的修订。每个场景读回实际文件及 UI 可见值，关闭后核对 Worker/host 会话及暂存清理。原生证据由 GitHub 工作流执行，失败或跳过在台账保留原因。运行中下载已完成的 shard，原样保存回执路径和摘要。Project 原应用读回需独立记录可用安装和 COM 状态。
+Linux 在推送前运行本地单元测试、Browser 和 Native 用例。Native 使用 Xvfb 的独立 `DISPLAY`、独立 D-Bus 会话以及 `com.taomni.app.qa` 的独立数据、配置和缓存目录。缺少 SSH/SFTP 服务或测试账户时记录跳过的用例。推送后由 GitHub 运行 Windows 和 macOS 的 Browser、Native，逐批下载已完成的分片并处理相关失败。保留选集、源提交、构建身份、用例摘要和原始回执，清理重复测试产出。
+
+V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离 profile，在文件管理器打开夹具并记录基线摘要。覆盖选区、中文输入、快捷键、菜单保存、同路径重开、原件备份、两窗冲突、外部修改、系统另存取消、提交阶段强制退出后的磁盘核对。用 AC-10 的两窗口时序验收重启后各自可恢复的修订。每个场景读回实际文件及 UI 可见值，关闭后核对 Worker/host 会话及暂存清理。失败或跳过在台账保留原因。Project 原应用读回需独立记录可用安装和 COM 状态。
 
 ### 8.2 UI-STANDARD 用例映射
 
