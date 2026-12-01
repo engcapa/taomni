@@ -61,10 +61,13 @@ steps:
 - assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
 - eval_readonly:
     expression: >-
-      document.querySelectorAll('[data-word-bold]').length === 2 &&
-      document.querySelectorAll('[data-word-bold]')[0].textContent === 'Owner' &&
-      getComputedStyle(document.querySelectorAll('[data-word-bold]')[0]).fontSize === '24px' &&
-      document.querySelectorAll('[data-word-bold]')[1].textContent === 'required.'
+      (() => {
+        const paragraph = document.querySelector('[data-testid="taoffice-word-paragraph"][data-index="2"]');
+        const runs = paragraph?.querySelectorAll('[data-word-bold]');
+        return runs?.length === 2 && runs[0].textContent === 'Owner' &&
+          getComputedStyle(runs[0]).fontSize === '24px' && getComputedStyle(runs[0]).fontWeight === '700' &&
+          runs[1].textContent === 'required.' && getComputedStyle(runs[1]).fontWeight === '700';
+      })()
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: center}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
 - eval_readonly:

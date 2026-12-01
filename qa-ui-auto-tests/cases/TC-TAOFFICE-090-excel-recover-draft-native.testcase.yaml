@@ -65,6 +65,14 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="C2"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '34'}
 - assert_not_visible: '[data-testid="document-draft-recovery"]'
+# Open More if Recovery is in the overflow. On wider windows Home already shows Recovery.
+- press:
+    selector: >-
+      [data-testid="taoffice-excel-ribbon"]:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"])
+      [data-testid="taoffice-ribbon-more"][aria-expanded="false"],
+      [data-testid="taoffice-excel-ribbon"]:not(:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"]))
+      [data-testid="taoffice-excel-ribbon-tab-home"][aria-selected="true"]
+    key: Enter
 - press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
 - wait_for: '[data-testid="document-backup-restore"]:enabled'
 - assert_focus_on: '[data-testid="document-recovery-cancel"]'
@@ -94,16 +102,16 @@ verification:
   - id: original-backup
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
     requirement: Saving the recovered workbook retires its draft and restoring the previous version returns the exact original.
-    actions: [46, 57, 59]
+    actions: [46, 54, 55, 58, 60]
     checkpoints:
     - {step: 47, expectation: Saving acknowledges the recovered revision.}
     - {step: 52, expectation: The dependent formula survives reopening the saved original.}
     - {step: 53, expectation: The saved workbook opens without a recovery prompt.}
-    - {step: 56, expectation: The backup dialog focuses Cancel.}
-    - {step: 58, expectation: The second action confirms the identified backup.}
-    - {step: 62, expectation: The restored workbook contains the initial value.}
-    - {step: 63, expectation: The restored workbook matches its initial digest.}
-    results: [47, 52, 53, 56, 58, 62, 63]
+    - {step: 57, expectation: The backup dialog focuses Cancel.}
+    - {step: 59, expectation: The second action confirms the identified backup.}
+    - {step: 63, expectation: The restored workbook contains the initial value.}
+    - {step: 64, expectation: The restored workbook matches its initial digest.}
+    results: [47, 52, 53, 57, 59, 63, 64]
   visual:
   - {check: Recovery and backup prompts, method: automated, reason: The case reads the focus and confirmation label in each prompt.}
   native:
