@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02, UI-FND-14, UI-PAT-10]
 timeout_sec: 315
 steps:
 - open: ${cfg.app.base_url}
@@ -55,6 +55,15 @@ steps:
 - press: {selector: '[data-testid="taoffice-drawio-save"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="false"]'
 - assert_text: {selector: '[data-testid="taoffice-drawio-saved"]', contains: Saved.}
+- click: 'button[aria-label="Cycle application theme"]'
+- wait_for: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> html[data-theme="light"]'
+- click: 'button[aria-label="Cycle application theme"]'
+- wait_for: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> html[data-theme="dark"]'
+- assert_solid_text_contrast: {selector: '[data-testid="taoffice-drawio-save"]', minimum: 4.5, composite_ancestors: true}
+- click: {selector: '[data-testid="taoffice-drawio-canvas"]', position: {x: 33, y: 195}}
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> [title^="Undo"]'
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="false"]'
 - click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="File"'
 - hover: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Export as"'
 - click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text=/^VSDX/'
@@ -84,7 +93,7 @@ verification:
   - id: document-formats
     ui_standard: [UI-DLG-06, UI-FOC-02, UI-OTH-03, UI-PAT-15]
     requirement: Save As defaults to draw.io, explicitly selected VSDX makes an editable copy, and the Save shortcut commits the original.
-    actions: [26, 28, 30, 33, 34, 37, 40, 41, 42, 44]
+    actions: [26, 28, 30, 33, 34, 37, 49, 50, 51, 53]
     checkpoints:
     - {step: 27, expectation: Opening the format dialog moves focus to its selector.}
     - {step: 29, expectation: Escape returns focus to Save as.}
@@ -93,9 +102,20 @@ verification:
     - {step: 35, expectation: Explicit VSDX export produces editable parts.}
     - {step: 36, expectation: Converting keeps the source edits dirty.}
     - {step: 38, expectation: The commit acknowledgement clears the dirty state.}
-    - {step: 43, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}
-    - {step: 45, expectation: Cancelling the export returns focus to the originating editor.}
-    results: [27, 29, 31, 32, 35, 36, 38, 43, 45]
+    - {step: 52, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}
+    - {step: 54, expectation: Cancelling the export returns focus to the originating editor.}
+    results: [27, 29, 31, 32, 35, 36, 38, 52, 54]
+  - id: editor-appearance-and-undo
+    ui_standard: [UI-FND-14, UI-FND-03a, UI-PAT-10]
+    requirement: Theme changes keep the editor open, and undoing a new shape restores the saved state.
+    actions: [40, 42, 45, 47]
+    checkpoints:
+    - {step: 41, expectation: The open editor applies light theme.}
+    - {step: 43, expectation: The same editor applies dark theme.}
+    - {step: 44, expectation: The host Save action remains legible in dark theme.}
+    - {step: 46, expectation: Clicking a palette shape changes the diagram.}
+    - {step: 48, expectation: Undo returns to the saved graph and clears the dirty flag.}
+    results: [41, 43, 44, 46, 48]
   visual:
   - {check: Classic editor surface, method: automated, reason: Checks the shape library and two drawn pages in the opaque frame.}
   native:

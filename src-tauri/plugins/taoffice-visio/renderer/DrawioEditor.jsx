@@ -81,6 +81,23 @@ function DrawioWorkspace({ xml, source, label, locale }) {
     if (loaded && canWrite && !inFlight.current) setCopy({ format, origin });
   }
 
+  function closeCopy() {
+    const origin = copy?.origin;
+    const frame = canvas.frame.current;
+    setCopy(null);
+    if (!origin || origin === frame) return;
+    const doc = origin.ownerDocument;
+    const view = doc.defaultView;
+    // WebKit restores the previously focused canvas when its native picker
+    // returns. Allow this pending focus change to settle after the app dialog.
+    view.requestAnimationFrame(() => view.requestAnimationFrame(() => {
+      if (origin.isConnected && (doc.activeElement === doc.body || doc.activeElement === frame)
+        && !origin.closest("[hidden], [inert]") && !doc.querySelector("dialog[open]")) {
+        origin.focus({ preventScroll: true });
+      }
+    }));
+  }
+
   return <>
     {canWrite && <div className="taoffice-drawio-toolbar" role="group" aria-label={label("图形文件操作", "Diagram file actions")}
       onKeyDown={(event) => {
@@ -117,10 +134,10 @@ function DrawioWorkspace({ xml, source, label, locale }) {
     </p>}
     {copy && <DrawioSaveAs request={copy} source={source} label={label}
       snapshot={flush} readSvg={async () => (await canvas.read("svg")).svg}
-      onClose={() => setCopy(null)} onSaved={(path, adjustment) => {
+      onClose={closeCopy} onSaved={(path, adjustment) => {
         setError("");
         setNotice(label("已另存。", "Saved as.") + " " + path + (adjustment ? " " + adjustment : ""));
-        setCopy(null);
+        closeCopy();
       }} />}
     <div className="taoffice-drawio-workspace" data-testid="taoffice-drawio-editor" data-ready={loaded} data-dirty={draft.dirty}>
       <iframe ref={canvas.frame} title={input.canvasLabel} sandbox="allow-scripts"

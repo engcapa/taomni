@@ -5,10 +5,17 @@
   let observing = false;
   let scheduled = false;
   let lastXml;
+  let savedXml;
   const send = (type, data = {}) => port.postMessage({ type, ...data });
 
   function snapshot() {
     const node = ui.getXmlFileData(true, false, true);
+    // Draw.io derives these offsets from the editor viewport. They have no
+    // effect on document geometry and can change on an application resize.
+    for (const model of node.tagName === "mxGraphModel" ? [node] : node.querySelectorAll("diagram > mxGraphModel")) {
+      model.removeAttribute("dx");
+      model.removeAttribute("dy");
+    }
     return mxUtils.getXml(node, "\n");
   }
 
@@ -17,8 +24,15 @@
     const xml = snapshot();
     if (xml !== lastXml) {
       lastXml = xml;
+      setModified(xml !== savedXml);
       send("change", { xml });
     }
+  }
+
+  function setModified(modified) {
+    const file = ui.getCurrentFile();
+    if (file.isModified() !== modified) file.setModified(modified);
+    ui.editor.setModified(modified);
   }
 
   function changed() {
@@ -32,7 +46,7 @@
 
   function request(action, format) {
     if (!observing) return;
-    ui.editor.graph.stopEditing(false);
+    if (ui.editor.graph.isEditing()) ui.editor.graph.stopEditing(false);
     publish();
     send("command", { action, format });
   }
@@ -90,6 +104,7 @@
     graph.container.tabIndex = 0;
     theme(data.theme);
     lastXml = snapshot();
+    savedXml = lastXml;
     observing = data.writable;
     send("loaded", { xml: lastXml });
   }
@@ -99,7 +114,7 @@
       if (data.type === "open" && !ui) open(data);
       else if (data.type === "theme") theme(data.theme);
       else if (data.type === "snapshot" && ui) {
-        ui.editor.graph.stopEditing(false);
+        if (ui.editor.graph.isEditing()) ui.editor.graph.stopEditing(false);
         publish();
         send("snapshot", { id: data.id, xml: lastXml });
       } else if (data.type === "svg" && ui) {
@@ -107,8 +122,8 @@
         const node = graph.getSvg(null, 1, 10, false, true, true, true, null, null, false, false, "light", null, null, false, true);
         send("svg", { id: data.id, svg: new XMLSerializer().serializeToString(node) });
       } else if (data.type === "saved" && ui && data.xml === lastXml) {
-        ui.getCurrentFile().setModified(false);
-        ui.editor.setModified(false);
+        savedXml = lastXml;
+        setModified(false);
       }
     } catch (error) {
       send("error", { id: data.id, message: error?.message ?? String(error) });
