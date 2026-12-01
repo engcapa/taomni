@@ -1,10 +1,18 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../../../stores/appStore";
 import { useDocumentStore } from "../../../stores/documentStore";
 import { useExplorerStore } from "../../../stores/explorerStore";
 import { useNotepadStore } from "../../../stores/notepadStore";
 import { createDefaultWorkspace, useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
+import { notepadBackupWrite } from "../ipc";
 import { viewerTabHost } from "./viewerTabHost";
+
+vi.mock("../ipc", async (original) => ({
+  ...await original<typeof import("../ipc")>(),
+  notepadBackupWrite: vi.fn(async ({ content, ...entry }) => ({
+    ...entry, id: entry.docId, size: content.length, updatedAt: 1,
+  })),
+}));
 
 describe("viewerTabHost adapter (V-46)", () => {
   beforeEach(() => {
@@ -58,23 +66,24 @@ describe("viewerTabHost adapter (V-46)", () => {
     expect(viewerTabHost.listOpenDocs({ host: "workspace", workspaceId: ws.id })).toHaveLength(0);
   });
 
-  it("routes New from a legacy workspace host to Tao Notepad and preserves formatting", () => {
+  it("routes legacy New to Tao Notepad and keeps draft text and formatting on batch close", async () => {
     const ws = useWorkspacePlatformStore.getState().workspaces[0];
-    const u1 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "", {
+    const u1 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "unsaved", {
       title: "Restored.txt",
       encoding: "GBK",
       eol: "CRLF",
     });
-    const u2 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "");
+    const u2 = viewerTabHost.openUntitled({ host: "workspace", workspaceId: ws.id }, "another draft");
+    expect(viewerTabHost.listOpenDocs({ host: "workspace", workspaceId: ws.id })).toHaveLength(0);
     expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(2);
     expect(useDocumentStore.getState().documents[u1]).toMatchObject({ encoding: "GBK", eol: "CRLF" });
 
     viewerTabHost.closeMany([u1, u2], { host: "notepad" });
-    expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(0);
-
-    // Dirty Tao Notepad tab guards batch close via closeRequest
-    const u3 = viewerTabHost.openUntitled({ host: "notepad" }, "unsaved");
-    viewerTabHost.closeMany([u3], { host: "notepad" });
-    expect(useDocumentStore.getState().closeRequest?.paths).toEqual([u3]);
+    expect(useDocumentStore.getState().closeRequest).toBeUndefined();
+    await vi.waitFor(() => expect(viewerTabHost.listOpenDocs({ host: "notepad" })).toHaveLength(0));
+    expect(notepadBackupWrite).toHaveBeenCalledWith(expect.objectContaining({
+      docId: u1, name: "Restored.txt", content: "unsaved", encoding: "GBK", eol: "CRLF",
+    }));
+    expect(notepadBackupWrite).toHaveBeenCalledWith(expect.objectContaining({ docId: u2, content: "another draft" }));
   });
 });

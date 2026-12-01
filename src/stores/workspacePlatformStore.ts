@@ -11,7 +11,7 @@
 import { create } from "zustand";
 import type { SessionConfig } from "../lib/ipc/session";
 import { createWorkspaceTabActions } from "./workspacePlatformTabActions";
-import { consumeDirtyCloseBypass, guardViewerClose, viewerHasChanges } from "../lib/openFile/closeGuard";
+import { guardViewerClose, isDirtyCloseBypassed, viewerHasChanges } from "../lib/openFile/closeGuard";
 import { createWorkspaceExplorerActions } from "./workspaceExplorerActions";
 import { createWorkspaceCodeActions } from "./workspacePlatformCodeActions";
 import { createNotesWorkspace, createWorkspaceNotesActions, NOTES_WORKSPACE_ID } from "./workspaceNotes";
@@ -397,9 +397,9 @@ export const useWorkspacePlatformStore = create<WorkspacePlatformState>((set, ge
     const state = get();
     const target = state.workspaces.find((workspace) => workspace.id === workspaceId);
     if (!target || target.isDefault || target.id === DEFAULT_WORKSPACE_ID || target.id === NOTES_WORKSPACE_ID) return false;
-    const paths = target.openTabs.flatMap((tab) => tab.fileViewer ? [tab.fileViewer.path] : []);
-    if (paths.some((path) => viewerHasChanges(path) && !consumeDirtyCloseBypass(path))) {
-      guardViewerClose(paths, () => get().deleteWorkspace(workspaceId));
+    const viewers = target.openTabs.flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : []);
+    if (viewers.some(({ path }) => viewerHasChanges(path) && !isDirtyCloseBypassed(path))) {
+      guardViewerClose(viewers, () => get().deleteWorkspace(workspaceId));
       return false;
     }
     const workspaces = state.workspaces.filter((workspace) => workspace.id !== workspaceId);

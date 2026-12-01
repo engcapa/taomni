@@ -1,0 +1,94 @@
+id: TC-FILE-OPEN-051
+title: Native Explorer keeps named and untitled Notepad drafts at exit
+ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05, UI-WIN-02]
+covers: [F-EXPLORER-1, F-FILEOPEN-1, F-NOTEPAD-1]
+tags: [p0, file-open, notepad, draft, recovery, regression]
+modes: [native]
+fixtures: [reset_db, file_open_files]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-native-draft-restart
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'Restart 草稿'}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: 'Restart 草稿'}
+- assert_localstorage: {key: taomni.explorer.tabs.v1, contains: 'untitled:'}
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Restart 草稿']}
+- assert_count: {selector: '[data-testid="viewer-draft-restored"]', equal: 0}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
+- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="document-workspace-open"]'
+- reload_window: null
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Restart 草稿']}
+- click: '[data-testid="viewer-save"]'
+- fill: {selector: '[data-testid="notepad-save-as-input"]', value: '${fixture.file_open_root}/restored-draft.txt'}
+- click: '[data-testid="notepad-save-as-confirm"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/restored-draft.txt', equals: 'Restart 草稿'}
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path$="restored-draft.txt"][data-dirty="false"]'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
+- assert_no_runtime_errors: null
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'Latest unsaved 草稿'}
+- assert_attribute: {selector: '[data-testid="file-viewer"]', name: data-dirty, equals: 'true'}
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path$="restored-draft.txt"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Latest unsaved 草稿']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/restored-draft.txt', equals: 'Restart 草稿'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    ui_standard: [UI-FBK-07, UI-WIN-02]
+    requirement: Normal application exit preserves the draft with only the standard open-tabs confirmation and reopens the active unsaved editor.
+    actions: [3, 5, 6, 9]
+    checkpoints:
+    - {step: 10, expectation: The new process restored an active untitled dirty document.}
+    - {step: 11, expectation: Restored Unicode editor content matches the original.}
+    - {step: 12, expectation: No recovery notice claims a disk file for the untitled draft.}
+    - {step: 13, expectation: The tab is visibly unsaved after restart.}
+    results: [10, 11, 12, 13]
+  - id: R2
+    ui_standard: [UI-TAB-03, UI-DST-05]
+    requirement: The tab close button keeps the draft in native recovery storage without a prompt. Explicit Save As writes its restored text to a new local file.
+    actions: [14, 18, 21, 22, 23]
+    checkpoints:
+    - {step: 15, expectation: Clicking the close button removes the editor without another action.}
+    - {step: 16, expectation: The untitled draft does not need a save or discard decision.}
+    - {step: 17, expectation: The separate Tao Notepad workspace remains open after the editor closes.}
+    - {step: 19, expectation: The restarted renderer recovers the closed draft.}
+    - {step: 20, expectation: The recovered editor shows the exact Unicode draft.}
+    - {step: 24, expectation: The new disk file contains exactly the restored UTF-8 bytes.}
+    - {step: 25, expectation: The active viewer now owns the named destination and is clean.}
+    - {step: 26, expectation: The unsaved marker disappears after the successful write.}
+    - {step: 27, expectation: Closing and recovering the draft raised no runtime errors.}
+    results: [15, 16, 17, 19, 20, 24, 25, 26, 27]
+  - id: R3
+    ui_standard: [UI-WIN-02, UI-DST-05]
+    requirement: Exiting with a named Notepad file shows only the standard open-tabs confirmation. The draft reopens as unsaved and the on-disk file keeps the explicit Save As contents.
+    actions: [28, 30]
+    checkpoints:
+    - {step: 29, expectation: The saved file has new unsaved edits.}
+    - {step: 31, expectation: The new process restores the same named file as dirty.}
+    - {step: 32, expectation: The reopened file contains the latest draft exactly.}
+    - {step: 33, expectation: The saved bytes have not changed.}
+    - {step: 34, expectation: Exiting and restoring the named draft raised no runtime errors.}
+    results: [31, 32, 33, 34]
+  visual:
+  - {check: Draft recovery feedback, method: automated, reason: The new process renders the active dirty tab and its content with no recovery banner.}
+  native:
+  - {check: Cold restart and saved bytes, method: automated, reason: The harness closes the owned QA process through the standard exit dialog and relaunches its profile. An independent file read verifies Save As after draft recovery.}

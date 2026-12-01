@@ -65,6 +65,8 @@ jobs:
         with:
           node-version: '22'
       - uses: dtolnay/rust-toolchain@stable
+      - name: Fetch locked Cargo dependencies
+        run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
       - name: Update version manifests and sync Cargo.lock
         id: plan
         env:

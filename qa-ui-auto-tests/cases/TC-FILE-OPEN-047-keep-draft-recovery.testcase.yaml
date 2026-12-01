@@ -1,15 +1,15 @@
 id: TC-FILE-OPEN-047
-title: Keep-draft recovery persists and restores small and oversized unsaved buffers
+title: Notepad closes and restores small and oversized drafts automatically
 description: >-
-  Regression for the reported defect where closing a dirty Notepad-backed file and
-  choosing 保留草稿/Keep draft closed the tab without a recoverable draft. Two real
-  flows run against the file-open fixture: a small buffer that must land in the
+  Regression for closing a dirty Notepad file without a draft confirmation.
+  Two flows run against the file-open fixture. A small buffer must land in the
   bounded localStorage draft and restore after reopen and a document reload, and a
   730 KB buffer above the localStorage cap that must fall back to the native
   Notepad snapshot (browser stub backup store in browser mode), restore after reopen
   and survive a reload, while the original on-disk bytes stay untouched. Browser
   evidence reads the IndexedDB VFS; native evidence uses real host bytes and the
   packaged WebView localStorage/app-data snapshot.
+ui_standard: [UI-FBK-01, UI-DST-05, UI-TAB-03]
 modes:
 - browser
 - native
@@ -63,11 +63,10 @@ steps:
     name: data-dirty
     equals: 'true'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 - assert_localstorage:
     key: taomni.viewer.drafts.v1
     contains: KEEP-DRAFT-SMALL
@@ -76,8 +75,9 @@ steps:
     contains: notes.txt
 # Reopen the same file: the draft must restore and the disk file must stay original.
 - click: '[data-testid="side-tab-explorer"]'
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
-- wait_for: '[data-testid="file-viewer"] [data-testid="viewer-draft-restored"]'
+- wait_for: '[data-testid="viewer-draft-restored"] [role="status"]'
 - assert_text:
     selector: '[data-testid="viewer-editor"] .cm-content'
     contains: KEEP-DRAFT-SMALL
@@ -87,24 +87,24 @@ steps:
 # A document reload drops the live store: the session restores the same dirty
 # viewport tab and the kept draft must come back from storage.
 - reload_window: null
-- wait_for: '[data-testid="file-viewer"] [data-testid="viewer-draft-restored"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-dirty="true"]'
 - assert_text:
     selector: '[data-testid="viewer-editor"] .cm-content'
     contains: KEEP-DRAFT-SMALL
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_original_sha}
-# Close the restored small draft so the file browser tab returns; the fixture
-# directory is restored by the session and the large file row is browsable.
+# Close the restored small draft and switch back to Explorer, which retains
+# the fixture directory and the large file row.
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- click: '[data-testid="viewer-close-discard"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 # Oversized buffer (730 KB, above the 512 KiB localStorage cap): the native
 # Notepad snapshot must take over so the draft stays recoverable.
 - click: '[data-testid="side-tab-explorer"]'
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="draft-large.txt"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="draft-large.txt"]'
 - wait_for: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-content'
@@ -119,19 +119,19 @@ steps:
     name: data-dirty
     equals: 'true'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- click: '[data-testid="viewer-close-keep-draft"]'
 - wait_for:
     selector: '[data-testid="file-viewer"]'
     state: detached
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/draft-large.txt
     sha256: ${fixture.file_open_draft_large_sha}
-# Reopen the oversized file: the snapshot restore banner and the captured bytes
+# Reopen the oversized file: the snapshot notification and the captured bytes
 # must come back (the editor virtualizes lines, so jump to the end first).
 - click: '[data-testid="side-tab-explorer"]'
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="draft-large.txt"]'
-- wait_for: '[data-testid="file-viewer"] [data-testid="viewer-draft-restored"]'
+- wait_for: '[data-testid="viewer-draft-restored"] [role="status"]'
 - click: '[data-testid="viewer-editor"] .cm-content'
 - press:
     key: Control+End
@@ -145,7 +145,7 @@ steps:
     sha256: ${fixture.file_open_draft_large_sha}
 # Reload must restore the oversized draft again from the persisted snapshot.
 - reload_window: null
-- wait_for: '[data-testid="file-viewer"] [data-testid="viewer-draft-restored"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-dirty="true"]'
 - click: '[data-testid="viewer-editor"] .cm-content'
 - press:
     key: Control+End
@@ -157,45 +157,58 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/draft-large.txt
     sha256: ${fixture.file_open_draft_large_sha}
+- wait_for: {selector: '[data-testid="viewer-draft-restored"]', state: detached, timeout_sec: 6}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - screenshot: file-open-keep-draft-recovery.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: A small unsaved buffer kept as a draft is stored in localStorage, closes its viewport tab and restores after reopening the same file, without touching disk.
-    actions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    ui_standard: [UI-DST-05, UI-TAB-03]
+    requirement: Closing the small draft stores it in localStorage without prompting. Reopening the same file restores the draft with the saved bytes intact.
+    actions: [1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 15, 17, 22, 24]
     checkpoints:
-    - {step: 21, expectation: The small draft was written to the persisted localStorage drafts.}
-    - {step: 25, expectation: Reopening the file surfaced the restored-draft banner.}
+    - {step: 16, expectation: Editing marks the file as unsaved.}
+    - {step: 18, expectation: The dirty editor closes.}
+    - {step: 19, expectation: No draft decision appears.}
+    - {step: 20, expectation: The small draft text was written to localStorage.}
+    - {step: 21, expectation: The stored draft identifies the original file.}
+    - {step: 23, expectation: Explorer retains its browser tab after leaving Notepad.}
+    - {step: 25, expectation: Reopening the file announces the restored changes in an accessible status.}
     - {step: 26, expectation: The restored buffer contains the kept marker.}
     - {step: 27, expectation: The original disk bytes are unchanged.}
-    results: [25, 26, 27]
+    results: [16, 18, 19, 20, 21, 23, 25, 26, 27]
   - id: R2
-    requirement: The small draft survives a document reload and still hides the host file bytes until an explicit save.
+    requirement: The small draft survives a document reload and the saved file retains its original bytes.
     actions: [28]
     checkpoints:
-    - {step: 29, expectation: The reloaded app restored the draft banner for the session-restored tab.}
+    - {step: 29, expectation: The reloaded app marks the restored draft as unsaved.}
     - {step: 30, expectation: The reloaded buffer still contains the kept marker.}
-    - {step: 31, expectation: The host file bytes stayed original after the reload.}
+    - {step: 31, expectation: The host file bytes stay original after the reload.}
     results: [29, 30, 31]
   - id: R3
-    requirement: A 730 KB buffer above the localStorage cap is kept through a native Notepad snapshot, restores after reopen and after a reload, and never writes the host file.
-    actions: [32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 50, 52, 53, 56, 58, 59]
+    ui_standard: [UI-FBK-01, UI-DST-05, UI-TAB-03]
+    requirement: Closing a draft above the localStorage cap keeps a native Notepad snapshot without prompting. Recovery works after reopen and reload with the host file intact.
+    actions: [32, 35, 38, 40, 41, 42, 44, 48, 50, 52, 53, 56, 58, 59]
     checkpoints:
-    - {step: 48, expectation: The oversized buffer was closed with the disk bytes unchanged.}
-    - {step: 51, expectation: Reopening surfaced the restored draft banner for the oversized buffer.}
+    - {step: 45, expectation: The oversized draft tab closes.}
+    - {step: 46, expectation: No draft decision appears for the oversized buffer.}
+    - {step: 47, expectation: The oversized buffer closes with the disk bytes unchanged.}
+    - {step: 51, expectation: Reopening announces recovery of the oversized buffer.}
     - {step: 54, expectation: The restored oversized buffer contains the kept marker.}
     - {step: 55, expectation: The oversized host file bytes are unchanged after reopen.}
-    - {step: 57, expectation: The reloaded app surfaced the restored draft banner again.}
+    - {step: 57, expectation: The restored oversized document is still marked unsaved after reload.}
     - {step: 60, expectation: The reloaded oversized buffer still contains the kept marker.}
     - {step: 61, expectation: The oversized host file bytes are unchanged after reload.}
-    - {step: 63, expectation: The workflow raised no uncaught runtime errors.}
-    results: [48, 51, 54, 55, 57, 60, 61, 63]
+    - {step: 62, expectation: The informational notice expires while the editor stays open.}
+    - {step: 63, expectation: The active tab still displays its unsaved marker.}
+    - {step: 65, expectation: The workflow raises no uncaught runtime errors.}
+    results: [45, 46, 47, 51, 54, 55, 57, 60, 61, 62, 63, 65]
   visual:
-  - check: Restored-draft banners and the reopened editor state are retained as a screenshot.
+  - check: Reopened editor and dirty tab after the recovery notification expires.
     method: manual
-    reason: Assertions cover the banner, content and bytes; the screenshot supports human review of the recovery surface.
+    reason: Assertions cover the notification, content and bytes; the screenshot supports human review of the recovery surface.
   native:
   - check: Real host file bytes, packaged WebView localStorage and the native app-data Notepad snapshot.
     method: automated

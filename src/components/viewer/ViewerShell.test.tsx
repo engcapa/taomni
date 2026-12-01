@@ -5,6 +5,8 @@ import { ViewerShell } from "./ViewerShell";
 import { ViewerCloseDialog } from "./ViewerDialogs";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useAppStore } from "../../stores/appStore";
+import { AppDialogProvider } from "../../lib/appDialogs";
+import type { FileViewerTabInfo } from "../../types";
 import { guardViewerClose, trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { viewerReadText, viewerStat, viewerWriteText } from "../../lib/viewer";
 vi.mock("../../lib/viewer", async (original) => ({ ...await original<typeof import("../../lib/viewer")>(), viewerStat: vi.fn(), viewerReadText: vi.fn(), viewerWriteText: vi.fn() }));
@@ -35,7 +37,9 @@ vi.mock("../../lib/notepad/ipc", () => {
 import { notepadBackupWrite } from "../../lib/notepad/ipc";
 const path = "/viewer.txt";
 const viewer = { path, kind: "text" as const };
-const addViewerTab = () => useAppStore.setState({ tabs: [{ id: "viewer", type: "file-viewer", fileViewer: viewer, title: "viewer.txt", closable: true }], activeTabId: "viewer" });
+const addViewerTab = (fileViewer: FileViewerTabInfo = viewer) => useAppStore.setState({
+  tabs: [{ id: "viewer", type: "file-viewer", fileViewer, title: fileViewer.path, closable: true }], activeTabId: "viewer",
+});
 const withDraftStorageUnavailable = () => {
   const originalSetItem = Storage.prototype.setItem;
   return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
@@ -64,22 +68,24 @@ describe("shared viewer lifecycle and close guard", () => {
     expect(useDocumentStore.getState().documents[path]).toBeUndefined();
     expect(localStorage.getItem("taomni.viewer.drafts.v1")).toContain("draft");
   });
-  it("offers save/discard/cancel and does not close a dirty tab before the choice", async () => {
+  it("lets the Markdown viewer cancel or discard a close request", async () => {
     // Workspace canvas hides the Sessions host; the shared close dialog must
     // portal out of that ancestor so a workspace dirty close remains visible.
-    render(<><ViewerShell viewer={viewer} /><div style={{ display: "none" }}><ViewerCloseDialog /></div></>);
-    await screen.findByTestId("viewer-editor");
-    act(() => { useDocumentStore.getState().edit(path, "draft"); useAppStore.getState().removeTab("viewer"); });
+    const markdown = { path: "/viewer.md", kind: "markdown" as const };
+    addViewerTab(markdown);
+    render(<><ViewerShell viewer={markdown} /><div style={{ display: "none" }}><ViewerCloseDialog /></div></>);
+    await screen.findByTestId("viewer-status");
+    act(() => { useDocumentStore.getState().edit(markdown.path, "draft"); useAppStore.getState().removeTab("viewer"); });
     expect(screen.getByTestId("viewer-close-dialog")).toBeVisible(); expect(useAppStore.getState().tabs).toHaveLength(1);
     const cancel = screen.getByTestId("viewer-close-cancel");
     expect(cancel).toHaveFocus();
     fireEvent.keyDown(cancel, { key: "Escape", isComposing: true });
     expect(screen.getByTestId("viewer-close-dialog")).toBeVisible();
     fireEvent.keyDown(cancel, { key: "Escape" });
-    expect(useAppStore.getState().tabs).toHaveLength(1); expect(useDocumentStore.getState().documents[path].dirty).toBe(true);
+    expect(useAppStore.getState().tabs).toHaveLength(1); expect(useDocumentStore.getState().documents[markdown.path].dirty).toBe(true);
     act(() => useAppStore.getState().removeTab("viewer"));
     fireEvent.click(screen.getByTestId("viewer-close-discard"));
-    expect(useAppStore.getState().tabs).toHaveLength(0); expect(useDocumentStore.getState().documents[path].dirty).toBe(false);
+    expect(useAppStore.getState().tabs).toHaveLength(0); expect(useDocumentStore.getState().documents[markdown.path].dirty).toBe(false);
   });
   it("keeps the module close prompt open when saving a copy is cancelled and allows a retry", async () => {
     const modulePath = "/document.pdf";
@@ -105,9 +111,8 @@ describe("shared viewer lifecycle and close guard", () => {
     render(<><ViewerShell viewer={viewer} /><ViewerCloseDialog /></>);
     await screen.findByTestId("viewer-editor");
     act(() => { useDocumentStore.getState().edit(path, "draft"); useAppStore.getState().removeTab("viewer"); });
-    fireEvent.click(screen.getByTestId("viewer-close-keep-draft"));
-    await act(async () => { await Promise.resolve(); });
-    expect(useAppStore.getState().tabs).toHaveLength(0);
+    expect(screen.queryByTestId("viewer-close-dialog")).toBeNull();
+    await waitFor(() => expect(useAppStore.getState().tabs).toHaveLength(0));
     expect(localStorage.getItem("taomni.viewer.drafts.v1")).toContain("draft");
     expect(viewerWriteText).not.toHaveBeenCalled();
   });
@@ -115,8 +120,7 @@ describe("shared viewer lifecycle and close guard", () => {
     const first = render(<><ViewerShell viewer={viewer} /><ViewerCloseDialog /></>);
     await screen.findByTestId("viewer-editor");
     act(() => { useDocumentStore.getState().edit(path, "reopen draft"); useAppStore.getState().removeTab("viewer"); });
-    fireEvent.click(screen.getByTestId("viewer-close-keep-draft"));
-    await waitFor(() => expect(screen.queryByTestId("viewer-close-dialog")).toBeNull());
+    await waitFor(() => expect(useAppStore.getState().tabs).toHaveLength(0));
     first.unmount();
     await act(async () => { await Promise.resolve(); });
     expect(useDocumentStore.getState().documents[path]).toBeUndefined();
@@ -133,8 +137,7 @@ describe("shared viewer lifecycle and close guard", () => {
     const setItem = withDraftStorageUnavailable();
     try {
       act(() => { useDocumentStore.getState().edit(path, "native fallback draft"); useAppStore.getState().removeTab("viewer"); });
-      fireEvent.click(screen.getByTestId("viewer-close-keep-draft"));
-      await waitFor(() => expect(screen.queryByTestId("viewer-close-dialog")).toBeNull());
+      await waitFor(() => expect(useAppStore.getState().tabs).toHaveLength(0));
     } finally {
       setItem.mockRestore();
     }
@@ -142,8 +145,46 @@ describe("shared viewer lifecycle and close guard", () => {
     expect(useAppStore.getState().tabs).toHaveLength(0);
     expect(viewerWriteText).not.toHaveBeenCalled();
   });
-  it("keeps the close dialog open with an actionable error when the draft cannot persist", async () => {
-    render(<><ViewerShell viewer={viewer} /><ViewerCloseDialog /></>);
+  it("restores an untitled draft directly into the dirty editor", async () => {
+    const id = "untitled:quiet-recovery";
+    useDocumentStore.getState().createUntitled(id, { content: "Unfiled notes", dirty: true });
+    useDocumentStore.getState().release(id);
+    render(<ViewerShell viewer={{ path: id, kind: "text", untitled: true }} host="explorer" />);
+    await waitFor(() => expect(screen.getByTestId("viewer-editor")).toHaveTextContent("Unfiled notes"));
+    expect(screen.getByTestId("file-viewer")).toHaveAttribute("data-dirty", "true");
+    expect(screen.queryByTestId("viewer-draft-restored")).toBeNull();
+    expect(viewerWriteText).not.toHaveBeenCalled();
+  });
+  it("expires the recovery notice once across document hosts and preserves an unresolved disk conflict", async () => {
+    await useDocumentStore.getState().open(path);
+    useDocumentStore.getState().edit(path, "local draft");
+    useDocumentStore.getState().release(path);
+    vi.mocked(viewerReadText).mockResolvedValue({
+      path, content: "external", hash: "external-hash", encoding: "UTF-8", bom: false,
+      eol: "LF", mtime: 2, size: 8, truncated: false,
+    });
+    await useDocumentStore.getState().open(path);
+    vi.useFakeTimers();
+    try {
+      const mounted = render(<ViewerShell viewer={viewer} active={false} />);
+      expect(screen.queryByTestId("viewer-draft-restored")).toBeNull();
+      mounted.rerender(<ViewerShell viewer={viewer} />);
+      expect(screen.getByTestId("viewer-draft-restored")).toBeVisible();
+      act(() => vi.advanceTimersByTime(3999));
+      expect(screen.getByTestId("viewer-draft-restored")).toBeVisible();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.queryByTestId("viewer-draft-restored")).toBeNull();
+      mounted.rerender(<><ViewerShell viewer={viewer} active={false} /><ViewerShell viewer={viewer} /></>);
+      expect(screen.queryByTestId("viewer-draft-restored")).toBeNull();
+      expect(screen.getAllByTestId("viewer-conflict").at(-1)).toBeVisible();
+      expect(useDocumentStore.getState().documents[path]).toMatchObject({ dirty: true, content: "local draft", external: { content: "external" } });
+      expect(viewerWriteText).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("reports a failed draft write and keeps the Notepad file open", async () => {
+    render(<AppDialogProvider><ViewerShell viewer={viewer} /><ViewerCloseDialog /></AppDialogProvider>);
     await screen.findByTestId("viewer-editor");
     const setItem = withDraftStorageUnavailable();
     const write = vi.mocked(notepadBackupWrite);
@@ -151,14 +192,13 @@ describe("shared viewer lifecycle and close guard", () => {
     write.mockRejectedValue(new Error("io: disk full"));
     try {
       act(() => { useDocumentStore.getState().edit(path, "unsavable draft"); useAppStore.getState().removeTab("viewer"); });
-      fireEvent.click(screen.getByTestId("viewer-close-keep-draft"));
-      await waitFor(() => expect(screen.getByTestId("viewer-close-error")).toBeVisible());
+      const alert = await screen.findByRole("alertdialog");
+      expect(alert).toHaveTextContent(/disk full/);
     } finally {
       write.mockImplementation(originalWrite);
       setItem.mockRestore();
     }
-    expect(screen.getByTestId("viewer-close-error").textContent).toMatch(/disk full/);
-    expect(screen.getByTestId("viewer-close-dialog")).toBeVisible();
+    expect(screen.queryByTestId("viewer-close-dialog")).toBeNull();
     expect(useAppStore.getState().tabs).toHaveLength(1);
     expect(useDocumentStore.getState().documents[path].dirty).toBe(true);
   });

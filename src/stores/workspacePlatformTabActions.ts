@@ -2,7 +2,7 @@ import { workspaceFileTabId } from "../lib/workspaceFileTarget";
 import type { StoreApi } from "zustand";
 import type { WorkspacePlatformState, WorkspaceIsolatedTab } from "./workspacePlatformStore";
 import { computeDuplicateTitle } from "./app/tabTitles";
-import { consumeDirtyCloseBypass, guardViewerClose, viewerHasChanges } from "../lib/openFile/closeGuard";
+import { guardViewerClose, isDirtyCloseBypassed, viewerHasChanges } from "../lib/openFile/closeGuard";
 
 type TabActions = Pick<WorkspacePlatformState,
   "closeWorkspaceTab" | "renameWorkspaceTab" | "moveWorkspaceTab" | "duplicateWorkspaceTab" | "setActiveWorkspaceTab" | "syncWorkspaceFiles">;
@@ -43,9 +43,9 @@ export function createWorkspaceTabActions(
     });
   },
   closeWorkspaceTab: (workspaceId, tabId) => {
-    const path = get().getWorkspace(workspaceId)?.openTabs.find((tab) => tab.id === tabId)?.fileViewer?.path;
-    if (path && viewerHasChanges(path) && !consumeDirtyCloseBypass(path)) {
-      guardViewerClose([path], () => get().closeWorkspaceTab(workspaceId, tabId));
+    const viewer = get().getWorkspace(workspaceId)?.openTabs.find((tab) => tab.id === tabId)?.fileViewer;
+    if (viewer && viewerHasChanges(viewer.path) && !isDirtyCloseBypassed(viewer.path)) {
+      guardViewerClose([viewer], () => get().closeWorkspaceTab(workspaceId, tabId));
       return;
     }
     set((state) => {

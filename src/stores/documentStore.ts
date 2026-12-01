@@ -31,6 +31,7 @@ interface DocumentState {
   configure: (path: string, options: { encoding?: string; eol?: ViewerEol; bom?: boolean }) => void;
   setEditorReadOnly: (path: string, readOnly: boolean) => void;
   applyRestoredBackup: (path: string, backup: { content: string; encoding?: string; bom?: boolean; eol?: ViewerEol; savedHash?: string }) => void;
+  dismissRecoveryNotice: (path: string) => void;
   rekey: (oldPath: string, newPath: string, ack: ViewerWriteAck, options?: { encoding?: string; bom?: boolean; eol?: ViewerEol; content?: string }) => void;
   save: (path: string) => Promise<void>;
   reload: (path: string, encoding?: string) => Promise<void>;
@@ -40,11 +41,9 @@ interface DocumentState {
   readChunk: (path: string, offset: number) => Promise<void>;
   release: (path: string) => void;
   flushDrafts: () => void;
-  /** Persist a recoverable copy for the documents a close dialog is about to
-   * release. Small buffers stay in localStorage; oversized or unstorable
-   * buffers fall back to the native Notepad disk snapshot. Rejects when no
-   * recoverable copy could be written so the dialog keeps the file open. */
-  persistRecoveryDrafts: (paths: string[]) => Promise<void>;
+  /** Preserve unsaved buffers before closing. Untitled, oversized and
+   * unstorable buffers use native snapshots. Rejects if recovery fails. */
+  persistRecoveryDrafts: (paths: string[], options?: { showInlineError?: boolean }) => Promise<void>;
 }
 const opening = new Map<string, Promise<void>>();
 const saving = new Map<string, Promise<void>>();
@@ -190,7 +189,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
           let draft = !readOnlyReason && !document.large ? readViewerDrafts()[key] : undefined;
           let backupDoc: ViewerDocument | null = null;
           let backupUpdatedAtMs = 0;
-          if (!readOnlyReason && !document.large && document.kind === "text") {
+          if (!readOnlyReason && !document.large) {
             try {
               const backups = await notepadBackupList();
               const match = backups.find((b) => b.docId === key || (b.path && documentPathKey(b.path) === key));
@@ -286,6 +285,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
         restored: true,
         revision: document.revision + 1,
       }));
+    },
+    dismissRecoveryNotice(path) {
+      update(path, (document) => ({ ...document, restored: false }));
     },
     rekey(oldPath, newPath, ack, options) {
       const oldKey = documentPathKey(oldPath);
@@ -462,7 +464,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       try { writeViewerDrafts(get().documents); if (get().draftError) set({ draftError: undefined }); }
       catch (error) { set({ draftError: `Draft recovery storage failed: ${message(error)}` }); }
     },
-    async persistRecoveryDrafts(paths) {
+    async persistRecoveryDrafts(paths, { showInlineError = true } = {}) {
       const documents = get().documents;
       const targets: ViewerDocument[] = [];
       const seen = new Set<string>();
@@ -502,7 +504,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       removeViewerDraftEntries(recovered);
       if (failures.length) {
         const detail = `draft_recovery_failed: ${failures.join("; ")}`;
-        set({ draftError: detail });
+        if (showInlineError) set({ draftError: detail });
         throw new Error(detail);
       }
       if (get().draftError) set({ draftError: undefined });
