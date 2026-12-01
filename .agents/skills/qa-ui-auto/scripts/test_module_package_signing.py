@@ -388,8 +388,7 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         source, tooling, slug = "a" * 40, "b" * 40, "taoffice-visio"
         assets = {
             "index.js", "visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt",
-            "drawio-editor.js", "drawio-editor.sandbox.html",
-            "LICENSE.drawio.txt", "LICENSE.architects-daughter.txt",
+            "drawio-editor.sandbox.html", "drawio-resources.zip", "LICENSE.diagrams-net.txt",
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -400,15 +399,23 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
             trusted.mkdir()
             for name in assets:
                 (trusted / name).write_bytes(name.encode())
+            resources = trusted / "drawio-resources.zip"
+            resources.unlink()
+            with self.assertRaisesRegex(ValueError, "Unexpected files"):
+                helpers["frontend_files"](trusted, slug, with_receipt=False)
+            resources.write_bytes(resources.name.encode())
             files = helpers["frontend_files"](trusted, slug, with_receipt=False)
             receipt = helpers["frontend_receipt"](files, source, tooling, slug)
             self.assertEqual(set(receipt["files"]), assets)
             (trusted / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
-            sandbox = trusted / "drawio-editor.sandbox.html"
-            sandbox.write_bytes(b"changed while staging")
-            with self.assertRaisesRegex(ValueError, "receipt"):
-                helpers["stage_frontend"](trusted, payload, source, tooling, slug)
-            sandbox.write_bytes(sandbox.name.encode())
+            for name in ("drawio-editor.sandbox.html", "drawio-resources.zip", "LICENSE.diagrams-net.txt"):
+                with self.subTest(asset=name):
+                    asset = trusted / name
+                    asset.write_bytes(b"changed while staging")
+                    with self.assertRaisesRegex(ValueError, "receipt"):
+                        helpers["stage_frontend"](trusted, payload, source, tooling, slug)
+                    self.assertFalse((payload / "frontend").exists())
+                    asset.write_bytes(name.encode())
             helpers["stage_frontend"](trusted, payload, source, tooling, slug)
             self.assertEqual({file.name for file in (payload / "frontend").iterdir()}, assets)
 
