@@ -584,10 +584,25 @@ Linux 验证产品提交 `68dfb2f6be64b090b3fc4ce2eed61405b3ea9868`。Visio 0.4.
 
 Linux Browser 的 TaOffice、归档、`ui-contract` 和 `crash-regression` 选集执行 142 项，140 项通过，TC-FILE-OPEN-008 缺少 SSH 夹具而跳过，TC-TAOFFICE-010 首轮失败后单跑通过。对应收据为 `receipt-run-20261201-181051-442537936` 和 `receipt-run-20261201-181941-801545808`。
 
-独立 draw.io Desktop 重开 `.drawio` 副本时显示两张图页，第二页保留组内的便笺样式。VSDX 读回证据来自 OPC 校验和 TaOffice Visio 重开。Microsoft Visio 真机读回待执行。
+Linux Native 的 Visio、`ui-contract` 和 `crash-regression` 选集执行 123 项，121 项通过，含全部 Visio 用例。TC-FILE-OPEN-008 缺少 SSH 夹具而跳过，TC-MOBILE-013 首轮缺少 Playwright 可执行文件缓存路径，补齐后单跑通过。对应收据为 `receipt-run-20261201-190754-985067748` 和 `receipt-run-20261201-202349-897949970`。
+
+独立 draw.io Desktop 重开 `.drawio` 副本时显示两张图页，第二页保留组内的便笺样式。VSDX 经 OPC 校验后在 TaOffice Visio 和 LibreOffice Draw 重开，后者读回两页和图形标签。Microsoft Visio 真机读回待执行。
 
 测试提交 `815281af90e26d3f53796055d18d6a7a5076b31e` 修订签名资产样本并加入篡改检查。`8a0f76fd2441063c2d57c47fc085c7c927c2d54f` 将固定 macOS 证书参数传给 Calculator 签名任务，恢复原生崩溃回归选集依赖的签名包。Visio 相关 Vitest 64 项、Rust 查看器和备份契约 24 项、CI 签名规划契约 128 项通过。TypeScript、源码边界检查和用例目录门禁通过。 [首次规划失败](https://github.com/engcapa/taomni/actions/runs/46631804059) · [Browser 与签名验证](https://github.com/engcapa/taomni/actions/runs/46633113943) · [Native 复跑](https://github.com/engcapa/taomni/actions/runs/46638859068)
 
-Windows 主 Browser 分片 117 项全部通过。Windows 和 macOS 的独立 Browser 分片在 TC-FILE-OPEN-008 第 15 步报错，Notepad 文件内容已经符合预期，失败发生在固定聊天抽屉的关闭断言。该路径由聊天抽屉与 Notepad 路由处理。 [Browser 选集](https://github.com/engcapa/taomni/actions/runs/46633113943/artifacts/15480996169)
+Windows 和 macOS 的主 Browser 分片各通过 117 项。平台使用 Windows 2025 x64 和 macOS 15 ARM64。选集摘要为 `cf65a219711ad87f359da912a3498d8e3c6a0236ccb634640519308a87761b95`。另两个分片在 TC-FILE-OPEN-008 第 15 步报错，Notepad 文件内容已经符合预期，失败发生在固定聊天抽屉的关闭断言。该路径由聊天抽屉与 Notepad 路由处理。四份原始分片均在运行期间下载并核对回执和用例摘要。 [Browser 选集](https://github.com/engcapa/taomni/actions/runs/46633113943/artifacts/15480996169)
+
+首次执行到 Native 用例时，两端的 TC-TAOFFICE-123 都在第 23 步遇到同一问题。紧凑桌面折叠了形状库，用例仍点击展开时的位置。1024 像素宽的 Xvfb 会话复现了失败。相同宽度的 Browser 诊断验证了「View → Shapes」可以展开形状库。测试提交 `d34f2126b` 改为先通过原生指针让画布取得焦点，再发送 diagrams.net 的 `D` 快捷键插入矩形。Linux 的 1024×768 和 1920×1080 会话均通过落盘和重开断言，收据为 `receipt-run-20261201-205935-734763054` 和 `receipt-run-20261201-210039-921901254`。 [两端 Native 初次执行](https://github.com/engcapa/taomni/actions/runs/46638859068) · [画布快捷键复跑](https://github.com/engcapa/taomni/actions/runs/46652292090)
+
+画布快捷键复跑的联合矩阵中，GitHub 取消了 macOS Video 和 Word 的模块构建，两个平台的 Native 执行入口均被跳过。分平台调度时，macOS 首轮规划因 Windows/Linux 专用的 TC-UIC-028-about-keyboard 失败。`abdd15d92` 将标签选集中的跨平台声明记为不适用，明确指定用例的校验仍然严格。核对分平台选集，Windows 为 123 项，macOS 为 122 项。每项摘要及产品源码摘要与联合矩阵一致。 [Windows 复跑](https://github.com/engcapa/taomni/actions/runs/46655938236) · [macOS 规划失败](https://github.com/engcapa/taomni/actions/runs/46655974171) · [macOS 复跑](https://github.com/engcapa/taomni/actions/runs/46658400155)
+
+TC-TAOFFICE-123 在 Windows 2025 x64 和 macOS 15 ARM64 的签名包复跑中均通过。用例 SHA-256 为 `ce2b39e57b8c7059367609c58e36ace30fd2a878990b593494fe1e891e59be25`。原始分片内含 `build-identity.json`、用例输出、`runner_receipt.json` 和 `summary.json`。
+
+| 平台 | 选集 SHA-256 | 原生 QA release SHA-256 | 用例回执和模块包 SHA-256 |
+| --- | --- | --- | --- |
+| Windows x64 | `ad82d83ab9095d0b2a86909d0686c96c14f9c7efa297c4bc2196493489b603cd` | `e088b4bf278c8feee4a0402fd8c9a75a859f22b318c7b49071cc7899096c3c83` | `receipt-run-20261201-134042-300409200`，`d491bd321335915618fdb24deeae415c73618bbebab4511b27635440b5ca07dd`。 [用例分片](https://github.com/engcapa/taomni/actions/runs/46655938236/artifacts/15494077560) |
+| macOS ARM64 | `1283d297107456adb0df3dc1898a683e3c125da2d99379be81726b3c38a16610` | `c02d17b58cfa532732b420aca999e4d3ed35ca8c67a61074969e3b9f58b926a7` | `receipt-run-20261201-135306-719625000`，`797bbbba0849da074e633a82786c30dc2d6f6565921735f3169e412739b96824`。 [用例分片](https://github.com/engcapa/taomni/actions/runs/46658400155/artifacts/15494883277) |
+
+Windows Native 的 4 个分片收齐，118 项通过，5 项失败。失败项涉及固定聊天抽屉、Word 查找替换与段落样式、Excel 查找及恢复焦点。macOS 本轮收齐第 2、3 分片，GitHub 取消了仍在排队的第 1、4 分片。将已完成分片与较早用同一 QA release 构建运行的第 1、4 分片逐项核对，122 项的用例摘要全部与本轮选集一致。对应结果为 113 项通过、9 项失败，Visio 用例全部通过。各分片的原始状态保留在各自回执中。macOS 两分片复跑的 Video、Calculator 和 Image 构建被 GitHub 取消，该次运行没有用例回执。 [Windows 汇总](https://github.com/engcapa/taomni/actions/runs/46655938236/artifacts/15495665605) · [macOS 较早全选集汇总](https://github.com/engcapa/taomni/actions/runs/46638859068) · [macOS 修正用例汇总](https://github.com/engcapa/taomni/actions/runs/46658400155/artifacts/15496376442) · [macOS 两分片复跑汇总](https://github.com/engcapa/taomni/actions/runs/46663932947/artifacts/15500370085)
 
 本机回执、用例摘要和可编辑样本保存在 `qa-ui-auto-report/taoffice-visio/linux-68dfb2f6b/`。
