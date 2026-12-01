@@ -1,4 +1,4 @@
-"""One native pointer action on the first shape in the classic editor palette."""
+"""Focus the native diagrams.net canvas and use its Insert Rectangle shortcut."""
 
 import json
 import os
@@ -19,18 +19,20 @@ def add_rectangle(ctx, args):
       if (candidates.length !== 1) return null;
       const frame = candidates[0];
       const rect = frame.getBoundingClientRect();
-      const x = rect.left + 33 * rect.width / frame.offsetWidth;
-      const y = rect.top + 195 * rect.height / frame.offsetHeight;
+      // Focus the canvas just below the classic editor toolbar. The center
+      // lies between the two side panels even when both are expanded.
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + 132 * rect.height / frame.offsetHeight;
       return {x, y, width: innerWidth, height: innerHeight,
         hit: document.elementFromPoint(x, y) === frame,
         sandbox: frame.getAttribute('sandbox')};
     """)
     if not point or not point["hit"] or point["sandbox"] != "allow-scripts":
-        raise StepError("The visible diagrams.net palette is unavailable")
+        raise StepError("The visible diagrams.net frame is unavailable")
     if platform.system() == "Darwin":
         env = os.environ.copy()
         env.update(
-            QA_WEBVIEW_POINTER_ACTION="click",
+            QA_WEBVIEW_POINTER_ACTION="insert-rectangle",
             QA_HTML_APPLICATION=str(Path(ctx.session.application).resolve()),
             QA_HTML_CLIENT_X=str(point["x"]), QA_HTML_CLIENT_Y=str(point["y"]),
             QA_HTML_CLIENT_WIDTH=str(point["width"]), QA_HTML_CLIENT_HEIGHT=str(point["height"]),
@@ -41,11 +43,12 @@ def add_rectangle(ctx, args):
         )
         if result.returncode:
             raise StepError(result.stderr.strip())
-        point["transport"] = "CoreGraphics"
+        point["transport"] = "CoreGraphics and System Events"
     else:
         from native_pointer import click_viewport_point
 
         click_viewport_point(ctx.session, round(point["x"]), round(point["y"]))
-        point["transport"] = "WebDriver viewport pointer"
-    (Path(ctx.case_dir) / "drawio-palette-click.json").write_text(json.dumps(point), encoding="utf-8")
-    return "Clicked the classic editor rectangle palette"
+        ctx.session.press_combo("d")
+        point["transport"] = "WebDriver viewport input"
+    (Path(ctx.case_dir) / "drawio-insert-rectangle.json").write_text(json.dumps(point), encoding="utf-8")
+    return "Invoked Insert Rectangle in the classic editor"
