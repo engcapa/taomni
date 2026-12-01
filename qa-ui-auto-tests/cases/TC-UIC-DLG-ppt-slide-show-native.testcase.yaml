@@ -19,6 +19,7 @@ ui_standard:
 - UI-DLG-04
 - UI-DLG-06
 - UI-DLG-07
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
