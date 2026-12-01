@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
-import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
 import { ModuleActionMenu, type ModuleMenuItem } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
 import { CurrencyConverter, PhysicalConverter } from "./CalculatorConverter";
 import { CalculatorFinanceDialog } from "./CalculatorFinanceDialog";
 import { CalculatorKeypad, type Translate } from "./CalculatorKeypad";
 import { CalculatorPreferences } from "./CalculatorPreferences";
 import { CalculatorProgrammer } from "./CalculatorProgrammer";
+import { CalculatorRatesDialog } from "./CalculatorRatesDialog";
 import { modes, type CalculatorProps } from "./calculatorApi";
 import { CalculationError, type CalculationErrorCode } from "./calculationError";
 import { calculationInput, calculatorReducer, initialCalculatorState } from "./calculatorState";
@@ -15,8 +15,8 @@ import { display, evaluate } from "./evaluator";
 import { financialFunctions, type FinancialFunction } from "./finance";
 import { CalcDecimal, type CalculatorMode, type CalculatorOptions } from "./numbers";
 import { toggleBit } from "./programmer";
-import { bundledRates, validateRateSnapshot } from "./rates";
 import { useCalculatorPreferences } from "./useCalculatorPreferences";
+import { useRateUpdates } from "./useRateUpdates";
 import selectStyles from "../../../crates/taomni-plugin-api/frontend/ui/themedSelect.css?inline";
 import styles from "./calculator.css?inline";
 
@@ -75,7 +75,7 @@ export default function CalculatorView({ active, api }: CalculatorProps) {
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
   const [finance, setFinance] = useState<FinancialFunction | null>(null);
-  const [snapshot, setSnapshot] = useState(bundledRates);
+  const rates = useRateUpdates(api, ratesOpen, active);
   const [copyMessage, setCopyMessage] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const scrollHistory = useRef<HTMLDivElement>(null);
@@ -83,14 +83,6 @@ export default function CalculatorView({ active, api }: CalculatorProps) {
   const errorId = useId();
   const isMac = /Mac|iPhone|iPad/i.test(navigator.platform);
 
-  useEffect(() => {
-    const source = new AbortController();
-    void api.invoke("calculator/rates/read", undefined, { signal: source.signal }).then((rates) => {
-      const verified = validateRateSnapshot(rates);
-      if (!source.signal.aborted && verified && verified.date >= bundledRates.date) setSnapshot(verified);
-    }).catch(() => {});
-    return () => source.abort();
-  }, [api]);
   useEffect(() => { if (active) input.current?.focus({ preventScroll: true }); }, [active]);
   useLayoutEffect(() => {
     if (!active || !pendingFocus.current || !input.current) return;
@@ -228,7 +220,8 @@ export default function CalculatorView({ active, api }: CalculatorProps) {
       ? t("Calculator preferences could not be read.", "无法读取计算器偏好。")
       : t("Calculator preferences could not be saved.", "无法保存计算器偏好。")}</p>}
     {options.mode === "advanced" && conversion}
-    {options.mode === "financial" && <CurrencyConverter {...{ options, value: realValue, decimalMark, t, snapshot }} openRates={() => setRatesOpen(true)} />}
+    {options.mode === "financial" && <CurrencyConverter {...{ options, value: realValue, decimalMark, t }}
+      snapshot={rates.snapshot} openRates={() => setRatesOpen(true)} />}
     {options.mode === "programming" && <CalculatorProgrammer options={options} value={realValue} t={t} onBit={toggle}
       onBase={(base) => changePreferences({ ...options, base })} />}
     {options.mode !== "basic" && options.mode !== "keyboard" && <div className="calculator-more-row">
@@ -245,11 +238,6 @@ export default function CalculatorView({ active, api }: CalculatorProps) {
         setFinance(null);
         dispatch({ type: "calculated", label, value: real(value), options, decimalMark });
       }} />}
-    {ratesOpen && <Modal title={t("Exchange rates", "汇率")} testId="calculator-rate-dialog"
-      initialFocus='[data-testid="calculator-close-rates"]' onCancel={() => setRatesOpen(false)}
-      footer={<Button data-testid="calculator-close-rates" onClick={() => setRatesOpen(false)}>{t("Close", "关闭")}</Button>}>
-      <p>{t("European Central Bank reference rates", "欧洲中央银行参考汇率")}</p>
-      <p>{snapshot.date} · {Object.keys(snapshot.rates).length} {t("currencies", "种货币")}</p>
-    </Modal>}
+    {ratesOpen && <CalculatorRatesDialog {...{ api, rates, t }} onClose={() => setRatesOpen(false)} />}
   </section>;
 }

@@ -98,13 +98,16 @@ fn construct(
     );
     // Optional malformed packages are disabled records, never startup failures.
     let _ = plugins.scan();
+    let download_service = crate::plugin::download::HttpDownloadService::new(
+        &crate::plugin::download::ProxyRoute::NoProxy,
+    )
+    .map_err(|e| e.to_string())?;
     let plugin_downloads = Arc::new(crate::plugin::download::DownloadManager::persistent(
-        crate::plugin::download::HttpDownloadService::new(
-            &crate::plugin::download::ProxyRoute::NoProxy,
-        )
-        .map_err(|e| e.to_string())?,
+        download_service.clone(),
         paths.plugins.join(".downloads"),
     ));
+    let rate_updates =
+        crate::plugin::rates_download::RateUpdates::new(download_service, plugins.clone());
     let observer: Arc<dyn crate::terminal::observation::TerminalObserver> =
         legacy.mobile.broker.clone();
     core.terminal
@@ -115,6 +118,7 @@ fn construct(
         core,
         plugins,
         plugin_downloads,
+        rate_updates,
         legacy,
         _profile: leases,
     })

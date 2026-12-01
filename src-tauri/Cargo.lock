@@ -11623,8 +11623,10 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-calculator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
+ "chrono",
+ "roxmltree",
  "serde",
  "serde_json",
  "taomni-plugin-api",

@@ -5106,6 +5106,16 @@
 - `[data-testid="calculator-finance-rate"]` — interactive — F-CALC-1.rate
 - `[data-testid="calculator-finance-periods"]` — interactive — F-CALC-1.periods
 - `[data-testid="calculator-finance-submit"]` — interactive — F-CALC-1.calculate-payment
+- `[data-testid="calculator-rates"]` — interactive — F-CALC-1.exchange-rates
+- `[data-testid="calculator-rate-date"]` — display — F-CALC-1.rate-date
+- `[data-testid="calculator-rate-dialog"]` — display — F-CALC-1.rates-modal
+- `[data-testid="calculator-close-rates"]` — interactive — F-CALC-1.rates-close
+- `[data-testid="calculator-rate-proxy-mode"]` — interactive — F-CALC-1.rates-proxy
+- `[data-testid="calculator-rate-proxy-status"]` — display — F-CALC-1.rates-proxy-status
+- `[data-testid="calculator-rate-refresh"]` — interactive — F-CALC-1.rates-update
+- `[data-testid="calculator-rate-cancel"]` — interactive — F-CALC-1.rates-cancel
+- `[data-testid="calculator-rate-progress"]` — display — F-CALC-1.rates-progress
+- `[data-testid="calculator-rate-error"]` — display — F-CALC-1.rates-error
 - `[data-testid="module-action-enable-calculator"]` — interactive — F-CALC-1.enable
 - `[data-testid="module-action-disable-calculator"]` — interactive — F-CALC-1.disable
 - `[data-testid="module-action-open-calculator-calculator"]` — display — F-CALC-1.open-installed

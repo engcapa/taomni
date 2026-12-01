@@ -17,10 +17,12 @@ SCREENSHOT_ASSETS = {
 def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, Path]:
     if slug not in {"rdp-client", "vnc-client", "mail", "mfa", "screenshot", "sockscap",
                     "rdp-server", "vnc-server", "servers", "taoffice-pdf", "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-video",
-                    "taoffice-ppt", "taoffice-visio", "taoffice-image"}:
+                    "taoffice-ppt", "taoffice-visio", "taoffice-image", "calculator"}:
         raise ValueError("Unexpected module")
     expected = {"index.js"}
     directories = set()
+    if slug == "calculator":
+        expected.add("Decimal.js-LICENSE.md")
     if slug == "screenshot":
         directories.add("screenshot-ocr")
         expected.add("recorder.js")
@@ -89,7 +91,7 @@ def frontend_receipt(files: dict[str, Path], source: str, tooling: str, slug: st
         if artifact.stat().st_size == 0:
             raise ValueError("Empty module frontend file")
     receipt = {"sourceSha": source, "toolingSha": tooling, "slug": slug, "sha256": digests["index.js"]}
-    if slug in {"screenshot", "taoffice-pdf", "taoffice-excel", "taoffice-video", "taoffice-ppt", "taoffice-visio", "taoffice-image", "taoffice-word"}:
+    if slug in {"calculator", "screenshot", "taoffice-pdf", "taoffice-excel", "taoffice-video", "taoffice-ppt", "taoffice-visio", "taoffice-image", "taoffice-word"}:
         receipt["files"] = digests
     return receipt
 

@@ -9,9 +9,11 @@ import { formatShortcutDisplay } from "./notepad/commands/keymap";
 import { PLUGIN_CORE_API_VERSION } from "./pluginRegistry";
 import { isTauriRuntime } from "./runtime";
 import { AnchoredMenu } from "../components/ui/AnchoredMenu";
+import { ReferenceRateNetworkSettings } from "../components/plugins/ReferenceRateNetworkSettings";
 
 export interface PluginFrontendApi {
   native?: boolean;
+  calculatorRateUpdates?: boolean;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
   dispose: () => void;
@@ -53,6 +55,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
   const cancel = (id: string) => { void cancelPluginRequest(slug, id).catch(() => undefined); };
   return {
     native: isTauriRuntime(),
+    calculatorRateUpdates: slug === "calculator",
     invoke: async <T,>(command: string, payload?: unknown, options?: { signal?: AbortSignal }): Promise<T> => {
       const signal = options?.signal;
       if (disposed || !isCurrent() || signal?.aborted) throw new DOMException("Module request cancelled", "AbortError");
@@ -103,7 +106,7 @@ const host = Object.freeze({
   ReactDOM: Object.freeze({ createPortal, flushSync }),
   zustand: Object.freeze({ create, createStore, useStore }),
   icons: Object.freeze({ Check, Loader2, Package, RefreshCw, X }),
-  ui: Object.freeze({ AnchoredMenu }),
+  ui: Object.freeze({ AnchoredMenu, ReferenceRateNetworkSettings }),
   i18n: Object.freeze({ getLocale, t, useLocale, useT }),
   formatShortcutDisplay,
 });

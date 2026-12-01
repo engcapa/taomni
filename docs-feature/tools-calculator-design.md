@@ -67,11 +67,15 @@ Linux Mint 的 `org.gnome.Calculator.desktop` 执行 `gnome-calculator`，系统
 
 物理换算覆盖角度、长度、速度、面积、体积、质量、时长、频率、温度和数字存储。摄氏到华氏采用仿射公式，二进制存储单位独立于十进制。财务提供 Ctrm、Ddb、Fv、Gpm、Pmt、Pv、Rate、Sln、Syd、Term，期末付款采用每期利率分数和与本金一致的金额符号。 [GNOME Calculator 41 财务帮助](https://help.gnome.org/users/gnome-calculator/stable/financial.html.en)
 
-首个签名包随附欧洲中央银行 2026-11-30 的 EUR 基准汇率快照，界面显示来源、日期及七日过期状态。动态更新的验收仍包含应用代理、独立代理、直连三种模式和可取消的后台任务。关闭计算器后重新打开时恢复进度，中断与失败保留可用快照。 [参考汇率](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) · [外网与下载约定](../AGENTS.md)
+签名包随附欧洲中央银行 2026-11-30 的 EUR 基准汇率快照，界面显示来源、日期及七日过期状态。「汇率」对话框默认使用应用代理，也可配置独立代理或选择直连。独立代理复用设置编辑器，选择和凭据引用保存在计算器的 `data/network.json`，凭据存入 Vault。读取代理时使用严格解析。 [参考汇率](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) · [外网与下载约定](../AGENTS.md)
+
+核心下载管理器在用户发起更新后从固定的 ECB HTTPS 端点获取至多 16 KiB。关闭对话框或计算器后继续传输，重开时读取当前阶段及字节数。带可用强 ETag 的部分文件使用 Range 和 If-Range 续传，完整响应从零写入。取消及失败保留可用快照。签名宿主检查发布者 XML 结构、报价、日期和版本顺序，再原子写入 `data/rates.json`。更新暂存位于模块 `runtime/rates`，停用时停止传输，卸载后由注册表清理。备份保留快照、偏好及网络配置。
 
 ## UI 规范对应
 
 模式与选项使用带键盘导航的共享控件，适用 UI-MNU-02/03 和 UI-FOC-02。表达式、财务参数和错误反馈适用 UI-INP-01/02/06，参数对话框适用 UI-DLG-07。键盘求值和按钮激活按 UI-KEY-02/06 分别验证，工作区切换和命令溢出按 UI-PNL-04/08 验证。内容保留参照应用的键位及区域顺序，各状态和字号采用 Taomni 主题令牌，按 UI-FND-03a/03c、UI-FND-13/14 检查。
+
+汇率对话框用 UI-DLG-04/07 恢复焦点，用 UI-FBK-03/04 验收代理失败、确认取消、后台进度恢复和已有报价保留。
 
 ## 验收
 
@@ -98,8 +102,8 @@ Linux Mint 的 `org.gnome.Calculator.desktop` 执行 `gnome-calculator`，系统
 | ID | 范围及输入 | 产物 |
 | --- | --- | --- |
 | V-01 单元 | 运行计算模块的 Vitest。覆盖参照表、百分号语义、指数结合性、小数舍入、单位正反算、现金流符号及 BigInt 位宽，给出逐输入预期。 | 单测日志、参照值及显示精度 |
-| V-02 Browser | 拟新增 `TC-CALC-001` 与 `TC-CALC-002`，分别覆盖 Tools、键盘、历史、外观、模式转换及财务与进制。登记 `F-CALC-1`、`sidebar-tool-calculator`、`calculator-expression`、`calculator-history`、`calculator-mode` 和 `calculator-result`。 | 当前源码、用例摘要与同尺寸截图 |
-| V-03 Native | 拟新增 `TC-CALC-003`，从签名安装状态进入 Tools，核对系统剪贴板、独立窗口、重新激活、停用回退与模块资源。Linux 本机用隔离 Xvfb、D-Bus 和 `com.taomni.app.qa` 各目录执行。Windows 与 macOS 用 `qa-ui-auto-platforms.yml` 执行 Browser 与 Native，含 `ui-contract` 和 `crash-regression`。 | 系统、WebView、模式、源 SHA、模块包、用例摘要、执行回执 |
+| V-02 Browser | `TC-CALC-001/002` 覆盖 Tools、键盘、历史、模式转换和财务与进制。`TC-CALC-004` 验证代理默认项、模态焦点、后台进度、取消、重试及已有汇率保留。`TC-CALC-006` 验证窄窗口、主题、最大最小字号和浏览器 IME 组词。 | 当前源码、用例摘要与同尺寸截图 |
+| V-03 Native | `TC-CALC-003` 验证签名安装、系统剪贴板、独立窗口、重新激活、停用回退与模块资源。`TC-CALC-005` 验证持久化的独立代理和失败反馈。Linux 本机用隔离 Xvfb、D-Bus 和 `com.taomni.app.qa` 各目录执行。Windows 与 macOS 用 `qa-ui-auto-platforms.yml` 执行 Browser 与 Native，含 `ui-contract` 和 `crash-regression`。 | 系统、WebView、模式、源 SHA、模块包、用例摘要、执行回执 |
 | V-04 保留行为 | 检查 Tools 的原有模块和 TaOffice Image/Video 可访问，切回文档时原选区、焦点与草稿保留。校验共享命令、模块注册、`pnpm check:refactor` 和四个平台目标的签名前端构建输入。 | 受影响回归与构建记录 |
 
 ## 决策
@@ -109,4 +113,4 @@ Linux Mint 的 `org.gnome.Calculator.desktop` 执行 `gnome-calculator`，系统
 | DEC-01 | 在 Tools 中增加计算器，功能和布局参照本机 Linux。 | 用户已定 |
 | DEC-02 | 以本机桌面「Calculator」实际执行的 GNOME Calculator 41.1 为对照，覆盖其五种模式。 | 本机桌面入口、程序版本和实际截图 |
 | DEC-03 | 复用官方签名模块标签，保留已有分离窗口入口。模式与显示偏好持久化，算式和计算历史属于当前会话。 | 设计选择，关联 AC-01/06 |
-| DEC-04 | 用应用内计算与格式化确保三端一致。第三方汇率源及许可证在交付动态更新前核查。 | 设计选择，关联 AC-02–05 |
+| DEC-04 | 用应用内计算与格式化确保三端一致。财务换算采用 ECB 公开参考汇率，保留来源和发布日期。 | 设计选择，关联 AC-02–05。[ECB 版权声明](https://www.ecb.europa.eu/services/disclaimer/html/index.en.html) |

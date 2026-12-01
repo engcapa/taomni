@@ -2,6 +2,7 @@ import { defaultOptions, type CalculatorOptions, type CalculatorMode, type Numbe
 
 export interface CalculatorApi {
   native?: boolean;
+  calculatorRateUpdates?: boolean;
   invoke<T = unknown>(command: string, params?: unknown, options?: { signal?: AbortSignal }): Promise<T>;
 }
 

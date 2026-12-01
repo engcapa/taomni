@@ -51,6 +51,7 @@ impl ApplicationRuntime {
             return Err(error.to_string());
         }
         crate::viewer::archive::jobs::cancel_all();
+        state.rate_updates.shutdown().await;
         state.plugin_downloads.shutdown_and_wait().await;
         self.tasks.shutdown().await;
         shutdown::stop_business_runtimes(state).await;

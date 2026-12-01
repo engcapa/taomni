@@ -73,6 +73,9 @@ requires_plugin:
   TC-CALC-001: calculator
   TC-CALC-002: calculator
   TC-CALC-003: calculator
+  TC-CALC-004: calculator
+  TC-CALC-005: calculator
+  TC-CALC-006: calculator
   TC-FILE-OPEN-049: mail
   TC-MODULES-102: mfa
   TC-TAOFFICE-033: taoffice-pdf
@@ -169,6 +172,9 @@ cases:
 - TC-CALC-001
 - TC-CALC-002
 - TC-CALC-003
+- TC-CALC-004
+- TC-CALC-005
+- TC-CALC-006
 - TC-TAOFFICE-001
 - TC-TAOFFICE-002
 - TC-TAOFFICE-004

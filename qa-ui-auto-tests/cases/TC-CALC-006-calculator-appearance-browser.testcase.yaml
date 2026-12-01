@@ -1,0 +1,72 @@
+id: TC-CALC-006
+title: Calculator fits a narrow view in both themes and defers submission during composition
+covers: [F-CALC-1]
+tags: [calculator, theme, ui-contract]
+modes: [browser]
+fixtures: [reset_db]
+ui_standard: [UI-FND-03a, UI-FND-13, UI-FND-14, UI-INP-06, UI-PNL-04]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- seed_storage: {key: taomni.preview.modules.calculator.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- press: {selector: '#ui-font-size-slider', key: Home}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- click: '[data-testid="side-tab-tools"]'
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- set_viewport: {width: 720, height: 720}
+- assert_visible: 'html[data-app-theme="light"] [data-testid="calculator"]'
+- assert_computed_style: {selector: '[data-testid="calculator"]', property: font-size, equals: 10px}
+- assert_solid_text_contrast: {selector: '[data-testid="calculator-expression"]', minimum: 4.5, composite_ancestors: true}
+- assert_element_geometry: {selector: '[data-testid="calculator-key-equals"]', min_width: 24, min_height: 48, viewport_margin: 0}
+- compose_text: {selector: '[data-testid="calculator-expression"]', text: '81', during_key: Enter}
+- assert_count: {selector: '[data-testid="calculator-history-entry"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '81'}
+- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
+- assert_count: {selector: '[data-testid="calculator-history-entry"]', equal: 1}
+- click: '[data-testid="ribbon-settings"]'
+- press: {selector: '#ui-font-size-slider', key: End}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- click: '[data-testid="side-tab-tools"]'
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- assert_visible: 'html[data-app-theme="dark"] [data-testid="calculator"]'
+- assert_computed_style: {selector: '[data-testid="calculator"]', property: font-size, equals: 18px}
+- assert_solid_text_contrast: {selector: '[data-testid="calculator-expression"]', minimum: 4.5, composite_ancestors: true}
+- assert_element_geometry: {selector: '[data-testid="calculator-key-equals"]', min_width: 24, min_height: 48, viewport_margin: 0}
+- assert_count: {selector: '[data-testid="calculator-history-entry"]', equal: 1}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: narrow-themes-font
+    ui_standard: [UI-FND-03a, UI-FND-13, UI-FND-14, UI-PNL-04]
+    requirement: A narrow calculator uses both ends of the live application font scale and keeps its equals key on screen in the selected theme.
+    actions: [6, 8, 10, 11, 22, 24, 26]
+    checkpoints:
+    - {step: 12, expectation: The compact mode renders under the light theme.}
+    - {step: 13, expectation: Calculator text adopts the 10 px interface font setting.}
+    - {step: 14, expectation: Light expression text meets the contrast threshold.}
+    - {step: 15, expectation: Equals remains in bounds as a two-row key.}
+    - {step: 27, expectation: The same calculator renders under the dark theme.}
+    - {step: 28, expectation: Calculator text adopts the 18 px interface font setting.}
+    - {step: 29, expectation: Dark expression text meets the contrast threshold.}
+    - {step: 30, expectation: Equals stays in bounds at the largest font size.}
+    - {step: 31, expectation: Changing appearance preserves the existing history.}
+    results: [12, 13, 14, 15, 27, 28, 29, 30, 31]
+  - id: expression-composition
+    ui_standard: [UI-INP-06]
+    requirement: Enter during composition leaves the input editable and Enter after composition records the calculation once.
+    actions: [16, 19]
+    checkpoints:
+    - {step: 17, expectation: Composition did not create a history item.}
+    - {step: 18, expectation: The composed number is present in the expression.}
+    - {step: 20, expectation: A subsequent Enter creates exactly one history item.}
+    results: [17, 18, 20]
+  visual:
+  - {check: Compact and large calculator appearance, method: automated, reason: "Reads theme, computed font size, contrast and key bounds in a narrow viewport."}
+  native:
+  - {check: Native input and window boundary, method: external, reason: Signed package and real clipboard are exercised by TC-CALC-003.}

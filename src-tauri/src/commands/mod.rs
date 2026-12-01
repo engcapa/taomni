@@ -33,6 +33,7 @@ mod perf;
 mod plugin;
 mod plugin_marketplace;
 mod plugin_network;
+mod plugin_rates;
 mod proxy;
 mod rdp;
 mod screenshot;

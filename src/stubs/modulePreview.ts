@@ -11,6 +11,7 @@ import visioManifest from "../../src-tauri/plugins/taoffice-visio/module.json";
 import projectManifest from "../../src-tauri/plugins/taoffice-project/module.json";
 import { invokeExcelPreview } from "./excelWorkbookPreview";
 import { invokeProjectPreview } from "./projectImportPreview";
+import { invokeCalculatorPreview } from "./calculatorPreview";
 import mailManifest from "../../src-tauri/plugins/mail/module.json";
 import mfaManifest from "../../src-tauri/plugins/mfa/module.json";
 import rdpManifest from "../../src-tauri/plugins/rdp-client/module.json";
@@ -120,14 +121,7 @@ export function invokeModulePreview(command: string, args?: Record<string, unkno
   } else if (command === "plugin_invoke" && manifest.slug === projectManifest.slug && state.lifecycle === "enabled") {
     return invokeProjectPreview(String(args.command), args.payload);
   } else if (command === "plugin_invoke" && manifest.slug === calculatorManifest.slug && state.lifecycle === "enabled") {
-    const settings = "taomni.preview.calculator.preferences.v1";
-    if (args.command === "calculator/preferences/read") return JSON.parse(localStorage.getItem(settings) ?? "null");
-    if (args.command === "calculator/preferences/write") {
-      localStorage.setItem(settings, JSON.stringify(args.payload));
-      return null;
-    }
-    if (args.command === "calculator/rates/read") return null;
-    throw new Error("Unknown calculator preview operation");
+    return invokeCalculatorPreview(String(args.command), args.payload);
   } else if (command === "plugin_invoke" && manifest === previewHelloManifest && state.lifecycle === "enabled") {
     if (args.command === "hello/ping") return { pluginId: previewHelloManifest.id, version: state.version ?? previewHelloManifest.version, enabled: true };
     if (args.command === "hello/read") return { values: [...state.values] };

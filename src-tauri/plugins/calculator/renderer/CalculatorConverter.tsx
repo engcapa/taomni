@@ -64,7 +64,7 @@ export function CurrencyConverter({ options, value, decimalMark, t, snapshot, op
 }) {
   const [pair, setPair] = useState<Pairs>({ source: snapshot.base, target: "USD" });
   const displayNames = new Intl.DisplayNames([t("en", "zh-CN")], { type: "currency" });
-  const currencies = Object.keys(snapshot.rates).sort().map((code) => ({
+  const currencies = Array.from(new Set([...Object.keys(snapshot.rates), pair.source, pair.target])).sort().map((code) => ({
     value: code, label: code + " · " + (displayNames.of(code) ?? code),
   }));
   const quote = value === undefined ? null : convertCurrency(value, pair.source, pair.target, snapshot);

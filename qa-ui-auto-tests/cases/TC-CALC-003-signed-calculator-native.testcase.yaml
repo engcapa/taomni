@@ -1,7 +1,7 @@
 id: TC-CALC-003
 title: Signed calculator enters Tools and follows registry and window changes
 description: Install a current-source signed package, use the actual clipboard, move to a separate window, toggle the installed module and reopen its persisted preferences.
-covers: [F-CALC-1, F-Modules-1, F-Detach-1]
+covers: [F-CALC-1, F-Modules-1, F-Detach-1, F-NOTEPAD-1]
 tags: [calculator, modules, native-boundary, ui-contract]
 modes: [native]
 fixtures: [reset_db, calculator_signed]
@@ -30,6 +30,13 @@ steps:
 - press: {selector: '[data-testid="calculator-options"]', key: Enter}
 - click: '[data-testid="calculator-options-copy"]'
 - host_clipboard: {action: assert, kind: text, equals: '14'}
+- click: '[data-testid="side-tab-notepad"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- type: {selector: '[data-testid="viewer-editor"] .cm-content', text: 'Total '}
+- press: {selector: '[data-testid="viewer-editor"] .cm-content', key: Control+v, macos_key: Meta+v}
+- assert_text_equals: {selector: '[data-testid="viewer-editor"] .cm-content', equals: Total 14}
+- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
+- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
 - select_option: {selector: '[data-testid="calculator-mode"]', value: advanced}
 - wait_for: '[data-testid="calculator"][data-mode="advanced"][data-preferences="saved"]'
 - click: '[data-testid="plugin-tab-detach"]'
@@ -63,27 +70,28 @@ verification:
   requirements:
   - id: signed-tools-clipboard
     ui_standard: [UI-KEY-06]
-    requirement: The real Tools entry loads the signed calculator and copies its evaluated result to the desktop clipboard.
-    actions: [4, 6, 10, 12, 15, 18, 21]
+    requirement: The real Tools entry loads the signed calculator and copies its evaluated result to the desktop clipboard and into an open Tao Notepad document.
+    actions: [4, 6, 10, 12, 15, 18, 21, 23, 24, 25, 26]
     checkpoints:
     - {step: 5, expectation: A missing package exposes the module availability view.}
     - {step: 11, expectation: The current signed package finishes installation.}
     - {step: 19, expectation: Evaluating the expression yields 14.}
     - {step: 22, expectation: An independent host read finds 14 on the clipboard.}
-    results: [5, 11, 19, 22]
+    - {step: 27, expectation: Pasting appends 14 to the unsaved document text.}
+    results: [5, 11, 19, 22, 27]
   - id: detached-lifecycle
     ui_standard: [UI-FOC-02, UI-PNL-08, UI-WIN-03]
     requirement: A separate calculator window persists preferences and follows registry changes, and Tools reactivates its existing instance.
-    actions: [23, 25, 26, 31, 35, 41, 46]
+    actions: [30, 32, 33, 38, 42, 48, 53]
     checkpoints:
-    - {step: 27, expectation: The separate view loads the persisted Advanced preference.}
-    - {step: 28, expectation: The independent window focuses its expression.}
-    - {step: 32, expectation: Reactivating Tools creates no second tab in the main window.}
-    - {step: 38, expectation: Disabling the module replaces the detached renderer.}
-    - {step: 44, expectation: Enabling it restores the saved mode in the same window.}
-    - {step: 48, expectation: Reattaching inserts only one module tab.}
-    - {step: 49, expectation: The reattached expression receives focus.}
-    results: [27, 28, 32, 38, 44, 48, 49]
+    - {step: 34, expectation: The separate view loads the persisted Advanced preference.}
+    - {step: 35, expectation: The independent window focuses its expression.}
+    - {step: 39, expectation: Reactivating Tools creates no second tab in the main window.}
+    - {step: 45, expectation: Disabling the module replaces the detached renderer.}
+    - {step: 51, expectation: Enabling it restores the saved mode in the same window.}
+    - {step: 55, expectation: Reattaching inserts only one module tab.}
+    - {step: 56, expectation: The reattached expression receives focus.}
+    results: [34, 35, 39, 45, 51, 55, 56]
   visual:
   - {check: Visible calculator in both windows, method: automated, reason: Actual window switches verify the active renderer and focus.}
   native:

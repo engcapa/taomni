@@ -8,7 +8,10 @@ components: [CalculatorView, CalculatorKeypad, CalculatorProgrammer, CalculatorC
 files:
   - src-tauri/plugins/calculator/module.json
   - src-tauri/plugins/calculator/renderer/CalculatorView.tsx
+  - src-tauri/plugins/calculator/renderer/CalculatorRatesDialog.tsx
   - src-tauri/plugins/calculator/src/main.rs
+  - src-tauri/src/commands/plugin_rates.rs
+  - src/components/plugins/ReferenceRateNetworkSettings.tsx
   - src/lib/calculatorTab.ts
   - src/components/sidebar/ToolsPanel.tsx
 controls:
@@ -112,6 +115,36 @@ controls:
   - id: calculate-payment
     selector: '[data-testid="calculator-finance-submit"]'
     kind: interactive
+  - id: exchange-rates
+    selector: '[data-testid="calculator-rates"]'
+    kind: interactive
+  - id: rate-date
+    selector: '[data-testid="calculator-rate-date"]'
+    kind: display
+  - id: rates-modal
+    selector: '[data-testid="calculator-rate-dialog"]'
+    kind: display
+  - id: rates-close
+    selector: '[data-testid="calculator-close-rates"]'
+    kind: interactive
+  - id: rates-proxy
+    selector: '[data-testid="calculator-rate-proxy-mode"]'
+    kind: interactive
+  - id: rates-proxy-status
+    selector: '[data-testid="calculator-rate-proxy-status"]'
+    kind: display
+  - id: rates-update
+    selector: '[data-testid="calculator-rate-refresh"]'
+    kind: interactive
+  - id: rates-cancel
+    selector: '[data-testid="calculator-rate-cancel"]'
+    kind: interactive
+  - id: rates-progress
+    selector: '[data-testid="calculator-rate-progress"]'
+    kind: display
+  - id: rates-error
+    selector: '[data-testid="calculator-rate-error"]'
+    kind: display
   - id: enable
     selector: '[data-testid="module-action-enable-calculator"]'
     kind: interactive

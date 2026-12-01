@@ -121,8 +121,19 @@ pub fn service(
     db: Option<&rusqlite::Connection>,
     vault: Option<&Vault>,
 ) -> Result<HttpDownloadService, String> {
+    let proxy = transport_proxy(settings, application_path, db, vault)?;
+    HttpDownloadService::with_explicit_proxy(proxy)
+        .map_err(|_| "Module network client could not be created".into())
+}
+
+pub(crate) fn transport_proxy(
+    settings: &ModuleNetworkConfig,
+    application_path: &Path,
+    db: Option<&rusqlite::Connection>,
+    vault: Option<&Vault>,
+) -> Result<Option<reqwest::Proxy>, String> {
     let proxy = resolve(settings, application_path, db, vault)?;
-    let proxy = proxy
+    proxy
         .map(|proxy| {
             // Resolve names at the SOCKS server as the endpoint-only transport did.
             let endpoint = proxy.to_url();
@@ -133,9 +144,7 @@ pub fn service(
             };
             reqwest::Proxy::all(endpoint).map_err(|_| "Module proxy configuration is invalid")
         })
-        .transpose()?;
-    HttpDownloadService::with_explicit_proxy(proxy)
-        .map_err(|_| "Module network client could not be created".into())
+        .transpose()
 }
 
 fn reject_link(path: &Path) -> Result<(), String> {

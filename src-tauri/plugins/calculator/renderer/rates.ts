@@ -10,7 +10,6 @@ export interface RateSnapshot {
 }
 
 export const bundledRates: RateSnapshot = { ...reference, schema: 1, base: "EUR" };
-export const rateUrl = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 
 export function validateRateSnapshot(value: unknown): RateSnapshot | null {
   if (!value || typeof value !== "object") return null;

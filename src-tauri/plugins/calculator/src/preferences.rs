@@ -1,3 +1,4 @@
+use crate::rates::Snapshot;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -10,6 +11,7 @@ use taomni_plugin_api::{ErrorCode, RpcError};
 
 const FILE_NAME: &str = "preferences.json";
 const MAX_BYTES: u64 = 4096;
+const RATES_FILE: &str = "rates.json";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -73,10 +75,7 @@ pub struct Store {
 }
 
 fn data_error(_: impl std::fmt::Display) -> RpcError {
-    RpcError::new(
-        ErrorCode::InvalidState,
-        "Calculator preferences are unavailable",
-    )
+    RpcError::new(ErrorCode::InvalidState, "Calculator data are unavailable")
 }
 
 fn reparse(metadata: &fs::Metadata) -> bool {
@@ -120,35 +119,22 @@ impl Store {
         Ok(directory)
     }
 
-    fn readable_file(directory: &Path) -> io::Result<Option<PathBuf>> {
-        let file = directory.join(FILE_NAME);
+    fn readable_file(directory: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+        let file = directory.join(name);
         match fs::symlink_metadata(&file) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Ok(meta) if meta.is_file() && !reparse(&meta) => Ok(Some(file)),
-            Ok(_) => Err(io::Error::other("Expected an ordinary preferences file")),
+            Ok(_) => Err(io::Error::other(
+                "Expected an ordinary calculator data file",
+            )),
             Err(error) => Err(error),
         }
     }
 
     pub fn read(&self) -> Result<Value, RpcError> {
         let _access = self.access.lock().map_err(data_error)?;
-        let directory = match self.directory(false) {
-            Ok(directory) => directory,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Value::Null),
-            Err(error) => return Err(data_error(error)),
-        };
-        let Some(path) = Self::readable_file(&directory).map_err(data_error)? else {
-            return Ok(Value::Null);
-        };
-        let mut bytes = Vec::new();
-        fs::File::open(path)
-            .map_err(data_error)?
-            .take(MAX_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(data_error)?;
-        let stored = (bytes.len() <= MAX_BYTES as usize)
-            .then(|| serde_json::from_slice::<Preferences>(&bytes).ok())
-            .flatten()
+        let stored = self
+            .read_data::<Preferences>(FILE_NAME)?
             .filter(Preferences::usable);
         serde_json::to_value(stored).map_err(data_error)
     }
@@ -164,16 +150,73 @@ impl Store {
             return Err(RpcError::from_code(ErrorCode::InvalidParams));
         }
         let _access = self.access.lock().map_err(data_error)?;
+        self.write_data(FILE_NAME, &preferences, current)
+    }
+
+    pub fn read_rates(&self) -> Result<Value, RpcError> {
+        let _access = self.access.lock().map_err(data_error)?;
+        let snapshot = self
+            .read_data::<Snapshot>(RATES_FILE)?
+            .filter(Snapshot::usable);
+        serde_json::to_value(snapshot).map_err(data_error)
+    }
+
+    pub fn accept_rates(
+        &self,
+        xml: &str,
+        current: impl Fn() -> Result<(), RpcError>,
+    ) -> Result<Value, RpcError> {
+        let snapshot = Snapshot::parse(xml)
+            .map_err(|message| RpcError::new(ErrorCode::InvalidParams, message))?;
+        let _access = self.access.lock().map_err(data_error)?;
+        if self
+            .read_data::<Snapshot>(RATES_FILE)?
+            .is_some_and(|saved| saved.usable() && saved.date > snapshot.date)
+        {
+            return Err(RpcError::new(
+                ErrorCode::InvalidParams,
+                "ECB feed is older than the saved reference rates",
+            ));
+        }
+        self.write_data(RATES_FILE, &snapshot, current)
+    }
+
+    fn read_data<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<Option<T>, RpcError> {
+        let directory = match self.directory(false) {
+            Ok(directory) => directory,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(data_error(error)),
+        };
+        let Some(path) = Self::readable_file(&directory, name).map_err(data_error)? else {
+            return Ok(None);
+        };
+        let mut bytes = Vec::new();
+        fs::File::open(path)
+            .map_err(data_error)?
+            .take(MAX_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(data_error)?;
+        Ok((bytes.len() <= MAX_BYTES as usize)
+            .then(|| serde_json::from_slice(&bytes).ok())
+            .flatten())
+    }
+
+    fn write_data(
+        &self,
+        name: &str,
+        value: &impl Serialize,
+        current: impl Fn() -> Result<(), RpcError>,
+    ) -> Result<Value, RpcError> {
         current()?;
         let directory = self.directory(true).map_err(data_error)?;
-        Self::readable_file(&directory).map_err(data_error)?;
-        let encoded = serde_json::to_vec(&preferences).map_err(data_error)?;
+        Self::readable_file(&directory, name).map_err(data_error)?;
+        let encoded = serde_json::to_vec(value).map_err(data_error)?;
         let mut temporary = tempfile::NamedTempFile::new_in(&directory).map_err(data_error)?;
         temporary.write_all(&encoded).map_err(data_error)?;
         temporary.as_file().sync_all().map_err(data_error)?;
         current()?;
         temporary
-            .persist(directory.join(FILE_NAME))
+            .persist(directory.join(name))
             .map_err(data_error)?;
         Ok(Value::Null)
     }
