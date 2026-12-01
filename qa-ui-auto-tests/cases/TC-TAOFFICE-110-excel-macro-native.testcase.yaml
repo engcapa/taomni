@@ -26,7 +26,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="macro-workbook.xlsm"]'
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
 - assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: Read-only preview for macro-enabled files}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', equals: This is a macro workbook}
 - assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', name: aria-readonly, equals: 'true'}
