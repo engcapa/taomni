@@ -11,6 +11,7 @@ const { useEffect, useMemo, useRef, useState } = globalThis.__taomniHost.React;
 
 function DrawioWorkspace({ xml, source, label, locale }) {
   const base = useRef(null);
+  const editorLocale = useRef(locale);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -19,9 +20,9 @@ function DrawioWorkspace({ xml, source, label, locale }) {
   const inFlight = useRef(false);
   const canWrite = Boolean(!source.readOnly && source.saveCopy);
   const input = useMemo(() => ({
-    name: source.name, xml: restart?.xml ?? xml, writable: canWrite, locale,
-    canvasLabel: label("draw.io 图形编辑器", "draw.io diagram editor"),
-  }), [source.name, xml, restart, canWrite, locale]);
+    name: source.name, xml: restart?.xml ?? xml, writable: canWrite, locale: editorLocale.current,
+    canvasLabel: editorLocale.current === "zh-CN" ? "draw.io 图形编辑器" : "draw.io diagram editor",
+  }), [source.name, xml, restart, canWrite]);
 
   const draft = useDocumentDraft(source, (edits) => encodeDrawio(edits.get("document") ?? xml), {
     historyLimit: 0, concurrentEdits: true,
@@ -44,7 +45,8 @@ function DrawioWorkspace({ xml, source, label, locale }) {
       }
       if (event.type === "command" && canWrite) {
         if (event.action === "save") void save();
-        if (event.action === "saveCopy" || event.action === "export") showCopy(event.action === "export");
+        if (event.action === "saveCopy") showCopy("drawio");
+        if (event.action === "export" && ["drawio", "vsdx", "svg"].includes(event.format)) showCopy(event.format);
       }
     },
     onError(failure) { setError(failure.message); },
@@ -75,8 +77,8 @@ function DrawioWorkspace({ xml, source, label, locale }) {
     }
   }
 
-  function showCopy(exporting, origin = canvas.frame.current) {
-    if (loaded && canWrite && !inFlight.current) setCopy({ exporting, origin });
+  function showCopy(format, origin = canvas.frame.current) {
+    if (loaded && canWrite && !inFlight.current) setCopy({ format, origin });
   }
 
   return <>
@@ -86,13 +88,13 @@ function DrawioWorkspace({ xml, source, label, locale }) {
           || !(source.platform === "macos" ? event.metaKey : event.ctrlKey)) return;
         event.preventDefault();
         if (event.repeat) return;
-        if (event.shiftKey) showCopy(false, event.target);
+        if (event.shiftKey) showCopy("drawio", event.target);
         else void save();
       }}>
       <Button variant="primary" busy={draft.saving} disabled={!loaded} data-testid="taoffice-drawio-save"
         onClick={() => void save()}>{source.saveOriginal ? label("保存", "Save") : label("保存副本…", "Save copy…")}</Button>
       <Button disabled={!loaded || draft.saving} data-testid="taoffice-drawio-save-as"
-        onClick={(event) => showCopy(false, event.currentTarget)}>{label("另存为…", "Save as…")}</Button>
+        onClick={(event) => showCopy("drawio", event.currentTarget)}>{label("另存为…", "Save as…")}</Button>
       {source.openRecovery && <Button onClick={source.openRecovery} disabled={draft.saving}>{label("版本历史…", "Version history…")}</Button>}
       {source.openDrafts && <Button onClick={source.openDrafts} disabled={draft.saving}>{label("草稿…", "Drafts…")}</Button>}
     </div>}

@@ -55,6 +55,13 @@ steps:
 - press: {selector: '[data-testid="taoffice-drawio-save"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="false"]'
 - assert_text: {selector: '[data-testid="taoffice-drawio-saved"]', contains: Saved.}
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="File"'
+- hover: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Export as"'
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text=/^VSDX/'
+- eval_readonly:
+    expression: document.querySelector('dialog[open] select')?.value === "vsdx"
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-drawio-canvas"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-damaged.drawio"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-error"]', contains: Could not read this draw.io diagram}
@@ -77,7 +84,7 @@ verification:
   - id: document-formats
     ui_standard: [UI-DLG-06, UI-FOC-02, UI-OTH-03, UI-PAT-15]
     requirement: Save As defaults to draw.io, explicitly selected VSDX makes an editable copy, and the Save shortcut commits the original.
-    actions: [26, 28, 30, 33, 34, 37]
+    actions: [26, 28, 30, 33, 34, 37, 40, 41, 42, 44]
     checkpoints:
     - {step: 27, expectation: Opening the format dialog moves focus to its selector.}
     - {step: 29, expectation: Escape returns focus to Save as.}
@@ -86,7 +93,9 @@ verification:
     - {step: 35, expectation: Explicit VSDX export produces editable parts.}
     - {step: 36, expectation: Converting keeps the source edits dirty.}
     - {step: 38, expectation: The commit acknowledgement clears the dirty state.}
-    results: [27, 29, 31, 32, 35, 36, 38]
+    - {step: 43, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}
+    - {step: 45, expectation: Cancelling the export returns focus to the originating editor.}
+    results: [27, 29, 31, 32, 35, 36, 38, 43, 45]
   visual:
   - {check: Classic editor surface, method: automated, reason: Checks the shape library and two drawn pages in the opaque frame.}
   native:

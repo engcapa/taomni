@@ -12,7 +12,7 @@ export function DrawioSaveAs({ request, source, label, snapshot, readSvg, onClos
     ["vsdx", label("Microsoft Visio 图纸 (*.vsdx)", "Microsoft Visio drawing (*.vsdx)")],
     ["svg", label("SVG 图像，仅当前页 (*.svg)", "SVG image, current page (*.svg)")],
   ];
-  const [format, setFormat] = useState(request.exporting ? "svg" : "drawio");
+  const [format, setFormat] = useState(request.format);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const form = useId();

@@ -30,10 +30,11 @@
     });
   }
 
-  function request(action) {
+  function request(action, format) {
+    if (!observing) return;
     ui.editor.graph.stopEditing(false);
     publish();
-    send("command", { action });
+    send("command", { action, format });
   }
 
   function theme({ dark, fontSize }) {
@@ -67,10 +68,17 @@
     file.isRenamable = () => false;
     if (!ui.fileLoaded(file, true)) throw ui.fileLoadedError ?? new Error("Invalid diagram.");
     ui.editor.setAutosave(false);
-    for (const [name, command] of [["save", "save"], ["saveAs", "saveCopy"], ["export", "export"]]) {
+    for (const [name, command, format] of [
+      ["save", "save"], ["saveAs", "saveCopy"],
+      ["exportXml", "export", "drawio"], ["exportVsdx", "export", "vsdx"], ["exportSvg", "export", "svg"],
+    ]) {
       const action = ui.actions.get(name);
-      if (action) action.funct = () => request(command);
+      if (action) action.funct = () => request(command, format);
     }
+    const exportMenu = ui.menus.get("exportAs");
+    if (exportMenu) exportMenu.funct = (menu, parent) => {
+      ui.menus.addMenuItems(menu, ["exportXml", "exportVsdx", "exportSvg"], parent);
+    };
     for (const name of ["new", "open", "openRecent", "rename", "move", "publish", "share", "synchronize", "plugins", "autosave"]) {
       ui.actions.get(name)?.setEnabled(false);
     }
