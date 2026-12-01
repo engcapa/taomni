@@ -39,6 +39,7 @@ export default function PdfViewer({ document: source, active, api }) {
   const [navigation, setNavigation] = useState("thumbnails");
   const [tab, setTab] = useState("home");
   const [ribbonExpanded, setRibbonExpanded] = useState(true);
+  const [fieldListOpen, setFieldListOpen] = useState(false);
   const [highlight, setHighlight] = useState("");
   const [tool, setTool] = useState("");
   const [note, setNote] = useState("");
@@ -258,6 +259,7 @@ export default function PdfViewer({ document: source, active, api }) {
           </Button>
         </div>;
         if (current === "form") return <PdfForms form={draft} label={label} active={active}
+          listOpen={fieldListOpen} onToggleList={() => setFieldListOpen((open) => !open)}
           onPage={goSource} onClose={closeEditor} />;
         if (!selected) return null;
         return <>
@@ -324,6 +326,8 @@ export default function PdfViewer({ document: source, active, api }) {
           rotation={(selected.rotation + rotation) % 360} highlight={highlight} onScale={setScale}
           markup={{ tool: active && !draft.saving ? tool : "", note, annotations,
             onAdd: (annotation) => draft.addMarkup(selected.number, annotation) }}
+          pageFields={active && tab === "form" && ribbonExpanded && !fieldListOpen
+            ? { form: draft, onClose: closeEditor } : undefined}
           formRevision={previewRevision}
           viewportWidth={zoom ? 0 : viewportWidth} label={label} />}
       </div>

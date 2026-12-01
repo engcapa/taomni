@@ -1,8 +1,8 @@
 id: TC-FILE-OPEN-011
-title: Native local terminal modifier-click opens and dedupes the actual local file
+title: Native local terminal modifier-click opens the local file in Tao Notepad
 description: AC18/22. Creates a real local PTY through New Local Terminal, changes into the disposable host folder and types a portable echo of
   its short relative file path (avoiding terminal-wrap truncation), uses actual terminal Find only to locate the rendered output and trusted Ctrl/Cmd-clicks
-  the real xterm link. Viewer content and independent host bytes prove the target. Repeating through the same terminal activates the only viewer;
+  the real xterm link. Tao Notepad content and independent host bytes prove the target. Repeating through the same terminal activates the only document;
   closing it retains the live PTY. No browser local-terminal stub, provider callback or direct openFile call. Manual tab selection must survive
   beyond the former delayed activation window.
 modes:
@@ -20,6 +20,7 @@ tags:
 fixtures:
 - reset_db
 - file_open_files
+ui_standard: [UI-PNL-08, UI-PAT-15]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -57,7 +58,7 @@ steps:
 - wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"] [data-testid="terminal-search-hit-active"]'
 - terminal_file_link:
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"]'
-- wait_for: '[data-testid="tab-item"][data-tab-type="file-viewer"][data-active="true"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
 - assert_items:
     selector: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line'
     equals:
@@ -69,9 +70,9 @@ steps:
     path: ${fixture.file_open_root}/notes.txt
     sha256: ${fixture.file_open_original_sha}
 - assert_count:
-    selector: '[data-testid="tab-item"][data-tab-type="file-viewer"]'
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
     equal: 1
-- click: '[data-testid="tab-item"][data-tab-type="terminal"]'
+- click: '[data-testid="side-tab-sessions"]'
 - wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"] [data-testid="terminal-search-hit-active"]'
 - wait: 3.2
 - assert_attribute:
@@ -80,9 +81,9 @@ steps:
     equals: 'true'
 - terminal_file_link:
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"]'
-- wait_for: '[data-testid="tab-item"][data-tab-type="file-viewer"][data-active="true"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
 - assert_count:
-    selector: '[data-testid="tab-item"][data-tab-type="file-viewer"]'
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
     equal: 1
 - assert_items:
     selector: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line'
@@ -91,7 +92,8 @@ steps:
     - Second line
     - 中文
     - ''
-- click: '[data-testid="tab-item"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-sessions"]'
 - wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"]'
 - press:
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"] input[placeholder="Find"]'
@@ -113,7 +115,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Real local terminal path modifier-click opens the actual file through the global service without modifying host bytes.
+    ui_standard: [UI-PAT-15]
+    requirement: Real local terminal path modifier-click opens the actual file in its independent workspace and preserves host bytes.
     actions:
     - 4
     - 8
@@ -124,6 +127,8 @@ verification:
     checkpoints:
     - step: 5
       expectation: A real native local PTY reaches idle prompt readiness.
+    - step: 15
+      expectation: Tao Notepad displays the active document.
     - step: 16
       expectation: Viewer editor contains the complete actual file contents.
     - step: 17
@@ -131,17 +136,19 @@ verification:
     - step: 18
       expectation: First terminal activation creates one viewer.
     results:
+    - 15
     - 16
     - 17
     - 18
   - id: R2
+    ui_standard: [UI-PNL-08, UI-PAT-15]
     requirement: Repeated link activation dedupes the same scope and closing its viewer preserves a working native terminal.
     actions:
     - 19
     - 23
     - 27
-    - 29
-    - 30
+    - 28
+    - 31
     checkpoints:
     - step: 22
       expectation: Manual return to the terminal remains active beyond the former 3-second delayed viewer activation window.
@@ -149,19 +156,19 @@ verification:
       expectation: The second trusted activation reuses the only viewer.
     - step: 26
       expectation: Reused host retains exact file content.
-    - step: 31
-      expectation: Anchored output proves a separate command actually executed after viewer close.
     - step: 32
-      expectation: Entry and close lifecycle left host file bytes unchanged.
+      expectation: Anchored output proves a separate command actually executed after viewer close.
     - step: 33
+      expectation: Entry and close lifecycle left host file bytes unchanged.
+    - step: 34
       expectation: No uncaught runtime exception across terminal/viewer activation.
     results:
     - 22
     - 25
     - 26
-    - 31
     - 32
     - 33
+    - 34
   visual:
   - check: Terminal link activation and viewer chrome
     method: manual

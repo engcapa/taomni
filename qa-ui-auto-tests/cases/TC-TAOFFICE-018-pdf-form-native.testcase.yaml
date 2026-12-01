@@ -29,7 +29,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]:not([readonly])'
+- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]:not([readonly])'
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Avery}
 - click: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]'
 - eval_readonly:
@@ -59,7 +59,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="filled-form.pdf"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-toggle"]', key: Enter}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
 - assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Avery}
 - eval_readonly:
     expression: document.querySelector('input[data-field]:checked')?.dataset.field === "Approved"

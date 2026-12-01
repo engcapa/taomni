@@ -26,6 +26,7 @@ fixtures:
 - reset_db
 - ssh_posix_required
 - file_open_entries
+ui_standard: [UI-PNL-08, UI-PAT-15]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -46,7 +47,7 @@ steps:
 - click: 'xpath=//*[@data-testid="ai-chat-drawer"]//div[text()="QA file path entry"]'
 - wait_for: '[data-testid="ai-file-link"]'
 - click: '[data-testid="ai-file-link"]'
-- wait_for: '[data-testid="file-viewer"][data-kind="text"] [data-testid="viewer-editor"] .cm-content'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"] .cm-content'
 - assert_items:
     selector: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line'
     equals:
@@ -113,7 +114,7 @@ steps:
 - assert_visible: '[data-testid="terminal-pane"][data-terminal-active="true"]'
 - assert_count:
     selector: '[data-testid="tab-item"][data-tab-type="file-viewer"]'
-    equal: 1
+    equal: 0
 - press:
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"] input[placeholder="Find"]'
     key: Escape
@@ -129,7 +130,7 @@ steps:
     key: Enter
 - wait_for: '[data-testid="sftp-remote-list"] tr[title="${fixture.file_open_entry_remote}/remote.txt"]'
 - dblclick: '[data-testid="sftp-remote-list"] tr[title="${fixture.file_open_entry_remote}/remote.txt"]'
-- wait_for: '[data-testid="file-viewer"][data-readonly="true"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
 - assert_visible: '[data-testid="file-viewer"][data-readonly="true"] [data-testid="viewer-readonly"]'
 - assert_disabled: '[data-testid="file-viewer"][data-readonly="true"] [data-testid="viewer-save"]'
 - assert_items:
@@ -143,7 +144,7 @@ steps:
     equals: 'SFTP read-only entry bytes.
 
       '
-- click: '[data-testid="tab-item"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for:
     selector: '[data-testid="file-viewer"][data-readonly="true"]'
     state: detached
@@ -156,7 +157,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Real assistant file chip opens the main viewer and Git preview opens one scoped workspace viewer of the same exact
+    ui_standard: [UI-PNL-08, UI-PAT-15]
+    requirement: The assistant file chip opens Tao Notepad and Git preview opens one scoped workspace viewer of the same exact
       worktree document.
     actions:
     - 7
@@ -177,7 +179,7 @@ verification:
     - step: 26
       expectation: Git preview opens the same real worktree bytes.
     - step: 27
-      expectation: Git creates exactly one viewer in workspace scope; it does not replace the independent main host.
+      expectation: Git creates exactly one viewer in its scope and keeps the independent Notepad document.
     results:
     - 14
     - 15
@@ -211,7 +213,8 @@ verification:
     - 43
     - 44
   - id: R3
-    requirement: Actual SFTP open downloads to a controlled read-only temp, shows exact remote bytes and cleans it after final close.
+    ui_standard: [UI-PAT-15]
+    requirement: SFTP opens a controlled read-only copy in Tao Notepad, shows exact remote bytes and cleans it after final close.
     actions:
     - 45
     - 46

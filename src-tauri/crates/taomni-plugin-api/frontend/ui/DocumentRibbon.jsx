@@ -6,12 +6,18 @@ import styles from "./documentRibbon.css?inline";
 import tabStyles from "./documentRibbonTabs.css?inline";
 
 const { React } = globalThis.__taomniHost;
+const visibleGroups = 3;
 
 export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, saveLabel, groupsByTab, saveTestId, copy, testId }) {
   const id = React.useId();
   const [tab, setTab] = React.useState(groupsByTab[0].id);
   const [expanded, setExpanded] = React.useState(true);
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const moreButton = React.useRef(null);
+  const morePanel = React.useRef(null);
   const selected = groupsByTab.find((entry) => entry.id === tab) ?? groupsByTab[0];
+  const fileGroup = selected.id === "home" && saveTestId;
+  const hasMore = selected.groups.length + Number(Boolean(fileGroup)) > visibleGroups;
   const command = platform === "macos" ? "⌘" : "Ctrl+";
   const redoChord = platform === "macos" ? "⌘⇧Z" : "Ctrl+Y";
   const status = draft.saving ? label("正在保存…", "Saving…")
@@ -24,7 +30,41 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
   function showTab(next) {
     setTab(next);
     setExpanded(true);
+    setMoreOpen(false);
   }
+
+  function closeMoreOnEscape(event) {
+    if (event.key !== "Escape" || !moreOpen || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setMoreOpen(false);
+    moreButton.current?.focus();
+  }
+
+  React.useEffect(() => {
+    if (!moreOpen || !morePanel.current || !moreButton.current) return;
+    const panel = morePanel.current;
+    const button = moreButton.current;
+    const owner = button.ownerDocument;
+    const controls = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)";
+    panel.querySelector(controls)?.focus();
+    function dismiss(event) {
+      const target = event.target;
+      if (target.closest?.('[role="dialog"]')) return;
+      if (!panel.contains(target) && !button.contains(target)) setMoreOpen(false);
+    }
+    const resize = new ResizeObserver(() => {
+      if (button.getClientRects().length === 0) setMoreOpen(false);
+    });
+    resize.observe(button.closest(".taoffice-ribbon"));
+    owner.addEventListener("pointerdown", dismiss, true);
+    owner.addEventListener("focusin", dismiss, true);
+    return () => {
+      resize.disconnect();
+      owner.removeEventListener("pointerdown", dismiss, true);
+      owner.removeEventListener("focusin", dismiss, true);
+    };
+  }, [moreOpen]);
 
   return <div className="taoffice-ribbon" data-testid={testId}>
     <style>{styles + tabStyles}</style>
@@ -56,25 +96,39 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
           aria-controls={`${id}-panel-${entry.id}`} onClick={() => showTab(entry.id)}
           data-testid={`${testId}-tab-${entry.id}`}>{entry.label}</button>)}
       </SectionTabs>
+      {expanded && hasMore && <Button ref={moreButton} variant="ghost" className="taoffice-ribbon-more"
+        data-testid="taoffice-ribbon-more" aria-expanded={moreOpen} aria-controls={`${id}-more`}
+        onClick={() => setMoreOpen((open) => !open)} onKeyDown={closeMoreOnEscape}>
+        {label("更多", "More")} <ChevronDown size={14} aria-hidden="true" />
+      </Button>}
       <IconButton className="taoffice-ribbon-icon" aria-expanded={expanded} aria-controls={`${id}-panel-${selected.id}`}
         label={expanded ? label("折叠功能区", "Collapse ribbon") : label("展开功能区", "Expand ribbon")}
-        onClick={() => setExpanded((visible) => !visible)}>
+        onClick={() => { setExpanded((visible) => !visible); setMoreOpen(false); }}>
         {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
       </IconButton>
     </div>
-    {groupsByTab.map((entry) => <div key={entry.id} className="taoffice-ribbon-panel" role="tabpanel"
-      id={`${id}-panel-${entry.id}`} aria-labelledby={`${id}-${entry.id}`} hidden={!expanded || entry.id !== selected.id}>
-      {entry.id === "home" && saveTestId && <div className="taoffice-ribbon-group" role="group" aria-label={label("文件", "File")}>
-        <div>
-          <Button data-testid={saveTestId} disabled={!canSave} busy={draft.saving} onClick={onSave}
-            aria-describedby={`${id}-state`}>{saveLabel}</Button>
-          {copy}
+    {groupsByTab.map((entry) => {
+      const active = entry.id === selected.id;
+      const groups = entry.id === "home" && saveTestId ? [{
+        label: label("文件", "File"),
+        content: <><Button data-testid={saveTestId} variant="ghost" disabled={!canSave} busy={draft.saving} onClick={onSave}
+          aria-describedby={`${id}-state`}>{saveLabel}</Button>{copy}</>,
+      }, ...entry.groups] : entry.groups;
+      const renderGroup = ({ label: groupLabel, content }) => <div key={groupLabel} className="taoffice-ribbon-group"
+        role="group" aria-label={groupLabel}><div>{content}</div><span aria-hidden="true">{groupLabel}</span></div>;
+      return <div key={entry.id} className="taoffice-ribbon-panel" role="tabpanel"
+        id={`${id}-panel-${entry.id}`} aria-labelledby={`${id}-${entry.id}`} hidden={!expanded || !active}>
+        <div className="taoffice-ribbon-commands">
+          {groups.slice(0, visibleGroups).map(renderGroup)}
+          {groups.length > visibleGroups && <div ref={active ? morePanel : undefined}
+            id={active ? `${id}-more` : undefined} role="group" aria-label={label("更多命令", "More commands")}
+            className="taoffice-ribbon-overflow" data-testid={active ? "taoffice-ribbon-overflow" : undefined}
+            data-open={active && moreOpen} onKeyDown={closeMoreOnEscape}>
+            {groups.slice(visibleGroups).map(renderGroup)}
+          </div>}
         </div>
-        <span aria-hidden="true">{label("文件", "File")}</span>
-      </div>}
-      {entry.groups.map(({ label: groupLabel, content }) => <div key={groupLabel} className="taoffice-ribbon-group"
-        role="group" aria-label={groupLabel}><div>{content}</div><span aria-hidden="true">{groupLabel}</span></div>)}
-    </div>)}
+      </div>;
+    })}
   </div>;
 }
 

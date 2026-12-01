@@ -133,9 +133,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       label: label("编辑", "Editing"), content: <>
         <Button disabled={groupDisabled}
           onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>
-        <IconButton data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
+        <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
           onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
-        <IconButton data-testid="taoffice-excel-replace" label={replaceLabel}
+        <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-replace" label={replaceLabel}
           disabled={!permitted} onClick={(event) => setFind({ opener: event.currentTarget })}>
           <Replace size={15} aria-hidden="true" />
         </IconButton>

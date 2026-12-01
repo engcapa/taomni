@@ -2,12 +2,13 @@ import { AnnotationMode, TextLayer } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { canvasScale, fitPageScale } from "./pdfGeometry.js";
 import { normalizePdfText } from "./pdfNavigation.js";
 import { PdfMarkupLayer } from "./PdfMarkupLayer.jsx";
+import { PdfPageFields } from "./PdfPageFields.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useEffect, useRef, useState } = React;
 
 export function PdfPage({
-  pdf, number, sourceNumber = number, zoom, rotation, viewportWidth, highlight, onScale, label, formRevision, markup,
+  pdf, number, sourceNumber = number, zoom, rotation, viewportWidth, highlight, onScale, label, formRevision, markup, pageFields,
 }) {
   const canvas = useRef(null);
   const layer = useRef(null);
@@ -98,6 +99,7 @@ export function PdfPage({
       <canvas ref={canvas} aria-hidden="true" />
       <div ref={layer} className="textLayer" data-testid="taoffice-pdf-text" />
       {layout && markup && <PdfMarkupLayer key={markup.tool} viewport={layout.viewport} {...markup} label={label} />}
+      {layout && pageFields && <PdfPageFields layout={layout} sourceNumber={sourceNumber} label={label} {...pageFields} />}
     </div>
   </>;
 }

@@ -1,7 +1,7 @@
 id: TC-TAOFFICE-017
 title: Fill PDF fields and save a copy from the shared close dialog
 description: Edit real AcroForm text and a checkbox, restore focus when closing the form, and export a new PDF through the viewer's dirty-close dialog.
-ui_standard: [UI-DLG-04, UI-DLG-06]
+ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-pdf]
@@ -30,7 +30,7 @@ steps:
       ).data) >= 80
 - click: '[data-testid="taoffice-pdf-form-toggle"]'
 - assert_focus_on: '[data-testid="taoffice-pdf-form-toggle"]'
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Rowan}
+- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"][value="Rowan"]'
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Avery}
 - click: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]'
 - eval_readonly:
@@ -53,7 +53,11 @@ steps:
 - press: Escape
 - wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - click: '[data-testid="taoffice-pdf-form-toggle"]'
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Avery}
+- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"][value="Avery"]'
+- press: {selector: '[data-testid="taoffice-pdf-field-list"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-pdf-form"] [data-testid="taoffice-pdf-form-field"][data-field="Region"]'
+- press: {selector: '[data-testid="taoffice-pdf-field-list"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"][value="Avery"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - assert_download:
     trigger: '[data-testid="viewer-close-save"]'
@@ -80,6 +84,18 @@ verification:
     - {step: 29, expectation: The close dialog is removed.}
     - {step: 31, expectation: The reopened form still shows Avery.}
     results: [29, 31]
+  - id: fill-on-page
+    ui_standard: [UI-FOC-02, UI-PAT-15]
+    requirement: Form controls sit on the current page and Escape returns focus to the Form tab.
+    actions: [14, 17, 18, 23, 32, 34]
+    checkpoints:
+    - {step: 16, expectation: On-page Contact shows the original value.}
+    - {step: 19, expectation: The page canvas reflects the edited checkbox.}
+    - {step: 24, expectation: Escape returns focus to the Form tab.}
+    - {step: 31, expectation: The on-page input retains the edited name.}
+    - {step: 33, expectation: The field list also shows fields on other pages.}
+    - {step: 35, expectation: Returning to the page keeps the same draft value.}
+    results: [16, 19, 24, 31, 33, 35]
   visual:
   - {check: Visible focus indicator on Cancel, method: manual, reason: The automated focus assertion reads the active element.}
   native:

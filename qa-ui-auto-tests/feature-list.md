@@ -17732,6 +17732,12 @@ controls:
   - id: taoffice-excel-ribbon
     selector: '[data-testid="taoffice-excel-ribbon"]'
     kind: display
+  - id: taoffice-ribbon-more
+    selector: '[data-testid="taoffice-ribbon-more"]'
+    kind: interactive
+  - id: taoffice-ribbon-overflow
+    selector: '[data-testid="taoffice-ribbon-overflow"]'
+    kind: display
   - id: taoffice-excel-compatibility
     selector: '[data-testid="taoffice-excel-compatibility"]'
     kind: display
@@ -18449,6 +18455,12 @@ controls:
   - id: taoffice-pdf-form
     selector: '[data-testid="taoffice-pdf-form"]'
     kind: display
+  - id: taoffice-pdf-page-fields
+    selector: '[data-testid="taoffice-pdf-page-fields"]'
+    kind: display
+  - id: taoffice-pdf-field-list
+    selector: '[data-testid="taoffice-pdf-field-list"]'
+    kind: interactive
   - id: taoffice-pdf-form-field
     selector: '[data-testid="taoffice-pdf-form-field"]'
     kind: interactive

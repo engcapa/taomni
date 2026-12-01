@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-KEY-02, UI-DLG-05]
+ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-KEY-02, UI-DLG-05, UI-POP-01]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -90,6 +90,17 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-find-next"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
 - press: {selector: '[data-testid="taoffice-excel-find-close"]', key: Enter}
+- set_viewport: {width: 960, height: 760}
+- assert_not_visible: '[data-testid="taoffice-excel-find"]'
+- press: {selector: '[data-testid="taoffice-ribbon-more"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ribbon-more"]', name: aria-expanded, equals: 'true'}
+- assert_focus_within: '[data-testid="taoffice-ribbon-overflow"][data-open="true"]'
+- assert_element_geometry: {selector: '[data-testid="taoffice-excel-find"]', min_width: 24, min_height: 24, viewport_margin: 0}
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-ribbon-more"]'
+- assert_not_visible: '[data-testid="taoffice-excel-find"]'
+- set_viewport: {width: 1600, height: 960}
+- assert_visible: '[data-testid="taoffice-excel-find"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -137,6 +148,17 @@ verification:
     - {step: 68, expectation: The replacement is visible in cell A2.}
     - {step: 70, expectation: One undo restores the original value.}
     results: [54, 57, 60, 61, 66, 68, 70]
+  - id: narrow-ribbon
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: At a narrow width, More opens the extra ribbon groups by keyboard and Escape returns focus.
+    actions: [76, 78, 82, 85]
+    checkpoints:
+    - {step: 79, expectation: More reports its commands expanded.}
+    - {step: 80, expectation: Keyboard focus moves to a command in the popover.}
+    - {step: 81, expectation: The Find command is usable inside the window.}
+    - {step: 83, expectation: Escape restores focus to More.}
+    - {step: 86, expectation: Widening the window shows Find in the ribbon again.}
+    results: [79, 80, 81, 83, 86]
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:

@@ -67,7 +67,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
 - assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Delivery details}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]', name: value, equals: North}
+- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Region"]:has(option[value="North"]:checked)'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

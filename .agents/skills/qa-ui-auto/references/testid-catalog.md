@@ -1710,6 +1710,8 @@
 - `[data-testid="taoffice-excel-error"]` — display — F-FILEOPEN-1.taoffice-excel-error
 - `[data-testid="taoffice-excel-readonly"]` — display — F-FILEOPEN-1.taoffice-excel-readonly
 - `[data-testid="taoffice-excel-ribbon"]` — display — F-FILEOPEN-1.taoffice-excel-ribbon
+- `[data-testid="taoffice-ribbon-more"]` — interactive — F-FILEOPEN-1.taoffice-ribbon-more
+- `[data-testid="taoffice-ribbon-overflow"]` — display — F-FILEOPEN-1.taoffice-ribbon-overflow
 - `[data-testid="taoffice-excel-compatibility"]` — display — F-FILEOPEN-1.taoffice-excel-compatibility
 - `[data-testid="taoffice-excel-ribbon-tab-home"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-home
 - `[data-testid="taoffice-excel-ribbon-tab-insert"]` — interactive — F-FILEOPEN-1.taoffice-excel-ribbon-tab-insert
@@ -1948,6 +1950,8 @@
 - `[data-testid="taoffice-pdf-annotations"]` — display — F-FILEOPEN-1.taoffice-pdf-annotations
 - `[data-testid="taoffice-pdf-form-toggle"]` — interactive — F-FILEOPEN-1.taoffice-pdf-form-toggle
 - `[data-testid="taoffice-pdf-form"]` — display — F-FILEOPEN-1.taoffice-pdf-form
+- `[data-testid="taoffice-pdf-page-fields"]` — display — F-FILEOPEN-1.taoffice-pdf-page-fields
+- `[data-testid="taoffice-pdf-field-list"]` — interactive — F-FILEOPEN-1.taoffice-pdf-field-list
 - `[data-testid="taoffice-pdf-form-field"]` — interactive — F-FILEOPEN-1.taoffice-pdf-form-field
 - `[data-testid="taoffice-pdf-save-copy"]` — interactive — F-FILEOPEN-1.taoffice-pdf-save-copy
 - `[data-testid="taoffice-pdf-copy-output"]` — display — F-FILEOPEN-1.taoffice-pdf-copy-output

@@ -1,7 +1,8 @@
 .taoffice-ribbon {
+  container-type: inline-size;
   flex: none;
   min-width: 0;
-  background: var(--taomni-card-bg);
+  background: var(--taomni-chrome-bg);
   color: var(--taomni-text);
 }
 
@@ -15,7 +16,7 @@
 }
 
 .taoffice-ribbon-header {
-  min-height: 40px;
+  min-height: 36px;
 }
 
 .taoffice-ribbon-quick {
@@ -64,7 +65,9 @@
 .taoffice-ribbon-state {
   flex: none;
   max-width: 45%;
-  margin-inline-start: auto;
+  padding: 1px 7px;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 999px;
   font-size: var(--taomni-fs-small);
   color: var(--taomni-text-muted);
 }
@@ -81,11 +84,15 @@
 }
 
 .taoffice-ribbon-panel {
-  display: flex;
-  min-height: 68px;
-  padding: 6px 2px;
-  overflow: auto;
+  position: relative;
   border-bottom: 1px solid var(--taomni-card-border);
+}
+
+.taoffice-ribbon-commands {
+  display: flex;
+  min-height: 60px;
+  padding: 5px 2px;
+  overflow-x: auto;
 }
 
 .taoffice-ribbon-panel[hidden] {
@@ -112,4 +119,52 @@
 .taoffice-ribbon-group > span {
   font-size: var(--taomni-fs-caption);
   color: var(--taomni-text-muted);
+}
+
+.taoffice-ribbon-overflow {
+  display: contents;
+}
+
+.taoffice-ribbon-nav > .taoffice-ribbon-more {
+  display: none;
+}
+
+@container (max-width: 1180px) {
+  .taoffice-ribbon-nav > .taoffice-ribbon-more {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+  }
+
+  .taoffice-ribbon-overflow {
+    display: none;
+  }
+
+  .taoffice-ribbon-overflow[data-open="true"] {
+    position: absolute;
+    z-index: var(--taomni-z-popover);
+    inset-block-start: 0;
+    inset-inline-end: 8px;
+    display: grid;
+    gap: 6px;
+    max-width: min(420px, calc(100% - 16px));
+    max-height: min(48vh, 32rem);
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid var(--taomni-card-border);
+    border-radius: 6px;
+    background: var(--taomni-card-bg);
+    box-shadow: var(--taomni-shadow-md);
+  }
+
+  .taoffice-ribbon-overflow .taoffice-ribbon-group {
+    align-items: start;
+    flex-direction: column-reverse;
+    border: 0;
+    padding: 0 4px;
+  }
+
+  .taoffice-ribbon-overflow .taoffice-ribbon-group > div {
+    flex-wrap: wrap;
+  }
 }
