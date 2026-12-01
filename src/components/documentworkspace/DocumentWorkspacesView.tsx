@@ -38,7 +38,7 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
       if (!path || scope.current !== owner) return;
       const projectXml = owner === "taoffice-project" && await isProjectXml(path);
       if (scope.current !== owner) return;
-      if (owner !== "notepad" && documentProvider(path, projectXml)?.slug !== owner) {
+      if (owner !== "notepad" && documentProvider(path, projectXml, owner === "taoffice-image")?.slug !== owner) {
         throw new Error(label("此工作区不支持所选文件。", "This workspace does not support the selected file."));
       }
       await openFile(path, { context: "document-workspace", mode: owner === "notepad" ? "notepad" : "taoffice" });

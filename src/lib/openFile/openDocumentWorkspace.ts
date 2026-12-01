@@ -23,6 +23,7 @@ export function openDocumentWorkspace(workspace: DocumentWorkspace, viewer: File
 export function workspaceForViewer(viewer: FileViewerTabInfo): DocumentWorkspace | undefined {
   if (viewer.mode === "notepad" || viewer.mode === "source") return "notepad";
   if (viewer.kind === "text" && !isDelimitedFile(viewer.path)) return "notepad";
-  const slug = documentProvider(viewer.path, viewer.kind === "document")?.slug;
+  const document = viewer.kind === "document";
+  const slug = documentProvider(viewer.path, document, document)?.slug;
   return slug && isDocumentWorkspace(slug) ? slug : undefined;
 }

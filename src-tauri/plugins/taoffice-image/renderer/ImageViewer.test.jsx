@@ -9,7 +9,7 @@ let ImageViewer;
 let createUrl;
 let revokeUrl;
 const preview = { width: 96, height: 64, blob: new Blob(["preview"]) };
-const source = (name) => ({ name, openSystem: vi.fn() });
+const source = (name) => ({ name, extension: name.split(".").at(-1), openSystem: vi.fn() });
 
 beforeAll(async () => {
   globalThis.__taomniHost = { React, i18n: { useLocale: () => ({ locale: "en" }) } };

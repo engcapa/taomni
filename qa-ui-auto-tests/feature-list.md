@@ -17644,6 +17644,9 @@ controls:
   - id: explorer-cmd-open-with
     selector: '[data-testid="explorer-cmd-open-with"]'
     kind: interactive
+  - id: file-open-with-taoffice
+    selector: '[data-testid="file-open-with-taoffice"]'
+    kind: interactive
   - id: side-tab-notepad
     selector: '[data-testid="side-tab-notepad"]'
     kind: interactive
@@ -17821,6 +17824,78 @@ controls:
   - id: taoffice-image-zoom
     selector: '[data-testid="taoffice-image-zoom"]'
     kind: interactive
+  - id: image-edit-taoffice
+    selector: '[data-testid="image-edit-taoffice"]'
+    kind: interactive
+  - id: taoffice-image-preview-source
+    selector: '[data-testid="taoffice-image-preview-source"]'
+    kind: display
+  - id: taoffice-raster-editor
+    selector: '[data-testid="taoffice-raster-editor"]'
+    kind: display
+  - id: taoffice-raster-size
+    selector: '[data-testid="taoffice-raster-size"]'
+    kind: display
+  - id: taoffice-raster-preview
+    selector: '[data-testid="taoffice-raster-preview"]'
+    kind: display
+  - id: taoffice-image-rotate-left
+    selector: '[data-testid="taoffice-image-rotate-left"]'
+    kind: interactive
+  - id: taoffice-image-rotate-right
+    selector: '[data-testid="taoffice-image-rotate-right"]'
+    kind: interactive
+  - id: taoffice-image-crop
+    selector: '[data-testid="taoffice-image-crop"]'
+    kind: interactive
+  - id: taoffice-image-mark
+    selector: '[data-testid="taoffice-image-mark"]'
+    kind: interactive
+  - id: taoffice-image-undo
+    selector: '[data-testid="taoffice-image-undo"]'
+    kind: interactive
+  - id: taoffice-image-redo
+    selector: '[data-testid="taoffice-image-redo"]'
+    kind: interactive
+  - id: taoffice-image-format
+    selector: '[data-testid="taoffice-image-format"]'
+    kind: interactive
+  - id: taoffice-image-export
+    selector: '[data-testid="taoffice-image-export"]'
+    kind: interactive
+  - id: taoffice-image-raster-error
+    selector: '[data-testid="taoffice-image-raster-error"]'
+    kind: display
+  - id: taoffice-image-raster-output
+    selector: '[data-testid="taoffice-image-raster-output"]'
+    kind: display
+  - id: taoffice-image-region-dialog
+    selector: '[data-testid="taoffice-image-region-dialog"]'
+    kind: display
+  - id: taoffice-image-region-x
+    selector: '[data-testid="taoffice-image-region-x"]'
+    kind: interactive
+  - id: taoffice-image-region-y
+    selector: '[data-testid="taoffice-image-region-y"]'
+    kind: interactive
+  - id: taoffice-image-region-width
+    selector: '[data-testid="taoffice-image-region-width"]'
+    kind: interactive
+  - id: taoffice-image-region-height
+    selector: '[data-testid="taoffice-image-region-height"]'
+    kind: interactive
+  - id: taoffice-image-mark-color
+    selector: '[data-testid="taoffice-image-mark-color"]'
+    kind: interactive
+  - id: taoffice-image-region-confirm
+    selector: '[data-testid="taoffice-image-region-confirm"]'
+    kind: interactive
+  - id: taoffice-image-region-cancel
+    selector: '[data-testid="taoffice-image-region-cancel"]'
+    kind: interactive
+  - id: taoffice-image-region-error
+    selector: '[data-testid="taoffice-image-region-error"]'
+    kind: display
   - id: taoffice-media-export-cancel
     selector: '[data-testid="taoffice-media-export-cancel"]'
     kind: interactive

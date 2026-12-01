@@ -36,7 +36,7 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="heif-quadrants.heic"]'
 - wait_for: {selector: '[data-testid="taoffice-image-thumbnail"][alt="heif-quadrants.heic"]', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-image-dimensions"]', equals: '160 × 96'}
+- assert_text_equals: {selector: '[data-testid="taoffice-image-preview-source"]', equals: Decoded HEIF preview}
 - eval_readonly:
     expression: document.querySelector('.taoffice-image-canvas img').naturalWidth === 160 && document.querySelector('.taoffice-image-canvas img').naturalHeight === 96
     timeout_sec: 10
@@ -128,6 +128,7 @@ verification:
     requirement: The read-only image uses keyboard zoom and remains legible at both font endpoints.
     actions: [27, 34, 36, 38, 42, 44]
     checkpoints:
+    - {step: 29, expectation: The viewer identifies the source as a decoded HEIF preview.}
     - {step: 30, expectation: The WebView reports the decoded HEIC dimensions.}
     - {step: 31, expectation: A visible label identifies the read-only preview.}
     - {step: 32, expectation: The toolbar uses the 10 px setting.}
@@ -136,7 +137,7 @@ verification:
     - {step: 39, expectation: Selecting Fit to window restores fitted display in Dark.}
     - {step: 45, expectation: The toolbar uses the 18 px setting.}
     - {step: 46, expectation: The dimensions have at least 4.5 to 1 contrast in dark mode.}
-    results: [30, 31, 32, 33, 35, 39, 45, 46]
+    results: [29, 30, 31, 32, 33, 35, 39, 45, 46]
   - id: image-lifecycle
     requirement: PSD and DNG decode through the same viewer and closing the current file releases its preview before a fresh HEIC opens.
     actions: [50, 57, 62, 65]

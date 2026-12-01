@@ -7,9 +7,11 @@ import { xml } from "@codemirror/lang-xml";
 import { writeImagePng, writeText } from "../../lib/clipboard";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { openFile } from "../../lib/openFile";
+import { isTaOfficeRaster } from "../../lib/openFile/documentFormats";
 import { basename, formatBytes, parentPath, sftpOpenPath } from "../../lib/sftp";
 import { viewerReadBytes, type ViewerDocument } from "../../lib/viewer";
 import { useDocumentStore } from "../../stores/documentStore";
+import { Button } from "../ui/Button";
 import { EditorSurface } from "./EditorSurface";
 import { ImageViewerFilmstrip } from "./ImageViewerFilmstrip";
 import { saveImageCopy } from "./ImageViewerExport";
@@ -177,6 +179,10 @@ function ImageViewerContent({ document, onError, workspaceId }: ImageViewerProps
           <p className="image-muted">{label("脚本、事件属性、外部引用在渲染中被移除；源码保持原样，不被改写。", "Scripts, event handlers and external references are removed from rendering. Your source is kept unchanged.")}</p></>}
         <h4>{label("操作", "Actions")}</h4>
         <div className="image-actions">
+          {!document.readOnlyReason && isTaOfficeRaster(imageExtension(document.path)) && <Button className="fv-button" disabled={working}
+            data-testid="image-edit-taoffice" onClick={() => void run(() => openFile(document.path, { context: "viewer", mode: "taoffice" }))}>
+            {label("在 TaOffice Image 中编辑", "Edit in TaOffice Image")}
+          </Button>}
           <button type="button" className="fv-button" data-testid="image-copy" disabled={!ready || working} onClick={() => void run(async () => writeImagePng(await png()), label("已复制图片", "Image copied"))}><Copy />{label("复制图片", "Copy image")}</button>
           <button type="button" className="fv-button" data-testid="image-copy-path" disabled={working} onClick={() => void run(() => writeText(document.path), label("已复制路径", "Path copied"))}><Copy />{label("复制路径", "Copy path")}</button>
           <button type="button" className="fv-button" data-testid="image-save-as" disabled={!resource || working} onClick={() => void saveAs()}><Download />{label("另存为…", "Save as…")}</button>

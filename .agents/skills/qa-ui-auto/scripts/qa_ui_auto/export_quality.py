@@ -12,6 +12,29 @@ EXPORT_KINDS = {"pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf",
 
 VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy"}
 EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {"project-schedule-xlsx", "visio-drawio-edit"}
+RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
+EXPORT_KINDS |= RASTER_EDIT_KINDS
+
+
+def inspect_raster_copy(path, kind):
+    from PIL import Image
+
+    with Image.open(path) as image:
+        width, height = image.size
+        if kind == "taoffice-raster-jpeg":
+            if image.format != "JPEG" or (width, height) != (12, 8) or image.getexif().get(274, 1) != 1:
+                raise StepError("JPEG copy did not retain the edited orientation")
+            if max(abs(actual - wanted) for actual, wanted in zip(image.convert("RGB").getpixel((3, 3)), (94, 61, 26))) > 6:
+                raise StepError("JPEG copy did not preserve its source color")
+        else:
+            if image.format != "PNG" or (width, height) != (6, 8):
+                raise StepError("PNG copy has the wrong format or crop dimensions")
+            pixels = image.convert("RGBA")
+            if pixels.getpixel((1, 1)) != (229, 62, 62, 255):
+                raise StepError("PNG copy lost the selected annotation")
+            if pixels.getpixel((2, 2)) != (63, 124, 70, 149):
+                raise StepError("PNG copy did not preserve original pixel color and opacity")
+    return {"format": kind, "width": width, "height": height}
 
 
 def inspect_png_document(path):
@@ -74,6 +97,8 @@ def raster_grid_pixels(image):
 
 
 def inspect_quality(path, kind):
+    if kind in RASTER_EDIT_KINDS:
+        return inspect_raster_copy(path, kind)
     if kind == "project-schedule-xlsx":
         from .project_workbook_quality import inspect_project_workbook
         return inspect_project_workbook(path)

@@ -1,14 +1,24 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { usePendingAction } from "../../../crates/taomni-plugin-api/frontend/ui/usePendingAction";
 import { readImagePreview } from "./imagePreview.js";
+import RasterEditor from "./RasterEditor.jsx";
 import styles from "./image.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useState } = React;
 
-export default function ImageViewer({ document: source }) {
+export default function ImageViewer({ document: source, active }) {
   const { locale } = i18n.useLocale();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
+  return <>
+    <style>{styles}</style>
+    {["png", "jpg", "jpeg"].includes(source.extension.toLowerCase())
+      ? <RasterEditor source={source} active={active} label={label} />
+      : <ThumbnailViewer source={source} label={label} locale={locale} />}
+  </>;
+}
+
+function ThumbnailViewer({ source, label, locale }) {
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState();
   const [zoom, setZoom] = useState("fit");
@@ -27,10 +37,10 @@ export default function ImageViewer({ document: source }) {
     const controller = new AbortController();
     let url;
     setZoom("fit");
-    readImagePreview(source, controller.signal).then(({ blob, width, height }) => {
+    readImagePreview(source, controller.signal).then(({ blob, width, height, origin }) => {
       if (controller.signal.aborted) return;
       url = URL.createObjectURL(blob);
-      setState({ source, retry, url, width, height });
+      setState({ source, retry, url, width, height, origin });
     }).catch((error) => {
       if (!controller.signal.aborted) setState({ source, retry, error: error.message ?? String(error), code: error.code });
     });
@@ -58,6 +68,11 @@ export default function ImageViewer({ document: source }) {
     "image-preview-size": "缩略图超出了可预览的尺寸。",
   };
   const message = state && ((locale === "zh-CN" && chineseErrors[state.code]) || errors[state.error] || state.error);
+  const origins = {
+    heif: label("HEIF 解码预览", "Decoded HEIF preview"),
+    embedded: label("内嵌预览图", "Embedded preview"),
+    composite: label("PSD 合成图", "PSD composite"),
+  };
   const copyError = usePendingAction(async () => {
     try {
       await navigator.clipboard.writeText(message);
@@ -67,10 +82,10 @@ export default function ImageViewer({ document: source }) {
     }
   });
   return <section className="taoffice-image" data-testid="taoffice-image-viewer" aria-label={source.name} aria-busy={loading}>
-    <style>{styles}</style>
     <div className="taoffice-image-tools">
       <span>{label("只读预览", "Read-only preview")}</span>
       {!loading && state.url && <>
+        <span data-testid="taoffice-image-preview-source">{origins[state.origin]}</span>
         <span data-testid="taoffice-image-dimensions">{state.width} × {state.height}</span>
         <label>{label("缩放", "Zoom")}
           <select className="taomni-input" data-testid="taoffice-image-zoom" value={zoom} onChange={(event) => setZoom(event.target.value)}>

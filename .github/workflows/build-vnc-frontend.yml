@@ -62,7 +62,7 @@ jobs:
             calculator|mail|mfa|rdp-client|sockscap|vnc-client|taoffice-video|taoffice-pdf|taoffice-ppt|taoffice-visio|taoffice-image|taoffice-word|taoffice-excel|taoffice-project) dependencies+=(src-tauri/crates/taomni-plugin-api/frontend/ui) ;;
           esac
           case "$MODULE_SLUG" in
-            calculator|mail|mfa|sockscap|vnc-client|taoffice-project|taoffice-visio) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
+            calculator|mail|mfa|sockscap|vnc-client|taoffice-image|taoffice-project|taoffice-visio) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
           esac
           git diff --quiet HEAD "${MODULE_SOURCE}^{commit}" -- \
             package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches scripts/stage-vnc-frontend.py \
@@ -94,7 +94,7 @@ jobs:
             taoffice-word) bash src-tauri/plugins/taoffice-word/legacy-doc-wasm/build.sh ;;
             taoffice-ppt) bash src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm/build.sh ;;
           esac
-      - name: Build the pinned HEIF WebAssembly decoder
+      - name: Build the pinned Image WebAssembly engine
         if: inputs.module == 'taoffice-image'
         run: |
           rustup target add wasm32-unknown-unknown

@@ -33,6 +33,8 @@ TaOffice PDF 与 TaOffice Media 声明了独立版本和四个包平台，两者
 
 DOCM 和 XLSM 使用同一文档读取契约，传入 `document.readOnly: true`，写入和草稿回调为空。各插件解析格式内容。TC-TAOFFICE-107 至 110 覆盖普通文件入口、原生签名安装与源文件摘要。
 
+TaOffice Image 0.2.0 使用现有文档协议读取本地 PNG/JPEG，并通过 `document.copyExtensions` 协商 `png` 和 `jpg` 副本格式。核心按打开的文件和当前模块版本授权另存，写入时核对目标扩展名并保证目标路径为新文件。普通 PNG/JPEG 浏览仍可在仅装核心的配置中使用。TC-TAOFFICE-126/127 验证显式路由、像素读回和副本结果。Core-only 图片回归继续使用 F-FILEOPEN-1 的既有查看器用例。
+
 TaOffice Visio 0.2.0 通过 `document.copyExtensions` 协商 `drawio` 能力，以 `document.saveCopy(bytes, { extension: "drawio" })` 提交由独立插件生成的图形。核心向 Visio 授权该副本扩展名，继续检查当前文档授权、目标扩展名、受保护路径和重名，沿用原子提交。旧版核心提供它支持的导出入口。插件沿用四平台签名矩阵、API 1、schema 1 及空备份清单。TC-TAOFFICE-120/121 核对输出、源文件哈希与取消路径。
 
 TaOffice PDF 0.3.0 以独立签名宿主解析和重开保存候选。原生渲染器 API 提供可选的 `api.native`，由支持此字段的核心指出原生 IPC 是否可用。浏览器与旧核心使用 PDF 的副本模式。普通本地 PDF 使用同一原路径提交和版本目录契约，清单的数据 schema 继续使用 1。TC-TAOFFICE-065 覆盖同一文件连续写入两次、表单值读回和外部修改后的冲突。加密 PDF 目前使用由宿主验证的加密副本。

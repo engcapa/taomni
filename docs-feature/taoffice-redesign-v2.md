@@ -328,6 +328,8 @@ Excel 以 Microsoft 365 桌面 Excel 为主参照，WPS Sheets 补充中文界�
 Visio 导出使用同一已解码页面及已完成的编辑预览。独立插件生成 diagrams.net 的页面和可编辑图形、文字与连接线。VSDX 按 OPC 形状关系恢复分组，按源 ID 和连接记录绑定形状或组的端点，并保留未粘连端点。VSD 使用 libvisio 可见几何推断距离足够接近且唯一的端点。复杂路径作为可移动、可变形的矢量形状，位图作为独立图形。曲线连接线可用密集折点编辑，部分渐变、图案和效果会简化。可导出最多 10,000 个图形单元，文件上限 20 MiB。工具栏和共享模态应用 UI-DLG-03/04/06/07/09、UI-FOC-02 和 UI-OTH-03，独立保存副本，浏览器提供下载。 [导出控件](../src-tauri/plugins/taoffice-visio/renderer/VisioDrawioExport.jsx)
 | Video | 系统 WebView 直播放、兼容处理后播放、签名 FFmpeg 宿主转码导出分别声明平台与格式。转换输入和输出各限 32 MiB，直播放按设备解码能力。首批有视频时选一个主视频流，有音频时选一个主音频流，导出前显示选轨与目标格式。 | 输出用独立解码器核对时长、轨道、声道与尺寸，原生窗口验证首帧、定位、音画推进和切走暂停，Wayland/AVI 分列。WebM（VP8/Opus）独立验收。对外开放 MP4 编码前须核实实际随包分发的 vcpkg 自建 OpenH264 的授权依据，记录二进制来源、平台、适用条件与结论。 [媒体回执](taoffice-media-corpus-verification.md) · [Cisco 分发说明](https://www.openh264.org/faq.html) |
 
+Image 的独立工作区从 Tools、Explorer 的「打开方式」或 Core 预览的「在 TaOffice Image 中编辑」进入。常规打开 PNG/JPEG 进入 Core 预览。模块从源文件解码像素和 EXIF 方向，在有界 Worker 会话中按完整像素坐标提交旋转、裁剪和矩形标注，工具栏显示尺寸并提供撤销和重做。另存使用当前窗口的系统文件对话框，允许生成 PNG 或 JPEG 副本。第一个可编辑版本为 0.2.0，两类输入的验收见 TC-TAOFFICE-126/127，裁剪模态的浏览器和签名桌面用例见 TC-UIC-DLG-taoffice-image-crop-browser/native。相关规则为 UI-BTN-03/04、UI-DLG-03/04/06/07、UI-INP-05、UI-FOC-02 和 UI-PAT-15。
+
 ### 5.1 Project 工作簿交换
 
 从已打开的 Project 窗格导出整个当前排程。Tasks 表的蓝色单元格供编辑任务名称、小时工期和起止日期，计算列显示排程。单独填写开始或结束日期保留工期，同时填写两者则根据工作时间计算工期。Dependencies 表支持 FS、SS、FF、SF 和有符号的工时、经过时间或工期百分比滞后，每个任务预留两条可编辑依赖。甘特表随最早和最晚排程日期自动调整坐标，每列的天数由跨度决定。日期和工时公式基于有效工作日历的累计时间，包含班次、日期例外与资源日历。
@@ -381,7 +383,7 @@ TaOffice 按钮展开靠近左轨的抽屉，含 Word、Excel、PPT、PDF、Visi
 | TASK-04 | TaOffice Excel 网格、公式、格式、筛选、排序和图表 | AC-03，TC-TAOFFICE-063/064/073/094/098 |
 | TASK-05 | TaOffice Word 纸面、选区、文本框、布局和查找 | AC-04，TC-TAOFFICE-061/062/071/072/112 |
 | TASK-06 | TaOffice PPT 缩略图、选区、结构、备注和放映 | AC-05，TC-TAOFFICE-067/068/069/078/086 |
-| TASK-07 | PDF 独立宿主、图像、媒体、归档模块 | AC-06/07/08，TC-TAOFFICE-074/082/085/100，独立工具读回 |
+| TASK-07 | PDF 独立宿主、图像、媒体、归档模块 | AC-06/07/08，TC-TAOFFICE-074/082/085/100/126/127，独立工具读回 |
 | TASK-08 | 签名包、模块注册和 QA 平台工作流 | TC-TAOFFICE-005、`qa-ui-auto-platforms.yml` 原始分片，V-06 的发布回执单独核对 |
 | TASK-09 | Word 审阅、Excel 表和透视、PPT 图片 | AC-11，TC-TAOFFICE-095/096/101–106 |
 | TASK-10 | 旧格式预览、Project 模块工作簿和 Windows MPP 宿主 | AC-12/13，TC-TAOFFICE-029/030/049/050/053/054/107–110，MPP 写出和重开待实机验证 |

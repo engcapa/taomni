@@ -101,6 +101,20 @@ describe("global open file routing", () => {
     expect(useAppStore.getState().activeSideTab).toBe("taoffice-excel");
     expect(useExplorerStore.getState().tabs).toHaveLength(2);
   });
+  it("keeps the Core image preview when the same file is explicitly opened in TaOffice Image", async () => {
+    const path = "/docs/Photo.JPEG";
+    useAppStore.setState({ activeSideTab: "explorer" });
+    const preview = await openFile(path, { context: "explorer" });
+    const editor = await openFile(path, { context: "viewer", mode: "taoffice" });
+    const state = useExplorerStore.getState();
+    expect(state.tabs).toMatchObject([
+      { id: preview, fileViewer: { path, kind: "image" } },
+      { id: editor, fileWorkspace: "taoffice-image", fileViewer: { path, kind: "document" } },
+    ]);
+    expect(state.tabs[0].fileWorkspace).toBeUndefined();
+    expect(state.activeDocumentTabs["taoffice-image"]).toBe(editor);
+    expect(useAppStore.getState().activeSideTab).toBe("taoffice-image");
+  });
   it.each(["CSV", "tsv"])("keeps the %s table preview in Explorer and supports explicit Notepad", async (extension) => {
     const path = `/docs/table.${extension}`;
     useAppStore.setState({ activeSideTab: "explorer" });

@@ -1,0 +1,87 @@
+id: TC-TAOFFICE-126
+title: Edit an original transparent PNG from the built-in image viewer
+description: Follow the explicit Image entry, rotate and crop in pixel coordinates, paint a rectangular mark and read back the exported PNG.
+covers: [F-FILEOPEN-1]
+tags: [taoffice, taoffice-image, file-open, ui-contract]
+modes: [browser]
+fixtures: [reset_db, taoffice_raster_edit]
+ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-INP-05, UI-KEY-06, UI-PAT-15]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-image-editor
+- seed_storage: {key: taomni.preview.modules.taoffice-image.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="transparent.png"]'
+- wait_for: '[data-testid="image-render"][data-image-ready="true"]'
+- press: {selector: '[data-testid="image-edit-taoffice"]', key: Enter}
+- wait_for: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-raster-size"][data-width="10"][data-height="8"]'
+- press: {selector: '[data-testid="taoffice-image-rotate-right"]', key: Space}
+- wait_for: '[data-testid="taoffice-raster-size"][data-width="8"][data-height="10"]'
+- press: {selector: '[data-testid="taoffice-image-crop"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-image-region-x"]'
+- fill: {selector: '[data-testid="taoffice-image-region-width"]', value: '100'}
+- press: {selector: '[data-testid="taoffice-image-region-confirm"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-image-region-error"]'
+- assert_focus_on: '[data-testid="taoffice-image-region-width"]'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-image-crop"]'
+- press: {selector: '[data-testid="taoffice-image-crop"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-image-region-x"]', value: '1'}
+- fill: {selector: '[data-testid="taoffice-image-region-y"]', value: '1'}
+- fill: {selector: '[data-testid="taoffice-image-region-width"]', value: '6'}
+- fill: {selector: '[data-testid="taoffice-image-region-height"]', value: '8'}
+- press: {selector: '[data-testid="taoffice-image-region-confirm"]', key: Enter}
+- wait_for: '[data-testid="taoffice-raster-size"][data-width="6"][data-height="8"]'
+- press: {selector: '[data-testid="taoffice-image-mark"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-image-region-x"]', value: '1'}
+- fill: {selector: '[data-testid="taoffice-image-region-y"]', value: '1'}
+- fill: {selector: '[data-testid="taoffice-image-region-width"]', value: '3'}
+- fill: {selector: '[data-testid="taoffice-image-region-height"]', value: '3'}
+- press: {selector: '[data-testid="taoffice-image-region-confirm"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-image-region-dialog"]', state: detached}
+- press: {selector: '[data-testid="taoffice-image-undo"]', key: Space}
+- wait_for: '[data-testid="taoffice-image-redo"]:enabled'
+- press: {selector: '[data-testid="taoffice-image-redo"]', key: Space}
+- wait_for: '[data-testid="taoffice-image-redo"]:disabled'
+- assert_download:
+    trigger: '[data-testid="taoffice-image-export"]'
+    filename: transparent - copy.png
+    artifact: taoffice-raster-png
+- assert_text: {selector: '[data-testid="taoffice-image-raster-output"]', contains: transparent - copy.png}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/transparent.png', sha256: '${fixture.raster_edit_png_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: image-workspace-and-region
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-INP-05, UI-KEY-06, UI-PAT-15]
+    requirement: The explicit editor opens the full image and crop coordinates are keyboard-accessible with scoped validation.
+    actions: [12, 14, 16, 18, 19, 22, 24, 29]
+    checkpoints:
+    - {step: 13, expectation: The plugin uses the full 10 × 8 image within its own view.}
+    - {step: 15, expectation: Rotation swaps the full pixel dimensions.}
+    - {step: 17, expectation: Crop starts on the first coordinate.}
+    - {step: 20, expectation: An out-of-bounds width produces actionable validation.}
+    - {step: 21, expectation: The invalid field receives focus.}
+    - {step: 23, expectation: Escape returns focus to the crop button.}
+    - {step: 30, expectation: A valid crop yields 6 × 8 original pixels.}
+    results: [13, 15, 17, 20, 21, 23, 30]
+  - id: transparent-copy
+    ui_standard: [UI-KEY-06, UI-PAT-15]
+    requirement: Pixel annotation and undo/redo flow into a lossless PNG copy and preserve alpha and untouched pixels.
+    actions: [31, 36, 38, 40, 42]
+    checkpoints:
+    - {step: 39, expectation: Undo enables Redo after the preview updates.}
+    - {step: 42, expectation: Pillow reads the annotation and original alpha and RGB values in the downloaded copy.}
+    - {step: 44, expectation: The input PNG still has its original digest.}
+    results: [39, 42, 44]
+  visual:
+  - {check: Full pixel dimensions and crop feedback, method: automated, reason: Reads dimensions from the rendered editor and checks focus.}
+  native:
+  - {check: Native export and EXIF, method: external, reason: TC-TAOFFICE-127 verifies the signed module with a system save dialog.}

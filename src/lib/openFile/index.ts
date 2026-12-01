@@ -155,8 +155,8 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     if (options.alternate) mode = mode === "system" ? "taomni" : "system";
     const projectXml = extension === "xml" && (mode === "taomni" || mode === "taoffice") && await isProjectXml(path);
     const classified = classifyFile(input.path);
-    const provider = documentProvider(input.path, projectXml);
-    const kind = projectXml || (classified === "binary" && provider) ? "document" : classified;
+    const provider = documentProvider(input.path, projectXml, mode === "taoffice");
+    const kind = projectXml || ((classified === "binary" || classified === "image") && provider) ? "document" : classified;
 
     const descriptor = mode === "source" ? getFileHandler("notepad") : getFileHandler(mode);
     if (descriptor && !descriptor.available()) {

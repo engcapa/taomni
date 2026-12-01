@@ -29,6 +29,7 @@ fn extension<'a>(
             ("taoffice-video", "mp4" | "webm")
                 | ("taoffice-visio", "svg" | "pdf" | "drawio")
                 | ("taoffice-project", "xlsx" | "mpp")
+                | ("taoffice-image", "png" | "jpg")
         ) {
             return Ok(OsStr::new(output));
         }
@@ -377,5 +378,29 @@ mod tests {
         .unwrap();
         assert_eq!(fs::read(&source).unwrap(), b"source");
         assert_eq!(fs::read(&target).unwrap(), b"encoded");
+    }
+
+    #[test]
+    fn image_edits_can_publish_png_and_jpeg_copies() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("photo.jpg");
+        fs::write(&source, b"original photo").unwrap();
+        for extension in ["png", "jpg"] {
+            let name = suggested_name(&source, "taoffice-image", Some(extension)).unwrap();
+            assert_eq!(name, format!("photo - copy.{extension}"));
+            let destination = root.path().join(name);
+            let result = write(
+                &source,
+                "taoffice-image",
+                destination.to_str().unwrap(),
+                &[],
+                b"edited photo",
+                Some(extension),
+            );
+            assert!(result.is_ok());
+            assert_eq!(fs::read(destination).unwrap(), b"edited photo");
+        }
+        assert!(suggested_name(&source, "taoffice-image", Some("webp")).is_err());
+        assert_eq!(fs::read(source).unwrap(), b"original photo");
     }
 }

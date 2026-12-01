@@ -14,6 +14,7 @@ export function fileOpenMenu(
   const kind = classifyFile(path);
   const supported = supportsFileViewer(kind);
   const office = documentProvider(path);
+  const explicitOffice = office ?? documentProvider(path, false, true);
   const run = (mode: OpenFileMode) => {
     void openFile({ path }, { context: "explorer", workspaceId, mode }).catch((error) => onError(String(error), error));
   };
@@ -51,8 +52,8 @@ export function fileOpenMenu(
       disabled: !!office || (!supported && kind !== "source"),
       onClick: () => run("workspace"),
     },
-    ...(office ? [{
-      label: `TaOffice · ${office.name}`,
+    ...(explicitOffice ? [{
+      label: explicitOffice.slug === "taoffice-image" ? explicitOffice.name : `TaOffice · ${explicitOffice.name}`,
       icon: <FileText />,
       testId: "file-open-with-taoffice",
       onClick: () => run("taoffice"),

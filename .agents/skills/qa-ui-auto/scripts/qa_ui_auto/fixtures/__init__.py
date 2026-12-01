@@ -237,6 +237,7 @@ REGISTRY: dict[str, Fixture] = {
     "file_open_entries": Fixture("file_open_entries", file_open_entries.setup, file_open_entries.teardown),
     "html_network_test": Fixture("html_network_test", html_network_test.setup, html_network_test.teardown),
     "file_open_raster": Fixture("file_open_raster", raster_files.setup, raster_files.teardown),
+    "taoffice_raster_edit": Fixture("taoffice_raster_edit", raster_files.setup_editor, raster_files.teardown),
     "explorer_large_directory": Fixture("explorer_large_directory", explorer_files.setup_large, explorer_files.teardown),
     "explorer_search_native": Fixture("explorer_search_native", explorer_files.setup_search_native, explorer_files.teardown),
     "workspace_compact_tree": Fixture("workspace_compact_tree", workspace_compact_tree.setup),

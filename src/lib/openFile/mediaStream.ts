@@ -2,13 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../runtime";
 import { viewerReadBytes, type ViewerBytes } from "../viewer";
 
-type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio";
+type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio" | "png" | "jpg";
 export interface ModuleSaveCopyOptions { extension?: CopyExtension }
 
 const copyExtensions: Readonly<Record<string, readonly CopyExtension[]>> = Object.freeze({
   "taoffice-video": Object.freeze(["mp4", "webm"] as const),
   "taoffice-visio": Object.freeze(["svg", "pdf", "drawio"] as const),
   "taoffice-project": Object.freeze(["xlsx", "mpp"] as const),
+  "taoffice-image": Object.freeze(["png", "jpg"] as const),
 });
 
 export function moduleCopyExtensions(slug: string): readonly CopyExtension[] | undefined {
