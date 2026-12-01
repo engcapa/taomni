@@ -32,11 +32,11 @@ steps:
 - press: ArrowRight
 - press: Enter
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', name: value, equals: wner approval is required.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', equals: wner approval is required.}
 - press: Backspace
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: Owner approval is required.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: O}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: O}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
@@ -45,9 +45,9 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: O}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', name: value, equals: wner approval is required.}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"][data-location="table"]', name: value, equals: Task}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: O}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', equals: wner approval is required.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"][data-location="table"]', equals: Task}
 - assert_visible: '[data-testid="taoffice-word-sheet"][data-page="2"]'
 - assert_no_runtime_errors: null
 verification:

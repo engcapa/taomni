@@ -35,9 +35,8 @@ steps:
 - eval_readonly:
     timeout_sec: 10
     expression: >-
-      Math.min(...document.querySelector('.taoffice-pdf-page canvas').getContext("2d").getImageData(
-      document.querySelector('.taoffice-pdf-page canvas').width * 39 / 420, document.querySelector('.taoffice-pdf-page canvas').height * 166 / 300,
-      document.querySelector('.taoffice-pdf-page canvas').width * 10 / 420, document.querySelector('.taoffice-pdf-page canvas').height * 10 / 300
+      Math.min(...document.querySelector(".taoffice-pdf-page canvas").getContext("2d").getImageData(
+      document.querySelector(".taoffice-pdf-page canvas").width * 39 / 420, document.querySelector(".taoffice-pdf-page canvas").height * 166 / 300, 10, 10
       ).data) < 80
 - native_file_dialog:
     kind: save

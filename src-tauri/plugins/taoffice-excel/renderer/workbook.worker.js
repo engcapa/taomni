@@ -20,6 +20,7 @@ self.onmessage = async ({ data }) => {
       case "findNext": output = session.findNext(input); break;
       case "replaceText": output = session.replaceText(input); break;
       case "format": output = session.format(input); break;
+      case "style": output = session.style(input); break;
       case "freeze": output = session.freeze(input); break;
       case "resize": output = session.resize(input); break;
       case "toggleFilter": output = session.toggleFilter(input); break;

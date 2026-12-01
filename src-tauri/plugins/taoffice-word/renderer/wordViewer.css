@@ -113,7 +113,7 @@
 .taoffice-word-line[data-word-style="Heading1"] { font-size: 1.6em; }
 .taoffice-word-line[data-word-style="Heading2"] { font-size: 1.25em; }
 .taoffice-word-line[data-word-style="Quote"] { margin-inline: 1em; }
-.taoffice-word-line > span, .taoffice-word-line textarea {
+.taoffice-word-line > span, .taoffice-word-line > [data-word-paragraph] {
   grid-area: 1 / 1;
   box-sizing: border-box;
   min-width: 0;
@@ -125,8 +125,7 @@
   overflow-wrap: anywhere;
 }
 .taoffice-word-line > span { visibility: hidden; }
-.taoffice-word-line[data-word-rich] > span { visibility: visible; }
-.taoffice-word-line textarea {
+.taoffice-word-line > [data-word-paragraph] {
   resize: none;
   width: 100%;
   overflow: hidden;
@@ -135,8 +134,9 @@
   text-align: inherit;
   text-decoration: inherit;
 }
-.taoffice-word-line[data-word-rich] textarea { caret-color: #171717; color: transparent; }
-.taoffice-word-line textarea:focus-visible { outline: 2px solid var(--taomni-focus-ring); outline-offset: 1px; }
+.taoffice-word-line > [contenteditable] { min-height: 1lh; cursor: text; user-select: text; }
+.taoffice-word-line > [data-word-paragraph]:focus-visible { outline: 2px solid var(--taomni-focus-ring); outline-offset: 1px; }
+.taoffice-word-line > [contenteditable][data-pointer-focus] { outline: none; }
 
 .taoffice-word-textbox {
   position: absolute;

@@ -44,11 +44,37 @@ function moveQaInputSelection(el, key, modifiers) {
   return true;
 }
 
+function moveQaEditableSelection(el, key, modifiers) {
+  if (!el.isContentEditable || modifiers.Alt) return false;
+  const selection = el.ownerDocument.getSelection();
+  if (!selection?.rangeCount || !el.contains(selection.anchorNode) || !el.contains(selection.focusNode)) return false;
+  const alter = modifiers.Shift ? "extend" : "move";
+  if (key === "Home" || key === "End") {
+    if (modifiers.Control || modifiers.Meta) {
+      // WebKit should move to the start or end of this field, not the page.
+      const boundary = key === "Home" ? 0 : el.childNodes.length;
+      if (modifiers.Shift) selection.extend(el, boundary);
+      else selection.collapse(el, boundary);
+    } else {
+      selection.modify(alter, key === "Home" ? "backward" : "forward", "lineboundary");
+    }
+  } else if (key === "ArrowLeft" || key === "ArrowRight") {
+    const left = key === "ArrowLeft";
+    if (modifiers.Meta && !modifiers.Control) selection.modify(alter, left ? "backward" : "forward", "lineboundary");
+    else if (!modifiers.Control && !modifiers.Meta) selection.modify(alter, left ? "left" : "right", "character");
+    else return false;
+  } else {
+    return false;
+  }
+  return true;
+}
+
 function dispatchQaKeyDefault(el, key, event, modifiers) {
   if (event.defaultPrevented) return;
   // Constructed arrow events have no browser default. Preserve actual input
   // selection for subsequent typing; this is still WebView, not OS input.
   if (moveQaInputSelection(el, key, modifiers)) return;
+  if (moveQaEditableSelection(el, key, modifiers)) return;
   if (modifiers.Control || modifiers.Meta || modifiers.Alt ||
       ["Control", "Shift", "Alt", "Meta"].includes(key)) return;
   if (el instanceof HTMLInputElement && el.type === "range") {

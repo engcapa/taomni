@@ -38,7 +38,7 @@ steps:
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Pending review from this draft}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Pending review from this draft}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

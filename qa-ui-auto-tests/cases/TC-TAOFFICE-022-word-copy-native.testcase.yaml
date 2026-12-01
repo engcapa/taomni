@@ -77,11 +77,11 @@ steps:
       document.activeElement.closest('.module-document')?.querySelectorAll('.taoffice-word-sheet').length === 2 &&
       document.activeElement.closest('.module-document')?.querySelector('.taoffice-word-sheet')?.style.zoom === '1.1'
     expect_truthy: true
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet:last-child label:last-child textarea', name: value, equals: 'Keep the next page unchanged.'}
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 'Waiting for approval'}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:first-child textarea', key: Tab}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea', key: Escape}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet:last-child .taoffice-word-line:last-child [data-word-paragraph]', equals: 'Keep the next page unchanged.'}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]', equals: 'Waiting for approval'}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:first-child [data-word-paragraph]', key: Tab}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]', key: Escape}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]'
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', key: Enter}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', contains: '100%'}
@@ -100,14 +100,14 @@ steps:
 - assert_enabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-undo"]'
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+z, macos_key: Meta+z}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]'
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 'Waiting for approval'}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]', equals: 'Waiting for approval'}
 - assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
 - assert_enabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-redo"]'
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+y, macos_key: Meta+Shift+z}
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 已审阅}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]', equals: 已审阅}
 - assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea', name: value, equals: 'Waiting for approval'}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]', equals: 'Waiting for approval'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

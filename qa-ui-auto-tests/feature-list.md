@@ -17138,6 +17138,9 @@ files:
   - src/lib/openFile/mediaStream.ts
   - src-tauri/plugins/taoffice-pdf/renderer/PdfViewer.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPage.jsx
+  - src-tauri/plugins/taoffice-pdf/renderer/PdfPageStrip.jsx
+  - src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js
+  - src-tauri/plugins/taoffice-pdf/renderer/pdfPageStrip.js
   - src-tauri/plugins/taoffice-pdf/renderer/PdfNavigation.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfRibbon.jsx
   - src-tauri/plugins/taoffice-pdf/renderer/PdfReadingBar.jsx
@@ -17145,6 +17148,9 @@ files:
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPassword.jsx
   - src-tauri/plugins/taoffice-excel/renderer/**
   - src-tauri/plugins/taoffice-word/renderer/WordViewer.jsx
+  - src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx
+  - src-tauri/plugins/taoffice-word/renderer/wordParagraphDom.js
+  - src-tauri/plugins/taoffice-word/renderer/wordParagraphSelection.js
   - src-tauri/plugins/taoffice-project/renderer/**
   - src-tauri/src/viewer/document_workbook.rs
   - src-tauri/plugins/taoffice-project/src/import/**
@@ -17615,6 +17621,8 @@ controls:
     kind: interactive
   - id: taoffice-ppt-notes-toggle
     selector: '[data-testid="taoffice-ppt-notes-toggle"]'
+    aliases:
+    - '.taoffice-ppt-statusbar [data-testid="taoffice-ppt-notes-toggle"]'
     kind: interactive
   - id: taoffice-ppt-notes-input
     selector: '[data-testid="taoffice-ppt-notes-input"]'
@@ -18057,6 +18065,122 @@ controls:
   - id: taoffice-excel-ribbon-redo
     selector: '[data-testid="taoffice-excel-ribbon-redo"]'
     kind: interactive
+  - id: taoffice-excel-alignment
+    selector: '[data-testid="taoffice-excel-alignment"]'
+    kind: display
+    optional: true
+  - id: taoffice-excel-align-left
+    selector: '[data-testid="taoffice-excel-align-left"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-align-center
+    selector: '[data-testid="taoffice-excel-align-center"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-align-right
+    selector: '[data-testid="taoffice-excel-align-right"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color
+    selector: '[data-testid="taoffice-excel-font-color"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-options
+    selector: '[data-testid="taoffice-excel-font-color-options"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-group
+    selector: '[data-testid="taoffice-excel-font-color-group"]'
+    kind: display
+    optional: true
+  - id: taoffice-excel-font-color-menu
+    selector: '[data-testid="taoffice-excel-font-color-menu"]'
+    kind: display
+    optional: true
+  - id: taoffice-excel-fill-color
+    selector: '[data-testid="taoffice-excel-fill-color"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-options
+    selector: '[data-testid="taoffice-excel-fill-color-options"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-group
+    selector: '[data-testid="taoffice-excel-fill-color-group"]'
+    kind: display
+    optional: true
+  - id: taoffice-excel-fill-color-menu
+    selector: '[data-testid="taoffice-excel-fill-color-menu"]'
+    kind: display
+    optional: true
+  - id: taoffice-excel-font-color-reset
+    selector: '[data-testid="taoffice-excel-font-color-reset"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-1f2328
+    selector: '[data-testid="taoffice-excel-font-color-1f2328"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-d9363e
+    selector: '[data-testid="taoffice-excel-font-color-d9363e"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-c77700
+    selector: '[data-testid="taoffice-excel-font-color-c77700"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-1f8a4c
+    selector: '[data-testid="taoffice-excel-font-color-1f8a4c"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-2f6fed
+    selector: '[data-testid="taoffice-excel-font-color-2f6fed"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-6b3fa0
+    selector: '[data-testid="taoffice-excel-font-color-6b3fa0"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-5b616b
+    selector: '[data-testid="taoffice-excel-font-color-5b616b"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-color-ffffff
+    selector: '[data-testid="taoffice-excel-font-color-ffffff"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-reset
+    selector: '[data-testid="taoffice-excel-fill-color-reset"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-ffe27a
+    selector: '[data-testid="taoffice-excel-fill-color-ffe27a"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-ffd6a5
+    selector: '[data-testid="taoffice-excel-fill-color-ffd6a5"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-b9fbc0
+    selector: '[data-testid="taoffice-excel-fill-color-b9fbc0"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-a0c4ff
+    selector: '[data-testid="taoffice-excel-fill-color-a0c4ff"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-ffadad
+    selector: '[data-testid="taoffice-excel-fill-color-ffadad"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-d0bfff
+    selector: '[data-testid="taoffice-excel-fill-color-d0bfff"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-fill-color-eef2fb
+    selector: '[data-testid="taoffice-excel-fill-color-eef2fb"]'
+    kind: interactive
+    optional: true
   - id: taoffice-excel-currency
     selector: '[data-testid="taoffice-excel-currency"]'
     kind: interactive

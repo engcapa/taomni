@@ -20,7 +20,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: ArrowRight}
 - assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
 - select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: note}
@@ -31,14 +31,14 @@ steps:
 - press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - click: '[data-testid="taoffice-pdf-edit-rotate"]'
 - click: '[data-testid="taoffice-pdf-edit-later"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_disabled: '[data-testid="taoffice-pdf-edit-later"]'
 - click: '[data-testid="taoffice-pdf-previous"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-source-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Revenue by region}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-source-page="2"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Revenue by region}
 - click: '[data-testid="taoffice-pdf-edit-remove"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
 - assert_disabled: '[data-testid="taoffice-pdf-edit-remove"]'
 - press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}

@@ -163,6 +163,7 @@ dialogs:
     first: taoffice-excel-find-input
     last: taoffice-excel-replace-all
     return_to: taoffice-excel-find
+    focus_before_escape: true
     open:
       - open: ${cfg.app.base_url}
       - vault_first_run: qa-ui-contract-excel
@@ -182,6 +183,7 @@ dialogs:
       - *excel_address_fill
       - *excel_address_enter
       - *excel_workbook_open
+      - wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
       - *excel_find_open
   - slug: pdf-protection-native
     title: PDF protection confirmation focuses Cancel and returns to the active document
@@ -213,7 +215,7 @@ dialogs:
       - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
       - press: {selector: '[data-testid="explorer-address"]', key: Enter}
       - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-      - wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
+      - wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]'
       - wait_for: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]:enabled', timeout_sec: 30}
       - press: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]', key: Enter}
       - wait_for: '[data-testid="taoffice-pdf-sanitize"]:enabled'

@@ -14,6 +14,8 @@ import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
 import { WorkbookTableDialog } from "./WorkbookTableDialog.jsx";
 import { WorkbookPivotDialog } from "./WorkbookPivotDialog.jsx";
 import { includesWorkbookPoint } from "./workbookPivots.js";
+import { defaultWorkbookColors, WorkbookAlignment, WorkbookColorButtons, WorkbookColorPalette } from "./WorkbookFormatRibbon.jsx";
+import { workbookSelectionStyle } from "./workbookStyles.js";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -37,6 +39,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [pivotRequest, setPivotRequest] = React.useState(null);
   const [pivotResult, setPivotResult] = React.useState(null);
   const [located, setLocated] = React.useState(null);
+  const [colorRequest, setColorRequest] = React.useState(null);
+  const [lastColors, setLastColors] = React.useState(defaultWorkbookColors);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
   const row = Math.floor(cursor.row / ROWS) * ROWS;
@@ -66,6 +70,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     setSortRequest(null);
     setTableRequest(null);
     setPivotRequest(null);
+    setColorRequest(null);
   }
 
   React.useEffect(() => {
@@ -74,6 +79,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       setSortRequest(null);
       setTableRequest(null);
       setPivotRequest(null);
+      setColorRequest(null);
     }
   }, [active]);
 
@@ -98,6 +104,28 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const anchor = selection ?? cursor;
   const start = { row: Math.min(anchor.row, cursor.row), column: Math.min(anchor.column, cursor.column) };
   const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
+  const styleTarget = { sheetId: sheet.sheetId, start, end, revision: editor.revision };
+  const cellStyle = workbookSelectionStyle(visible?.window.cells ?? [], styleTarget);
+  const formatUnavailable = !permitted ? label("此工作表只读。", "This worksheet is read only.")
+    : groupDisabled || editor.saving ? label("工作簿正忙，请稍候。", "Wait for the workbook to finish updating.") : undefined;
+  const activeColorRequest = active && !pending && colorRequest?.target.revision === editor.revision ? colorRequest : null;
+  const closeColor = React.useCallback((returnFocus) => {
+    setColorRequest(null);
+    if (returnFocus && colorRequest?.opener.isConnected) colorRequest.opener.focus({ preventScroll: true });
+  }, [colorRequest]);
+
+  async function chooseColor({ target, field }, value) {
+    if (await editor.style(target, field, value)) setLastColors((previous) => ({ ...previous, [field]: value }));
+  }
+
+  function colorButton(field) {
+    const menuId = id + "-" + field;
+    return <WorkbookColorButtons label={label} field={field} state={cellStyle[field]} lastColor={lastColors[field]}
+      menuId={menuId} unavailable={formatUnavailable} expanded={activeColorRequest?.field === field}
+      apply={(value) => editor.style(styleTarget, field, value)} toggle={(opener) => {
+        setColorRequest(activeColorRequest?.field === field ? null : { field, menuId, target: styleTarget, opener });
+      }} />;
+  }
   const frozen = !!visible?.window.frozenRows && !!visible?.window.frozenCols;
   const autoFilter = visible?.window.autoFilter;
   const pivot = visible?.window.pivots?.find(({ bounds }) => includesWorkbookPoint(bounds, cursor));
@@ -108,6 +136,13 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const findChord = source.platform === "macos" ? "⌘F" : "Ctrl+F";
   const groups = [
     { id: "home", label: label("开始", "Home"), groups: [{
+      label: label("字体", "Font"),
+      content: <>{colorButton("textColor")}{colorButton("fillColor")}</>,
+    }, {
+      label: label("对齐方式", "Alignment"),
+      content: <WorkbookAlignment label={label} state={cellStyle.horizontalAlignment}
+        unavailable={formatUnavailable} apply={(value) => editor.style(styleTarget, "horizontalAlignment", value)} />,
+    }, {
       label: label("数字", "Number"),
       content: <>
         <Button disabled={groupDisabled} data-testid="taoffice-excel-currency"
@@ -210,7 +245,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
 
   const gridEditor = {
     ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true,
-    onSelect: (first) => setSelection(first),
+    onSelect: (first) => { setSelection(first); setColorRequest(null); },
     filter: {
       request: filterRequest, disabled: !permitted || editor.busy || editor.saving || pending,
       reason: permitted ? filterUnavailable : label("此工作表只读。", "This worksheet is read only."),
@@ -291,6 +326,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet"
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
+    {activeColorRequest && <WorkbookColorPalette key={activeColorRequest.field} label={label} request={activeColorRequest}
+      state={cellStyle[activeColorRequest.field]} choose={chooseColor} close={closeColor} />}
     {showConflict && <DocumentSaveConflict label={label} source={source} draft={editor} />}
     {active && filterRequest && <WorkbookColumnFilter key={(filterRequest.tableKey ?? "") + ":" + filterRequest.column}
       request={filterRequest} label={label} onClose={closeFilter} onLoad={editor.filterValues}

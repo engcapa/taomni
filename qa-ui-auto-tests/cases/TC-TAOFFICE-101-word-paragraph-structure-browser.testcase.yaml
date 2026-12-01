@@ -24,22 +24,22 @@ steps:
 - press: ArrowRight
 - press: Enter
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: O}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', name: value, equals: wner approval is required.}
-- eval_readonly: {expression: document.activeElement.selectionStart === 0 && document.activeElement.selectionEnd === 0}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: O}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', equals: wner approval is required.}
+- eval_readonly: {expression: window.getSelection().isCollapsed && window.getSelection().anchorOffset === 0}
 - press: Backspace
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: Owner approval is required.}
-- eval_readonly: {expression: document.activeElement.selectionStart === 1}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
+- eval_readonly: {expression: window.getSelection().isCollapsed && window.getSelection().anchorOffset === 1}
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', name: value, equals: wner approval is required.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', equals: wner approval is required.}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', key: Home, macos_key: Meta+ArrowLeft}
 - compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', text: 审批, during_key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', name: value, equals: 审批wner approval is required.}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"][data-location="table"]', name: value, equals: Task}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', equals: 审批wner approval is required.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"][data-location="table"]', equals: Task}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-word-structure-status"]', contains: This paragraph cannot be split.}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"]', name: value, equals: Task}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"]', equals: Task}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - screenshot: word-paragraphs-browser.png
 - assert_no_runtime_errors: null

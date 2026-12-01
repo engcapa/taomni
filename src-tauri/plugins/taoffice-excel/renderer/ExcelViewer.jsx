@@ -6,6 +6,7 @@ import { useWorkbookEdits } from "./useWorkbookEdits.js";
 import { WorkbookWorkspace } from "./WorkbookWorkspace.jsx";
 import { openWorkbookWorker } from "./openWorkbookWorker.js";
 import styles from "./workbook.css?inline";
+import formatStyles from "./workbookFormat.css?inline";
 
 const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useId, useRef, useState } = React;
@@ -35,7 +36,7 @@ export default function ExcelViewer(props) {
     label("此工作簿使用兼容阅读和编辑。", "This workbook is using compatibility editing.")
   } />;
   return <div className="taoffice-excel">
-    <style>{styles}</style>
+    <style>{styles + formatStyles}</style>
     <WorkbookWorkspace session={opened.session} source={source} active={active} label={label} />
   </div>;
 }

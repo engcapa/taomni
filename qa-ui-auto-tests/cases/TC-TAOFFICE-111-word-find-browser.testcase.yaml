@@ -48,15 +48,15 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
 - press: {selector: '[data-testid="taoffice-word-replace-all"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-find-feedback"]', equals: Replaced 2 matches.}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Baseline plan & 审核人s}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: 审核人 approval is required.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Baseline plan & 审核人s}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: 审核人 approval is required.}
 - screenshot: word-find-replace.png
 - press: {selector: '[data-testid="taoffice-word-find-input"]', key: Escape}
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Control+z, macos_key: Meta+z}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, equals: Baseline plan & owners}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', name: value, equals: Owner approval is required.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Baseline plan & owners}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - assert_no_runtime_errors: null
 verification:

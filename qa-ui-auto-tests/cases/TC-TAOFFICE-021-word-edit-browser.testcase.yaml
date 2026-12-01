@@ -68,12 +68,12 @@ steps:
     expression: >-
       document.querySelector('.taoffice-word-sheet')?.style.zoom === '1.1' &&
       document.querySelectorAll('.taoffice-word-sheet').length === 2 &&
-      document.querySelector('.taoffice-word-sheet:last-child label:last-child textarea')?.value === 'Keep the next page unchanged.' &&
-      document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === 'Waiting for approval'
+      document.querySelector('.taoffice-word-sheet:last-child .taoffice-word-line:last-child')?.textContent === 'Keep the next page unchanged.' &&
+      document.querySelector('.taoffice-word-sheet tr:nth-child(2) td:nth-child(2)')?.textContent === 'Waiting for approval'
     expect_truthy: true
-- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:first-child textarea', key: Tab}
-- assert_focus_on: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea'
-- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) textarea', key: Escape}
+- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:first-child [data-word-paragraph]', key: Tab}
+- assert_focus_on: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]'
+- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-word-edit"]'
 - press: {selector: '[data-testid="taoffice-word-zoom-reset"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '100%'}
@@ -93,18 +93,18 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+z, macos_key: Meta+z}
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="6"]'
 - eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "Waiting for approval"
+    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]')?.textContent === "Waiting for approval"
     expect_truthy: true
 - assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
 - assert_enabled: '[data-testid="taoffice-word-ribbon-redo"]'
 - press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
 - eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "已审阅"
+    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]')?.textContent === "已审阅"
     expect_truthy: true
 - assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
 - eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) textarea')?.value === "Waiting for approval"
+    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]')?.textContent === "Waiting for approval"
     expect_truthy: true
 - assert_no_runtime_errors: null
 verification:

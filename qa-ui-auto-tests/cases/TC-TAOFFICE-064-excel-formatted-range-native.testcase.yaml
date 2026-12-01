@@ -88,6 +88,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A2"]', timeout_sec: 45}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
 - click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: F2}
@@ -146,16 +147,16 @@ verification:
     - {step: 68, expectation: The dialog reports one replacement.}
     - {step: 70, expectation: Escape restores focus to the opener.}
     - {step: 73, expectation: The ribbon reports a clean saved revision.}
-    - {step: 81, expectation: The reopened original contains the replacement text.}
-    results: [62, 65, 68, 70, 73, 81]
+    - {step: 82, expectation: The reopened original contains the replacement text.}
+    results: [62, 65, 68, 70, 73, 82]
   - id: native-formula-clipboard
     ui_standard: [UI-FOC-02]
     requirement: Copy and paste retains formula reference semantics in the native WebView and is one undoable action.
-    actions: [88, 90, 92]
+    actions: [89, 91, 93]
     checkpoints:
-    - {step: 91, expectation: The destination formula translates relative coordinates and retains the anchored coordinates.}
-    - {step: 93, expectation: One undo removes the pasted formula.}
-    results: [91, 93]
+    - {step: 92, expectation: The destination formula translates relative coordinates and retains the anchored coordinates.}
+    - {step: 94, expectation: One undo removes the pasted formula.}
+    results: [92, 94]
   visual:
   - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
   native:

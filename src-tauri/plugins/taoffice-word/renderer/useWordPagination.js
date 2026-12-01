@@ -1,4 +1,5 @@
 import { applyWordPageMap } from "./wordPagedLayout.js";
+import { WORD_PARAGRAPH_EDITOR, setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
 
 const { React } = globalThis.__taomniHost;
 const EAST_ASIAN_TEXT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
@@ -21,11 +22,9 @@ export function useWordPagination({ document, workspace, base, draft, active, co
         if (!current) return;
         const measured = pages && applyWordPageMap(document, base, pages, edits);
         const field = workspace.current?.ownerDocument.activeElement;
-        if (field && workspace.current.contains(field) && field.matches("textarea[data-word-paragraph]")) {
-          restoreFocus.current = {
-            field, index: field.dataset.wordParagraph, start: field.selectionStart, end: field.selectionEnd,
-            direction: field.selectionDirection,
-          };
+        if (field && workspace.current.contains(field) && field.matches(WORD_PARAGRAPH_EDITOR)) {
+          const range = wordParagraphSelection(field);
+          if (range) restoreFocus.current = { field, index: field.dataset.wordParagraph, ...range };
         }
         setResult({ base, layout: measured ?? base });
       });
@@ -39,10 +38,10 @@ export function useWordPagination({ document, workspace, base, draft, active, co
     if (!previous || previous.field.isConnected) return;
     const windowDocument = workspace.current?.ownerDocument;
     if (windowDocument?.activeElement !== windowDocument?.body) return;
-    const target = workspace.current.querySelector(`textarea[data-word-paragraph="${previous.index}"]`);
+    const target = wordParagraphEditor(workspace.current, previous.index);
     if (!target) return;
     target.focus({ preventScroll: true });
-    target.setSelectionRange(previous.start, previous.end, previous.direction);
+    setWordParagraphSelection(target, previous.start, previous.end, previous.direction);
     target.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [layout, workspace]);
 

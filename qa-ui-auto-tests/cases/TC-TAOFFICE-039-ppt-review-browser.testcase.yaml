@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-04, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-05, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-DND-01, UI-DND-05, UI-TAB-01, UI-FND-03c, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-04, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-05, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-KEY-06, UI-DND-01, UI-DND-05, UI-TAB-01, UI-FND-03c, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -238,6 +238,37 @@ steps:
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - screenshot: ppt-normal-fit-and-notes.png
 - assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-ppt-prev"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- assert_attribute: {selector: '.taoffice-ppt-statusbar [data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'true'}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().height <= 40
+- screenshot: ppt-normal-compact-notes.png
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: "Legal review\nRemember the appendix"}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-notes-toggle"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'false'}
+- assert_not_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    timeout_sec: 4
+    expression: >-
+      document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().height === 0
+      && Math.abs(document.querySelector('.taoffice-ppt-slide-viewport').getBoundingClientRect().bottom
+        - document.querySelector('.taoffice-ppt-statusbar').getBoundingClientRect().top) <= 1
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Space}
+- assert_focus_on: '[data-testid="taoffice-ppt-notes-toggle"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Legal review\nRemember the appendix'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_solid_text_contrast: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', minimum: 4.5, composite_ancestors: true}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -392,6 +423,25 @@ verification:
     - {step: 185, expectation: The active theme preserves contrast in the percentage field.}
     - {step: 186, expectation: Magnification alone creates no unsaved edits.}
     results: [149, 151, 152, 154, 156, 158, 159, 162, 163, 166, 167, 168, 169, 172, 174, 176, 179, 181, 182, 183, 184, 185, 186]
+  - id: compact-notes
+    ui_standard: [UI-BTN-03, UI-FND-03a, UI-FOC-02, UI-KEY-06, UI-PAT-15, UI-ZOOM-03]
+    requirement: The status bar toggles speaker notes with either activation key. The fitted stage uses the vacated space and supports selecting the same rectangle. Reopening retains selection and the unsaved multiline notes.
+    actions: [189, 194, 195, 200, 202, 207]
+    checkpoints:
+    - {step: 191, expectation: The pane starts expanded and owns a disclosure in the document status bar.}
+    - {step: 192, expectation: The editable notes fit a compact initial row even at the largest interface font.}
+    - {step: 196, expectation: Closing the pane leaves focus on the Notes button.}
+    - {step: 197, expectation: The focused button reports the closed pane.}
+    - {step: 199, expectation: The notes pane consumes no height and the stage reaches the status bar.}
+    - {step: 201, expectation: The refitted canvas accepts a pointer hit on the rectangle.}
+    - {step: 203, expectation: Reopening with Space leaves focus on the Notes button.}
+    - {step: 204, expectation: The focused button reports the opened pane.}
+    - {step: 205, expectation: The same rectangle remains selected after opening the pane.}
+    - {step: 206, expectation: The complete unsaved multiline notes remain editable.}
+    - {step: 208, expectation: One undo restores the original notes.}
+    - {step: 209, expectation: The close and reopen actions add no edits to the original deck.}
+    - {step: 210, expectation: The expanded status control meets text contrast in the active dark theme.}
+    results: [191, 192, 196, 197, 199, 201, 203, 204, 205, 206, 208, 209, 210]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
   native:

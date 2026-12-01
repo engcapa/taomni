@@ -3,6 +3,7 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
+import { wordFindPieces } from "./wordFindText.js";
 import styles from "./wordFind.css?inline";
 import highlights from "./wordFindHighlight.css?inline";
 
@@ -86,16 +87,6 @@ export function WordFind({ finder, editing, label }) {
 }
 
 export function WordFindText({ text, matches, selected }) {
-  if (!matches?.length) return text;
-  const parts = [];
-  let from = 0;
-  for (const match of matches) {
-    if (from !== match.start) parts.push(text.slice(from, match.start));
-    parts.push(<mark key={match.start} data-word-find-hit="" data-word-find-current={selected === match.index ? "" : undefined}>
-      {text.slice(match.start, match.end)}
-    </mark>);
-    from = match.end;
-  }
-  parts.push(text.slice(from));
-  return parts;
+  return wordFindPieces(text, matches).map(({ text: piece, start, index }) => index == null ? piece :
+    <mark key={start} data-word-find-hit="" data-word-find-current={selected === index ? "" : undefined}>{piece}</mark>);
 }

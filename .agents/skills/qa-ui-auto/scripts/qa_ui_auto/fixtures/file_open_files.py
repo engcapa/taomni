@@ -138,7 +138,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-015", "TC-TAOFFICE-016", "TC-TAOFFICE-019", "TC-TAOFFICE-020",
         "TC-TAOFFICE-063", "TC-TAOFFICE-064", "TC-TAOFFICE-072", "TC-TAOFFICE-073",
         "TC-TAOFFICE-089", "TC-TAOFFICE-090", "TC-TAOFFICE-093", "TC-TAOFFICE-094",
-        "TC-TAOFFICE-097", "TC-TAOFFICE-098",
+        "TC-TAOFFICE-097", "TC-TAOFFICE-098", "TC-TAOFFICE-133", "TC-TAOFFICE-134",
         "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
@@ -151,6 +151,9 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_macro_word_sha"] = hashlib.sha256(files["macro-notes.docm"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-109", "TC-TAOFFICE-110"}:
         files.update(macro_fixture(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id == "TC-TAOFFICE-134":
+        files.update(macro_fixture(TAOFFICE_ASSETS, {}))
+        ctx.values["taoffice_macro_excel_sha"] = hashlib.sha256(files["macro-workbook.xlsm"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-105", "TC-TAOFFICE-106"}:
         files["sales-analysis.xlsx"] = (TAOFFICE_ASSETS / "sales-analysis.xlsx").read_bytes()
         ctx.values["taoffice_sales_sha"] = hashlib.sha256(files["sales-analysis.xlsx"]).hexdigest()

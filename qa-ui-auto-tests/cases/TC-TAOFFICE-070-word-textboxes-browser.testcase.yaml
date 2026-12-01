@@ -31,8 +31,7 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
 - eval_readonly:
     expression: >-
-      document.activeElement.selectionStart === 0 &&
-      document.activeElement.selectionEnd === document.activeElement.value.length
+      window.getSelection().toString() === document.activeElement.textContent
 - assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 正文文本框已更新"]'
 - eval_readonly:
     expression: >-

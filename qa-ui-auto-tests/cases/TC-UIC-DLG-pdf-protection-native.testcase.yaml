@@ -55,7 +55,7 @@ steps:
     selector: '[data-testid="explorer-address"]'
     key: Enter
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]'
 - wait_for:
     selector: '[data-testid="taoffice-pdf-ribbon-protect"]:enabled'
     timeout_sec: 30

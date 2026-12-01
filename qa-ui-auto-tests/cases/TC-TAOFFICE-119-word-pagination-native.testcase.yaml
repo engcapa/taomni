@@ -47,7 +47,7 @@ steps:
 - eval_readonly:
     expression: >-
       document.querySelector('[data-word-paragraph\x3d"14"]').closest('article').dataset.page === '4' &&
-      document.querySelector('[data-word-paragraph\x3d"15"]').value === '验收记录已更新。'
+      document.querySelector('[data-word-paragraph\x3d"15"]').textContent === '验收记录已更新。'
 - screenshot: word-signed-chinese-reopen.png
 - assert_no_runtime_errors: null
 verification:

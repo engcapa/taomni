@@ -12,7 +12,7 @@ import { convertLegacyPresentation } from "./legacyPresentation.js";
 import { MAX_SLIDE_TEXT } from "./slideText.js";
 import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
-import { SpeakerNotes } from "./SpeakerNotes.jsx";
+import { SpeakerNotes, SpeakerNotesToggle } from "./SpeakerNotes.jsx";
 import { SlideZoom } from "./SlideZoom.jsx";
 import { slideSize } from "./slideZoom.js";
 import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
@@ -101,6 +101,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const [show, setShow] = useState(null);
   const [zoom, setZoom] = useState(null);
   const [fitZoom, setFitZoom] = useState(null);
+  const [notesOpen, setNotesOpen] = useState(true);
   const editButton = useRef(null);
   const newButton = useRef(null);
   const editField = useRef(null);
@@ -112,6 +113,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canvasHint = useId();
   const masterHint = useId();
   const positionId = useId();
+  const notesId = useId();
   const draft = useDocumentDraft(source, (edits) => savePresentationCopy(draftPresentation(base, edits), edits), { concurrentEdits: true });
   const presentation = draftPresentation(base, draft.edits);
   const [transitionPreview, setTransitionPreview] = useState(null);
@@ -236,6 +238,9 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const masterLabel = label("幻灯片母版", "Slide Master");
   const masterReason = masterAvailable ? "" : label("当前幻灯片没有可编辑的已登记版式。",
     "The current slide has no editable registered layout.");
+  const saveGuidance = draft.dirty ? label("保存修改后即可新建演示文稿。", "Save your edits to create a new presentation.")
+    : legacy ? label("可将转换结果另存为独立 PPTX 文件。", "You can save the conversion as a separate PPTX file.")
+      : label("修改幻灯片后即可保存副本。", "Edit the presentation to enable saving a copy.");
 
   function closeMaster() {
     const trigger = master?.trigger;
@@ -298,6 +303,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       saveLabel={saveOriginal ? label("保存", "Save") : copyLabel}
       saveTestId={saveOriginal ? "taoffice-document-save" : "taoffice-ppt-save"} testId="taoffice-ppt-ribbon"
       copy={saveOriginal && <Button data-testid="taoffice-ppt-save" disabled={!draft.dirty || draft.saving || mode === "new"}
+        aria-describedby={!draft.dirty && mode !== "new" ? saveHint : undefined}
         onClick={() => void draft.save({ copy: true }).catch(() => {})}>{copyLabel}</Button>}
       groupsByTab={[
         { id: "home", label: label("开始", "Home"), groups: [{
@@ -305,6 +311,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           content: <>
             <Button ref={newButton} data-testid="taoffice-ppt-new" aria-pressed={mode === "new"}
               disabled={!canSave || draft.dirty || draft.saving || mode === "new" || Boolean(master)} aria-describedby={draft.dirty ? saveHint : undefined}
+              data-taomni-tooltip={draft.dirty ? saveGuidance : undefined}
               onClick={() => setMode("new")}>{label("新建演示文稿…", "New presentation…")}</Button>
             <Button ref={editButton} data-testid="taoffice-ppt-edit" aria-pressed={mode === "edit"}
               aria-describedby={editReason ? editHint : undefined}
@@ -414,24 +421,19 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       {label("已导入为 PPTX。请检查复杂版式、动画和嵌入对象。", "Imported as PPTX. Review complex layouts, animations and embedded objects.")}
     </p>}
     {canSave && mode !== "new" && editReason && <p id={editHint} className="taoffice-ppt-feedback">{editReason}</p>}
-    {canSave && mode !== "new" && <p id={saveHint} className="taoffice-ppt-feedback" data-testid="taoffice-ppt-save-hint">
-      {draft.dirty ? label("保存修改后即可新建演示文稿。", "Save your edits to create a new presentation.")
-        : legacy ? label("可将转换结果另存为独立 PPTX 文件。", "You can save the conversion as a separate PPTX file.")
-        : label("修改幻灯片后即可保存副本。", "Edit the presentation to enable saving a copy.")}
-    </p>}
     {structure.error && <p className="taoffice-ppt-feedback" role="alert">{structure.error}</p>}
     {conflict && <DocumentSaveConflict label={label} source={source} draft={draft} />}
     {draft.draftError && <p className="taoffice-ppt-feedback" role="status">
       {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {draft.draftError}
     </p>}
     {draft.error && !conflict && <p className="taoffice-ppt-feedback" role="alert">{draft.error}</p>}
-    {draft.output && <p className="taoffice-ppt-feedback" role="status" data-testid="taoffice-ppt-output">{draft.output}</p>}
     {mode === "new" ? <NewPresentation source={source} active={active} label={label}
       restoreFocus={() => returnToPreview(newButton)} /> : preview ? <>
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
         view={{ size: slideSize(presentation.widthEmu, presentation.heightEmu), zoom, onFitChange: setFitZoom }}
-        notes={<SpeakerNotes note={note} label={label} editable={canSave && presentation.editable && note.editable}
+        notes={<SpeakerNotes id={notesId} open={notesOpen} note={note} label={label}
+          editable={canSave && presentation.editable && note.editable}
           value={draft.edits.get(note.key) ?? note.text} onEdit={(text) => draft.edit(note.key, text, note.text)} />}
         canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
@@ -451,19 +453,35 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           }}>{content}</SlideMasterLayout> : editor}
       </SlidePreview>
       <footer className="taoffice-ppt-statusbar">
-        <span id={positionId} aria-live="polite" data-testid="taoffice-ppt-position" className="taoffice-ppt-position">{pageStatus}</span>
-        <IconButton className="taomni-btn taoffice-ppt-zoom-button" data-variant="ghost" data-testid="taoffice-ppt-prev"
-          disabled={slide === 0} aria-describedby={positionId}
-          label={label("上一张幻灯片", "Previous slide")} onClick={() => select(slide - 1)}>
-          <ChevronLeft size={14} aria-hidden="true" />
-        </IconButton>
-        <IconButton className="taomni-btn taoffice-ppt-zoom-button" data-variant="ghost" data-testid="taoffice-ppt-next"
-          disabled={slide === count - 1} aria-describedby={positionId}
-          label={label("下一张幻灯片", "Next slide")} onClick={() => select(slide + 1)}>
-          <ChevronRight size={14} aria-hidden="true" />
-        </IconButton>
-        {mode === "preview" && !master && <SlideZoom zoom={zoom ?? fitZoom ?? 100} fitted={zoom == null}
-          onChange={setZoom} label={label} />}
+        <div className="taoffice-ppt-page-navigation">
+          <span id={positionId} aria-live="polite" data-testid="taoffice-ppt-position" className="taoffice-ppt-position">{pageStatus}</span>
+          <IconButton className="taomni-btn taoffice-ppt-zoom-button" data-variant="ghost" data-testid="taoffice-ppt-prev"
+            disabled={slide === 0} aria-describedby={positionId}
+            label={label("上一张幻灯片", "Previous slide")} onClick={() => select(slide - 1)}>
+            <ChevronLeft size={14} aria-hidden="true" />
+          </IconButton>
+          <IconButton className="taomni-btn taoffice-ppt-zoom-button" data-variant="ghost" data-testid="taoffice-ppt-next"
+            disabled={slide === count - 1} aria-describedby={positionId}
+            label={label("下一张幻灯片", "Next slide")} onClick={() => select(slide + 1)}>
+            <ChevronRight size={14} aria-hidden="true" />
+          </IconButton>
+        </div>
+        {canSave && <div className="taoffice-ppt-status-message">
+          <span id={saveHint} className="taoffice-ppt-status-text" data-testid="taoffice-ppt-save-hint"
+            hidden={Boolean(draft.output)} tabIndex={draft.output ? undefined : 0} data-taomni-tooltip={saveGuidance}>
+            {saveGuidance}
+          </span>
+          {draft.output && <span className="taoffice-ppt-status-text" role="status" data-testid="taoffice-ppt-output"
+            tabIndex={0} data-taomni-tooltip={draft.output}>{draft.output}</span>}
+        </div>}
+        <div className="taoffice-ppt-view-tools">
+          <SpeakerNotesToggle id={notesId} open={notesOpen} onToggle={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            setNotesOpen((current) => !current);
+          }} label={label} />
+          {mode === "preview" && !master && <SlideZoom zoom={zoom ?? fitZoom ?? 100} fitted={zoom == null}
+            onChange={setZoom} label={label} />}
+        </div>
       </footer>
     </> : editor || <p className="taoffice-ppt-feedback" role="alert">{label("无法准备演示文稿预览。", "Could not prepare the presentation preview.")}</p>}
     {show && active && <SlideShow opening={show} presentation={presentation} slides={slides} titles={titles}

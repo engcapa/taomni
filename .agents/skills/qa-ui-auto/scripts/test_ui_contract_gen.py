@@ -29,6 +29,11 @@ class DialogRegistryTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "keyboard path"):
                 dialog_case({**entry, "initial": "editor", "to_first": path})
 
+    def test_targeted_escape_starts_from_the_initial_control(self):
+        entry = yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))["dialogs"][0]
+        case = dialog_case({**entry, "initial": "editor", "to_first": ["Tab"], "focus_before_escape": True})
+        self.assertEqual(case["steps"][-4], {"press": {"selector": '[data-testid="editor"]', "key": "Escape"}})
+
     def test_rejects_ids_outside_the_case_directory(self):
         entry = yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))["dialogs"][0]
         with self.assertRaisesRegex(ValueError, "Invalid dialog slug"):

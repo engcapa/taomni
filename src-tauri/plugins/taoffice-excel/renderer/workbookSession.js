@@ -10,6 +10,7 @@ import { stageWorkbookTable, workbookRangeAddress } from "./workbookTables.js";
 import { readWorkbookPivots, stageWorkbookPivot } from "./workbookPivotParts.js";
 import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues, sourcePivotTable,
   workbookPivotBounds, workbookPivotModel } from "./workbookPivots.js";
+import { projectWorkbookStyles, workbookStylePatch } from "./workbookStyles.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
@@ -144,6 +145,7 @@ export class WorkbookSession {
     const columns = Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
     const end = rectangle({ row, column }, Math.min(ROWS, rows - row), Math.min(COLUMNS, columns - column));
     const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
+    const styles = projectWorkbookStyles(this.handle, index, { row, column }, end);
     const { frozenRows, frozenCols } = this.handle.sheetInfoFor(index);
     const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
       Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));
@@ -156,6 +158,7 @@ export class WorkbookSession {
       const columnIndex = column + horizontal;
       const tableMetadata = this.restrictedTableCell(sheetId, rowIndex, columnIndex);
       return { row: rowIndex, column: columnIndex, value: cell.displayText, input: this.handle.cell(index, rowIndex, columnIndex).input,
+        style: styles[offset * columnWidths.length + horizontal],
         formula: cell.formula, typedValue: cell.value, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
           (sheet) => sheet.sheetId === sheetId && sheet.editable) ? "input" : undefined };
     }));
@@ -276,6 +279,17 @@ export class WorkbookSession {
     if (!["automatic", "currency", "percent"].includes(format)) throw new Error("Choose a supported number format.");
     const style = format === "percent" ? { type: "custom", pattern: "0%" } : format;
     return this.applyBatch([{ op: "setNumberFormat", target: rangeTarget(sheetId, start, end), format: style }], true);
+  }
+
+  style({ revision, sheetId, start, end, field, value }) {
+    this.checkRevision(revision);
+    this.sheetIndex(sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    if (!this.sheets.find((sheet) => sheet.sheetId === sheetId).editable) {
+      throw new Error("This worksheet is read only.");
+    }
+    const patch = workbookStylePatch(field, value);
+    return this.applyBatch([{ op: "patchStyle", target: rangeTarget(sheetId, start, end), patch }], true);
   }
 
   freeze({ revision, sheetId, frozen }) {

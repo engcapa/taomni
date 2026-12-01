@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.13
+# TaOffice 重设计方案 v2.14
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.13 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 8b5e1f7aa` 起 | 2026-12-02 |
+| v2.14 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 8489187fc` 起 | 2026-12-02 |
 
+- v2.14 增加 Word 混合格式编辑、Excel 选区外观、PPT 紧凑备注和 PDF 连续阅读，对应 TASK-15 和 AC-18。
 - v2.13 补充 Office 365 与本机 WPS 对照后的功能区、字体与段落、公式栏、幻灯片缩放及备注布局。参见 §1.2、TASK-15 和 AC-18。
 - v2.12 增加 diagrams.net 经典编辑器与 `.drawio` 默认保存规则。参见 TASK-14、DEC-16 和 AC-17。
 - v2.11 增加 Explorer 新建 TaOffice 文件及配套核验。参见 TASK-13 和 AC-16。
@@ -55,6 +56,10 @@ Word、Excel、PPT、PDF 以四份高保真原型为布局和交互参照。功�
 - Excel 的名称框、取消、提交、公式标记和可编辑输入由左至右组成公式栏。选择公式格时，网格显示结果，公式栏显示原始表达式。编辑时两个入口同步当前输入，提交后按工作簿会话重算。行列标题与行高使用紧凑尺寸，与深浅主题及用户字号一起验收。[Excel 工作表](../src-tauri/plugins/taoffice-excel/renderer/Worksheet.jsx) · [Excel 桌面快捷键](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel)
 - PPT 的缩略图栏贯穿画布和备注区域，备注位于当前页画布下方。状态栏提供缩放滑块、步进按钮、可编辑的百分比与「适应窗口」。画布位图和可编辑对象共用缩放坐标。自动适应、手动缩放、滚动和切页后核对同一形状命中及可编辑性。[PPT 画布视口](../src-tauri/plugins/taoffice-ppt/renderer/SlideViewport.jsx)
 - Word、Excel 与 PPT 的功能区按当前工作区可用宽度和每组控件的实际占宽排布，空间不足的整组命令按顺序进入「更多」。展开后可直接操作表单和按钮。Escape 关闭当前对话框并回到原命令，后续 Escape 依次收起已显示的工具提示和「更多」。[共用功能区](../src-tauri/crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx)
+- Word 的编辑段落按 DOCX run 绘制字体、字号和字符样式。浏览器和 WebView 在可编辑段落内执行点选、拖选和键盘选区。文本位置继续使用 UTF-16 偏移，与文档模型、查找命中、批注锚点和重新分页后恢复的选区相对应。输入法保留组合期间的原生光标与格式，结束后按一次编辑提交。 [Word 段落编辑](../src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx)
+- Excel 在「开始」提供水平对齐、字体色和背景填充，主按钮可复用最近一次所选颜色。色板与「更多」的所有权由触发按钮和菜单的可访问关联确定，关闭后焦点回到原按钮。选区格式统一时显示当前值，混合时显示未统一的状态。XLSX 选区格式由编辑会话写入样式及受影响工作表，可撤销和重做。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx)
+- PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
+- PDF 采用原型的纵向连续纸面。同一视口保留实际页尺寸、旋转和页间间距。滚动、PageUp、PageDown、页码、缩略图、大纲和查找使用同一当前页。缩放及页面几何变化按原始页标识保留阅读位置。只绘制阅读窗口附近的完整页面，当前页承接页内表单和标注。 [PDF 连续阅读](../src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js)
 
 ## 2. 当前 Taomni 基线
 
@@ -400,7 +405,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-12 独立工作区 | 主导航、Tao Notepad 视图、TaOffice 抽屉、六类独立工作区、Tools 入口及打开方式统一路由。复用当前窗口的多标签、关闭保护及模块状态。 | AC-15，§5.3，V-01 至 V-03、V-06。 |
 | TASK-13 Explorer 新建 TaOffice 文件 | Explorer 菜单、对话框、创建操作、Core 文件写入及签名模块的空白文档生成器。更新模块清单、生产构建和用例目录。 | AC-16，§5.4，V-01 至 V-04、V-06。 |
 | TASK-14 Visio diagrams.net 编辑与原格式保存 | 签名编辑器、形状资源、文档会话、Core `.drawio` 编辑租约及显式 VSDX 输出。替换简化画布的属性面板与历史实现，更新签名资产和用例。 | TASK-03/11，AC-17，§5.2，V-01 至 V-04、V-06。 |
-| TASK-15 Office 桌面体验对齐 | 对照 §1.2 核验共用功能区、Word 字体和段落、Excel 公式编辑和网格、PPT 画布和状态栏。用现有保存、重开和撤销路径验证渲染与编辑结果，分别构建三个签名插件。 | TASK-04/05/06，AC-18，V-01 至 V-04、V-06。 |
+| TASK-15 Office 桌面体验对齐 | 对照 §1.2 核验共用功能区、Word 混合字符格式、Excel 公式和单元格外观、PPT 备注及画布和 PDF 连续阅读。用现有保存、重开和撤销路径验证渲染与编辑结果。分别构建受影响的签名插件。 | TASK-04/05/06/07，AC-18，V-01 至 V-04、V-06。 |
 
 ### 6.1 开发与验收追踪
 
@@ -422,7 +427,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-12 | 主导航、工作区标签、文件路由和关闭保护 | AC-15，TC-TAOFFICE-124/125，并迁移受影响的现有入口用例 |
 | TASK-13 | Explorer 创建、模块模板及打开路由 | AC-16，TC-TAOFFICE-128/129、文件写入单测及原应用读回 |
 | TASK-14 | Visio 隔离的 diagrams.net 编辑器、同格式提交与显式转换 | AC-17，TC-TAOFFICE-122/123、文档会话单测和独立格式读回 |
-| TASK-15 | `DocumentRibbon.jsx`、`WordFormatRibbon.jsx`、`Worksheet.jsx`、`SlideViewport.jsx` | AC-18，TC-TAOFFICE-019/020/039/063/064/078/113/114，按模块保留原应用画面和可编辑文件 |
+| TASK-15 | `DocumentRibbon.jsx`、`WordParagraphEditor.jsx`、`WorkbookFormatRibbon.jsx`、`SlideViewport.jsx`、`usePdfPageStrip.js` | AC-18，TC-TAOFFICE-007/008/019/020/039/063/064/078/101/102/113/114/133/134，按模块保留原应用画面和可编辑文件 |
 
 ## 7. 决策记录
 
@@ -474,7 +479,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | AC-15 独立工作区 | 紧凑或带名称左轨按 §5.3 显示。键盘打开 TaOffice 抽屉，按 Escape 核对焦点，选择六项逐个进入独立视图。用 Explorer 的「打开方式」和最近文件打开 Notepad、Word、Excel、PPT、PDF、Visio、Project，核对每个标签只出现在所属视图。跨视图往返保持草稿、选区和激活页。Tools 上可访问图像与视频。用退出与关闭对话框核对未保存保护和原窗口。 | TASK-12 · V-01/02/03/06 |
 | AC-16 Explorer 新建 | 从菜单用键盘选择格式和文件名。每种格式由插件生成可重开的文件，创建后进入对应独立工作区，返回 Explorer 可定位文件。验证原应用读回、重名保护、取消、停用恢复、路径归属、IME 和主题。 | TASK-13 · V-01/02/03/04/06 |
 | AC-17 draw.io 编辑与格式 | 在经典编辑器用形状库、连线、格式面板、编组、图层和多页编辑真实样本。检查剪贴板、撤销重做、应用主题、键盘和 IME。原路径保存后独立重开并核对物理文件、后缀和旧版备份。另存默认为 `.drawio`，显式选择 VSDX 才产生新格式。取消、冲突和转换失败保留图纸。对比独立编辑器的页面、对象、拓扑与样式。 | TASK-14 · V-01/02/03/04/06 |
-| AC-18 Office 桌面交互 | Word 对一段中部分文字设置字体和字号，再对齐段落，核对页面、撤销、原文件和重开效果。Excel 查看有计算结果的公式格，分别用取消、勾号、Enter、Tab 完成编辑并核对公式与缓存结果。PPT 在普通视图调节缩放、适应窗口、切页和写备注，按缩放后的几何选中同一对象并保存重开。窄窗从「更多」实际执行查找，验证逐层 Escape 的焦点和宽窗还原。核对应用深浅主题和字号两端。 | TASK-15 · V-01/02/03/04/06 |
+| AC-18 Office 桌面交互 | Word 在同段两种字号和字体间跨 run 选择，编辑、组合输入、撤销并重开原件核对格式。Excel 完成公式栏取消和提交，给数值与公式格的选区设置对齐及颜色，再清除、撤销并在重开后核对公式和样式。PPT 在普通视图切换备注、调整缩放及切页，按最终绘制几何选中对象并保存重开。PDF 在多页间连续滚动、用 PageUp 和 PageDown 导航，核对页码、缩略图和像素，再核对页面编辑及只读文件。窄窗中的查找和色板验证逐层 Escape 的焦点及宽窗还原。核对应用深浅主题和字号两端。 | TASK-15 · V-01/02/03/04/06 |
 
 ### 8.1 验证层与三端运行
 

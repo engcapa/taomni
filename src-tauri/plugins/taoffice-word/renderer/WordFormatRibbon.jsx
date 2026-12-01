@@ -3,6 +3,7 @@ import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconBu
 import { editWordParagraphMarks } from "./docxPackage.js";
 import { alignmentKey } from "./wordFormatting.js";
 import { wordParagraphAlignment, wordParagraphStyleId, wordSelectedMark, wordStyleCatalog } from "./wordParagraphMarks.js";
+import { WORD_PARAGRAPH_EDITOR, wordParagraphSelection } from "./wordParagraphSelection.js";
 
 const { React } = globalThis.__taomniHost;
 const marks = [
@@ -137,7 +138,7 @@ export function useWordFormattingRibbon({ document, model, draft, engine, editin
 
   function keyboard(event) {
     const mod = platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-    if (event.defaultPrevented || !editing || !mod || event.altKey || event.shiftKey || !event.target.matches?.("textarea[data-word-paragraph]")) return false;
+    if (event.defaultPrevented || !editing || !mod || event.altKey || event.shiftKey || !event.target.matches?.(WORD_PARAGRAPH_EDITOR)) return false;
     const field = event.target;
     if (field.readOnly) return false;
     const index = Number(field.dataset.wordParagraph);
@@ -145,7 +146,10 @@ export function useWordFormattingRibbon({ document, model, draft, engine, editin
     const paragraph = alignments.find((command) => command.key === key);
     const character = marks.find((command) => command.key === key);
     if (paragraph) align(paragraph.value, index);
-    else if (!character || !toggle(character.mark, { index, start: field.selectionStart, end: field.selectionEnd })) return false;
+    else {
+      const range = wordParagraphSelection(field);
+      if (!character || !range || !toggle(character.mark, { index, ...range })) return false;
+    }
     event.preventDefault();
     event.stopPropagation();
     return true;

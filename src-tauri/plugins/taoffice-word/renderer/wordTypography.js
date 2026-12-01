@@ -91,3 +91,14 @@ export function wordCssFontFamily(family) {
   const fallback = Object.hasOwn(FONT_FALLBACKS, family) ? FONT_FALLBACKS[family] : "sans-serif";
   return JSON.stringify(family) + ", " + fallback;
 }
+
+export function wordCharacterStyle({ bold, italic, underline, fontFamily, fontSizePt, color }) {
+  return {
+    fontFamily: wordCssFontFamily(fontFamily) ?? "",
+    fontSize: fontSizePt == null ? "" : fontSizePt + "pt",
+    color: color ?? "",
+    fontWeight: bold ? "bold" : "normal",
+    fontStyle: italic ? "italic" : "normal",
+    textDecoration: underline ? "underline" : "none",
+  };
+}

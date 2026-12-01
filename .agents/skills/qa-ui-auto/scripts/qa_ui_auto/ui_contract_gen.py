@@ -74,7 +74,8 @@ def dialog_case(entry: dict) -> dict:
         for key in reversed(navigation):
             step("press", "Tab" if key == "Shift+Tab" else "Shift+Tab")
         step("assert_focus_on", initial)
-    close = step("press", "Escape")
+    escape = {"selector": initial, "key": "Escape"} if entry.get("focus_before_escape") else "Escape"
+    close = step("press", escape)
     gone = step("assert_not_visible", panel)
     returned = step("assert_focus_on", selector("return_to"))
     requirement("focus-cycle", "Tab wraps at both ends. Escape closes this form and restores the logical opener.",

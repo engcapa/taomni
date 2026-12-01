@@ -5,6 +5,7 @@ import { editWordComment, editWordRevision } from "./docxPackage.js";
 import { readWordRevisions } from "./wordRevisions.js";
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
 import { MAX_WORD_COMMENT_AUTHOR_LENGTH, MAX_WORD_COMMENT_LENGTH, readWordComments } from "./wordComments.js";
+import { setWordParagraphSelection, wordParagraphEditor } from "./wordParagraphSelection.js";
 
 const { React } = globalThis.__taomniHost;
 
@@ -79,10 +80,10 @@ export function useWordReview({ document, draft, editing, active, workspace, lab
   }
 
   function locate(anchor) {
-    const field = workspace.current?.querySelector(`textarea[data-word-paragraph="${anchor.index}"]`);
+    const field = wordParagraphEditor(workspace.current, anchor.index);
     if (!field) return;
     field.focus();
-    field.setSelectionRange(anchor.start, anchor.end);
+    setWordParagraphSelection(field, anchor.start, anchor.end);
   }
 
   function closePane() {

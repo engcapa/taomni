@@ -188,6 +188,8 @@ export function useWorkbookSession(session, source) {
     replaceText: (sheetId, query, replacement) =>
       applyOperation("replaceText", { sheetId, query, replacement }),
     format: (sheetId, start, end, format) => applyOperation("format", { sheetId, start, end, format }),
+    style: ({ sheetId, start, end, revision }, field, value) => revision === current.current.revision
+      ? applyOperation("style", { sheetId, start, end, field, value }) : Promise.resolve(false),
     freeze: (sheetId, frozen) => applyOperation("freeze", { sheetId, frozen }),
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
     toggleFilter: (sheetId, start, end) => applyOperation("toggleFilter", { sheetId, start, end }),

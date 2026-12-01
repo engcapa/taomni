@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-DND-05, UI-FBK-03, UI-FOC-02, UI-OTH-01, UI-PAT-15, UI-ZOOM-03]
+ui_standard: [UI-DND-05, UI-FBK-03, UI-FOC-02, UI-KEY-06, UI-OTH-01, UI-PAT-15, UI-ZOOM-03]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -59,6 +59,26 @@ steps:
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - screenshot: fitted-signed-slide.png
 - assert_no_runtime_errors: null
+- press: {selector: '.taoffice-ppt-statusbar [data-testid="taoffice-ppt-notes-toggle"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-notes-toggle"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'false'}
+- assert_not_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    timeout_sec: 4
+    expression: >-
+      document.querySelector('.taoffice-ppt-notes').getBoundingClientRect().height === 0
+      && Math.abs(document.querySelector('.taoffice-ppt-slide-viewport').getBoundingClientRect().bottom
+        - document.querySelector('.taoffice-ppt-statusbar').getBoundingClientRect().top) <= 1
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Space}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'true'}
+- assert_visible: '[data-testid="taoffice-ppt-notes-input"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]', name: aria-pressed, equals: 'true'}
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -89,6 +109,21 @@ verification:
     - {step: 49, expectation: Scaling and selection leave the reopened presentation clean.}
     - {step: 51, expectation: Scaling the reopened presentation causes no runtime errors.}
     results: [37, 39, 42, 44, 46, 47, 48, 49, 51]
+  - id: signed-normal-notes
+    ui_standard: [UI-FOC-02, UI-KEY-06, UI-PAT-15, UI-ZOOM-03]
+    requirement: A packaged viewport refits after the status bar closes notes. The slide's saved shape stays hittable and the current note is restored when notes reopen.
+    actions: [52, 57, 59]
+    checkpoints:
+    - {step: 53, expectation: The status bar control keeps keyboard focus after hiding notes.}
+    - {step: 54, expectation: Closed notes are reported by the same control.}
+    - {step: 56, expectation: The native viewport reaches the status bar and notes consume no height.}
+    - {step: 58, expectation: The refitted native canvas selects the saved shape at its new hit position.}
+    - {step: 60, expectation: Space reopens the notes from the keyboard.}
+    - {step: 62, expectation: The original speaker note remains intact after reopening its pane.}
+    - {step: 63, expectation: The shape remains selected through the geometry change.}
+    - {step: 64, expectation: Selection and note visibility keep the saved deck clean.}
+    - {step: 65, expectation: The native viewport and note transitions cause no runtime errors.}
+    results: [53, 54, 56, 58, 60, 62, 63, 64, 65]
   visual:
   - {check: Edited shape on the reopened slide, method: automated, reason: The case captures the decoded original-path output.}
   native:

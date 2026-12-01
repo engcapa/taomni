@@ -45,7 +45,7 @@ steps:
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="0"]'
 - compose_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', text: 经审核, during_key: Escape}
 - eval_readonly:
-    expression: document.querySelector(".taoffice-word-sheet:has(textarea:focus)")?.querySelectorAll("textarea")[1]?.value.includes("经审核")
+    expression: document.activeElement.matches("[data-word-paragraph]") && document.activeElement.textContent.includes("经审核")
     expect_truthy: true
 - fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', value: Converted DOC review}
 - fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Reviewed}

@@ -38,14 +38,14 @@ steps:
     contains: ['%PDF-']
 - assert_focus_on: '[data-testid="taoffice-pdf-merge-pages"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Purchase request}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Purchase request}
 - press: {selector: '[data-testid="taoffice-pdf-merge-pages"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-pdf-extract-page"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 2'}
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-source-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Delivery details}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-source-page="2"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Delivery details}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - assert_no_runtime_errors: null
 verification:

@@ -48,7 +48,7 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
 - eval_readonly:
     expression: >-
-      document.activeElement.value.substring(document.activeElement.selectionStart, document.activeElement.selectionEnd) === 'Owner'
+      window.getSelection().toString() === 'Owner'
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
 - assert_not_visible: '[data-testid="taoffice-word-comment"]'
 - press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
@@ -60,7 +60,7 @@ steps:
 - fill: {selector: '[data-testid="taoffice-word-track-text"]', value: ' approved'}
 - press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"]', contains: approved}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', name: value, equals: Planning notes approved}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', equals: Planning notes approved}
 - press: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"] [data-testid="taoffice-word-revision-accept"]', key: Enter}
 - assert_not_visible: '[data-testid="taoffice-word-revision"][data-kind="ins"]'
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Home, macos_key: Meta+ArrowLeft}
@@ -69,9 +69,9 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-word-track-range"]', equals: B}
 - press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] p', equals: B}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', name: value, equals: aseline plan & owners}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: aseline plan & owners}
 - press: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] [data-testid="taoffice-word-revision-reject"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', name: value, equals: Baseline plan & owners}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: Baseline plan & owners}
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
 - assert_visible: '[data-testid="taoffice-word-revision"][data-kind="del"]'
 - press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}

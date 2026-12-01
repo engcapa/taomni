@@ -107,7 +107,7 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-ribbon-more"]'
 - assert_not_visible: '[data-testid="taoffice-excel-find"]'
-- set_viewport: {width: 1150, height: 960}
+- set_viewport: {width: 1440, height: 960}
 - assert_visible: '[data-testid="taoffice-excel-find"]'
 - assert_count: {selector: '[data-testid="taoffice-ribbon-more"]', equal: 0}
 - assert_no_runtime_errors: null

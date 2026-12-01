@@ -25,7 +25,16 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: PageDown}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', name: aria-selected, equals: 'true'}
+- eval_readonly:
+    expression: document.querySelector(".taoffice-pdf-viewport").scrollTop > 0 && document.querySelector(".taoffice-pdf-reading-bar input").value === "2"
+    expect_truthy: true
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: PageUp}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
 - wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"] canvas[data-ready="true"]'
 - wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"] canvas[data-ready="true"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', name: aria-selected, equals: 'true'}
@@ -33,28 +42,28 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', name: aria-selected, equals: 'true'}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', name: tabindex, equals: '-1'}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', key: Home}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: Escape}
 - assert_not_visible: '[data-testid="taoffice-pdf-thumbnails"]'
 - assert_focus_on: '[data-testid="taoffice-pdf-thumbnails-toggle"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnails-toggle"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: Escape}
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - click: '[data-testid="taoffice-pdf-outline-toggle"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-outline"]', contains: Revenue appendix}
 - press: {selector: '[data-testid="taoffice-pdf-outline-item"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Revenue by region}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Revenue by region}
 - press: {selector: '[data-testid="taoffice-pdf-outline-item"]', key: Escape}
 - press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Control+f, macos_key: Meta+f}
 - fill: {selector: '[data-testid="taoffice-pdf-search-input"]', value: report}
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"] [data-search-hit]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"] [data-search-hit]'
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: ArrowDown}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"] [data-search-hit]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"] [data-search-hit]'
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Escape}
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Escape}
 - eval_readonly:
@@ -76,8 +85,8 @@ steps:
 - assert_text: {selector: '[data-testid="taoffice-pdf-password-status"]', contains: Incorrect password}
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-report}
 - press: {selector: '[data-testid="taoffice-pdf-unlock"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/locked.pdf', sha256: '${fixture.taoffice_locked_pdf_sha}'}
 - assert_no_runtime_errors: null
 verification:
@@ -86,19 +95,30 @@ verification:
   - id: page-thumbnails
     ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02]
     requirement: The thumbnail strip renders document pages and keeps page selection, keyboard focus and the main viewport synchronized.
-    actions: [22, 27, 29, 32]
+    actions: [29, 34, 36, 39]
     checkpoints:
-    - {step: 19, expectation: The first page thumbnail has rendered.}
-    - {step: 20, expectation: The second page thumbnail has rendered.}
-    - {step: 23, expectation: Down Arrow focuses the second thumbnail.}
-    - {step: 24, expectation: The second thumbnail is selected.}
-    - {step: 25, expectation: The first thumbnail leaves the Tab sequence.}
-    - {step: 26, expectation: The main viewport renders page two.}
-    - {step: 28, expectation: Home returns the viewport to page one.}
-    - {step: 30, expectation: Escape closes the thumbnail panel.}
-    - {step: 31, expectation: The original toggle receives focus.}
-    - {step: 33, expectation: Opening the panel returns focus to the current thumbnail.}
-    results: [19, 20, 23, 24, 25, 26, 28, 30, 31, 33]
+    - {step: 26, expectation: The first page thumbnail has rendered.}
+    - {step: 27, expectation: The second page thumbnail has rendered.}
+    - {step: 30, expectation: Down Arrow focuses the second thumbnail.}
+    - {step: 31, expectation: The second thumbnail is selected.}
+    - {step: 32, expectation: The first thumbnail leaves the Tab sequence.}
+    - {step: 33, expectation: The main viewport renders page two.}
+    - {step: 35, expectation: Home returns the viewport to page one.}
+    - {step: 37, expectation: Escape closes the thumbnail panel.}
+    - {step: 38, expectation: The original toggle receives focus.}
+    - {step: 40, expectation: Opening the panel returns focus to the current thumbnail.}
+    results: [26, 27, 30, 31, 32, 33, 35, 37, 38, 40]
+  - id: continuous-reading
+    ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02]
+    requirement: A page in the continuous reading viewport is visible at the selected position and the thumbnail and page field follow it.
+    actions: [19, 24]
+    checkpoints:
+    - {step: 20, expectation: Page two becomes the painted current page.}
+    - {step: 21, expectation: The corresponding thumbnail is selected.}
+    - {step: 22, expectation: The reading surface has scrolled and the page field shows two.}
+    - {step: 23, expectation: Reading focus stays on the viewport.}
+    - {step: 25, expectation: The first page comes back into view.}
+    results: [20, 21, 22, 23, 25]
   visual:
   - {check: Visible page thumbnails, method: automated, reason: The visible thumbnail canvases report completion of their actual PDF painting.}
   native:

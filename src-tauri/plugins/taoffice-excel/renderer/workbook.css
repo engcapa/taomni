@@ -221,6 +221,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.taoffice-excel-grid td[data-horizontal-alignment="left"]:not([data-formula-editing]) {
+  text-align: left;
+}
+
+.taoffice-excel-grid td[data-horizontal-alignment="center"]:not([data-formula-editing]) {
+  text-align: center;
+}
+
+.taoffice-excel-grid td[data-horizontal-alignment="right"]:not([data-formula-editing]) {
+  text-align: right;
+}
+
 .taoffice-excel-grid th {
   background: var(--taomni-chrome-bg);
   font-weight: 500;
@@ -244,6 +256,14 @@
 
 .taoffice-excel-grid td .taoffice-excel-column-title {
   justify-content: flex-start;
+}
+
+.taoffice-excel-grid td[data-horizontal-alignment="center"] .taoffice-excel-column-title {
+  justify-content: center;
+}
+
+.taoffice-excel-grid td[data-horizontal-alignment="right"] .taoffice-excel-column-title {
+  justify-content: flex-end;
 }
 
 .taoffice-excel-column-title:has(.taoffice-excel-column-filter) {

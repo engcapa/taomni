@@ -25,6 +25,55 @@ function cell(row, column) {
 }
 
 describe("BetterOffice workbook session", () => {
+  it("formats a whole selection in one history step and preserves formula and workbook parts", () => {
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
+    const patch = (revision, field, value) => session.style({ ...target, revision, field, value });
+    expect(cell(1, 1).style).toBeUndefined();
+    expect(patch(0, "horizontalAlignment", "center")).toMatchObject({ revision: 1, canUndo: true });
+    expect(patch(1, "horizontalAlignment", "center").revision).toBe(1);
+    expect(patch(1, "fillColor", "#ffe27a").revision).toBe(2);
+    expect(patch(2, "textColor", "#d9363e").revision).toBe(3);
+    expect(cell(1, 1).style).toMatchObject({ horizontalAlignment: "center", textColor: "#d9363e", fillColor: "#ffe27a" });
+    expect(cell(1, 2)).toMatchObject({ input: "=B2*2", value: "24", style: cell(1, 1).style });
+    expect(cell(2, 1).style).toBeUndefined();
+
+    expect(session.move({ revision: 3, direction: "undo" }).revision).toBe(4);
+    expect(cell(1, 1).style.textColor).toBeUndefined();
+    expect(cell(1, 2).style.textColor).toBeUndefined();
+    session.move({ revision: 4, direction: "redo" });
+    const bytes = session.save({ revision: 5 });
+    const parts = unzipSync(bytes);
+    const baseline = unzipSync(original);
+    expect(parts["xl/tables/table1.xml"]).toEqual(baseline["xl/tables/table1.xml"]);
+    expect(parts["xl/theme/theme1.xml"]).toEqual(baseline["xl/theme/theme1.xml"]);
+    expect(parts["xl/styles.xml"]).not.toEqual(baseline["xl/styles.xml"]);
+
+    const reopened = new WorkbookSession(bytes);
+    try {
+      const view = () => reopened.view({ sheetId, row: 0, column: 0 }).cells;
+      expect(view().find(({ row, column }) => row === 1 && column === 2)).toMatchObject({
+        formula: "B2*2", value: "24", style: { horizontalAlignment: "center", textColor: "#d9363e", fillColor: "#ffe27a" },
+      });
+      reopened.style({ ...target, revision: 0, field: "fillColor", value: null });
+      const cleared = view().find(({ row, column }) => row === 1 && column === 2).style;
+      expect(cleared.fillColor).toBeUndefined();
+      expect(cleared.textColor).toBe("#d9363e");
+      expect(cleared.horizontalAlignment).toBe("center");
+    } finally {
+      reopened.dispose();
+    }
+  });
+
+  it("rejects malformed or stale style requests before writing the selected range", () => {
+    const target = { sheetId, revision: 0, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
+    expect(() => session.style({ ...target, field: "fillColor", value: "url(example)" })).toThrow(/six-digit color/);
+    expect(() => session.style({ ...target, field: "horizontalAlignment", value: "justify" })).toThrow(/alignment/);
+    expect(() => session.style({ ...target, revision: 1, field: "textColor", value: "#d9363e" })).toThrow(/revision/);
+    expect(session.describe().revision).toBe(0);
+    expect(cell(1, 1).style).toBeUndefined();
+    expect(cell(1, 2).style).toBeUndefined();
+  });
+
   it("commits a rectangular range as one history operation and recalculates its dependents", () => {
     expect(session.describe().sheets.map((sheet) => sheet.name)).toEqual(["Totals", "Inventory"]);
     expect(cell(1, 2)).toMatchObject({ value: "24", input: "=B2*2" });

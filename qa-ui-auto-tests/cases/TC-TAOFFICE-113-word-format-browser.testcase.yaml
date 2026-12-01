@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-113
 title: Format Word text and align or style the current paragraph
-description: Exercise the Home Font, Paragraph and Styles groups, preserve a mixed-run selection, and undo each change independently.
+description: Exercise the Home Font, Paragraph and Styles groups and edit a range spanning different fonts while the paragraph remains formatted.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-INP-06, UI-KEY-01, UI-KEY-02, UI-KEY-05, UI-KEY-06, UI-SEL-01, UI-TIP-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-BTN-07, UI-FND-04, UI-FOC-01, UI-FOC-02, UI-INP-06, UI-KEY-01, UI-KEY-02, UI-KEY-05, UI-KEY-06, UI-SEL-01, UI-TIP-02, UI-PAT-15]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -77,9 +77,9 @@ steps:
 - select_option: {selector: '[data-testid="taoffice-word-font-size"]', value: '18'}
 - eval_readonly:
     expression: >-
-      getComputedStyle(document.querySelector('[data-word-rich] > span > span:first-child')).fontFamily.includes('Times New Roman') &&
-      getComputedStyle(document.querySelector('[data-word-rich] > span > span:nth-child(2)')).fontFamily.includes('Cambria') &&
-      getComputedStyle(document.querySelector('[data-word-rich] > span > span:first-child')).fontSize === '24px'
+      getComputedStyle(document.querySelector('[data-word-rich] [data-word-bold]')).fontFamily.includes('Times New Roman') &&
+      getComputedStyle(document.querySelector('[data-word-rich] [data-word-paragraph] > :nth-child(2)')).fontFamily.includes('Cambria') &&
+      getComputedStyle(document.querySelector('[data-word-rich] [data-word-bold]')).fontSize === '24px'
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+e, macos_key: Meta+e}
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-word-align-center"]', name: aria-pressed, equals: 'true'}
@@ -97,10 +97,36 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-word-align-both"]', name: aria-pressed, equals: 'true'}
 - compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', text: 中文, during_key: Escape}
 - assert_visible: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', name: value, matches: '.*中文.*'}
+- assert_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', contains: 中文}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - screenshot: word-font-and-paragraph.png
 - assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+ArrowLeft}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus > span:first-child', property: font-size, equals: 24px}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus > span:nth-child(2)', property: font-size, equals: 14.6667px}
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- eval_readonly: {expression: "window.getSelection().toString() === 'Owner '"}
+- screenshot: word-focused-mixed-fonts.png
+- compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', text: '负责人 ', during_key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: '负责人 approval is required.'}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+z, macos_key: Meta+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus > span:first-child', property: font-size, equals: 24px}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- assert_no_runtime_errors: null
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus-visible', property: outline-width, equals: 2px}
+- click: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: outline-style, equals: none}
+- press: ArrowLeft
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus-visible', property: outline-width, equals: 2px}
 verification:
   review: reviewed
   requirements:
@@ -156,7 +182,27 @@ verification:
     - {step: 80, expectation: The source bytes remain intact before saving.}
     - {step: 82, expectation: Typography and paragraph commands leave the runtime healthy.}
     results: [47, 50, 56, 58, 61, 63, 64, 65, 66, 68, 70, 72, 74, 76, 78, 79, 80, 82]
+  - id: word-edit-mixed-format-in-place
+    ui_standard: [UI-FND-04, UI-FOC-01, UI-FOC-02, UI-INP-06, UI-KEY-02, UI-PAT-15]
+    requirement: Edit in the formatted paragraph using the keyboard and commit one IME replacement across two font runs.
+    actions: [83, 92, 95, 98, 104, 107]
+    checkpoints:
+    - {step: 84, expectation: The formatted paragraph owns the focus.}
+    - {step: 85, expectation: The focused word retains its 18-point size.}
+    - {step: 86, expectation: The adjacent run still uses its own 11-point size.}
+    - {step: 93, expectation: Keyboard selection crosses the format boundary and includes the first space of the next run.}
+    - {step: 96, expectation: The committed replacement appears exactly once without splitting the paragraph.}
+    - {step: 97, expectation: The composing operation leaves the original edit field focused.}
+    - {step: 99, expectation: One Undo restores the exact original sentence.}
+    - {step: 100, expectation: The restored word retains its point size while focused.}
+    - {step: 101, expectation: The source retains its original bytes before saving.}
+    - {step: 102, expectation: The mixed-format editing workflow raises no runtime errors.}
+    - {step: 103, expectation: The focused editor shows the shared two-pixel keyboard focus ring.}
+    - {step: 105, expectation: Clicking keeps the editor focused.}
+    - {step: 106, expectation: The pointer selection has no keyboard focus ring.}
+    - {step: 108, expectation: Keyboard navigation restores the two-pixel focus ring.}
+    results: [84, 85, 86, 93, 96, 97, 99, 100, 101, 102, 103, 105, 106, 108]
   visual:
-  - {check: Font toggle and styled paragraph, method: automated, reason: The captured document shows the Font and Styles groups and formatted page.}
+  - {check: Mixed fonts and selection on paper, method: automated, reason: The case inspects each focused run and captures the actual selected text.}
   native:
   - {check: Original DOCX round trip, method: external, reason: TC-TAOFFICE-114 installs the signed plugin and reads the saved source from disk.}

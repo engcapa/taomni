@@ -222,7 +222,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       {finder.open && <WordFind finder={finder} editing={editMode} label={label} />}
       {layout ? <WordEditingPage document={document} model={model} layout={layout} draft={draft} editor={editor} label={label}
         matches={finder.highlights} activeMatch={finder.index} styleCatalog={format.catalog} formatEngine={formatEngine.kind}
-        zoom={zoom / 100} selectParagraph={setSelectedParagraph} onSelectRange={(range) => {
+        zoom={zoom / 100} platform={source.platform} selectParagraph={setSelectedParagraph} onSelectRange={(range) => {
           review.select(range);
           format.select(range);
         }} onStructure={(operation) => {

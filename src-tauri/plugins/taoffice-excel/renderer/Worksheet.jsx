@@ -262,16 +262,23 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
               const column = start.column + columnOffset;
               const key = cellKey(row, column);
               const cell = cells.get(key);
+              const format = cell?.style;
               const focused = row === activeRow && column === cursor.column;
               const table = window.tableFilters?.find(({ region }) => region
                 && row === region.start.row && column >= region.start.column && column <= region.end.column);
               return <td key={key} role="gridcell" aria-colindex={column + 2}
-                style={columnStyle(columnOffset)} data-frozen-column={column < window.frozenCols || undefined}
+                style={format ? {
+                  ...columnStyle(columnOffset),
+                  backgroundColor: format.paper,
+                  color: format.ink,
+                } : columnStyle(columnOffset)}
+                data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cell?.editType}
                 aria-selected={inRange(row, column)} tabIndex={focused ? 0 : -1} ref={focused ? current : null}
                 data-testid="taoffice-excel-cell" data-address={`${columnName(column)}${row + 1}`}
                 data-cell-type={cell?.typedValue?.kind ?? cell?.editType}
                 data-formula-editing={focused && formulaEditing || undefined}
+                data-horizontal-alignment={format?.horizontalAlignment}
                 title={cell?.value}
                 onClick={(event) => {
                   if (editing) {

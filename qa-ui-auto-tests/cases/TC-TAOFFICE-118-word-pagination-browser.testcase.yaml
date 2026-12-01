@@ -33,12 +33,12 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="5"]'
 - eval_readonly:
     expression: >-
-      document.activeElement.value.startsWith('已审核 采购条款 05') &&
+      document.activeElement.textContent.startsWith('已审核 采购条款 05') &&
       document.activeElement.closest('article').dataset.page === '2'
 - assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="5"]', key: Control+z, macos_key: Meta+z}
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="5"]'
-- eval_readonly: {expression: "document.activeElement.value.startsWith('采购条款 05')"}
+- eval_readonly: {expression: "document.activeElement.textContent.startsWith('采购条款 05')"}
 - screenshot: word-paginated-chinese.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-pagination.docx', sha256: '${fixture.taoffice_word_pagination_sha}'}
 - assert_no_runtime_errors: null

@@ -20,7 +20,16 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: End}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', name: aria-selected, equals: 'true'}
+- eval_readonly:
+    expression: document.querySelector(".taoffice-pdf-viewport").scrollTop > 0 && document.querySelector(".taoffice-pdf-reading-bar input").value === "2"
+    expect_truthy: true
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Home}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
 - wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"] canvas[data-ready="true"]'
 - wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"] canvas[data-ready="true"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', name: aria-selected, equals: 'true'}
@@ -28,23 +37,23 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', name: aria-selected, equals: 'true'}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', name: tabindex, equals: '-1'}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', key: Home}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: Escape}
 - assert_not_visible: '[data-testid="taoffice-pdf-thumbnails"]'
 - assert_focus_on: '[data-testid="taoffice-pdf-thumbnails-toggle"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnails-toggle"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]'
 - press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: Escape}
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_text: {selector: '[data-testid="taoffice-pdf-page-count"]', contains: '2'}
 - assert_disabled: '[data-testid="taoffice-pdf-previous"]'
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Revenue by region}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Revenue by region}
 - eval_readonly:
-    expression: document.querySelector(".taoffice-pdf-page canvas").getContext("2d").getImageData(1, 1, document.querySelector(".taoffice-pdf-page canvas").width - 2, document.querySelector(".taoffice-pdf-page canvas").height - 2).data.includes(0)
+    expression: document.querySelector(".taoffice-pdf-page[aria-current] canvas").getContext("2d").getImageData(1, 1, document.querySelector(".taoffice-pdf-page[aria-current] canvas").width - 2, document.querySelector(".taoffice-pdf-page[aria-current] canvas").height - 2).data.includes(0)
     expect_truthy: true
 - assert_disabled: '[data-testid="taoffice-pdf-next"]'
 - screenshot: pdf-second-page.png
@@ -54,11 +63,11 @@ steps:
 - press: {selector: '[data-testid="taoffice-pdf-page-number"]', key: Escape}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-page-number"]', name: aria-invalid, equals: 'false'}
 - click: '[data-testid="taoffice-pdf-previous"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
 - click: '[data-testid="taoffice-pdf-rotate"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-rotation="90"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-rotation="90"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Control+=, macos_key: Meta+=}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-scale="1.875"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-scale="1.875"][data-ready="true"]'
 - click: '[data-testid="taoffice-pdf-zoom-out"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-fit"]', name: aria-pressed, equals: 'false'}
 - click: '[data-testid="taoffice-pdf-zoom-in"]'
@@ -68,19 +77,19 @@ steps:
 - fill: {selector: '[data-testid="taoffice-pdf-search-input"]', value: Revenue}
 - press: {selector: '[data-testid="taoffice-pdf-search-submit"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-pdf-search-status"]', contains: '1 of 1'}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"] [data-search-hit]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"] [data-search-hit]'
 - fill: {selector: '[data-testid="taoffice-pdf-search-input"]', value: report}
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"] [data-search-hit]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"] [data-search-hit]'
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: ArrowDown}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"] [data-search-hit]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"] [data-search-hit]'
 - eval_readonly:
     expression: document.activeElement.dataset.testid === "taoffice-pdf-search-input"
     expect_truthy: true
 - click: '[data-testid="taoffice-pdf-search-previous"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"] [data-search-hit]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"] [data-search-hit]'
 - click: '[data-testid="taoffice-pdf-search-next"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"] [data-search-hit]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"] [data-search-hit]'
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Escape}
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-find"]', name: aria-expanded, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Escape}
@@ -104,7 +113,7 @@ steps:
 - click: '[data-testid="taoffice-pdf-outline-toggle"]'
 - assert_text: {selector: '[data-testid="taoffice-pdf-outline"]', contains: Revenue appendix}
 - press: {selector: '[data-testid="taoffice-pdf-outline-item"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-outline-item"]', key: Escape}
 - click: '[data-testid="taoffice-pdf-previous"]'
 - click: '[data-testid="ribbon-settings"]'
@@ -113,9 +122,14 @@ steps:
 - click: '[data-testid="app-theme-dark"]'
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-rotation="90"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-rotation="90"][data-ready="true"]'
 - eval_readonly:
     expression: getComputedStyle(document.querySelector(".taoffice-pdf")).backgroundColor === getComputedStyle(document.documentElement).getPropertyValue("--taomni-panel-bg").trim() || getComputedStyle(document.querySelector(".taoffice-pdf")).backgroundColor === getComputedStyle(document.querySelector(".module-document")).backgroundColor
+    expect_truthy: true
+- eval_readonly:
+    expression: >-
+      JSON.stringify(document.querySelector(".taoffice-pdf-page[aria-current] canvas").getBoundingClientRect()) ===
+      JSON.stringify(document.querySelector(".taoffice-pdf-page[aria-current] .textLayer").getBoundingClientRect())
     expect_truthy: true
 - screenshot: pdf-dark-app.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
@@ -145,8 +159,8 @@ steps:
 - click: '[data-testid="taoffice-pdf-password-open"]'
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-report}
 - click: '[data-testid="taoffice-pdf-unlock"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Quarterly report}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Quarterly report}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/locked.pdf', sha256: '${fixture.taoffice_locked_pdf_sha}'}
 - assert_not_visible: '[data-testid="taoffice-document-save"]'
 - assert_no_runtime_errors: null
@@ -156,19 +170,30 @@ verification:
   - id: page-thumbnails
     ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02]
     requirement: The thumbnail strip renders document pages and keeps page selection, keyboard focus and the main viewport synchronized.
-    actions: [15, 20, 22, 25]
+    actions: [22, 27, 29, 32]
     checkpoints:
-    - {step: 12, expectation: The first page thumbnail has rendered.}
-    - {step: 13, expectation: The second page thumbnail has rendered.}
-    - {step: 16, expectation: Down Arrow focuses the second thumbnail.}
-    - {step: 17, expectation: The second thumbnail is selected.}
-    - {step: 18, expectation: The first thumbnail leaves the Tab sequence.}
-    - {step: 19, expectation: The main viewport renders page two.}
-    - {step: 21, expectation: Home returns the viewport to page one.}
-    - {step: 23, expectation: Escape closes the thumbnail panel.}
-    - {step: 24, expectation: The original toggle receives focus.}
-    - {step: 26, expectation: Opening the panel returns focus to the current thumbnail.}
-    results: [12, 13, 16, 17, 18, 19, 21, 23, 24, 26]
+    - {step: 19, expectation: The first page thumbnail has rendered.}
+    - {step: 20, expectation: The second page thumbnail has rendered.}
+    - {step: 23, expectation: Down Arrow focuses the second thumbnail.}
+    - {step: 24, expectation: The second thumbnail is selected.}
+    - {step: 25, expectation: The first thumbnail leaves the Tab sequence.}
+    - {step: 26, expectation: The main viewport renders page two.}
+    - {step: 28, expectation: Home returns the viewport to page one.}
+    - {step: 30, expectation: Escape closes the thumbnail panel.}
+    - {step: 31, expectation: The original toggle receives focus.}
+    - {step: 33, expectation: Opening the panel returns focus to the current thumbnail.}
+    results: [19, 20, 23, 24, 25, 26, 28, 30, 31, 33]
+  - id: continuous-reading
+    ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02]
+    requirement: A page in the continuous reading viewport is visible at the selected position and the thumbnail and page field follow it.
+    actions: [12, 17]
+    checkpoints:
+    - {step: 13, expectation: Page two becomes the painted current page.}
+    - {step: 14, expectation: The corresponding thumbnail is selected.}
+    - {step: 15, expectation: The reading surface has scrolled and the page field shows two.}
+    - {step: 16, expectation: Reading focus stays on the viewport.}
+    - {step: 18, expectation: The first page comes back into view.}
+    results: [13, 14, 15, 16, 18]
   visual:
   - {check: Visible page thumbnails, method: automated, reason: The visible thumbnail canvases report completion of their actual PDF painting.}
   native:

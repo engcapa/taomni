@@ -2,6 +2,19 @@ import { validWordText } from "./wordXml.js";
 
 const MAX_MATCHES = 2000;
 
+export function wordFindPieces(text, matches) {
+  if (!matches?.length) return [{ text }];
+  const pieces = [];
+  let from = 0;
+  for (const { start, end, index } of matches) {
+    if (from !== start) pieces.push({ text: text.slice(from, start) });
+    pieces.push({ text: text.slice(start, end), start, index });
+    from = end;
+  }
+  if (from < text.length) pieces.push({ text: text.slice(from) });
+  return pieces;
+}
+
 export function findWordText(blocks, query) {
   const matches = [];
   if (!query) return { matches, truncated: false };

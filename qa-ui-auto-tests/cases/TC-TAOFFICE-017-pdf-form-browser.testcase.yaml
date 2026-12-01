@@ -21,12 +21,11 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
 - eval_readonly:
     expression: >-
-      Math.min(...document.querySelector('.taoffice-pdf-page canvas').getContext("2d").getImageData(
-      document.querySelector('.taoffice-pdf-page canvas').width * 39 / 420, document.querySelector('.taoffice-pdf-page canvas').height * 166 / 300,
-      document.querySelector('.taoffice-pdf-page canvas').width * 10 / 420, document.querySelector('.taoffice-pdf-page canvas').height * 10 / 300
+      Math.min(...document.querySelector(".taoffice-pdf-page canvas").getContext("2d").getImageData(
+      document.querySelector(".taoffice-pdf-page canvas").width * 39 / 420, document.querySelector(".taoffice-pdf-page canvas").height * 166 / 300, 10, 10
       ).data) >= 80
 - click: '[data-testid="taoffice-pdf-form-toggle"]'
 - assert_focus_on: '[data-testid="taoffice-pdf-form-toggle"]'
@@ -36,9 +35,8 @@ steps:
 - eval_readonly:
     timeout_sec: 10
     expression: >-
-      Math.min(...document.querySelector('.taoffice-pdf-page canvas').getContext("2d").getImageData(
-      document.querySelector('.taoffice-pdf-page canvas').width * 39 / 420, document.querySelector('.taoffice-pdf-page canvas').height * 166 / 300,
-      document.querySelector('.taoffice-pdf-page canvas').width * 10 / 420, document.querySelector('.taoffice-pdf-page canvas').height * 10 / 300
+      Math.min(...document.querySelector(".taoffice-pdf-page canvas").getContext("2d").getImageData(
+      document.querySelector(".taoffice-pdf-page canvas").width * 39 / 420, document.querySelector(".taoffice-pdf-page canvas").height * 166 / 300, 10, 10
       ).data) < 80
 - eval_readonly:
     expression: document.querySelector('input[data-field]:checked')?.dataset.field === "Approved"

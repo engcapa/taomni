@@ -7,7 +7,8 @@ export function SlideViewport({ size, zoom, onFitChange, description, busy, chil
   const viewport = React.useRef(null);
   const page = React.useRef(null);
   const center = React.useRef({ x: 0.5, y: 0.5 });
-  const [fit, setFit] = React.useState(null);
+  const [available, setAvailable] = React.useState(null);
+  const fit = available && fitSlideZoom(size, available);
   const percent = zoom ?? fit;
   const width = size.width * percent / 100;
   const height = size.height * percent / 100;
@@ -20,13 +21,15 @@ export function SlideViewport({ size, zoom, onFitChange, description, busy, chil
       const width = bounds ? bounds.inlineSize - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight) : entry.contentRect.width;
       const height = bounds ? bounds.blockSize - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom) : entry.contentRect.height;
       if (width <= 0 || height <= 0) return;
-      const fitted = fitSlideZoom(size, { width, height });
-      setFit(fitted);
-      onFitChange?.(fitted);
+      setAvailable((previous) => previous?.width === width && previous?.height === height ? previous : { width, height });
     });
     observer.observe(node, { box: "border-box" });
     return () => observer.disconnect();
-  }, [size.width, size.height, onFitChange]);
+  }, []);
+
+  React.useLayoutEffect(() => {
+    if (fit !== null) onFitChange?.(fit);
+  }, [fit, onFitChange]);
 
   React.useLayoutEffect(() => {
     const node = viewport.current;
@@ -34,7 +37,7 @@ export function SlideViewport({ size, zoom, onFitChange, description, busy, chil
     if (!sheet) return;
     node.scrollLeft = sheet.offsetLeft + width * center.current.x - node.clientWidth / 2;
     node.scrollTop = sheet.offsetTop + height * center.current.y - node.clientHeight / 2;
-  }, [width, height]);
+  }, [width, height, available]);
 
   function rememberCenter() {
     const node = viewport.current;

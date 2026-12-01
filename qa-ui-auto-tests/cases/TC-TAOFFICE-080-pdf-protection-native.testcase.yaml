@@ -30,8 +30,8 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-password"]'
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: qa-review-open}
 - press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
 - wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
 - eval_readonly:
@@ -64,7 +64,7 @@ steps:
 - assert_text: {selector: '[data-testid="taoffice-pdf-protection-dialog"]', contains: The local original backup retains the content}
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-pdf-redact-apply"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
 - press: {selector: '[data-testid="taoffice-pdf-redact-apply"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-protection-confirm"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-sanitize"]', key: Enter}
@@ -72,15 +72,15 @@ steps:
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-pdf-edit-earlier"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="2"][data-ready="true"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-source-page="2"][data-ready="true"]'
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Control+s, macos_key: Meta+s}
 - wait_for: {selector: '[data-testid="taoffice-pdf-save-output"]', timeout_sec: 50}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-source-page="1"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Keep this second page}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-source-page="1"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Keep this second page}
 - assert_text_equals: {selector: '[data-testid="taoffice-pdf-security"]', equals: 'Encrypted · Unlocked'}
 - press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: Keep this appointment}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Keep this appointment}
 - eval_readonly: {expression: "!document.querySelector('.taoffice-pdf-page .textLayer').textContent.includes('REVIEW-SENSITIVE-TEXT-4C81')"}
 - wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
@@ -94,8 +94,8 @@ steps:
 - wait_for: '[data-testid="taoffice-pdf-password"]'
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: qa-review-open}
 - press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="1"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: REVIEW-SENSITIVE-TEXT-4C81}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

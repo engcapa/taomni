@@ -2,7 +2,8 @@ export { createDocument } from "./createDocument.js";
 
 import { openPdf, PasswordResponses } from "./pdfDocument.js";
 import { stepPageScale } from "./pdfGeometry.js";
-import { PdfPage } from "./PdfPage.jsx";
+import { PdfPageStrip } from "./PdfPageStrip.jsx";
+import { usePdfPageStrip } from "./usePdfPageStrip.js";
 import { PdfOutline, PdfSearch } from "./PdfNavigation.jsx";
 import { PdfThumbnails } from "./PdfThumbnails.jsx";
 import { PdfPassword } from "./PdfPassword.jsx";
@@ -34,10 +35,9 @@ export default function PdfViewer({ document: source, active, api }) {
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   const [pageError, setPageError] = useState(false);
+  const [pageJump, setPageJump] = useState(0);
   const [zoom, setZoom] = useState(null);
-  const [scale, setScale] = useState(null);
   const [rotation, setRotation] = useState(0);
-  const [viewportWidth, setViewportWidth] = useState(0);
   const [navigation, setNavigation] = useState("thumbnails");
   const [tab, setTab] = useState("home");
   const [ribbonExpanded, setRibbonExpanded] = useState(true);
@@ -72,6 +72,9 @@ export default function PdfViewer({ document: source, active, api }) {
   const currentPage = Math.min(page, pageCount || 1);
   const selected = draft.layout[currentPage - 1];
   const annotations = (selected && draft.markup.get(selected.number)) ?? [];
+  const strip = usePdfPageStrip({ pdf, layout: draft.layout, viewport, page: currentPage, jump: pageJump,
+    zoom, rotation, active, onPage: selectPage });
+  const { scale } = strip;
 
   useEffect(() => {
     let alive = true;
@@ -135,19 +138,14 @@ export default function PdfViewer({ document: source, active, api }) {
     return () => window.clearTimeout(timer);
   }, [formRevision]);
 
-  useEffect(() => {
-    const node = viewport.current;
-    const resize = new ResizeObserver(([entry]) => setViewportWidth(Math.round(entry.contentRect.width)));
-    resize.observe(node);
-    return () => resize.disconnect();
-  }, []);
-
-  function go(number, limit = pageCount) {
-    const clamped = Math.max(1, Math.min(number, limit || 1));
-    setPage(clamped);
-    setPageInput(String(clamped));
+  function selectPage(number) {
+    setPage(number);
+    setPageInput(String(number));
     setPageError(false);
-    viewport.current?.scrollTo(0, 0);
+  }
+  function go(number, limit = pageCount) {
+    selectPage(Math.max(1, Math.min(number, limit || 1)));
+    setPageJump((value) => value + 1);
   }
   function goSource(number) {
     const index = draft.layout.findIndex((item) => item.number === number);
@@ -205,6 +203,15 @@ export default function PdfViewer({ document: source, active, api }) {
       focusThumbnails.current = true;
       changeNavigation("thumbnails");
     }
+  }
+  function onViewportKey(event) {
+    if (!active || !pdf || event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === "PageUp") go(currentPage - 1);
+    else if (event.key === "PageDown") go(currentPage + 1);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
   }
   function onViewerKey(event) {
     if (!active || !pdf || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
@@ -301,7 +308,7 @@ export default function PdfViewer({ document: source, active, api }) {
         page={currentPage} active={active} formRevision={previewRevision} initialFocus={focusThumbnails.current}
         onSelect={go} onClose={closeThumbnails} label={label} />}
       <div className="taoffice-pdf-viewport" ref={viewport} tabIndex={0} aria-label={source.name}
-        data-testid="taoffice-pdf-viewport">
+        data-testid="taoffice-pdf-viewport" onScroll={strip.onScroll} onKeyDown={onViewportKey}>
         {failure && <div className="taoffice-pdf-error">
           <p role="alert" data-testid="taoffice-pdf-error">{label("无法读取 PDF。", "Cannot read PDF.")} {failure}</p>
           <button type="button" className="taomni-btn" data-testid="taoffice-pdf-retry"
@@ -322,16 +329,10 @@ export default function PdfViewer({ document: source, active, api }) {
             {label("输入密码", "Enter password")}
           </button>
         </div>}
-        {pdf && selected && viewportWidth > 0 && <PdfPage
-          key={selected.number + "/" + (zoom ?? viewportWidth + "fit") + "/" + (selected.rotation + rotation)}
-          pdf={pdf} number={currentPage} sourceNumber={selected.number} zoom={zoom}
-          rotation={(selected.rotation + rotation) % 360} highlight={highlight} onScale={setScale}
-          markup={{ tool: active && !draft.saving ? tool : "", note, annotations,
-            onAdd: (annotation) => draft.addMarkup(selected.number, annotation) }}
+        {pdf && selected && <PdfPageStrip strip={strip} page={currentPage} label={label} highlight={highlight}
+          tool={active && !draft.saving ? tool : ""} note={note} markup={draft.markup} onMark={draft.addMarkup}
           pageFields={active && tab === "form" && ribbonExpanded && !fieldListOpen
-            ? { form: draft, onClose: closeEditor } : undefined}
-          formRevision={previewRevision}
-          viewportWidth={zoom ? 0 : viewportWidth} label={label} />}
+            ? { form: draft, onClose: closeEditor } : undefined} formRevision={previewRevision} />}
       </div>
     </div>
     <PdfReadingBar ready={Boolean(pdf)} page={currentPage} pageCount={pageCount} pageInput={pageInput} pageError={pageError}

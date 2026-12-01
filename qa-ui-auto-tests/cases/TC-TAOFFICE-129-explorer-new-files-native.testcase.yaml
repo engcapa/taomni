@@ -92,7 +92,7 @@ steps:
 - select_option: {selector: '[data-testid="explorer-new-file-type"]', value: pdf}
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pdf'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
-- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page"][data-ready="true"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]', timeout_sec: 60}
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.pdf"]'

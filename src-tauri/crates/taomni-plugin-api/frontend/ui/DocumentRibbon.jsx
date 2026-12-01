@@ -88,6 +88,7 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
     if (!showMore || !panel || !button) return;
     const owner = button.ownerDocument;
     const view = owner.defaultView;
+    const ownedMenuTriggers = () => Array.from(panel.querySelectorAll('[aria-haspopup="menu"][aria-controls]'));
     const first = Array.from(panel.querySelectorAll(focusableCommand)).find((element) =>
       element.getClientRects().length && view.getComputedStyle(element).visibility === "visible"
       && element.getAttribute("aria-disabled") !== "true");
@@ -97,6 +98,9 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
       if (target.closest?.('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       const list = target.closest?.('[role="listbox"][aria-labelledby]');
       if (list && panel.contains(owner.getElementById(list.getAttribute("aria-labelledby")))) return;
+      const menu = target.closest?.('[role="menu"][id]');
+      if (menu && ownedMenuTriggers().some((trigger) =>
+        trigger.getAttribute("aria-controls").split(/\s+/).includes(menu.id))) return;
       if (!panel.contains(target) && !button.contains(target)) setMoreOpen(false);
     }
     owner.addEventListener("pointerdown", dismiss, true);
