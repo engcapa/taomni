@@ -41,6 +41,12 @@ it("validates font, boolean mark, and wrapping style patches", () => {
   expect(workbookStylePatch("underline", false)).toEqual({ underline: false });
   expect(workbookStylePatch("verticalAlignment", "top")).toEqual({ verticalAlignment: "top" });
   expect(workbookStylePatch("border", "outer")).toEqual({ border: { preset: "outer", style: "solid" } });
+  expect(workbookStylePatch("border", { preset: "outer", style: "double", color: "#D9363E" }))
+    .toEqual({ border: { preset: "outer", style: "double", color: "#d9363e" } });
+  expect(workbookStylePatch("border", { preset: "bottom", style: "dashed", color: null }))
+    .toEqual({ border: { preset: "bottom", style: "dashed" } });
+  expect(workbookStylePatch("border", { preset: "none", style: "dashed", color: "#2f6fed" }))
+    .toEqual({ border: { preset: "none", style: "dashed" } });
   expect(workbookStylePatch("fontFamily", " Microsoft YaHei ")).toEqual({ fontFamily: "Microsoft YaHei" });
   expect(workbookStylePatch("fontSize", 14)).toEqual({ fontSize: 14 });
   expect(workbookStylePatch("textWrapping", "wrap")).toEqual({ textWrapping: "wrap" });
@@ -48,6 +54,8 @@ it("validates font, boolean mark, and wrapping style patches", () => {
   expect(() => workbookStylePatch("textWrapping", "diagonal")).toThrow(/wrapping/);
   expect(() => workbookStylePatch("verticalAlignment", "center")).toThrow(/vertical alignment/);
   expect(() => workbookStylePatch("border", "delete")).toThrow(/border preset/);
+  expect(() => workbookStylePatch("border", { preset: "outer", style: "dotted", color: "red" })).toThrow(/six-digit color/);
+  expect(() => workbookStylePatch("border", { preset: "outer", style: "toString", color: null })).toThrow(/border line style/);
 });
 
 it("paints each shared worksheet edge once and uses the document color when provided", () => {

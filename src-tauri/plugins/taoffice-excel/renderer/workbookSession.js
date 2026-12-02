@@ -317,7 +317,7 @@ export class WorkbookSession {
     }
     const steps = [{ op: "patchStyle", target: rangeTarget(sheetId, start, end), patch }];
     if (field === "border" && !workbookStylePart(this.base)) {
-      if (value === "none") return this.state();
+      if (patch.border.preset === "none") return this.state();
       const parts = packageParts(this.save({ revision }));
       ensureWorkbookStyles(parts, this.autoFilters.parts.get(sheetId));
       this.adoptPackage(parts, ({ handle, version }) => {

@@ -1803,6 +1803,22 @@
 - `[data-testid="taoffice-excel-borders-outer"]` — interactive — F-FILEOPEN-1.taoffice-excel-borders-outer
 - `[data-testid="taoffice-excel-borders-bottom"]` — interactive — F-FILEOPEN-1.taoffice-excel-borders-bottom
 - `[data-testid="taoffice-excel-borders-none"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-borders-none
+- `[data-testid="taoffice-excel-borders-line-color"]` — interactive — F-FILEOPEN-1.taoffice-excel-borders-line-color
+  ↳ `[data-testid="taoffice-excel-borders-line-color-automatic"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-1f2328"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-d9363e"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-c77700"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-1f8a4c"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-2f6fed"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-6b3fa0"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-5b616b"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-color-ffffff"]` — alias
+- `[data-testid="taoffice-excel-borders-line-style"]` — interactive — F-FILEOPEN-1.taoffice-excel-borders-line-style
+  ↳ `[data-testid="taoffice-excel-borders-line-style-solid"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-style-dashed"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-style-dotted"]` — alias
+  ↳ `[data-testid="taoffice-excel-borders-line-style-double"]` — alias
+  ↳ `[role="menu"]:has([data-testid="taoffice-excel-borders-line-style-solid"])` — alias
 - `[data-testid="taoffice-excel-underline"]` — interactive — F-FILEOPEN-1.taoffice-excel-underline
 - `[data-testid="taoffice-excel-vertical-alignment"]` — display — F-FILEOPEN-1.taoffice-excel-vertical-alignment
 - `[data-testid="taoffice-excel-align-top"]` — interactive — F-FILEOPEN-1.taoffice-excel-align-top

@@ -88,6 +88,12 @@
   vertical-align: middle;
 }
 
+.taoffice-excel-border-line-sample {
+  display: inline-block;
+  width: 3em;
+  vertical-align: middle;
+}
+
 .taoffice-excel-style-menu {
   max-width: calc(100vw - 12px);
 }

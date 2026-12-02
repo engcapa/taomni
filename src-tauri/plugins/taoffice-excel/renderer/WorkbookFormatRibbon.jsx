@@ -1,11 +1,12 @@
 import {
   AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChevronDown, Grid3x3, Italic, PaintBucket, PanelBottom, Square, SquareDashed,
+  Baseline, Bold, ChevronDown, Grid3x3, Italic, List, PaintBucket, PanelBottom, Pipette, Square, SquareDashed,
   Strikethrough, Underline, WrapText,
 } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
+import { workbookBorderLineStrokes } from "./workbookStyles.js";
 
 const { React, ui } = globalThis.__taomniHost;
 const AnchoredMenu = ui?.AnchoredMenu;
@@ -34,6 +35,10 @@ const borderChoices = [
   { value: "outer", zh: "外侧边框", en: "Outside borders", Icon: Square },
   { value: "bottom", zh: "下边框", en: "Bottom border", Icon: PanelBottom },
   { value: "none", zh: "无边框", en: "No border", Icon: SquareDashed },
+];
+const borderLineStyles = [
+  ["solid", "细实线", "Thin solid"], ["dashed", "虚线", "Dashed"],
+  ["dotted", "点线", "Dotted"], ["double", "双线", "Double"],
 ];
 const palettes = {
   border: {
@@ -188,12 +193,36 @@ export function WorkbookStyleButtons({ label, field, state, lastValue, menuId, u
   </div>;
 }
 
-function styleMenuItems(label, request, state, choose) {
-  const { id, zh, en, colors, reset } = palettes[request.field];
-  if (request.field === "border") return borderChoices.map(({ value, zh, en, Icon }) => ({
+function borderMenuItems(label, choosePreset, borderLine, changeBorderLine) {
+  const id = palettes.border.id;
+  const presets = borderChoices.map(({ value, zh, en, Icon }) => ({
     label: label(zh, en), testId: `${id}-${value}`, icon: <Icon size={15} aria-hidden="true" />,
-    onClick: () => choose(request, value),
+    onClick: () => choosePreset(value),
   }));
+  const colors = [[null, "自动", "Automatic"], ...palettes.textColor.colors];
+  return [...presets, { separator: true, label: "" }, {
+    label: label("线条颜色", "Line color"), testId: `${id}-line-color`, icon: <Pipette size={15} aria-hidden="true" />,
+    children: colors.map(([color, zh, en]) => ({
+      label: label(zh, en), testId: `${id}-line-color-${color?.slice(1) ?? "automatic"}`,
+      role: "menuitemradio", checked: borderLine.color === color,
+      detail: <span className="taoffice-excel-color-swatch" style={{ backgroundColor: color ?? "var(--taomni-text)" }} aria-hidden="true" />,
+      onClick: () => changeBorderLine({ color }),
+    })),
+  }, {
+    label: label("线条样式", "Line style"), testId: `${id}-line-style`, icon: <List size={15} aria-hidden="true" />,
+    children: borderLineStyles.map(([style, zh, en]) => ({
+      label: label(zh, en), testId: `${id}-line-style-${style}`,
+      role: "menuitemradio", checked: borderLine.style === style,
+      detail: <span className="taoffice-excel-border-line-sample"
+        style={{ borderBottom: `${workbookBorderLineStrokes[style]} ${borderLine.color ?? "var(--taomni-text)"}` }}
+        aria-hidden="true" />,
+      onClick: () => changeBorderLine({ style }),
+    })),
+  }];
+}
+
+function colorMenuItems(label, field, state, choose) {
+  const { id, colors, reset } = palettes[field];
   return [
     { value: null, name: label(...reset) },
     ...colors.map(([value, zhName, enName]) => ({ value, name: label(zhName, enName) })),
@@ -204,16 +233,18 @@ function styleMenuItems(label, request, state, choose) {
     checked: !state.mixed && state.value === value,
     role: "menuitemradio",
     detail: value && <span className="taoffice-excel-color-swatch" style={{ backgroundColor: value }} aria-hidden="true" />,
-    onClick: () => choose(request, value),
+    onClick: () => choose(value),
   }));
 }
 
-export function WorkbookStyleMenu({ label, request, state, choose, close }) {
+export function WorkbookStyleMenu({ label, request, state, choose, close, borderLine, changeBorderLine }) {
   const { id, zh, en } = palettes[request.field];
   const anchor = React.useRef(request.opener);
   const title = label(zh, en);
   const menuId = id + "-menu";
-  const items = styleMenuItems(label, request, state, choose);
+  const chooseStyle = (value) => choose(request, value);
+  const items = request.field === "border" ? borderMenuItems(label, chooseStyle, borderLine, changeBorderLine)
+    : colorMenuItems(label, request.field, state, chooseStyle);
 
   React.useEffect(() => {
     const owner = request.opener.ownerDocument;
@@ -233,10 +264,12 @@ export function WorkbookStyleMenu({ label, request, state, choose, close }) {
   if (AnchoredMenu) return <AnchoredMenu anchor={anchor} id={request.menuId} ariaLabel={title} testId={menuId}
     className="taoffice-excel-style-menu" items={items}
     onClose={(reason) => close(reason === "escape" || reason === "action")} />;
+  const choice = (item) => <Button key={item.testId} data-testid={item.testId} data-excel-style-option=""
+    aria-pressed={item.checked} onClick={() => { item.onClick(); close(true); }}>{item.icon}{item.detail}{item.label}</Button>;
   return <Modal title={title} testId={menuId} initialFocus="[data-excel-style-option]" returnFocus={request.opener}
     onCancel={() => close(true)} footer={<Button onClick={() => close(true)}>{label("取消", "Cancel")}</Button>}>
-    {items.map((item) => <Button key={item.testId} data-testid={item.testId} data-excel-style-option=""
-      onClick={() => { item.onClick(); close(true); }}>{item.icon}{item.detail}{item.label}</Button>)}
+    {items.filter((item) => !item.separator).map((item) => item.children
+      ? <fieldset key={item.testId}><legend>{item.label}</legend>{item.children.map(choice)}</fieldset> : choice(item))}
   </Modal>;
 }
 

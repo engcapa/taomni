@@ -18193,6 +18193,28 @@ controls:
     selector: '[data-testid="taoffice-excel-borders-none"]'
     kind: interactive
     optional: true
+  - id: taoffice-excel-borders-line-color
+    selector: '[data-testid="taoffice-excel-borders-line-color"]'
+    kind: interactive
+    aliases:
+      - '[data-testid="taoffice-excel-borders-line-color-automatic"]'
+      - '[data-testid="taoffice-excel-borders-line-color-1f2328"]'
+      - '[data-testid="taoffice-excel-borders-line-color-d9363e"]'
+      - '[data-testid="taoffice-excel-borders-line-color-c77700"]'
+      - '[data-testid="taoffice-excel-borders-line-color-1f8a4c"]'
+      - '[data-testid="taoffice-excel-borders-line-color-2f6fed"]'
+      - '[data-testid="taoffice-excel-borders-line-color-6b3fa0"]'
+      - '[data-testid="taoffice-excel-borders-line-color-5b616b"]'
+      - '[data-testid="taoffice-excel-borders-line-color-ffffff"]'
+  - id: taoffice-excel-borders-line-style
+    selector: '[data-testid="taoffice-excel-borders-line-style"]'
+    kind: interactive
+    aliases:
+      - '[data-testid="taoffice-excel-borders-line-style-solid"]'
+      - '[data-testid="taoffice-excel-borders-line-style-dashed"]'
+      - '[data-testid="taoffice-excel-borders-line-style-dotted"]'
+      - '[data-testid="taoffice-excel-borders-line-style-double"]'
+      - '[role="menu"]:has([data-testid="taoffice-excel-borders-line-style-solid"])'
   - id: taoffice-excel-underline
     selector: '[data-testid="taoffice-excel-underline"]'
     kind: interactive

@@ -145,7 +145,7 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', name: aria-selected, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: ArrowDown}
 - assert_focus_on: '[data-testid="taoffice-excel-borders-menu"]'
-- assert_count: {selector: '[data-testid="taoffice-excel-borders-menu"] [role="menuitem"]', equal: 4}
+- assert_count: {selector: '[data-testid="taoffice-excel-borders-menu"] [role="menuitem"]:not([aria-haspopup])', equal: 4}
 - press: Home
 - press: ArrowDown
 - press: Enter

@@ -16,7 +16,7 @@ import { WorkbookPivotDialog } from "./WorkbookPivotDialog.jsx";
 import { includesWorkbookPoint } from "./workbookPivots.js";
 import { defaultWorkbookStyleActions, WorkbookAlignment, WorkbookFontControls,
   WorkbookStyleButtons, WorkbookStyleMenu } from "./WorkbookFormatRibbon.jsx";
-import { workbookSelectionStyle } from "./workbookStyles.js";
+import { defaultWorkbookBorderLine, workbookSelectionStyle } from "./workbookStyles.js";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -45,6 +45,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [located, setLocated] = React.useState(null);
   const [styleRequest, setStyleRequest] = React.useState(null);
   const [styleActions, setStyleActions] = React.useState(defaultWorkbookStyleActions);
+  const [borderLine, setBorderLine] = React.useState(defaultWorkbookBorderLine);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
   const pointing = referenceViewport !== null;
@@ -127,15 +128,19 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     if (returnFocus && styleRequest?.opener.isConnected) styleRequest.opener.focus({ preventScroll: true });
   }, [styleRequest]);
 
+  function applyStyle(target, field, value) {
+    return editor.style(target, field, field === "border" ? { preset: value, ...borderLine } : value);
+  }
+
   async function chooseStyle({ target, field }, value) {
-    if (await editor.style(target, field, value)) setStyleActions((previous) => ({ ...previous, [field]: value }));
+    if (await applyStyle(target, field, value)) setStyleActions((previous) => ({ ...previous, [field]: value }));
   }
 
   function styleButtons(field) {
     const menuId = id + "-" + field;
     return <WorkbookStyleButtons label={label} field={field} state={cellStyle[field]} lastValue={styleActions[field]}
       menuId={menuId} unavailable={formatUnavailable} expanded={activeStyleRequest?.field === field}
-      apply={(value) => editor.style(styleTarget, field, value)} toggle={(opener) => {
+      apply={(value) => applyStyle(styleTarget, field, value)} toggle={(opener) => {
         setStyleRequest(activeStyleRequest?.field === field ? null : { field, menuId, target: styleTarget, opener });
       }} />;
   }
@@ -370,7 +375,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
     {activeStyleRequest && <WorkbookStyleMenu key={activeStyleRequest.field} label={label} request={activeStyleRequest}
-      state={cellStyle[activeStyleRequest.field]} choose={chooseStyle} close={closeStyleMenu} />}
+      state={cellStyle[activeStyleRequest.field]} choose={chooseStyle} close={closeStyleMenu} borderLine={borderLine}
+      changeBorderLine={(patch) => setBorderLine((previous) => ({ ...previous, ...patch }))} />}
     {showConflict && <DocumentSaveConflict label={label} source={source} draft={editor} />}
     {active && filterRequest && <WorkbookColumnFilter key={(filterRequest.tableKey ?? "") + ":" + filterRequest.column}
       request={filterRequest} label={label} onClose={closeFilter} onLoad={editor.filterValues}

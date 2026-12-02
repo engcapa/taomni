@@ -169,10 +169,14 @@ td.cell.invalidflash{animation:invalidFlash .5s ease;}
 .colorpop[data-open="true"]{display:grid;}
 .colorpop .cswatch{width:20px;height:20px;border-radius:4px;border:1px solid var(--border);cursor:pointer;}
 .colorpop .cswatch:hover{border-color:var(--text);transform:scale(1.08);}
-.borderpop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;z-index:140;display:none;width:120px;}
+.borderpop{position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;z-index:140;display:none;min-width:132px;max-height:calc(100vh - 12px);overflow:auto;}
 .borderpop[data-open="true"]{display:block;}
-.borderpop button{width:100%;text-align:left;padding:5px 8px;border:none;background:none;font-size:11.5px;color:var(--text);border-radius:4px;cursor:pointer;}
-.borderpop button:hover{background:var(--chrome-alt);}
+.borderpop button{display:flex;width:100%;align-items:center;gap:10px;text-align:left;padding:5px 8px;border:none;background:none;font-size:11.5px;color:var(--text);border-radius:4px;cursor:pointer;}
+.borderpop button:hover,.borderpop button:focus-visible,.borderpop button[aria-expanded="true"]{background:var(--chrome-alt);}
+.borderpop button[aria-haspopup]::after{content:'›';margin-inline-start:auto;}
+.borderpop hr{border:0;border-top:1px solid var(--border);margin:4px 2px;}
+.borderpop .line-sample{inline-size:3em;margin-inline-start:auto;}
+.borderpop .line-color{inline-size:1.25em;block-size:1em;border:1px solid var(--border);border-radius:2px;margin-inline-start:auto;}
 .ribbon-more{position:fixed;top:46px;right:12px;z-index:60;display:none;align-items:center;gap:4px;height:24px;padding:0 9px;border:1px solid var(--border);border-radius:5px;background:var(--chrome-alt);color:var(--text);font-size:11.5px;cursor:pointer;}
 .ribbon-more[aria-expanded="true"]{border-color:var(--accent);color:var(--accent);}
 .ribbon-more-pop{position:absolute;z-index:160;width:240px;max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;box-shadow:var(--shadow-md);padding:6px;display:none;}
@@ -299,7 +303,7 @@ tr[data-frozen-row="true"] td{background:var(--surface);}
   </div>
   <div class="savestate" id="savestate" data-dirty="false"><span class="dot"></span><span id="savestateText">已保存</span></div>
   <div class="spacer"></div>
-  <div class="scopebadge">v2.3 首批原型 · Excel</div>
+  <div class="scopebadge">v2.4 · Excel</div>
   <button class="iconbtn" id="historyBtn" title="操作历史" aria-label="操作历史"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></svg></button>
   <button class="iconbtn" id="shortcutsBtn" title="快捷键一览" aria-label="快捷键一览"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h.01" /> <path d="M12 12h.01" /> <path d="M14 8h.01" /> <path d="M16 12h.01" /> <path d="M18 8h.01" /> <path d="M6 8h.01" /> <path d="M7 16h10" /> <path d="M8 12h.01" /> <rect width="20" height="16" x="2" y="4" rx="2" /></svg></button>
   <button class="iconbtn" id="themeBtn" aria-label="切换浅色/深色"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-sun-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v2" /> <path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715" /> <path d="M16 12a4 4 0 0 0-4-4" /> <path d="m19 5-1.256 1.256" /> <path d="M20 12h2" /></svg></button>
@@ -726,12 +730,16 @@ tr[data-frozen-row="true"] td{background:var(--surface);}
 
 <div class="colorpop" id="cellFontColorPop"></div>
 <div class="colorpop" id="cellFillColorPop"></div>
-<div class="borderpop" id="bordersPop">
-  <button data-b="all">所有边框</button>
-  <button data-b="outline">外侧边框</button>
-  <button data-b="bottom">下边框</button>
-  <button data-b="none">无边框</button>
+<div class="borderpop" id="bordersPop" role="menu" aria-label="边框">
+  <button role="menuitem" data-b="all">所有边框</button>
+  <button role="menuitem" data-b="outline">外侧边框</button>
+  <button role="menuitem" data-b="bottom">下边框</button>
+  <button role="menuitem" data-b="none">无边框</button>
+  <hr role="separator">
+  <button role="menuitem" data-line="color" aria-haspopup="menu" aria-expanded="false">线条颜色</button>
+  <button role="menuitem" data-line="style" aria-haspopup="menu" aria-expanded="false">线条样式</button>
 </div>
+<div class="borderpop" id="borderLinePop" role="menu"></div>
 
 <div class="modal-mask" id="findReplaceMask">
   <div class="modal" style="width:360px;">
@@ -1086,7 +1094,7 @@ let activeSheetIdx=0;
 let selStart={r:0,c:0}, selEnd={r:0,c:0};
 let dragSelecting=false;
 let clipboard=null; // {w,h,cells:[[...]],origin:{r,c}}
-let savedSnapshot=JSON.stringify(sheets.map(s=>s.data));
+let savedSnapshot=JSON.stringify(sheets.map(snapshotSheet));
 
 // ---- 通用 A1 引用解析：$C$9 / C9 / 台账!C9 / '成本分析'!A1 ----
 function parseA1Ref(token){
@@ -1205,9 +1213,13 @@ function renderGrid(){
       if(st.bold) inlineStyle+='font-weight:700;';
       if(st.color) inlineStyle+='color:'+st.color+';';
       if(st.fill) inlineStyle+='background:'+st.fill+';';
-      if(st.border) inlineStyle+=st.border+';';
       if(st.align) inlineStyle+='text-align:'+st.align+' !important;';
       let tdStyle='height:'+rowH+'px;';
+      for(const [side, line] of Object.entries(st.borders || {})){
+        if(side==='top' && sheet.styles[(r-1)+'_'+c]?.borders?.bottom) continue;
+        if(side==='left' && sheet.styles[r+'_'+(c-1)]?.borders?.right) continue;
+        tdStyle+='border-'+side+':'+line+';';
+      }
       if(frozenRow) tdStyle+='top:'+rowTop+'px;';
       if(frozenCol) tdStyle+='left:'+((showHeaders?36:0)+sumColW(sheet, 0, c))+'px;';
       if(frozenRow&&frozenCol) tdStyle+='z-index:6;';
@@ -1382,7 +1394,7 @@ function setDisabled(id, flag){
   btn.setAttribute('aria-disabled', flag?'true':'false');
 }
 function syncDirtyFromSnapshot(){
-  setDirty(JSON.stringify(sheets.map(s=>s.data))!==savedSnapshot);
+  setDirty(JSON.stringify(sheets.map(snapshotSheet))!==savedSnapshot);
 }
 
 function isValidValue(c, val){
@@ -2279,7 +2291,7 @@ document.getElementById('bsNewBlank').addEventListener('click', ()=>{
   sheets.length=0;
   sheets.push(buildEmptySheet('Sheet1'));
   activeSheetIdx=0; selStart={r:0,c:0}; selEnd={r:0,c:0};
-  savedSnapshot=JSON.stringify(sheets.map(s=>s.data));
+  savedSnapshot=JSON.stringify(sheets.map(snapshotSheet));
   closeBackstage(); renderTabs(); renderGrid(); syncNameFormula(); setDirty(false);
   toast('已新建空白工作簿');
 });
@@ -2369,7 +2381,7 @@ function doSave(onDone){
   setTimeout(()=>{
     hideSaveBusy();
     setDirty(false);
-    savedSnapshot=JSON.stringify(sheets.map(s=>s.data));
+    savedSnapshot=JSON.stringify(sheets.map(snapshotSheet));
     markSaved();
     if(typeof onDone==='function') onDone();
     else toast('已保存到原路径');
@@ -2456,7 +2468,8 @@ function buildColorPop(pop, colors, onPick){
   });
 }
 function openPopover(pop, anchor){
-  document.querySelectorAll('.colorpop,.borderpop').forEach(p=>{ if(p!==pop) p.setAttribute('data-open','false'); });
+  closeBorders();
+  document.querySelectorAll('.colorpop').forEach(p=>{ if(p!==pop) p.setAttribute('data-open','false'); });
   const r=anchor.getBoundingClientRect();
   pop.style.left=r.left+'px'; pop.style.top=(r.bottom+4)+'px';
   pop.setAttribute('data-open', pop.getAttribute('data-open')==='true' ? 'false':'true');
@@ -2468,7 +2481,7 @@ function forEachSelectedCell(fn){
   for(let r=r1;r<=r2;r++) for(let c=c1;c<=c2;c++){
     const key=r+'_'+c;
     if(!sheet.styles[key]) sheet.styles[key]={};
-    fn(sheet.styles[key]);
+    fn(sheet.styles[key], r, c);
   }
 }
 const cellFontColorPop=document.getElementById('cellFontColorPop');
@@ -2506,24 +2519,141 @@ document.getElementById('btnCellFill').addEventListener('click', ()=>{
 
 // ================= borders =================
 const bordersPop=document.getElementById('bordersPop');
-document.getElementById('btnBordersCaret').addEventListener('click', e=>{ e.stopPropagation(); openPopover(bordersPop, e.currentTarget); });
-document.getElementById('btnBorders').addEventListener('click', e=>{ openPopover(bordersPop, e.currentTarget); });
-bordersPop.querySelectorAll('button').forEach(btn=>{
-  btn.addEventListener('click', ()=>{
-    if(sheets[activeSheetIdx].readonly){ toast('只读工作表不支持设置边框'); bordersPop.setAttribute('data-open','false'); return; }
-    pushSheetUndo();
-    const b=btn.dataset.b;
-    const borderCss = b==='none' ? '' : (b==='bottom' ? 'border-bottom:2px solid var(--accent)' : 'outline:1.5px solid var(--accent); outline-offset:-1px');
-    forEachSelectedCell(st=>st.border = borderCss || undefined);
-    renderGrid(); applySelectionVisual();
-    bordersPop.setAttribute('data-open','false');
-    toast('已应用边框：'+btn.textContent);
+const borderLinePop=document.getElementById('borderLinePop');
+const borderArrow=document.getElementById('btnBordersCaret');
+const borderMain=document.getElementById('btnBorders');
+const borderLineStyles=[['1px solid','细实线'], ['1px dashed','虚线'], ['1px dotted','点线'], ['3px double','双线']];
+const borderLineColors=[[null,'自动'], ...EXCEL_COLORS.map((color,index)=>[
+  color, ['近黑','红色','橙色','绿色','蓝色','紫色','灰色','白色'][index],
+])];
+let borderPreset='all', borderColor=null, borderStroke=borderLineStyles[0][0], lineOpener=null;
+borderArrow.setAttribute('aria-haspopup','menu');
+borderArrow.setAttribute('aria-controls','bordersPop');
+borderArrow.setAttribute('aria-expanded','false');
+borderMain.setAttribute('aria-label','所有边框');
+function closeBorderLine(restoreFocus=false){
+  borderLinePop.dataset.open='false';
+  lineOpener?.setAttribute('aria-expanded','false');
+  if(restoreFocus) lineOpener?.focus();
+  lineOpener=null;
+}
+function closeBorders(restoreFocus=false){
+  closeBorderLine();
+  bordersPop.dataset.open='false';
+  borderArrow.setAttribute('aria-expanded','false');
+  if(restoreFocus) borderArrow.focus();
+}
+function placeBorderMenu(menu, left, top){
+  menu.style.left=Math.max(6, Math.min(left, innerWidth-menu.offsetWidth-6))+'px';
+  menu.style.top=Math.max(6, Math.min(top, innerHeight-menu.offsetHeight-6))+'px';
+}
+function openBorders(){
+  if(sheets[activeSheetIdx].readonly){ toast('只读工作表不支持设置边框'); return; }
+  if(bordersPop.dataset.open==='true'){ closeBorders(true); return; }
+  document.querySelectorAll('.colorpop').forEach(pop=>pop.dataset.open='false');
+  const rect=borderArrow.getBoundingClientRect();
+  bordersPop.dataset.open='true';
+  borderArrow.setAttribute('aria-expanded','true');
+  placeBorderMenu(bordersPop, rect.left, rect.bottom+4);
+  bordersPop.querySelector('button').focus();
+}
+function openBorderLine(opener, focus){
+  if(lineOpener!==opener){
+    closeBorderLine();
+    lineOpener=opener;
+    const colorMenu=opener.dataset.line==='color';
+    const current=colorMenu ? borderColor : borderStroke;
+    const options=colorMenu ? borderLineColors : borderLineStyles;
+    borderLinePop.setAttribute('aria-label', opener.textContent);
+    borderLinePop.replaceChildren(...options.map(([value,name])=>{
+      const choice=document.createElement('button');
+      choice.setAttribute('role','menuitemradio');
+      choice.setAttribute('aria-checked',String(value===current));
+      choice.textContent=value===current ? '✓ '+name : name;
+      const sample=document.createElement('span');
+      sample.className=colorMenu ? 'line-color' : 'line-sample';
+      if(colorMenu) sample.style.backgroundColor=value ?? 'var(--text)';
+      else sample.style.borderBottom=value+' '+(borderColor ?? 'var(--text)');
+      choice.append(sample);
+      choice.addEventListener('click',()=>{
+        if(colorMenu) borderColor=value;
+        else borderStroke=value;
+        closeBorders(true);
+      });
+      return choice;
+    }));
+    const rect=opener.getBoundingClientRect();
+    opener.setAttribute('aria-expanded','true');
+    borderLinePop.dataset.open='true';
+    const right=rect.right+8;
+    placeBorderMenu(borderLinePop, right+borderLinePop.offsetWidth<innerWidth ? right : rect.left-borderLinePop.offsetWidth-8, rect.top);
+  }
+  if(focus) borderLinePop.querySelector('[aria-checked="true"]').focus();
+}
+function applyBorderPreset(preset, title){
+  if(sheets[activeSheetIdx].readonly){ toast('只读工作表不支持设置边框'); return; }
+  const firstRow=Math.min(selStart.r,selEnd.r), lastRow=Math.max(selStart.r,selEnd.r);
+  const firstColumn=Math.min(selStart.c,selEnd.c), lastColumn=Math.max(selStart.c,selEnd.c);
+  const line=borderStroke+' '+(borderColor ?? 'var(--text)');
+  pushSheetUndo();
+  forEachSelectedCell((style,r,c)=>{
+    if(preset==='none'){ delete style.borders; return; }
+    const edges={
+      top:preset==='all' || preset==='outline' && r===firstRow,
+      right:preset==='all' || preset==='outline' && c===lastColumn,
+      bottom:preset==='all' || r===lastRow,
+      left:preset==='all' || preset==='outline' && c===firstColumn,
+    };
+    const borders=style.borders ?? {};
+    for(const [side, apply] of Object.entries(edges)) if(apply) borders[side]=line;
+    if(Object.keys(borders).length) style.borders=borders;
+  });
+  borderPreset=preset;
+  borderMain.setAttribute('aria-label',title);
+  renderGrid();
+  applySelectionVisual();
+  toast('已应用边框：'+title);
+}
+borderArrow.addEventListener('click', openBorders);
+borderArrow.addEventListener('keydown', e=>{
+  if(e.key!=='ArrowDown' || e.isComposing || bordersPop.dataset.open==='true') return;
+  e.preventDefault();
+  openBorders();
+});
+borderMain.addEventListener('click', ()=>applyBorderPreset(borderPreset,borderMain.getAttribute('aria-label')));
+bordersPop.querySelectorAll('button').forEach(button=>{
+  button.addEventListener('pointerenter', ()=>{
+    if(button.dataset.line) openBorderLine(button,false);
+    else closeBorderLine();
+  });
+  button.addEventListener('click',()=>{
+    if(button.dataset.line){ openBorderLine(button,true); return; }
+    applyBorderPreset(button.dataset.b,button.textContent);
+    closeBorders(true);
   });
 });
+for(const menu of [bordersPop,borderLinePop]) menu.addEventListener('keydown',e=>{
+  if(e.isComposing) return;
+  const buttons=[...menu.querySelectorAll('button')];
+  const index=buttons.indexOf(e.target);
+  if(index<0) return;
+  if(e.key==='Escape' || (e.key==='ArrowLeft' && menu===borderLinePop)){
+    if(menu===borderLinePop) closeBorderLine(true);
+    else closeBorders(true);
+  } else if(e.key==='Tab') closeBorders(true);
+  else if(e.key==='ArrowRight' && e.target.dataset.line) openBorderLine(e.target,true);
+  else if(e.key==='Home') buttons[0].focus();
+  else if(e.key==='End') buttons.at(-1).focus();
+  else if(e.key==='ArrowDown') buttons[(index+1)%buttons.length].focus();
+  else if(e.key==='ArrowUp') buttons[(index+buttons.length-1)%buttons.length].focus();
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+});
 document.addEventListener('click', e=>{
-  document.querySelectorAll('.colorpop,.borderpop').forEach(p=>{
-    const anchorIds=['btnCellFontColorCaret','btnCellFillCaret','btnBordersCaret','btnBorders'];
-    if(!p.contains(e.target) && !anchorIds.includes(e.target.id)) p.setAttribute('data-open','false');
+  if(![bordersPop,borderLinePop,borderArrow].some(element=>element.contains(e.target))) closeBorders();
+  document.querySelectorAll('.colorpop').forEach(p=>{
+    if(!p.contains(e.target) && !e.target.closest('#btnCellFontColorCaret,#btnCellFillCaret')) p.dataset.open='false';
   });
 });
 

@@ -10,11 +10,24 @@ export const workbookStyleFields = [
 const booleanFields = new Set(["bold", "italic", "underline", "strikethrough"]);
 const hexColor = /^#[0-9a-f]{6}$/i;
 const fontName = /^[^\u0000-\u001f\u007f]{1,120}$/u;
+const borderPresets = new Set(["all", "outer", "bottom", "none"]);
+
+export const defaultWorkbookBorderLine = Object.freeze({ style: "solid", color: null });
 
 export function workbookStylePatch(field, value) {
   if (field === "border") {
-    if (!["all", "outer", "bottom", "none"].includes(value)) throw new Error("Choose a supported border preset.");
-    return { border: { preset: value, style: "solid" } };
+    const input = typeof value === "string" ? { preset: value } : value;
+    const { preset, style = defaultWorkbookBorderLine.style, color = defaultWorkbookBorderLine.color } = input ?? {};
+    if (!borderPresets.has(preset)) throw new Error("Choose a supported border preset.");
+    if (typeof style !== "string" || !Object.hasOwn(workbookBorderLineStrokes, style)) {
+      throw new Error("Choose a supported border line style.");
+    }
+    if (color !== null && (typeof color !== "string" || !hexColor.test(color))) {
+      throw new Error("Choose a valid six-digit color.");
+    }
+    const border = { preset, style };
+    if (preset !== "none" && color !== null) border.color = color.toLowerCase();
+    return { border };
   }
   if (field === "horizontalAlignment") {
     if (!Object.values(horizontal).includes(value)) throw new Error("Choose a supported horizontal alignment.");
@@ -74,6 +87,13 @@ const borderStrokes = {
   Dotted: "1px dotted", Dashed: "1px dashed", MediumDashed: "2px dashed", DashDot: "1px dashed",
   MediumDashDot: "2px dashed", DashDotDot: "1px dashed", MediumDashDotDot: "2px dashed", SlantDashDot: "2px dashed",
 };
+
+export const workbookBorderLineStrokes = Object.freeze({
+  solid: borderStrokes.Thin,
+  dashed: borderStrokes.Dashed,
+  dotted: borderStrokes.Dotted,
+  double: borderStrokes.Double,
+});
 
 export function workbookBorderStyles(borders, previousColumn, previousRow) {
   if (!borders) return undefined;

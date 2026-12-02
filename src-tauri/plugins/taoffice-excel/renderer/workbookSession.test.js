@@ -178,16 +178,58 @@ describe("BetterOffice workbook session", () => {
     session.dispose();
     session = new WorkbookSession(createDocument("xlsx"));
     const range = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 }, field: "border" };
-    expect(session.style({ ...range, value: "none", revision: 0 }).revision).toBe(0);
-    expect(session.style({ ...range, value: "outer", revision: 0 }).revision).toBe(1);
-    expect(cell(1, 2).style.borders.right.style).toBe("Thin");
+    const blueDotted = { style: "Dotted", color: { Rgb: "#2f6fed" } };
+    const line = { style: "dotted", color: "#2f6fed" };
+    expect(session.style({ ...range, value: { preset: "none", ...line }, revision: 0 }).revision).toBe(0);
+    expect(session.style({ ...range, value: { preset: "outer", ...line }, revision: 0 }).revision).toBe(1);
+    expect(cell(1, 2).style.borders.right).toEqual(blueDotted);
     expect(session.move({ revision: 1, direction: "undo" }).revision).toBe(2);
     expect(cell(1, 2).style).toBeUndefined();
     expect(session.move({ revision: 2, direction: "redo" }).revision).toBe(3);
     const reopened = new WorkbookSession(session.save({ revision: 3 }));
     try {
       const c2 = reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 1 && column === 2);
-      expect(c2).toMatchObject({ value: "", style: { borders: { right: { style: "Thin" } } } });
+      expect(c2).toMatchObject({ value: "", style: { borders: { right: blueDotted } } });
+    } finally {
+      reopened.dispose();
+    }
+  });
+
+  it("changes border color and line style across a range in one recorded action", () => {
+    const range = { sheetId, start: { row: 1, column: 1 }, end: { row: 2, column: 2 } };
+    const border = (revision, options) => session.style({ ...range, revision, field: "border", value: { preset: "outer", ...options } });
+    const redDashed = { style: "Dashed", color: { Rgb: "#d9363e" } };
+    const blueDouble = { style: "Double", color: { Rgb: "#2f6fed" } };
+    const automatic = { style: "Double", color: null };
+    session.style({ ...range, revision: 0, field: "fillColor", value: "#ffe27a" });
+    expect(border(1, { style: "dashed", color: "#d9363e" }).revision).toBe(2);
+    expect(border(2, { style: "double", color: "#2f6fed" }).revision).toBe(3);
+    expect(border(3, { style: "double", color: "#2f6fed" }).revision).toBe(3);
+    expect(cell(1, 1).style.borders.top).toEqual(blueDouble);
+    expect(cell(2, 2).style.borders.right).toEqual(blueDouble);
+    expect(border(3, { style: "double", color: null }).revision).toBe(4);
+    expect(cell(1, 1).style.borders.top).toEqual(automatic);
+    expect(cell(2, 2).style.borders.right).toEqual(automatic);
+    expect(session.move({ revision: 4, direction: "undo" }).revision).toBe(5);
+    expect(cell(1, 1).style.borders.top).toEqual(blueDouble);
+    expect(cell(2, 2).style.borders.right).toEqual(blueDouble);
+    expect(session.move({ revision: 5, direction: "undo" }).revision).toBe(6);
+    expect(cell(1, 1).style.borders.top).toEqual(redDashed);
+    expect(cell(2, 2).style.borders.right).toEqual(redDashed);
+    expect(session.move({ revision: 6, direction: "redo" }).revision).toBe(7);
+
+    const reopened = new WorkbookSession(session.save({ revision: 7 }));
+    try {
+      const { cells } = reopened.view({ sheetId, row: 0, column: 0 });
+      expect(cells.find(({ row, column }) => row === 1 && column === 2)).toMatchObject({
+        formula: "B2*2", value: "24", style: {
+          fillColor: "#ffe27a", borders: { top: blueDouble, right: blueDouble, left: null, bottom: null },
+        },
+      });
+      expect(cells.find(({ row, column }) => row === 2 && column === 2)).toMatchObject({
+        formula: "B3*2", value: "16", style: { borders: { bottom: blueDouble } },
+      });
+      expect(cells.find(({ row, column }) => row === 1 && column === 0).style).toBeUndefined();
     } finally {
       reopened.dispose();
     }
