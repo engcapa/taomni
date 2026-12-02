@@ -377,7 +377,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             </>}
           </>,
         }, { label: label("字体", "Font"), content: textCommands.fontButtons },
-        { label: label("段落", "Paragraph"), content: textCommands.alignmentButtons }, ...(canRecover ? [{
+        { label: label("段落", "Paragraph"), content: textCommands.paragraphButtons }, ...(canRecover ? [{
           label: label("恢复", "Recovery"),
           content: <>
             {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={draft.saving}

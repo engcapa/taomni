@@ -11,6 +11,9 @@ patchedDependencies:
   '@xterm/addon-webgl@0.19.0':
     hash: f768c6600806f5251d2978cb719f4df218c680407baf5a6b605fe737f4ddb212
     path: patches/@xterm__addon-webgl@0.19.0.patch
+  pptxviewjs@1.1.9:
+    hash: cfffacfd8550454721ac76ee97136cd9d8e6236750e405298a7e601c45da5257
+    path: patches/pptxviewjs@1.1.9.patch
   react-resizable-panels@4.12.4:
     hash: 664507cc555c742e48b1d623bcc705c19964ce13ccea02998b12ae10104df8fe
     path: patches/react-resizable-panels@4.12.4.patch
@@ -192,7 +195,7 @@ importers:
         version: 4.0.1
       pptxviewjs:
         specifier: 1.1.9
-        version: 1.1.9(chart.js@4.5.1)(jszip@3.10.1)
+        version: 1.1.9(patch_hash=cfffacfd8550454721ac76ee97136cd9d8e6236750e405298a7e601c45da5257)(chart.js@4.5.1)(jszip@3.10.1)
       qr:
         specifier: 0.7.2
         version: 0.7.2
@@ -4274,7 +4277,7 @@ snapshots:
       image-size: 1.2.1
       jszip: 3.10.1
 
-  pptxviewjs@1.1.9(chart.js@4.5.1)(jszip@3.10.1):
+  pptxviewjs@1.1.9(patch_hash=cfffacfd8550454721ac76ee97136cd9d8e6236750e405298a7e601c45da5257)(chart.js@4.5.1)(jszip@3.10.1):
     optionalDependencies:
       chart.js: 4.5.1
       jszip: 3.10.1

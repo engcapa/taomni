@@ -2,6 +2,7 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { SlideParagraphInput } from "./SlideParagraphInput.jsx";
 import { slideParagraphAlignmentKey } from "./slideParagraphAlignment.js";
+import { slideListMarkers } from "./slideParagraphList.js";
 import { slideEditText } from "./slideTextFormat.js";
 import { editShapeFrame, shapeFrameKey, shapeFrameStyle } from "./presentationTransforms.js";
 import { useCanvasTransform } from "./useCanvasTransform.js";
@@ -66,7 +67,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
   const popupOwnsFocus = textCommands?.ownsFocus;
   React.useLayoutEffect(() => {
     const control = input.current;
-    const box = control?.parentElement;
+    const box = control?.closest(".taoffice-ppt-canvas-box");
     if (!editingBox || !box) return;
     const owner = box.ownerDocument;
     function leave(event) {
@@ -121,6 +122,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
         const hint = startChosen ? label("连接器起点", "Connector start")
           : !connector && box.move ? name + " (" + label(modifier + "+方向键移动", modifier + "+Arrow to move") + ")" : name;
         const handle = label("缩放", "Resize") + " · " + (text || box.name || index + 1);
+        const markers = editingBox === box.id ? slideListMarkers(box.paragraphStyles, draft.edits) : [];
         return <div key={box.id} style={dimensions ? shapeFrameStyle(preview ?? frame, dimensions) : box.style}
           className="taoffice-ppt-canvas-box"
           data-editing={editingBox === box.id}
@@ -140,6 +142,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
               alignment={draft.edits.get(slideParagraphAlignmentKey(paragraph.id))
                 ?? box.paragraphStyles?.get(paragraph.id)?.alignment ?? paragraph.properties?.alignment}
               typography={box.paragraphStyles?.get(paragraph.id)?.typography}
+              listMarker={markers[index]}
               label={label("文本框段落", "Text box paragraph") + " " + (index + 1)}
               scale={dimensions ? extent?.width / dimensions.width : undefined}
               onEdit={(value) => draft.edit(paragraph.id, value, paragraph.text)}

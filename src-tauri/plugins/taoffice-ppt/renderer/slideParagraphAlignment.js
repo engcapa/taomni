@@ -3,6 +3,7 @@ import {
   checkedRelationships, internalTarget, parseXml, PRESENTATION_NS, relationshipPart, relationships,
 } from "./presentationOpc.js";
 import { DRAWING_NS } from "./presentationNotesTemplate.js";
+import { resolveSlideParagraphList } from "./slideParagraphList.js";
 import { drawingColorTransform, drawingTextFill, slideColorValue, slideFontSlots } from "./slideTypography.js";
 
 const commandAlignments = new Set(["l", "ctr", "r"]);
@@ -130,7 +131,7 @@ export function slideTextStylesResolver({ parts, file }, slidePath, root, chosen
   const defaults = child(optionalPart(parts, file, "presentation"), "defaultTextStyle");
   const theme = themeContext(parts, file, slidePath, root, layoutPath, layout, masterPath, master);
 
-  function resolve(shape, paragraph) {
+  function resolve(shape, paragraph, localProperties) {
     const level = paragraph.properties?.level ?? 0;
 
     const info = placeholder(shape);
@@ -141,17 +142,20 @@ export function slideTextStylesResolver({ parts, file }, slidePath, root, chosen
     const masterShape = masterShapes.find(({ info: candidate }) => roleOf(candidate.type) === role);
     const style = role === "title" ? "titleStyle" : role === "body" ? "bodyStyle" : "otherStyle";
     const properties = [
+      localProperties,
       ...shapeProperties(shape, level),
       ...shapeProperties(layoutShape?.shape, level, true),
       ...shapeProperties(masterShape?.shape, level, true),
       ...listProperties(child(masterStyles, style), level),
       ...listProperties(defaults, level),
-    ];
+    ].filter(Boolean);
     return {
       alignment: paragraph.properties?.alignment ?? properties.find((node) => node.hasAttribute("algn"))?.getAttribute("algn") ?? "l",
+      list: resolveSlideParagraphList(properties, level),
       typography: {
         ...theme,
-        properties: properties.map((node) => child(node, "defRPr", true)).filter(Boolean).map(inheritedTypography),
+        properties: properties.filter((node) => node !== localProperties)
+          .map((node) => child(node, "defRPr", true)).filter(Boolean).map(inheritedTypography),
       },
     };
   }

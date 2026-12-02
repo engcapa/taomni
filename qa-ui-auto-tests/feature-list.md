@@ -17606,6 +17606,15 @@ controls:
   - id: taoffice-ppt-font-color-d9363e
     selector: '[data-testid="taoffice-ppt-font-color-d9363e"]'
     kind: interactive
+  - id: taoffice-ppt-paragraph-bullets
+    selector: '[data-testid="taoffice-ppt-paragraph-bullets"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-numbering
+    selector: '[data-testid="taoffice-ppt-paragraph-numbering"]'
+    kind: interactive
+  - id: taoffice-ppt-list-marker
+    selector: '[data-testid="taoffice-ppt-list-marker"]'
+    kind: display
   - id: taoffice-ppt-paragraph-align-left
     selector: '[data-testid="taoffice-ppt-paragraph-align-left"]'
     kind: interactive

@@ -1,6 +1,7 @@
-import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Strikethrough, Underline } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, List, ListOrdered, Strikethrough, Underline } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { slideParagraphAlignmentKey } from "./slideParagraphAlignment.js";
+import { slideParagraphListEdit, slideParagraphListKey } from "./slideParagraphList.js";
 import {
   canMarkSlideText, richSlideText, setSlideFontColor, setSlideFontFamily, setSlideFontSize,
   setSlideMark, slideEditText, slideSelectedFontColor, slideSelectedFontFamily, slideSelectedFontSize, slideSelectedMark,
@@ -16,6 +17,10 @@ const alignments = [
   { value: "l", id: "left", key: "l", Icon: AlignLeft, zh: "左对齐", en: "Align left" },
   { value: "ctr", id: "center", key: "e", Icon: AlignCenter, zh: "居中", en: "Center" },
   { value: "r", id: "right", key: "r", Icon: AlignRight, zh: "右对齐", en: "Align right" },
+];
+const listCommands = [
+  { kind: "bullet", id: "bullets", Icon: List, zh: "项目符号", en: "Bullets" },
+  { kind: "number", id: "numbering", Icon: ListOrdered, zh: "编号", en: "Numbering" },
 ];
 
 export function useSlideTextCommands({ page, boxes, draft, active, available, busy, platform, label }) {
@@ -53,6 +58,8 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
   const originalAlignment = (paragraph) => originalStyle(paragraph)?.alignment ?? paragraph.properties?.alignment ?? "l";
   const selectedAlignment = alignmentEnabled && (draft.edits.get(slideParagraphAlignmentKey(selection.paragraph.id))
     ?? originalAlignment(selection.paragraph));
+  const listKind = (paragraph) => draft.edits.get(slideParagraphListKey(paragraph.id))?.kind ?? originalStyle(paragraph)?.list?.kind ?? "none";
+  const selectedList = alignmentEnabled && listKind(selection.paragraph);
 
   function keepSelection(event) {
     const field = selection?.field;
@@ -101,6 +108,16 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
     if (!eligible(current)) return;
     const { paragraph } = current;
     draft.edit(slideParagraphAlignmentKey(paragraph.id), alignment, originalAlignment(paragraph));
+    restoreSelection(current);
+  }
+
+  function changeList(current, command) {
+    if (!eligible(current)) return;
+    const { paragraph } = current;
+    const original = originalStyle(paragraph)?.list;
+    const kind = listKind(paragraph) === command ? "none" : command;
+    const key = slideParagraphListKey(paragraph.id);
+    draft.edit(key, kind === (original?.kind ?? "none") ? undefined : slideParagraphListEdit(original, kind), undefined);
     restoreSelection(current);
   }
 
@@ -180,8 +197,17 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
     </div>
   );
 
-  const alignmentButtons = (
+  const paragraphButtons = (
     <div className="taoffice-ppt-font">
+      <div className="taoffice-ppt-font-row">
+        {listCommands.map(({ kind, id, Icon, zh, en }) =>
+          <IconButton key={id} className="taoffice-ribbon-icon taoffice-ppt-format-toggle"
+            data-testid={"taoffice-ppt-paragraph-" + id} label={label(zh, en)} aria-pressed={selectedList === kind}
+            aria-describedby={alignmentEnabled ? undefined : alignmentHintId} disabled={!alignmentEnabled}
+            onPointerDown={keepSelection} onClick={() => changeList(selection, kind)}>
+            <Icon size={14} aria-hidden="true" />
+          </IconButton>)}
+      </div>
       <div className="taoffice-ppt-font-row">
         {alignments.map(({ value, id, key, Icon, zh, en }) => {
           const name = label(zh, en);
@@ -200,5 +226,5 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
     </div>
   );
 
-  return { report, forget, shortcut, ownsFocus, fontButtons, alignmentButtons };
+  return { report, forget, shortcut, ownsFocus, fontButtons, paragraphButtons };
 }

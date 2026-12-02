@@ -467,6 +467,23 @@
   background: var(--taomni-card-bg);
 }
 
+.taoffice-ppt-edit-paragraph {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
+.taoffice-ppt-list-marker {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 4px;
+  z-index: var(--taomni-z-content);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
 .taoffice-ppt-paragraph-input {
   flex: 1;
   min-height: 1.5em;

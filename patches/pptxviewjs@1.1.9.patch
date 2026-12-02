@@ -1,0 +1,62 @@
+diff --git a/dist/PptxViewJS.es.js b/dist/PptxViewJS.es.js
+index f292b070a843ac1d9f4ee29928881f501f86e2c3..0562ca2d3fec4a69cf516aca4c76bac9a2f4dd06 100644
+--- a/dist/PptxViewJS.es.js
++++ b/dist/PptxViewJS.es.js
+@@ -25480,44 +25480,20 @@ function requireGraphicsAdapter () {
+ 	                // Render bullet for first line of paragraph
+ 	                if (lineIndex === 0) {
+ 	                    if (paraProps.bullet && paraProps.bullet.type !== 'none') {
+-	                        // Bullet position: at the hanging indent position (typically negative, so pulls bullet left)
+-	                        const bulletX = textAreaX + indentLeft + hangingIndent;
+-	                        
+-	                        // Use level-specific counter for numbered lists
+-	                        const bulletIndex = (paraProps.bullet.type === 'number' || paraProps.bullet.type === 'autoNumber') 
+-	                            ? (levelCounters[currentLevel] || 1) // Use the current level's counter directly
+-	                            : layoutIndex;
+-	                        
+-	                        // Store pre-calculated bullet number for direct access in renderBullet
+-	                        paraProps._bulletNumber = bulletNumbers[layoutIndex];
+-	                        
+-	                        // Get the actual fontSize from the first run of the first line (this is what text uses)
+-	                        const firstRunFontSize = (line.runs && line.runs[0] && line.runs[0].runProps && line.runs[0].runProps.fontSize) 
+-	                            ? line.runs[0].runProps.fontSize 
+-	                            : paraProps.fontSize || 12;
+-	                        
+-	                        // Create adjusted paraProps with the actual text fontSize for bullet rendering
+-	                        const bulletParaProps = { ...paraProps, fontSize: firstRunFontSize };
+-	                        
+-	                        // Get bullet width to calculate proper spacing
++	                        const firstRun = line.runs?.[0]?.runProps;
++	                        // DrawingML bullet appearance follows the first run by default.
++	                        const bulletParaProps = { ...paraProps, ...firstRun, _bulletNumber: bulletNumbers[layoutIndex] };
++	                        const bulletIndex = levelCounters[currentLevel] || layoutIndex;
+ 	                        const bulletWidth = this.getBulletWidth(paraProps.bullet, bulletParaProps, bulletIndex, levelCounters);
+-	                        
+-	                        this.renderBullet(paraProps.bullet, bulletX, baselineY, bulletParaProps, bulletIndex, levelCounters);
+-	                        
+-	                        // Text starts at indentLeft (the full left margin - this is where continuation lines start)
+-	                        // This respects the list level hierarchy: higher levels have larger indentLeft values
+-	                        // Add small spacing after bullet to prevent overlap
+-	                        const actualScaledFontSize = firstRunFontSize * scaleFactor;
+-	                        const minSpacing = actualScaledFontSize * 0.3; // 30% of font size spacing
+-	                        const bulletEndX = bulletX + bulletWidth;
+-	                        const expectedTextStartX = textAreaX + indentLeft;
+-	                        
+-	                        // If bullet extends past where text should start, push text right
+-	                        if (bulletEndX + minSpacing > expectedTextStartX) {
+-	                            lineStartX = bulletEndX + minSpacing;
+-	                        } else {
+-	                            lineStartX = expectedTextStartX;
+-	                        }
++	                        const minSpacing = bulletParaProps.fontSize * scaleFactor * 0.3;
++	                        const markerInset = indentLeft + hangingIndent;
++	                        const textInset = Math.max(indentLeft, markerInset + bulletWidth + minSpacing);
++	                        const remaining = Math.max(0, textAreaWidth - textInset - line.width);
++	                        const alignmentOffset = alignment === 'center' || alignment === 'ctr' ? remaining / 2
++	                            : alignment === 'right' || alignment === 'r' ? remaining : 0;
++	                        this.renderBullet(paraProps.bullet, textAreaX + markerInset + alignmentOffset,
++	                            baselineY, bulletParaProps, bulletIndex, levelCounters);
++	                        lineStartX = textAreaX + textInset + alignmentOffset;
+ 	                    }
+ 	                }
+ 

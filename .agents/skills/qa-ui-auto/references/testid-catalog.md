@@ -1609,6 +1609,9 @@
 - `[data-testid="taoffice-ppt-font-color-menu"]` — display — F-FILEOPEN-1.taoffice-ppt-font-color-menu
 - `[data-testid="taoffice-ppt-font-color-accent1"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-color-accent1
 - `[data-testid="taoffice-ppt-font-color-d9363e"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-color-d9363e
+- `[data-testid="taoffice-ppt-paragraph-bullets"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-bullets
+- `[data-testid="taoffice-ppt-paragraph-numbering"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-numbering
+- `[data-testid="taoffice-ppt-list-marker"]` — display — F-FILEOPEN-1.taoffice-ppt-list-marker
 - `[data-testid="taoffice-ppt-paragraph-align-left"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-align-left
 - `[data-testid="taoffice-ppt-paragraph-align-center"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-align-center
 - `[data-testid="taoffice-ppt-paragraph-align-right"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-align-right

@@ -25,7 +25,7 @@ it.each(["linux", "macos"])("keeps the desktop reload guard while right-aligning
     const args = { draft, active, boxes: [box], platform, label };
     const textCommands = useSlideTextCommands({ ...args, page, available: true, busy: false });
     return <><button type="button">Outside the canvas</button>
-      {textCommands.fontButtons}{textCommands.alignmentButtons}
+      {textCommands.fontButtons}{textCommands.paragraphButtons}
       <SlideCanvas {...args} extent={{ width: 400, height: 300 }} textCommands={textCommands} />
     </>;
   }

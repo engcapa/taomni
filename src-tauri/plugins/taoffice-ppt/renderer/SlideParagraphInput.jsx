@@ -32,8 +32,10 @@ function paint(field, paragraph, runs, scale, typography) {
   }));
 }
 
-export function SlideParagraphInput({ paragraph, value, alignment, typography, onEdit, inputRef, label, scale, textCommands, platform, onEscape }) {
+export function SlideParagraphInput({ paragraph, value, alignment, typography, listMarker, onEdit, inputRef, label, scale,
+  textCommands, platform, onEscape }) {
   const field = React.useRef(null);
+  const marker = React.useRef(null);
   const composing = React.useRef(null);
   const imeEscape = React.useRef(false);
   const lastRange = React.useRef(null);
@@ -138,9 +140,66 @@ export function SlideParagraphInput({ paragraph, value, alignment, typography, o
     }
   }
 
-  return <div ref={setField} className="taoffice-ppt-paragraph-input" contentEditable role="textbox"
+  const { text: markerText, size, font, color, left = 0, right = 0, indent = 0 } = listMarker ?? {};
+  const firstRun = runs.find((run) => run.text);
+  const firstSize = firstRun && slideRunPointSize(paragraph, firstRun);
+  const markerSize = size?.type === "buSzPts" && size.value !== undefined ? size.value / 100
+    : size?.type === "buSzPct" && size.value !== undefined ? (firstSize ?? 12) * size.value / 100000 : firstSize;
+  const fill = color ?? (firstRun && slideRunColor(paragraph, firstRun, typography));
+  const markerColor = fill && slideColorCss(fill.value, typography, fill.transforms);
+  const markerFont = font ?? (firstRun && slideRunFontFamily(paragraph, firstRun, typography));
+  const pixelsPerEmu = Number.isFinite(scale) ? scale / 9525 : 1 / 9525;
+  const paddingLeft = left * pixelsPerEmu;
+  const paddingRight = right * pixelsPerEmu;
+  const firstLine = indent * pixelsPerEmu;
+  const textAlign = paragraphAlignmentCss(alignment);
+  const markerInset = Math.max(0, paddingLeft + firstLine);
+  const hanging = paddingLeft - markerInset;
+
+  React.useLayoutEffect(() => {
+    const control = field.current;
+    const glyph = marker.current;
+    if (!control || !glyph) return;
+    function positionMarker() {
+      const line = control.ownerDocument.createRange();
+      line.selectNodeContents(control.firstChild ?? control);
+      const first = line.getClientRects?.()[0];
+      const fieldBox = control.getBoundingClientRect();
+      const markerBox = glyph.getBoundingClientRect();
+      const separation = Math.max(hanging, markerBox.width + 4);
+      const firstX = first ? first.left - fieldBox.left : 4 + paddingLeft;
+      const firstY = first ? first.bottom - fieldBox.top : 4 + markerBox.height;
+      glyph.style.left = Math.max(4, firstX - separation) + "px";
+      glyph.style.top = Math.max(4, firstY - markerBox.height) + "px";
+    }
+    positionMarker();
+    const Observer = control.ownerDocument.defaultView?.ResizeObserver;
+    if (!Observer) return;
+    const observer = new Observer(positionMarker);
+    observer.observe(control);
+    observer.observe(glyph);
+    return () => observer.disconnect();
+  }, [markerText, hanging, paddingLeft, runs, scale, textAlign, typography]);
+
+  const paragraphStyle = {
+    textAlign,
+    paddingLeft: 4 + paddingLeft,
+    paddingRight: 4 + paddingRight,
+    textIndent: markerText ? undefined : Math.max(-paddingLeft, firstLine),
+  };
+
+  return <div className="taoffice-ppt-edit-paragraph">
+    {markerText && <span ref={marker} className="taoffice-ppt-list-marker" data-testid="taoffice-ppt-list-marker"
+      data-kind={listMarker.kind} aria-hidden="true" style={{
+        color: markerColor,
+        fontFamily: slideCssFontFamily(markerFont),
+        fontSize: markerSize !== undefined && Number.isFinite(scale) ? markerSize * scale + "pt" : undefined,
+        fontWeight: firstRun && slideMark(paragraph, firstRun, "bold") ? 700 : 400,
+        fontStyle: firstRun && slideMark(paragraph, firstRun, "italic") ? "italic" : "normal",
+      }}>{markerText}</span>}
+    <div ref={setField} className="taoffice-ppt-paragraph-input" contentEditable role="textbox"
     aria-multiline="false" aria-label={label} data-testid="taoffice-ppt-canvas-text" spellCheck={false}
-    style={{ textAlign: paragraphAlignmentCss(alignment) }}
+    style={paragraphStyle}
     onFocus={reportSelection} onPointerUp={reportSelection} onInput={change} onPaste={paste}
     onKeyDown={keyDown} onKeyUp={(event) => {
       // WebKitGTK can deliver only Escape's release to an editable field.
@@ -159,5 +218,6 @@ export function SlideParagraphInput({ paragraph, value, alignment, typography, o
       composing.current = null;
       if (before?.value === value) change(event);
       else update(text, slideTextSelection(event.currentTarget));
-    }} />;
+    }} />
+  </div>;
 }

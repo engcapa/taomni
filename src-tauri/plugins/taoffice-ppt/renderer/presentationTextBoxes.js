@@ -21,11 +21,16 @@ export function canvasTextBoxes(presentation, slide, layout) {
   for (const { shape, name, id, frame, textLocked, move, resize, picture } of slideShapeFrames(root, presentation)) {
     const paragraphs = textLocked ? [] : slide.paragraphs.filter((paragraph) => paragraph.shapeId === id);
     const textBody = first(shape, "txBody");
-    const editable = paragraphs.length === Array.from(textBody?.children ?? [])
-      .filter((node) => node.localName === "p" && DRAWING_NS.includes(node.namespaceURI)).length;
+    const drawingParagraphs = Array.from(textBody?.children ?? [])
+      .filter((node) => node.localName === "p" && DRAWING_NS.includes(node.namespaceURI));
+    const editable = paragraphs.length === drawingParagraphs.length;
     const connectable = !picture && hasRectangleSites(shape, id);
     if ((!editable || !paragraphs.length) && !move && !resize && !connectable) continue;
-    const styles = editable ? paragraphs.map((paragraph) => [paragraph.id, resolve(shape, paragraph)]) : [];
+    const styles = editable ? paragraphs.map((paragraph, index) => {
+      const node = drawingParagraphs[index];
+      const properties = first(node, "pPr");
+      return [paragraph.id, resolve(shape, paragraph, properties)];
+    }) : [];
     boxes.push({ id, name, frame, move, resize, picture, connectable, style: shapeFrameStyle(frame, presentation),
       paragraphs: editable ? paragraphs : [], paragraphStyles: new Map(styles) });
   }
