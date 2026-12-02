@@ -1,0 +1,66 @@
+id: TC-TAOFFICE-162
+title: Inspect and navigate the merged heading and embedded picture of a Microsoft sales report
+description: Open SalesTemplate.xlsx, switch to Output and verify the rendered report layout and keyboard focus.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-KEY-04, UI-FOC-02]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {"selector": "[data-testid=\"explorer-tab\"][data-active=\"true\"]", "key": "Control+l", "macos_key": "Meta+l"}
+- fill: {"selector": "[data-testid=\"explorer-address\"]", "value": "${fixture.file_open_root}"}
+- press: {"selector": "[data-testid=\"explorer-address\"]", "key": "Enter"}
+- dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]'
+- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', equals: Output}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"][colspan="5"]', equals: Contoso Sales Report}
+- eval_readonly:
+    expression: >-
+      document.querySelector('td[colspan]').scrollWidth <= document.querySelector('td[colspan]').clientWidth + 1
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-excel-grid img')?.alt === 'Upward trend with solid fill' &&
+      document.querySelector('.taoffice-excel-grid img').naturalWidth > 0 &&
+      document.querySelector('.taoffice-excel-grid img').getBoundingClientRect().width > 30 &&
+      document.querySelector('.taoffice-excel-grid img').getBoundingClientRect().height > 30
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B4"]', property: background-color, equals: 'rgb(68, 114, 196)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C7"]', property: background-color, equals: 'rgb(99, 190, 123)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C9"]', property: background-color, equals: 'rgb(248, 105, 107)'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-grid"]', name: data-gridlines, equals: 'false'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="G2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="G2"]', key: ArrowLeft}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- screenshot: sales-report-layout.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: inspect-sales-template-appearance
+    ui_standard: [UI-KEY-04, UI-FOC-02]
+    requirement: Read the full-width merged report title and its anchored graphic, then navigate across the merged area by keyboard.
+    actions: [21, 22, 24]
+    checkpoints:
+    - {step: 14, expectation: "The report title occupies all five columns."}
+    - {step: 15, expectation: "The merged title fits without clipping."}
+    - {step: 16, expectation: "The embedded trend graphic decodes and occupies its visible frame."}
+    - {step: 17, expectation: "The sales table header shows its original blue fill."}
+    - {step: 18, expectation: "The highest sale paints the workbook green endpoint."}
+    - {step: 19, expectation: "The lowest sale paints the workbook red endpoint."}
+    - {step: 20, expectation: "The worksheet hides gridlines as saved."}
+    - {step: 23, expectation: "Right Arrow skips the cells covered by the merged title."}
+    - {step: 25, expectation: "Left Arrow returns to the editable title."}
+    results: [14, 15, 16, 17, 18, 19, 20, 23, 25]
+  visual:
+  - {check: Sales report layout, method: automated, reason: Measure the merged title and the graphic and compare the painted header to the actual workbook.}
+  native:
+  - {check: Signed workbook layout and disk save, method: external, reason: TC-TAOFFICE-157 reopens the edited Microsoft workbook in the installed module.}

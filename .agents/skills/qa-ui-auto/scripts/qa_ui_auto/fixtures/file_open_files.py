@@ -79,7 +79,7 @@ def setup(ctx: Any) -> None:
     if ctx.case_id == "TC-TAOFFICE-161":
         from .large_office import create
         create(TAOFFICE_ASSETS / "VariousPictures.docx", ctx.case_dir / "large-original.docx", Path(root) / "128MiB.docx")
-    if ctx.case_id in {"TC-TAOFFICE-157", "TC-TAOFFICE-160"}:
+    if ctx.case_id in {"TC-TAOFFICE-157", "TC-TAOFFICE-160", "TC-TAOFFICE-162"}:
         files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
     if ctx.case_id == "TC-TAOFFICE-002":
         files["records.tsv"] = 'City\tNote\r\nTokyo\t"Metro, East"\r\nParis\t"Line 1\nLine 2"\r\n'.encode()

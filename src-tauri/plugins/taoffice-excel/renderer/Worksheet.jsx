@@ -1,6 +1,8 @@
+import { WorksheetPictures } from "./WorksheetPictures.jsx";
+import { mergedOrigin, mergedRangeAt, moveInMergedSheet } from "./worksheetMerges.js";
 import { ChevronDown, Filter } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
-import { cellKey, columnName, COLUMNS, ROWS, moveInSheet, tsv } from "./workbook.js";
+import { cellKey, columnName, COLUMNS, ROWS, tsv } from "./workbook.js";
 import { excelEditKey } from "./workbookEdits.js";
 import { CellEdit } from "./CellEdit.jsx";
 import { WorkbookChartLayer } from "./WorkbookChart.jsx";
@@ -83,7 +85,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     current.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [located, cursor, active, pending]);
 
-  function select(next, extend = false, focus = true) {
+  function select(point, extend = false, focus = true) {
+    const next = mergedOrigin(window.merges, point);
     const inWindow = next.row >= start.row && next.row < start.row + rowCount
       && next.column >= start.column && next.column < start.column + columnCount;
     setAnchor(extend && inWindow ? (anchor ?? cursor) : null);
@@ -96,7 +99,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   function startEdit(place = "cell", value = editInput) {
     setDraft({ place, value, point: cursor, address, original: selected.original ?? selected.value,
       initialValue: editInput, type: selected.editType, sheet: range.sheet,
-      dimensions: { rows: window.rows, columns: window.columns, hiddenRows: window.hiddenRows } });
+      dimensions: { rows: window.rows, columns: window.columns, hiddenRows: window.hiddenRows, merges: window.merges } });
   }
 
   function onGridKey(event) {
@@ -130,7 +133,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       return;
     }
     if (event.key === "Tab" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) return;
-    const next = moveInSheet(event, cursor, window);
+    const next = moveInMergedSheet(event, cursor, window);
     if (!next) return;
     event.preventDefault();
     event.stopPropagation();
@@ -150,7 +153,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     formulaPoint.cancelNavigation();
     setReferenceViewport?.(null);
     setDraft(null);
-    const point = event && moveInSheet(event, draft.point, draft.dimensions);
+    const point = event && moveInMergedSheet(event, draft.point, draft.dimensions);
     const request = focusCell ? { sheet: draft.sheet, opener: grid.current?.ownerDocument.activeElement } : null;
     if (draft.browsingSheets && focusCell && onReturnToSheet) {
       restoreFocus.current = request;
@@ -169,9 +172,9 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     select(point);
   }
 
-  function columnStyle(offset) {
+  function columnStyle(offset, span = 1) {
     if (!window.columnWidths) return undefined;
-    const width = window.columnWidths[offset] + "px";
+    const width = window.columnWidths.slice(offset, offset + span).reduce((sum, item) => sum + item, 0) + "px";
     const frozen = start.column + offset < window.frozenCols;
     const style = { width, minWidth: width, maxWidth: width };
     if (frozen) {
@@ -273,7 +276,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     {clipboardError && <p role="alert">{label("无法复制，请再次按复制快捷键。", "Clipboard access failed. Try the copy shortcut again.")}</p>}
     <div className="taoffice-excel-grid" hidden={loadingSheet}>
       <table role="grid" aria-label={label("工作表单元格", "Worksheet cells")} aria-busy={pending}
-        data-sheet={range.sheet}
+        data-sheet={range.sheet} data-gridlines={window.gridlines}
         {...formulaPoint.pointerEvents}
         aria-rowcount={window.rows + 1} aria-colcount={window.columns + 1} aria-readonly={!editor.permitted} aria-multiselectable="true"
         style={window.columnWidths && { width: `calc(var(--taoffice-excel-row-gutter) + ${window.columnWidths.reduce((total, width) => total + width, 0)}px)` }}
@@ -305,6 +308,12 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
             {Array.from({ length: columnCount }, (_, columnOffset) => {
               const column = start.column + columnOffset;
               const key = cellKey(row, column);
+              const merge = mergedRangeAt(window.merges, { row, column });
+              const firstRow = merge && Math.max(merge.start.row, displayRows[0]);
+              const firstColumn = merge && Math.max(merge.start.col, start.column);
+              if (merge && (row !== firstRow || column !== firstColumn)) return null;
+              const span = merge ? Math.min(start.column + columnCount - 1, merge.end.col) - column + 1 : 1;
+              const rowSpan = merge && displayRows.filter((visible) => visible >= row && visible <= merge.end.row).length;
               const cell = cells.get(key);
               const format = cell?.style;
               const borders = format?.borders;
@@ -315,9 +324,10 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                 && column >= bounds.start.column && column <= bounds.end.column;
               const table = window.tableFilters?.find(({ region }) => region
                 && row === region.start.row && column >= region.start.column && column <= region.end.column);
-              return <td key={key} role="gridcell" aria-colindex={column + 2}
+              return <td key={key} role="gridcell" aria-colindex={column + 2} colSpan={span > 1 ? span : undefined}
+                rowSpan={rowSpan > 1 ? rowSpan : undefined}
                 style={format ? {
-                  ...columnStyle(columnOffset),
+                  ...columnStyle(columnOffset, span),
                   backgroundColor: format.paper,
                   color: format.ink,
                   fontFamily: format.fontFamily,
@@ -328,7 +338,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                   textDecorationStyle: format.underlineStyle?.startsWith("double") && !format.strikethrough ? "double" : undefined,
                   ...workbookBorderStyles(borders, cells.get(cellKey(row, column - 1))?.style?.borders,
                     cells.get(cellKey(displayRows[rowOffset - 1], column))?.style?.borders),
-                } : columnStyle(columnOffset)}
+                } : columnStyle(columnOffset, span)}
                 data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cell?.editType}
                 aria-selected={inRange(row, column)} tabIndex={focused ? 0 : -1} ref={focused ? current : null}
@@ -366,6 +376,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
           </tr>;
         })}</tbody>
       </table>
+      {!!window.pictures?.length && <WorksheetPictures pictures={window.pictures} />}
       {!!window.charts?.length && <WorkbookChartLayer charts={window.charts} label={label} />}
     </div>
     <footer className="taoffice-excel-pages" hidden={loadingSheet} aria-label={label("工作表页面", "Worksheet pages")}>

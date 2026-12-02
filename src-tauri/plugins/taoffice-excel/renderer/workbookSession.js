@@ -1,3 +1,5 @@
+import { worksheetPresentation, applyColorScales } from "./workbookColorScales.js";
+import { workbookVisuals } from "./workbookVisuals.js";
 import { zipOfficeParts } from "../../../crates/taomni-plugin-api/frontend/officeArchive.js";
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
@@ -111,6 +113,7 @@ function workbookContext(bytes) {
       fontSize: Number.isFinite(normalFont?.size_pt) ? normalFont.size_pt : 11,
     };
     return { base, handle, sheets, tableHeaders, autoFilters, normalFont, defaultStyle,
+      sheetPresentation: new Map(), visualSheets: new Map(structure.content.sheets.map((sheet) => [sheet.anchor.sheet.sheetId, sheet])), media: new Map(),
       pivots: readWorkbookPivots(base, autoFilters.parts),
       size: Object.values(base).reduce((size, bytes) => size + bytes.byteLength, 0),
       readOnly: Object.keys(base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/")),
@@ -185,7 +188,20 @@ export class WorkbookSession {
     const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
     const charts = this.charts.view(this.states[this.position].charts, sheet, index, { row, column }, end);
     const pivots = this.context.pivots.filter((pivot) => pivot.sheetId === sheetId);
-    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, rowHeights, charts, pivots,
+    const visuals = workbookVisuals(this.handle, index, { row, column }, end, cells, this.context.visualSheets.get(sheetId), this.context.media, this.base);
+    const presentation = this.context.sheetPresentation;
+    if (!presentation.has(sheetId)) {
+      const part = this.autoFilters.parts.get(sheetId);
+      presentation.set(sheetId, part && this.base[part] ? worksheetPresentation(this.base[part]) : { gridlines: true, scales: [] });
+    }
+    const { gridlines, scales } = presentation.get(sheetId);
+    applyColorScales(scales, cells, { row, column }, end, this.revision, (rule) => {
+      // Large source ranges retain the engine's paint without an unbounded worksheet scan.
+      if ((rule.end.row - rule.start.row + 1) * (rule.end.column - rule.start.column + 1) > MAX_BATCH_CELLS) return null;
+      return this.readBlock(sheetId, rule.start, rule.end).flatMap((line) =>
+        line.flatMap(({ value }) => value.kind === "number" ? [value.value] : []));
+    });
+    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, rowHeights, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,

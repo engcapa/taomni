@@ -45,6 +45,25 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5017'}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B5"]', equals: Frames}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"][colspan="5"]', equals: Contoso Sales Report}
+- eval_readonly:
+    expression: >-
+      document.querySelector('td[colspan]').scrollWidth <= document.querySelector('td[colspan]').clientWidth + 1
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-excel-grid img')?.alt === 'Upward trend with solid fill' &&
+      document.querySelector('.taoffice-excel-grid img').naturalWidth > 0 &&
+      document.querySelector('.taoffice-excel-grid img').getBoundingClientRect().width > 30 &&
+      document.querySelector('.taoffice-excel-grid img').getBoundingClientRect().height > 30
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B4"]', property: background-color, equals: 'rgb(68, 114, 196)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C7"]', property: background-color, equals: 'rgb(99, 190, 123)'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C9"]', property: background-color, equals: 'rgb(248, 105, 107)'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-grid"]', name: data-gridlines, equals: 'false'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="G2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="G2"]', key: ArrowLeft}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - screenshot: microsoft-sales-reopened.png
 - assert_no_runtime_errors: null
 verification:
@@ -61,6 +80,21 @@ verification:
     - {step: 36, expectation: The reopened Output sheet shows the saved sales value.}
     - {step: 37, expectation: The associated product is still Frames.}
     results: [20, 23, 28, 36, 37]
+  - id: inspect-sales-template-appearance
+    ui_standard: [UI-KEY-04, UI-FOC-02]
+    requirement: Read the full-width merged report title and its anchored graphic, then navigate across the merged area by keyboard.
+    actions: [45, 46, 48]
+    checkpoints:
+    - {step: 38, expectation: "The report title occupies all five columns."}
+    - {step: 39, expectation: "The merged title fits without clipping."}
+    - {step: 40, expectation: "The embedded trend graphic decodes and occupies its visible frame."}
+    - {step: 41, expectation: "The sales table header shows its original blue fill."}
+    - {step: 42, expectation: "The highest sale paints the workbook green endpoint."}
+    - {step: 43, expectation: "The lowest sale paints the workbook red endpoint."}
+    - {step: 44, expectation: "The worksheet hides gridlines as saved."}
+    - {step: 47, expectation: "Right Arrow skips the cells covered by the merged title."}
+    - {step: 49, expectation: "Left Arrow returns to the editable title."}
+    results: [38, 39, 40, 41, 42, 43, 44, 47, 49]
   visual:
   - {check: Sales table values, method: automated, reason: The reopened grid shows the edited quarterly value alongside its product name.}
   native:
