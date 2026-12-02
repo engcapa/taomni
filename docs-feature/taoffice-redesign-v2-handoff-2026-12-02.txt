@@ -76,3 +76,17 @@ Excel 的焦点复现及单测日志在 /tmp/taoffice-excel-line-ml9RHd/submenu-
 161 在 focus-timing/run-20261203-013555-996532713/ 通过。在 127 MiB 设置下拒绝同一文件，将设置改回 128 MiB 后打开恰好 134217728 字节的真实带图 DOCX，编辑、保存、关闭、重开并核对五个媒体部件。实际输出 134217724 字节。同轮单次等待耗时为选择器结束至可见正文 11.46 秒、保存快捷键结束至干净状态 11.73 秒、重开选择器结束至正文 11.72 秒。Linux 正同时运行其他测试，这些数字只表示本次操作，V-05 的冷暖 p50/p95 和峰值内存仍需单独测量。
 
 WPS 12.1.2.29183 的独立读回在 wps-roundtrip/readback.json、wps-native-continue/readback.json 和 wps-sales-output/readback.json。WPS 可继续编辑 DOCX，PPT 可继续添加幻灯片，微软销售模板 Output!C5 可从 TaOffice 写入的 5017 继续改为 5029。与同份销售表并排核对后发现合并标题被截断、缺少趋势图以及表头和色阶未显示。Excel 0.4.22 修复这些显示路径，TC-157/162 检查 B2:F2、跨区键盘焦点、图片实际尺寸和解码、蓝色表头、红绿色阶及网格线。sales-final-browser/ 的 133、137、143、162 均通过，55 项 Excel 单测与模块生产构建通过。sales-corpus/openpyxl.json 中 31 份 XLSX 均打开，25 份完成编辑、撤销重做、保存和独立读回，另 6 份仅验证打开。色阶支持常见单区域的两色及三色 RGB，超过 4096 个格子的跨窗口规则沿用底层引擎结果。
+
+八、真实 Office 文件常用操作与 Linux 验收（2026-12-03）
+
+以 0d5d26bb3 为本轮产品候选。Excel 0.4.22 的 Rust 宿主与清单使用同一版本，3a9459fc5 增加握手版本单测，17 项宿主测试通过。Word 0.6.14 修复微软成本表 14 个交付项在编辑态缺少圆点及悬挂缩进的问题。圆点与可编辑文字分开布局，选区、复制、查找保留正文字符。在普通表格单元格的列表项末尾按 Enter 可继续输入，空列表项可结束列表。复杂域或修订段落沿用原有的结构编辑范围。Word 的 59 项单测、模块生产构建、重开后的图片及列表检查通过。用例 153 和 158 使用同一微软原件，158 另检查实际落盘的新增项目及编号引用。
+
+WPS 12.1.2.29183 实际重开并继续编辑三份签名模块写出的文档。给 DOCX 继续输入后，之前修改的金额和“Budget reviewer”批注锚点保留。PPTX 在 WPS 再加一页后，原来的两份题注和两页独立演讲者备注保留。XLSX 在 WPS 将 Output!C5 改为 5200 后，G5 的公式仍是 SUM(C5:D5)，缓存结果为 12400。读回在 wps-reviewed-originals/readback.json，对照图在 wps-taoffice-real-files.jpg，新的列表编辑截图在 word-bullets-browser-final/run-20261203-041007-660182056/TC-TAOFFICE-153/project-costs-reopened.png。路径均相对于第七节的本机证据根。
+
+Linux Browser 全选集（含 crash-regression、ui-contract）155/155 通过；在其后的 Excel 版本上，19 项相关用例中 18 项首次通过，查找对话框在原预算下单跑通过。Word 列表候选 021、113、153 全部通过。Linux Native 用签名包安装和独立桌面会话验证。e94b5e5e9 的 165 项首轮为 153 通过、11 失败、1 跳过，原始回执在 native-matched-matrix/run-20261203-021145-076343851/。四项 Excel 失败可追溯至宿主握手。Word/PPT 测试还需要作用域限定到新标签、通过“更多”打开恢复、在备份重开后检查可编辑正文、使用目前的幻灯片引擎位置及 Native 像素采样。复测环境显式配置本机回环 SSH 和已安装的无头 Chromium。
+
+修复后的选集复跑见 matrix-recovery/run-20261203-042536-173070265/。Mobile 专项为 mobile-proof/run-20261203-043551-796275432/。Word 原生用例按实际键盘行为使用 Ctrl+End，并逐项核对上一个项目全文、新项目及编号引用，回执在 word-list-readback/run-20261203-044300-793830604/。wps-bullets/readback.json 核对 WPS 再次继续输入并保存后，共 15 个项目，金额和署名批注均保留。逐项合并首轮和对应复跑的 Linux Native 结果为 164/165，TaOffice 87/87、crash-regression 43/43、ui-contract 85/86。TC-EXPLORER-010 回收站撤销在旧基线 aba296d89 同样停在第 70 步，证据在 explorer-baseline/run-20261203-043713-929660128/。上述为多轮合并覆盖。
+
+在同一台 Linux 主机顺序运行 128 MiB 图文 DOCX 边界用例，输出读回均检查正文、五张图及关系。边界文件由真实 VariousPictures.docx 扩大现有 PNG 的辅助数据块得到。每次新建隔离进程，记录标签激活至可编辑正文连续两次绘制、Ctrl+S 至原件确认干净。五次成功操作按 nearest rank 的 p50/p95 分别为首次打开 5233/5496 ms、同会话重开 5289/5552 ms、保存 6017/6865 ms。以 200 ms 间隔独立采每进程 RSS，最高为核心 1.22 GiB、WebKit 渲染器 3.33 GiB、网络进程 0.87 GiB。原始样本及回执索引在 large-perf-summary.json。另一次 large-perf-4/run-20261203-044933-908397230/ 已确认落盘后，功能区显示已保存但标签仍提示有更改，关闭流程失败。保留了失败截图、焦点记录、原件读回和成功重跑。本次数据不能外推所有 128 MiB 文档。完整 V-05 的按键到首帧、二十次开关、平台包体等项目仍待验证。
+
+实际对照应用为 Linux WPS；Microsoft 365 原应用互操作和 macOS、Windows 匹配签名候选的合批回执仍待补齐。对齐验收继续使用设计 §8.1 和 §8.5。

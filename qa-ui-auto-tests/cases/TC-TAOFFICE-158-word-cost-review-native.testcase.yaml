@@ -100,7 +100,7 @@ steps:
       document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().width > 0 &&
       document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().right <
       document.querySelector('.taoffice-word-bullet [data-word-paragraph]').getBoundingClientRect().left
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: End, macos_key: Meta+ArrowRight}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Control+End, macos_key: Meta+ArrowDown}
 - press: Enter
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]'
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', value: Confirm rollout date}
@@ -109,13 +109,14 @@ steps:
 - assert_office_package:
     file: project-costs.docx
     xml:
-    - {part: word/document.xml, xpath: './/w:tc/w:p[w:pPr/w:numPr/w:numId[@w:val="5"]]/w:r/w:t[.="Confirm rollout date"]', values: [Confirm rollout date]}
+    - {part: word/document.xml, xpath: './/w:tc/w:p/w:r/w:t[.="Confirm rollout date"]/../../w:pPr/w:numPr/w:numId[@w:val="5"]', values: ['']}
     preserve_parts: [word/numbering.xml]
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
 - native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', equals: Confirm rollout date}
 - assert_count: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equal: 15}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Vision and scope document.}
 - screenshot: word-cost-bullets.png
 - assert_no_runtime_errors: null
 verification:
@@ -159,7 +160,8 @@ verification:
     - {step: 74, expectation: The saved item references the original numbering definition.}
     - {step: 78, expectation: Reopening retains the added list text inside its bullet paragraph.}
     - {step: 79, expectation: All fifteen list markers render after reopening.}
-    results: [66, 67, 70, 74, 78, 79]
+    - {step: 80, expectation: The preceding item retains its complete original sentence.}
+    results: [66, 67, 70, 74, 78, 79, 80]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:
