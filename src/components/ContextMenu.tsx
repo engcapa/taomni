@@ -222,7 +222,7 @@ export const MenuSurface = forwardRef<HTMLDivElement, ContextMenuAppearance & {
   // Move focus into the menu so navigation keys are owned by the menu rather
   // than also being interpreted by the editor as cursor movement.
   useEffect(() => {
-    if (autoFocus) innerRef.current?.focus();
+    if (autoFocus) innerRef.current?.focus({ preventScroll: true });
   }, [autoFocus]);
 
   // Keyboard navigation
@@ -388,9 +388,9 @@ function PortalFlyout({
       onMouseLeave={onMouseLeave}
       style={{
         position: "fixed",
+        // Measure offscreen before the first paint while allowing menu focus.
         left: pos?.left ?? -9999,
         top: pos?.top ?? -9999,
-        visibility: pos ? "visible" : "hidden",
         zIndex: "var(--taomni-z-menu-over-modal, 1100)",
       }}
     >

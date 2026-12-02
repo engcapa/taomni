@@ -150,6 +150,27 @@ describe("ContextMenu", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("focuses a visible keyboard submenu before dispatching the next key", () => {
+    const focus = HTMLElement.prototype.focus;
+    const focusVisible = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options) {
+      if (getComputedStyle(this).visibility === "visible") focus.call(this, options);
+    });
+    try {
+      const apply = vi.fn();
+      render(<ContextMenu x={10} y={10} onClose={vi.fn()} items={[
+        { label: "Style", children: [{ label: "Dashed", onClick: apply }] },
+      ]} />);
+      const parent = screen.getByRole("menu");
+      fireEvent.keyDown(parent, { key: "ArrowRight" });
+      const submenu = screen.getByRole("menuitem", { name: "Dashed" }).closest('[role="menu"]');
+      expect(submenu).toHaveFocus();
+      fireEvent.keyDown(submenu!, { key: "Enter" });
+      expect(apply).toHaveBeenCalledTimes(1);
+    } finally {
+      focusVisible.mockRestore();
+    }
+  });
+
   it("closes when clicking outside any menu surface", () => {
     const onClose = vi.fn();
     render(<ContextMenu items={[{ label: "Connect", onClick: vi.fn() }]} x={10} y={10} onClose={onClose} />);
