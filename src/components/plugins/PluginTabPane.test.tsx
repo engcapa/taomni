@@ -9,7 +9,9 @@ import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
 import { PluginTabPane } from "./PluginTabPane";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), invoke: vi.fn(), cancel: vi.fn().mockResolvedValue(true) }));
-vi.mock("../../lib/ipc/plugin", () => ({ listPlugins: mocks.list, invokePlugin: mocks.invoke, cancelPluginRequest: mocks.cancel }));
+vi.mock(import("../../lib/ipc/plugin"), async (original) => ({
+  ...await original(), listPlugins: mocks.list, invokePlugin: mocks.invoke, cancelPluginRequest: mocks.cancel,
+}));
 
 const tab: Tab = { id: "plugin-test-one", type: "plugin", title: "Hello Plugin", closable: true,
   plugin: { slug: "hello-plugin", kind: "hello-plugin" } };

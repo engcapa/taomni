@@ -72,6 +72,7 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="recovery.txt"]'
 - click: '[data-testid="explorer-cmd-open-with"]'
 - press: {selector: '[data-testid="file-open-with-taomni"]', key: Enter}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-tab-title="recovery.txt"][data-active="true"]'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-visio"]'
@@ -86,14 +87,14 @@ verification:
   - id: document-surfaces
     ui_standard: [UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
     requirement: The keyboard opens and dismisses the drawer and each document workspace retains its active file.
-    actions: [5, 7, 56, 64, 70]
+    actions: [5, 7, 56, 64, 71]
     checkpoints:
     - {step: 6, expectation: The drawer button reports its menu expanded.}
     - {step: 9, expectation: Escape restores focus to TaOffice.}
     - {step: 59, expectation: Open with loads the selected file in Tao Notepad.}
-    - {step: 65, expectation: Both documents belong to Tao Notepad.}
-    - {step: 71, expectation: Returning to Tao Notepad restores the last active document.}
-    results: [6, 9, 59, 65, 71]
+    - {step: 66, expectation: Both documents belong to Tao Notepad.}
+    - {step: 72, expectation: Returning to Tao Notepad restores the last active document.}
+    results: [6, 9, 59, 66, 72]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:
