@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WorkbookSession } from "./workbookSession.js";
+import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS } from "./workbook.js";
 
 const require = createRequire(import.meta.url);
 const fixture = new URL("../../../../qa-ui-auto-tests/fixtures/taoffice/quarterly.xlsx", import.meta.url);
@@ -25,6 +26,16 @@ function cell(row, column) {
 }
 
 describe("BetterOffice workbook session", () => {
+  it("projects bounded windows throughout the XLSX grid during reference selection", () => {
+    const extended = session.view({ sheetId, row: 32, column: 12, pointing: true });
+    expect(extended.cells).toHaveLength(ROWS * COLUMNS);
+    expect(extended.cells.find(({ row, column }) => row === 34 && column === 12).value).toBe("Beyond L");
+    const corner = session.view({ sheetId, row: XLSX_ROWS - 1, column: XLSX_COLUMNS - 1, pointing: true });
+    expect(corner.cells).toHaveLength(1);
+    expect(corner.cells[0]).toMatchObject({ row: XLSX_ROWS - 1, column: XLSX_COLUMNS - 1, value: "" });
+    expect(session.describe().revision).toBe(0);
+  });
+
   it("formats a whole selection in one history step and preserves formula and workbook parts", () => {
     const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
     const patch = (revision, field, value) => session.style({ ...target, revision, field, value });

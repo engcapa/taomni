@@ -1,6 +1,6 @@
 import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
 import { unzipSync, zipSync } from "fflate";
-import { COLUMNS, ROWS, columnName } from "./workbook.js";
+import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS, columnName } from "./workbook.js";
 import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
 import { WorkbookCharts } from "./workbookCharts.js";
 import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
@@ -14,8 +14,8 @@ import { projectWorkbookStyles, workbookStylePatch } from "./workbookStyles.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
-const LAST_ROW = 1048575;
-const LAST_COLUMN = 16383;
+const LAST_ROW = XLSX_ROWS - 1;
+const LAST_COLUMN = XLSX_COLUMNS - 1;
 const MAX_CONTEXT_BYTES = 192 << 20;
 
 function packageParts(bytes) {
@@ -138,11 +138,11 @@ export class WorkbookSession {
       canUndo: this.position > 0, canRedo: this.position + 1 < this.states.length };
   }
 
-  view({ sheetId, row, column }) {
+  view({ sheetId, row, column, pointing = false }) {
     const index = this.sheetIndex(sheetId);
     const { usedRange } = this.handle.selectionData(index, 0, 0, "usedRange");
-    const rows = Math.max(ROWS, (usedRange?.bottom ?? 0) + 1, row + 1);
-    const columns = Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
+    const rows = pointing ? XLSX_ROWS : Math.max(ROWS, (usedRange?.bottom ?? 0) + 1, row + 1);
+    const columns = pointing ? XLSX_COLUMNS : Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
     const end = rectangle({ row, column }, Math.min(ROWS, rows - row), Math.min(COLUMNS, columns - column));
     const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
     const styles = projectWorkbookStyles(this.handle, index, { row, column }, end);

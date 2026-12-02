@@ -64,7 +64,7 @@ TaOffice 系列以本机 WPS 桌面版作为高保真对照。对 WPS 支持的�
 - Word 打开有连续节的 DOCX 时按节定义和纸张大小安排页面。相同纸型的连续节可共用一页。改变当前节方向后，从目标节起按该纸型重新布局。撤销恢复原节方向和分页。保存只更新目标节的纸张属性。 [Word 纸张布局](../src-tauri/plugins/taoffice-word/renderer/wordPageLayout.js)
 - Word 在阅读与编辑中按实际页序处理 DOCX 的奇数页、偶数页分节。需要补页时，将上一页的纸型用于一张空白页，页内无正文或页眉页脚。编辑状态栏把补页计入总页数。阅读器识别已显式分页的段落，编辑器使用 BetterOffice 测量结果。保存后的 DOCX 保留原有分节与页眉页脚关系。阅读模式下依内容溢出产生的分页、显示页码重启以及交替页眉页脚的位置仍需与 Office 365 核对。 [阅读分页](../src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js) · [编辑分页](../src-tauri/plugins/taoffice-word/renderer/wordPagedLayout.js)
 - Excel 在「开始」提供水平对齐、字体色和背景填充，主按钮可复用最近一次所选颜色。色板与「更多」的所有权由触发按钮和菜单的可访问关联确定，关闭后焦点回到原按钮。选区格式统一时显示当前值，混合时显示未统一的状态。XLSX 选区格式由编辑会话写入样式及受影响工作表，可撤销和重做。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx)
-- Excel 在公式栏或单元格编辑公式时，可点选单元格、拖选范围或切换到其它工作表插入引用。F4（macOS 也可用 ⌘T）和公式栏的引用按钮按顺序切换绝对引用、行固定、列固定和相对引用。编辑期间保留公式所属工作表和单元格。提交后重算，取消则回到原单元格和原公式。引用选择与提交由 TC-TAOFFICE-137/138 验收。 [Excel 公式引用](../src-tauri/plugins/taoffice-excel/renderer/useWorkbookFormulaPoint.js)
+- Excel 在公式栏或单元格编辑公式时，可点选单元格、拖选范围或切换到其它工作表插入引用。方向键可跨越已加载行列，Shift 扩选保留起点。行列加载期间保留公式所属工作表和单元格，切换工作表或取消后丢弃旧的选取请求。F4（macOS 也可用 ⌘T）和公式栏的引用按钮按顺序切换绝对引用、行固定、列固定和相对引用。提交后重算，取消则回到原单元格和原公式。TC-TAOFFICE-137/138、143/144 覆盖引用选择、跨网格、保存和重开。 [Excel 公式引用](../src-tauri/plugins/taoffice-excel/renderer/useWorkbookFormulaPoint.js)
 - PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
 - PPT 在「视图」功能区与状态栏提供普通视图、幻灯片浏览和备注页。幻灯片浏览使用独立渲染的真实缩略图。方向键移动选中页，拖放或功能区按钮重排，双击或 Enter 回到该页的普通视图。备注页显示当前幻灯片和该页可编辑的演讲备注。三种视图共享当前页、撤销和文件提交。 [PPT 视图](../src-tauri/plugins/taoffice-ppt/renderer/PresentationViewTabs.jsx) · [PPT 备注页](../src-tauri/plugins/taoffice-ppt/renderer/PresentationNotesPage.jsx)
 - PDF 采用原型的纵向连续纸面。同一视口保留实际页尺寸、旋转和页间间距。滚动、PageUp、PageDown、页码、缩略图、大纲和查找使用同一当前页。缩放及页面几何变化按原始页标识保留阅读位置。只绘制阅读窗口附近的完整页面。 [PDF 连续阅读](../src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js)
@@ -426,8 +426,8 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-01 | 核心归档依赖及查看器 | AC-07，TC-TAOFFICE-006/009/115–118，锁定依赖及独立解压器读回 |
 | TASK-02 | 插件 API 文档修订、窗口关闭保护 | AC-01/02/09/10，TC-TAOFFICE-061/062/065/066/090 |
 | TASK-03 | 核心 viewer 文档租约、原路径提交、备份和草稿 | AC-02/09/10，TC-TAOFFICE-081/082、Rust viewer 单元测试 |
-| TASK-04 | TaOffice Excel 网格、公式、引用选择、格式、筛选、排序和图表 | AC-03，TC-TAOFFICE-063/064/073/094/098/137/138 |
-| TASK-05 | TaOffice Word 纸面、选区、文本框、节级布局和查找 | AC-04，TC-TAOFFICE-061/062/071/072/112/118/119 |
+| TASK-04 | TaOffice Excel 网格、公式、引用选择、格式、筛选、排序和图表 | AC-03，TC-TAOFFICE-063/064/073/094/098/137/138/143/144 |
+| TASK-05 | TaOffice Word 纸面、选区、文本框、节级布局和查找 | AC-04，TC-TAOFFICE-061/062/071/072/112/118/119/139/140 |
 | TASK-06 | TaOffice PPT 缩略图、选区、结构、备注和放映 | AC-05，TC-TAOFFICE-067/068/069/078/086 |
 | TASK-07 | PDF 独立宿主、图像、媒体、归档模块 | AC-06/07/08，TC-TAOFFICE-074/082/085/100/126/127，独立工具读回 |
 | TASK-08 | 签名包、模块注册和 QA 平台工作流 | TC-TAOFFICE-005、`qa-ui-auto-platforms.yml` 原始分片，V-06 的发布回执单独核对 |
@@ -528,7 +528,7 @@ V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离
 | 功能区、工作表标签和工具栏 | UI-TAB-02、UI-BTN-03、UI-TIP-02、UI-FND-03a、UI-FND-13 | 键盘可到达、禁用原因可见、提示显示有效键位。浅色、深色、跟随系统与字号两端在当前和分离窗口均可用。 |
 | Word、Excel、PPT、PDF 功能区页签 | UI-TAB-01、UI-TAB-02、UI-FND-03a、UI-FND-03c | 复用分区标签。选中项使用原型的下划线与强调色，失焦后仍可辨认。键盘焦点单独描边，颜色和字号跟随应用设置。 |
 | Word、Excel、PPT 功能区溢出 | UI-PNL-04、UI-POP-01、UI-FOC-02、UI-BTN-07、UI-TIP-01 | 按实际宽度保留完整命令组。溢出面板中的按钮和字段可操作。对话框关闭后回到发起控件，Esc 依次收起工具提示和面板，焦点回到「更多」。TC-TAOFFICE-063 测量命令几何并检查焦点及宽度变化。 |
-| Excel 公式引用 | UI-BTN-07、UI-FOC-02、UI-INP-06/07、UI-KEY-02/03/05、UI-LST-05、UI-TAB-02 | 点选和键盘选择引用时保留原公式的编辑焦点。切表引用、F4、取消、提交及公式写回以 TC-TAOFFICE-137/138 核对。 |
+| Excel 公式引用 | UI-BTN-07、UI-FOC-02、UI-INP-06/07、UI-KEY-02/03/05、UI-LST-05、UI-TAB-02 | 点选和键盘选择引用时保留原公式的编辑焦点。TC-TAOFFICE-137/138 检查切表引用、F4、取消和提交。TC-TAOFFICE-143/144 检查跨网格的键盘扩选、返回原单元格及写回重开。 |
 | Word 纸张、Excel 网格/公式栏、PPT 缩略图与画布 | UI-INP-06、UI-FOC-02、UI-LST-05、UI-KEY-05/07、UI-PAT-15 | 纯键盘编辑可完成。IME 组词期间保持选区及未提交文本，退出后焦点返回。缩略图位置和选择区有视觉及可访问反馈，命令一次生效。 |
 | Word 正文查找和替换 | UI-INP-01/03/06、UI-FOC-02、UI-KEY-01/02/03、UI-PAT-05/15 | 「开始」功能区及 Ctrl/⌘+F 打开当前文档的查找栏。输入停顿后高亮正文与表格的匹配，显示计数，方向键和 Enter 定位。Esc 清空查找，再关闭并回到来源。编辑态可替换当前匹配或整批替换可编辑文本，整批作为一次撤销。 |
 | Word 字体和段落样式 | UI-BTN-03、UI-INP-06、UI-FOC-02、UI-KEY-01/02/06、UI-TIP-02、UI-PAT-15 | 「开始」中的字体按钮按正文选区应用字符格式，按钮反馈混合状态。样式选择器将内置段落样式应用于该段。Ctrl/⌘+B、I、U 在正文选区内调用同一命令。每次操作保留选区并形成一个撤销单位。 |

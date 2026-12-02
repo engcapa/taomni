@@ -12,7 +12,8 @@ const { React } = globalThis.__taomniHost;
 const { useLayoutEffect, useMemo, useRef, useState } = React;
 
 export function Worksheet({ range, cursor, move, active, pending, label, platform, editor, located,
-  sheetName, loadingSheet, sheetNavigation, onBrowseSheet, onReturnToSheet }) {
+  sheetId = range.sheet, sheetName, loadingSheet, sheetNavigation, projectionFailed,
+  referenceViewport, setReferenceViewport, onBrowseSheet, onReturnToSheet }) {
   const { window, start } = range;
   const current = useRef(null);
   const grid = useRef(null);
@@ -38,7 +39,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     .filter((row) => !hiddenRows.has(row));
   const activeRow = hiddenRows.has(cursor.row) ? (displayRows.find((row) => row > cursor.row) ?? displayRows.at(-1)) : cursor.row;
   const formulaPoint = useWorkbookFormulaPoint({ draft, setDraft, active: active && editor.formulaBar,
-    pending, range, cursor, grid, platform, sheetName, onBrowseSheet });
+    pending, range, cursor, grid, platform, sheetId, sheetName, projectionFailed, setReferenceViewport, onBrowseSheet });
   React.useImperativeHandle(sheetNavigation, () => ({
     beforeSwitch: formulaPoint.beforeSwitch,
     switchSheet() {
@@ -55,12 +56,12 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   }, [range.sheet]);
 
   useLayoutEffect(() => {
-    if (active && !pending && activeRow !== undefined && activeRow !== cursor.row) {
+    if (active && !editing && !pending && activeRow !== undefined && activeRow !== cursor.row) {
       setAnchor(null);
       editor.onSelect?.({ row: activeRow, column: cursor.column });
       move({ row: activeRow, column: cursor.column });
     }
-  }, [active, activeRow, cursor, editor, move, pending]);
+  }, [active, activeRow, cursor, editing, editor, move, pending]);
 
   useLayoutEffect(() => {
     const field = current.current;
@@ -69,7 +70,10 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     restoreFocus.current = null;
     const owner = field.ownerDocument;
     if (owner.activeElement === request.opener || owner.activeElement === owner.body
-      || grid.current?.contains(owner.activeElement)) field.focus();
+      || grid.current?.contains(owner.activeElement)) {
+      field.focus();
+      field.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
   }, [cursor, range, active, editing, pending]);
 
   useLayoutEffect(() => {
@@ -142,6 +146,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       if (focusCell) current.current?.focus();
       return;
     }
+    formulaPoint.cancelNavigation();
+    setReferenceViewport?.(null);
     setDraft(null);
     const point = event && moveInSheet(event, draft.point, draft.dimensions);
     const request = focusCell ? { sheet: draft.sheet, opener: grid.current?.ownerDocument.activeElement } : null;
@@ -218,7 +224,10 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       return result instanceof Promise ? result.then(finish) : finish(result);
     },
   };
-  const updateDraft = (value) => setDraft((currentDraft) => currentDraft && { ...currentDraft, value, reference: null, caret: null });
+  function updateDraft(value) {
+    formulaPoint.cancelNavigation();
+    setDraft((currentDraft) => currentDraft && { ...currentDraft, value, reference: null, caret: null });
+  }
   const input = draft?.place === "cell" && <CellEdit {...editProps} value={draft.value} onChange={updateDraft} />;
   const formulaEditing = draft?.place === "formula";
   const showReferenceControl = active && draft?.type === "input" && draft.value.startsWith("=");
@@ -252,7 +261,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       {!editor.formulaBar && editor.permitted && !editing && <button type="button" className="taomni-btn" disabled={!editable}
         title={label("编辑单元格 (F2)", "Edit cell (F2)")} data-testid="taoffice-excel-edit-cell" onClick={() => startEdit()}>{label("编辑单元格", "Edit cell")}</button>}
     </div>
-    {loadingSheet && <p className="taoffice-excel-feedback" role="status">{label("正在读取工作表…", "Reading worksheet…")}</p>}
+    {(loadingSheet || referenceViewport && pending) && !projectionFailed
+      && <p className="taoffice-excel-feedback" role="status">{label("正在读取工作表…", "Reading worksheet…")}</p>}
     {!loadingSheet && selected?.truncated && <p className="taoffice-excel-feedback" role="status">
       {label("单元格内容过长，查看器显示前 960 个字符。", "This cell preview shows the first 960 characters.")}
     </p>}
@@ -262,6 +272,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     {clipboardError && <p role="alert">{label("无法复制，请再次按复制快捷键。", "Clipboard access failed. Try the copy shortcut again.")}</p>}
     <div className="taoffice-excel-grid" hidden={loadingSheet}>
       <table role="grid" aria-label={label("工作表单元格", "Worksheet cells")} aria-busy={pending}
+        data-sheet={range.sheet}
         {...formulaPoint.pointerEvents}
         aria-rowcount={window.rows + 1} aria-colcount={window.columns + 1} aria-readonly={!editor.permitted} aria-multiselectable="true"
         style={window.columnWidths && { width: `calc(var(--taoffice-excel-row-gutter) + ${window.columnWidths.reduce((total, width) => total + width, 0)}px)` }}
@@ -294,7 +305,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
               const cell = cells.get(key);
               const format = cell?.style;
               const focused = row === activeRow && column === cursor.column;
-              const editTarget = focused && editing && draft.sheet === range.sheet;
+              const editTarget = editing && draft.sheet === range.sheet && draft.point.row === row && draft.point.column === column;
               const referenced = bounds && row >= bounds.start.row && row <= bounds.end.row
                 && column >= bounds.start.column && column <= bounds.end.column;
               const table = window.tableFilters?.find(({ region }) => region
@@ -338,13 +349,13 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       {!!window.charts?.length && <WorkbookChartLayer charts={window.charts} label={label} />}
     </div>
     <footer className="taoffice-excel-pages" hidden={loadingSheet} aria-label={label("工作表页面", "Worksheet pages")}>
-      <button className="taomni-btn" type="button" disabled={pending || start.row === 0}
+      <button className="taomni-btn" type="button" disabled={pending || !!referenceViewport || start.row === 0}
         onClick={() => move({ row: Math.max(0, start.row - ROWS), column: cursor.column })}>{label("上一组行", "Previous rows")}</button>
-      <button className="taomni-btn" type="button" disabled={pending || start.row + ROWS >= window.rows}
+      <button className="taomni-btn" type="button" disabled={pending || !!referenceViewport || start.row + ROWS >= window.rows}
         onClick={() => move({ row: start.row + ROWS, column: cursor.column })}>{label("下一组行", "Next rows")}</button>
-      <button className="taomni-btn" type="button" disabled={pending || start.column === 0}
+      <button className="taomni-btn" type="button" disabled={pending || !!referenceViewport || start.column === 0}
         onClick={() => move({ row: cursor.row, column: Math.max(0, start.column - COLUMNS) })}>{label("上一组列", "Previous columns")}</button>
-      <button className="taomni-btn" type="button" disabled={pending || start.column + COLUMNS >= window.columns}
+      <button className="taomni-btn" type="button" disabled={pending || !!referenceViewport || start.column + COLUMNS >= window.columns}
         onClick={() => move({ row: cursor.row, column: start.column + COLUMNS })}>{label("下一组列", "Next columns")}</button>
     </footer>
   </>;

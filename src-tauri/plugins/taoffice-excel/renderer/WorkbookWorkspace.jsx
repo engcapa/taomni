@@ -28,6 +28,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const sheetNavigation = React.useRef(null);
   const [sheetIndex, setSheetIndex] = React.useState(0);
   const [cursor, setCursor] = React.useState(ORIGIN);
+  const [referenceViewport, setReferenceViewport] = React.useState(null);
   const [selection, setSelection] = React.useState(null);
   const [columnWidth, setColumnWidth] = React.useState("12");
   const [range, setRange] = React.useState(null);
@@ -44,27 +45,30 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [lastColors, setLastColors] = React.useState(defaultWorkbookColors);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
-  const row = Math.floor(cursor.row / ROWS) * ROWS;
-  const column = Math.floor(cursor.column / COLUMNS) * COLUMNS;
+  const pointing = referenceViewport !== null;
+  const viewport = referenceViewport ?? cursor;
+  const row = Math.floor(viewport.row / ROWS) * ROWS;
+  const column = Math.floor(viewport.column / COLUMNS) * COLUMNS;
   const pending = range?.sheet !== sheet.sheetId || range?.start.row !== row || range?.start.column !== column
-    || range?.window.revision !== editor.revision;
+    || range?.pointing !== pointing || range?.window.revision !== editor.revision;
   const visible = range?.sheet === sheet.sheetId ? range : null;
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     let current = true;
     setProjectionError("");
-    void session.call("view", { sheetId: sheet.sheetId, row, column }).then((window) => {
-      if (current) setRange({ sheet: sheet.sheetId, start: { row, column }, window });
+    void session.call("view", { sheetId: sheet.sheetId, row, column, pointing }).then((window) => {
+      if (current) setRange({ sheet: sheet.sheetId, start: { row, column }, window, pointing });
     }).catch((failure) => {
       if (current) setProjectionError(failure.message);
     });
     return () => { current = false; };
-  }, [session, sheet.sheetId, row, column, editor.revision]);
+  }, [session, sheet.sheetId, row, column, pointing, editor.revision]);
 
   function chooseSheet(index, point = null) {
     if (index < 0 || index >= session.sheets.length || (index === sheetIndex && !point)) return;
     if (!point) sheetNavigation.current?.switchSheet();
     if (index !== sheetIndex) cursors.current.set(sheetIndex, cursor);
+    setReferenceViewport(null);
     setSheetIndex(index);
     setCursor(point ?? cursors.current.get(index) ?? ORIGIN);
     setSelection(null);
@@ -321,7 +325,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       role="tabpanel" className="taoffice-excel-panel">
       {(visible || range) && <Worksheet range={visible ?? range} cursor={cursor} move={setCursor}
         active={active} pending={pending} label={label} platform={source.platform} editor={gridEditor}
-        located={located} sheetName={sheet.name} loadingSheet={!visible} sheetNavigation={sheetNavigation}
+        located={located} sheetId={sheet.sheetId} sheetName={sheet.name}
+        loadingSheet={!visible} sheetNavigation={sheetNavigation} projectionFailed={Boolean(projectionError)}
+        referenceViewport={referenceViewport} setReferenceViewport={setReferenceViewport}
         onBrowseSheet={(delta) => chooseSheet(sheetIndex + delta)}
         onReturnToSheet={(sheetId, point) => chooseSheet(session.sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
     </section>

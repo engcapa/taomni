@@ -1,5 +1,7 @@
 export const ROWS = 32;
 export const COLUMNS = 12;
+export const XLSX_ROWS = 1048576;
+export const XLSX_COLUMNS = 16384;
 const MAX_BYTES = 16 * 1024 * 1024;
 const CHUNK_BYTES = 768 * 1024;
 
