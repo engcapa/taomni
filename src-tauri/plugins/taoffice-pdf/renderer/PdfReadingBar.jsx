@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, LockKeyhole, Minus, Plus, RotateCw } from "lucide-react";
+import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { MAX_PAGE_SCALE, MIN_PAGE_SCALE, pageNumber } from "./pdfGeometry.js";
 
@@ -48,7 +49,7 @@ function PdfZoomControls({ scale, changeZoom, setZoom, rotate, ready, label }) {
 }
 
 export function PdfReadingBar({ ready, page, pageCount, pageInput, pageError, onPageInput, onPageError, go,
-  scale, changeZoom, setZoom, rotate, encrypted, label }) {
+  scale, changeZoom, setZoom, rotate, encrypted, fillForm, onToggleFillForm, label }) {
   const pageErrorId = React.useId();
   return <footer className="taoffice-pdf-reading-bar" role="group" aria-label={label("页面导航和缩放", "Page navigation and zoom")}>
     <div className="taoffice-pdf-page-controls">
@@ -86,6 +87,8 @@ export function PdfReadingBar({ ready, page, pageCount, pageInput, pageError, on
     {encrypted && <p role="status" className="taoffice-pdf-security" data-testid="taoffice-pdf-security">
       <LockKeyhole size={14} aria-hidden="true" />{label("已加密 · 已解锁", "Encrypted · Unlocked")}
     </p>}
+    {fillForm !== undefined && <Button variant="ghost" data-testid="taoffice-pdf-fill-mode"
+      aria-pressed={fillForm} onClick={onToggleFillForm}>{label("填写表单", "Fill form")}</Button>}
     <PdfZoomControls scale={scale} changeZoom={changeZoom} setZoom={setZoom} rotate={rotate} ready={ready} label={label} />
     {pageError && <p role="alert" className="taoffice-pdf-page-error" id={pageErrorId} data-testid="taoffice-pdf-page-error">
       {label("请输入文档范围内的页码。", "Enter a page number within the document.")}

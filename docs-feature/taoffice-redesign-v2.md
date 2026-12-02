@@ -66,7 +66,8 @@ TaOffice 系列以本机 WPS 桌面版作为高保真对照。对 WPS 支持的�
 - Excel 在公式栏或单元格编辑公式时，可点选单元格、拖选范围或切换到其它工作表插入引用。F4（macOS 也可用 ⌘T）和公式栏的引用按钮按顺序切换绝对引用、行固定、列固定和相对引用。编辑期间保留公式所属工作表和单元格。提交后重算，取消则回到原单元格和原公式。引用选择与提交由 TC-TAOFFICE-137/138 验收。 [Excel 公式引用](../src-tauri/plugins/taoffice-excel/renderer/useWorkbookFormulaPoint.js)
 - PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
 - PPT 在「视图」功能区与状态栏提供普通视图、幻灯片浏览和备注页。幻灯片浏览使用独立渲染的真实缩略图。方向键移动选中页，拖放或功能区按钮重排，双击或 Enter 回到该页的普通视图。备注页显示当前幻灯片和该页可编辑的演讲备注。三种视图共享当前页、撤销和文件提交。 [PPT 视图](../src-tauri/plugins/taoffice-ppt/renderer/PresentationViewTabs.jsx) · [PPT 备注页](../src-tauri/plugins/taoffice-ppt/renderer/PresentationNotesPage.jsx)
-- PDF 采用原型的纵向连续纸面。同一视口保留实际页尺寸、旋转和页间间距。滚动、PageUp、PageDown、页码、缩略图、大纲和查找使用同一当前页。缩放及页面几何变化按原始页标识保留阅读位置。只绘制阅读窗口附近的完整页面，当前页承接页内表单和标注。 [PDF 连续阅读](../src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js)
+- PDF 采用原型的纵向连续纸面。同一视口保留实际页尺寸、旋转和页间间距。滚动、PageUp、PageDown、页码、缩略图、大纲和查找使用同一当前页。缩放及页面几何变化按原始页标识保留阅读位置。只绘制阅读窗口附近的完整页面。 [PDF 连续阅读](../src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js)
+- PDF 打开可填写表单时，在纸面标出可编辑字段。从「开始」直接选中字段即切换「表单」页签并保留编辑焦点。Tab 可进入已渲染相邻页的字段。缩放或折叠功能区后可继续输入。状态栏可关闭填写模式，恢复文本选择。用 TC-TAOFFICE-017/018 验证跨页填写、另存及重新打开。 [PDF 页内字段](../src-tauri/plugins/taoffice-pdf/renderer/PdfPageFields.jsx)
 - PDF 的左侧导航使用「缩略图」和「大纲」页签。查找栏独立开合，保留左侧所选页签。Esc 关闭当前导航或查找并返回其触发控件。状态栏右侧显示缩放滑块、步进命令和实际百分比，滑块方向键移动一个百分点，Home/End 到达 20%/400%。「适应宽度」继续应用当前视口的自动缩放。调整缩放后仍可在同一页继续阅读。 [PDF 导航](../src-tauri/plugins/taoffice-pdf/renderer/PdfNavigationRail.jsx) · [PDF 状态栏](../src-tauri/plugins/taoffice-pdf/renderer/PdfReadingBar.jsx)
 
 ## 2. 当前 Taomni 基线
@@ -435,7 +436,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-12 | 主导航、工作区标签、文件路由和关闭保护 | AC-15，TC-TAOFFICE-124/125，并迁移受影响的现有入口用例 |
 | TASK-13 | Explorer 创建、模块模板及打开路由 | AC-16，TC-TAOFFICE-128/129、文件写入单测及原应用读回 |
 | TASK-14 | Visio 隔离的 diagrams.net 编辑器、同格式提交与显式转换 | AC-17，TC-TAOFFICE-122/123、文档会话单测和独立格式读回 |
-| TASK-15 | `DocumentRibbon.jsx`、`WordParagraphEditor.jsx`、`WorkbookFormatRibbon.jsx`、`SlideViewport.jsx`、`usePdfPageStrip.js`、`PdfNavigationRail.jsx`、`PdfReadingBar.jsx` | AC-18，TC-TAOFFICE-007/008/019/020/039/063/064/078/101/102/113/114/133/134，按模块保留原应用画面和可编辑文件 |
+| TASK-15 | `DocumentRibbon.jsx`、`WordParagraphEditor.jsx`、`WorkbookFormatRibbon.jsx`、`SlideViewport.jsx`、`usePdfPageStrip.js`、`PdfNavigationRail.jsx`、`PdfReadingBar.jsx`、`PdfPageFields.jsx` | AC-18，TC-TAOFFICE-007/008/017/018/019/020/039/063/064/078/101/102/113/114/133/134，按模块保留原应用画面和可编辑文件 |
 
 ## 7. 决策记录
 

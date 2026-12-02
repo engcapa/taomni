@@ -18925,6 +18925,9 @@ controls:
   - id: taoffice-pdf-form-toggle
     selector: '[data-testid="taoffice-pdf-form-toggle"]'
     kind: interactive
+  - id: taoffice-pdf-fill-mode
+    selector: '[data-testid="taoffice-pdf-fill-mode"]'
+    kind: interactive
   - id: taoffice-pdf-form
     selector: '[data-testid="taoffice-pdf-form"]'
     kind: display

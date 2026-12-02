@@ -2040,6 +2040,7 @@
 - `[data-testid="taoffice-pdf-markup-surface"]` — interactive — F-FILEOPEN-1.taoffice-pdf-markup-surface
 - `[data-testid="taoffice-pdf-annotations"]` — display — F-FILEOPEN-1.taoffice-pdf-annotations
 - `[data-testid="taoffice-pdf-form-toggle"]` — interactive — F-FILEOPEN-1.taoffice-pdf-form-toggle
+- `[data-testid="taoffice-pdf-fill-mode"]` — interactive — F-FILEOPEN-1.taoffice-pdf-fill-mode
 - `[data-testid="taoffice-pdf-form"]` — display — F-FILEOPEN-1.taoffice-pdf-form
 - `[data-testid="taoffice-pdf-page-fields"]` — display — F-FILEOPEN-1.taoffice-pdf-page-fields
 - `[data-testid="taoffice-pdf-field-list"]` — interactive — F-FILEOPEN-1.taoffice-pdf-field-list

@@ -42,6 +42,7 @@ export default function PdfViewer({ document: source, active, api }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [tab, setTab] = useState("home");
   const [ribbonExpanded, setRibbonExpanded] = useState(true);
+  const [fillForm, setFillForm] = useState(true);
   const [fieldListOpen, setFieldListOpen] = useState(false);
   const [highlight, setHighlight] = useState("");
   const [tool, setTool] = useState("");
@@ -70,6 +71,8 @@ export default function PdfViewer({ document: source, active, api }) {
     retry((value) => value + 1);
   });
   const pageCount = draft.layout.length;
+  const canFillForm = draft.canEdit && draft.fields.some(({ editable }) => editable);
+  const fieldListVisible = tab === "form" && ribbonExpanded && fieldListOpen;
   const currentPage = Math.min(page, pageCount || 1);
   const selected = draft.layout[currentPage - 1];
   const annotations = (selected && draft.markup.get(selected.number)) ?? [];
@@ -158,7 +161,11 @@ export default function PdfViewer({ document: source, active, api }) {
     if (scale !== null) setZoom(stepPageScale(zoom ?? scale, step));
   }
   function activateTab(next) {
-    if (next !== tab) setTool("");
+    if (next !== tab) {
+      setTool("");
+      setFieldListOpen(false);
+    }
+    if (next === "form") setFillForm(true);
     setTab(next);
     setRibbonExpanded(true);
   }
@@ -179,6 +186,15 @@ export default function PdfViewer({ document: source, active, api }) {
     setTool("");
     setRibbonExpanded(false);
     ribbon.current?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+  }
+  function closeForm() {
+    setFillForm(false);
+    setFieldListOpen(false);
+    closeEditor();
+  }
+  function focusForm() {
+    setFieldListOpen(false);
+    setTab("form");
   }
   function openSearch(origin) {
     if (searchOpen) {
@@ -274,7 +290,7 @@ export default function PdfViewer({ document: source, active, api }) {
         </div>;
         if (current === "form") return <PdfForms form={draft} label={label} active={active}
           listOpen={fieldListOpen} onToggleList={() => setFieldListOpen((open) => !open)}
-          onPage={goSource} onClose={closeEditor} />;
+          onPage={goSource} onClose={closeForm} />;
         if (!selected) return null;
         return <>
           <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
@@ -333,13 +349,16 @@ export default function PdfViewer({ document: source, active, api }) {
         </div>}
         {pdf && selected && <PdfPageStrip strip={strip} page={currentPage} label={label} highlight={highlight}
           tool={active && !draft.saving ? tool : ""} note={note} markup={draft.markup} onMark={draft.addMarkup}
-          pageFields={active && tab === "form" && ribbonExpanded && !fieldListOpen
-            ? { form: draft, onClose: closeEditor } : undefined} formRevision={previewRevision} />}
+          pageFields={active && canFillForm && fillForm && !fieldListVisible && !tool
+            ? { form: draft, onFocus: focusForm, onClose: closeForm } : undefined}
+          formRevision={previewRevision} />}
       </div>
     </div>
     <PdfReadingBar ready={Boolean(pdf)} page={currentPage} pageCount={pageCount} pageInput={pageInput} pageError={pageError}
       onPageInput={setPageInput} onPageError={setPageError} go={go} scale={scale}
       changeZoom={changeZoom} setZoom={setZoom}
-      rotate={() => setRotation((value) => (value + 90) % 360)} encrypted={Boolean(engine?.host?.info.encrypted)} label={label} />
+      rotate={() => setRotation((value) => (value + 90) % 360)} encrypted={Boolean(engine?.host?.info.encrypted)}
+      fillForm={canFillForm ? fillForm : undefined} onToggleFillForm={() => setFillForm((enabled) => !enabled)}
+      label={label} />
   </div>;
 }
