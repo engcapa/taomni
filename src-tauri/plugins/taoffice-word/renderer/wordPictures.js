@@ -18,7 +18,7 @@ function vmlSize(shape, property) {
 }
 
 
-function mediaPaths(parts, part) {
+export function wordImageRelationships(parts, part) {
   const slash = part.lastIndexOf("/") + 1;
   const bytes = parts[part.slice(0, slash) + "_rels/" + part.slice(slash) + ".rels"];
   const paths = new Map();
@@ -61,7 +61,7 @@ export function wordPreviewImageLoader(parts, originalLoad) {
   const sources = new Map();
   return (id, part) => {
     const owner = part?.path ?? "word/document.xml";
-    if (!relationships.has(owner)) relationships.set(owner, mediaPaths(parts, owner));
+    if (!relationships.has(owner)) relationships.set(owner, wordImageRelationships(parts, owner));
     const path = relationships.get(owner).get(id);
     if (path && /\.(?:emf|wmf)$/iu.test(path)) {
       if (!sources.has(path)) sources.set(path, imageSource(parts[path], path));
@@ -101,7 +101,7 @@ function dimension(value) {
 // Picture references belong to the containing part. Record the adjacent text
 // spans so editing an earlier run also moves its following inline picture.
 export function wordBodyPictures(model, parts, part = "word/document.xml", urls) {
-  const paths = mediaPaths(parts, part);
+  const paths = wordImageRelationships(parts, part);
   const sources = new Map();
   const byParagraph = new Map();
   if (!paths.size) return byParagraph;

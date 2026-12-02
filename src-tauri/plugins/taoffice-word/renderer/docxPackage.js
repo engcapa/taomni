@@ -2,6 +2,7 @@ import { updateOfficeArchive } from "../../../crates/taomni-plugin-api/frontend/
 import { zipOfficeParts } from "../../../crates/taomni-plugin-api/frontend/officeArchive.js";
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { deflateSync, inflateSync, unzipSync, zipSync } from "fflate";
+import { wordMeasurementParts } from "./wordMeasurementParts.js";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
 import { readWordTextBoxes } from "./wordTextBoxes.js";
@@ -201,6 +202,11 @@ export function editWordRevision(docx, edits, operation) {
   const xml = wordBodyWithEdits(docx, edits);
   const result = "accept" in operation ? resolveWordRevision(xml, operation) : trackWordRevision(xml, operation);
   return result && { edits: afterBodyRewrite(docx, edits, result.xml) };
+}
+
+export function wordPaginationBytes(docx, edits) {
+  const parts = wordMeasurementParts(editedParts(docx, edits));
+  return parts === docx.parts ? docx.bytes : zipSync(parts, { level: 0 });
 }
 
 export function docxPreviewBytes(docx, edits, transformParts) {

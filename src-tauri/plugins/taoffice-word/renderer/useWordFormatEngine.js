@@ -1,4 +1,4 @@
-import { docxPreviewBytes, MAX_DOCX_BYTES, WORD_BODY_STRUCTURE, saveWordDocument, wordFormatEngineCheckpoint, wordFormatEngineInput } from "./docxPackage.js";
+import { wordPaginationBytes, MAX_DOCX_BYTES, WORD_BODY_STRUCTURE, saveWordDocument, wordFormatEngineCheckpoint, wordFormatEngineInput } from "./docxPackage.js";
 import { openWordEngine } from "./openWordEngine.js";
 
 const { React } = globalThis.__taomniHost;
@@ -65,7 +65,7 @@ export function useWordFormatEngine(originalDocument) {
   function paginate(edits, cjk, current) {
     return enqueue(async (open) => {
       if (!current()) return null;
-      const bytes = edits.size ? docxPreviewBytes(originalDocument, edits) : originalDocument.bytes;
+      const bytes = wordPaginationBytes(originalDocument, edits);
       if (bytes.length > MAX_DOCX_BYTES) return null;
       const worker = await open();
       return current() ? worker.paginate(bytes, cjk) : null;

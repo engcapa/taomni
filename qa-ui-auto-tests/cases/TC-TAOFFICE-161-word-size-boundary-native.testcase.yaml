@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-161
 title: Open the exact 128 MiB boundary and edit its illustrated original
-description: Reject a real 128 MiB package at 127 MiB, raise the preference, edit the original and verify its media.
+description: Reject a real 128 MiB package at 127 MiB, raise the preference, edit the original and verify each rendered image and its on-disk bytes.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, native-boundary]
@@ -72,7 +72,7 @@ verification:
   requirements:
   - id: word-size-boundary
     ui_standard: [UI-FOC-02, UI-KEY-04]
-    requirement: Reject a real 128 MiB package at 127 MiB, raise the preference, edit the original and verify its media.
+    requirement: Reject a real 128 MiB package at 127 MiB, raise the preference, edit the original and verify each rendered image and its on-disk bytes.
     actions: [13, 14, 15, 16, 17, 18, 19, 21, 23, 24, 25, 26, 27, 28, 29, 33, 34, 37, 39]
     checkpoints:
     - {step: 20, expectation: "The configured 127 MiB threshold rejects this file."}

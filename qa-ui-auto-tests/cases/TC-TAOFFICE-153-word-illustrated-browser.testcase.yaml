@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-153
 title: Edit and reopen an illustrated DOCX in the browser workspace
-description: Open the document from Explorer, edit on the paper or slide, check history, and verify the saved original and embedded picture.
+description: Open the document from Explorer, edit on the paper or slide, check history, and verify the saved original, picture pixels and DrawingML frame dimensions.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word]
