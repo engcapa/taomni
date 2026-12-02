@@ -234,7 +234,7 @@ impl PluginHandler for MediaJobs {
             "media/begin" => {
                 let Begin { id, size } = request(params)?;
                 if size == 0 || size > MAX_INPUT_BYTES {
-                    return Err(invalid("Media conversion is limited to 32 MiB input."));
+                    return Err(invalid("Media conversion is limited to 512 MiB input."));
                 }
                 if jobs.len() >= MAX_SESSIONS {
                     return Err(invalid(

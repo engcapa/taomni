@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import {
   BlobSource, BufferTarget, Conversion, Input, MATROSKA, MP4, Mp4OutputFormat,
   Output, QTFF, WEBM, WebMOutputFormat,
@@ -28,7 +29,7 @@ export function validClip(start, end, duration) {
 }
 
 export async function convertInWebView(file, options, signal, progress) {
-  if (!file.size || file.size > MAX_MEDIA_BYTES) throw new Error("Media conversion is limited to 32 MiB input.");
+  if (!file.size || file.size > MAX_OFFICE_BYTES) throw new Error("Media conversion is limited to 512 MiB input.");
   const spec = outputFormats[options.container];
   // Restrict detection to local video containers. Playlist input could fetch secondary files.
   const input = new Input({ source: new BlobSource(file), formats: [MATROSKA, MP4, QTFF, WEBM] });

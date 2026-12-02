@@ -91,14 +91,14 @@ steps:
 - wait_for: '[data-testid="module-action-disable-taoffice-word"]'
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-word"]'
-- assert_count: {selector: '[data-testid="taoffice-open-file"]:visible', equal: 1}
+- assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="taoffice-open-file"]', equal: 1}
 - assert_visible: '[data-testid="taoffice-workspace-toolbar"] button:disabled'
 - assert_not_visible: '[data-testid="document-workspace-open"]'
-- native_file_dialog: {kind: open, action: cancel, trigger: '[data-testid="taoffice-open-file"]'}
+- native_file_dialog: {kind: open, title: Open file, action: cancel, trigger: '[data-testid="taoffice-open-file"]'}
 - assert_focus_on: '[data-testid="taoffice-open-file"]'
-- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/planning-notes.docx'}
+- native_file_dialog: {kind: open, title: Open file, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/planning-notes.docx'}
 - assert_visible: '[data-testid="taoffice-word-ribbon"] [data-testid="taoffice-open-file"]'
-- assert_count: {selector: '[data-testid="taoffice-open-file"]:visible', equal: 1}
+- assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="taoffice-open-file"]', equal: 1}
 - assert_visible: '[data-testid="taoffice-word-edit"][aria-pressed="true"]'
 - assert_no_runtime_errors: null
 verification:

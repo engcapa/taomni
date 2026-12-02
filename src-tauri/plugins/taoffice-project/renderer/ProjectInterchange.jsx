@@ -1,6 +1,6 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
-import { MAX_WORKBOOK_BYTES } from "./projectWorkbookFile.js";
+import { DEFAULT_OFFICE_OPEN_MIB } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { exportProjectWorkbook } from "./projectWorkbook.js";
 import { importProjectWorkbook } from "./readProjectWorkbook.js";
 import { exportMpp } from "./projectImport.js";
@@ -60,8 +60,10 @@ export function ProjectInterchange({ source, api, snapshot, importProject, dirty
   async function prepareFile(file, signal) {
     signal.throwIfAborted();
     if (!file) return;
-    if (file.size > MAX_WORKBOOK_BYTES || !file.name.toLowerCase().endsWith(".xlsx")) {
-      throw new Error(label("请选择 512 MiB 以内的 .xlsx 工作簿。", "Choose an .xlsx workbook up to 512 MiB."));
+    const limit = source.maxOpenBytes ?? DEFAULT_OFFICE_OPEN_MIB * 1024 * 1024;
+    if (file.size > limit || !file.name.toLowerCase().endsWith(".xlsx")) {
+      const mib = limit / (1024 * 1024);
+      throw new Error(label(`请选择 ${mib} MiB 以内的 .xlsx 工作簿。`, `Choose an .xlsx workbook up to ${mib} MiB.`));
     }
     const data = await file.arrayBuffer();
     signal.throwIfAborted();

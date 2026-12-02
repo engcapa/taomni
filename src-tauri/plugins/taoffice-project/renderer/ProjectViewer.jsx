@@ -52,7 +52,7 @@ export default function ProjectViewer({ document: source, active, api }) {
       : state.error ? <div role="alert" data-testid="taoffice-project-error">
           <p>{label("无法打开项目。", "Could not open the project.")} {state.error}</p>
           <div className="taoffice-project-toolbar">
-      <WorkspaceFileSlot />
+            <WorkspaceFileSlot />
             <button type="button" className="taomni-btn" data-testid="taoffice-project-retry" onClick={() => {
               setSystemError("");
               setRetry((value) => value + 1);
@@ -171,6 +171,7 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
     save();
   }}>
     <div className="taoffice-project-toolbar">
+      <WorkspaceFileSlot />
       <h2>{project.title || source.name}</h2>
       <input type="search" className="taomni-input" data-testid="taoffice-project-filter"
         aria-label={label("筛选任务", "Filter tasks")} placeholder={label("筛选任务", "Filter tasks")} value={filter}

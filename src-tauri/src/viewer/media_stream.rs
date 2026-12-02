@@ -27,8 +27,14 @@ pub(crate) struct MediaStream {
     url: String,
 }
 
-pub(crate) fn open(path: &str) -> Result<MediaStream, String> {
+pub(crate) fn open(path: &str, max_bytes: u64) -> Result<MediaStream, String> {
     let (path, file, metadata) = open_regular(path)?;
+    if metadata.len() > max_bytes {
+        return Err(format!(
+            "too_large: File is {} bytes; limit is {max_bytes}",
+            metadata.len()
+        ));
+    }
     let ext = path
         .extension()
         .and_then(|ext| ext.to_str())
@@ -221,7 +227,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sample.wav");
         std::fs::write(&path, b"0123456789").unwrap();
-        let media = open(path.to_str().unwrap()).unwrap();
+        assert!(open(path.to_str().unwrap(), 1).is_err());
+        let media = open(path.to_str().unwrap(), 128 << 20).unwrap();
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let fetch = |range| client.get(&media.url).header("range", range).send();
         let (first, last) = tokio::join!(fetch("bytes=0-2"), fetch("bytes=-2"));

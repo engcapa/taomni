@@ -9,7 +9,7 @@ mod buffer;
 mod tests;
 mod video;
 
-pub(crate) const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_INPUT_BYTES: usize = 512 * 1024 * 1024;
 const MICROS: Rational = Rational(1, 1_000_000);
 const FORMATS: &str = "avi,flv,asf,rm,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,mp3,aac,flac";
 const MAX_DIMENSION: u32 = 8192;

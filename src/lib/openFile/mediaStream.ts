@@ -35,9 +35,11 @@ export async function selectModuleDocumentPicture(path: string, version: string)
   return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
 }
 
-export async function selectModuleProjectWorkbook(path: string, version: string): Promise<File | null> {
-  const selected = await invoke<(ViewerBytes & { name: string }) | null>("viewer_document_select_project_workbook", { path, version, maxBytes: officeOpenBytes() });
-  return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
+export async function selectModuleProjectWorkbook(path: string, version: string, maxBytes = officeOpenBytes()): Promise<File | null> {
+  const result = await invoke<ArrayBuffer>("viewer_document_select_project_workbook", { path, version, maxBytes, binary: true });
+  if (!result.byteLength) return null;
+  const { info, bytes } = unpackDocument<{ name: string; mime: string }>(result);
+  return new File([bytes], info.name, { type: info.mime });
 }
 
 export function saveModuleDocumentCopy(
@@ -76,12 +78,12 @@ export function saveModuleDocumentCopy(
   return Promise.resolve(filename);
 }
 
-export async function openDocumentMedia(path: string, mime: string, slug: string, version: string): Promise<MediaSourceLease> {
+export async function openDocumentMedia(path: string, mime: string, slug: string, version: string, maxBytes = officeOpenBytes()): Promise<MediaSourceLease> {
   if (isTauriRuntime()) {
-    const { token, url } = await invoke<{ token: string; url: string }>("viewer_media_open", { path, slug, version });
+    const { token, url } = await invoke<{ token: string; url: string }>("viewer_media_open", { path, slug, version, maxBytes });
     return { url, close: () => { void invoke("viewer_media_close", { token }).catch(() => {}); } };
   }
-  const data = await readModuleDocument(path, slug, version);
+  const data = await readModuleDocument(path, slug, version, maxBytes);
   const url = URL.createObjectURL(data.slice(0, data.size, mime));
   return { url, close: () => URL.revokeObjectURL(url) };
 }

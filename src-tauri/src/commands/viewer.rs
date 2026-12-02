@@ -130,6 +130,7 @@ async fn viewer_archive_job_discard(
 
 #[tauri::command]
 async fn viewer_media_open(
+    max_bytes: Option<u64>,
     path: String,
     slug: String,
     version: String,
@@ -145,7 +146,10 @@ async fn viewer_media_open(
             &slug,
             &version,
         )?;
-        viewer::media_stream::open(&viewer::display_path(&path))
+        viewer::media_stream::open(
+            &viewer::display_path(&path),
+            viewer::document_open_limit(max_bytes)?,
+        )
     })
     .await
 }
@@ -315,12 +319,13 @@ async fn viewer_document_select_picture(
 
 #[tauri::command]
 async fn viewer_document_select_project_workbook(
+    binary: Option<bool>,
     max_bytes: Option<u64>,
     path: String,
     version: String,
     window: Window,
     state: State<'_, AppState>,
-) -> Result<Option<viewer::document_workbook::DocumentWorkbook>, String> {
+) -> Result<tauri::ipc::Response, String> {
     let registry = state.plugins.clone();
     let profile = state.core.paths.clone();
     on_worker(move || {
@@ -338,12 +343,26 @@ async fn viewer_document_select_project_workbook(
         if viewer::is_owned_temp(&source) {
             return Err("permission: Temporary documents are read-only".into());
         }
-        let Some(selected) = viewer::document_workbook::choose(&window, &source)? else {
-            return Ok(None);
-        };
-        approved()?;
-        viewer::document_workbook::read(&selected, &roots, viewer::document_open_limit(max_bytes)?)
-            .map(Some)
+        let workbook = viewer::document_workbook::choose(&window, &source)?
+            .map(|selected| {
+                approved()?;
+                viewer::document_workbook::read(
+                    &selected,
+                    &roots,
+                    viewer::document_open_limit(max_bytes)?,
+                )
+            })
+            .transpose()?;
+        if binary.unwrap_or(false) {
+            let bytes = workbook
+                .map(viewer::document_workbook::pack)
+                .transpose()?
+                .unwrap_or_default();
+            Ok(tauri::ipc::Response::new(bytes))
+        } else {
+            let json = serde_json::to_string(&workbook).map_err(|error| error.to_string())?;
+            Ok(tauri::ipc::Response::new(json))
+        }
     })
     .await
 }
@@ -480,6 +499,27 @@ async fn viewer_drawio_renderer_url() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+async fn viewer_document_temp_binary(request: tauri::ipc::Request<'_>) -> Result<TempFile, String> {
+    let name = request
+        .headers()
+        .get("x-document-name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Missing document name")?;
+    let name = urlencoding::decode(name)
+        .map_err(|_| "Invalid document name")?
+        .into_owned();
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Document temp requires binary bytes".into());
+    };
+    if bytes.len() as u64 > viewer::MAX_DOCUMENT_BYTES {
+        return Err("too_large: Temp document exceeds 512 MiB".into());
+    }
+    let bytes = bytes.clone();
+    on_worker(move || viewer::create_temp_with_limit(&name, &bytes, viewer::MAX_DOCUMENT_BYTES))
+        .await
+}
+
+#[tauri::command]
 async fn viewer_create_temp(file_name: String, bytes: Vec<u8>) -> Result<TempFile, String> {
     on_worker(move || viewer::create_temp(&file_name, &bytes)).await
 }
@@ -531,6 +571,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_markdown_image"
             | "viewer_markdown_image_cancel"
             | "viewer_drawio_renderer_url"
+            | "viewer_document_temp_binary"
             | "viewer_create_temp"
             | "viewer_release_temp"
             | "viewer_temp_allocate"
@@ -569,6 +610,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_markdown_image,
         crate::commands::viewer::viewer_markdown_image_cancel,
         crate::commands::viewer::viewer_drawio_renderer_url,
+        crate::commands::viewer::viewer_document_temp_binary,
         crate::commands::viewer::viewer_create_temp,
         crate::commands::viewer::viewer_release_temp,
         crate::commands::viewer::viewer_temp_allocate,

@@ -73,7 +73,13 @@ def setup(ctx: Any) -> None:
         tables = ("Bug66263-table.docx", "project-costs.docx") if name.endswith(".docx") else ()
         for fixture in (name, public, *tables):
             files[fixture] = (TAOFFICE_ASSETS / fixture).read_bytes()
-    if ctx.case_id == "TC-TAOFFICE-157":
+    if ctx.case_id in {"TC-TAOFFICE-158", "TC-TAOFFICE-159"}:
+        sample = {"TC-TAOFFICE-158": "project-costs.docx", "TC-TAOFFICE-159": "54542_cropped_bitmap.pptx"}[ctx.case_id]
+        files[sample] = (TAOFFICE_ASSETS / sample).read_bytes()
+    if ctx.case_id == "TC-TAOFFICE-161":
+        from .large_office import create
+        create(TAOFFICE_ASSETS / "VariousPictures.docx", ctx.case_dir / "large-original.docx", Path(root) / "128MiB.docx")
+    if ctx.case_id in {"TC-TAOFFICE-157", "TC-TAOFFICE-160"}:
         files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
     if ctx.case_id == "TC-TAOFFICE-002":
         files["records.tsv"] = 'City\tNote\r\nTokyo\t"Metro, East"\r\nParis\t"Line 1\nLine 2"\r\n'.encode()

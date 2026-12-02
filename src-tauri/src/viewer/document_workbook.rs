@@ -13,6 +13,11 @@ pub(crate) struct DocumentWorkbook {
     content: BytesData,
 }
 
+pub(crate) fn pack(workbook: DocumentWorkbook) -> Result<Vec<u8>, String> {
+    let info = serde_json::json!({"name": workbook.name, "mime": workbook.content.mime});
+    super::document_commit::pack_info(&info, &workbook.content.bytes)
+}
+
 pub(crate) fn choose(window: &Window, document: &Path) -> Result<Option<PathBuf>, String> {
     let directory = document.parent().ok_or("Missing document directory")?;
     window

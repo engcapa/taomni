@@ -1,3 +1,4 @@
+import { updateOfficeArchive } from "../../../crates/taomni-plugin-api/frontend/officeSave.js";
 import { zipOfficeParts } from "../../../crates/taomni-plugin-api/frontend/officeArchive.js";
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { deflateSync, inflateSync, unzipSync, zipSync } from "fflate";
@@ -19,7 +20,7 @@ const MAX_PARTS = 2048;
 const DOCX_DOCUMENT = "word/document.xml";
 export const WORD_BODY_STRUCTURE = "word/body";
 export const WORD_REVIEW_PARTS = "word/review-parts";
-const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
 
 export function openDocx(bytes) {
@@ -211,6 +212,15 @@ export function saveDocxCopy(docx, edits) {
   const parts = editedParts(docx, edits);
   if (parts === docx.parts) return docx.bytes;
   const output = zipOfficeParts(parts);
+  if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 512 MiB.");
+  return output;
+}
+
+export async function saveWordDocument(docx, edits) {
+  if (docx.bytes.length < 32 * 1024 * 1024 || !edits.size) return saveDocxCopy(docx, edits);
+  const parts = editedParts(docx, edits);
+  if (parts === docx.parts) return docx.bytes;
+  const output = await updateOfficeArchive(docx.bytes, docx.parts, parts);
   if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 512 MiB.");
   return output;
 }

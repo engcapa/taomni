@@ -1,0 +1,86 @@
+id: TC-TAOFFICE-161
+title: Open the exact 128 MiB boundary and edit its illustrated original
+description: Reject a real 128 MiB package at 127 MiB, raise the preference, edit the original and verify its media.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FOC-02, UI-KEY-04]
+timeout_sec: 420
+steps:
+- open: '${cfg.app.base_url}'
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- fill: {selector: '[data-testid="file-open-office-limit"]', value: '127'}
+- press: {selector: '[data-testid="file-open-office-limit"]', key: Tab}
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-word"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/128MiB.docx', title: Open file}
+- assert_text: {selector: '[data-testid="taoffice-word-error"]', contains: too_large}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]', timeout_sec: 55}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- fill: {selector: '[data-testid="file-open-office-limit"]', value: '128'}
+- press: {selector: '[data-testid="file-open-office-limit"]', key: Tab}
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-word"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/128MiB.docx', title: Open file}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', equals: Sheet with various pictures}
+- assert_illustrated_picture: metafiles
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', value: Office boundary review}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]', timeout_sec: 55}
+- assert_office_package:
+    file: 128MiB.docx
+    xml:
+    - part: word/document.xml
+      xpath: .//w:t[.="Office boundary review"]
+      values:
+      - Office boundary review
+    preserve_parts:
+    - word/media/image2.png
+    - word/media/image1.wmf
+    - word/media/image3.emf
+    - word/media/image4.emf
+    - word/media/image5.jpeg
+    preserve_xml:
+    - part: word/_rels/document.xml.rels
+      xpath: .//rel:Relationship
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]', timeout_sec: 55}
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/128MiB.docx', title: Open file}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', equals: Office boundary review}
+- assert_illustrated_picture: metafiles
+- screenshot: word-size-boundary.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-size-boundary
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Reject a real 128 MiB package at 127 MiB, raise the preference, edit the original and verify its media.
+    actions: [13, 14, 15, 16, 17, 18, 19, 21, 23, 24, 25, 26, 27, 28, 29, 32, 33, 36, 38]
+    checkpoints:
+    - {step: 20, expectation: "The configured 127 MiB threshold rejects this file."}
+    - {step: 30, expectation: "The same 128 MiB original opens directly in edit mode at the default limit."}
+    - {step: 31, expectation: "All five original illustrations decode at the boundary."}
+    - {step: 35, expectation: "The edited title, five media digests and their original relationships are present on disk."}
+    - {step: 39, expectation: "The saved large original reopens with its edited title."}
+    - {step: 40, expectation: "The reopened media still paints at the expected positions."}
+    results: [20, 30, 31, 35, 39, 40]
+  visual:
+  - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
+  native:
+  - {check: Saved original, method: automated, reason: Choose the real file with the system picker and parse the saved package independently.}

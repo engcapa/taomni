@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { MAX_MEDIA_BYTES } from "./conversion.js";
 
 const BLOCK = 768 * 1024;
@@ -32,7 +33,7 @@ export function hasNativeConverter() {
 }
 
 export async function convertWithHost(api, file, options, signal, progress) {
-  if (!file.size || file.size > MAX_MEDIA_BYTES) throw new Error("Media conversion is limited to 32 MiB input.");
+  if (!file.size || file.size > MAX_OFFICE_BYTES) throw new Error("Media conversion is limited to 512 MiB input.");
   const id = crypto.randomUUID();
   const cleanup = api.deferCleanup?.("media/close", { id })
     ?? (() => { void api.invoke("media/close", { id }).catch(() => {}); });

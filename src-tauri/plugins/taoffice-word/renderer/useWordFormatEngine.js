@@ -1,4 +1,4 @@
-import { docxPreviewBytes, MAX_DOCX_BYTES, WORD_BODY_STRUCTURE, saveDocxCopy, wordFormatEngineCheckpoint, wordFormatEngineInput } from "./docxPackage.js";
+import { docxPreviewBytes, MAX_DOCX_BYTES, WORD_BODY_STRUCTURE, saveWordDocument, wordFormatEngineCheckpoint, wordFormatEngineInput } from "./docxPackage.js";
 import { openWordEngine } from "./openWordEngine.js";
 
 const { React } = globalThis.__taomniHost;
@@ -59,7 +59,7 @@ export function useWordFormatEngine(originalDocument) {
   async function write(edits) {
     const snapshot = edits.get(WORD_BODY_STRUCTURE);
     const body = snapshot && await candidates.current.get(snapshot);
-    return saveDocxCopy(originalDocument, body ? new Map(edits).set(WORD_BODY_STRUCTURE, body) : edits);
+    return saveWordDocument(originalDocument, body ? new Map(edits).set(WORD_BODY_STRUCTURE, body) : edits);
   }
 
   function paginate(edits, cjk, current) {
