@@ -12,7 +12,7 @@ import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues
   workbookPivotBounds, workbookPivotModel } from "./workbookPivots.js";
 import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } from "./workbookStyles.js";
 import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
-import { samePackageMetadata, workbookCalculationRefresh } from "./workbookPackageParts.js";
+import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
@@ -603,19 +603,20 @@ export class WorkbookSession {
     const stylePart = styles && workbookStylePart(this.base);
     const scopes = new Set([...filters.values()].filter((filter) => filter.type === "worksheet")
       .map((filter) => this.sheetIndex(filter.key)));
-    const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
+    const preserved = workbookWithoutStaleChain(this.base, candidate);
+    const changed = [...new Set([...Object.keys(preserved), ...Object.keys(candidate)])];
     let metadataRestored = false;
     for (const part of changed) {
-      if (this.base[part] && candidate[part] && samePart(this.base[part], candidate[part])) continue;
-      if (samePackageMetadata(part, this.base[part], candidate[part])) {
-        candidate[part] = this.base[part];
+      if (preserved[part] && candidate[part] && samePart(preserved[part], candidate[part])) continue;
+      if (samePackageMetadata(part, preserved[part], candidate[part])) {
+        candidate[part] = preserved[part];
         metadataRestored = true;
         continue;
       }
       if (/^xl\/worksheets\/sheet\d+\.xml$/.test(part) || part === "xl/sharedStrings.xml") continue;
       if (part === stylePart) continue;
-      if (part === "xl/workbook.xml" && this.base[part] && candidate[part]) {
-        const base = scopes.size ? workbookWithoutChangedFilterNames(this.base[part], scopes) : this.base[part];
+      if (part === "xl/workbook.xml" && preserved[part] && candidate[part]) {
+        const base = scopes.size ? workbookWithoutChangedFilterNames(preserved[part], scopes) : preserved[part];
         const next = scopes.size ? workbookWithoutChangedFilterNames(candidate[part], scopes) : candidate[part];
         if (samePart(base, next)) continue;
         const recalculating = workbookCalculationRefresh(next, true);
