@@ -18537,11 +18537,17 @@ controls:
   - id: taoffice-word-underline
     selector: '[data-testid="taoffice-word-underline"]'
     kind: interactive
+  - id: taoffice-word-strike
+    selector: '[data-testid="taoffice-word-strike"]'
+    kind: interactive
   - id: taoffice-word-font-family
     selector: '[data-testid="taoffice-word-font-family"]'
     kind: interactive
   - id: taoffice-word-font-size
     selector: '[data-testid="taoffice-word-font-size"]'
+    kind: interactive
+  - id: taoffice-word-font-color
+    selector: '[data-testid="taoffice-word-font-color"]'
     kind: interactive
   - id: taoffice-word-align-left
     selector: '[data-testid="taoffice-word-align-left"]'

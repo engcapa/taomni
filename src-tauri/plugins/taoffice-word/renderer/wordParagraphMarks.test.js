@@ -85,4 +85,30 @@ describe("Word paragraph formatting", () => {
     expect(changed).toContain('<w:u w:val="single"');
     expect(changed).toContain('xml:space="preserve"> Hi');
   });
+
+  it("applies strikethrough and font color, clears theme attributes, and resets to auto cleanly", () => {
+    const docx = openDocx(bytes);
+    const paragraph = docx.paragraphs[2];
+    const range = { index: paragraph.index, start: 0, end: 5 };
+    const edited = (previous, operation) => openDocx(saveDocxCopy(previous,
+      editWordParagraphMarks(previous, new Map(), { ...range, ...operation })));
+    const reopened = edited(edited(docx, { mark: "strike", enabled: true }), { mark: "color", value: "#d9363e" });
+    const model = wordFormatting(reopened.xml);
+    const catalog = wordStyleCatalog(reopened.parts["word/styles.xml"], model, reopened.parts);
+    const runs = wordMarkedRuns(model, catalog, reopened.paragraphs[2], paragraph.text);
+    expect(runs[0].marks).toMatchObject({ strike: true, color: "#D9363E" });
+    expect(runs[1].marks.strike).toBe(false);
+    expect(runs[1].marks.color).toBeUndefined();
+    expect(reopened.xml).toContain('<w:strike w:val="1"');
+    expect(reopened.xml).toContain('<w:color w:val="D9363E"');
+    expect(reopened.xml.indexOf("<w:strike")).toBeLessThan(reopened.xml.indexOf("<w:color"));
+
+    const themed = `<w:document xmlns:w="${ns}"><w:body><w:p><w:r>` +
+      '<w:rPr><w:color w:val="4472C4" w:themeColor="accent1" w:themeTint="BF"/></w:rPr>' +
+      '<w:t>Reset</w:t></w:r></w:p></w:body></w:document>';
+    const reset = patchWordParagraphMarks(themed, { index: 0, start: 0, end: 5, mark: "color", value: "auto" });
+    expect(reset).toContain('<w:color w:val="auto"');
+    expect(reset).not.toContain("w:themeColor");
+    expect(reset).not.toContain("w:themeTint");
+  });
 });

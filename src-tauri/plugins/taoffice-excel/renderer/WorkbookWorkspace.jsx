@@ -141,6 +141,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const findLabel = label("查找", "Find");
   const replaceLabel = label("替换", "Replace");
   const findChord = source.platform === "macos" ? "⌘F" : "Ctrl+F";
+  const replaceChord = source.platform === "macos" ? "⇧⌘H" : "Ctrl+H";
   const groups = [
     { id: "home", label: label("开始", "Home"), groups: [{
       label: label("字体", "Font"),
@@ -182,6 +183,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
             onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
           <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-replace" label={replaceLabel}
+            hint={replaceLabel + " (" + replaceChord + ")"}
             disabled={!permitted} onClick={(event) => setFind({ opener: event.currentTarget })}>
             <Replace size={15} aria-hidden="true" />
           </IconButton>
@@ -312,7 +314,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       }
       if (event.target.closest("input, textarea, select")) return;
       const key = event.key.toLowerCase();
-      if (!find && permitted && modifier && !event.altKey && !event.shiftKey && key === "h") {
+      // Preserve macOS Cmd+H (Hide application); use Shift+Cmd+H on macOS and Ctrl+H elsewhere.
+      const replaceModifier = source.platform === "macos" ? event.metaKey && !event.ctrlKey && event.shiftKey : event.ctrlKey && !event.metaKey && !event.shiftKey;
+      if (!find && permitted && replaceModifier && !event.altKey && key === "h") {
         event.preventDefault();
         event.stopPropagation();
         setFind({ opener: document.activeElement });

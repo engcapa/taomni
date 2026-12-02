@@ -48,6 +48,10 @@ export function validWordFontSize(points) {
   return Number.isFinite(points) && points >= 1 && points <= 1638 && Number.isInteger(points * 2);
 }
 
+export function validWordColor(value) {
+  return value === "auto" || (typeof value === "string" && /^#[0-9a-f]{6}$/iu.test(value));
+}
+
 function halfPoints(raw) {
   const points = Number(raw) / 2;
   return (SIZE.test(raw ?? "") && validWordFontSize(points)) ? points : undefined;
@@ -68,7 +72,7 @@ export function wordRunTypography({ child, attr }, theme, properties, text) {
     size = halfPoints(attr(child(property, "sz"), "val")) ?? size;
     complexSize = halfPoints(attr(child(property, "szCs"), "val")) ?? complexSize;
     const rgb = attr(child(property, "color"), "val");
-    if (rgb) color = /^[a-f\d]{6}$/iu.test(rgb) ? "#" + rgb : undefined;
+    if (rgb) color = /^[a-f\d]{6}$/iu.test(rgb) ? "#" + rgb.toUpperCase() : undefined;
   }
   const complex = COMPLEX_TEXT.test(text);
   const scriptFamily = EAST_ASIAN_TEXT.test(text) ? families.eastAsia : complex ? families.cs : undefined;
@@ -92,13 +96,14 @@ export function wordCssFontFamily(family) {
   return JSON.stringify(family) + ", " + fallback;
 }
 
-export function wordCharacterStyle({ bold, italic, underline, fontFamily, fontSizePt, color }) {
+export function wordCharacterStyle({ bold, italic, underline, strike, fontFamily, fontSizePt, color }) {
+  const decoration = [underline && "underline", strike && "line-through"].filter(Boolean);
   return {
     fontFamily: wordCssFontFamily(fontFamily) ?? "",
     fontSize: fontSizePt == null ? "" : fontSizePt + "pt",
     color: color ?? "",
     fontWeight: bold ? "bold" : "normal",
     fontStyle: italic ? "italic" : "normal",
-    textDecoration: underline ? "underline" : "none",
+    textDecoration: decoration.length ? decoration.join(" ") : "none",
   };
 }

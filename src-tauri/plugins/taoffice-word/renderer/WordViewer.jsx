@@ -103,10 +103,13 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   const format = useWordFormattingRibbon({ document, model, draft, engine: formatEngine, editing: editMode, platform: source.platform, label });
   const baseLayout = useMemo(() => editMode ? wordPageLayout(document, model) : null, [document, editMode, model]);
   const layout = useWordPagination({ document, model, workspace, base: baseLayout, draft, active, composing, engine: formatEngine });
-  const finder = useWordFind({ active, platform: source.platform, workspace, previewFrame, layout, draft, label });
   const [selectedParagraph, setSelectedParagraph] = useState(document.paragraphs[0]?.index);
   const hasTextBox = [...document.textBoxes.values()].some((boxes) => boxes.length);
   const canEdit = !!source.saveCopy && (document.paragraphs.length > 0 || hasTextBox);
+  const finder = useWordFind({
+    active, platform: source.platform, workspace, previewFrame, layout, draft,
+    canReplace: canEdit, onReplace: () => setEditMode(true), label,
+  });
   const saveOriginal = canEdit && !!source.saveOriginal && !legacy;
   const conflict = saveOriginal && draft.error.startsWith("conflict:");
   const copyLabel = legacy ? label("保存 DOCX 副本…", "Save DOCX copy…") : label("另存副本…", "Save a copy…");

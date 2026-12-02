@@ -3,7 +3,7 @@
   "slug": "taoffice-word",
   "name": "TaOffice Word",
   "description": "Edit mixed-format DOCX text, styles, and section orientation. View continuous sections, find and replace text, review comments and tracked changes, and recover drafts. Open DOC, ODT and RTF with optional DOCX conversion. Preview macro-enabled DOCM files read-only.",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

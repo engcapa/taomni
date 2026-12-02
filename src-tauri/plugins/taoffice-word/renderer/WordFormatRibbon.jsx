@@ -1,4 +1,4 @@
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Underline } from "lucide-react";
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Strikethrough, Underline } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { editWordParagraphMarks } from "./docxPackage.js";
 import { alignmentKey } from "./wordFormatting.js";
@@ -10,6 +10,7 @@ const marks = [
   { key: "b", mark: "bold", zh: "加粗", en: "Bold", Icon: Bold },
   { key: "i", mark: "italic", zh: "斜体", en: "Italic", Icon: Italic },
   { key: "u", mark: "underline", zh: "下划线", en: "Underline", Icon: Underline },
+  { mark: "strike", zh: "删除线", en: "Strikethrough", Icon: Strikethrough },
 ];
 const alignments = [
   { key: "l", value: "left", zh: "左对齐", en: "Align left", Icon: AlignLeft },
@@ -20,6 +21,16 @@ const alignments = [
 const fontFamilies = ["Aptos", "Calibri", "Cambria", "Arial", "Times New Roman", "Courier New", "Microsoft YaHei", "SimSun", "KaiTi"];
 const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 24, 36];
 const chineseFontNames = { "Microsoft YaHei": "微软雅黑", "SimSun": "宋体", "KaiTi": "楷体" };
+const fontColors = ["auto", "#1F2937", "#D9363E", "#C25E00", "#1E7B45", "#1D4ED8", "#6D28D9"];
+const colorLabels = {
+  auto: ["自动", "Automatic"],
+  "#1F2937": ["深灰", "Charcoal"],
+  "#D9363E": ["红色", "Red"],
+  "#C25E00": ["橙色", "Orange"],
+  "#1E7B45": ["绿色", "Green"],
+  "#1D4ED8": ["蓝色", "Blue"],
+  "#6D28D9": ["紫色", "Purple"],
+};
 
 export function useWordFormattingRibbon({ document, model, draft, engine, editing, platform, label }) {
   const [selection, setSelection] = React.useState(null);
@@ -97,11 +108,13 @@ export function useWordFormattingRibbon({ document, model, draft, engine, editin
           const title = label(zh, en);
           const state = target && wordSelectedMark(document, model, catalog, draft.edits, target, mark);
           return <IconButton key={mark} className="taoffice-ribbon-icon" label={title}
-            hint={`${title} (${commandPrefix}${key.toUpperCase()})`}
+            hint={key ? `${title} (${commandPrefix}${key.toUpperCase()})` : title}
             disabled={state == null} aria-pressed={state ?? false} data-testid={`taoffice-word-${mark}`}
             aria-describedby={state == null ? explanation : undefined}
             onClick={() => toggle(mark)}><Icon size={15} aria-hidden="true" /></IconButton>;
         })}
+        {fontSelect("color", label("字体颜色", "Font color"), fontColors, "taoffice-word-font-color",
+          (value) => Object.hasOwn(colorLabels, value) ? label(...colorLabels[value]) : value)}
       </div>
       <span className="sr-only" id={explanation}>
         {label("在文档编辑视图中选择正文或表格文字以更改格式。", "Select body or table text in the editor to change character formatting.")}
@@ -144,7 +157,7 @@ export function useWordFormattingRibbon({ document, model, draft, engine, editin
     const index = Number(field.dataset.wordParagraph);
     const key = event.key.toLowerCase();
     const paragraph = alignments.find((command) => command.key === key);
-    const character = marks.find((command) => command.key === key);
+    const character = marks.find((command) => command.key && command.key === key);
     if (paragraph) align(paragraph.value, index);
     else {
       const range = wordParagraphSelection(field);

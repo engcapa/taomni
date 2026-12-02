@@ -1908,8 +1908,10 @@
 - `[data-testid="taoffice-word-bold"]` — interactive — F-FILEOPEN-1.taoffice-word-bold
 - `[data-testid="taoffice-word-italic"]` — interactive — F-FILEOPEN-1.taoffice-word-italic
 - `[data-testid="taoffice-word-underline"]` — interactive — F-FILEOPEN-1.taoffice-word-underline
+- `[data-testid="taoffice-word-strike"]` — interactive — F-FILEOPEN-1.taoffice-word-strike
 - `[data-testid="taoffice-word-font-family"]` — interactive — F-FILEOPEN-1.taoffice-word-font-family
 - `[data-testid="taoffice-word-font-size"]` — interactive — F-FILEOPEN-1.taoffice-word-font-size
+- `[data-testid="taoffice-word-font-color"]` — interactive — F-FILEOPEN-1.taoffice-word-font-color
 - `[data-testid="taoffice-word-align-left"]` — interactive — F-FILEOPEN-1.taoffice-word-align-left
 - `[data-testid="taoffice-word-align-center"]` — interactive — F-FILEOPEN-1.taoffice-word-align-center
 - `[data-testid="taoffice-word-align-right"]` — interactive — F-FILEOPEN-1.taoffice-word-align-right

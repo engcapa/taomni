@@ -21,6 +21,7 @@ export function wordFindGroup({ finder, platform, canEdit, enterEdit, label }) {
         <Search size={15} aria-hidden="true" />
       </IconButton>
       {canEdit && <IconButton className="taomni-btn" data-testid="taoffice-word-replace-open" label={replaceLabel}
+        hint={replaceLabel + (platform === "macos" ? " (⇧⌘H)" : " (Ctrl+H)")}
         onClick={(event) => {
           enterEdit();
           finder.launch(event.currentTarget, true);
