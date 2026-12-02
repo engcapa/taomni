@@ -2103,6 +2103,8 @@
 - `[data-testid="taoffice-pdf-zoom-out"]` — interactive — F-FILEOPEN-1.taoffice-pdf-zoom-out
 - `[data-testid="taoffice-pdf-zoom-slider"]` — interactive — F-FILEOPEN-1.taoffice-pdf-zoom-slider
 - `[data-testid="taoffice-pdf-fit"]` — interactive — F-FILEOPEN-1.taoffice-pdf-fit
+- `[data-testid="taoffice-pdf-select-tool"]` — interactive — F-FILEOPEN-1.taoffice-pdf-select-tool
+- `[data-testid="taoffice-pdf-hand-tool"]` — interactive — F-FILEOPEN-1.taoffice-pdf-hand-tool
 - `[data-testid="taoffice-pdf-rotate"]` — interactive — F-FILEOPEN-1.taoffice-pdf-rotate
 - `[data-testid="taoffice-pdf-page-error"]` — display — F-FILEOPEN-1.taoffice-pdf-page-error
 - `[data-testid="taoffice-pdf-error"]` — display — F-FILEOPEN-1.taoffice-pdf-error

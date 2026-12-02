@@ -115,6 +115,14 @@
   overflow: auto;
   overflow-anchor: none;
 }
+.taoffice-pdf-reading-tools { display: flex; align-items: center; gap: .25em; }
+.taoffice-pdf-reading-tools .taomni-btn[aria-pressed="true"] {
+  background: var(--taomni-selected);
+  border-color: var(--taomni-selected-border);
+}
+.taoffice-pdf-viewport[data-reading-tool="hand"] { cursor: grab; }
+.taoffice-pdf-viewport[data-panning="true"] { cursor: grabbing; }
+.taoffice-pdf-viewport[data-reading-tool="hand"] .textLayer { user-select: none; }
 .taoffice-pdf-pages { position: relative; min-width: 100%; }
 .taoffice-pdf-page-slot {
   position: absolute;

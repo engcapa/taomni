@@ -19125,6 +19125,12 @@ controls:
   - id: taoffice-pdf-fit
     selector: '[data-testid="taoffice-pdf-fit"]'
     kind: interactive
+  - id: taoffice-pdf-select-tool
+    selector: '[data-testid="taoffice-pdf-select-tool"]'
+    kind: interactive
+  - id: taoffice-pdf-hand-tool
+    selector: '[data-testid="taoffice-pdf-hand-tool"]'
+    kind: interactive
   - id: taoffice-pdf-rotate
     selector: '[data-testid="taoffice-pdf-rotate"]'
     kind: interactive

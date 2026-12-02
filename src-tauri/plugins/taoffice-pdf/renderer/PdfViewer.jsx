@@ -10,12 +10,15 @@ import { PdfPassword } from "./PdfPassword.jsx";
 import { PdfForms } from "./PdfForms.jsx";
 import { PdfEditPanel } from "./PdfEditPanel.jsx";
 import { PdfTextMarkupCommands } from "./PdfTextMarkupCommands.jsx";
-import { PDF_DEFAULT_HIGHLIGHT, pdfTextSelection, selectedPdfTextQuads } from "./pdfTextMarkup.js";
+import { PDF_DEFAULT_HIGHLIGHT, selectedPdfTextQuads } from "./pdfTextMarkup.js";
 import { PdfProtection } from "./PdfProtection.jsx";
 import { PdfReadingBar } from "./PdfReadingBar.jsx";
+import { PdfReadingTools } from "./PdfReadingTools.jsx";
 import { PdfRibbon } from "./PdfRibbon.jsx";
 import { changePageLayout, originalPages } from "./pdfEditorState.js";
 import { usePdfForms } from "./usePdfForms.js";
+import { usePdfHandTool } from "./usePdfHandTool.js";
+import { usePdfTextSelection } from "./usePdfTextSelection.js";
 import { openPdfHost } from "./pdfHost.js";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
@@ -40,6 +43,7 @@ export default function PdfViewer({ document: source, active, api }) {
   const [pageJump, setPageJump] = useState(0);
   const [zoom, setZoom] = useState(null);
   const [rotation, setRotation] = useState(0);
+  const [readingTool, setReadingTool] = useState("select");
   const [navigation, setNavigation] = useState("thumbnails");
   const [searchOpen, setSearchOpen] = useState(false);
   const [tab, setTab] = useState("home");
@@ -82,6 +86,8 @@ export default function PdfViewer({ document: source, active, api }) {
   const strip = usePdfPageStrip({ pdf, layout: draft.layout, viewport, page: currentPage, jump: pageJump,
     zoom, rotation, active, onPage: selectPage });
   const { scale } = strip;
+  const handTool = usePdfHandTool(active && Boolean(pdf && selected) && readingTool === "hand");
+  const textSelection = usePdfTextSelection(viewport, ribbon, active && Boolean(pdf) && readingTool === "select" && !tool);
 
   useEffect(() => {
     let alive = true;
@@ -151,6 +157,7 @@ export default function PdfViewer({ document: source, active, api }) {
     setPageError(false);
   }
   function go(number, limit = pageCount) {
+    if (number !== currentPage) textSelection.discard();
     selectPage(Math.max(1, Math.min(number, limit || 1)));
     setPageJump((value) => value + 1);
   }
@@ -168,13 +175,27 @@ export default function PdfViewer({ document: source, active, api }) {
       setTool("");
       setFieldListOpen(false);
     }
-    if (next === "form") setFillForm(true);
+    if (next === "form") setFormMode(true);
     setTab(next);
     setRibbonExpanded(true);
   }
   function toggleRibbon() {
     if (ribbonExpanded) setTool("");
     setRibbonExpanded(!ribbonExpanded);
+  }
+  function selectReadingTool(next) {
+    setReadingTool(next);
+    setFillForm(false);
+    setTool("");
+    if (next === "hand") textSelection.discard();
+  }
+  function setFormMode(enabled) {
+    if (enabled) setReadingTool("select");
+    setFillForm(enabled);
+  }
+  function selectAnnotationTool(next) {
+    if (next) setReadingTool("select");
+    setTool(next);
   }
   function pageAction(action) {
     if (!selected) return;
@@ -187,7 +208,7 @@ export default function PdfViewer({ document: source, active, api }) {
   }
   function markSelectedText(kind, color) {
     if (!active || !draft.canAnnotate || draft.saving || tool) return false;
-    const selection = pdfTextSelection(viewport.current);
+    const selection = textSelection.read();
     if (!selection) return false;
     const number = Number(selection.page.dataset.sourcePage);
     const item = strip.visible.find((entry) => entry.number === number);
@@ -298,6 +319,8 @@ export default function PdfViewer({ document: source, active, api }) {
             onClick={(event) => searchOpen ? closeSearch() : openSearch(event.currentTarget)}>
             {label("查找文字", "Find text")}
           </Button>
+          <PdfReadingTools label={label} ready={Boolean(pdf && selected)} readingTool={readingTool}
+            onChange={selectReadingTool} />
           <Button data-testid="taoffice-pdf-outline-toggle" disabled={!pdf} aria-expanded={navigation === "outline"}
             onClick={(event) => toggleNavigation("outline", event.currentTarget)}>
             {label("大纲", "Outline")}
@@ -313,9 +336,9 @@ export default function PdfViewer({ document: source, active, api }) {
         if (!selected) return null;
         return <>
           <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
-            onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
+            onPageAction={pageAction} annotations={annotations} tool={tool} onTool={selectAnnotationTool} note={note} onNote={setNote}
             onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active}
-            textMarkup={current === "annotate" && <PdfTextMarkupCommands label={label} viewport={viewport}
+            textMarkup={current === "annotate" && <PdfTextMarkupCommands label={label} selected={textSelection.selected}
               disabled={!active || draft.saving || !draft.canAnnotate} areaTool={Boolean(tool)}
               color={highlightColor} onColor={setHighlightColor} onMark={markSelectedText} />}
             onPartitioned={(remaining) => go(currentPage, remaining.length)} tab={current} />
@@ -348,7 +371,8 @@ export default function PdfViewer({ document: source, active, api }) {
         onSelectPage={go} onGoSource={goSource} onClose={() => closeNavigation()} label={label}
         onMode={(mode) => { focusRailPanel.current = false; setNavigation(mode); }} />}
       <div className="taoffice-pdf-viewport" ref={viewport} tabIndex={0} aria-label={source.name}
-        data-testid="taoffice-pdf-viewport" onScroll={strip.onScroll} onKeyDown={onViewportKey}>
+        data-testid="taoffice-pdf-viewport" data-reading-tool={pdf ? readingTool : undefined}
+        {...handTool} onScroll={strip.onScroll} onKeyDown={onViewportKey}>
         {failure && <div className="taoffice-pdf-error">
           <p role="alert" data-testid="taoffice-pdf-error">{label("无法读取 PDF。", "Cannot read PDF.")} {failure}</p>
           <button type="button" className="taomni-btn" data-testid="taoffice-pdf-retry"
@@ -380,7 +404,7 @@ export default function PdfViewer({ document: source, active, api }) {
       onPageInput={setPageInput} onPageError={setPageError} go={go} scale={scale}
       changeZoom={changeZoom} setZoom={setZoom}
       rotate={() => setRotation((value) => (value + 90) % 360)} encrypted={Boolean(engine?.host?.info.encrypted)}
-      fillForm={canFillForm ? fillForm : undefined} onToggleFillForm={() => setFillForm((enabled) => !enabled)}
+      fillForm={canFillForm ? fillForm : undefined} onToggleFillForm={() => setFormMode(!fillForm)}
       label={label} />
   </div>;
 }
