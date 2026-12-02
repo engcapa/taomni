@@ -1,4 +1,5 @@
 import { SaxesParser } from "saxes";
+import { slideParagraphAlignmentKey, validSlideParagraphAlignment } from "./slideParagraphAlignment.js";
 import { redistributeText, slideEditText, validStyledRuns } from "./slideTextFormat.js";
 
 export const MAX_SLIDE_TEXT = 4096;
@@ -52,7 +53,10 @@ export function slideParagraphs(xml) {
     }
 
     if (!paragraph && drawing(tag, "p") && supportsTextBody(stack)) {
-      paragraph = { depth: stack.length, supported: true, spans: [], visualText: "", shapeId: shapeIds.get(stack.at(-3)) };
+      paragraph = {
+        depth: stack.length, supported: true, spans: [], visualText: "", shapeId: shapeIds.get(stack.at(-3)),
+        prefix: tag.prefix, contentStart: parser.position,
+      };
       return;
     }
     if (!paragraph) return;
@@ -60,6 +64,14 @@ export function slideParagraphs(xml) {
     const child = stack[paragraph.depth];
     if (depth === 1 && drawing(tag, "r")) {
       run = { start: xml.lastIndexOf("<", parser.position - 1), contentStart: parser.position, prefix: tag.prefix };
+    }
+    if (depth === 1 && drawing(tag, "pPr")) {
+      if (paragraph.properties || paragraph.spans.length) paragraph.supported = false;
+      const level = Number(tag.attributes.lvl?.value);
+      paragraph.properties = {
+        start: xml.lastIndexOf("<", parser.position - 1), end: parser.position,
+        alignment: tag.attributes.algn?.value, level: Number.isInteger(level) && level >= 0 && level < 9 ? level : 0,
+      };
     }
     if (depth === 2 && drawing(child, "pPr") && drawing(tag, "defRPr")) {
       paragraph.defaults = tag.attributes;
@@ -112,7 +124,8 @@ export function slideParagraphs(xml) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
       if (paragraph.visualText.trim()) visible.push(paragraph.visualText);
       if (paragraph.supported && paragraph.spans.length && validSlideText(text)) {
-        paragraphs.push({ index: paragraphs.length, text, spans: paragraph.spans, shapeId: paragraph.shapeId, defaults: paragraph.defaults });
+        const { spans, shapeId, defaults, properties, prefix, contentStart } = paragraph;
+        paragraphs.push({ index: paragraphs.length, text, spans, shapeId, defaults, properties, prefix, contentStart });
       }
       paragraph = undefined;
     }
@@ -151,16 +164,20 @@ function runProperties(xml, run, { bold, italic, underline, strike, fontSizePt }
     return xml.slice(run.start, run.contentStart) + "<" + name + attributeText(updates) + "/>";
   }
   const { start, end } = run.properties;
+  return xml.slice(run.start, start) + updateTagAttributes(xml.slice(start, end), updates);
+}
+
+function updateTagAttributes(tag, updates) {
   // Scan each complete attribute, including quoted values that can contain an equals sign.
-  const tag = xml.slice(start, end).replace(/(\s+)([^\s=]+)(\s*=\s*)(["'])(.*?)\4/gsu,
+  const updated = tag.replace(/(\s+)([^\s=]+)(\s*=\s*)(["'])(.*?)\4/gsu,
     (source, whitespace, name, equals, quote) => {
       if (!updates.has(name)) return source;
       const value = updates.get(name);
       updates.delete(name);
       return whitespace + name + equals + quote + value + quote;
     });
-  const endTag = tag.endsWith("/>") ? "/>" : ">";
-  return xml.slice(run.start, start) + tag.slice(0, -endTag.length) + attributeText(updates) + endTag;
+  const endTag = updated.endsWith("/>") ? "/>" : ">";
+  return updated.slice(0, -endTag.length) + attributeText(updates) + endTag;
 }
 
 function attributeText(attributes) {
@@ -193,10 +210,27 @@ function patchStyledRuns(xml, paragraph, pieces, segments, cursor) {
   return cursor;
 }
 
+function patchParagraphAlignment(xml, paragraph, alignment, segments, cursor) {
+  if (!validSlideParagraphAlignment(alignment)) throw new Error("Invalid PowerPoint paragraph alignment.");
+  const { properties, prefix, contentStart } = paragraph;
+  if (properties?.alignment === alignment) return cursor;
+  const updates = new Map([["algn", alignment]]);
+  if (properties) {
+    const { start, end } = properties;
+    segments.push(xml.slice(cursor, start), updateTagAttributes(xml.slice(start, end), updates));
+    return end;
+  }
+  const name = prefix ? prefix + ":pPr" : "pPr";
+  segments.push(xml.slice(cursor, contentStart), "<" + name + attributeText(updates) + "/>");
+  return contentStart;
+}
+
 export function patchSlideText(xml, paragraphs, edits) {
   const segments = [];
   let cursor = 0;
   for (const paragraph of paragraphs) {
+    const alignmentKey = slideParagraphAlignmentKey(paragraph.id);
+    if (edits.has(alignmentKey)) cursor = patchParagraphAlignment(xml, paragraph, edits.get(alignmentKey), segments, cursor);
     if (!edits.has(paragraph.id)) continue;
     const value = edits.get(paragraph.id);
     if (Array.isArray(value) && !validStyledRuns(paragraph, value)) throw new Error("Invalid PowerPoint text formatting.");

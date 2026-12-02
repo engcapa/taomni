@@ -1,11 +1,13 @@
 import { workbookRangeAddress } from "./workbookTables.js";
 
 const horizontal = Object.freeze({ Left: "left", Center: "center", Right: "right" });
+const vertical = new Map([["Top", "top"], ["Center", "middle"], ["Bottom", "bottom"],
+  ["Justify", "justify"], ["Distributed", "distributed"]]);
 export const workbookStyleFields = [
-  "fontFamily", "fontSize", "bold", "italic", "strikethrough",
-  "textColor", "fillColor", "horizontalAlignment", "textWrapping",
+  "fontFamily", "fontSize", "bold", "italic", "underline", "strikethrough",
+  "textColor", "fillColor", "horizontalAlignment", "verticalAlignment", "textWrapping",
 ];
-const booleanFields = new Set(["bold", "italic", "strikethrough"]);
+const booleanFields = new Set(["bold", "italic", "underline", "strikethrough"]);
 const hexColor = /^#[0-9a-f]{6}$/i;
 const fontName = /^[^\u0000-\u001f\u007f]{1,120}$/u;
 
@@ -13,6 +15,10 @@ export function workbookStylePatch(field, value) {
   if (field === "horizontalAlignment") {
     if (!Object.values(horizontal).includes(value)) throw new Error("Choose a supported horizontal alignment.");
     return { horizontalAlignment: value };
+  }
+  if (field === "verticalAlignment") {
+    if (!["top", "middle", "bottom"].includes(value)) throw new Error("Choose a supported vertical alignment.");
+    return { verticalAlignment: value };
   }
   if (booleanFields.has(field)) {
     if (typeof value !== "boolean") throw new Error("Choose a valid text formatting toggle.");
@@ -34,6 +40,25 @@ export function workbookStylePatch(field, value) {
   if (value === null) return { clear: [field] };
   if (typeof value !== "string" || !hexColor.test(value)) throw new Error("Choose a valid six-digit color.");
   return { [field]: value };
+}
+
+function verticalValue(alignment) {
+  return vertical.get(alignment.v) ?? "bottom";
+}
+
+export function workbookAppearanceTargets(handle, sheet, start, end, field, value) {
+  const { formats, columns, sourceStyles } = handle.captureFormat(sheet, workbookRangeAddress(start, end));
+  const targets = new Map();
+  formats.forEach(({ font, alignment }, offset) => {
+    const matches = field === "underline" ? (value ? font.underline && !font.underline_style : !font.underline)
+      : verticalValue(alignment) === value;
+    if (matches) return;
+    const row = start.row + Math.floor(offset / columns);
+    const column = start.column + offset % columns;
+    if (!targets.has(row)) targets.set(row, []);
+    targets.get(row).push({ column, style: sourceStyles?.[offset] });
+  });
+  return targets;
 }
 
 function projectedColor(value) {
@@ -70,7 +95,12 @@ export function projectWorkbookStyles(handle, index, start, end, normalFont) {
     if (Number.isFinite(font.size_pt) && font.size_pt !== normalFont?.size_pt) style.fontSize = font.size_pt;
     if (font.bold) style.bold = true;
     if (font.italic) style.italic = true;
+    if (font.underline) {
+      style.underline = true;
+      if (font.underline_style) style.underlineStyle = font.underline_style;
+    }
     if (font.strike) style.strikethrough = true;
+    if (alignment.v) style.verticalAlignment = verticalValue(alignment);
     if (alignment.wrap_text) style.textWrapping = "wrap";
     if (colorFields) Object.assign(style, colorFields);
     return Object.keys(style).length ? style : undefined;
@@ -81,7 +111,7 @@ export function workbookSelectionStyle(cells, { start, end }, defaultStyle) {
   const area = cells.filter(({ row, column }) => row >= start.row && row <= end.row
     && column >= start.column && column <= end.column);
   return Object.fromEntries(workbookStyleFields.map((field) => {
-    const fallback = defaultStyle?.[field] ?? null;
+    const fallback = defaultStyle?.[field] ?? (field === "verticalAlignment" ? "bottom" : null);
     const values = new Set(area.map((cell) => cell.style?.[field] ?? fallback));
     return [field, { value: values.size === 1 ? values.values().next().value : null, mixed: values.size > 1 }];
   }));

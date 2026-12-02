@@ -1,7 +1,7 @@
 import { deflateSync, inflateSync, unzipSync, zipSync } from "fflate";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
-import { defaultHeaderPaths, readWordTextBoxes } from "./wordTextBoxes.js";
+import { readWordTextBoxes, wordHeaderSections } from "./wordTextBoxes.js";
 import { changeWordParagraph } from "./wordParagraphStructure.js";
 import { patchWordParagraphMarks } from "./wordParagraphMarks.js";
 import { mergeWordEngineParagraph, wordEngineOperation } from "./wordEngineValidation.js";
@@ -60,16 +60,20 @@ export function openDocx(bytes) {
 function documentWithBody(docx, xml) {
   const { parts, editable } = docx;
   const paragraphs = editableParagraphs(xml);
-  const headerPaths = editable && Object.keys(parts).some((path) => /^word\/header.*\.xml$/u.test(path))
-    ? defaultHeaderPaths(wordFormatting(xml), parts) : [];
+  const headers = editable && Object.keys(parts).some((path) => /^word\/header.*\.xml$/u.test(path))
+    ? wordHeaderSections(wordFormatting(xml), parts) : { sections: [], alternate: false };
   const textBoxes = new Map();
   if (editable) {
     textBoxes.set(DOCX_DOCUMENT, readWordTextBoxes(xml, DOCX_DOCUMENT));
-    for (const path of new Set(headerPaths.filter((path) => path && parts[path]))) {
+    const paths = new Set(headers.sections.flatMap(({ references, titlePage }) => references
+      .filter(({ type }) => type === "default" || type === "even" && headers.alternate || type === "first" && titlePage)
+      .map(({ path }) => path)));
+    for (const path of paths) {
+      if (!path || !parts[path]) continue;
       textBoxes.set(path, readWordTextBoxes(decoder.decode(parts[path]), path));
     }
   }
-  return { ...docx, xml, paragraphs: editable ? paragraphs : [], textBoxes, headerPaths };
+  return { ...docx, xml, paragraphs: editable ? paragraphs : [], textBoxes, headers };
 }
 
 function reviewParts(value) {

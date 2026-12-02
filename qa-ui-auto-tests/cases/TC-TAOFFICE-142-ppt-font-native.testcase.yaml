@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-142
-title: PowerPoint saves selected character formatting from the signed module
-description: Format a mixed text selection in the native WebView, save the original PPTX, and reopen it to verify neighboring runs and the second slide.
+title: PowerPoint saves selected character styles and paragraph alignment from the signed module
+description: Format a mixed selection and align its paragraph in the native WebView. Save the original PPTX and reopen it to verify the round trip.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06, UI-PAT-15]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -121,6 +121,17 @@ steps:
       && document.activeElement.children[2].dataset.pointSize === '22'
       && getComputedStyle(document.activeElement.children[3]).textDecorationLine === 'none'
       && document.activeElement.children[3].dataset.pointSize === '22'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-left"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph-align-center"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: center}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+z, macos_key: Meta+z}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: left}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: center}
+- eval_readonly: {expression: "document.getSelection().toString() === 'Pilot m'"}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+r, macos_key: Meta+r}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
@@ -165,6 +176,8 @@ steps:
       && document.activeElement.children[2].dataset.pointSize === '22'
       && getComputedStyle(document.activeElement.children[3]).textDecorationLine === 'none'
       && document.activeElement.children[3].dataset.pointSize === '22'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-right"]', name: aria-pressed, equals: 'true'}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
 - screenshot: ppt-font-native-reopened.png
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
 - press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
@@ -176,7 +189,7 @@ verification:
   - id: signed-slide-character-formatting
     ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-PAT-15]
     requirement: The independently signed native renderer formats the actual selected characters, keeps neighbors intact and reads the result back from the saved original.
-    actions: [11, 22, 31, 34, 36, 42, 44, 55, 57, 59, 62, 64, 69, 71, 78, 80, 88]
+    actions: [11, 22, 31, 34, 36, 42, 44, 55, 57, 59, 62, 64, 80, 82, 89, 91, 101]
     checkpoints:
     - {step: 21, expectation: Font formatting is disabled until there is a text selection.}
     - {step: 23, expectation: Enter moves focus from the shape to its text editor.}
@@ -199,17 +212,32 @@ verification:
     - {step: 65, expectation: Selecting a font size returns focus to the text box.}
     - {step: 66, expectation: Selected runs show underline and 28-point font size.}
     - {step: 67, expectation: Adjacent runs remain plain and 22-point before saving.}
-    - {step: 68, expectation: Before save the original still matches the fixture digest.}
-    - {step: 70, expectation: The document acknowledges the successful original save.}
-    - {step: 72, expectation: Escape returns focus to the same shape.}
-    - {step: 81, expectation: Reopening preserves the four run spans.}
-    - {step: 82, expectation: Reopening reads bold and italic on the selected runs.}
-    - {step: 83, expectation: Reopening reads the unchanged weight and italic styles on adjacent runs.}
-    - {step: 84, expectation: Reopening reads underline and 28-point font size on selected runs.}
-    - {step: 85, expectation: Reopening reads no decoration and 22-point size on adjacent runs.}
-    - {step: 89, expectation: The second slide renders with its original title.}
-    - {step: 90, expectation: The native renderer reports no runtime errors.}
-    results: [21, 23, 32, 33, 35, 37, 38, 39, 40, 41, 43, 45, 46, 47, 58, 60, 61, 63, 65, 66, 67, 68, 70, 72, 81, 82, 83, 84, 85, 89, 90]
+    - {step: 79, expectation: Before save the original still matches the fixture digest.}
+    - {step: 81, expectation: The document acknowledges the successful original save.}
+    - {step: 83, expectation: Escape returns focus to the same shape.}
+    - {step: 92, expectation: Reopening preserves the four run spans.}
+    - {step: 93, expectation: Reopening reads bold and italic on the selected runs.}
+    - {step: 94, expectation: Reopening reads the unchanged weight and italic styles on adjacent runs.}
+    - {step: 95, expectation: Reopening reads underline and 28-point font size on selected runs.}
+    - {step: 96, expectation: Reopening reads no decoration and 22-point size on adjacent runs.}
+    - {step: 102, expectation: The second slide renders with its original title.}
+    - {step: 103, expectation: The native renderer reports no runtime errors.}
+    results: [21, 23, 32, 33, 35, 37, 38, 39, 40, 41, 43, 45, 46, 47, 58, 60, 61, 63, 65, 66, 67, 79, 81, 83, 92, 93, 94, 95, 96, 102, 103]
+  - id: signed-slide-paragraph-alignment
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06]
+    requirement: The signed renderer aligns the active paragraph and preserves the computed alignment after an original save and reopen.
+    actions: [69, 71, 73, 76, 80, 90, 91]
+    checkpoints:
+    - {step: 68, expectation: Left is pressed for the original paragraph.}
+    - {step: 70, expectation: Enter on Center aligns the active paragraph.}
+    - {step: 72, expectation: One undo restores the original left alignment.}
+    - {step: 74, expectation: One redo restores center alignment.}
+    - {step: 75, expectation: The same character range remains selected across alignment and history.}
+    - {step: 77, expectation: The platform Right shortcut affects the complete active paragraph.}
+    - {step: 78, expectation: Focus remains on the text editor.}
+    - {step: 97, expectation: Right is pressed after opening the saved file.}
+    - {step: 98, expectation: The text editor renders the reopened paragraph aligned right.}
+    results: [68, 70, 72, 74, 75, 77, 78, 97, 98]
   visual:
   - {check: Reopened slide text styles, method: automated, reason: The case reads and captures the visible run styles after reopening.}
   native:

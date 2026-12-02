@@ -1,4 +1,5 @@
 import { validSlideText } from "./slideText.js";
+import { paragraphAlignmentCss } from "./slideParagraphAlignment.js";
 import { replaceStyledSlideText, richSlideText, slideEditText, slideMark, slideRunPointSize } from "./slideTextFormat.js";
 import { restoreSlideTextSelection, slideTextSelection } from "./slideTextSelection.js";
 
@@ -25,12 +26,12 @@ function paint(field, paragraph, runs, scale) {
   }));
 }
 
-export function SlideParagraphInput({ paragraph, value, onEdit, inputRef, label, scale, font, platform, onEscape }) {
+export function SlideParagraphInput({ paragraph, value, alignment, onEdit, inputRef, label, scale, textCommands, platform, onEscape }) {
   const field = React.useRef(null);
   const composing = React.useRef(null);
   const imeEscape = React.useRef(false);
   const lastRange = React.useRef(null);
-  const { report, forget } = font ?? {};
+  const { report, forget } = textCommands ?? {};
   const text = slideEditText(paragraph, value);
   const runs = React.useMemo(() => richSlideText(paragraph, value), [paragraph, value]);
   const setField = React.useCallback((node) => {
@@ -127,12 +128,13 @@ export function SlideParagraphInput({ paragraph, value, onEdit, inputRef, label,
     } else if (event.key === "Escape") {
       onEscape(event);
     } else {
-      font?.shortcut(event, paragraph, text);
+      textCommands?.shortcut(event, paragraph, text);
     }
   }
 
   return <div ref={setField} className="taoffice-ppt-paragraph-input" contentEditable role="textbox"
     aria-multiline="false" aria-label={label} data-testid="taoffice-ppt-canvas-text" spellCheck={false}
+    style={{ textAlign: paragraphAlignmentCss(alignment) }}
     onFocus={reportSelection} onPointerUp={reportSelection} onInput={change} onPaste={paste}
     onKeyDown={keyDown} onKeyUp={(event) => {
       // WebKitGTK can deliver only Escape's release to an editable field.

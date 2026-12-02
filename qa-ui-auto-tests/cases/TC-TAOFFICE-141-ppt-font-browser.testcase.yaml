@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-141
-title: PowerPoint formats a mixed selection in the slide canvas
-description: Toggle bold and italic on a partial mixed selection with the Home ribbon and keyboard. Verify selection, visible styles, IME, history and the saved copy.
+title: PowerPoint formats a mixed selection and aligns its paragraph
+description: Format a mixed selection and align its paragraph from the Home ribbon and keyboard. Verify selection, history, IME and the saved copy.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-ppt, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-INP-06, UI-KEY-03, UI-KEY-04, UI-TIP-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-INP-06, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06, UI-TIP-02, UI-PAT-15]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -169,9 +169,32 @@ steps:
       && document.activeElement.children[2].dataset.pointSize === '22'
       && getComputedStyle(document.activeElement.children[3]).textDecorationLine === 'none'
       && document.activeElement.children[3].dataset.pointSize === '22'
+- assert_element_geometry: {selector: '[data-testid^="taoffice-ppt-paragraph-align-"]', min_width: 24, min_height: 24, min_count: 3, viewport_margin: 0}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-left"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="taoffice-ppt-paragraph-align-center"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-center"]', name: aria-pressed, equals: 'true'}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: center}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- eval_readonly: {expression: "document.getSelection().toString() === 'Pilot m'"}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+z, macos_key: Meta+z}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: left}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: center}
+- press: ArrowRight
+- eval_readonly: {expression: document.getSelection().isCollapsed}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph-align-right"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-right"]', name: aria-pressed, equals: 'true'}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- click: '[data-testid="taoffice-ppt-paragraph-align-left"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: left}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+r, macos_key: Meta+r}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
+- screenshot: ppt-paragraph-alignment.png
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Pilot moves with approval"]'
 - assert_disabled: '[data-testid="taoffice-ppt-font-bold"]'
+- assert_disabled: '[data-testid="taoffice-ppt-paragraph-align-left"]'
 - wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
 - screenshot: ppt-font-rendered.png
 - assert_download:
@@ -186,7 +209,7 @@ verification:
   - id: slide-character-formatting
     ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-03, UI-TIP-02, UI-PAT-15]
     requirement: The Home font toggles reflect and format the current partial text selection. The same selection retains focus after pointer and keyboard commands.
-    actions: [15, 17, 24, 29, 32, 46, 48, 60, 69, 71, 73, 75, 80, 84]
+    actions: [15, 17, 24, 29, 32, 46, 48, 60, 69, 71, 73, 75, 80, 106]
     checkpoints:
     - {step: 13, expectation: Bold is disabled when no slide text is selected.}
     - {step: 14, expectation: A visible description explains how to enable the commands.}
@@ -214,13 +237,13 @@ verification:
     - {step: 81, expectation: Changing the font size dropdown returns focus to the slide text.}
     - {step: 82, expectation: Selected runs render with underline and 28-point font size.}
     - {step: 83, expectation: Adjacent unselected runs keep no decoration and 22-point size.}
-    - {step: 85, expectation: Escape returns focus to the canvas object.}
-    - {step: 86, expectation: Formatting disables when editing ends.}
-    results: [13, 14, 25, 26, 27, 28, 30, 31, 33, 34, 35, 36, 37, 38, 47, 49, 50, 51, 70, 72, 74, 76, 77, 81, 82, 83, 85, 86]
+    - {step: 107, expectation: Escape returns focus to the canvas object.}
+    - {step: 108, expectation: Formatting disables when editing ends.}
+    results: [13, 14, 25, 26, 27, 28, 30, 31, 33, 34, 35, 36, 37, 38, 47, 49, 50, 51, 70, 72, 74, 76, 77, 81, 82, 83, 107, 108]
   - id: slide-format-history-and-save
     ui_standard: [UI-INP-06, UI-KEY-04]
     requirement: Undo and redo apply one operation to the selection. IME input commits as text, and the finished slide can be rendered and saved.
-    actions: [40, 42, 53, 56, 78, 84, 89]
+    actions: [40, 42, 53, 56, 78, 106, 112]
     checkpoints:
     - {step: 41, expectation: Undo restores the mixed Italic value.}
     - {step: 43, expectation: Redo restores the four run spans.}
@@ -232,11 +255,32 @@ verification:
     - {step: 58, expectation: One undo keeps bold and italic on the selected runs.}
     - {step: 59, expectation: One undo keeps the adjacent runs unchanged.}
     - {step: 79, expectation: Undo clears the strikethrough override while keeping underline intact.}
-    - {step: 87, expectation: The sandbox renders the formatted slide after editing.}
-    - {step: 89, expectation: The copy preserves the secondary slide and its chart along with the notes.}
-    - {step: 90, expectation: The original still matches the fixture digest.}
-    - {step: 91, expectation: The renderer reports no runtime errors.}
-    results: [41, 43, 44, 45, 54, 55, 57, 58, 59, 79, 87, 89, 90, 91]
+    - {step: 110, expectation: The sandbox renders the formatted slide after editing.}
+    - {step: 112, expectation: The copy preserves the secondary slide and its chart along with the notes.}
+    - {step: 113, expectation: The original still matches the fixture digest.}
+    - {step: 114, expectation: The renderer reports no runtime errors.}
+    results: [41, 43, 44, 45, 54, 55, 57, 58, 59, 79, 110, 112, 113, 114]
+  - id: slide-paragraph-alignment
+    ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06]
+    requirement: The Home Paragraph group changes the active paragraph alignment from a caret or partial text selection. Selection, focus and one-step history are preserved.
+    actions: [86, 91, 93, 95, 97, 101, 103, 106]
+    checkpoints:
+    - {step: 84, expectation: All three alignment buttons have a usable target.}
+    - {step: 85, expectation: Left is pressed for the original paragraph.}
+    - {step: 87, expectation: The Center button is pressed after activation.}
+    - {step: 88, expectation: Center alignment applies to the entire paragraph control.}
+    - {step: 89, expectation: Pointer activation keeps focus in the canvas text.}
+    - {step: 90, expectation: The same partial character selection remains active.}
+    - {step: 92, expectation: One undo returns to left alignment.}
+    - {step: 94, expectation: One redo restores center alignment.}
+    - {step: 96, expectation: ArrowRight collapses the text selection to a caret.}
+    - {step: 98, expectation: Enter activates the Right button.}
+    - {step: 99, expectation: The paragraph aligns right with a collapsed selection.}
+    - {step: 100, expectation: Keyboard activation restores focus to the paragraph.}
+    - {step: 102, expectation: The Left button restores left alignment.}
+    - {step: 104, expectation: The platform Right shortcut applies right alignment.}
+    - {step: 109, expectation: Alignment is disabled after leaving text editing.}
+    results: [84, 85, 87, 88, 89, 90, 92, 94, 96, 98, 99, 100, 102, 104, 109]
   visual:
   - {check: Selected and adjacent text styles, method: automated, reason: The case reads the rendered run styles and captures the selection and slide.}
   native:

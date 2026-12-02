@@ -502,27 +502,27 @@
   font-size: var(--taomni-fs-small);
 }
 
-.taoffice-ppt-font-toggle {
+.taoffice-ppt-format-toggle {
   border: 1px solid transparent;
 }
 
-.taoffice-ppt-font-toggle[aria-pressed="true"],
-.taoffice-ppt-font-toggle[aria-pressed="mixed"] {
+.taoffice-ppt-format-toggle[aria-pressed="true"],
+.taoffice-ppt-format-toggle[aria-pressed="mixed"] {
   background: var(--taomni-selected);
   color: var(--taomni-selected-text, var(--taomni-text));
   border-color: var(--taomni-selected-border);
 }
 
-.taoffice-ppt-font-toggle[aria-pressed="true"]:hover,
-.taoffice-ppt-font-toggle[aria-pressed="mixed"]:hover {
+.taoffice-ppt-format-toggle[aria-pressed="true"]:hover,
+.taoffice-ppt-format-toggle[aria-pressed="mixed"]:hover {
   border-style: double;
 }
 
-.taoffice-ppt-font-toggle[aria-pressed="mixed"] {
+.taoffice-ppt-format-toggle[aria-pressed="mixed"] {
   border-style: dashed;
 }
 
-.taoffice-ppt-font-hint {
+.taoffice-ppt-format-hint {
   max-width: 12ch;
   white-space: normal;
   color: var(--taomni-text-muted);

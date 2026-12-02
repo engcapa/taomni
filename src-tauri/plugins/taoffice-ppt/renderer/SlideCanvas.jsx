@@ -1,6 +1,7 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { SlideParagraphInput } from "./SlideParagraphInput.jsx";
+import { slideParagraphAlignmentKey } from "./slideParagraphAlignment.js";
 import { slideEditText } from "./slideTextFormat.js";
 import { editShapeFrame, shapeFrameKey, shapeFrameStyle } from "./presentationTransforms.js";
 import { useCanvasTransform } from "./useCanvasTransform.js";
@@ -8,7 +9,7 @@ import { useCanvasTransform } from "./useCanvasTransform.js";
 const { React } = globalThis.__taomniHost;
 
 export function SlideCanvas({ extent, active, boxes, draft, requested, label, dimensions, path, busy, platform,
-  connector, connections = [], onSelect, font, children }) {
+  connector, connections = [], onSelect, textCommands, children }) {
   const input = React.useRef(null);
   const buttons = React.useRef(new Map());
   const consumed = React.useRef(null);
@@ -134,7 +135,9 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
           }}>
           {editingBox === box.id ? box.paragraphs.map((paragraph, index) => (
             <SlideParagraphInput key={paragraph.id} inputRef={index === 0 ? input : undefined}
-              paragraph={paragraph} value={draft.edits.get(paragraph.id)} platform={platform} font={font}
+              paragraph={paragraph} value={draft.edits.get(paragraph.id)} platform={platform} textCommands={textCommands}
+              alignment={draft.edits.get(slideParagraphAlignmentKey(paragraph.id))
+                ?? box.paragraphAlignments?.get(paragraph.id) ?? paragraph.properties?.alignment}
               label={label("文本框段落", "Text box paragraph") + " " + (index + 1)}
               scale={dimensions ? extent?.width / dimensions.width : undefined}
               onEdit={(value) => draft.edit(paragraph.id, value, paragraph.text)}

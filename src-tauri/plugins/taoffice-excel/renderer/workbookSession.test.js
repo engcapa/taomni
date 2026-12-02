@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { initWasm } from "@betteroffice/xlsx";
-import { unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WorkbookSession } from "./workbookSession.js";
 import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS } from "./workbook.js";
+import { createDocument } from "./createDocument.js";
 
 const require = createRequire(import.meta.url);
 const fixture = new URL("../../../../qa-ui-auto-tests/fixtures/taoffice/quarterly.xlsx", import.meta.url);
@@ -120,6 +121,60 @@ describe("BetterOffice workbook session", () => {
     expect(session.describe().revision).toBe(0);
     expect(cell(1, 1).style).toBeUndefined();
     expect(cell(1, 2).style).toBeUndefined();
+  });
+
+  it("writes single underline and vertical alignment without replacing other font or cell properties", () => {
+    const stylesPath = "xl/styles.xml";
+    const sheetPath = "xl/worksheets/sheet1.xml";
+    const files = unzipSync(original);
+    files[stylesPath] = strToU8(strFromU8(files[stylesPath]).replace("</font>", '<vertAlign val="superscript"/></font>'));
+    files[sheetPath] = strToU8(strFromU8(files[sheetPath]).replace('<row r="2"', '<row r="2" ht="38" customHeight="1"'));
+    session.dispose();
+    session = new WorkbookSession(zipSync(files));
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
+    const patch = (revision, field, value) => session.style({ ...target, revision, field, value });
+    expect(patch(0, "verticalAlignment", "bottom").revision).toBe(0);
+    expect(patch(0, "underline", true).revision).toBe(1);
+    expect(patch(1, "underline", true).revision).toBe(1);
+    expect(patch(1, "verticalAlignment", "middle").revision).toBe(2);
+    expect(session.view({ sheetId, row: 0, column: 0 }).rowHeights[1]).toBeGreaterThan(40);
+    expect(cell(1, 1).style).toMatchObject({ underline: true, verticalAlignment: "middle" });
+    expect(cell(1, 2)).toMatchObject({ formula: "B2*2", value: "24", style: cell(1, 1).style });
+    expect(cell(2, 1).style).toBeUndefined();
+
+    const saved = unzipSync(session.save({ revision: 2 }));
+    for (const [path, bytes] of Object.entries(files)) {
+      if (path !== stylesPath && path !== sheetPath) expect(saved[path]).toEqual(bytes);
+    }
+    expect(strFromU8(saved[stylesPath])).toContain('<scheme val="minor"/><vertAlign val="superscript"/><u/>');
+    expect(strFromU8(saved[sheetPath])).toContain("<f>B2*2</f><v>24</v>");
+    expect(patch(2, "underline", false).revision).toBe(3);
+    expect(cell(1, 1).style).toEqual({ verticalAlignment: "middle" });
+    expect(session.move({ revision: 3, direction: "undo" }).revision).toBe(4);
+    expect(cell(1, 2).style).toMatchObject({ underline: true, verticalAlignment: "middle" });
+    expect(session.move({ revision: 4, direction: "redo" }).revision).toBe(5);
+    expect(cell(1, 2).style).toEqual({ verticalAlignment: "middle" });
+  });
+
+  it("formats multiple blank rows in an Explorer-created workbook that has no styles part", () => {
+    session.dispose();
+    session = new WorkbookSession(createDocument("xlsx"));
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 2, column: 2 } };
+    expect(session.style({ ...target, revision: 0, field: "underline", value: true }).revision).toBe(1);
+    expect(session.style({ ...target, revision: 1, field: "verticalAlignment", value: "top" }).revision).toBe(2);
+    expect(session.apply({ sheetId, revision: 2, start: target.start, inputs: [["12", "=B2*2"]] }).revision).toBe(3);
+    const reopened = new WorkbookSession(session.save({ revision: 3 }));
+    try {
+      const { cells } = reopened.view({ sheetId, row: 0, column: 0 });
+      expect(cells.find(({ row, column }) => row === 1 && column === 2)).toMatchObject({
+        formula: "B2*2", value: "24", style: { underline: true, verticalAlignment: "top" },
+      });
+      expect(cells.find(({ row, column }) => row === 2 && column === 2)).toMatchObject({
+        value: "", style: { underline: true, verticalAlignment: "top" },
+      });
+    } finally {
+      reopened.dispose();
+    }
   });
 
   it("commits a rectangular range as one history operation and recalculates its dependents", () => {

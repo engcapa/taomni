@@ -1,5 +1,6 @@
 import {
-  AlignCenter, AlignLeft, AlignRight, Baseline, Bold, ChevronDown, Italic, PaintBucket, Strikethrough, WrapText,
+  AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
+  Baseline, Bold, ChevronDown, Italic, PaintBucket, Strikethrough, Underline, WrapText,
 } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
@@ -8,10 +9,15 @@ import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
 const { React, ui } = globalThis.__taomniHost;
 const AnchoredMenu = ui?.AnchoredMenu;
 
-const alignments = [
+const horizontalAlignments = [
   { value: "left", zh: "左对齐", en: "Align left", Icon: AlignLeft },
   { value: "center", zh: "居中", en: "Center", Icon: AlignCenter },
   { value: "right", zh: "右对齐", en: "Align right", Icon: AlignRight },
+];
+const verticalAlignments = [
+  { value: "top", zh: "顶端对齐", en: "Top align", Icon: AlignVerticalJustifyStart },
+  { value: "middle", zh: "垂直居中", en: "Middle align", Icon: AlignVerticalJustifyCenter },
+  { value: "bottom", zh: "底端对齐", en: "Bottom align", Icon: AlignVerticalJustifyEnd },
 ];
 const fontFamilies = ["Calibri", "Aptos", "Cambria", "Arial", "Times New Roman", "Courier New", "Microsoft YaHei", "SimSun", "KaiTi"];
 const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
@@ -19,6 +25,7 @@ const chineseFontNames = { "Microsoft YaHei": "微软雅黑", "SimSun": "宋体"
 const fontToggles = [
   { field: "bold", chord: "B", zh: "加粗", en: "Bold", Icon: Bold },
   { field: "italic", chord: "I", zh: "斜体", en: "Italic", Icon: Italic },
+  { field: "underline", chord: "U", zh: "下划线", en: "Underline", Icon: Underline },
   { field: "strikethrough", zh: "删除线", en: "Strikethrough", Icon: Strikethrough },
 ];
 const palettes = {
@@ -87,42 +94,47 @@ export function WorkbookFontControls({ label, platform, state, unavailable, appl
   </div>;
 }
 
-export function WorkbookAlignment({ label, state, unavailable, apply }) {
+function AlignmentAxis({ label, title, field, choices, testId, state, unavailable, apply, fallback }) {
   const [focused, setFocused] = React.useState(null);
-  const tabStop = focused ?? state.horizontalAlignment.value ?? "left";
+  const tabStop = focused ?? (choices.some(({ value }) => value === state.value) ? state.value : fallback);
+  return <div className="taoffice-excel-format-group" role="radiogroup" aria-label={title}
+    aria-description={state.mixed ? label("选区包含不同的对齐方式。", "The selection has mixed alignment.") : undefined}
+    data-testid={testId} data-mixed={state.mixed}
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
+    }}
+    onKeyDown={(event) => {
+      if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const buttons = [...event.currentTarget.querySelectorAll("button")];
+      const index = buttons.indexOf(event.target);
+      const movement = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+      const next = movement ? (index + movement + buttons.length) % buttons.length
+        : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : -1;
+      if (next < 0 || index < 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      buttons[next].focus();
+      if (!unavailable) void apply(field, choices[next].value);
+    }}>
+    {choices.map(({ value, zh, en, Icon }) =>
+      <IconButton key={value} className="taoffice-ribbon-icon" label={label(zh, en)}
+        role="radio" tabIndex={tabStop === value ? 0 : -1} hint={unavailable || label(zh, en)}
+        aria-disabled={!!unavailable || undefined} aria-checked={!state.mixed && state.value === value}
+        data-testid={"taoffice-excel-align-" + value} onFocus={() => setFocused(value)}
+        onClick={() => { if (!unavailable) void apply(field, value); }}>
+        <Icon aria-hidden="true" />
+      </IconButton>)}
+  </div>;
+}
+
+export function WorkbookAlignment({ label, state, unavailable, apply }) {
   const wrapped = state.textWrapping.mixed ? "mixed" : state.textWrapping.value === "wrap";
   const wrapTitle = label("自动换行", "Wrap text");
-  return <>
-    <div className="taoffice-excel-format-group" role="radiogroup" aria-label={label("水平对齐", "Horizontal alignment")}
-      aria-description={state.horizontalAlignment.mixed ? label("选区包含不同的对齐方式。", "The selection has mixed alignment.") : undefined}
-      data-testid="taoffice-excel-alignment" data-mixed={state.horizontalAlignment.mixed}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
-      }}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-        const buttons = [...event.currentTarget.querySelectorAll("button")];
-        const index = buttons.indexOf(event.target);
-        const movement = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-        const next = movement ? (index + movement + buttons.length) % buttons.length
-          : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : -1;
-        if (next < 0 || index < 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        buttons[next].focus();
-        if (!unavailable) void apply("horizontalAlignment", alignments[next].value);
-      }}>
-      {alignments.map(({ value, zh, en, Icon }) =>
-        <IconButton key={value} className="taoffice-ribbon-icon" label={label(zh, en)}
-          role="radio" tabIndex={tabStop === value ? 0 : -1} hint={unavailable}
-          aria-disabled={!!unavailable || undefined}
-          aria-checked={!state.horizontalAlignment.mixed && state.horizontalAlignment.value === value}
-          data-testid={"taoffice-excel-align-" + value} onFocus={() => setFocused(value)}
-          onClick={() => { if (!unavailable) void apply("horizontalAlignment", value); }}>
-          <Icon aria-hidden="true" />
-        </IconButton>)}
-    </div>
+  return <div className="taoffice-excel-ribbon-stack">
     <div className="taoffice-excel-format-group">
+      <AlignmentAxis label={label} title={label("垂直对齐", "Vertical alignment")} field="verticalAlignment"
+        choices={verticalAlignments} testId="taoffice-excel-vertical-alignment" fallback="bottom"
+        state={state.verticalAlignment} unavailable={unavailable} apply={apply} />
       <IconButton className="taoffice-ribbon-icon" label={wrapTitle} hint={unavailable || wrapTitle}
         aria-disabled={!!unavailable || undefined} aria-pressed={wrapped}
         data-testid="taoffice-excel-wrap-text" data-mixed={state.textWrapping.mixed}
@@ -130,7 +142,10 @@ export function WorkbookAlignment({ label, state, unavailable, apply }) {
         <WrapText size={15} aria-hidden="true" />
       </IconButton>
     </div>
-  </>;
+    <AlignmentAxis label={label} title={label("水平对齐", "Horizontal alignment")} field="horizontalAlignment"
+      choices={horizontalAlignments} testId="taoffice-excel-alignment" fallback="left"
+      state={state.horizontalAlignment} unavailable={unavailable} apply={apply} />
+  </div>;
 }
 
 export function WorkbookColorButtons({ label, field, state, lastColor, menuId, unavailable, expanded, apply, toggle }) {

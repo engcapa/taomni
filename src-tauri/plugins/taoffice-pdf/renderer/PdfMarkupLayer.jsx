@@ -1,3 +1,5 @@
+import { PDF_MARKUP_APPEARANCE, textMarkupLine } from "./pdfTextMarkup.js";
+
 const { React } = globalThis.__taomniHost;
 const { useRef, useState } = React;
 const clamp = (value, bound) => Math.max(0, Math.min(value, bound));
@@ -10,7 +12,26 @@ function fromPointer(event, viewport) {
   ];
 }
 
-function markupElement({ kind, points, text }, viewport, index) {
+function textMarkupElement({ kind, quads, color }, viewport, index) {
+  const ink = color ?? PDF_MARKUP_APPEARANCE[kind].color;
+  return <g key={index} data-testid="taoffice-pdf-markup" data-kind={kind} data-color={ink}>
+    {quads.map((quad, quadIndex) => {
+      if (kind === "highlight") {
+        const corners = [0, 2, 6, 4].map((offset) => viewport.convertToViewportPoint(quad[offset], quad[offset + 1]));
+        return <polygon key={quadIndex} className="taoffice-pdf-markup-highlight" style={{ fill: ink, fillOpacity: 0.35 }}
+          points={corners.map((position) => position.join(",")).join(" ")} />;
+      }
+      const line = textMarkupLine(quad, kind);
+      const [[x1, y1], [x2, y2]] = line.points.map(([x, y]) => viewport.convertToViewportPoint(x, y));
+      const pixelScale = Math.hypot(viewport.transform[0], viewport.transform[1]);
+      return <line key={quadIndex} x1={x1} y1={y1} x2={x2} y2={y2}
+        stroke={ink} strokeWidth={line.width * pixelScale} />;
+    })}
+  </g>;
+}
+
+function markupElement({ kind, points, text, quads, color }, viewport, index) {
+  if (quads) return textMarkupElement({ kind, quads, color }, viewport, index);
   const mapped = points.map(([x, y]) => viewport.convertToViewportPoint(x, y));
   const [first, last = first] = mapped;
   if (kind === "ink") return <polyline key={index} points={mapped.map((position) => position.join(",")).join(" ")}

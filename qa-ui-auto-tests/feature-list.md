@@ -17588,6 +17588,15 @@ controls:
   - id: taoffice-ppt-font-size
     selector: '[data-testid="taoffice-ppt-font-size"]'
     kind: interactive
+  - id: taoffice-ppt-paragraph-align-left
+    selector: '[data-testid="taoffice-ppt-paragraph-align-left"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-align-center
+    selector: '[data-testid="taoffice-ppt-paragraph-align-center"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-align-right
+    selector: '[data-testid="taoffice-ppt-paragraph-align-right"]'
+    kind: interactive
   - id: taoffice-ppt-font-hint
     selector: '.taoffice-ppt-font-hint'
     kind: display
@@ -18145,6 +18154,21 @@ controls:
     selector: '[data-testid="taoffice-excel-font-family"]'
     kind: interactive
     optional: true
+  - id: taoffice-excel-underline
+    selector: '[data-testid="taoffice-excel-underline"]'
+    kind: interactive
+  - id: taoffice-excel-vertical-alignment
+    selector: '[data-testid="taoffice-excel-vertical-alignment"]'
+    kind: display
+  - id: taoffice-excel-align-top
+    selector: '[data-testid="taoffice-excel-align-top"]'
+    kind: interactive
+  - id: taoffice-excel-align-middle
+    selector: '[data-testid="taoffice-excel-align-middle"]'
+    kind: interactive
+  - id: taoffice-excel-align-bottom
+    selector: '[data-testid="taoffice-excel-align-bottom"]'
+    kind: interactive
   - id: taoffice-excel-font-size
     selector: '[data-testid="taoffice-excel-font-size"]'
     kind: interactive
@@ -18940,6 +18964,33 @@ controls:
     kind: interactive
   - id: taoffice-pdf-edit-tool
     selector: '[data-testid="taoffice-pdf-edit-tool"]'
+    kind: interactive
+  - id: taoffice-pdf-text-markup-highlight
+    selector: '[data-testid="taoffice-pdf-text-markup-highlight"]'
+    kind: interactive
+  - id: taoffice-pdf-text-markup-underline
+    selector: '[data-testid="taoffice-pdf-text-markup-underline"]'
+    kind: interactive
+  - id: taoffice-pdf-text-markup-strikeout
+    selector: '[data-testid="taoffice-pdf-text-markup-strikeout"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color
+    selector: '[data-testid="taoffice-pdf-highlight-color"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-menu
+    selector: '[data-testid="taoffice-pdf-highlight-color-menu"]'
+    kind: display
+  - id: taoffice-pdf-highlight-color-yellow
+    selector: '[data-testid="taoffice-pdf-highlight-color-yellow"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-green
+    selector: '[data-testid="taoffice-pdf-highlight-color-green"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-blue
+    selector: '[data-testid="taoffice-pdf-highlight-color-blue"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-pink
+    selector: '[data-testid="taoffice-pdf-highlight-color-pink"]'
     kind: interactive
   - id: taoffice-pdf-redact-apply
     selector: '[data-testid="taoffice-pdf-redact-apply"]'

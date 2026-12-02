@@ -90,7 +90,8 @@ describe("Word editing page", () => {
       .toEqual(draft.pages.map((page) => page.map((block) => block.text)));
     expect(sectionPaper(savedModel, 1)).toMatchObject({ base: "landscape", startType: "continuous" });
     expect(sectionPaper(savedModel, 0)).toMatchObject({ base: "portrait", width: 10080, height: 11520 });
-    expect(saved.headerPaths).toEqual(["word/header1.xml", "word/header1.xml"]);
+    expect(saved.headers.sections.map(({ references }) => references.find(({ type }) => type === "default")?.path))
+      .toEqual(["word/header1.xml", "word/header1.xml"]);
     expect(saved.parts["word/header1.xml"]).toEqual(document.parts["word/header1.xml"]);
   });
 

@@ -20,6 +20,7 @@ import { workbookSelectionStyle } from "./workbookStyles.js";
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
 const ORIGIN = { row: 0, column: 0 };
+const fontShortcuts = new Map([["b", "bold"], ["i", "italic"], ["u", "underline"]]);
 
 export function WorkbookWorkspace({ session, source, active, label }) {
   const id = React.useId();
@@ -322,11 +323,12 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         setFind({ opener: document.activeElement });
         return;
       }
-      if (!formatUnavailable && modifier && !event.altKey && !event.shiftKey && (key === "b" || key === "i")) {
-        const field = key === "b" ? "bold" : "italic";
+      const field = fontShortcuts.get(key);
+      if (!formatUnavailable && modifier && !event.altKey && !event.shiftKey && field
+        && (field !== "underline" || event.target.closest('[role="gridcell"]'))) {
         event.preventDefault();
         event.stopPropagation();
-        void editor.style(styleTarget, field, !cellStyle[field].value);
+        if (!event.repeat) void editor.style(styleTarget, field, !cellStyle[field].value);
         return;
       }
       documentHistoryShortcut(event, source.platform, editor);

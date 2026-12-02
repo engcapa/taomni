@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-139
 title: Verify odd and even Word sections in the browser
-description: Preserve physical page anchors and blank paper across four sections and document edits.
+description: Keep physical page anchors, alternate headers and footers, and blank paper through document edits.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, ui-contract]
@@ -24,11 +24,13 @@ steps:
     timeout_sec: 20
 - eval_readonly:
     expression: >-
-      /A planning header[\s\S]*Section A scope[\s\S]*A planning footer/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[0].textContent) &&
-      /Section B work/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[2].textContent) &&
-      /Section C review/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[3].textContent)
+      /A planning header.*Section A scope.*A planning footer/su.test(frames[0].document.querySelectorAll('.taoffice-word-page')[0].textContent) &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[2].textContent.includes('Section B work') &&
+      /header on even pages.*Section C review.*footer on even pages/su.test(frames[0].document.querySelectorAll('.taoffice-word-page')[3].textContent)
 - eval_readonly:
-    expression: /D planning header[\s\S]*Section D release[\s\S]*D planning footer/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[5].textContent)
+    expression: >-
+      /D planning header on the first page.*Section D release.*D planning footer on the first page/su.test(
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[5].textContent)
 - eval_readonly:
     expression: >-
       frames[0].document.querySelectorAll('section.taoffice-word-page')[1].childNodes.length === 0 &&
@@ -79,12 +81,12 @@ verification:
   requirements:
   - id: word-section-pages
     ui_standard: [UI-PAT-15, UI-ZOOM-02]
-    requirement: Reading and editing keep the section anchors on the same six physical pages and use the preceding sheet size for empty parity pages.
+    requirement: Reading and editing keep the section anchors on the same six physical pages and use the preceding sheet size for empty parity pages. The reading view shows the correct first and even page decorations.
     actions: [10, 18, 30]
     checkpoints:
     - {step: 12, expectation: Reading renders six sheets.}
-    - {step: 13, expectation: Scope uses page 1 with its own header and footer. Work starts on page 3 and review on page 4.}
-    - {step: 14, expectation: Release and its own header and footer remain on page 6.}
+    - {step: 13, expectation: Scope uses page 1 with its own header and footer. Work starts on page 3 and review uses the even header and footer on page 4.}
+    - {step: 14, expectation: Release uses its first-page header and footer on page 6.}
     - {step: 15, expectation: Page 2 has no content and uses 504 by 576 point portrait paper.}
     - {step: 16, expectation: Page 5 has no content and uses 576 by 504 point landscape paper.}
     - {step: 19, expectation: The bundled measurement engine publishes a compatible page map.}

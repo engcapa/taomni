@@ -2,6 +2,7 @@ import {
   alignmentKey, indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH,
   wordFormatting, wordSectionNeedsBlankPage, wordSectionStartsPage,
 } from "./wordFormatting.js";
+import { wordPageDecorationType } from "./wordPageDecorations.js";
 
 // The editor retains document order, including identical text in different cells.
 // Only paragraphs approved by the package reader receive an editing control.
@@ -106,6 +107,7 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
 
 export function wordTextBoxesOnPages(document, pages, sections, parityFillers) {
   const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
+  const seen = new Set();
   function anchors(block) {
     return block.kind === "table" ? block.rows.flatMap((row) => row.flatMap((cell) => cell.blocks.flatMap(anchors))) : [block.index];
   }
@@ -113,7 +115,13 @@ export function wordTextBoxesOnPages(document, pages, sections, parityFillers) {
     if (parityFillers.has(index)) return [];
     const owning = new Set(blocks.flatMap(anchors));
     const page = bodyBoxes.filter(({ anchor }) => owning.has(anchor));
-    const header = document.headerPaths?.[sections[index]];
+    const section = sections[index];
+    const headerSection = document.headers?.sections[section];
+    const type = wordPageDecorationType({ titlePage: headerSection?.titlePage, alternate: document.headers?.alternate,
+      firstOfSection: !seen.has(section), pageNumber: index + 1 });
+    seen.add(section);
+    for (const block of blocks) seen.add(block.section);
+    const header = headerSection?.references.find((reference) => reference.type === type)?.path;
     return [...page, ...(document.textBoxes?.get(header) ?? [])];
   });
 }

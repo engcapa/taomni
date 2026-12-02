@@ -26,7 +26,8 @@ export function readPart(bytes, local, uri, initial) {
     const depth = stack.length;
     const node = { tag, depth, start, openingEnd: parser.position };
     if (depth === 0) {
-      if (tag.local !== local || tag.uri !== uri) throw new Error("This workbook part format is unsupported.");
+      const namespaces = Array.isArray(uri) ? uri : [uri];
+      if (tag.local !== local || !namespaces.includes(tag.uri)) throw new Error("This workbook part format is unsupported.");
       root = node;
     } else {
       tags.push(node);
@@ -36,7 +37,7 @@ export function readPart(bytes, local, uri, initial) {
   parser.on("closetag", () => {
     const node = stack.pop();
     node.end = parser.position;
-    node.closingStart = node.tag.isSelfClosing ? node.openingEnd - 2 : xml.lastIndexOf("</", parser.position);
+    node.closingStart = node.tag.isSelfClosing ? node.openingEnd - 2 : xml.lastIndexOf("</", node.end - 1);
   });
   parser.write(xml).close();
   if (!root) throw new Error("A required workbook part is empty.");
@@ -86,13 +87,40 @@ export function relationshipList(bytes) {
   return readPart(bytes, "Relationships", relationships, '<Relationships xmlns="' + relationships + '"/>');
 }
 
-export function appendRelationship(part, kind, target) {
+export function appendRelationship(part, kind, target, namespace = office) {
   const existing = part.tags.filter(({ depth }) => depth === 1).map(({ tag }) => attribute(tag, "Id"));
   const id = "rId" + nextNumber(existing.filter((value) => /^rId\d+$/u.test(value)).map((value) => Number(value.slice(3))));
   return { id, bytes: part.append('<Relationship xmlns="' + relationships + '" Id="' + id + '" Type="'
-    + office + "/" + kind + '" Target="' + xmlText(target) + '"/>') };
+    + namespace + "/" + kind + '" Target="' + xmlText(target) + '"/>') };
 }
 
 export function override(part, mime) {
   return '<Override xmlns="' + types + '" PartName="/' + xmlText(part) + '" ContentType="' + mime + '"/>';
+}
+
+export function samePackageMetadata(path, original, candidate) {
+  if (!original || !candidate) return false;
+  const isManifest = path === "[Content_Types].xml";
+  if (!isManifest && path !== "_rels/.rels" && path !== "xl/_rels/workbook.xml.rels") return false;
+  const local = isManifest ? "Types" : "Relationships";
+  const uri = isManifest ? types : relationships;
+  const tagFields = ({ tag, depth }) => [depth, tag.uri, tag.local, Object.values(tag.attributes)
+    .filter((entry) => entry.uri !== "http://www.w3.org/2000/xmlns/")
+    .map((entry) => [entry.uri, entry.local, entry.value]).sort()];
+  const inventory = (bytes) => {
+    const { root, tags } = readPart(bytes, local, uri);
+    return JSON.stringify([root, ...tags].map(tagFields));
+  };
+  return inventory(original) === inventory(candidate);
+}
+
+export function workbookCalculationRefresh(bytes, requireEnabled = false) {
+  const workbook = readPart(bytes, "workbook", [spreadsheet, "http://purl.oclc.org/ooxml/spreadsheetml/main"]);
+  const calculation = workbook.tags.find(({ depth, tag }) => depth === 1 && tag.local === "calcPr" && tag.uri === workbook.root.tag.uri);
+  const value = calculation && attribute(calculation.tag, "fullCalcOnLoad");
+  if (requireEnabled && !["1", "true"].includes(value)) return null;
+  if (!value) return bytes;
+  const { start, openingEnd } = calculation;
+  const opening = workbook.xml.slice(start, openingEnd);
+  return workbook.replace(start, openingEnd, opening.replace(/\s+fullCalcOnLoad\s*=\s*(?:"[^"]*"|'[^']*')/u, ""));
 }

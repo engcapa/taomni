@@ -1603,6 +1603,9 @@
 - `[data-testid="taoffice-ppt-font-underline"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-underline
 - `[data-testid="taoffice-ppt-font-strike"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-strike
 - `[data-testid="taoffice-ppt-font-size"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-size
+- `[data-testid="taoffice-ppt-paragraph-align-left"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-align-left
+- `[data-testid="taoffice-ppt-paragraph-align-center"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-align-center
+- `[data-testid="taoffice-ppt-paragraph-align-right"]` — interactive — F-FILEOPEN-1.taoffice-ppt-paragraph-align-right
 - `.taoffice-ppt-font-hint` — display — F-FILEOPEN-1.taoffice-ppt-font-hint
 - `[data-testid="taoffice-ppt-edit"]` — interactive — F-FILEOPEN-1.taoffice-ppt-edit
 - `[data-testid="taoffice-ppt-error"]` — display — F-FILEOPEN-1.taoffice-ppt-error
@@ -1787,6 +1790,11 @@
 - `[data-testid="taoffice-excel-align-right"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-right
 - `[data-testid="taoffice-excel-wrap-text"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-wrap-text
 - `[data-testid="taoffice-excel-font-family"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-font-family
+- `[data-testid="taoffice-excel-underline"]` — interactive — F-FILEOPEN-1.taoffice-excel-underline
+- `[data-testid="taoffice-excel-vertical-alignment"]` — display — F-FILEOPEN-1.taoffice-excel-vertical-alignment
+- `[data-testid="taoffice-excel-align-top"]` — interactive — F-FILEOPEN-1.taoffice-excel-align-top
+- `[data-testid="taoffice-excel-align-middle"]` — interactive — F-FILEOPEN-1.taoffice-excel-align-middle
+- `[data-testid="taoffice-excel-align-bottom"]` — interactive — F-FILEOPEN-1.taoffice-excel-align-bottom
 - `[data-testid="taoffice-excel-font-size"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-font-size
 - `[data-testid="taoffice-excel-bold"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-bold
 - `[data-testid="taoffice-excel-italic"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-italic
@@ -2042,6 +2050,15 @@
 - `[data-testid="taoffice-pdf-edit-rotate"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-rotate
 - `[data-testid="taoffice-pdf-edit-note"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-note
 - `[data-testid="taoffice-pdf-edit-tool"]` — interactive — F-FILEOPEN-1.taoffice-pdf-edit-tool
+- `[data-testid="taoffice-pdf-text-markup-highlight"]` — interactive — F-FILEOPEN-1.taoffice-pdf-text-markup-highlight
+- `[data-testid="taoffice-pdf-text-markup-underline"]` — interactive — F-FILEOPEN-1.taoffice-pdf-text-markup-underline
+- `[data-testid="taoffice-pdf-text-markup-strikeout"]` — interactive — F-FILEOPEN-1.taoffice-pdf-text-markup-strikeout
+- `[data-testid="taoffice-pdf-highlight-color"]` — interactive — F-FILEOPEN-1.taoffice-pdf-highlight-color
+- `[data-testid="taoffice-pdf-highlight-color-menu"]` — display — F-FILEOPEN-1.taoffice-pdf-highlight-color-menu
+- `[data-testid="taoffice-pdf-highlight-color-yellow"]` — interactive — F-FILEOPEN-1.taoffice-pdf-highlight-color-yellow
+- `[data-testid="taoffice-pdf-highlight-color-green"]` — interactive — F-FILEOPEN-1.taoffice-pdf-highlight-color-green
+- `[data-testid="taoffice-pdf-highlight-color-blue"]` — interactive — F-FILEOPEN-1.taoffice-pdf-highlight-color-blue
+- `[data-testid="taoffice-pdf-highlight-color-pink"]` — interactive — F-FILEOPEN-1.taoffice-pdf-highlight-color-pink
 - `[data-testid="taoffice-pdf-redact-apply"]` — interactive — F-FILEOPEN-1.taoffice-pdf-redact-apply
 - `[data-testid="taoffice-pdf-sanitize"]` — interactive — F-FILEOPEN-1.taoffice-pdf-sanitize
 - `[data-testid="taoffice-pdf-protection-dialog"]` — display — F-FILEOPEN-1.taoffice-pdf-protection-dialog

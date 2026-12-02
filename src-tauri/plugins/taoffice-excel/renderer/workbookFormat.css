@@ -91,3 +91,15 @@
 .taoffice-excel-color-menu {
   max-width: calc(100vw - 12px);
 }
+
+.taoffice-excel-enhanced .taoffice-excel-grid td {
+  vertical-align: bottom;
+}
+
+.taoffice-excel-enhanced .taoffice-excel-grid td[data-vertical-alignment="top"] {
+  vertical-align: top;
+}
+
+.taoffice-excel-enhanced .taoffice-excel-grid td[data-vertical-alignment="middle"] {
+  vertical-align: middle;
+}

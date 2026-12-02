@@ -10,7 +10,9 @@ import { stageWorkbookTable, workbookRangeAddress } from "./workbookTables.js";
 import { readWorkbookPivots, stageWorkbookPivot } from "./workbookPivotParts.js";
 import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues, sourcePivotTable,
   workbookPivotBounds, workbookPivotModel } from "./workbookPivots.js";
-import { projectWorkbookStyles, workbookStylePatch } from "./workbookStyles.js";
+import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } from "./workbookStyles.js";
+import { stageWorkbookAppearance } from "./workbookAppearanceParts.js";
+import { samePackageMetadata, workbookCalculationRefresh } from "./workbookPackageParts.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
 export const MAX_BATCH_CELLS = 4096;
@@ -158,8 +160,11 @@ export class WorkbookSession {
     const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
       Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));
     const hiddenRows = [];
+    const rowHeights = [];
     for (let current = row; current <= end.row; current++) {
-      if (this.handle.cellRect(index, current, column).h === 0) hiddenRows.push(current);
+      const height = this.handle.cellRect(index, current, column).h;
+      rowHeights.push(Math.ceil(height));
+      if (height === 0) hiddenRows.push(current);
     }
     const cells = ranges[0].cells.flatMap((line, offset) => line.map((cell, horizontal) => {
       const rowIndex = row + offset;
@@ -173,7 +178,7 @@ export class WorkbookSession {
     const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
     const charts = this.charts.view(this.states[this.position].charts, sheet, index, { row, column }, end);
     const pivots = this.context.pivots.filter((pivot) => pivot.sheetId === sheetId);
-    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, charts, pivots,
+    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, rowHeights, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
@@ -290,13 +295,21 @@ export class WorkbookSession {
   }
 
   style({ revision, sheetId, start, end, field, value }) {
-    this.checkRevision(revision);
-    this.sheetIndex(sheetId);
+    const index = this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
-    if (!this.sheets.find((sheet) => sheet.sheetId === sheetId).editable) {
-      throw new Error("This worksheet is read only.");
-    }
     const patch = workbookStylePatch(field, value);
+    if (field === "underline" || field === "verticalAlignment") {
+      const targets = workbookAppearanceTargets(this.handle, index, start, end, field, value);
+      if (!targets.size) return this.state();
+      const parts = packageParts(this.save({ revision }));
+      stageWorkbookAppearance(parts, { sheetPath: this.autoFilters.parts.get(sheetId), targets, field, value });
+      this.adoptPackage(parts, (context) => {
+        if (workbookAppearanceTargets(context.handle, index, start, end, field, value).size) {
+          throw new Error("The saved cell formatting could not be reopened.");
+        }
+      });
+      return this.state();
+    }
     return this.applyBatch([{ op: "patchStyle", target: rangeTarget(sheetId, start, end), patch }], true);
   }
 
@@ -574,16 +587,26 @@ export class WorkbookSession {
     const scopes = new Set([...filters.values()].filter((filter) => filter.type === "worksheet")
       .map((filter) => this.sheetIndex(filter.key)));
     const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
+    let metadataRestored = false;
     for (const part of changed) {
       if (this.base[part] && candidate[part] && samePart(this.base[part], candidate[part])) continue;
+      if (samePackageMetadata(part, this.base[part], candidate[part])) {
+        candidate[part] = this.base[part];
+        metadataRestored = true;
+        continue;
+      }
       if (/^xl\/worksheets\/sheet\d+\.xml$/.test(part) || part === "xl/sharedStrings.xml") continue;
       if (part === "xl/styles.xml" && styles) continue;
-      if (part === "xl/workbook.xml" && scopes.size && this.base[part] && candidate[part]
-        && samePart(workbookWithoutChangedFilterNames(this.base[part], scopes),
-          workbookWithoutChangedFilterNames(candidate[part], scopes))) continue;
+      if (part === "xl/workbook.xml" && this.base[part] && candidate[part]) {
+        const base = scopes.size ? workbookWithoutChangedFilterNames(this.base[part], scopes) : this.base[part];
+        const next = scopes.size ? workbookWithoutChangedFilterNames(candidate[part], scopes) : candidate[part];
+        if (samePart(base, next)) continue;
+        const recalculating = workbookCalculationRefresh(next, true);
+        if (recalculating && samePart(workbookCalculationRefresh(base), recalculating)) continue;
+      }
       throw new Error("The workbook could not preserve package part " + part + ".");
     }
-    if (!filters.size && !charts.length) return bytes;
+    if (!filters.size && !charts.length && !metadataRestored) return bytes;
     this.autoFilters.stage(candidate, filters);
     this.charts.stage(candidate, charts, this.sheets);
     return zipSync(candidate);

@@ -112,6 +112,8 @@ fn permanently_removes_redacted_objects_and_keeps_encryption_and_live_content() 
             1,
             vec![
                 Action::Annotate {
+                    quads: vec![],
+                    color: None,
                     page_id: 1,
                     kind: Annotation::Redact,
                     points: vec![[28.0, 120.0], [330.0, 205.0]],

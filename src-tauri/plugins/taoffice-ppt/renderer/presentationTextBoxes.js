@@ -3,6 +3,7 @@ import { openPresentation } from "./presentationPackage.js";
 import { DRAWING_NS } from "./presentationNotesTemplate.js";
 import { shapeFrameStyle, slideShapeFrames } from "./presentationTransforms.js";
 import { hasRectangleSites } from "./presentationConnections.js";
+import { slideParagraphAlignmentResolver } from "./slideParagraphAlignment.js";
 
 const namespaces = [...PRESENTATION_NS];
 const first = (node, name, ns = node?.namespaceURI) => Array.from(node?.children ?? [])
@@ -13,8 +14,9 @@ function shapeTree(root) {
   return first(first(root, "cSld"), "spTree");
 }
 
-export function canvasTextBoxes(presentation, slide) {
+export function canvasTextBoxes(presentation, slide, layout) {
   const root = parseXml(presentation.parts[slide.path], "sld", namespaces);
+  const alignment = slideParagraphAlignmentResolver(presentation, slide.path, layout);
   const boxes = [];
   for (const { shape, name, id, frame, textLocked, move, resize, picture } of slideShapeFrames(root, presentation)) {
     const paragraphs = textLocked ? [] : slide.paragraphs.filter((paragraph) => paragraph.shapeId === id);
@@ -24,7 +26,8 @@ export function canvasTextBoxes(presentation, slide) {
     const connectable = !picture && hasRectangleSites(shape, id);
     if ((!editable || !paragraphs.length) && !move && !resize && !connectable) continue;
     boxes.push({ id, name, frame, move, resize, picture, connectable, style: shapeFrameStyle(frame, presentation),
-      paragraphs: editable ? paragraphs : [] });
+      paragraphs: editable ? paragraphs : [],
+      paragraphAlignments: new Map(editable ? paragraphs.map((paragraph) => [paragraph.id, alignment(shape, paragraph)]) : []) });
   }
   return boxes;
 }

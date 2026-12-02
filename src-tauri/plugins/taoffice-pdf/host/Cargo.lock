@@ -4475,7 +4475,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-pdf"
-version = "0.3.14"
+version = "0.3.15"
 dependencies = [
  "base64 0.22.1",
  "pdfcraft-engine",

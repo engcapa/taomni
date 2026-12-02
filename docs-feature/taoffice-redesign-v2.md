@@ -1,9 +1,10 @@
-# TaOffice 重设计方案 v2.18
+# TaOffice 重设计方案 v2.19
 
 | 文档版本 | 原型版本 | 产品代码基线 | 修订日期 |
 | --- | --- | --- | --- |
-| v2.18 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 5ff652b4f` 起 | 2026-12-02 |
+| v2.19 | Word / Excel / PPT v2.3，PDF v2.6 | `feat/taoffice-document-modules @ 2f7f3f3f2` 起 | 2026-12-02 |
 
+- v2.19 增加 Word 分节页眉页脚、Excel 下划线与垂直对齐、PPT 字符与段落命令、PDF 文本标记的实现和验收入口，追踪 TASK-04 至 TASK-07、TASK-15。
 - v2.18 明确本机 WPS 高保真对照、本机优先验证和 GitHub 批量复验。
 - v2.17 补齐 Word 的连续节与节级页面方向，对应 TASK-05、TASK-15、AC-04 和 AC-18。
 - v2.16 补齐 PowerPoint 的幻灯片浏览与备注页视图，对应 TASK-06、TASK-15、AC-05 和 AC-18。
@@ -62,14 +63,16 @@ TaOffice 系列以本机 WPS 桌面版作为高保真对照。对 WPS 支持的�
 - Word、Excel 与 PPT 的功能区按当前工作区可用宽度和每组控件的实际占宽排布，空间不足的整组命令按顺序进入「更多」。展开后可直接操作表单和按钮。Escape 关闭当前对话框并回到原命令，后续 Escape 依次收起已显示的工具提示和「更多」。[共用功能区](../src-tauri/crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx)
 - Word 的编辑段落按 DOCX run 绘制字体、字号和字符样式。浏览器和 WebView 在可编辑段落内执行点选、拖选和键盘选区。文本位置继续使用 UTF-16 偏移，与文档模型、查找命中、批注锚点和重新分页后恢复的选区相对应。输入法保留组合期间的原生光标与格式，结束后按一次编辑提交。 [Word 段落编辑](../src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx)
 - Word 打开有连续节的 DOCX 时按节定义和纸张大小安排页面。相同纸型的连续节可共用一页。改变当前节方向后，从目标节起按该纸型重新布局。撤销恢复原节方向和分页。保存只更新目标节的纸张属性。 [Word 纸张布局](../src-tauri/plugins/taoffice-word/renderer/wordPageLayout.js)
-- Word 在阅读与编辑中按实际页序处理 DOCX 的奇数页、偶数页分节。需要补页时，将上一页的纸型用于一张空白页，页内无正文或页眉页脚。编辑状态栏把补页计入总页数。阅读器识别已显式分页的段落，编辑器使用 BetterOffice 测量结果。保存后的 DOCX 保留原有分节与页眉页脚关系。阅读模式下依内容溢出产生的分页、显示页码重启以及交替页眉页脚的位置仍需与 Office 365 核对。 [阅读分页](../src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js) · [编辑分页](../src-tauri/plugins/taoffice-word/renderer/wordPagedLayout.js)
-- Excel 在「开始」提供水平对齐、字体色和背景填充，主按钮可复用最近一次所选颜色。色板与「更多」的所有权由触发按钮和菜单的可访问关联确定，关闭后焦点回到原按钮。选区格式统一时显示当前值，混合时显示未统一的状态。XLSX 选区格式由编辑会话写入样式及受影响工作表，可撤销和重做。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx)
+- Word 在阅读与编辑中按实际页序处理 DOCX 的奇数页、偶数页分节。补页沿用上一页的纸型，正文和页眉页脚留空。阅读器补页后选择该节的首页、偶数页或默认页眉页脚，并按同类型继承上节的定义。编辑视图用相同规则定位已识别的页眉文本框。TC-TAOFFICE-139/140 核对实体页序、补页、选区编辑和保存后的原有关系。阅读模式随内容溢出重新分页、显示页码重启和打印结果保留在 AC-04 验收。 [阅读分页](../src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js) · [页眉页脚选择](../src-tauri/plugins/taoffice-word/renderer/wordPageDecorations.js)
+- Excel 在「开始」提供字体、字号、粗体、斜体、单下划线、删除线、字体色、背景填充、水平与垂直对齐和自动换行。工作表获焦时 Ctrl/⌘+U 切换整块选区的单下划线。上、中、下对齐在现有行高内排版。混合状态按选区显示，色板主按钮复用上次颜色，关闭色板后焦点回到触发按钮。单下划线和垂直对齐写入 XLSX 样式及目标单元格，保留已有公式、表格、主题字体及上下标。每次格式操作是一个撤销步骤，两项命令沿用工作簿快照历史的容量限制。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx) · [工作簿样式写入](../src-tauri/plugins/taoffice-excel/renderer/workbookAppearanceParts.js)
 - Excel 在公式栏或单元格编辑公式时，可点选单元格、拖选范围或切换到其它工作表插入引用。方向键可跨越已加载行列，Shift 扩选保留起点。行列加载期间保留公式所属工作表和单元格，切换工作表或取消后丢弃旧的选取请求。F4（macOS 也可用 ⌘T）和公式栏的引用按钮按顺序切换绝对引用、行固定、列固定和相对引用。提交后重算，取消则回到原单元格和原公式。TC-TAOFFICE-137/138、143/144 覆盖引用选择、跨网格、保存和重开。 [Excel 公式引用](../src-tauri/plugins/taoffice-excel/renderer/useWorkbookFormulaPoint.js)
 - PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
 - PPT 在「视图」功能区与状态栏提供普通视图、幻灯片浏览和备注页。幻灯片浏览使用独立渲染的真实缩略图。方向键移动选中页，拖放或功能区按钮重排，双击或 Enter 回到该页的普通视图。备注页显示当前幻灯片和该页可编辑的演讲备注。三种视图共享当前页、撤销和文件提交。 [PPT 视图](../src-tauri/plugins/taoffice-ppt/renderer/PresentationViewTabs.jsx) · [PPT 备注页](../src-tauri/plugins/taoffice-ppt/renderer/PresentationNotesPage.jsx)
+- PPT「开始 → 字体」对选定文字提供粗体、斜体、下划线、删除线和字号。「开始 → 段落」的左对齐、居中、右对齐作用于光标或选区所在的整段，使用 Ctrl/⌘+L、E、R，保留文字选区。编辑画布和渲染预览同步更新，段落对齐写入对应 DrawingML 段落属性。TC-TAOFFICE-141/142 核对选区、历史和保存重开。 [PPT 文字命令](../src-tauri/plugins/taoffice-ppt/renderer/SlideTextCommands.jsx)
 - PDF 采用原型的纵向连续纸面。同一视口保留实际页尺寸、旋转和页间间距。滚动、PageUp、PageDown、页码、缩略图、大纲和查找使用同一当前页。缩放及页面几何变化按原始页标识保留阅读位置。只绘制阅读窗口附近的完整页面。 [PDF 连续阅读](../src-tauri/plugins/taoffice-pdf/renderer/usePdfPageStrip.js)
 - PDF 打开可填写表单时，在纸面标出可编辑字段。从「开始」直接选中字段即切换「表单」页签并保留编辑焦点。Tab 可进入已渲染相邻页的字段。缩放或折叠功能区后可继续输入。状态栏可关闭填写模式，恢复文本选择。用 TC-TAOFFICE-017/018 验证跨页填写、另存及重新打开。 [PDF 页内字段](../src-tauri/plugins/taoffice-pdf/renderer/PdfPageFields.jsx)
 - PDF 的左侧导航使用「缩略图」和「大纲」页签。查找栏独立开合，保留左侧所选页签。Esc 关闭当前导航或查找并返回其触发控件。状态栏右侧显示缩放滑块、步进命令和实际百分比，滑块方向键移动一个百分点，Home/End 到达 20%/400%。「适应宽度」继续应用当前视口的自动缩放。调整缩放后仍可在同一页继续阅读。 [PDF 导航](../src-tauri/plugins/taoffice-pdf/renderer/PdfNavigationRail.jsx) · [PDF 状态栏](../src-tauri/plugins/taoffice-pdf/renderer/PdfReadingBar.jsx)
+- PDF「注释」提供选中文本的高亮、下划线及删除线。高亮色板采用原型中的黄、绿、蓝、粉四种颜色，从键盘选色后焦点回到触发器。同页多行选择按文字区域生成独立四边形，换页、旋转和缩放使用原页面坐标。范围标记按一次动作撤销。签名宿主写入 PDF 标准批注，Browser 副本保留可独立读取的批注类型、颜色、位置和外观流。当前文字标记的范围为同页水平或直角旋转文字。 [PDF 标记命令](../src-tauri/plugins/taoffice-pdf/renderer/PdfTextMarkupCommands.jsx)
 
 ## 2. 当前 Taomni 基线
 
@@ -437,7 +440,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | TASK-12 | 主导航、工作区标签、文件路由和关闭保护 | AC-15，TC-TAOFFICE-124/125，并迁移受影响的现有入口用例 |
 | TASK-13 | Explorer 创建、模块模板及打开路由 | AC-16，TC-TAOFFICE-128/129、文件写入单测及原应用读回 |
 | TASK-14 | Visio 隔离的 diagrams.net 编辑器、同格式提交与显式转换 | AC-17，TC-TAOFFICE-122/123、文档会话单测和独立格式读回 |
-| TASK-15 | `DocumentRibbon.jsx`、`WordParagraphEditor.jsx`、`WorkbookFormatRibbon.jsx`、`SlideViewport.jsx`、`usePdfPageStrip.js`、`PdfNavigationRail.jsx`、`PdfReadingBar.jsx`、`PdfPageFields.jsx` | AC-18，TC-TAOFFICE-007/008/017/018/019/020/039/063/064/078/101/102/113/114/133/134，按模块保留原应用画面和可编辑文件 |
+| TASK-15 | `DocumentRibbon.jsx`、`WordParagraphEditor.jsx`、`wordPageDecorations.js`、`WorkbookFormatRibbon.jsx`、`SlideViewport.jsx`、`SlideTextCommands.jsx`、`PdfPageFields.jsx`、`PdfTextMarkupCommands.jsx` | AC-18，TC-TAOFFICE-007/008/017/018/019/020/039/063/064/078/101/102/113/114/133/134/139–146，按模块保留原应用画面和可编辑文件 |
 
 ## 7. 决策记录
 
@@ -461,6 +464,7 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 | DEC-15 Explorer 新建 | 从「新建」对话框选择格式，当前插件生成文件，Core 发布到当前目录并打开工作区。 | 本会话用户指定 File Explorer 入口。格式和对话框根据各插件的编辑能力及现有 Explorer 流程确定。 | TASK-13，AC-16 |
 | DEC-17 Office 桌面体验 | 将按钮、工作区构图、文档展示及编辑过程对照 Microsoft 365，并用本机桌面 WPS 复测同一文档。功能区依据整组实测宽度安排可见命令。 | 本会话用户明确要求高保真对齐，并授权根据代码完善设计。测量方式与第一批走查顺序依据 §1.2。 | TASK-15，AC-18，V-01 至 V-04 |
 | DEC-18 本机验证与批量复验 | 各功能优先在本机验证。累计多个功能后在 GitHub 统一复验，平台安排见 §8.1。用本机 WPS 桌面版对照 TaOffice 的布局、操作和读回。 | 本会话用户已定。本机按实际操作系统运行。 | §1.2、§8.1，V-01 至 V-04 |
+| DEC-19 PPT 段落对齐 | 沿用原型「开始 → 段落」的三个按钮布局，命令按 Office 365 的键位作用于整段文字。原型演示中的形状移动对应独立的形状对齐功能。 | 实现决定，依据 Microsoft 的段落快捷键与本机 WPS 读回。 [PowerPoint 键盘](https://support.microsoft.com/en-us/accessibility/powerpoint/keyboard-shortcuts-to-create-powerpoint-presentations) | TASK-06/15，AC-05/18 |
 
 ### 7.1 回退与历史变更
 
@@ -589,11 +593,13 @@ PDF 页面管理按当前页和已重排的顺序显示拆分范围。提取和�
 
 PDF 功能区按原型排列「开始、页面、注释、表单、保护」。方向键和 Home／End 切换标签，折叠后保留活动标签和文档阅读区。页码、缩放及加密状态置于底栏。不可编辑的页面和表单保留对应入口，让用户查看权限原因。TC-TAOFFICE-033/034、079/080 核对键盘焦点、分组、折叠和签名模块写回，映射 UI-BTN-03、UI-TAB-02、UI-FOC-02 和 UI-PAT-15。
 
+TC-TAOFFICE-145/146 覆盖 PDF 文字选择、色板键盘导航和焦点恢复、选区命令的可用状态、撤销、原路径保存与重开，映射 UI-BTN-03、UI-MNU-02、UI-FOC-02 和 UI-KEY-02/06。V-04 使用独立读回核对批注类型、颜色及每行四边形。
+
 PDF 使用原有密码解锁后按权限提供表单、批注或页面操作。状态栏显示加密会话状态。Ctrl/⌘+S 经签名宿主产生快照，验收时重开并核对同一密码、权限和编辑内容。用例映射 UI-BTN-03、UI-FOC-02、UI-FND-04 和 UI-FBK-03。
 
 PDF「保护」使用窗口内确认提示。键盘在页面上依次标记矩形的两个角，保存时签名宿主移除矩形覆盖的内容，执行完整重写。清理移除指定的隐藏内容、元数据、链接、脚本及附件，保留可用表单和未命中的批注。确认提示说明原件备份仍含操作前内容。TC-TAOFFICE-079/080 映射 UI-BTN-03、UI-DLG-04、UI-DLG-06、UI-DST-05、UI-FOC-02、UI-FBK-03 和 UI-PAT-15。
 
-Word 的页内文本框对应 UI-INP-06、UI-LST-05、UI-FOC-02 和 UI-PAT-15。兼容编辑路径在已识别的正文或默认页眉锚点显示文本框，双击或 Enter 编辑，Escape 恢复先前的正文选区。同一对象的现代绘图与旧格式回退文本一致时同时更新两处文字，保留几何、run 属性和关系。
+Word 的页内文本框对应 UI-INP-06、UI-LST-05、UI-FOC-02 和 UI-PAT-15。编辑路径在已识别的正文或当前页所用的页眉锚点显示文本框，双击或 Enter 编辑，Escape 恢复先前的正文选区。同一对象的现代绘图与旧格式回退文本一致时同时更新两处文字，保留几何、run 属性和关系。
 
 Word 正文中的 Enter 从选区拆分段落，段首 Backspace 合并相邻的普通正文段落，两项命令均进入同一撤销历史。拆分保留两侧混合字符格式，合并后焦点回到接合处。节边界、批注锚点及表格保留原有结构。TC-TAOFFICE-101/102 核对 IME、焦点、撤销，以及原路径重开后的独立段落与未改表格，映射 UI-KEY-06、UI-INP-06、UI-FOC-02、UI-FBK-03 和 UI-PAT-15。
 

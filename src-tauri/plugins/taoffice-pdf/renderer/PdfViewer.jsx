@@ -9,6 +9,8 @@ import { PdfNavigationRail } from "./PdfNavigationRail.jsx";
 import { PdfPassword } from "./PdfPassword.jsx";
 import { PdfForms } from "./PdfForms.jsx";
 import { PdfEditPanel } from "./PdfEditPanel.jsx";
+import { PdfTextMarkupCommands } from "./PdfTextMarkupCommands.jsx";
+import { PDF_DEFAULT_HIGHLIGHT, pdfTextSelection, selectedPdfTextQuads } from "./pdfTextMarkup.js";
 import { PdfProtection } from "./PdfProtection.jsx";
 import { PdfReadingBar } from "./PdfReadingBar.jsx";
 import { PdfRibbon } from "./PdfRibbon.jsx";
@@ -45,6 +47,7 @@ export default function PdfViewer({ document: source, active, api }) {
   const [fillForm, setFillForm] = useState(true);
   const [fieldListOpen, setFieldListOpen] = useState(false);
   const [highlight, setHighlight] = useState("");
+  const [highlightColor, setHighlightColor] = useState(PDF_DEFAULT_HIGHLIGHT);
   const [tool, setTool] = useState("");
   const [note, setNote] = useState("");
   const [formRevision, setFormRevision] = useState(0);
@@ -182,6 +185,22 @@ export default function PdfViewer({ document: source, active, api }) {
     const index = next.findIndex((item) => item.number === selected.number);
     go(index < 0 ? currentPage : index + 1, next.length);
   }
+  function markSelectedText(kind, color) {
+    if (!active || !draft.canAnnotate || draft.saving || tool) return false;
+    const selection = pdfTextSelection(viewport.current);
+    if (!selection) return false;
+    const number = Number(selection.page.dataset.sourcePage);
+    const item = strip.visible.find((entry) => entry.number === number);
+    const sourcePage = item?.model?.page;
+    if (!sourcePage) return false;
+    const geometry = sourcePage.getViewport({ scale: item.scale, rotation: (sourcePage.rotate + item.angle) % 360 });
+    const quads = selectedPdfTextQuads(selection, geometry);
+    if (!quads.length) return false;
+    draft.addMarkup(number, { kind, quads, color });
+    const position = draft.layout.findIndex((entry) => entry.number === number);
+    if (position !== currentPage - 1) selectPage(position + 1);
+    return true;
+  }
   function closeEditor() {
     setTool("");
     setRibbonExpanded(false);
@@ -296,6 +315,9 @@ export default function PdfViewer({ document: source, active, api }) {
           <PdfEditPanel draft={draft} pdf={pdf} sourceNumber={selected.number} page={currentPage} count={pageCount}
             onPageAction={pageAction} annotations={annotations} tool={tool} onTool={setTool} note={note} onNote={setNote}
             onUndo={() => draft.undoMarkup(selected.number)} onClose={closeEditor} label={label} active={active}
+            textMarkup={current === "annotate" && <PdfTextMarkupCommands label={label} viewport={viewport}
+              disabled={!active || draft.saving || !draft.canAnnotate} areaTool={Boolean(tool)}
+              color={highlightColor} onColor={setHighlightColor} onMark={markSelectedText} />}
             onPartitioned={(remaining) => go(currentPage, remaining.length)} tab={current} />
           {current === "protect" && <PdfProtection draft={draft} label={label} active={active} source={source} />}
         </>;

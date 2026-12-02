@@ -50,8 +50,10 @@ describe("Word odd and even section starts", () => {
       expect(blank.style.minHeight).toBe(pages[index - 1].style.minHeight);
     }
     expect(pages[0].querySelector("header")?.textContent).toContain("A planning header");
-    expect(pages[3].querySelector("footer")?.textContent).toContain("C planning footer");
-    expect(pages[5].querySelector("header")?.textContent).toContain("D planning header");
+    expect(pages[3].querySelector("header")?.textContent).toContain("C planning header on even pages");
+    expect(pages[3].querySelector("footer")?.textContent).toContain("C planning footer on even pages");
+    expect(pages[5].querySelector("header")?.textContent).toContain("D planning header on the first page");
+    expect(pages[5].querySelector("footer")?.textContent).toContain("D planning footer on the first page");
     expect(pages.some((page) => page.querySelector('[class*="taoffice-word-section-marker-"]'))).toBe(false);
   });
 
@@ -64,9 +66,26 @@ describe("Word odd and even section starts", () => {
     expect(pages).toHaveLength(6);
     expect(pages[1].textContent).toContain("Scope addendum.");
     expect(pages[1].dataset.parityBlank).toBeUndefined();
+    expect(pages[1].querySelector("header, footer")).toBeNull();
     expect(pages[2].textContent).toContain(headings[1]);
     expect(pages[4].childNodes).toHaveLength(0);
     expect(pages[5].textContent).toContain(headings[3]);
+  });
+
+  it("inherits first-page and even-page relationships independently", async () => {
+    const parts = unzipSync(fixture);
+    const name = "word/document.xml";
+    const source = strFromU8(parts[name]);
+    const finalSection = source.lastIndexOf("<w:sectPr");
+    const inheritedFirst = source.slice(finalSection).match(/<w:headerReference w:type="first"[^>]*\/>/u)[0];
+    const withOnlyInheritedFirst = source.slice(0, finalSection)
+      .replace("<w:sectPr>", "<w:sectPr>" + inheritedFirst)
+      + source.slice(finalSection).replace(inheritedFirst, "");
+    parts[name] = strToU8(withOnlyInheritedFirst);
+    const pages = await readPages(zipSync(parts));
+    expect(pages[0].querySelector("header")?.textContent).toContain("A planning header");
+    expect(pages[3].querySelector("header")?.textContent).toContain("C planning header on even pages");
+    expect(pages[5].querySelector("header")?.textContent).toContain("D planning header on the first page");
   });
 
   it("projects only actual content and header text boxes onto editable pages", () => {

@@ -289,6 +289,35 @@
 .taoffice-pdf-edit-choice { display: flex; gap: 8px; align-items: center; }
 .taoffice-pdf-edit .taomni-input { width: auto; max-width: 100%; text-align: start; }
 .taoffice-pdf-edit [data-testid="taoffice-pdf-edit-note"] { width: min(30ch, 100%); }
+.taoffice-pdf-text-markup,
+.taoffice-pdf-mark-command {
+  display: flex;
+  align-items: center;
+}
+.taoffice-pdf-text-markup { flex-wrap: wrap; gap: .25em; }
+.taoffice-pdf-mark-command .taomni-btn[data-variant="ghost"] {
+  position: relative;
+  min-inline-size: 1.75em;
+  padding-inline: .35em;
+}
+.taoffice-pdf-mark-command .taomni-btn[aria-disabled="true"] {
+  cursor: default;
+  color: var(--taomni-text-muted);
+}
+.taoffice-pdf-highlight-swatch {
+  position: absolute;
+  inset: auto .42em 2px;
+  height: 2px;
+  border-radius: 1px;
+}
+.taoffice-pdf-palette-swatch {
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  border: 1px solid var(--taomni-input-border);
+  border-radius: 2px;
+}
+.taoffice-pdf-mark-hint { margin-inline-start: .5em; }
 .taoffice-pdf-markup-layer {
   position: absolute;
   inset: 0;

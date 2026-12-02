@@ -3,7 +3,7 @@
   "slug": "taoffice-excel",
   "name": "TaOffice Excel",
   "description": "Edit, format, save and recover XLSX workbooks offline. Pick formula references across worksheet rows, columns and tabs. Create tables and PivotTables and preview XLSM, XLS, XLSB and ODS.",
-  "version": "0.4.16",
+  "version": "0.4.17",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

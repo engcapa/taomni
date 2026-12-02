@@ -1,9 +1,11 @@
 const { React } = globalThis.__taomniHost;
 const { useEffect, useState } = React;
 
-const kinds = { Highlight: "highlight", Square: "box", Ink: "ink", Text: "note", FreeText: "text", Redact: "redact" };
+const kinds = { Highlight: "highlight", Underline: "underline", StrikeOut: "strikeout",
+  Square: "box", Ink: "ink", Text: "note", FreeText: "text", Redact: "redact" };
 const names = { highlight: ["高亮", "Highlight"], box: ["方框", "Rectangle"], ink: ["墨迹", "Ink"],
-  note: ["便笺", "Note"], text: ["文字", "Text"], redact: ["涂黑标记", "Redaction mark"] };
+  note: ["便笺", "Note"], text: ["文字", "Text"], redact: ["涂黑标记", "Redaction mark"],
+  underline: ["下划线", "Underline"], strikeout: ["删除线", "Strikethrough"] };
 
 export function PdfAnnotationList({ pdf, number, annotations, label }) {
   const [loaded, setLoaded] = useState(null);

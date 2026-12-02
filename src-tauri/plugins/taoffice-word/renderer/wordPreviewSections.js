@@ -1,21 +1,16 @@
 import { wordSectionNeedsBlankPage, wordSectionStartsPage } from "./wordFormatting.js";
+import { inheritWordReferences } from "./wordPageDecorations.js";
 
 const sectionMarker = "taoffice-word-section-marker-";
 
-function inheritedReferences(previous, current) {
-  const refs = new Map(previous?.map((reference) => [reference.type, reference]));
-  for (const reference of current ?? []) refs.set(reference.type, reference);
-  return [...refs.values()];
-}
-
 // docx-preview lays out each section separately. Its parsed part still exposes
 // the section starts and relationship references needed by the reading view.
-export function prepareWordPreviewSections({ documentPart }) {
+export function prepareWordPreviewSections({ documentPart }, alternate) {
   const { body } = documentPart;
   const sections = body.children.flatMap((block) => block.sectionProps ? [block.sectionProps] : []);
   sections.push(body.props);
-  if (sections.length < 2) return [];
-  if (sections.some(({ type }) => type === "oddPage" || type === "evenPage")) {
+  if (sections.length > 1
+    && (alternate || sections.some(({ type, titlePage }) => titlePage || type === "oddPage" || type === "evenPage"))) {
     // A section can produce more than one sheet after an explicit page break.
     // docx-preview copies the paragraph class when it splits the paragraph.
     let section = 0;
@@ -29,8 +24,8 @@ export function prepareWordPreviewSections({ documentPart }) {
   for (let index = 1; index < sections.length; index++) {
     const previous = sections[index - 1];
     const current = sections[index];
-    current.headerRefs = inheritedReferences(previous.headerRefs, current.headerRefs);
-    current.footerRefs = inheritedReferences(previous.footerRefs, current.footerRefs);
+    current.headerRefs = inheritWordReferences(previous.headerRefs, current.headerRefs);
+    current.footerRefs = inheritWordReferences(previous.footerRefs, current.footerRefs);
   }
   return sections;
 }
@@ -74,15 +69,17 @@ function appendContinuation(page, candidate) {
 }
 
 export function layoutWordPreviewSections(content, sections, className) {
-  if (sections.length < 2) return;
   const pages = [...content.querySelectorAll(`.${className}-wrapper > section.${className}`)];
   const indices = pages.map(previewSectionIndex);
-  if (indices.every((index) => index === undefined) && pages.length !== sections.length) return;
+  const seen = new Set();
+  const layout = [];
+  const onePageEach = pages.length === sections.length;
   let page;
-  let section;
+  let section = 0;
   let number = 0;
   for (const [index, candidate] of pages.entries()) {
-    const next = sections[indices[index] ?? (pages.length === sections.length ? index : section)];
+    const sectionIndex = indices[index] ?? (onePageEach ? index : section);
+    const next = sections[sectionIndex];
     const previous = sections[section];
     if (page && previous && next && previous !== next) {
       if (wordSectionNeedsBlankPage(next.type, number + 1)) {
@@ -90,15 +87,19 @@ export function layoutWordPreviewSections(content, sections, className) {
         filler.dataset.parityBlank = "true";
         filler.dataset.page = ++number;
         candidate.before(filler);
-      } else if (pages.length === sections.length && !wordSectionStartsPage(paper(previous), paper(next))
+      } else if (onePageEach && !wordSectionStartsPage(paper(previous), paper(next))
         && samePageDecoration(previous, next) && !page.querySelector(":scope > ol") && !candidate.querySelector(":scope > ol")
         && appendContinuation(page, candidate)) {
-        section = indices[index] ?? index;
+        seen.add(sectionIndex);
+        section = sectionIndex;
         continue;
       }
     }
     candidate.dataset.page = ++number;
+    layout.push({ page: candidate, section: next, pageNumber: number, firstOfSection: !seen.has(sectionIndex) });
+    seen.add(sectionIndex);
     page = candidate;
-    section = indices[index] ?? (pages.length === sections.length ? index : section);
+    section = sectionIndex;
   }
+  return layout;
 }

@@ -6,6 +6,9 @@ export interface ModuleMenuItem {
   label: string;
   testId?: string;
   disabled?: boolean;
+  detail?: ReactNode;
+  checked?: boolean;
+  role?: "menuitemradio";
   onClick: () => void;
 }
 
@@ -58,7 +61,7 @@ export function ModuleActionMenu({ label, closeLabel, testId, children, items }:
         returnFocus={anchor.current} onCancel={close}
         footer={<Button onClick={close}>{closeLabel}</Button>}>
         {actions.map((item) => <Button key={item.testId ?? item.label} data-module-menu-item="" data-testid={item.testId}
-          disabled={item.disabled} onClick={item.onClick}>{item.label}</Button>)}
+          disabled={item.disabled} aria-pressed={item.checked} onClick={item.onClick}>{item.label}{item.detail}</Button>)}
       </Modal>)}
   </>;
 }

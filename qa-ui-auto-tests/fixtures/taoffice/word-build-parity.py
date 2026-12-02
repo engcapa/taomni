@@ -1,4 +1,4 @@
-"""Generate a Word document with odd and even section starts."""
+"""Generate a Word document with odd and even section starts and page decorations."""
 
 from io import BytesIO
 from pathlib import Path
@@ -40,13 +40,28 @@ for index, (start, landscape, name, title, description) in enumerate(sections):
     document.add_heading(f"Section {name} {title}", level=1)
     document.add_paragraph(description)
 
+document.settings.odd_and_even_pages_header_footer = True
+review = document.sections[2]
+review.even_page_header.is_linked_to_previous = review.even_page_footer.is_linked_to_previous = False
+review.even_page_header.paragraphs[0].text = "C planning header on even pages"
+review.even_page_footer.paragraphs[0].text = "C planning footer on even pages"
+release = document.sections[3]
+release.different_first_page_header_footer = True
+release.first_page_header.is_linked_to_previous = release.first_page_footer.is_linked_to_previous = False
+release.first_page_header.paragraphs[0].text = "D planning header on the first page"
+release.first_page_footer.paragraphs[0].text = "D planning footer on the first page"
+
+boxes = {
+    str(document.sections[0].header.part.partname).lstrip("/"): "A",
+    str(review.even_page_header.part.partname).lstrip("/"): "C",
+}
 original = BytesIO()
 document.save(original)
 with ZipFile(original) as source, ZipFile(output, "w") as archive:
     for name in source.namelist():
         content = source.read(name)
-        if name in {"word/header1.xml", "word/header3.xml"}:
-            letter = "A" if name.endswith("1.xml") else "C"
+        if name in boxes:
+            letter = boxes[name]
             box = header_box(f"{letter} planning", 100 + ord(letter), 300, 18, 176, 36)
             content = content.replace(b"</w:hdr>", box.encode("utf-8") + b"</w:hdr>")
         archive.writestr(ZipInfo(name), content, compress_type=ZIP_DEFLATED)

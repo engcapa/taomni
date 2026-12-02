@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-FOC-02, UI-KEY-02, UI-LST-05, UI-MNU-02, UI-MNU-05, UI-TIP-01]
+ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-KEY-07, UI-LST-05, UI-MNU-02, UI-MNU-05, UI-TIP-01]
 timeout_sec: 270
 steps:
 - open: ${cfg.app.base_url}
@@ -112,9 +112,39 @@ steps:
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-weight, equals: '700'}
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-style, equals: italic}
 - assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: data-wrap, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+u, macos_key: Meta+u}
+- wait_for: '[data-testid="taoffice-excel-underline"][aria-pressed="true"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: text-decoration-line, equals: underline}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Shift+ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-underline"]', name: aria-pressed, equals: mixed}
+- press: {selector: '[data-testid="taoffice-excel-underline"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-underline"][aria-pressed="true"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: text-decoration-line, equals: underline}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-align-top"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-align-top"][aria-checked="true"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: vertical-align, equals: top}
+- press: {selector: '[data-testid="taoffice-excel-align-top"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-excel-align-middle"]'
+- wait_for: '[data-testid="taoffice-excel-align-middle"][aria-checked="true"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: vertical-align, equals: middle}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: vertical-align, equals: middle}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', property: vertical-align, equals: bottom}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"][data-vertical-alignment="top"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: vertical-align, equals: middle}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', key: Shift+ArrowLeft}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-vertical-alignment"]', name: data-mixed, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-align-middle"]', name: aria-checked, equals: 'false'}
 - screenshot: excel-cell-appearance.png
 - assert_download: {trigger: '[data-testid="taoffice-excel-save-copy"]', filename: quarterly - copy.xlsx, contains: ['xl/styles.xml', 'xl/tables/table1.xml']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- click: '[data-testid="taoffice-excel-align-bottom"]'
+- wait_for: '[data-testid="taoffice-excel-align-bottom"][aria-checked="true"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: vertical-align, equals: bottom}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -157,8 +187,8 @@ verification:
     - {step: 100, expectation: The cell displays bold font weight.}
     - {step: 101, expectation: The cell displays italic font style.}
     - {step: 102, expectation: Wrap text is enabled on the formatted cell.}
-    - {step: 104, expectation: The copy contains a styles part and the original table part.}
-    results: [14, 15, 17, 18, 19, 20, 27, 28, 31, 32, 33, 34, 36, 37, 39, 42, 43, 44, 45, 70, 73, 74, 76, 80, 82, 89, 91, 95, 98, 99, 100, 101, 102, 104]
+    - {step: 131, expectation: The copy contains a styles part and the original table part.}
+    results: [14, 15, 17, 18, 19, 20, 27, 28, 31, 32, 33, 34, 36, 37, 39, 42, 43, 44, 45, 70, 73, 74, 76, 80, 82, 89, 91, 95, 98, 99, 100, 101, 102, 131]
   - id: palette-focus
     ui_standard: [UI-FOC-02, UI-MNU-02, UI-MNU-05, UI-TIP-01]
     requirement: The color palette fits the current viewport and closing it restores the trigger, including when it opens within More commands.
@@ -182,6 +212,32 @@ verification:
     - {step: 66, expectation: The next Escape focuses the More commands button.}
     - {step: 67, expectation: More commands has closed.}
     results: [22, 23, 26, 47, 48, 50, 52, 55, 56, 57, 59, 60, 61, 63, 64, 66, 67]
+  - id: underline-and-vertical-alignment
+    ui_standard: [UI-FOC-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-KEY-07, UI-LST-05]
+    requirement: Control+U and Command+U underline the focused worksheet cell. The Home controls apply alignment and underline to a range and preserve its selection.
+    actions: [103, 107, 109, 113, 116, 122, 124, 126, 127, 133]
+    checkpoints:
+    - {step: 104, expectation: The grid shortcut turns Underline on once.}
+    - {step: 105, expectation: Keyboard focus stays on the active worksheet cell.}
+    - {step: 106, expectation: The cell paints the underline.}
+    - {step: 108, expectation: A partial underline appears as a mixed state.}
+    - {step: 110, expectation: The ribbon command underlines the complete range.}
+    - {step: 111, expectation: The second cell paints the underline.}
+    - {step: 112, expectation: The original cell remains selected.}
+    - {step: 114, expectation: Top is now selected.}
+    - {step: 115, expectation: The range aligns to the top.}
+    - {step: 117, expectation: The next vertical radio receives focus.}
+    - {step: 118, expectation: Middle is selected with the arrow key.}
+    - {step: 119, expectation: The formula cell aligns to the middle.}
+    - {step: 120, expectation: The next cell in the range also aligns to the middle.}
+    - {step: 121, expectation: The neighboring cell retains the default bottom alignment.}
+    - {step: 123, expectation: One undo restores Top.}
+    - {step: 125, expectation: Redo restores Middle.}
+    - {step: 128, expectation: A range with different alignments reports mixed.}
+    - {step: 129, expectation: Mixed vertical alignment has no checked radio.}
+    - {step: 134, expectation: Bottom applies to the mixed range.}
+    - {step: 135, expectation: The underlined formula cell aligns to the bottom.}
+    results: [104, 105, 106, 108, 110, 111, 112, 114, 115, 117, 118, 119, 120, 121, 123, 125, 128, 129, 134, 135]
   visual:
   - {check: Worksheet and nested palette, method: automated, reason: 'Cell typography, fills and menu geometry are measured directly.'}
   native:

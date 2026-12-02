@@ -11,7 +11,7 @@ import { MAX_PRESENTATION_BYTES, MAX_SLIDES, openPresentation, presentationPrevi
 import { convertLegacyPresentation } from "./legacyPresentation.js";
 import { MAX_SLIDE_TEXT } from "./slideText.js";
 import { replaceStyledSlideText, slideEditText } from "./slideTextFormat.js";
-import { useSlideFontCommands } from "./SlideFontCommands.jsx";
+import { useSlideTextCommands } from "./SlideTextCommands.jsx";
 import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
 import { SpeakerNotes, SpeakerNotesToggle } from "./SpeakerNotes.jsx";
@@ -143,7 +143,9 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canReorder = canSave && presentation.canReorder && !draft.saving && mode !== "new" && viewName !== "notes" && !master;
   const permitted = canSave && presentation.canReorder;
   const permitCanvasEdits = canSave && presentation.editable;
-  const boxes = useMemo(() => canvasTextBoxes(presentation, page), [presentation, page]);
+  const layoutKey = slideLayoutKey(page.path);
+  const chosenLayout = draft.edits.get(layoutKey);
+  const boxes = useMemo(() => canvasTextBoxes(presentation, page, chosenLayout), [presentation, page, chosenLayout]);
   const picture = selectedShape?.path === page.path ? boxes.find((box) => box.picture && box.id === selectedShape.id) : null;
   const originalLayers = useMemo(() => boxes.some((box) => box.picture) ? pictureLayers(presentation.parts[page.path]) : "",
     [boxes, page, presentation]);
@@ -154,8 +156,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const layoutOptions = useMemo(() => editingMaster ? availableSlideLayouts(presentation.parts, page.path, layouts) : [],
     [editingMaster, presentation, page.path, layouts]);
   const originalLayout = useMemo(() => currentSlideLayout(presentation.parts, page.path), [presentation, page.path]);
-  const layoutKey = slideLayoutKey(page.path);
-  const currentLayout = draft.edits.get(layoutKey) ?? originalLayout;
+  const currentLayout = chosenLayout ?? originalLayout;
   const masterChoice = master?.choice?.path === page.path ? master.choice.layout : currentLayout;
   const structure = useSlideStructure({ draft, edits: draft.edits, presentation, slide: page.path, active, permitted,
     permitCanvasEdits, paused: !structureView || draft.saving, focusSelection(path, focus, shapeId, editText) {
@@ -250,7 +251,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canvasUnavailable = !canvasView || !permitCanvasEdits || structure.pending || draft.saving;
   const connector = useSlideConnectors({ presentation, path: page.path, boxes, draft, active,
     editable: !canvasUnavailable, label });
-  const font = useSlideFontCommands({ page, draft, active, available: canvasView && permitCanvasEdits,
+  const textCommands = useSlideTextCommands({ page, boxes, draft, active, available: canvasView && permitCanvasEdits,
     busy: structure.pending || draft.saving || Boolean(connector.choosing), platform: source.platform, label });
   const canPlay = active && mode === "preview" && !master && !structure.pending && !connector.choosing && Boolean(preview);
   const canStartShow = canPlay && slides.some((item) => !item.hidden);
@@ -375,7 +376,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
                 onClick={() => reorder(slide, slide + 1)}>{label("下移幻灯片", "Move slide down")}</Button>
             </>}
           </>,
-        }, { label: label("字体", "Font"), content: font.buttons }, ...(canRecover ? [{
+        }, { label: label("字体", "Font"), content: textCommands.fontButtons },
+        { label: label("段落", "Paragraph"), content: textCommands.alignmentButtons }, ...(canRecover ? [{
           label: label("恢复", "Recovery"),
           content: <>
             {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={draft.saving}
@@ -470,7 +472,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         view={{ size: slideSize(presentation.widthEmu, presentation.heightEmu), zoom, onFitChange: setFitZoom }}
         workspace={{ id: viewId, selected: viewName, sorter: { hidden: hiddenSlides, open: (index) => changeView("normal", index) } }}
         notes={notes}
-        canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, font, busy: structure.pending || draft.saving,
+        canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, textCommands, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
           onSelect: (id) => setSelectedShape((previous) => previous?.id === id && previous.path === page.path
             ? previous : { path: page.path, id }),

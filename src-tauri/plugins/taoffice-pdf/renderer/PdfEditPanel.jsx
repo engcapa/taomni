@@ -5,7 +5,7 @@ const { React } = globalThis.__taomniHost;
 const { useId } = React;
 
 export function PdfEditPanel({
-  draft, pdf, sourceNumber, page, count, onPageAction, annotations, tool, onTool, note, onNote,
+  draft, pdf, sourceNumber, page, count, onPageAction, annotations, tool, onTool, note, onNote, textMarkup,
   onUndo, onClose, label, active, onPartitioned, tab,
 }) {
   const heading = useId();
@@ -51,6 +51,7 @@ export function PdfEditPanel({
     {tab === "annotate" && !draft.canAnnotate && <p role="status">
       {label("此 PDF 的权限不允许添加批注。", "The PDF permissions disallow adding annotations.")}
     </p>}
+    {tab === "annotate" && textMarkup}
     {!pages && <div className="taoffice-pdf-form-actions">
       <label className="taoffice-pdf-edit-choice">
         {label("批注工具", "Annotation tool")}

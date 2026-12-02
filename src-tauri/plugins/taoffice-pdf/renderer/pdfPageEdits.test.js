@@ -64,6 +64,27 @@ describe("PDF page editing", () => {
     await expect(savePdfPageEdits(await restricted.save(), originalPages(3), new Map())).rejects.toThrow("does not support");
   });
 
+  it("exports separate text markup quads, portable appearances and the chosen highlight color", async () => {
+    const layout = originalPages(3);
+    const quads = [[22, 80, 56, 80, 22, 68, 56, 68], [36, 60, 92, 60, 36, 48, 92, 48]];
+    const marks = new Map([[1, [
+      { kind: "highlight", quads, color: "#B9FBC0" },
+      { kind: "underline", quads },
+      { kind: "strikeout", quads },
+    ]]]);
+    const pdf = await PDFDocument.load(await savePdfPageEdits(await fixture(), layout, marks));
+    const annotations = pdf.getPage(0).node.Annots().asArray().map((ref) => pdf.context.lookup(ref));
+    expect(annotations.map((annot) => annot.get(PDFName.of("Subtype")).toString()))
+      .toEqual(["/Highlight", "/Underline", "/StrikeOut"]);
+    for (const annotation of annotations) {
+      expect(annotation.lookup(PDFName.of("QuadPoints")).asArray().map((value) => value.asNumber()))
+        .toEqual(quads.flat());
+      expect(annotation.lookup(PDFName.of("AP")).lookup(PDFName.of("N")).getContents().length).toBeGreaterThan(0);
+    }
+    expect(annotations[0].lookup(PDFName.of("C")).asArray().map((value) => value.asNumber()))
+      .toEqual([185 / 255, 251 / 255, 192 / 255]);
+  });
+
   it("exports an independent partition with its form widget and drops orphaned page streams", async () => {
     const original = await PDFDocument.load(await fixture());
     const removedStream = original.getPage(0).node.Contents().get(0);

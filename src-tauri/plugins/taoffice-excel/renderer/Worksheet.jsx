@@ -297,7 +297,9 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
             </th>;
           })}</tr></thead>
         <tbody>{displayRows.map((row) => {
-          return <tr key={row} aria-rowindex={row + 2} data-frozen-row={row < window.frozenRows || undefined}>
+          const height = window.rowHeights?.[row - start.row];
+          return <tr key={row} aria-rowindex={row + 2} data-frozen-row={row < window.frozenRows || undefined}
+            style={height > 24 ? { height: `max(var(--taoffice-excel-row-height), ${height}px)` } : undefined}>
             <th scope="row" aria-colindex={1} data-active-header={inRange(row, cursor.column) || undefined}>{row + 1}</th>
             {Array.from({ length: columnCount }, (_, columnOffset) => {
               const column = start.column + columnOffset;
@@ -319,7 +321,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                   fontSize: format.fontSize ? `${format.fontSize}pt` : undefined,
                   fontWeight: format.bold ? 700 : undefined,
                   fontStyle: format.italic ? "italic" : undefined,
-                  textDecoration: format.strikethrough ? "line-through" : undefined,
+                  textDecorationLine: [format.underline && "underline", format.strikethrough && "line-through"].filter(Boolean).join(" ") || undefined,
+                  textDecorationStyle: format.underlineStyle?.startsWith("double") && !format.strikethrough ? "double" : undefined,
                 } : columnStyle(columnOffset)}
                 data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cell?.editType}
@@ -333,8 +336,10 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                 data-reference-left={referenced && column === bounds.start.column || undefined}
                 data-reference-right={referenced && column === bounds.end.column || undefined}
                 data-horizontal-alignment={format?.horizontalAlignment}
+                data-vertical-alignment={format?.verticalAlignment}
                 data-bold={format?.bold || undefined}
                 data-italic={format?.italic || undefined}
+                data-underline={format?.underline || undefined}
                 data-strikethrough={format?.strikethrough || undefined}
                 data-wrap={format?.textWrapping === "wrap" || undefined}
                 title={cell?.value}
