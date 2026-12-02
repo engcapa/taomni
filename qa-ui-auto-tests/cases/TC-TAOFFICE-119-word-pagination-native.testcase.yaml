@@ -52,7 +52,7 @@ steps:
 - assert_no_runtime_errors: null
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-edit', key: Enter}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
 - eval_readonly:
     expression: >-
@@ -92,7 +92,7 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-edit', key: Enter}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
 - eval_readonly:
     expression: >-

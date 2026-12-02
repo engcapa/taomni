@@ -81,6 +81,27 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '12017'}
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="G5"][data-bold="true"]'
 - screenshot: excel-sales-total.png
+- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- host_clipboard: {action: set, kind: text, text: "5100\t7200\n405\t330"}
+- native_paste: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D6"]', equals: '330'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '12300'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Mod+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D6"]', equals: '323'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '12017'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '12300'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5100']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D5"]/x:v', values: ['7200']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C6"]/x:v', values: ['405']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D6"]/x:v', values: ['330']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
+    preserve_parts: [xl/worksheets/sheet1.xml, xl/tables/table1.xml, xl/tables/table2.xml]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -101,6 +122,18 @@ verification:
     - {step: 53, expectation: "The persisted formula recalculates after reopening."}
     - {step: 54, expectation: "The total retains its bold format."}
     results: [19, 24, 33, 34, 39, 42, 45, 52, 53, 54]
+  - id: paste-sales-block
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Paste a two-by-two sales range from the system clipboard, undo and redo the entire range and save the recalculated original.
+    actions: [56, 57, 58, 61, 64, 66]
+    checkpoints:
+    - {step: 59, expectation: "The last pasted field lands on the second row."}
+    - {step: 60, expectation: "The existing total recalculates after the block paste."}
+    - {step: 62, expectation: "A single Undo restores the previous second row."}
+    - {step: 63, expectation: "Undo also restores the previous first-row total."}
+    - {step: 65, expectation: "Redo restores the pasted block and recalculated total."}
+    - {step: 68, expectation: "All four pasted numbers and the existing SUM are in the output worksheet."}
+    results: [59, 60, 62, 63, 65, 68]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-PAT-15]
 timeout_sec: 420
 steps:
 - open: '${cfg.app.base_url}'
@@ -69,6 +69,30 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"][contenteditable="true"]', equals: '450'}
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', property: text-align, equals: center}
 - screenshot: word-cost-review.png
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"]', key: End, macos_key: Meta+ArrowRight}
+- press: {key: Shift+Home, macos_key: Meta+Shift+ArrowLeft}
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-comment-new"]:enabled', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: '450'}
+- fill: {selector: '[data-testid="taoffice-word-comment-author"]', value: Budget reviewer}
+- fill: {selector: '[data-testid="taoffice-word-comment-text"]', value: Verify revised estimate}
+- press: {selector: '[data-testid="taoffice-word-comment-add"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Verify revised estimate}
+- press: {selector: '[data-testid="taoffice-word-comment-locate"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: project-costs.docx
+    xml:
+    - {part: word/comments.xml, xpath: './/w:comment[@w:author="Budget reviewer"]/w:p/w:r/w:t', values: [Verify revised estimate]}
+    - {part: word/document.xml, xpath: './/w:tc/w:p[w:commentRangeStart][w:commentRangeEnd]/w:r/w:t', values: ['450']}
+    preserve_parts: [word/footer1.xml, word/numbering.xml]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-comments-toggle"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] strong', equals: Budget reviewer}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Verify revised estimate}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -89,6 +113,17 @@ verification:
     - {step: 43, expectation: "The cost reopens for a third editing session."}
     - {step: 44, expectation: "The first session alignment survives both saves."}
     results: [16, 21, 23, 25, 31, 34, 36, 39, 43, 44]
+  - id: review-cost-cell
+    ui_standard: [UI-FOC-02, UI-KEY-04, UI-PAT-15]
+    requirement: Select a revised amount, add a named review comment, save the original file and reopen the review pane.
+    actions: [46, 47, 48, 49, 51, 52, 53, 55, 58, 60, 61, 62]
+    checkpoints:
+    - {step: 50, expectation: "The comment is anchored to the changed amount."}
+    - {step: 54, expectation: "The review pane shows the comment."}
+    - {step: 57, expectation: "The saved DOCX contains the reviewer, comment and both anchor endpoints in the cost cell."}
+    - {step: 63, expectation: "The reviewer survives reopening the original table."}
+    - {step: 64, expectation: "The saved comment is available in the review pane."}
+    results: [50, 54, 57, 63, 64]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

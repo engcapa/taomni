@@ -66,3 +66,13 @@ aba296d89 的签名与回归证据在 /tmp/taoffice-parity-next.ZWa5Un/ 。integ
 PPT 的本机回执在 /data-raw-ssd/code-src/person/.taoffice-ppt-lists.eAgjqN/evidence/browser-final/run-20261202-190122-852989611/runner_receipt.json 。原应用读回在同一个 evidence 目录下的 wps/round-trip.json，含保存文件和截图。
 
 Excel 的焦点复现及单测日志在 /tmp/taoffice-excel-line-ml9RHd/submenu-baseline.log 与 submenu-fixed.log 。同目录留有发布前的 WPS 对比和 GitHub 回执。Project、Visio 历史证据位于 /tmp/taoffice-main-merge.3sWYMo/project-wps-workbook/ 与 visio-diagrams-net/ 。旧交接可用 git show 3287c5c1b:docs-feature/taoffice-redesign-v2-handoff-2026-12-02.md 查看。
+
+七、2026-12-03 Linux 接续
+
+本分支已把可写 DOCX 和 PPTX 默认切到纸面或普通画布编辑，八个独立工作区都有顶部打开入口。设置 → 文件与打开可调整 Office 打开上限，默认 128 MiB，整数范围 1–512 MiB。签名与宏文件继续按原件保护规则打开。源码检查点 bd9fcca37、f37740fa3、5d8e8da37。新增的二进制读取、提交以及大包保存分别核对权限、磁盘内容和重开。
+
+真实操作和 Linux 回执根目录为 /tmp/taoffice-open-workspaces.ci91tzk7/ 。在 native-real-files-verified/run-20261203-011827-123533460/ 下，125、154、156、157、158、160 通过。158 用微软成本表替换标签、居中、改金额、撤销重做，保存重开后给金额加署名批注，独立确认批注正文和锚点。160 在 Output 工作表改销量、输入 SUM 和加粗，重开后从系统剪贴板粘贴四格数据，核对一次撤销与重做、合计重算和最终四个磁盘值。159 插入文本框、写演讲者备注、复制带图页、修改副本备注、上移页序后保存重开，duplicate-recheck/run-20261203-014232-399825204/ 通过。运行中应等待文本框创建和缩略图更新完毕。两页保留独立备注与原图。
+
+161 在 focus-timing/run-20261203-013555-996532713/ 通过。在 127 MiB 设置下拒绝同一文件，将设置改回 128 MiB 后打开恰好 134217728 字节的真实带图 DOCX，编辑、保存、关闭、重开并核对五个媒体部件。实际输出 134217724 字节。同轮单次等待耗时为选择器结束至可见正文 11.46 秒、保存快捷键结束至干净状态 11.73 秒、重开选择器结束至正文 11.72 秒。Linux 正同时运行其他测试，这些数字只表示本次操作，V-05 的冷暖 p50/p95 和峰值内存仍需单独测量。
+
+WPS 12.1.2.29183 的独立读回在 wps-roundtrip/readback.json、wps-native-continue/readback.json 和 wps-sales-output/readback.json。WPS 可继续编辑 DOCX，PPT 可继续添加幻灯片，微软销售模板 Output!C5 可从 TaOffice 写入的 5017 继续改为 5029。与同份销售表并排核对后发现合并标题被截断、缺少趋势图以及表头和色阶未显示。Excel 0.4.22 修复这些显示路径，TC-157/162 检查 B2:F2、跨区键盘焦点、图片实际尺寸和解码、蓝色表头、红绿色阶及网格线。sales-final-browser/ 的 133、137、143、162 均通过，55 项 Excel 单测与模块生产构建通过。sales-corpus/openpyxl.json 中 31 份 XLSX 均打开，25 份完成编辑、撤销重做、保存和独立读回，另 6 份仅验证打开。色阶支持常见单区域的两色及三色 RGB，超过 4096 个格子的跨窗口规则沿用底层引擎结果。
