@@ -35,16 +35,18 @@ export function usePdfPageStrip({ pdf, layout, viewport, page, jump, zoom, rotat
     if (!active || !pages.length) return;
     const element = viewport.current;
     const before = previous.current;
-    previous.current = { pdf, pages, jump };
+    previous.current = { pdf, pages, jump, height };
     if (before?.pdf !== pdf || before.jump !== jump) {
       element.scrollLeft = 0;
       element.scrollTop = pages[page - 1].top - PDF_PAGE_INSET;
     } else if (before.pages !== pages) {
       element.scrollTop = pdfScrollAnchor(before.pages, pages, lastScroll.current);
+    } else if (before.height !== height) {
+      element.scrollTop = lastScroll.current;
     }
     lastScroll.current = element.scrollTop;
     setOffset(lastScroll.current);
-  }, [active, pdf, pages, jump, page, viewport]);
+  }, [active, pdf, pages, jump, page, height, viewport]);
 
   useEffect(() => {
     if (!active || !pdf) return;
@@ -70,7 +72,14 @@ export function usePdfPageStrip({ pdf, layout, viewport, page, jump, zoom, rotat
 
   function onScroll(event) {
     if (!active || !pages.length) return;
-    const next = event.currentTarget.scrollTop;
+    const element = event.currentTarget;
+    if (element.clientWidth !== width || element.clientHeight !== height) {
+      if (element.clientWidth && element.clientHeight) {
+        setDimensions({ width: element.clientWidth, height: element.clientHeight });
+      }
+      return;
+    }
+    const next = element.scrollTop;
     if (next === lastScroll.current) return;
     lastScroll.current = next;
     setOffset(next);

@@ -84,6 +84,7 @@ steps:
 - eval_readonly: {expression: "!document.querySelector('.taoffice-pdf-page .textLayer').textContent.includes('REVIEW-SENSITIVE-TEXT-4C81')"}
 - wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="ReviewContact"]', name: value, equals: Confirmed reviewer}
 - press: {selector: '[data-testid="taoffice-pdf-ribbon-protect"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
@@ -115,17 +116,18 @@ verification:
   - id: encrypted-full-rewrite-and-restore
     ui_standard: [UI-FBK-03, UI-DST-05]
     requirement: Saving replaces the original with the reordered encrypted PDF and the backup can be restored explicitly.
-    actions: [54, 56, 59, 61, 74, 78, 81]
+    actions: [54, 56, 59, 61, 75, 79, 82]
     checkpoints:
     - {step: 62, expectation: The full rewrite completes.}
     - {step: 64, expectation: The saved first page is the original second page.}
     - {step: 65, expectation: The rewritten PDF remains encrypted.}
     - {step: 68, expectation: Content outside the marked area is retained.}
     - {step: 69, expectation: The sensitive text is absent from the rewritten text layer.}
-    - {step: 72, expectation: The updated live form value is retained.}
-    - {step: 77, expectation: The backup action requires a second confirmation.}
-    - {step: 83, expectation: Restoring and unlocking the previous revision recovers its original text.}
-    results: [62, 64, 65, 68, 69, 72, 77, 83]
+    - {step: 72, expectation: Switching to the Form tab keeps the short second page active.}
+    - {step: 73, expectation: The updated live form value is retained.}
+    - {step: 78, expectation: The backup action requires a second confirmation.}
+    - {step: 84, expectation: Restoring and unlocking the previous revision recovers its original text.}
+    results: [62, 64, 65, 68, 69, 72, 73, 78, 84]
   - id: ribbon-selected-marker
     ui_standard: [UI-TAB-01, UI-FND-03c]
     requirement: The selected ribbon tab identifies its state through the prototype underline.

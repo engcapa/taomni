@@ -33,6 +33,13 @@ describe("continuous PDF page layout", () => {
     expect(pdfPageAtOffset(changed, 400 + PDF_PAGE_INSET)).toBe(0);
   });
 
+  it("preserves the active page across subpixel scrollTop truncation at a page top", () => {
+    const pages = measurePdfPages(layout, models, 632, 1, 0);
+    const truncated = pages[1].top - PDF_PAGE_INSET - 0.5;
+    const changed = measurePdfPages(layout, models, 632, 1.5, 0);
+    expect(pdfScrollAnchor(pages, changed, truncated)).toBe(changed[1].top - PDF_PAGE_INSET);
+  });
+
   it("provides enough trailing space to navigate to a short last page", () => {
     const pages = measurePdfPages(layout, models, 632, 1, 0);
     const last = pages.at(-1);

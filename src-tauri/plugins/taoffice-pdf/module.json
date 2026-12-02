@@ -3,7 +3,7 @@
   "slug": "taoffice-pdf",
   "name": "TaOffice PDF",
   "description": "Read PDFs offline and fill form fields on the page. Annotate, split and rearrange pages, apply redactions, and recover Vault-protected drafts. Save with existing password protection.",
-  "version": "0.3.13",
+  "version": "0.3.14",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",
