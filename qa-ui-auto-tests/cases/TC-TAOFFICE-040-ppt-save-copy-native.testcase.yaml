@@ -82,9 +82,9 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
 - eval_readonly:
     expression: >-
-      document.querySelector('.taoffice-ppt-normal iframe').src.includes('/__taomni_plugins__/taoffice-ppt/') &&
-      document.querySelector('.taoffice-ppt-normal iframe').src.endsWith('/slide-engine.sandbox.html') &&
-      document.querySelector('.taoffice-ppt-normal iframe').contentDocument === null
+      document.querySelector('.taoffice-ppt-content > iframe[sandbox]').src.includes('/__taomni_plugins__/taoffice-ppt/') &&
+      document.querySelector('.taoffice-ppt-content > iframe[sandbox]').src.endsWith('/slide-engine.sandbox.html') &&
+      document.querySelector('.taoffice-ppt-content > iframe[sandbox]').contentDocument === null
 - screenshot: ppt-normal-view.png
 - assert_no_runtime_errors: null
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: ArrowRight}

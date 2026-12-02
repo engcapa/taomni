@@ -52,6 +52,13 @@ steps:
 - eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Speaker notes from before restart'"}
 - press: {selector: '[data-testid="taoffice-ppt-notes-input"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press:
+    selector: >-
+      [data-testid="taoffice-ppt-ribbon"]:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"])
+      [data-testid="taoffice-ribbon-more"][aria-expanded="false"],
+      [data-testid="taoffice-ppt-ribbon"]:not(:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"]))
+      [data-testid="taoffice-ppt-ribbon-tab-home"][aria-selected="true"]
+    key: Enter
 - press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
 - wait_for: '[data-testid="document-backup-restore"]:enabled'
 - assert_focus_on: '[data-testid="document-recovery-cancel"]'
@@ -80,13 +87,13 @@ verification:
   - id: original-backup
     ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06]
     requirement: Replacing a confirmed version requires a second explicit action and restores the exact original document.
-    actions: [41, 44, 46]
+    actions: [42, 45, 47]
     checkpoints:
-    - {step: 43, expectation: The backup dialog starts at Cancel.}
-    - {step: 45, expectation: The restore message identifies the confirmation action.}
-    - {step: 48, expectation: The original presentation is rendered again.}
-    - {step: 49, expectation: Its bytes match the original fixture.}
-    results: [43, 45, 48, 49]
+    - {step: 44, expectation: The backup dialog starts at Cancel.}
+    - {step: 46, expectation: The restore message identifies the confirmation action.}
+    - {step: 49, expectation: The original presentation is rendered again.}
+    - {step: 50, expectation: Its bytes match the original fixture.}
+    results: [44, 46, 49, 50]
   visual:
   - {check: Draft and backup prompts, method: automated, reason: The signed plugin opens each dialog and the test reads its focus and labels.}
   native:
