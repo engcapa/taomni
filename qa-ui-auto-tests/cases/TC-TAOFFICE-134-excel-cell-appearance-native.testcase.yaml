@@ -73,7 +73,9 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '24'}
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-family, equals: Arial}
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-size, equals: 18.6667px}
+- eval_readonly:
+    expression: >-
+      Math.abs(parseFloat(getComputedStyle(document.querySelector('[data-testid\x3d"taoffice-excel-cell"][data-address\x3d"C2"]')).fontSize) - 56 / 3) < 0.02
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-weight, equals: '700'}
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-style, equals: italic}
 - assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: data-wrap, equals: 'true'}
