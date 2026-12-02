@@ -1,7 +1,7 @@
 export { createDocument } from "./createDocument.js";
 
 import {
-  docxPreviewBytes, editWordStructure, wordDocumentForStructure, WORD_BODY_STRUCTURE, WORD_REVIEW_PARTS,
+  editWordStructure, wordDocumentForStructure, WORD_BODY_STRUCTURE, WORD_REVIEW_PARTS,
 } from "./docxPackage.js";
 import { WordEditingPage } from "./WordEditingPage.jsx";
 import { useWordFormattingRibbon } from "./WordFormatRibbon.jsx";
@@ -136,7 +136,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
     setPreviewing(true);
     setPreviewError("");
     void Promise.resolve()
-      .then(() => renderWordPreview(docxPreviewBytes(originalDocument, draft.edits)))
+      .then(() => renderWordPreview(originalDocument, draft.edits))
       .then((updated) => { if (current) setPreview(updated); })
       .catch((failure) => { if (current) setPreviewError(String(failure)); })
       .finally(() => { if (current) setPreviewing(false); });

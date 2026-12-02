@@ -1,4 +1,7 @@
 import { parseAsync, renderDocument } from "docx-preview";
+import { docxPreviewBytes } from "./docxPackage.js";
+import { markWordPageFields } from "./wordPageFields.js";
+import { wordFormatting } from "./wordFormatting.js";
 import findHighlights from "./wordFindHighlight.css?inline";
 import { layoutWordPreviewSections, prepareWordPreviewSections } from "./wordPreviewSections.js";
 import { renderWordPreviewDecorations } from "./wordPreviewDecorations.js";
@@ -10,17 +13,20 @@ const options = {
   useBase64URL: true,
 };
 
-export async function renderWordPreview(bytes) {
+export async function renderWordPreview(docx, edits = new Map()) {
+  const fields = new Map();
+  const { ns } = wordFormatting(docx.xml);
+  const bytes = docxPreviewBytes(docx, edits, (parts) => markWordPageFields(parts, ns, fields));
   const file = await parseAsync(bytes, options);
   const alternate = file.settingsPart?.settings?.evenAndOddHeaders ?? false;
   const sections = prepareWordPreviewSections(file, alternate);
-  const replaceDecorations = alternate || sections.some(({ titlePage }) => titlePage);
+  const replaceDecorations = fields.size > 0 || alternate || sections.some(({ titlePage }) => titlePage);
   const bodyOptions = replaceDecorations ? { ...options, renderHeaders: false, renderFooters: false } : options;
   const nodes = await renderDocument(file, bodyOptions);
   const content = document.createElement("div");
   content.append(...nodes);
   const layout = layoutWordPreviewSections(content, sections, options.className);
-  if (replaceDecorations) await renderWordPreviewDecorations(file, options, layout, alternate);
+  if (replaceDecorations) await renderWordPreviewDecorations(file, options, layout, alternate, fields);
   for (const anchor of content.querySelectorAll("a[href]")) {
     if (!anchor.getAttribute("href").startsWith("#")) anchor.removeAttribute("href");
   }

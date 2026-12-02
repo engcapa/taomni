@@ -123,6 +123,76 @@ describe("BetterOffice workbook session", () => {
     expect(cell(1, 2).style).toBeUndefined();
   });
 
+  it("applies bottom, outside, all and no borders to their intended cells and round-trips previous formatting", () => {
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 2, column: 2 } };
+    const edges = (row, column) => Object.entries(cell(row, column).style?.borders ?? {})
+      .filter(([, edge]) => edge).map(([side]) => side).sort();
+    const border = (revision, value) => session.style({ ...target, revision, field: "border", value });
+    session.style({ ...target, revision: 0, field: "fillColor", value: "#ffe27a" });
+    expect(border(1, "bottom").revision).toBe(2);
+    expect(edges(1, 1)).toEqual([]);
+    expect(edges(2, 1)).toEqual(["bottom"]);
+    expect(edges(2, 2)).toEqual(["bottom"]);
+    expect(border(2, "outer").revision).toBe(3);
+    expect(edges(1, 1)).toEqual(["left", "top"]);
+    expect(edges(1, 2)).toEqual(["right", "top"]);
+    expect(edges(2, 1)).toEqual(["bottom", "left"]);
+    expect(edges(2, 2)).toEqual(["bottom", "right"]);
+    expect(edges(1, 0)).toEqual([]);
+    expect(border(3, "all").revision).toBe(4);
+    expect(edges(1, 2)).toEqual(["bottom", "left", "right", "top"]);
+    expect(border(4, "none").revision).toBe(5);
+    expect(edges(1, 2)).toEqual([]);
+    expect(edges(2, 1)).toEqual([]);
+    expect(border(5, "none").revision).toBe(5);
+    expect(session.move({ revision: 5, direction: "undo" }).revision).toBe(6);
+    expect(edges(1, 2)).toEqual(["bottom", "left", "right", "top"]);
+    expect(session.move({ revision: 6, direction: "redo" }).revision).toBe(7);
+    expect(edges(1, 2)).toEqual([]);
+    expect(session.move({ revision: 7, direction: "undo" }).revision).toBe(8);
+    expect(session.move({ revision: 8, direction: "undo" }).revision).toBe(9);
+
+    const bytes = session.save({ revision: 9 });
+    const parts = unzipSync(bytes);
+    const originalParts = unzipSync(original);
+    expect(parts["xl/tables/table1.xml"]).toEqual(originalParts["xl/tables/table1.xml"]);
+    expect(parts["xl/worksheets/sheet2.xml"]).toEqual(originalParts["xl/worksheets/sheet2.xml"]);
+    const reopened = new WorkbookSession(bytes);
+    try {
+      const { cells } = reopened.view({ sheetId, row: 0, column: 0 });
+      expect(cells.find(({ row, column }) => row === 1 && column === 2)).toMatchObject({
+        formula: "B2*2", value: "24", style: { fillColor: "#ffe27a", borders: {
+          top: { style: "Thin" }, right: { style: "Thin" }, bottom: null, left: null,
+        } },
+      });
+      expect(cells.find(({ row, column }) => row === 2 && column === 2)).toMatchObject({
+        formula: "B3*2", value: "16", style: { fillColor: "#ffe27a", borders: { bottom: { style: "Thin" } } },
+      });
+      expect(cells.find(({ row, column }) => row === 1 && column === 0).style).toBeUndefined();
+    } finally {
+      reopened.dispose();
+    }
+  });
+
+  it("adds styles to a blank workbook in one reversible border action", () => {
+    session.dispose();
+    session = new WorkbookSession(createDocument("xlsx"));
+    const range = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 }, field: "border" };
+    expect(session.style({ ...range, value: "none", revision: 0 }).revision).toBe(0);
+    expect(session.style({ ...range, value: "outer", revision: 0 }).revision).toBe(1);
+    expect(cell(1, 2).style.borders.right.style).toBe("Thin");
+    expect(session.move({ revision: 1, direction: "undo" }).revision).toBe(2);
+    expect(cell(1, 2).style).toBeUndefined();
+    expect(session.move({ revision: 2, direction: "redo" }).revision).toBe(3);
+    const reopened = new WorkbookSession(session.save({ revision: 3 }));
+    try {
+      const c2 = reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 1 && column === 2);
+      expect(c2).toMatchObject({ value: "", style: { borders: { right: { style: "Thin" } } } });
+    } finally {
+      reopened.dispose();
+    }
+  });
+
   it("writes single underline and vertical alignment without replacing other font or cell properties", () => {
     const stylesPath = "xl/styles.xml";
     const sheetPath = "xl/worksheets/sheet1.xml";

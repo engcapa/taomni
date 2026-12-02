@@ -1,7 +1,9 @@
 import { deflateSync, inflateSync, unzipSync, zipSync } from "fflate";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
-import { readWordTextBoxes, wordHeaderSections } from "./wordTextBoxes.js";
+import { readWordTextBoxes } from "./wordTextBoxes.js";
+import { wordSectionDecorations } from "./wordPageDecorations.js";
+import { readWordPageFields } from "./wordPageFields.js";
 import { changeWordParagraph } from "./wordParagraphStructure.js";
 import { patchWordParagraphMarks } from "./wordParagraphMarks.js";
 import { mergeWordEngineParagraph, wordEngineOperation } from "./wordEngineValidation.js";
@@ -60,20 +62,21 @@ export function openDocx(bytes) {
 function documentWithBody(docx, xml) {
   const { parts, editable } = docx;
   const paragraphs = editableParagraphs(xml);
-  const headers = editable && Object.keys(parts).some((path) => /^word\/header.*\.xml$/u.test(path))
-    ? wordHeaderSections(wordFormatting(xml), parts) : { sections: [], alternate: false };
+  const model = wordFormatting(xml);
+  const decorations = wordSectionDecorations(model, parts);
   const textBoxes = new Map();
   if (editable) {
     textBoxes.set(DOCX_DOCUMENT, readWordTextBoxes(xml, DOCX_DOCUMENT));
-    const paths = new Set(headers.sections.flatMap(({ references, titlePage }) => references
-      .filter(({ type }) => type === "default" || type === "even" && headers.alternate || type === "first" && titlePage)
+    const paths = new Set(decorations.sections.flatMap(({ headerRefs, titlePage }) => headerRefs
+      .filter(({ type }) => type === "default" || type === "even" && decorations.alternate || type === "first" && titlePage)
       .map(({ path }) => path)));
     for (const path of paths) {
       if (!path || !parts[path]) continue;
       textBoxes.set(path, readWordTextBoxes(decoder.decode(parts[path]), path));
     }
   }
-  return { ...docx, xml, paragraphs: editable ? paragraphs : [], textBoxes, headers };
+  return { ...docx, xml, paragraphs: editable ? paragraphs : [], textBoxes, decorations,
+    pageFields: editable ? readWordPageFields(parts, model) : new Map() };
 }
 
 function reviewParts(value) {
@@ -196,8 +199,9 @@ export function editWordRevision(docx, edits, operation) {
   return result && { edits: afterBodyRewrite(docx, edits, result.xml) };
 }
 
-export function docxPreviewBytes(docx, edits) {
-  return zipSync(editedParts(docx, edits), { level: 0 });
+export function docxPreviewBytes(docx, edits, transformParts) {
+  const parts = editedParts(docx, edits);
+  return zipSync(transformParts ? transformParts(parts) : parts, { level: 0 });
 }
 
 export function saveDocxCopy(docx, edits) {

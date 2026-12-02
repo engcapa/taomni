@@ -496,10 +496,43 @@
   gap: 4px;
 }
 
+.taoffice-ppt-font-family,
 .taoffice-ppt-font-size {
-  inline-size: 4.5em;
   min-height: 24px;
   font-size: var(--taomni-fs-small);
+}
+
+.taoffice-ppt-font-family {
+  inline-size: min(14em, 42vw);
+}
+
+.taoffice-ppt-font-size {
+  inline-size: 4.5em;
+}
+
+.taoffice-ppt-color-buttons {
+  display: inline-flex;
+}
+
+.taoffice-ppt-color-main {
+  position: relative;
+}
+
+.taoffice-ppt-color-line {
+  position: absolute;
+  inset-inline: 5px;
+  inset-block-end: 2px;
+  block-size: 3px;
+  border: 1px solid var(--taomni-input-border);
+  border-radius: 2px;
+}
+
+.taoffice-ppt-color-swatch {
+  display: inline-block;
+  inline-size: 1.3em;
+  block-size: 1.15em;
+  border: 1px solid var(--taomni-input-border);
+  border-radius: 3px;
 }
 
 .taoffice-ppt-format-toggle {
@@ -527,6 +560,10 @@
   white-space: normal;
   color: var(--taomni-text-muted);
   font-size: var(--taomni-fs-small);
+}
+
+.taoffice-ppt-font-hint {
+  max-width: none;
 }
 
 

@@ -12,6 +12,10 @@ const hexColor = /^#[0-9a-f]{6}$/i;
 const fontName = /^[^\u0000-\u001f\u007f]{1,120}$/u;
 
 export function workbookStylePatch(field, value) {
+  if (field === "border") {
+    if (!["all", "outer", "bottom", "none"].includes(value)) throw new Error("Choose a supported border preset.");
+    return { border: { preset: value, style: "solid" } };
+  }
   if (field === "horizontalAlignment") {
     if (!Object.values(horizontal).includes(value)) throw new Error("Choose a supported horizontal alignment.");
     return { horizontalAlignment: value };
@@ -65,10 +69,32 @@ function projectedColor(value) {
   return hexColor.test(value) ? value.toLowerCase() : undefined;
 }
 
+const borderStrokes = {
+  Thin: "1px solid", Hair: "1px solid", Medium: "2px solid", Thick: "3px solid", Double: "3px double",
+  Dotted: "1px dotted", Dashed: "1px dashed", MediumDashed: "2px dashed", DashDot: "1px dashed",
+  MediumDashDot: "2px dashed", DashDotDot: "1px dashed", MediumDashDotDot: "2px dashed", SlantDashDot: "2px dashed",
+};
+
+export function workbookBorderStyles(borders, previousColumn, previousRow) {
+  if (!borders) return undefined;
+  const visible = {
+    top: previousRow?.bottom ? null : borders.top,
+    right: borders.right,
+    bottom: borders.bottom,
+    left: previousColumn?.right ? null : borders.left,
+  };
+  return Object.fromEntries(Object.entries(visible).flatMap(([side, edge]) => {
+    if (!edge) return [];
+    const line = borderStrokes[edge.style] ?? borderStrokes.Thin;
+    const color = projectedColor(edge.color?.Rgb) ?? "var(--taomni-text)";
+    return [[`--taoffice-excel-border-${side}`, `${line} ${color}`]];
+  }));
+}
+
 export function projectWorkbookStyles(handle, index, start, end, normalFont) {
   const { formats, columns } = handle.captureFormat(index, workbookRangeAddress(start, end));
   const resolved = new Map();
-  return formats.map(({ alignment, font, fill }, offset) => {
+  return formats.map(({ alignment, font, fill, border }, offset) => {
     const point = { row: start.row + Math.floor(offset / columns), column: start.column + offset % columns };
     const text = font.color;
     const solid = fill?.Solid;
@@ -102,6 +128,7 @@ export function projectWorkbookStyles(handle, index, start, end, normalFont) {
     if (font.strike) style.strikethrough = true;
     if (alignment.v) style.verticalAlignment = verticalValue(alignment);
     if (alignment.wrap_text) style.textWrapping = "wrap";
+    if (Object.values(border ?? {}).some(Boolean)) style.borders = border;
     if (colorFields) Object.assign(style, colorFields);
     return Object.keys(style).length ? style : undefined;
   });

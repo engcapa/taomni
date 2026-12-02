@@ -17588,6 +17588,24 @@ controls:
   - id: taoffice-ppt-font-size
     selector: '[data-testid="taoffice-ppt-font-size"]'
     kind: interactive
+  - id: taoffice-ppt-font-family
+    selector: '[data-testid="taoffice-ppt-font-family"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color
+    selector: '[data-testid="taoffice-ppt-font-color"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color-options
+    selector: '[data-testid="taoffice-ppt-font-color-options"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color-menu
+    selector: '[data-testid="taoffice-ppt-font-color-menu"]'
+    kind: display
+  - id: taoffice-ppt-font-color-accent1
+    selector: '[data-testid="taoffice-ppt-font-color-accent1"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color-d9363e
+    selector: '[data-testid="taoffice-ppt-font-color-d9363e"]'
+    kind: interactive
   - id: taoffice-ppt-paragraph-align-left
     selector: '[data-testid="taoffice-ppt-paragraph-align-left"]'
     kind: interactive
@@ -18152,6 +18170,27 @@ controls:
     optional: true
   - id: taoffice-excel-font-family
     selector: '[data-testid="taoffice-excel-font-family"]'
+    kind: interactive
+  - id: taoffice-excel-borders
+    selector: '[data-testid="taoffice-excel-borders"]'
+    kind: interactive
+  - id: taoffice-excel-borders-options
+    selector: '[data-testid="taoffice-excel-borders-options"]'
+    kind: interactive
+  - id: taoffice-excel-borders-menu
+    selector: '[data-testid="taoffice-excel-borders-menu"]'
+    kind: display
+  - id: taoffice-excel-borders-all
+    selector: '[data-testid="taoffice-excel-borders-all"]'
+    kind: interactive
+  - id: taoffice-excel-borders-outer
+    selector: '[data-testid="taoffice-excel-borders-outer"]'
+    kind: interactive
+  - id: taoffice-excel-borders-bottom
+    selector: '[data-testid="taoffice-excel-borders-bottom"]'
+    kind: interactive
+  - id: taoffice-excel-borders-none
+    selector: '[data-testid="taoffice-excel-borders-none"]'
     kind: interactive
     optional: true
   - id: taoffice-excel-underline

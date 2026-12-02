@@ -1,6 +1,7 @@
 import {
   AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChevronDown, Italic, PaintBucket, Strikethrough, Underline, WrapText,
+  Baseline, Bold, ChevronDown, Grid3x3, Italic, PaintBucket, PanelBottom, Square, SquareDashed,
+  Strikethrough, Underline, WrapText,
 } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
@@ -28,7 +29,16 @@ const fontToggles = [
   { field: "underline", chord: "U", zh: "下划线", en: "Underline", Icon: Underline },
   { field: "strikethrough", zh: "删除线", en: "Strikethrough", Icon: Strikethrough },
 ];
+const borderChoices = [
+  { value: "all", zh: "所有边框", en: "All borders", Icon: Grid3x3 },
+  { value: "outer", zh: "外侧边框", en: "Outside borders", Icon: Square },
+  { value: "bottom", zh: "下边框", en: "Bottom border", Icon: PanelBottom },
+  { value: "none", zh: "无边框", en: "No border", Icon: SquareDashed },
+];
 const palettes = {
+  border: {
+    id: "taoffice-excel-borders", zh: "边框", en: "Borders",
+  },
   textColor: {
     id: "taoffice-excel-font-color", Icon: Baseline, zh: "字体颜色", en: "Font color",
     reset: ["自动", "Automatic"],
@@ -148,19 +158,22 @@ export function WorkbookAlignment({ label, state, unavailable, apply }) {
   </div>;
 }
 
-export function WorkbookColorButtons({ label, field, state, lastColor, menuId, unavailable, expanded, apply, toggle }) {
-  const { id, Icon, zh, en } = palettes[field];
+export function WorkbookStyleButtons({ label, field, state, lastValue, menuId, unavailable, expanded, apply, toggle }) {
+  const { id, Icon: colorIcon, zh, en } = palettes[field];
+  const preset = field === "border" ? borderChoices.find(({ value }) => value === lastValue) : null;
+  const Icon = preset?.Icon ?? colorIcon;
   const title = label(zh, en);
-  const mixed = state.mixed ? label("选区包含不同的颜色。", "The selection has mixed colors.") : undefined;
-  return <div className="taoffice-excel-color-buttons" role="group" aria-label={title} aria-description={mixed}
-    data-testid={id + "-group"} data-mixed={state.mixed}>
-    <IconButton className="taoffice-ribbon-icon taoffice-excel-color-main" label={title} hint={unavailable}
+  const mainTitle = preset ? label(preset.zh, preset.en) : title;
+  const mixed = state?.mixed ? label("选区包含不同的颜色。", "The selection has mixed colors.") : undefined;
+  return <div className="taoffice-excel-style-buttons" role="group" aria-label={title} aria-description={mixed}
+    data-testid={field === "border" ? undefined : id + "-group"} data-mixed={state?.mixed}>
+    <IconButton className={"taoffice-ribbon-icon" + (preset ? "" : " taoffice-excel-color-main")} label={mainTitle} hint={unavailable}
       aria-disabled={!!unavailable || undefined} data-testid={id}
-      onClick={() => { if (!unavailable) void apply(lastColor); }}>
+      onClick={() => { if (!unavailable) void apply(lastValue); }}>
       <Icon aria-hidden="true" />
-      <span className="taoffice-excel-color-line" style={{ backgroundColor: lastColor }} aria-hidden="true" />
+      {!preset && <span className="taoffice-excel-color-line" style={{ backgroundColor: lastValue }} aria-hidden="true" />}
     </IconButton>
-    <IconButton className="taoffice-ribbon-icon taoffice-excel-color-options"
+    <IconButton className="taoffice-ribbon-icon taoffice-excel-style-options"
       label={label(zh + "选项", en + " options")} hint={unavailable} data-testid={id + "-options"}
       aria-haspopup={AnchoredMenu ? "menu" : "dialog"} aria-expanded={expanded}
       aria-controls={expanded && AnchoredMenu ? menuId : undefined} aria-disabled={!!unavailable || undefined}
@@ -175,12 +188,13 @@ export function WorkbookColorButtons({ label, field, state, lastColor, menuId, u
   </div>;
 }
 
-export function WorkbookColorPalette({ label, request, state, choose, close }) {
+function styleMenuItems(label, request, state, choose) {
   const { id, zh, en, colors, reset } = palettes[request.field];
-  const anchor = React.useRef(request.opener);
-  const title = label(zh, en);
-  const menuId = id + "-menu";
-  const items = [
+  if (request.field === "border") return borderChoices.map(({ value, zh, en, Icon }) => ({
+    label: label(zh, en), testId: `${id}-${value}`, icon: <Icon size={15} aria-hidden="true" />,
+    onClick: () => choose(request, value),
+  }));
+  return [
     { value: null, name: label(...reset) },
     ...colors.map(([value, zhName, enName]) => ({ value, name: label(zhName, enName) })),
   ].map(({ value, name }) => ({
@@ -192,6 +206,14 @@ export function WorkbookColorPalette({ label, request, state, choose, close }) {
     detail: value && <span className="taoffice-excel-color-swatch" style={{ backgroundColor: value }} aria-hidden="true" />,
     onClick: () => choose(request, value),
   }));
+}
+
+export function WorkbookStyleMenu({ label, request, state, choose, close }) {
+  const { id, zh, en } = palettes[request.field];
+  const anchor = React.useRef(request.opener);
+  const title = label(zh, en);
+  const menuId = id + "-menu";
+  const items = styleMenuItems(label, request, state, choose);
 
   React.useEffect(() => {
     const owner = request.opener.ownerDocument;
@@ -209,13 +231,15 @@ export function WorkbookColorPalette({ label, request, state, choose, close }) {
   }, [request, close]);
 
   if (AnchoredMenu) return <AnchoredMenu anchor={anchor} id={request.menuId} ariaLabel={title} testId={menuId}
-    className="taoffice-excel-color-menu" items={items}
+    className="taoffice-excel-style-menu" items={items}
     onClose={(reason) => close(reason === "escape" || reason === "action")} />;
-  return <Modal title={title} testId={menuId} initialFocus="[data-excel-color-option]" returnFocus={request.opener}
+  return <Modal title={title} testId={menuId} initialFocus="[data-excel-style-option]" returnFocus={request.opener}
     onCancel={() => close(true)} footer={<Button onClick={() => close(true)}>{label("取消", "Cancel")}</Button>}>
-    {items.map((item) => <Button key={item.testId} data-testid={item.testId} data-excel-color-option=""
-      onClick={() => { item.onClick(); close(true); }}>{item.detail}{item.label}</Button>)}
+    {items.map((item) => <Button key={item.testId} data-testid={item.testId} data-excel-style-option=""
+      onClick={() => { item.onClick(); close(true); }}>{item.icon}{item.detail}{item.label}</Button>)}
   </Modal>;
 }
 
-export const defaultWorkbookColors = { textColor: palettes.textColor.colors[0][0], fillColor: palettes.fillColor.colors[0][0] };
+export const defaultWorkbookStyleActions = {
+  textColor: palettes.textColor.colors[0][0], fillColor: palettes.fillColor.colors[0][0], border: "all",
+};

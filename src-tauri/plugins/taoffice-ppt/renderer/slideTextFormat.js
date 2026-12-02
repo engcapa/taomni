@@ -1,8 +1,10 @@
 import { diff } from "@codemirror/merge";
+import { slideRunColor, slideRunFontFamily, validSlideFontColor, validSlideFontFamily } from "./slideTypography.js";
 
 const properties = { bold: "b", italic: "i", underline: "u", strike: "strike" };
 const offValues = { underline: "none", strike: "noStrike" };
 const markNames = Object.keys(properties);
+const runStyleNames = [...markNames, "fontSizePt", "fontFamily", "fontColor"];
 
 export function redistributeText(spans, original, updated) {
   if (spans.length === 1) return [updated];
@@ -73,7 +75,9 @@ export function validStyledRuns(paragraph, runs) {
     if (!part || !Number.isInteger(part.span) || part.span < previous || !paragraph.spans[part.span]?.run?.end
       || typeof part.text !== "string" || /\p{Cs}/u.test(part.text)
       || markNames.some((mark) => part[mark] !== undefined && typeof part[mark] !== "boolean")
-      || (part.fontSizePt !== undefined && !validSlideFontSize(part.fontSizePt))) return false;
+      || (part.fontSizePt !== undefined && !validSlideFontSize(part.fontSizePt))
+      || (part.fontFamily !== undefined && !validSlideFontFamily(part.fontFamily))
+      || (part.fontColor !== undefined && !validSlideFontColor(part.fontColor))) return false;
     previous = part.span;
     return true;
   });
@@ -86,11 +90,11 @@ export function canMarkSlideText(paragraph, text, range) {
 }
 
 function sameRunStyle(a, b) {
-  return a?.span === b.span && a.fontSizePt === b.fontSizePt && markNames.every((mark) => a[mark] === b[mark]);
+  return a?.span === b.span && runStyleNames.every((name) => a[name] === b[name]);
 }
 
-function hasRunOverride(run) {
-  return run.fontSizePt !== undefined || markNames.some((mark) => run[mark] !== undefined);
+export function hasRunOverride(run) {
+  return runStyleNames.some((name) => run[name] !== undefined);
 }
 
 function compactSlideRuns(paragraph, runs) {
@@ -126,14 +130,14 @@ export function slideSelectedMark(paragraph, runs, { start, end }, mark) {
   return selected ?? false;
 }
 
-export function slideSelectedFontSize(paragraph, runs, { start, end }) {
+function selectedRunValue(runs, { start, end }, read) {
   let offset = 0;
   let selected;
   let seen = false;
   for (const run of runs) {
     const next = offset + run.text.length;
     if (run.text && offset < end && next > start) {
-      const value = slideRunPointSize(paragraph, run) ?? null;
+      const value = read(run, run.text.slice(Math.max(0, start - offset), end - offset)) ?? null;
       if (seen && selected !== value) return "mixed";
       selected = value;
       seen = true;
@@ -143,6 +147,21 @@ export function slideSelectedFontSize(paragraph, runs, { start, end }) {
   return selected ?? null;
 }
 
+export function slideSelectedFontSize(paragraph, runs, range) {
+  return selectedRunValue(runs, range, (run) => slideRunPointSize(paragraph, run));
+}
+
+export function slideSelectedFontFamily(paragraph, runs, range, typography) {
+  return selectedRunValue(runs, range, (run, text) => slideRunFontFamily(paragraph, run, typography, text));
+}
+
+export function slideSelectedFontColor(paragraph, runs, range, typography) {
+  return selectedRunValue(runs, range, (run) => {
+    const fill = slideRunColor(paragraph, run, typography);
+    return fill?.transforms.length ? JSON.stringify(fill) : fill?.value;
+  });
+}
+
 function splitStyledRange(runs, range, apply) {
   let offset = 0;
   return runs.flatMap((run) => {
@@ -150,11 +169,12 @@ function splitStyledRange(runs, range, apply) {
     const to = Math.min(run.text.length, range.end - offset);
     offset += run.text.length;
     if (from >= to) return [run];
-    const patch = apply(run);
+    const text = run.text.slice(from, to);
+    const patch = apply(run, text);
     if (!patch) return [run];
     return [
       { ...run, text: run.text.slice(0, from) },
-      { ...run, ...patch, text: run.text.slice(from, to) },
+      { ...run, ...patch, text },
       { ...run, text: run.text.slice(to) },
     ];
   });
@@ -175,6 +195,28 @@ export function setSlideFontSize(paragraph, runs, range, sizePt) {
     if (slideRunPointSize(paragraph, run) === sizePt) return null;
     const baseline = slideRunPointSize(paragraph, { span: run.span });
     return { fontSizePt: baseline === sizePt ? undefined : sizePt };
+  });
+  return compactSlideRuns(paragraph, updated);
+}
+
+export function setSlideFontFamily(paragraph, runs, range, family, typography) {
+  if (!validSlideFontFamily(family)) throw new Error("Choose a valid PowerPoint font.");
+  const updated = splitStyledRange(runs, range, (run, text) => {
+    if (run.fontFamily === family) return null;
+    if (slideRunFontFamily(paragraph, run, typography, text) === family) return null;
+    const baseline = slideRunFontFamily(paragraph, { span: run.span }, typography, text);
+    return { fontFamily: baseline === family ? undefined : family };
+  });
+  return compactSlideRuns(paragraph, updated);
+}
+
+export function setSlideFontColor(paragraph, runs, range, color, typography) {
+  if (!validSlideFontColor(color)) throw new Error("Choose a valid PowerPoint font color.");
+  const updated = splitStyledRange(runs, range, (run) => {
+    const current = slideRunColor(paragraph, run, typography);
+    if (current?.value === color && !current.transforms.length) return null;
+    const baseline = slideRunColor(paragraph, { span: run.span }, typography);
+    return { fontColor: baseline?.value === color && !baseline.transforms.length ? undefined : color };
   });
   return compactSlideRuns(paragraph, updated);
 }

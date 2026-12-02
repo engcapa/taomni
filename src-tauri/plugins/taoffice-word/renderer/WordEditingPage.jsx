@@ -2,6 +2,7 @@ import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
 import { wordParagraphStyle } from "./wordPageLayout.js";
 import { WordFindText } from "./WordFind.jsx";
+import { WordPageFields } from "./WordPageFields.jsx";
 import { WordParagraphEditor } from "./WordParagraphEditor.jsx";
 import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
 import { wordParagraphAlignment, wordParagraphStyleId } from "./wordParagraphMarks.js";
@@ -12,7 +13,7 @@ const { React } = globalThis.__taomniHost;
 
 export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
   selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
-  const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers } = layout;
+  const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers, decorations, pageNumbers } = layout;
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
   const focusRequest = React.useRef(null);
@@ -128,6 +129,7 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
         data-orientation={orientation} data-parity-blank={blank || undefined}
         aria-label={blank ? label("第 " + pageNumber + " 页（空白页）", "Blank page " + pageNumber)
           : label("第 " + pageNumber + " 页", "Page " + pageNumber)} style={{ ...paper, zoom }}>
+        <WordPageFields decorations={decorations[index]} sheet={pageNumbers[index]} total={pages.length} paper={paper} />
         {blocks.map(renderBlock)}
         {textBoxes[index].map((box, item) => {
           const selection = index + "/" + box.id;

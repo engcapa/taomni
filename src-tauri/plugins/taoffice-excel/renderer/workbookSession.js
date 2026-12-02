@@ -11,7 +11,7 @@ import { readWorkbookPivots, stageWorkbookPivot } from "./workbookPivotParts.js"
 import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues, sourcePivotTable,
   workbookPivotBounds, workbookPivotModel } from "./workbookPivots.js";
 import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } from "./workbookStyles.js";
-import { stageWorkbookAppearance } from "./workbookAppearanceParts.js";
+import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
 import { samePackageMetadata, workbookCalculationRefresh } from "./workbookPackageParts.js";
 
 export const MAX_WORKBOOK_BYTES = 16 << 20;
@@ -54,6 +54,11 @@ function samePart(a, b) {
 function checkedResult(result) {
   if (!result.ok) throw new Error(result.failures?.map((failure) => failure.code).join(", ") || "The workbook rejected this operation.");
   return result;
+}
+
+function applyWorkbookEdits(handle, request) {
+  checkedResult(handle.validateEdits(request));
+  return checkedResult(handle.applyEdits(request));
 }
 
 function address(row, column) {
@@ -310,7 +315,19 @@ export class WorkbookSession {
       });
       return this.state();
     }
-    return this.applyBatch([{ op: "patchStyle", target: rangeTarget(sheetId, start, end), patch }], true);
+    const steps = [{ op: "patchStyle", target: rangeTarget(sheetId, start, end), patch }];
+    if (field === "border" && !workbookStylePart(this.base)) {
+      if (value === "none") return this.state();
+      const parts = packageParts(this.save({ revision }));
+      ensureWorkbookStyles(parts, this.autoFilters.parts.get(sheetId));
+      this.adoptPackage(parts, ({ handle, version }) => {
+        if (!applyWorkbookEdits(handle, { expectVersion: version, steps }).applied) {
+          throw new Error("Could not apply the selected cell borders.");
+        }
+      }, { styles: true });
+      return this.state();
+    }
+    return this.applyBatch(steps, true);
   }
 
   freeze({ revision, sheetId, frozen }) {
@@ -514,14 +531,14 @@ export class WorkbookSession {
     return this.state();
   }
 
-  adoptPackage(parts, verify) {
+  adoptPackage(parts, verify, { styles = false } = {}) {
     const context = workbookContext(zipSync(parts));
     try {
       const sameSheets = this.sheets.length === context.sheets.length && this.sheets.every(({ sheetId, name }, index) =>
         sheetId === context.sheets[index].sheetId && name === context.sheets[index].name);
       if (!sameSheets) throw new Error("The workbook operation did not preserve the worksheet list.");
       verify(context);
-      this.advance({ context, styles: false, filters: new Map(), charts: [], engineChanged: false });
+      this.advance({ context, styles, filters: new Map(), charts: [], engineChanged: false });
     } catch (error) {
       context.handle.dispose();
       throw error;
@@ -530,8 +547,7 @@ export class WorkbookSession {
 
   applyBatch(steps, styles = false) {
     const request = { expectVersion: this.version, steps };
-    checkedResult(this.handle.validateEdits(request));
-    const result = checkedResult(this.handle.applyEdits(request));
+    const result = applyWorkbookEdits(this.handle, request);
     if (result.receipts?.some((receipt) => receipt.changed)
       || this.handle.historyState().undoDepth > this.states[this.position].engineDepth) {
       this.advance({ styles });
@@ -584,6 +600,7 @@ export class WorkbookSession {
     if (warnings.length) throw new Error("Excel package changes need review before saving.");
     const candidate = packageParts(bytes);
     const { styles, filters, charts } = this.states[this.position];
+    const stylePart = styles && workbookStylePart(this.base);
     const scopes = new Set([...filters.values()].filter((filter) => filter.type === "worksheet")
       .map((filter) => this.sheetIndex(filter.key)));
     const changed = [...new Set([...Object.keys(this.base), ...Object.keys(candidate)])];
@@ -596,7 +613,7 @@ export class WorkbookSession {
         continue;
       }
       if (/^xl\/worksheets\/sheet\d+\.xml$/.test(part) || part === "xl/sharedStrings.xml") continue;
-      if (part === "xl/styles.xml" && styles) continue;
+      if (part === stylePart) continue;
       if (part === "xl/workbook.xml" && this.base[part] && candidate[part]) {
         const base = scopes.size ? workbookWithoutChangedFilterNames(this.base[part], scopes) : this.base[part];
         const next = scopes.size ? workbookWithoutChangedFilterNames(candidate[part], scopes) : candidate[part];

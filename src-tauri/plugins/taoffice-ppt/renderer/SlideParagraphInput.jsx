@@ -1,17 +1,23 @@
 import { validSlideText } from "./slideText.js";
 import { paragraphAlignmentCss } from "./slideParagraphAlignment.js";
+import { slideColorCss, slideCssFontFamily, slideRunColor, slideRunFontFamily } from "./slideTypography.js";
 import { replaceStyledSlideText, richSlideText, slideEditText, slideMark, slideRunPointSize } from "./slideTextFormat.js";
 import { restoreSlideTextSelection, slideTextSelection } from "./slideTextSelection.js";
 
 const { React } = globalThis.__taomniHost;
 
-function paint(field, paragraph, runs, scale) {
+function paint(field, paragraph, runs, scale, typography) {
   const owner = field.ownerDocument;
   field.replaceChildren(...runs.filter(({ text }) => text).map((run) => {
     const fragment = owner.createElement("span");
     fragment.textContent = run.text;
     fragment.style.fontWeight = slideMark(paragraph, run, "bold") ? "700" : "400";
     fragment.style.fontStyle = slideMark(paragraph, run, "italic") ? "italic" : "normal";
+    const family = slideCssFontFamily(slideRunFontFamily(paragraph, run, typography));
+    if (family) fragment.style.fontFamily = family;
+    const fill = slideRunColor(paragraph, run, typography);
+    const color = fill && slideColorCss(fill.value, typography, fill.transforms);
+    if (color) fragment.style.color = color;
     const decoration = [
       slideMark(paragraph, run, "underline") && "underline",
       slideMark(paragraph, run, "strike") && "line-through",
@@ -26,7 +32,7 @@ function paint(field, paragraph, runs, scale) {
   }));
 }
 
-export function SlideParagraphInput({ paragraph, value, alignment, onEdit, inputRef, label, scale, textCommands, platform, onEscape }) {
+export function SlideParagraphInput({ paragraph, value, alignment, typography, onEdit, inputRef, label, scale, textCommands, platform, onEscape }) {
   const field = React.useRef(null);
   const composing = React.useRef(null);
   const imeEscape = React.useRef(false);
@@ -52,13 +58,13 @@ export function SlideParagraphInput({ paragraph, value, alignment, onEdit, input
     const control = field.current;
     const focused = control.ownerDocument.activeElement === control;
     const range = focused ? slideTextSelection(control) ?? lastRange.current : lastRange.current;
-    paint(control, paragraph, runs, scale);
+    paint(control, paragraph, runs, scale, typography);
     if (range) {
       lastRange.current = { ...range, start: Math.min(text.length, range.start), end: Math.min(text.length, range.end) };
       if (focused) restoreSlideTextSelection(control, lastRange.current);
       report?.(control, paragraph, text, lastRange.current, { updateExisting: !focused });
     }
-  }, [paragraph, runs, text, report, scale]);
+  }, [paragraph, runs, text, report, scale, typography]);
 
   React.useLayoutEffect(() => {
     const control = field.current;
@@ -87,7 +93,7 @@ export function SlideParagraphInput({ paragraph, value, alignment, onEdit, input
       onEdit(replaceStyledSlideText(paragraph, value, next));
       return;
     }
-    paint(control, paragraph, runs, scale);
+    paint(control, paragraph, runs, scale, typography);
     if (range) restoreSlideTextSelection(control, range);
     reportSelection();
   }

@@ -53,7 +53,7 @@ function addChildren(part, node, text, count) {
   return [...(count === undefined ? [] : [change]), { start: node.closingStart, end: node.closingStart, text }];
 }
 
-function findStyles(parts, namespace) {
+export function workbookStylePart(parts) {
   const relations = relationshipList(parts[relationsPath]);
   const relation = relations.tags.find((node) => node.depth === 1 && node.tag.local === "Relationship"
     && [office, strictOffice].some((uri) => attr(node, "Type") === uri + "/styles"));
@@ -66,6 +66,13 @@ function findStyles(parts, namespace) {
     }
     return path;
   }
+  return undefined;
+}
+
+function findStyles(parts, namespace) {
+  const existing = workbookStylePart(parts);
+  if (existing) return existing;
+  const relations = relationshipList(parts[relationsPath]);
   let path = "xl/styles.xml";
   for (let index = 2; parts[path]; index++) path = `xl/styles${index}.xml`;
   const manifest = readPart(parts[typePath], "Types", types);
@@ -78,6 +85,11 @@ function findStyles(parts, namespace) {
     + '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
     + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
   return path;
+}
+
+export function ensureWorkbookStyles(parts, sheetPath) {
+  const worksheet = readPart(parts[sheetPath], "worksheet", workbooks);
+  return findStyles(parts, worksheet.root.tag.uri);
 }
 
 function styleIndex(part, parent, name) {

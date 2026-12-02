@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { workbookSelectionStyle, workbookStylePatch } from "./workbookStyles.js";
+import { workbookBorderStyles, workbookSelectionStyle, workbookStylePatch } from "./workbookStyles.js";
 
 it("distinguishes mixed appearance from matching or empty style across the selection", () => {
   const cells = [
@@ -40,10 +40,22 @@ it("validates font, boolean mark, and wrapping style patches", () => {
   expect(workbookStylePatch("bold", true)).toEqual({ bold: true });
   expect(workbookStylePatch("underline", false)).toEqual({ underline: false });
   expect(workbookStylePatch("verticalAlignment", "top")).toEqual({ verticalAlignment: "top" });
+  expect(workbookStylePatch("border", "outer")).toEqual({ border: { preset: "outer", style: "solid" } });
   expect(workbookStylePatch("fontFamily", " Microsoft YaHei ")).toEqual({ fontFamily: "Microsoft YaHei" });
   expect(workbookStylePatch("fontSize", 14)).toEqual({ fontSize: 14 });
   expect(workbookStylePatch("textWrapping", "wrap")).toEqual({ textWrapping: "wrap" });
   expect(() => workbookStylePatch("fontSize", 4)).toThrow(/6 and 72/);
   expect(() => workbookStylePatch("textWrapping", "diagonal")).toThrow(/wrapping/);
   expect(() => workbookStylePatch("verticalAlignment", "center")).toThrow(/vertical alignment/);
+  expect(() => workbookStylePatch("border", "delete")).toThrow(/border preset/);
+});
+
+it("paints each shared worksheet edge once and uses the document color when provided", () => {
+  const thin = { style: "Thin", color: null };
+  const custom = { style: "Dotted", color: { Rgb: "#123ABC" } };
+  const stroke = "1px solid var(--taomni-text)";
+  expect(workbookBorderStyles({ left: thin, top: thin, right: custom, bottom: thin }, { right: thin }, { bottom: thin }))
+    .toEqual({ "--taoffice-excel-border-right": "1px dotted #123abc", "--taoffice-excel-border-bottom": stroke });
+  expect(workbookBorderStyles({ left: thin, top: thin }, undefined, undefined))
+    .toEqual({ "--taoffice-excel-border-top": stroke, "--taoffice-excel-border-left": stroke });
 });

@@ -1,5 +1,6 @@
-import { wordSectionNeedsBlankPage, wordSectionStartsPage } from "./wordFormatting.js";
+import { wordSectionStartsPage } from "./wordFormatting.js";
 import { inheritWordReferences } from "./wordPageDecorations.js";
+import { numberWordSheets } from "./wordPageNumbers.js";
 
 const sectionMarker = "taoffice-word-section-marker-";
 
@@ -10,7 +11,7 @@ export function prepareWordPreviewSections({ documentPart }, alternate) {
   const sections = body.children.flatMap((block) => block.sectionProps ? [block.sectionProps] : []);
   sections.push(body.props);
   if (sections.length > 1
-    && (alternate || sections.some(({ type, titlePage }) => titlePage || type === "oddPage" || type === "evenPage"))) {
+    && (alternate || sections.some(({ type, titlePage, pageNumber }) => titlePage || pageNumber || type === "oddPage" || type === "evenPage"))) {
     // A section can produce more than one sheet after an explicit page break.
     // docx-preview copies the paragraph class when it splits the paragraph.
     let section = 0;
@@ -71,35 +72,35 @@ function appendContinuation(page, candidate) {
 export function layoutWordPreviewSections(content, sections, className) {
   const pages = [...content.querySelectorAll(`.${className}-wrapper > section.${className}`)];
   const indices = pages.map(previewSectionIndex);
-  const seen = new Set();
   const layout = [];
   const onePageEach = pages.length === sections.length;
   let page;
   let section = 0;
-  let number = 0;
   for (const [index, candidate] of pages.entries()) {
     const sectionIndex = indices[index] ?? (onePageEach ? index : section);
     const next = sections[sectionIndex];
     const previous = sections[section];
-    if (page && previous && next && previous !== next) {
-      if (wordSectionNeedsBlankPage(next.type, number + 1)) {
-        const filler = page.cloneNode(false);
-        filler.dataset.parityBlank = "true";
-        filler.dataset.page = ++number;
-        candidate.before(filler);
-      } else if (onePageEach && !wordSectionStartsPage(paper(previous), paper(next))
-        && samePageDecoration(previous, next) && !page.querySelector(":scope > ol") && !candidate.querySelector(":scope > ol")
-        && appendContinuation(page, candidate)) {
-        seen.add(sectionIndex);
-        section = sectionIndex;
-        continue;
-      }
+    const continuous = page && previous && next && previous !== next && onePageEach
+      && !wordSectionStartsPage(paper(previous), paper(next)) && samePageDecoration(previous, next);
+    if (!continuous || page.querySelector(":scope > ol") || candidate.querySelector(":scope > ol")
+      || !appendContinuation(page, candidate)) {
+      layout.push({ page: candidate, section: sectionIndex });
+      page = candidate;
     }
-    candidate.dataset.page = ++number;
-    layout.push({ page: candidate, section: next, pageNumber: number, firstOfSection: !seen.has(sectionIndex) });
-    seen.add(sectionIndex);
-    page = candidate;
     section = sectionIndex;
   }
-  return layout;
+  const numbered = numberWordSheets(layout, sections.map(({ pageNumber, type }) => ({
+    startType: type, start: Number.isSafeInteger(pageNumber?.start) && pageNumber.start >= 0 ? pageNumber.start : null,
+    format: pageNumber?.format,
+  })));
+  for (const [index, entry] of numbered.entries()) {
+    if (entry.blank) {
+      const filler = entry.page.cloneNode(false);
+      filler.dataset.parityBlank = "true";
+      numbered[index + 1].page.before(filler);
+      entry.page = filler;
+    }
+    entry.page.dataset.page = index + 1;
+  }
+  return numbered.map((entry) => ({ ...entry, section: sections[entry.section] }));
 }

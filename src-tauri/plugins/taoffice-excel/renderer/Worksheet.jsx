@@ -5,6 +5,7 @@ import { excelEditKey } from "./workbookEdits.js";
 import { CellEdit } from "./CellEdit.jsx";
 import { WorkbookChartLayer } from "./WorkbookChart.jsx";
 import { a1Cell } from "./workbookSortReferences.js";
+import { workbookBorderStyles } from "./workbookStyles.js";
 import { referenceSpan } from "./workbookFormulaPoint.js";
 import { useWorkbookFormulaPoint } from "./useWorkbookFormulaPoint.js";
 
@@ -296,7 +297,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
               <div className="taoffice-excel-column-title">{columnName(column)}{columnFilter(column)}</div>
             </th>;
           })}</tr></thead>
-        <tbody>{displayRows.map((row) => {
+        <tbody>{displayRows.map((row, rowOffset) => {
           const height = window.rowHeights?.[row - start.row];
           return <tr key={row} aria-rowindex={row + 2} data-frozen-row={row < window.frozenRows || undefined}
             style={height > 24 ? { height: `max(var(--taoffice-excel-row-height), ${height}px)` } : undefined}>
@@ -306,6 +307,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
               const key = cellKey(row, column);
               const cell = cells.get(key);
               const format = cell?.style;
+              const borders = format?.borders;
+              const borderEdges = borders && Object.keys(borders).filter((side) => borders[side]).join(" ");
               const focused = row === activeRow && column === cursor.column;
               const editTarget = editing && draft.sheet === range.sheet && draft.point.row === row && draft.point.column === column;
               const referenced = bounds && row >= bounds.start.row && row <= bounds.end.row
@@ -323,6 +326,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                   fontStyle: format.italic ? "italic" : undefined,
                   textDecorationLine: [format.underline && "underline", format.strikethrough && "line-through"].filter(Boolean).join(" ") || undefined,
                   textDecorationStyle: format.underlineStyle?.startsWith("double") && !format.strikethrough ? "double" : undefined,
+                  ...workbookBorderStyles(borders, cells.get(cellKey(row, column - 1))?.style?.borders,
+                    cells.get(cellKey(displayRows[rowOffset - 1], column))?.style?.borders),
                 } : columnStyle(columnOffset)}
                 data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cell?.editType}
@@ -342,6 +347,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                 data-underline={format?.underline || undefined}
                 data-strikethrough={format?.strikethrough || undefined}
                 data-wrap={format?.textWrapping === "wrap" || undefined}
+                data-border-edges={borderEdges}
                 title={cell?.value}
                 onClick={(event) => {
                   if (editing) {

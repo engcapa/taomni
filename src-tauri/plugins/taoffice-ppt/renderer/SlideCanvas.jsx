@@ -60,9 +60,10 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
     if (!target) return false;
     if (box.contains(target)) return true;
     const ribbon = target.closest?.('[data-testid="taoffice-ppt-ribbon"]');
-    return Boolean(ribbon && box.closest(".taoffice-ppt-content")?.contains(ribbon));
+    return Boolean(textCommands?.ownsFocus(target) || ribbon && box.closest(".taoffice-ppt-content")?.contains(ribbon));
   };
 
+  const popupOwnsFocus = textCommands?.ownsFocus;
   React.useLayoutEffect(() => {
     const control = input.current;
     const box = control?.parentElement;
@@ -73,7 +74,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
     }
     owner.addEventListener("focusin", leave);
     return () => owner.removeEventListener("focusin", leave);
-  }, [editingBox]);
+  }, [editingBox, popupOwnsFocus]);
 
   function start(box) {
     if (!box.paragraphs.length) return;
@@ -137,7 +138,8 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
             <SlideParagraphInput key={paragraph.id} inputRef={index === 0 ? input : undefined}
               paragraph={paragraph} value={draft.edits.get(paragraph.id)} platform={platform} textCommands={textCommands}
               alignment={draft.edits.get(slideParagraphAlignmentKey(paragraph.id))
-                ?? box.paragraphAlignments?.get(paragraph.id) ?? paragraph.properties?.alignment}
+                ?? box.paragraphStyles?.get(paragraph.id)?.alignment ?? paragraph.properties?.alignment}
+              typography={box.paragraphStyles?.get(paragraph.id)?.typography}
               label={label("文本框段落", "Text box paragraph") + " " + (index + 1)}
               scale={dimensions ? extent?.width / dimensions.width : undefined}
               onEdit={(value) => draft.edit(paragraph.id, value, paragraph.text)}

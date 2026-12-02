@@ -14,7 +14,7 @@
 .taoffice-excel-font-row,
 .taoffice-excel-ribbon-row,
 .taoffice-excel-format-group,
-.taoffice-excel-color-buttons {
+.taoffice-excel-style-buttons {
   display: inline-flex;
   align-items: center;
 }
@@ -42,7 +42,7 @@
 }
 
 .taoffice-excel-format-group :is([aria-checked="true"], [aria-pressed="true"], [aria-pressed="mixed"]),
-.taoffice-excel-color-buttons [aria-expanded="true"] {
+.taoffice-excel-style-buttons [aria-expanded="true"] {
   background: var(--taomni-selected);
   box-shadow: inset 0 0 0 1px var(--taomni-selected-border);
 }
@@ -52,11 +52,11 @@
 }
 
 .taoffice-excel-format-group [aria-disabled="true"],
-.taoffice-excel-color-buttons [aria-disabled="true"] {
+.taoffice-excel-style-buttons [aria-disabled="true"] {
   color: var(--taomni-text-muted);
 }
 
-.taoffice-excel-color-buttons {
+.taoffice-excel-style-buttons {
   border-radius: 5px;
 }
 
@@ -67,12 +67,12 @@
   border-radius: 2px;
 }
 
-.taoffice-excel-color-buttons .taoffice-excel-color-main {
+.taoffice-excel-style-buttons .taoffice-excel-color-main {
   position: relative;
   padding-block-end: 4px;
 }
 
-.taoffice-excel-color-options {
+.taoffice-excel-style-options {
   border-inline-start: 1px solid var(--taomni-divider);
 }
 
@@ -88,7 +88,7 @@
   vertical-align: middle;
 }
 
-.taoffice-excel-color-menu {
+.taoffice-excel-style-menu {
   max-width: calc(100vw - 12px);
 }
 
@@ -102,4 +102,11 @@
 
 .taoffice-excel-enhanced .taoffice-excel-grid td[data-vertical-alignment="middle"] {
   vertical-align: middle;
+}
+
+.taoffice-excel-grid td[data-border-edges]:not([data-formula-reference]) {
+  border-top: var(--taoffice-excel-border-top, 0);
+  border-right: var(--taoffice-excel-border-right, 1px solid var(--taomni-card-border));
+  border-bottom: var(--taoffice-excel-border-bottom, 1px solid var(--taomni-card-border));
+  border-left: var(--taoffice-excel-border-left, 0);
 }

@@ -1,4 +1,4 @@
-import { docxPreviewBytes, MAX_DOCX_BYTES, openDocx } from "./docxPackage.js";
+import { MAX_DOCX_BYTES, openDocx } from "./docxPackage.js";
 import { convertLegacyWord, isLegacyWordFormat } from "./legacyWord.js";
 import { renderWordPreview } from "./wordPreview.js";
 
@@ -25,7 +25,7 @@ export function useWordPreview(source) {
       if (legacy) update({ phase: "converting" });
       const packageBytes = legacy ? await convertLegacyWord(bytes, source.extension, task.signal) : bytes;
       const document = openDocx(packageBytes);
-      const preview = await renderWordPreview(docxPreviewBytes(document, new Map()));
+      const preview = await renderWordPreview(document);
       update({ phase: "ready", document, preview });
     }
     void load().catch((error) => update({ phase: "failed", error }));
