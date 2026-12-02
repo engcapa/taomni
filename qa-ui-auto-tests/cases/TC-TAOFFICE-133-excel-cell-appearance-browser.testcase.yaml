@@ -100,11 +100,15 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-bold"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-bold"][aria-pressed="false"]'
 - press: {selector: '[data-testid="taoffice-excel-bold"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-bold"][aria-pressed="true"]:not([aria-disabled="true"])'
 - press: {selector: '[data-testid="taoffice-excel-italic"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-italic"][aria-pressed="true"]:not([aria-disabled="true"])'
 - press: {selector: '[data-testid="taoffice-excel-strikethrough"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: data-strikethrough, equals: 'true'}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"][data-strikethrough="true"]'
 - press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-strikethrough"][aria-pressed="false"]:not([aria-disabled="true"])'
 - press: {selector: '[data-testid="taoffice-excel-wrap-text"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-wrap-text"][aria-pressed="true"]:not([aria-disabled="true"])'
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-family, equals: Arial}
 - eval_readonly:
     expression: >-
@@ -195,7 +199,7 @@ verification:
   - id: range-appearance
     ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-KEY-02, UI-LST-05]
     requirement: Keyboard commands format the whole selected range while the calculation, adjacent data and last applied formats retain their values.
-    actions: [12, 13, 16, 21, 24, 25, 29, 30, 35, 38, 40, 41, 69, 71, 72, 75, 77, 78, 79, 81, 83, 84, 86, 88, 90, 92, 93, 94, 96, 97]
+    actions: [12, 13, 16, 21, 24, 25, 29, 30, 35, 38, 40, 41, 69, 71, 72, 75, 77, 78, 79, 81, 83, 84, 86, 88, 90, 92, 94, 96, 98, 100]
     checkpoints:
     - {step: 14, expectation: Shift selection keeps the numeric cell selected.}
     - {step: 15, expectation: Shift selection includes the dependent formula cell.}
@@ -224,14 +228,14 @@ verification:
     - {step: 82, expectation: One undo restores the adjacent cell's original fill.}
     - {step: 89, expectation: The Bold toggle reflects the keyboard shortcut.}
     - {step: 91, expectation: The Bold toggle button clears bold.}
-    - {step: 95, expectation: Strikethrough applies to the active cell.}
-    - {step: 98, expectation: The cell displays the chosen font family.}
-    - {step: 99, expectation: The cell displays the chosen point font size.}
-    - {step: 100, expectation: The cell displays bold font weight.}
-    - {step: 101, expectation: The cell displays italic font style.}
-    - {step: 102, expectation: Wrap text is enabled on the formatted cell.}
-    - {step: 172, expectation: The copy contains a styles part and the original table part.}
-    results: [14, 15, 17, 18, 19, 20, 27, 28, 31, 32, 33, 34, 36, 37, 39, 42, 43, 44, 45, 70, 73, 74, 76, 80, 82, 89, 91, 95, 98, 99, 100, 101, 102, 172]
+    - {step: 97, expectation: Strikethrough applies to the active cell.}
+    - {step: 102, expectation: The cell displays the chosen font family.}
+    - {step: 103, expectation: The cell displays the chosen point font size.}
+    - {step: 104, expectation: The cell displays bold font weight.}
+    - {step: 105, expectation: The cell displays italic font style.}
+    - {step: 106, expectation: Wrap text is enabled on the formatted cell.}
+    - {step: 176, expectation: The copy contains a styles part and the original table part.}
+    results: [14, 15, 17, 18, 19, 20, 27, 28, 31, 32, 33, 34, 36, 37, 39, 42, 43, 44, 45, 70, 73, 74, 76, 80, 82, 89, 91, 97, 102, 103, 104, 105, 106, 176]
   - id: palette-focus
     ui_standard: [UI-FOC-02, UI-MNU-02, UI-MNU-05, UI-TIP-01]
     requirement: The color palette fits the current viewport and closing it restores the trigger, including when it opens within More commands.
@@ -258,57 +262,57 @@ verification:
   - id: underline-and-vertical-alignment
     ui_standard: [UI-FOC-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-KEY-07, UI-LST-05]
     requirement: Control+U and Command+U underline the focused worksheet cell. The Home controls apply alignment and underline to a range and preserve its selection.
-    actions: [103, 107, 109, 113, 116, 122, 124, 126, 127, 174, 175, 176]
+    actions: [107, 111, 113, 117, 120, 126, 128, 130, 131, 178, 179, 180]
     checkpoints:
-    - {step: 104, expectation: The grid shortcut turns Underline on once.}
-    - {step: 105, expectation: Keyboard focus stays on the active worksheet cell.}
-    - {step: 106, expectation: The cell paints the underline.}
-    - {step: 108, expectation: A partial underline appears as a mixed state.}
-    - {step: 110, expectation: The ribbon command underlines the complete range.}
-    - {step: 111, expectation: The second cell paints the underline.}
-    - {step: 112, expectation: The original cell remains selected.}
-    - {step: 114, expectation: Top is now selected.}
-    - {step: 115, expectation: The range aligns to the top.}
-    - {step: 117, expectation: The next vertical radio receives focus.}
-    - {step: 118, expectation: Middle is selected with the arrow key.}
-    - {step: 119, expectation: The formula cell aligns to the middle.}
-    - {step: 120, expectation: The next cell in the range also aligns to the middle.}
-    - {step: 121, expectation: The neighboring cell retains the default bottom alignment.}
-    - {step: 123, expectation: One undo restores Top.}
-    - {step: 125, expectation: Redo restores Middle.}
-    - {step: 128, expectation: A range with different alignments reports mixed.}
-    - {step: 129, expectation: Mixed vertical alignment has no checked radio.}
-    - {step: 177, expectation: Bottom applies to the mixed range.}
-    - {step: 178, expectation: The underlined formula cell aligns to the bottom.}
-    results: [104, 105, 106, 108, 110, 111, 112, 114, 115, 117, 118, 119, 120, 121, 123, 125, 128, 129, 177, 178]
+    - {step: 108, expectation: The grid shortcut turns Underline on once.}
+    - {step: 109, expectation: Keyboard focus stays on the active worksheet cell.}
+    - {step: 110, expectation: The cell paints the underline.}
+    - {step: 112, expectation: A partial underline appears as a mixed state.}
+    - {step: 114, expectation: The ribbon command underlines the complete range.}
+    - {step: 115, expectation: The second cell paints the underline.}
+    - {step: 116, expectation: The original cell remains selected.}
+    - {step: 118, expectation: Top is now selected.}
+    - {step: 119, expectation: The range aligns to the top.}
+    - {step: 121, expectation: The next vertical radio receives focus.}
+    - {step: 122, expectation: Middle is selected with the arrow key.}
+    - {step: 123, expectation: The formula cell aligns to the middle.}
+    - {step: 124, expectation: The next cell in the range also aligns to the middle.}
+    - {step: 125, expectation: The neighboring cell retains the default bottom alignment.}
+    - {step: 127, expectation: One undo restores Top.}
+    - {step: 129, expectation: Redo restores Middle.}
+    - {step: 132, expectation: A range with different alignments reports mixed.}
+    - {step: 133, expectation: Mixed vertical alignment has no checked radio.}
+    - {step: 181, expectation: Bottom applies to the mixed range.}
+    - {step: 182, expectation: The underlined formula cell aligns to the bottom.}
+    results: [108, 109, 110, 112, 114, 115, 116, 118, 119, 121, 122, 123, 124, 125, 127, 129, 132, 133, 181, 182]
   - id: selected-range-borders
     ui_standard: [UI-BTN-08, UI-FOC-02, UI-MNU-01, UI-MNU-02]
     requirement: The split button applies the chosen border preset to the complete worksheet selection and remembers the last command.
-    actions: [130, 131, 132, 134, 137, 138, 139, 145, 147, 149, 150, 155, 156, 157, 160, 161, 166, 167]
+    actions: [134, 135, 136, 138, 141, 142, 143, 149, 151, 153, 154, 159, 160, 161, 164, 165, 170, 171]
     checkpoints:
-    - {step: 133, expectation: The selection includes the lower-right cell.}
-    - {step: 135, expectation: The Borders menu receives keyboard focus.}
-    - {step: 136, expectation: The menu offers the four prototype border presets.}
-    - {step: 140, expectation: Applying Outside borders returns focus to the split arrow.}
-    - {step: 141, expectation: The upper-left cell has perimeter edges only.}
-    - {step: 142, expectation: The lower-right cell has perimeter edges only.}
-    - {step: 143, expectation: The left outline is visible on the sheet.}
-    - {step: 144, expectation: The adjacent cell remains clear.}
-    - {step: 146, expectation: One undo removes the border command.}
-    - {step: 148, expectation: Redo restores the perimeter.}
-    - {step: 151, expectation: All borders records every edge of the lower-right cell.}
-    - {step: 152, expectation: Adjacent cells paint their common edge once.}
-    - {step: 153, expectation: Cell formatting preserves the formula result.}
-    - {step: 154, expectation: Cell formatting preserves the fill.}
-    - {step: 158, expectation: No border removes the upper cell borders.}
-    - {step: 159, expectation: No border also removes the lower cell borders.}
-    - {step: 162, expectation: Bottom border affects the last selected row.}
-    - {step: 163, expectation: Bottom border spans the full width of the selection.}
-    - {step: 164, expectation: The first selected row keeps its ordinary grid.}
-    - {step: 165, expectation: The main split button remembers Bottom border.}
-    - {step: 168, expectation: The main split button reapplies the last preset to the new selection.}
-    - {step: 169, expectation: The neighboring formula retains its value.}
-    results: [133, 135, 136, 140, 141, 142, 143, 144, 146, 148, 151, 152, 153, 154, 158, 159, 162, 163, 164, 165, 168, 169]
+    - {step: 137, expectation: The selection includes the lower-right cell.}
+    - {step: 139, expectation: The Borders menu receives keyboard focus.}
+    - {step: 140, expectation: The menu offers the four prototype border presets.}
+    - {step: 144, expectation: Applying Outside borders returns focus to the split arrow.}
+    - {step: 145, expectation: The upper-left cell has perimeter edges only.}
+    - {step: 146, expectation: The lower-right cell has perimeter edges only.}
+    - {step: 147, expectation: The left outline is visible on the sheet.}
+    - {step: 148, expectation: The adjacent cell remains clear.}
+    - {step: 150, expectation: One undo removes the border command.}
+    - {step: 152, expectation: Redo restores the perimeter.}
+    - {step: 155, expectation: All borders records every edge of the lower-right cell.}
+    - {step: 156, expectation: Adjacent cells paint their common edge once.}
+    - {step: 157, expectation: Cell formatting preserves the formula result.}
+    - {step: 158, expectation: Cell formatting preserves the fill.}
+    - {step: 162, expectation: No border removes the upper cell borders.}
+    - {step: 163, expectation: No border also removes the lower cell borders.}
+    - {step: 166, expectation: Bottom border affects the last selected row.}
+    - {step: 167, expectation: Bottom border spans the full width of the selection.}
+    - {step: 168, expectation: The first selected row keeps its ordinary grid.}
+    - {step: 169, expectation: The main split button remembers Bottom border.}
+    - {step: 172, expectation: The main split button reapplies the last preset to the new selection.}
+    - {step: 173, expectation: The neighboring formula retains its value.}
+    results: [137, 139, 140, 144, 145, 146, 147, 148, 150, 152, 155, 156, 157, 158, 162, 163, 166, 167, 168, 169, 172, 173]
   visual:
   - {check: Worksheet and nested palette, method: automated, reason: 'Cell typography, fills and menu geometry are measured directly.'}
   native:
