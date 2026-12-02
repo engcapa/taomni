@@ -1,9 +1,13 @@
-import { Bold, Italic } from "lucide-react";
+import { Bold, Italic, Strikethrough, Underline } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
-import { canMarkSlideText, richSlideText, setSlideMark, slideEditText, slideSelectedMark } from "./slideTextFormat.js";
+import {
+  canMarkSlideText, richSlideText, setSlideFontSize, setSlideMark, slideEditText,
+  slideSelectedFontSize, slideSelectedMark,
+} from "./slideTextFormat.js";
 import { restoreSlideTextSelection, slideTextSelection } from "./slideTextSelection.js";
 
 const { React } = globalThis.__taomniHost;
+const fontSizes = [12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 44, 54, 60];
 
 export function useSlideFontCommands({ page, draft, active, available, busy, platform, label }) {
   const [selection, setSelection] = React.useState(null);
@@ -32,20 +36,31 @@ export function useSlideFontCommands({ page, draft, active, available, busy, pla
     return slideSelectedMark(paragraph, richSlideText(paragraph, draft.edits.get(paragraph.id)), range, mark);
   }
 
-  function toggle(current, mark) {
+  function applyRuns(current, update) {
     if (!eligible(current)) return;
     const { field, paragraph, range } = current;
     const runs = richSlideText(paragraph, draft.edits.get(paragraph.id));
-    const next = slideSelectedMark(paragraph, runs, range, mark) !== true;
-    draft.edit(paragraph.id, setSlideMark(paragraph, runs, range, mark, next), paragraph.text);
+    draft.edit(paragraph.id, update(paragraph, runs, range), paragraph.text);
     field.focus({ preventScroll: true });
     restoreSlideTextSelection(field, range);
+  }
+
+  function toggle(current, mark) {
+    applyRuns(current, (paragraph, runs, range) => {
+      const next = slideSelectedMark(paragraph, runs, range, mark) !== true;
+      return setSlideMark(paragraph, runs, range, mark, next);
+    });
+  }
+
+  function changeSize(current, sizePt) {
+    if (!Number.isFinite(sizePt) || sizePt <= 0) return;
+    applyRuns(current, (paragraph, runs, range) => setSlideFontSize(paragraph, runs, range, sizePt));
   }
 
   function shortcut(event, paragraph, text) {
     if (event.defaultPrevented || event.shiftKey || event.altKey
       || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-    const mark = { b: "bold", i: "italic" }[event.key.toLowerCase()];
+    const mark = { b: "bold", i: "italic", u: "underline" }[event.key.toLowerCase()];
     if (!mark) return;
     event.preventDefault();
     event.stopPropagation();
@@ -58,24 +73,46 @@ export function useSlideFontCommands({ page, draft, active, available, busy, pla
   const hint = busy ? label("正在更新演示文稿…", "Updating presentation…")
     : !available ? label("当前视图无法设置文字格式。", "Text formatting is unavailable in this view.")
       : label("选择文字以设置格式。", "Select text to format.");
+  const sizeState = enabled
+    ? slideSelectedFontSize(selection.paragraph, richSlideText(selection.paragraph, draft.edits.get(selection.paragraph.id)), selection.range)
+    : null;
+  const currentSize = sizeState == null || sizeState === "mixed" ? "" : String(sizeState);
+  const sizeChoices = typeof sizeState === "number" && !fontSizes.includes(sizeState) ? [sizeState, ...fontSizes] : fontSizes;
+  const toggleCommands = [
+    ["bold", "b", Bold, label("加粗", "Bold")],
+    ["italic", "i", Italic, label("斜体", "Italic")],
+    ["underline", "u", Underline, label("下划线", "Underline")],
+    ["strike", null, Strikethrough, label("删除线", "Strikethrough")],
+  ];
   const buttons = (
-    <>
-      {[["bold", "b", Bold, label("加粗", "Bold")], ["italic", "i", Italic, label("斜体", "Italic")]].map(([mark, key, Icon, name]) =>
-        <IconButton key={mark} className="taoffice-ribbon-icon taoffice-ppt-font-toggle" data-testid={"taoffice-ppt-font-" + mark}
-          label={name} hint={name + " (" + (mac ? "⌘" : "Ctrl+") + key.toUpperCase() + ")"}
-          aria-keyshortcuts={(mac ? "Meta+" : "Control+") + key.toUpperCase()}
-          aria-pressed={enabled ? pressed(selection, mark) : false}
-          aria-describedby={enabled ? undefined : hintId} disabled={!enabled}
-          onPointerDown={(event) => {
-            if (enabled && event.button === 0 && selection.field.ownerDocument.activeElement === selection.field) {
-              event.preventDefault();
-            }
-          }}
-          onClick={() => toggle(selection, mark)}>
-          <Icon size={14} aria-hidden="true" />
-        </IconButton>)}
-      {!enabled && <span id={hintId} className="taoffice-ppt-font-hint">{hint}</span>}
-    </>
+    <div className="taoffice-ppt-font">
+      <div className="taoffice-ppt-font-row">
+        <select className="taomni-input taoffice-ppt-font-size" data-testid="taoffice-ppt-font-size"
+          aria-label={label("字号", "Font size")} aria-describedby={enabled ? undefined : hintId}
+          disabled={!enabled} value={currentSize}
+          onChange={(event) => changeSize(selection, Number(event.target.value))}>
+          <option disabled value="">{sizeState === "mixed" ? label("混合", "Mixed") : ""}</option>
+          {sizeChoices.map((size) => <option key={size} value={size}>{size}</option>)}
+        </select>
+        {!enabled && <span id={hintId} className="taoffice-ppt-font-hint">{hint}</span>}
+      </div>
+      <div className="taoffice-ppt-font-row">
+        {toggleCommands.map(([mark, key, Icon, name]) =>
+          <IconButton key={mark} className="taoffice-ribbon-icon taoffice-ppt-font-toggle" data-testid={"taoffice-ppt-font-" + mark}
+            label={name} hint={key ? name + " (" + (mac ? "⌘" : "Ctrl+") + key.toUpperCase() + ")" : name}
+            aria-keyshortcuts={key ? (mac ? "Meta+" : "Control+") + key.toUpperCase() : undefined}
+            aria-pressed={enabled ? pressed(selection, mark) : false}
+            aria-describedby={enabled ? undefined : hintId} disabled={!enabled}
+            onPointerDown={(event) => {
+              if (enabled && event.button === 0 && selection.field.ownerDocument.activeElement === selection.field) {
+                event.preventDefault();
+              }
+            }}
+            onClick={() => toggle(selection, mark)}>
+            <Icon size={14} aria-hidden="true" />
+          </IconButton>)}
+      </div>
+    </div>
   );
 
   return { report, forget, shortcut, buttons };

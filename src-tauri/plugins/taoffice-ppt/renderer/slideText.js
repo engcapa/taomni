@@ -135,11 +135,17 @@ function textTag(xml, span, text) {
   return tag.slice(0, -1) + ' xml:space="preserve">';
 }
 
-function runProperties(xml, run, { bold, italic }) {
-  if (bold === undefined && italic === undefined) return xml.slice(run.start, run.properties?.end ?? run.contentStart);
+function runProperties(xml, run, { bold, italic, underline, strike, fontSizePt }) {
+  if (bold === undefined && italic === undefined && underline === undefined
+    && strike === undefined && fontSizePt === undefined) {
+    return xml.slice(run.start, run.properties?.end ?? run.contentStart);
+  }
   const updates = new Map();
   if (bold !== undefined) updates.set("b", Number(bold));
   if (italic !== undefined) updates.set("i", Number(italic));
+  if (underline !== undefined) updates.set("u", underline ? "sng" : "none");
+  if (strike !== undefined) updates.set("strike", strike ? "sngStrike" : "noStrike");
+  if (fontSizePt !== undefined) updates.set("sz", Math.round(fontSizePt * 100));
   if (!run.properties) {
     const name = run.prefix ? run.prefix + ":rPr" : "rPr";
     return xml.slice(run.start, run.contentStart) + "<" + name + attributeText(updates) + "/>";
@@ -170,7 +176,9 @@ function patchStyledRuns(xml, paragraph, pieces, segments, cursor) {
     const fragments = pieces.slice(first, next);
     if (!fragments.length) fragments.push({ text: "" });
     if (fragments.length === 1 && fragments[0].text === span.text
-      && fragments[0].bold === undefined && fragments[0].italic === undefined) continue;
+      && fragments[0].bold === undefined && fragments[0].italic === undefined
+      && fragments[0].underline === undefined && fragments[0].strike === undefined
+      && fragments[0].fontSizePt === undefined) continue;
 
     segments.push(xml.slice(cursor, run.start));
     const between = xml.slice(run.properties?.end ?? run.contentStart, span.tagStart);

@@ -3,7 +3,7 @@
   "slug": "taoffice-ppt",
   "name": "TaOffice PowerPoint",
   "description": "Format selected slide text, present slides, organize them in Slide Sorter, and edit speaker notes in Notes Page. Apply master layouts, add shapes and connectors, and set transitions and animations. Import PPT and ODP offline.",
-  "version": "0.3.19",
+  "version": "0.3.20",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

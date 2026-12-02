@@ -11,8 +11,16 @@ function paint(field, paragraph, runs, scale) {
     fragment.textContent = run.text;
     fragment.style.fontWeight = slideMark(paragraph, run, "bold") ? "700" : "400";
     fragment.style.fontStyle = slideMark(paragraph, run, "italic") ? "italic" : "normal";
+    const decoration = [
+      slideMark(paragraph, run, "underline") && "underline",
+      slideMark(paragraph, run, "strike") && "line-through",
+    ].filter(Boolean);
+    fragment.style.textDecoration = decoration.length ? decoration.join(" ") : "none";
     const size = slideRunPointSize(paragraph, run);
-    if (size && Number.isFinite(scale)) fragment.style.fontSize = size * scale + "pt";
+    if (size) {
+      fragment.dataset.pointSize = String(size);
+      if (Number.isFinite(scale)) fragment.style.fontSize = size * scale + "pt";
+    }
     return fragment;
   }));
 }

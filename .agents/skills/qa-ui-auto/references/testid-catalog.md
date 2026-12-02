@@ -1600,6 +1600,9 @@
 - `[data-testid="taoffice-ppt-canvas-text"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-text
 - `[data-testid="taoffice-ppt-font-bold"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-bold
 - `[data-testid="taoffice-ppt-font-italic"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-italic
+- `[data-testid="taoffice-ppt-font-underline"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-underline
+- `[data-testid="taoffice-ppt-font-strike"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-strike
+- `[data-testid="taoffice-ppt-font-size"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-size
 - `.taoffice-ppt-font-hint` — display — F-FILEOPEN-1.taoffice-ppt-font-hint
 - `[data-testid="taoffice-ppt-edit"]` — interactive — F-FILEOPEN-1.taoffice-ppt-edit
 - `[data-testid="taoffice-ppt-error"]` — display — F-FILEOPEN-1.taoffice-ppt-error

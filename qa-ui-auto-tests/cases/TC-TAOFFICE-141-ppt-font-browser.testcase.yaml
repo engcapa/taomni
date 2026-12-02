@@ -36,7 +36,7 @@ steps:
     expression: document.getSelection().toString() === 'Pilot m'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-font-bold"]', name: aria-pressed, equals: mixed}
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-font-italic"]', name: aria-pressed, equals: mixed}
-- assert_element_geometry: {selector: '.taoffice-ppt-font-toggle', min_width: 24, min_height: 24, min_count: 2, viewport_margin: 0}
+- assert_element_geometry: {selector: '.taoffice-ppt-font-toggle', min_width: 24, min_height: 24, min_count: 4, viewport_margin: 0}
 - click: '[data-testid="taoffice-ppt-font-bold"]'
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-font-bold"]', name: aria-pressed, equals: 'true'}
@@ -132,6 +132,43 @@ steps:
       && getComputedStyle(document.activeElement.children[2]).fontStyle === 'italic'
       && getComputedStyle(document.activeElement.children[3]).fontWeight === '400'
       && getComputedStyle(document.activeElement.children[3]).fontStyle === 'normal'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+Home, macos_key: Meta+ArrowLeft}
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- eval_readonly: {expression: "document.getSelection().toString() === 'Pilot m'"}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+u, macos_key: Meta+u}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-underline"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="taoffice-ppt-font-underline"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-underline"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-font-underline"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-underline"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="taoffice-ppt-font-strike"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-strike"]', name: aria-pressed, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).textDecorationLine.includes('line-through')
+      && getComputedStyle(document.activeElement.children[1]).textDecorationLine.includes('line-through')
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+z, macos_key: Meta+z}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-strike"]', name: aria-pressed, equals: 'false'}
+- select_option: {selector: '[data-testid="taoffice-ppt-font-size"]', value: '28'}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).textDecorationLine === 'underline'
+      && document.activeElement.children[0].dataset.pointSize === '28'
+      && getComputedStyle(document.activeElement.children[1]).textDecorationLine === 'underline'
+      && document.activeElement.children[1].dataset.pointSize === '28'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[2]).textDecorationLine === 'none'
+      && document.activeElement.children[2].dataset.pointSize === '22'
+      && getComputedStyle(document.activeElement.children[3]).textDecorationLine === 'none'
+      && document.activeElement.children[3].dataset.pointSize === '22'
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Pilot moves with approval"]'
 - assert_disabled: '[data-testid="taoffice-ppt-font-bold"]'
@@ -149,14 +186,14 @@ verification:
   - id: slide-character-formatting
     ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-03, UI-TIP-02, UI-PAT-15]
     requirement: The Home font toggles reflect and format the current partial text selection. The same selection retains focus after pointer and keyboard commands.
-    actions: [15, 17, 24, 29, 32, 46, 48, 60]
+    actions: [15, 17, 24, 29, 32, 46, 48, 60, 69, 71, 73, 75, 80, 84]
     checkpoints:
     - {step: 13, expectation: Bold is disabled when no slide text is selected.}
     - {step: 14, expectation: A visible description explains how to enable the commands.}
     - {step: 25, expectation: The keyboard selection ends inside the second run.}
     - {step: 26, expectation: Bold represents the mixed selection.}
     - {step: 27, expectation: Italic represents the mixed selection.}
-    - {step: 28, expectation: Both toggles have a toolbar-sized target.}
+    - {step: 28, expectation: All four font toggles have a toolbar-sized target.}
     - {step: 30, expectation: The pointer command leaves focus in the text box.}
     - {step: 31, expectation: Bold applies to all selected characters.}
     - {step: 33, expectation: The keyboard command returns focus to the text box.}
@@ -169,13 +206,21 @@ verification:
     - {step: 49, expectation: The next shortcut restores the four run spans.}
     - {step: 50, expectation: The next shortcut restores bold and italic on the selected runs.}
     - {step: 51, expectation: The next shortcut leaves adjacent runs unchanged.}
-    - {step: 61, expectation: Escape returns focus to the canvas object.}
-    - {step: 62, expectation: Formatting disables when editing ends.}
-    results: [13, 14, 25, 26, 27, 28, 30, 31, 33, 34, 35, 36, 37, 38, 47, 49, 50, 51, 61, 62]
+    - {step: 70, expectation: The underline shortcut enables Underline for the selected range.}
+    - {step: 72, expectation: Clicking Underline toggles the decoration off.}
+    - {step: 74, expectation: Clicking Underline again restores the decoration.}
+    - {step: 76, expectation: Clicking Strikethrough presses the toggle.}
+    - {step: 77, expectation: Both selected runs render with a line-through decoration.}
+    - {step: 81, expectation: Changing the font size dropdown returns focus to the slide text.}
+    - {step: 82, expectation: Selected runs render with underline and 28-point font size.}
+    - {step: 83, expectation: Adjacent unselected runs keep no decoration and 22-point size.}
+    - {step: 85, expectation: Escape returns focus to the canvas object.}
+    - {step: 86, expectation: Formatting disables when editing ends.}
+    results: [13, 14, 25, 26, 27, 28, 30, 31, 33, 34, 35, 36, 37, 38, 47, 49, 50, 51, 70, 72, 74, 76, 77, 81, 82, 83, 85, 86]
   - id: slide-format-history-and-save
     ui_standard: [UI-INP-06, UI-KEY-04]
     requirement: Undo and redo apply one operation to the selection. IME input commits as text, and the finished slide can be rendered and saved.
-    actions: [40, 42, 53, 56, 60, 65]
+    actions: [40, 42, 53, 56, 78, 84, 89]
     checkpoints:
     - {step: 41, expectation: Undo restores the mixed Italic value.}
     - {step: 43, expectation: Redo restores the four run spans.}
@@ -186,11 +231,12 @@ verification:
     - {step: 57, expectation: One undo removes the composition and restores the four runs.}
     - {step: 58, expectation: One undo keeps bold and italic on the selected runs.}
     - {step: 59, expectation: One undo keeps the adjacent runs unchanged.}
-    - {step: 63, expectation: The sandbox renders the formatted slide after editing.}
-    - {step: 65, expectation: The copy preserves the secondary slide and its chart along with the notes.}
-    - {step: 66, expectation: The original still matches the fixture digest.}
-    - {step: 67, expectation: The renderer reports no runtime errors.}
-    results: [41, 43, 44, 45, 54, 55, 57, 58, 59, 63, 65, 66, 67]
+    - {step: 79, expectation: Undo clears the strikethrough override while keeping underline intact.}
+    - {step: 87, expectation: The sandbox renders the formatted slide after editing.}
+    - {step: 89, expectation: The copy preserves the secondary slide and its chart along with the notes.}
+    - {step: 90, expectation: The original still matches the fixture digest.}
+    - {step: 91, expectation: The renderer reports no runtime errors.}
+    results: [41, 43, 44, 45, 54, 55, 57, 58, 59, 79, 87, 89, 90, 91]
   visual:
   - {check: Selected and adjacent text styles, method: automated, reason: The case reads the rendered run styles and captures the selection and slide.}
   native:

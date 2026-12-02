@@ -485,6 +485,23 @@
   outline-offset: -2px;
 }
 
+.taoffice-ppt-font {
+  display: grid;
+  gap: 2px;
+}
+
+.taoffice-ppt-font-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.taoffice-ppt-font-size {
+  inline-size: 4.5em;
+  min-height: 24px;
+  font-size: var(--taomni-fs-small);
+}
+
 .taoffice-ppt-font-toggle {
   border: 1px solid transparent;
 }

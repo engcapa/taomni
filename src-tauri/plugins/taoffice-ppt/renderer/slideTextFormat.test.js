@@ -3,7 +3,10 @@ import { unzipSync } from "fflate";
 import { expect, it } from "vitest";
 import { openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { patchSlideText, slideParagraphs } from "./slideText.js";
-import { canMarkSlideText, replaceStyledSlideText, richSlideText, setSlideMark, slideEditText, slideMark, slideSelectedMark } from "./slideTextFormat.js";
+import {
+  canMarkSlideText, replaceStyledSlideText, richSlideText, setSlideFontSize, setSlideMark,
+  slideEditText, slideMark, slideRunPointSize, slideSelectedFontSize, slideSelectedMark,
+} from "./slideTextFormat.js";
 
 const fixture = new Uint8Array(readFileSync("qa-ui-auto-tests/fixtures/taoffice/ppt-review.pptx"));
 const range = (start, end) => ({ start, end });
@@ -80,4 +83,44 @@ it("keeps redistributed edits when the last character override is cleared", () =
   expect(() => patchSlideText(xml, [paragraph], new Map([["x", [
     { span: 1, text: "A\uD83D", bold: true }, { span: 1, text: "\uDE00B" },
   ]]]))).toThrow("Invalid PowerPoint text formatting.");
+});
+
+it("applies underline, strikethrough, and point font size to a partial selection and reopens cleanly", () => {
+  const source = openPresentation(fixture);
+  const slide = source.slides[0];
+  const paragraph = slide.paragraphs.find(({ text }) => text === "Pilot moves with approval");
+  const initialRuns = richSlideText(paragraph);
+  const selection = range(0, 7);
+  expect(slideSelectedFontSize(paragraph, initialRuns, selection)).toBe(22);
+
+  const underlined = setSlideMark(paragraph, initialRuns, selection, "underline", true);
+  const struck = setSlideMark(paragraph, underlined, selection, "strike", true);
+  const sized = setSlideFontSize(paragraph, struck, selection, 28);
+  expect(slideSelectedMark(paragraph, sized, selection, "underline")).toBe(true);
+  expect(slideSelectedMark(paragraph, sized, selection, "strike")).toBe(true);
+  expect(slideSelectedFontSize(paragraph, sized, selection)).toBe(28);
+  expect(slideSelectedFontSize(paragraph, sized, range(0, 12))).toBe("mixed");
+
+  const updated = savePresentationCopy(source, new Map([[paragraph.id, sized]]));
+  const reopened = openPresentation(updated).slides[0];
+  const target = reopened.paragraphs.find(({ id }) => id === paragraph.id);
+  const runs = richSlideText(target);
+  expect(runs.map((run) => [
+    run.text,
+    slideMark(target, run, "underline"),
+    slideMark(target, run, "strike"),
+    slideRunPointSize(target, run),
+  ])).toEqual([
+    ["Pilot ", true, true, 28],
+    ["m", true, true, 28],
+    ["oves with", false, false, 22],
+    [" approval", false, false, 22],
+  ]);
+  expect(reopened.xml).toContain('sz="2800"');
+  expect(reopened.xml).toContain('u="sng"');
+  expect(reopened.xml).toContain('strike="sngStrike"');
+  expect(reopened.parts).toBeUndefined();
+  const zip = unzipSync(updated);
+  const baseZip = unzipSync(fixture);
+  for (const part of Object.keys(zip)) if (part !== slide.path) expect(zip[part], part).toEqual(baseZip[part]);
 });

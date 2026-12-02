@@ -17579,6 +17579,15 @@ controls:
   - id: taoffice-ppt-font-italic
     selector: '[data-testid="taoffice-ppt-font-italic"]'
     kind: interactive
+  - id: taoffice-ppt-font-underline
+    selector: '[data-testid="taoffice-ppt-font-underline"]'
+    kind: interactive
+  - id: taoffice-ppt-font-strike
+    selector: '[data-testid="taoffice-ppt-font-strike"]'
+    kind: interactive
+  - id: taoffice-ppt-font-size
+    selector: '[data-testid="taoffice-ppt-font-size"]'
+    kind: interactive
   - id: taoffice-ppt-font-hint
     selector: '.taoffice-ppt-font-hint'
     kind: display

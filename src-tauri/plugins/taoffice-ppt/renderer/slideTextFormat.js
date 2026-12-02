@@ -1,6 +1,8 @@
 import { diff } from "@codemirror/merge";
 
-const properties = { bold: "b", italic: "i" };
+const properties = { bold: "b", italic: "i", underline: "u", strike: "strike" };
+const offValues = { underline: "none", strike: "noStrike" };
+const markNames = Object.keys(properties);
 
 export function redistributeText(spans, original, updated) {
   if (spans.length === 1) return [updated];
@@ -37,12 +39,19 @@ function property(paragraph, index, name) {
   return paragraph.spans?.[index]?.run?.properties?.attributes[name]?.value ?? paragraph.defaults?.[name]?.value;
 }
 
+export function validSlideFontSize(points) {
+  return Number.isFinite(points) && points >= 6 && points <= 200 && Number.isInteger(points * 2);
+}
+
 export function slideMark(paragraph, run, mark) {
+  if (run[mark] !== undefined) return run[mark];
   const value = property(paragraph, run.span, properties[mark]);
-  return run[mark] ?? (value === "1" || value === "true");
+  if (Object.hasOwn(offValues, mark)) return Boolean(value && value !== offValues[mark]);
+  return value === "1" || value === "true";
 }
 
 export function slideRunPointSize(paragraph, run) {
+  if (validSlideFontSize(run?.fontSizePt)) return run.fontSizePt;
   const size = Number(property(paragraph, run.span, "sz")) / 100;
   return size >= 1 && size <= 400 ? size : undefined;
 }
@@ -63,7 +72,8 @@ export function validStyledRuns(paragraph, runs) {
   return runs.length <= 4096 && runs.every((part) => {
     if (!part || !Number.isInteger(part.span) || part.span < previous || !paragraph.spans[part.span]?.run?.end
       || typeof part.text !== "string" || /\p{Cs}/u.test(part.text)
-      || Object.keys(properties).some((mark) => part[mark] !== undefined && typeof part[mark] !== "boolean")) return false;
+      || markNames.some((mark) => part[mark] !== undefined && typeof part[mark] !== "boolean")
+      || (part.fontSizePt !== undefined && !validSlideFontSize(part.fontSizePt))) return false;
     previous = part.span;
     return true;
   });
@@ -75,15 +85,23 @@ export function canMarkSlideText(paragraph, text, range) {
     && !/[\uDC00-\uDFFF]/u.test(text[range.start] ?? "") && !/[\uDC00-\uDFFF]/u.test(text[range.end] ?? "");
 }
 
+function sameRunStyle(a, b) {
+  return a?.span === b.span && a.fontSizePt === b.fontSizePt && markNames.every((mark) => a[mark] === b[mark]);
+}
+
+function hasRunOverride(run) {
+  return run.fontSizePt !== undefined || markNames.some((mark) => run[mark] !== undefined);
+}
+
 function compactSlideRuns(paragraph, runs) {
   const merged = [];
   for (const run of runs) {
     if (!run.text) continue;
     const last = merged.at(-1);
-    if (last?.span === run.span && last.bold === run.bold && last.italic === run.italic) last.text += run.text;
+    if (sameRunStyle(last, run)) last.text += run.text;
     else merged.push({ ...run });
   }
-  if (!merged.some(({ bold, italic }) => bold !== undefined || italic !== undefined)) {
+  if (!merged.some(hasRunOverride)) {
     const text = slideEditText(paragraph, merged);
     const plain = originalSlideRuns(paragraph, text).filter((run) => run.text);
     if (merged.length === plain.length && merged.every((part, i) => part.span === plain[i].span && part.text === plain[i].text)) {
@@ -108,19 +126,55 @@ export function slideSelectedMark(paragraph, runs, { start, end }, mark) {
   return selected ?? false;
 }
 
-export function setSlideMark(paragraph, runs, range, mark, enabled) {
+export function slideSelectedFontSize(paragraph, runs, { start, end }) {
   let offset = 0;
-  const updated = runs.flatMap((run) => {
+  let selected;
+  let seen = false;
+  for (const run of runs) {
+    const next = offset + run.text.length;
+    if (run.text && offset < end && next > start) {
+      const value = slideRunPointSize(paragraph, run) ?? null;
+      if (seen && selected !== value) return "mixed";
+      selected = value;
+      seen = true;
+    }
+    offset = next;
+  }
+  return selected ?? null;
+}
+
+function splitStyledRange(runs, range, apply) {
+  let offset = 0;
+  return runs.flatMap((run) => {
     const from = Math.max(0, range.start - offset);
     const to = Math.min(run.text.length, range.end - offset);
     offset += run.text.length;
-    if (from >= to || slideMark(paragraph, run, mark) === enabled) return [run];
-    const baseline = slideMark(paragraph, { span: run.span }, mark);
+    if (from >= to) return [run];
+    const patch = apply(run);
+    if (!patch) return [run];
     return [
       { ...run, text: run.text.slice(0, from) },
-      { ...run, text: run.text.slice(from, to), [mark]: baseline === enabled ? undefined : enabled },
+      { ...run, ...patch, text: run.text.slice(from, to) },
       { ...run, text: run.text.slice(to) },
     ];
+  });
+}
+
+export function setSlideMark(paragraph, runs, range, mark, enabled) {
+  const updated = splitStyledRange(runs, range, (run) => {
+    if (slideMark(paragraph, run, mark) === enabled) return null;
+    const baseline = slideMark(paragraph, { span: run.span }, mark);
+    return { [mark]: baseline === enabled ? undefined : enabled };
+  });
+  return compactSlideRuns(paragraph, updated);
+}
+
+export function setSlideFontSize(paragraph, runs, range, sizePt) {
+  if (!validSlideFontSize(sizePt)) throw new Error("Choose a font size between 6 and 200 pt.");
+  const updated = splitStyledRange(runs, range, (run) => {
+    if (slideRunPointSize(paragraph, run) === sizePt) return null;
+    const baseline = slideRunPointSize(paragraph, { span: run.span });
+    return { fontSizePt: baseline === sizePt ? undefined : sizePt };
   });
   return compactSlideRuns(paragraph, updated);
 }
