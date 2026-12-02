@@ -67,7 +67,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-zoom-out"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '90%'}
 - press: {selector: '[data-testid="taoffice-word-zoom-reset"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', value: Work and updated schedule.}
+- fill: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', value: Work and updated schedule., method: paste}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and updated schedule.}
 - press: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', key: Mod+z}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and schedule.}
