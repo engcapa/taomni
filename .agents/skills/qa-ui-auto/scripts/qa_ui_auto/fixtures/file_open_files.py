@@ -128,7 +128,10 @@ def setup(ctx: Any) -> None:
     if ctx.case_id == "TC-TAOFFICE-001":
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
         files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
-    if ctx.case_id in {"TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034"}:
+    if ctx.case_id in {
+        "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
+        "TC-TAOFFICE-145", "TC-TAOFFICE-146",
+    }:
         files["report.pdf"] = pdf_fixture()
         files["locked.pdf"] = locked_pdf_fixture()
         files["damaged.pdf"] = b"This is not a PDF."
@@ -139,6 +142,8 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-063", "TC-TAOFFICE-064", "TC-TAOFFICE-072", "TC-TAOFFICE-073",
         "TC-TAOFFICE-089", "TC-TAOFFICE-090", "TC-TAOFFICE-093", "TC-TAOFFICE-094",
         "TC-TAOFFICE-097", "TC-TAOFFICE-098", "TC-TAOFFICE-133", "TC-TAOFFICE-134",
+        "TC-TAOFFICE-137", "TC-TAOFFICE-138",
+        "TC-TAOFFICE-143", "TC-TAOFFICE-144",
         "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
@@ -182,8 +187,13 @@ def setup(ctx: Any) -> None:
         files["planning-textboxes.docx"] = (TAOFFICE_ASSETS / "planning-textboxes.docx").read_bytes()
         ctx.values["taoffice_word_box_sha"] = hashlib.sha256(files["planning-textboxes.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-118", "TC-TAOFFICE-119"}:
+        files["planning-sections.docx"] = (TAOFFICE_ASSETS / "planning-sections.docx").read_bytes()
+        ctx.values["taoffice_word_sections_sha"] = hashlib.sha256(files["planning-sections.docx"]).hexdigest()
         files["planning-pagination.docx"] = (TAOFFICE_ASSETS / "planning-pagination.docx").read_bytes()
         ctx.values["taoffice_word_pagination_sha"] = hashlib.sha256(files["planning-pagination.docx"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-139", "TC-TAOFFICE-140"}:
+        files["planning-parity.docx"] = (TAOFFICE_ASSETS / "planning-parity.docx").read_bytes()
+        ctx.values["taoffice_word_parity_sha"] = hashlib.sha256(files["planning-parity.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-053", "TC-TAOFFICE-054"}:
         for extension in ("doc", "odt", "rtf"):
             name = f"legacy-notes.{extension}"
@@ -247,6 +257,7 @@ def setup(ctx: Any) -> None:
                        "TC-TAOFFICE-075", "TC-TAOFFICE-076", "TC-TAOFFICE-077", "TC-TAOFFICE-078",
                        "TC-TAOFFICE-083", "TC-TAOFFICE-084", "TC-TAOFFICE-085", "TC-TAOFFICE-086",
                        "TC-TAOFFICE-087", "TC-TAOFFICE-088", "TC-TAOFFICE-095", "TC-TAOFFICE-096",
+                       "TC-TAOFFICE-141", "TC-TAOFFICE-142",
                        "TC-UIC-DLG-ppt-slide-show-browser", "TC-UIC-DLG-ppt-picture-align-browser",
                        "TC-UIC-DLG-ppt-picture-align-native",
                        "TC-UIC-DLG-ppt-slide-show-native"}:

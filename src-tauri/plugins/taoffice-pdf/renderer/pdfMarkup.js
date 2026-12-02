@@ -1,4 +1,5 @@
 import { PDFHexString, PDFName } from "@cantoo/pdf-lib";
+import { PDF_MARKUP_APPEARANCE, PDF_TEXT_MARKUP_LIMIT, textMarkupLine } from "./pdfTextMarkup.js";
 
 export const PDF_MARKUP_TOOLS = ["highlight", "box", "ink", "note"];
 const STROKE = {
@@ -44,24 +45,53 @@ function markupShape(kind, points) {
   };
 }
 
-export function appendPdfMarkup(pdf, page, { kind, points, text }) {
-  if (!PDF_MARKUP_TOOLS.includes(kind) || !points.length || points.length > 512 ||
-    (kind === "note" ? !text?.trim() || text.length > 1000 : points.length < 2)) {
+function textMarkupShape(kind, quads) {
+  const subtype = PDF_MARKUP_APPEARANCE[kind]?.subtype;
+  if (!subtype || !quads.length || quads.length > PDF_TEXT_MARKUP_LIMIT ||
+    quads.some((quad) => quad.length !== 8 || !quad.every(Number.isFinite))) {
+    throw new Error("The PDF text markup is incomplete.");
+  }
+  const corners = quads.flatMap(([x1, y1, x2, y2, x3, y3, x4, y4]) => [[x1, y1], [x2, y2], [x3, y3], [x4, y4]]);
+  const rect = markupBounds(corners, kind === "highlight" ? 0 : 1.5);
+  const [left, bottom] = rect;
+  const path = ([[x, y], ...rest]) => [
+    `${number(x - left)} ${number(y - bottom)} m`,
+    ...rest.map(([a, b]) => `${number(a - left)} ${number(b - bottom)} l`),
+  ].join(" ");
+  const draw = kind === "highlight"
+    ? "/Fade gs " + quads.map((quad) => path([0, 2, 6, 4].map((index) => quad.slice(index, index + 2))) + " h f").join("\n")
+    : quads.map((quad) => {
+      const line = textMarkupLine(quad, kind);
+      return `${number(line.width)} w ${path(line.points)} S`;
+    }).join("\n");
+  return { subtype, rect, draw, quad: quads.flat() };
+}
+
+function markupColor(kind, quads, color) {
+  if (!quads) return STROKE[kind];
+  const hex = color ?? PDF_MARKUP_APPEARANCE[kind].color;
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error("The PDF annotation color is invalid.");
+  return [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+}
+
+export function appendPdfMarkup(pdf, page, { kind, points, text, quads, color }) {
+  if (!quads && (!PDF_MARKUP_TOOLS.includes(kind) || !points?.length || points.length > 512 ||
+    (kind === "note" ? !text?.trim() || text.length > 1000 : points.length < 2))) {
     throw new Error("The PDF annotation is incomplete.");
   }
-  const shape = markupShape(kind, points);
+  const shape = quads ? textMarkupShape(kind, quads) : markupShape(kind, points);
   const [x1, y1, x2, y2] = shape.rect.map(number);
   if (x2 <= x1 || y2 <= y1) throw new Error("The PDF annotation has no area.");
   const { context } = pdf;
-  const color = STROKE[kind];
-  const channels = color.join(" ");
+  const rgb = markupColor(kind, quads, color);
+  const channels = rgb.join(" ");
   const appearance = context.register(context.flateStream(`q ${channels} RG ${channels} rg ${shape.draw} Q`, {
     Type: "XObject", Subtype: "Form", BBox: [0, 0, x2 - x1, y2 - y1],
-    Resources: kind === "highlight" ? { ExtGState: { Fade: { Type: "ExtGState", ca: 0.32, BM: "Multiply" } } } : {},
+    Resources: kind === "highlight" ? { ExtGState: { Fade: { Type: "ExtGState", ca: quads ? 0.35 : 0.32, BM: "Multiply" } } } : {},
   }));
   const annotation = context.obj({
     Type: "Annot", Subtype: shape.subtype, Rect: [x1, y1, x2, y2], P: page.ref,
-    C: color, F: 4, AP: { N: appearance },
+    C: rgb, F: 4, AP: { N: appearance },
   });
   if (shape.quad) annotation.set(PDFName.of("QuadPoints"), context.obj(shape.quad));
   if (shape.ink) annotation.set(PDFName.of("InkList"), context.obj(shape.ink));

@@ -11,13 +11,14 @@ export function SpeakerNotesToggle({ id, open, onToggle, label }) {
     onClick={onToggle}><NotebookPen size={14} aria-hidden="true" />{caption}</Button>;
 }
 
-export function SpeakerNotes({ id, open, note, value, editable, onEdit, label }) {
+export function SpeakerNotes({ id, open, note, value, editable, onEdit, label, page }) {
   const heading = label("演讲备注", "Speaker notes");
   const placeholder = label("为当前幻灯片添加演讲备注…", "Add speaker notes for this slide…");
 
   return <section id={id} hidden={!open} className="taoffice-ppt-notes" aria-label={heading}>
     <div className="taoffice-ppt-notes-body">
-      <DocumentTextInput key={note.key} as="textarea" rows={1} aria-label={heading}
+      {page && <label htmlFor={id + "-input"}>{heading}</label>}
+      <DocumentTextInput key={note.key} id={id + "-input"} as="textarea" rows={page ? 7 : 1} aria-label={heading}
         className="taomni-input" data-testid="taoffice-ppt-notes-input"
         placeholder={editable ? placeholder : undefined} value={value}
         aria-describedby={editable ? undefined : id + "-reason"}

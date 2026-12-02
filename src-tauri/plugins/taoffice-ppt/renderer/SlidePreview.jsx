@@ -2,6 +2,8 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx
 import { SlideNavigation } from "./SlideNavigation.jsx";
 import { SlideCanvas } from "./SlideCanvas.jsx";
 import { SlideViewport } from "./SlideViewport.jsx";
+import { PresentationNotesPage } from "./PresentationNotesPage.jsx";
+import { presentationViews } from "./PresentationViewTabs.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useEffect, useMemo, useRef, useState } = React;
@@ -27,20 +29,21 @@ function isSameSlide(previous, next) {
 }
 
 export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder,
-  platform, changeStructure, canvas, transition, onImageReady, sidePanel, view, notes, children }) {
+  platform, changeStructure, canvas, transition, onImageReady, sidePanel, view, notes, workspace, children }) {
   const frame = useRef(null);
   const previewImage = useRef(null);
   const [previewedTransition, setPreviewedTransition] = useState(null);
   const thumbnails = useMemo(() => new Map(), [bytes]);
   const [visible, setVisible] = useState([]);
   const [, updateThumbnails] = useState(0);
+  const viewName = workspace?.selected ?? "normal";
   useEffect(() => () => {
     for (const url of thumbnails.values()) if (url) URL.revokeObjectURL(url);
     thumbnails.clear();
   }, [thumbnails]);
   const request = useRef({});
   const slideId = slideIds?.[slide];
-  request.current = { bytes, slide, slideId, width, height, thumbnails, visible };
+  request.current = { bytes, slide, slideId, width, height, thumbnails, visible: viewName === "notes" ? [] : visible };
   const connection = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
@@ -153,7 +156,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       return;
     }
     connection.current?.();
-  }, [bytes, slide, width, height, result, visible]);
+  }, [bytes, slide, width, height, result, visible, viewName]);
 
   const current = isSameSlide(result, request.current) ? result : null;
   const image = current?.url ?? (slideId && result?.slideId === slideId && !current?.failure ? result?.url : null);
@@ -183,24 +186,36 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     <p role="alert" data-render-error={current.failure} className="taoffice-ppt-feedback">{label("无法显示幻灯片。", "Could not display the slide.")}</p>
     <Button onClick={retry}>{label("重试", "Retry")}</Button>
   </> : <p role="status" className="taoffice-ppt-feedback">{label("正在渲染幻灯片…", "Rendering slide…")}</p>;
-  const alternate = typeof children === "function" ? children(content) : children;
+  const alternate = viewName === "normal" && (typeof children === "function" ? children(content) : children);
   const busy = !current || (Boolean(current.url) && decoded !== current.url);
-  const page = view && !alternate ? <SlideViewport size={view.size} zoom={view.zoom} onFitChange={view.onFitChange}
+  const page = viewName === "normal" && view && !alternate ? <SlideViewport size={view.size} zoom={view.zoom} onFitChange={view.onFitChange}
     description={description} busy={busy}>
     {(extent) => canvas ? <SlideCanvas key={slideId} extent={extent} active={active}
       boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
       connector={canvas.connector} connections={canvas.connections}
-      onSelect={canvas.onSelect} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
+      onSelect={canvas.onSelect} textCommands={canvas.textCommands} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
       platform={platform} label={label}>{content}</SlideCanvas> : content}
   </SlideViewport> : null;
-  return <div className="taoffice-ppt-normal">
-    {titles && <SlideNavigation titles={titles} slideIds={slideIds} selected={slide} active={active} thumbnails={thumbnails}
+  const navigation = (sorter) => <SlideNavigation key={sorter ? "sorter" : "normal"}
+      titles={titles} slideIds={slideIds} selected={slide} active={active} thumbnails={thumbnails}
       width={width} height={height} select={select} reorder={reorder} observe={setVisible} label={label}
-      platform={platform} changeStructure={changeStructure} />}
-    <iframe key={attempt} ref={frame} title={label("幻灯片渲染引擎", "Slide rendering engine")}
-      sandbox="allow-scripts" hidden />
+      platform={platform} changeStructure={changeStructure} sorter={sorter} />;
+  const normal = <>
+    {titles && navigation()}
     {view ? <div className="taoffice-ppt-center">{alternate || page}{notes}</div>
       : alternate || <div className="taoffice-ppt-slide" aria-busy={busy} aria-label={description}>{content}</div>}
     {sidePanel}
-  </div>;
+  </>;
+
+  return <>
+    <iframe key={attempt} ref={frame} title={label("幻灯片渲染引擎", "Slide rendering engine")}
+      sandbox="allow-scripts" hidden />
+    {workspace ? presentationViews.map(({ id, zh, en }) => <div key={id}
+      id={workspace.id + "-" + id} className={"taoffice-ppt-view-panel taoffice-ppt-" + (id === "notes" ? "notes-panel" : id)} role="tabpanel"
+      aria-label={label(zh, en)} aria-labelledby={workspace.id + "-status-" + id} hidden={id !== viewName}>
+      {id === viewName && (id === "normal" ? normal : id === "sorter" ? navigation(workspace.sorter)
+        : <PresentationNotesPage slide={slide} count={titles.length} select={select} width={width} height={height}
+          description={description} busy={busy} preview={content} notes={notes} label={label} />)}
+    </div>) : <div className="taoffice-ppt-normal">{normal}</div>}
+  </>;
 }

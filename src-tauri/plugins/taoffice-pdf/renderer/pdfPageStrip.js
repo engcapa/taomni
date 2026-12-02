@@ -33,11 +33,11 @@ export function pdfPageAtOffset(pages, offset) {
 }
 
 export function pdfScrollAnchor(previous, next, offset) {
-  const page = previous[pdfPageAtOffset(previous, offset + PDF_PAGE_INSET)];
+  const page = previous[pdfPageAtOffset(previous, offset + PDF_PAGE_INSET + 1)];
   const target = next.find(({ number }) => number === page?.number);
   if (!target) return offset;
-  const distance = offset + PDF_PAGE_INSET - page.top;
-  const relative = Math.min(1, Math.max(0, distance / page.height));
+  const distance = Math.max(0, offset + PDF_PAGE_INSET - page.top);
+  const relative = Math.min(1, distance / page.height);
   return target.top + target.height * relative - PDF_PAGE_INSET;
 }
 

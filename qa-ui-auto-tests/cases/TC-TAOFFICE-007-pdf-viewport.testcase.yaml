@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-pdf]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02]
+ui_standard: [UI-LST-03, UI-LST-05, UI-FOC-02, UI-FOC-03, UI-TAB-01, UI-TAB-02, UI-INP-01, UI-INP-05, UI-INP-06, UI-PAT-15]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -132,6 +132,36 @@ steps:
       JSON.stringify(document.querySelector(".taoffice-pdf-page[aria-current] .textLayer").getBoundingClientRect())
     expect_truthy: true
 - screenshot: pdf-dark-app.png
+- press: {selector: '[data-testid="taoffice-pdf-thumbnails-toggle"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-pdf-rail-thumbnails"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-pdf-rail-outline"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-rail-outline"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-pdf-outline-item"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Control+f, macos_key: Meta+f}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-rail-outline"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Control+f, macos_key: Meta+f}
+- press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: {selector: '[data-testid="taoffice-pdf-rail-outline"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-pdf-thumbnails-toggle"]'
+- press: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', key: Home}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', name: aria-valuetext, equals: '20%'}
+- assert_disabled: '[data-testid="taoffice-pdf-zoom-out"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-scale="0.2"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', key: ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', name: aria-valuetext, equals: '21%'}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-scale="0.21"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', key: Tab}
+- assert_focus_on: '[data-testid="taoffice-pdf-zoom-in"]'
+- press: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', key: Control+0, macos_key: Meta+0}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-fit"]', name: aria-pressed, equals: 'true'}
+- set_viewport: {width: 720, height: 720}
+- eval_readonly:
+    expression: document.querySelector(".taoffice-pdf-reading-bar").scrollWidth <= document.querySelector(".taoffice-pdf-reading-bar").clientWidth
+    expect_truthy: true
+- screenshot: pdf-reading-controls-dark.png
+- set_viewport: {width: 1440, height: 900}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="damaged.pdf"]'
@@ -194,6 +224,32 @@ verification:
     - {step: 16, expectation: Reading focus stays on the viewport.}
     - {step: 18, expectation: The first page comes back into view.}
     results: [13, 14, 15, 16, 18]
+  - id: document-navigation-rail
+    ui_standard: [UI-TAB-01, UI-TAB-02, UI-FOC-02, UI-INP-06, UI-PAT-15]
+    requirement: The reading sidebar has a roving tab selection, real destinations and a reliable focus return.
+    actions: [105, 106, 109, 111, 113, 114, 116]
+    checkpoints:
+    - {step: 107, expectation: The Outline tab has keyboard focus.}
+    - {step: 108, expectation: The Outline tab is selected.}
+    - {step: 110, expectation: Activating an outline destination navigates to page two.}
+    - {step: 112, expectation: Opening Find keeps the Outline tab selected.}
+    - {step: 115, expectation: Closing Find returns focus to the reading viewport after the repeated shortcut.}
+    - {step: 117, expectation: Closing the rail returns focus to the ribbon command that opened it.}
+    results: [107, 108, 110, 112, 115, 117]
+  - id: zoom-slider
+    ui_standard: [UI-INP-01, UI-INP-05, UI-INP-06, UI-FOC-03, UI-PAT-15]
+    requirement: The status bar zoom is percent-based and preserves the current page while its continuous layout repaints.
+    actions: [118, 122, 125, 127, 129]
+    checkpoints:
+    - {step: 119, expectation: Home shows the minimum zoom percentage.}
+    - {step: 120, expectation: Zoom out is disabled at the minimum.}
+    - {step: 121, expectation: The second page remains current and is painted at 20%.}
+    - {step: 123, expectation: Right Arrow raises the zoom percentage by one point.}
+    - {step: 124, expectation: The second page is painted at the new zoom.}
+    - {step: 126, expectation: Tab leaves the slider and focuses Zoom in.}
+    - {step: 128, expectation: The existing zoom reset shortcut returns to Fit width.}
+    - {step: 130, expectation: The reading bar fits the narrow dark workspace.}
+    results: [119, 120, 121, 123, 124, 126, 128, 130]
   visual:
   - {check: Visible page thumbnails, method: automated, reason: The visible thumbnail canvases report completion of their actual PDF painting.}
   native:

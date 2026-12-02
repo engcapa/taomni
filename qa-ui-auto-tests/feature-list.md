@@ -17148,6 +17148,11 @@ files:
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPassword.jsx
   - src-tauri/plugins/taoffice-excel/renderer/**
   - src-tauri/plugins/taoffice-word/renderer/WordViewer.jsx
+  - src-tauri/plugins/taoffice-word/renderer/WordEditingPage.jsx
+  - src-tauri/plugins/taoffice-word/renderer/wordPageLayout.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPagedLayout.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPaginationWorker.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js
   - src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphDom.js
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphSelection.js
@@ -17415,6 +17420,15 @@ controls:
   - id: taoffice-ppt-view-master
     selector: '[data-testid="taoffice-ppt-view-master"]'
     kind: interactive
+  - id: taoffice-ppt-view-normal
+    selector: '[data-testid="taoffice-ppt-view-normal"]'
+    kind: interactive
+  - id: taoffice-ppt-view-sorter
+    selector: '[data-testid="taoffice-ppt-view-sorter"]'
+    kind: interactive
+  - id: taoffice-ppt-view-notes
+    selector: '[data-testid="taoffice-ppt-view-notes"]'
+    kind: interactive
   - id: taoffice-ppt-master-view
     selector: '[data-testid="taoffice-ppt-master-view"]'
     kind: display
@@ -17559,6 +17573,33 @@ controls:
   - id: taoffice-ppt-canvas-text
     selector: '[data-testid="taoffice-ppt-canvas-text"]'
     kind: interactive
+  - id: taoffice-ppt-font-bold
+    selector: '[data-testid="taoffice-ppt-font-bold"]'
+    kind: interactive
+  - id: taoffice-ppt-font-italic
+    selector: '[data-testid="taoffice-ppt-font-italic"]'
+    kind: interactive
+  - id: taoffice-ppt-font-underline
+    selector: '[data-testid="taoffice-ppt-font-underline"]'
+    kind: interactive
+  - id: taoffice-ppt-font-strike
+    selector: '[data-testid="taoffice-ppt-font-strike"]'
+    kind: interactive
+  - id: taoffice-ppt-font-size
+    selector: '[data-testid="taoffice-ppt-font-size"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-align-left
+    selector: '[data-testid="taoffice-ppt-paragraph-align-left"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-align-center
+    selector: '[data-testid="taoffice-ppt-paragraph-align-center"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-align-right
+    selector: '[data-testid="taoffice-ppt-paragraph-align-right"]'
+    kind: interactive
+  - id: taoffice-ppt-font-hint
+    selector: '.taoffice-ppt-font-hint'
+    kind: display
   - id: taoffice-ppt-edit
     selector: '[data-testid="taoffice-ppt-edit"]'
     kind: interactive
@@ -17626,6 +17667,27 @@ controls:
     kind: interactive
   - id: taoffice-ppt-notes-input
     selector: '[data-testid="taoffice-ppt-notes-input"]'
+    kind: interactive
+  - id: taoffice-ppt-slide-sorter
+    selector: '[data-testid="taoffice-ppt-slide-sorter"]'
+    kind: display
+  - id: taoffice-ppt-notes-page
+    selector: '[data-testid="taoffice-ppt-notes-page"]'
+    kind: display
+  - id: taoffice-ppt-notes-prev
+    selector: '[data-testid="taoffice-ppt-notes-prev"]'
+    kind: interactive
+  - id: taoffice-ppt-notes-next
+    selector: '[data-testid="taoffice-ppt-notes-next"]'
+    kind: interactive
+  - id: taoffice-ppt-status-normal
+    selector: '[data-testid="taoffice-ppt-status-normal"]'
+    kind: interactive
+  - id: taoffice-ppt-status-sorter
+    selector: '[data-testid="taoffice-ppt-status-sorter"]'
+    kind: interactive
+  - id: taoffice-ppt-status-notes
+    selector: '[data-testid="taoffice-ppt-status-notes"]'
     kind: interactive
   - id: taoffice-ppt-zoom-out
     selector: '[data-testid="taoffice-ppt-zoom-out"]'
@@ -18028,6 +18090,9 @@ controls:
   - id: taoffice-excel-formula-commit
     selector: '[data-testid="taoffice-excel-formula-commit"]'
     kind: interactive
+  - id: taoffice-excel-reference-toggle
+    selector: '[data-testid="taoffice-excel-reference-toggle"]'
+    kind: interactive
   - id: taoffice-excel-error
     selector: '[data-testid="taoffice-excel-error"]'
     kind: display
@@ -18079,6 +18144,45 @@ controls:
     optional: true
   - id: taoffice-excel-align-right
     selector: '[data-testid="taoffice-excel-align-right"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-wrap-text
+    selector: '[data-testid="taoffice-excel-wrap-text"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-family
+    selector: '[data-testid="taoffice-excel-font-family"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-underline
+    selector: '[data-testid="taoffice-excel-underline"]'
+    kind: interactive
+  - id: taoffice-excel-vertical-alignment
+    selector: '[data-testid="taoffice-excel-vertical-alignment"]'
+    kind: display
+  - id: taoffice-excel-align-top
+    selector: '[data-testid="taoffice-excel-align-top"]'
+    kind: interactive
+  - id: taoffice-excel-align-middle
+    selector: '[data-testid="taoffice-excel-align-middle"]'
+    kind: interactive
+  - id: taoffice-excel-align-bottom
+    selector: '[data-testid="taoffice-excel-align-bottom"]'
+    kind: interactive
+  - id: taoffice-excel-font-size
+    selector: '[data-testid="taoffice-excel-font-size"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-bold
+    selector: '[data-testid="taoffice-excel-bold"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-italic
+    selector: '[data-testid="taoffice-excel-italic"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-strikethrough
+    selector: '[data-testid="taoffice-excel-strikethrough"]'
     kind: interactive
     optional: true
   - id: taoffice-excel-font-color
@@ -18457,11 +18561,17 @@ controls:
   - id: taoffice-word-underline
     selector: '[data-testid="taoffice-word-underline"]'
     kind: interactive
+  - id: taoffice-word-strike
+    selector: '[data-testid="taoffice-word-strike"]'
+    kind: interactive
   - id: taoffice-word-font-family
     selector: '[data-testid="taoffice-word-font-family"]'
     kind: interactive
   - id: taoffice-word-font-size
     selector: '[data-testid="taoffice-word-font-size"]'
+    kind: interactive
+  - id: taoffice-word-font-color
+    selector: '[data-testid="taoffice-word-font-color"]'
     kind: interactive
   - id: taoffice-word-align-left
     selector: '[data-testid="taoffice-word-align-left"]'
@@ -18611,6 +18721,9 @@ controls:
     kind: display
   - id: taoffice-word-sheet
     selector: '[data-testid="taoffice-word-sheet"]'
+    kind: display
+  - id: taoffice-word-parity-blank
+    selector: '[data-testid="taoffice-word-sheet"][data-parity-blank="true"]'
     kind: display
   - id: taoffice-word-textbox-select
     selector: '[data-testid="taoffice-word-textbox-select"]'
@@ -18852,6 +18965,33 @@ controls:
   - id: taoffice-pdf-edit-tool
     selector: '[data-testid="taoffice-pdf-edit-tool"]'
     kind: interactive
+  - id: taoffice-pdf-text-markup-highlight
+    selector: '[data-testid="taoffice-pdf-text-markup-highlight"]'
+    kind: interactive
+  - id: taoffice-pdf-text-markup-underline
+    selector: '[data-testid="taoffice-pdf-text-markup-underline"]'
+    kind: interactive
+  - id: taoffice-pdf-text-markup-strikeout
+    selector: '[data-testid="taoffice-pdf-text-markup-strikeout"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color
+    selector: '[data-testid="taoffice-pdf-highlight-color"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-menu
+    selector: '[data-testid="taoffice-pdf-highlight-color-menu"]'
+    kind: display
+  - id: taoffice-pdf-highlight-color-yellow
+    selector: '[data-testid="taoffice-pdf-highlight-color-yellow"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-green
+    selector: '[data-testid="taoffice-pdf-highlight-color-green"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-blue
+    selector: '[data-testid="taoffice-pdf-highlight-color-blue"]'
+    kind: interactive
+  - id: taoffice-pdf-highlight-color-pink
+    selector: '[data-testid="taoffice-pdf-highlight-color-pink"]'
+    kind: interactive
   - id: taoffice-pdf-redact-apply
     selector: '[data-testid="taoffice-pdf-redact-apply"]'
     kind: interactive
@@ -18891,6 +19031,9 @@ controls:
     kind: display
   - id: taoffice-pdf-form-toggle
     selector: '[data-testid="taoffice-pdf-form-toggle"]'
+    kind: interactive
+  - id: taoffice-pdf-fill-mode
+    selector: '[data-testid="taoffice-pdf-fill-mode"]'
     kind: interactive
   - id: taoffice-pdf-form
     selector: '[data-testid="taoffice-pdf-form"]'
@@ -18949,6 +19092,12 @@ controls:
   - id: taoffice-pdf-thumbnail
     selector: '[data-testid="taoffice-pdf-thumbnail"]'
     kind: interactive
+  - id: taoffice-pdf-rail-thumbnails
+    selector: '[data-testid="taoffice-pdf-rail-thumbnails"]'
+    kind: interactive
+  - id: taoffice-pdf-rail-outline
+    selector: '[data-testid="taoffice-pdf-rail-outline"]'
+    kind: interactive
   - id: taoffice-pdf-text
     selector: '[data-testid="taoffice-pdf-text"]'
     kind: display
@@ -18969,6 +19118,9 @@ controls:
     kind: interactive
   - id: taoffice-pdf-zoom-out
     selector: '[data-testid="taoffice-pdf-zoom-out"]'
+    kind: interactive
+  - id: taoffice-pdf-zoom-slider
+    selector: '[data-testid="taoffice-pdf-zoom-slider"]'
     kind: interactive
   - id: taoffice-pdf-fit
     selector: '[data-testid="taoffice-pdf-fit"]'

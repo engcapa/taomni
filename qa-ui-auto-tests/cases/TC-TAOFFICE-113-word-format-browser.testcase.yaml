@@ -80,6 +80,17 @@ steps:
       getComputedStyle(document.querySelector('[data-word-rich] [data-word-bold]')).fontFamily.includes('Times New Roman') &&
       getComputedStyle(document.querySelector('[data-word-rich] [data-word-paragraph] > :nth-child(2)')).fontFamily.includes('Cambria') &&
       getComputedStyle(document.querySelector('[data-word-rich] [data-word-bold]')).fontSize === '24px'
+- click: '[data-testid="taoffice-word-strike"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-strike"]', name: aria-pressed, equals: 'true'}
+- select_option: {selector: '[data-testid="taoffice-word-font-color"]', value: '#D9363E'}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-word-rich] [data-word-bold]')).textDecorationLine.includes('line-through') &&
+      getComputedStyle(document.querySelector('[data-word-rich] [data-word-bold]')).color === 'rgb(217, 54, 62)'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('[data-word-rich] [data-word-paragraph] > :nth-child(2)')).textDecorationLine === 'none' &&
+      getComputedStyle(document.querySelector('[data-word-rich] [data-word-paragraph] > :nth-child(2)')).color !== 'rgb(217, 54, 62)'
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+e, macos_key: Meta+e}
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-word-align-center"]', name: aria-pressed, equals: 'true'}
@@ -127,6 +138,10 @@ steps:
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: outline-style, equals: none}
 - press: ArrowLeft
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus-visible', property: outline-width, equals: 2px}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+h, macos_key: Meta+Shift+h}
+- wait_for: '[data-testid="taoffice-word-replace-input"]'
+- press: {selector: '[data-testid="taoffice-word-find-input"]', key: Escape}
+- assert_not_visible: '[data-testid="taoffice-word-find"]'
 verification:
   review: reviewed
   requirements:
@@ -161,47 +176,52 @@ verification:
   - id: word-font-and-alignment
     ui_standard: [UI-SEL-01, UI-BTN-07, UI-FOC-02, UI-INP-06, UI-KEY-01, UI-KEY-05, UI-KEY-06, UI-TIP-02, UI-PAT-15]
     requirement: Font selections style the exact range and paragraph commands align only their owning paragraph using the ribbon or platform shortcut.
-    actions: [49, 55, 57, 59, 60, 62, 67, 69, 71, 73, 75, 77]
+    actions: [49, 55, 57, 59, 60, 62, 64, 67, 72, 74, 76, 78, 80, 82, 114, 116]
     checkpoints:
     - {step: 47, expectation: The first heading uses the document's 14-point style.}
     - {step: 50, expectation: Font commands require a selected text range.}
     - {step: 56, expectation: The selected text's underlying font and size are shown.}
     - {step: 58, expectation: Tab advances from the font name to the point size while preserving the document range.}
     - {step: 61, expectation: Only the selected prefix is painted with the selected font and size.}
-    - {step: 63, expectation: The paragraph shortcut leaves focus in the source paragraph.}
-    - {step: 64, expectation: Center is reported as the active alignment.}
-    - {step: 65, expectation: The selected paragraph becomes centered on paper.}
-    - {step: 66, expectation: The adjacent paragraph remains left-aligned.}
-    - {step: 68, expectation: Keyboard activation of Align Right updates the text alignment.}
-    - {step: 70, expectation: Keyboard activation of Center returns the paragraph to centered alignment.}
-    - {step: 72, expectation: The Justify button acts on the same paragraph.}
-    - {step: 74, expectation: Align Left uses the same paragraph.}
-    - {step: 76, expectation: Undo restores the previous alignment.}
-    - {step: 78, expectation: Escape during IME composition leaves the editing view open.}
-    - {step: 79, expectation: The composing text commits to the focused paragraph.}
-    - {step: 80, expectation: The source bytes remain intact before saving.}
-    - {step: 82, expectation: Typography and paragraph commands leave the runtime healthy.}
-    results: [47, 50, 56, 58, 61, 63, 64, 65, 66, 68, 70, 72, 74, 76, 78, 79, 80, 82]
+    - {step: 63, expectation: Clicking Strikethrough presses the toggle for the selected range.}
+    - {step: 65, expectation: Strikethrough and red font color apply to the selected run.}
+    - {step: 66, expectation: Adjacent unselected text keeps no strikethrough and its default color.}
+    - {step: 68, expectation: The paragraph shortcut leaves focus in the source paragraph.}
+    - {step: 69, expectation: Center is reported as the active alignment.}
+    - {step: 70, expectation: The selected paragraph becomes centered on paper.}
+    - {step: 71, expectation: The adjacent paragraph remains left-aligned.}
+    - {step: 73, expectation: Keyboard activation of Align Right updates the text alignment.}
+    - {step: 75, expectation: Keyboard activation of Center returns the paragraph to centered alignment.}
+    - {step: 77, expectation: The Justify button acts on the same paragraph.}
+    - {step: 79, expectation: Align Left uses the same paragraph.}
+    - {step: 81, expectation: Undo restores the previous alignment.}
+    - {step: 83, expectation: Escape during IME composition leaves the editing view open.}
+    - {step: 84, expectation: The composing text commits to the focused paragraph.}
+    - {step: 85, expectation: The source bytes remain intact before saving.}
+    - {step: 87, expectation: Typography and paragraph commands leave the runtime healthy.}
+    - {step: 115, expectation: The Replace shortcut opens the Find and Replace bar with the replace field visible.}
+    - {step: 117, expectation: Pressing Escape dismisses the Find and Replace bar cleanly.}
+    results: [47, 50, 56, 58, 61, 63, 65, 66, 68, 69, 70, 71, 73, 75, 77, 79, 81, 83, 84, 85, 87, 115, 117]
   - id: word-edit-mixed-format-in-place
     ui_standard: [UI-FND-04, UI-FOC-01, UI-FOC-02, UI-INP-06, UI-KEY-02, UI-PAT-15]
     requirement: Edit in the formatted paragraph using the keyboard and commit one IME replacement across two font runs.
-    actions: [83, 92, 95, 98, 104, 107]
+    actions: [88, 97, 100, 103, 109, 112]
     checkpoints:
-    - {step: 84, expectation: The formatted paragraph owns the focus.}
-    - {step: 85, expectation: The focused word retains its 18-point size.}
-    - {step: 86, expectation: The adjacent run still uses its own 11-point size.}
-    - {step: 93, expectation: Keyboard selection crosses the format boundary and includes the first space of the next run.}
-    - {step: 96, expectation: The committed replacement appears exactly once without splitting the paragraph.}
-    - {step: 97, expectation: The composing operation leaves the original edit field focused.}
-    - {step: 99, expectation: One Undo restores the exact original sentence.}
-    - {step: 100, expectation: The restored word retains its point size while focused.}
-    - {step: 101, expectation: The source retains its original bytes before saving.}
-    - {step: 102, expectation: The mixed-format editing workflow raises no runtime errors.}
-    - {step: 103, expectation: The focused editor shows the shared two-pixel keyboard focus ring.}
-    - {step: 105, expectation: Clicking keeps the editor focused.}
-    - {step: 106, expectation: The pointer selection has no keyboard focus ring.}
-    - {step: 108, expectation: Keyboard navigation restores the two-pixel focus ring.}
-    results: [84, 85, 86, 93, 96, 97, 99, 100, 101, 102, 103, 105, 106, 108]
+    - {step: 89, expectation: The formatted paragraph owns the focus.}
+    - {step: 90, expectation: The focused word retains its 18-point size.}
+    - {step: 91, expectation: The adjacent run still uses its own 11-point size.}
+    - {step: 98, expectation: Keyboard selection crosses the format boundary and includes the first space of the next run.}
+    - {step: 101, expectation: The committed replacement appears exactly once without splitting the paragraph.}
+    - {step: 102, expectation: The composing operation leaves the original edit field focused.}
+    - {step: 104, expectation: One Undo restores the exact original sentence.}
+    - {step: 105, expectation: The restored word retains its point size while focused.}
+    - {step: 106, expectation: The source retains its original bytes before saving.}
+    - {step: 107, expectation: The mixed-format editing workflow raises no runtime errors.}
+    - {step: 108, expectation: The focused editor shows the shared two-pixel keyboard focus ring.}
+    - {step: 110, expectation: Clicking keeps the editor focused.}
+    - {step: 111, expectation: The pointer selection has no keyboard focus ring.}
+    - {step: 113, expectation: Keyboard navigation restores the two-pixel focus ring.}
+    results: [89, 90, 91, 98, 101, 102, 104, 105, 106, 107, 108, 110, 111, 113]
   visual:
   - {check: Mixed fonts and selection on paper, method: automated, reason: The case inspects each focused run and captures the actual selected text.}
   native:

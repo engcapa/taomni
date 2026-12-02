@@ -14,7 +14,7 @@ async function pngFromCanvas(canvas) {
 
 function thumbnailCanvas(source) {
   const thumbnail = document.createElement("canvas");
-  const scale = Math.min(1, 192 / source.width, 144 / source.height);
+  const scale = Math.min(1, 288 / source.width, 216 / source.height);
   thumbnail.width = Math.max(1, Math.round(source.width * scale));
   thumbnail.height = Math.max(1, Math.round(source.height * scale));
   const context = thumbnail.getContext("2d");

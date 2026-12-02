@@ -1,7 +1,7 @@
 id: TC-TAOFFICE-017
 title: Fill PDF fields and save a copy from the shared close dialog
-description: Edit real AcroForm text and a checkbox, restore focus when closing the form, and export a new PDF through the viewer's dirty-close dialog.
-ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
+description: Fill AcroForm fields directly from Home, use the next page and zoom with the ribbon collapsed, and save the edited PDF through the dirty-close dialog.
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FOC-02, UI-INP-01, UI-INP-06, UI-KEY-06, UI-PAT-15]
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-pdf]
@@ -27,11 +27,20 @@ steps:
       Math.min(...document.querySelector(".taoffice-pdf-page canvas").getContext("2d").getImageData(
       document.querySelector(".taoffice-pdf-page canvas").width * 39 / 420, document.querySelector(".taoffice-pdf-page canvas").height * 166 / 300, 10, 10
       ).data) >= 80
-- click: '[data-testid="taoffice-pdf-form-toggle"]'
-- assert_focus_on: '[data-testid="taoffice-pdf-form-toggle"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', name: aria-selected, equals: "true"}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-fill-mode"]', name: aria-pressed, equals: "true"}
 - wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"][value="Rowan"]'
+- assert_solid_text_contrast: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', minimum: 4.5, composite_ancestors: true}
+- screenshot: taoffice-pdf-form-home.png
+- click: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-toggle"]', name: aria-selected, equals: "true"}
+- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
+- compose_text: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', text: Anne, during_key: Escape}
+- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
 - fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Avery}
-- click: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]'
+- press: Tab
+- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]'
+- press: Space
 - eval_readonly:
     timeout_sec: 10
     expression: >-
@@ -43,6 +52,28 @@ steps:
     expect_truthy: true
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - screenshot: taoffice-pdf-form.png
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-expand"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-ribbon-expand"]', name: aria-expanded, equals: "false"}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-fill-mode"]', name: aria-pressed, equals: "true"}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"] [data-testid="taoffice-pdf-form-field"][data-field="Region"]'
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]', key: Tab}
+- assert_focus_on: '[data-testid="taoffice-pdf-page"][data-page="2"] [data-testid="taoffice-pdf-form-field"][data-field="Region"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: PageDown}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-current="true"]'
+- select_option: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]', value: North}
+- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]', key: Control+=, macos_key: Meta+=}
+- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', name: aria-valuetext, equals: "188%"}
+- assert_visible: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]:has(option[value="North"]:checked)'
+- screenshot: taoffice-pdf-form-page-two.png
+- press: {selector: '[data-testid="taoffice-pdf-fill-mode"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-pdf-fill-mode"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-fill-mode"]', name: aria-pressed, equals: "false"}
+- assert_not_visible: '[data-testid="taoffice-pdf-page-fields"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: PageUp}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"]'
+- press: {selector: '[data-testid="taoffice-pdf-fill-mode"]', key: Space}
+- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"][value="Avery"]'
 - press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', key: Escape}
 - wait_for: '[data-testid="taoffice-pdf-form-toggle"]:focus'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -60,7 +91,7 @@ steps:
 - assert_download:
     trigger: '[data-testid="viewer-close-save"]'
     filename: order-form - copy.pdf
-    contains: ['%PDF-', Avery]
+    contains: ['%PDF-', Avery, North]
 - wait_for: {selector: '[data-testid="taoffice-pdf-page"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - assert_no_runtime_errors: null
@@ -70,30 +101,47 @@ verification:
   - id: R1
     ui_standard: [UI-DLG-06]
     requirement: The dirty-close dialog initially focuses Cancel.
-    actions: [25]
+    actions: [56]
     checkpoints:
-    - {step: 27, expectation: Cancel owns focus.}
-    results: [27]
+    - {step: 58, expectation: Cancel owns focus.}
+    results: [58]
   - id: R2
     ui_standard: [UI-DLG-04]
     requirement: Escape dismisses the close dialog and preserves the edited PDF fields.
-    actions: [28, 30]
+    actions: [59, 61]
     checkpoints:
-    - {step: 29, expectation: The close dialog is removed.}
-    - {step: 31, expectation: The reopened form still shows Avery.}
-    results: [29, 31]
+    - {step: 60, expectation: The close dialog is removed.}
+    - {step: 62, expectation: The reopened form still shows Avery.}
+    results: [60, 62]
   - id: fill-on-page
-    ui_standard: [UI-FOC-02, UI-PAT-15]
-    requirement: Form controls sit on the current page and Escape returns focus to the Form tab.
-    actions: [14, 17, 18, 23, 32, 34]
+    ui_standard: [UI-BTN-03, UI-FND-03a, UI-FOC-02, UI-INP-01, UI-INP-06, UI-KEY-06, UI-PAT-15]
+    requirement: Start editing a highlighted widget directly from Home and keep its focus, values, and keyboard navigation through ribbon collapse, page changes and zoom.
+    actions: [19, 22, 24, 25, 27, 32, 36, 38, 40, 41, 46, 52, 54, 63, 65]
     checkpoints:
-    - {step: 16, expectation: On-page Contact shows the original value.}
-    - {step: 19, expectation: The page canvas reflects the edited checkbox.}
-    - {step: 24, expectation: Escape returns focus to the Form tab.}
-    - {step: 31, expectation: The on-page input retains the edited name.}
-    - {step: 33, expectation: The field list also shows fields on other pages.}
-    - {step: 35, expectation: Returning to the page keeps the same draft value.}
-    results: [16, 19, 24, 31, 33, 35]
+    - {step: 14, expectation: The document starts on Home.}
+    - {step: 15, expectation: Fill form is enabled on open.}
+    - {step: 16, expectation: Contact shows its original value on the page while Home is active.}
+    - {step: 17, expectation: The highlighted widget meets the minimum contrast ratio.}
+    - {step: 20, expectation: Focusing the widget selects the Form ribbon context.}
+    - {step: 21, expectation: The widget retains focus after the ribbon updates.}
+    - {step: 23, expectation: Escape during composition leaves the editor focused and ready for input.}
+    - {step: 26, expectation: Tab moves from Contact to Approved.}
+    - {step: 28, expectation: The page canvas reflects the edited checkbox.}
+    - {step: 33, expectation: The contextual ribbon is collapsed.}
+    - {step: 34, expectation: Editing remains enabled after ribbon collapse.}
+    - {step: 37, expectation: Tab moves from the last field on page one to the field on page two.}
+    - {step: 39, expectation: PageDown changes to the second form page.}
+    - {step: 42, expectation: Zoom from the second-page field preserves its focus.}
+    - {step: 43, expectation: The reported zoom increases.}
+    - {step: 44, expectation: The second-page choice retains its updated value through zoom.}
+    - {step: 47, expectation: The Fill form toggle retains focus.}
+    - {step: 49, expectation: Reading mode removes the editing controls from both pages.}
+    - {step: 53, expectation: Enabling filling again restores the original draft on the page.}
+    - {step: 55, expectation: Escape leaves fill mode and returns focus to the Form tab.}
+    - {step: 64, expectation: The field list includes fields on other pages.}
+    - {step: 66, expectation: Closing the field list keeps the on-page draft.}
+    - {step: 68, expectation: The saved copy contains edits from both pages.}
+    results: [14, 15, 16, 17, 20, 21, 23, 26, 28, 33, 34, 37, 39, 42, 43, 44, 47, 49, 53, 55, 64, 66, 68]
   visual:
   - {check: Visible focus indicator on Cancel, method: manual, reason: The automated focus assertion reads the active element.}
   native:

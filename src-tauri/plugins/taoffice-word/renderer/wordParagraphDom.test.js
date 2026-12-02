@@ -13,13 +13,16 @@ describe("Word paragraph rendering and selection", () => {
     const editor = document.createElement("div");
     document.body.append(editor);
     renderWordParagraph(editor, "Owner批准", [
-      { text: "Owner", marks: { bold: true, fontSizePt: 18, fontFamily: "Times New Roman" } },
+      { text: "Owner", marks: { bold: true, underline: true, strike: true, color: "#D9363E", fontSizePt: 18, fontFamily: "Times New Roman" } },
       { text: "批准", marks: { fontSizePt: 11, fontFamily: "SimSun" } },
     ], [{ index: 0, start: 3, end: 6 }], 0);
     const [first, second] = editor.children;
     expect(editor.textContent).toBe("Owner批准");
     expect(first.style.fontSize).toBe("18pt");
+    expect(first.style.textDecoration).toBe("underline line-through");
+    expect(first.style.color).toBe("rgb(217, 54, 62)");
     expect(second.style.fontSize).toBe("11pt");
+    expect(second.style.textDecoration).toBe("none");
     expect(first.style.fontFamily).toContain("Times New Roman");
     expect(second.style.fontFamily).toContain("SimSun");
     expect(Array.from(editor.querySelectorAll("[data-word-find-current]"), (node) => node.textContent)).toEqual(["er", "批"]);

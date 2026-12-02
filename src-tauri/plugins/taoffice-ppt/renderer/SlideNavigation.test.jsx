@@ -24,10 +24,11 @@ afterEach(() => {
 });
 
 const names = ["Overview", "Delivery", "Review", "Appendix"];
-function Navigation({ active = true, observe = vi.fn() }) {
+function Navigation({ active = true, observe = vi.fn(), reorder, sorter }) {
   const [selected, select] = React.useState(0);
   return <SlideNavigation titles={names} selected={selected} thumbnails={new Map([[1, "blob:delivery"]])}
-    width={960} height={540} active={active} select={select} observe={observe} label={(_zh, en) => en} />;
+    width={960} height={540} active={active} select={select} observe={observe} label={(_zh, en) => en}
+    reorder={reorder} sorter={sorter} />;
 }
 
 it("keeps one tab stop and moves selection, focus and scroll together", () => {
@@ -75,4 +76,40 @@ it("ignores composing, modified and inactive navigation and requests only visibl
   expect(rows[0]).toHaveAttribute("aria-selected", "true");
   expect(current.disconnect).toHaveBeenCalled();
   expect(observe).toHaveBeenLastCalledWith([]);
+});
+
+it("navigates the sorter grid in two dimensions and activates the focused slide", () => {
+  const open = vi.fn();
+  render(<Navigation sorter={{ open, hidden: [false, false, false, true] }} />);
+  const rows = screen.getAllByRole("option");
+  rows.forEach((row, index) => Object.defineProperty(row, "offsetTop", { value: index < 2 ? 0 : 175 }));
+  expect(screen.getByRole("listbox", { name: "Slide Sorter" })).toBeVisible();
+  expect(rows[3]).toHaveAccessibleName("Slide 4 · Appendix · Hidden");
+
+  fireEvent.keyDown(rows[0], { key: "ArrowRight" });
+  expect(rows[1]).toHaveFocus();
+  fireEvent.keyDown(rows[1], { key: "ArrowDown" });
+  expect(rows[3]).toHaveFocus();
+  expect(rows[3]).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyDown(rows[3], { key: "ArrowDown" });
+  fireEvent.keyDown(rows[3], { key: "Enter", isComposing: true });
+  expect(rows[3]).toHaveFocus();
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.keyDown(rows[3], { key: "Enter" });
+  fireEvent.doubleClick(rows[0]);
+  expect(open.mock.calls).toEqual([[3], [0]]);
+});
+
+it("renders sorter slides as selectable in read-only documents and exposes reordering only when available", () => {
+  const open = vi.fn();
+  const view = render(<Navigation sorter={{ open }} />);
+  const rows = screen.getAllByRole("option");
+  expect(rows.every((row) => !row.draggable)).toBe(true);
+  fireEvent.click(rows[1]);
+  expect(rows[1]).toHaveAttribute("aria-selected", "true");
+  expect(open).not.toHaveBeenCalled();
+  view.rerender(<Navigation sorter={{ open }} reorder={vi.fn()} />);
+  expect(rows.every((row) => row.draggable)).toBe(true);
+  view.rerender(<Navigation sorter={{ open }} reorder={vi.fn()} active={false} />);
+  expect(rows.every((row) => !row.draggable)).toBe(true);
 });

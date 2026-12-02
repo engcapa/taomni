@@ -28,7 +28,12 @@ pub(super) enum Action {
     Annotate {
         page_id: u64,
         kind: Annotation,
+        #[serde(default)]
         points: Vec<[f64; 2]>,
+        #[serde(default)]
+        quads: Vec<[f64; 8]>,
+        #[serde(default)]
+        color: Option<String>,
         #[serde(default)]
         text: String,
     },
@@ -49,6 +54,8 @@ pub(super) enum FormInput {
 #[serde(rename_all = "camelCase")]
 pub(super) enum Annotation {
     Highlight,
+    Underline,
+    Strikeout,
     Box,
     Ink,
     Note,
@@ -117,8 +124,17 @@ pub(super) fn translate(
                 page_id,
                 kind,
                 points,
+                quads,
+                color,
                 text,
-            } => Edit::AddAnnotation(annotation(page(pages, page_id)?, kind, points, text)?),
+            } => Edit::AddAnnotation(annotation(
+                page(pages, page_id)?,
+                kind,
+                points,
+                quads,
+                color.as_deref(),
+                text,
+            )?),
             Action::ApplyRedactions => {
                 full_rewrite = true;
                 Edit::ApplyRedactions { pages: None }
@@ -188,17 +204,37 @@ fn annotation(
     page: usize,
     kind: Annotation,
     points: Vec<[f64; 2]>,
+    quads: Vec<[f64; 8]>,
+    color: Option<&str>,
     text: String,
 ) -> Result<NewAnnotation, String> {
-    if points.is_empty()
+    if (points.is_empty() && quads.is_empty())
         || points.len() > 512
+        || quads.len() > 128
         || points
             .iter()
             .flatten()
+            .chain(quads.iter().flatten())
             .any(|value| !value.is_finite() || value.abs() > 1e6)
         || text.len() > 4096
     {
         return Err("The annotation coordinates or text exceeded their limit".into());
+    }
+    if !quads.is_empty() {
+        if !points.is_empty() {
+            return Err("Provide only text quadrilaterals for a text markup".into());
+        }
+        let (shape, style) = text_markup(kind, quads, color)?;
+        return Ok(NewAnnotation {
+            page,
+            shape,
+            style,
+            contents: text,
+            author: String::new(),
+        });
+    }
+    if color.is_some() {
+        return Err("A custom color requires selected text".into());
     }
     let [left, bottom, right, top] = bounds(&points);
     let rect = [left, bottom, right, top];
@@ -238,6 +274,36 @@ fn annotation(
     })
 }
 
+fn text_markup(
+    kind: Annotation,
+    quads: Vec<[f64; 8]>,
+    color: Option<&str>,
+) -> Result<(Shape, Style), String> {
+    if quads.iter().any(|[x1, y1, x2, y2, x3, y3, _, _]| {
+        ((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)).abs() < 1e-6
+    }) {
+        return Err("The text markup requires nonempty quadrilaterals".into());
+    }
+    let (kind, default_color, opacity) = match kind {
+        Annotation::Highlight => (Markup::Highlight, "#FFE27A", 0.35),
+        Annotation::Underline if color.is_none() => (Markup::Underline, "#0078D6", 1.0),
+        Annotation::Strikeout if color.is_none() => (Markup::StrikeOut, "#E32121", 1.0),
+        _ => return Err("Unsupported PDF text markup".into()),
+    };
+    let hex = color.unwrap_or(default_color);
+    let encoded = hex
+        .strip_prefix('#')
+        .filter(|value| value.len() == 6)
+        .and_then(|value| u32::from_str_radix(value, 16).ok())
+        .ok_or("The PDF annotation color is invalid")?;
+    let style = Style {
+        color: [16, 8, 0].map(|shift| f64::from((encoded >> shift) & 255) / 255.0),
+        opacity,
+        ..Style::default()
+    };
+    Ok((Shape::TextMarkup { kind, quads }, style))
+}
+
 fn bounds(points: &[[f64; 2]]) -> [f64; 4] {
     let [x, y] = points[0];
     points
@@ -245,4 +311,60 @@ fn bounds(points: &[[f64; 2]]) -> [f64; 4] {
         .fold([x, y, x, y], |[left, bottom, right, top], [x, y]| {
             [left.min(*x), bottom.min(*y), right.max(*x), top.max(*y)]
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const QUAD: [f64; 8] = [20.0, 100.0, 60.0, 100.0, 20.0, 90.0, 60.0, 90.0];
+
+    #[test]
+    fn translates_pdf_text_markups_with_their_quads_and_color() {
+        let (shape, style) =
+            text_markup(Annotation::Highlight, vec![QUAD, QUAD], Some("#B9FBC0")).unwrap();
+        assert!(
+            matches!(shape, Shape::TextMarkup { kind: Markup::Highlight, quads } if quads == vec![QUAD, QUAD])
+        );
+        assert_eq!(style.color, [185.0 / 255.0, 251.0 / 255.0, 192.0 / 255.0]);
+        assert_eq!(style.opacity, 0.35);
+        for (annotation, expected) in [
+            (Annotation::Underline, Markup::Underline),
+            (Annotation::Strikeout, Markup::StrikeOut),
+        ] {
+            let (shape, style) = text_markup(annotation, vec![QUAD], None).unwrap();
+            assert!(
+                matches!(shape, Shape::TextMarkup { kind, quads } if kind == expected && quads == vec![QUAD])
+            );
+            assert_eq!(style.opacity, 1.0);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_text_markup_before_revising_the_document() {
+        assert!(
+            annotation(
+                0,
+                Annotation::Underline,
+                vec![],
+                vec![[12.0; 8]],
+                None,
+                String::new()
+            )
+            .is_err()
+        );
+        assert!(annotation(0, Annotation::Box, vec![], vec![QUAD], None, String::new()).is_err());
+        assert!(
+            annotation(
+                0,
+                Annotation::Highlight,
+                vec![],
+                vec![QUAD; 129],
+                None,
+                String::new()
+            )
+            .is_err()
+        );
+        assert!(text_markup(Annotation::Highlight, vec![QUAD], Some("#notrgb")).is_err());
+    }
 }

@@ -467,16 +467,68 @@
   background: var(--taomni-card-bg);
 }
 
-.taoffice-ppt-canvas-box textarea {
+.taoffice-ppt-paragraph-input {
   flex: 1;
   min-height: 1.5em;
   width: 100%;
   padding: 4px;
-  resize: none;
   background: var(--taomni-card-bg);
   color: var(--taomni-text);
   font: inherit;
+  outline: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
+
+.taoffice-ppt-paragraph-input:focus-visible {
+  outline: 2px solid var(--taomni-focus-ring);
+  outline-offset: -2px;
+}
+
+.taoffice-ppt-font {
+  display: grid;
+  gap: 2px;
+}
+
+.taoffice-ppt-font-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.taoffice-ppt-font-size {
+  inline-size: 4.5em;
+  min-height: 24px;
+  font-size: var(--taomni-fs-small);
+}
+
+.taoffice-ppt-format-toggle {
+  border: 1px solid transparent;
+}
+
+.taoffice-ppt-format-toggle[aria-pressed="true"],
+.taoffice-ppt-format-toggle[aria-pressed="mixed"] {
+  background: var(--taomni-selected);
+  color: var(--taomni-selected-text, var(--taomni-text));
+  border-color: var(--taomni-selected-border);
+}
+
+.taoffice-ppt-format-toggle[aria-pressed="true"]:hover,
+.taoffice-ppt-format-toggle[aria-pressed="mixed"]:hover {
+  border-style: double;
+}
+
+.taoffice-ppt-format-toggle[aria-pressed="mixed"] {
+  border-style: dashed;
+}
+
+.taoffice-ppt-format-hint {
+  max-width: 12ch;
+  white-space: normal;
+  color: var(--taomni-text-muted);
+  font-size: var(--taomni-fs-small);
+}
+
 
 .taoffice-ppt-feedback {
   padding: 4px 12px;

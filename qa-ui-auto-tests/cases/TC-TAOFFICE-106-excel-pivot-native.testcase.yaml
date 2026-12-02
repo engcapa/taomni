@@ -25,7 +25,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
 - click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
 - press: Shift+ArrowRight
 - press: Shift+ArrowRight
@@ -40,7 +40,7 @@ steps:
 - fill: {selector: '[data-testid="taoffice-excel-table-name"]', value: SalesData}
 - press: {selector: '[data-testid="taoffice-excel-table-create"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-table-created"]', equals: Created table SalesData.}
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
 - press: {selector: '[data-testid="taoffice-excel-create-pivot"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-excel-pivot-group"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-pivot-destination"]', name: value, equals: E1}

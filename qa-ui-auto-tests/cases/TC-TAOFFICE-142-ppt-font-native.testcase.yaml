@@ -1,0 +1,245 @@
+id: TC-TAOFFICE-142
+title: PowerPoint saves selected character styles and paragraph alignment from the signed module
+description: Format a mixed selection and align its paragraph in the native WebView. Save the original PPTX and reopen it to verify the round trip.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-ppt, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06, UI-PAT-15]
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+- assert_disabled: '[data-testid="taoffice-ppt-font-bold"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Pilot moves with approval"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+Home, macos_key: Meta+ArrowLeft}
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- eval_readonly:
+    expression: document.getSelection().toString() === 'Pilot m'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-bold"]', name: aria-pressed, equals: mixed}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+b, macos_key: Meta+b}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-bold"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-font-italic"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-italic"]', name: aria-pressed, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      document.activeElement.childElementCount === 4
+      && document.activeElement.children[0].textContent === 'Pilot '
+      && document.activeElement.children[1].textContent === 'm'
+      && document.activeElement.children[2].textContent === 'oves with'
+      && document.activeElement.children[3].textContent === ' approval'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).fontWeight === '700'
+      && getComputedStyle(document.activeElement.children[0]).fontStyle === 'italic'
+      && getComputedStyle(document.activeElement.children[1]).fontWeight === '700'
+      && getComputedStyle(document.activeElement.children[1]).fontStyle === 'italic'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[2]).fontWeight === '400'
+      && getComputedStyle(document.activeElement.children[2]).fontStyle === 'italic'
+      && getComputedStyle(document.activeElement.children[3]).fontWeight === '400'
+      && getComputedStyle(document.activeElement.children[3]).fontStyle === 'normal'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+z, macos_key: Meta+z}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-italic"]', name: aria-pressed, equals: mixed}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+y, macos_key: Meta+Shift+z}
+- eval_readonly:
+    expression: >-
+      document.activeElement.childElementCount === 4
+      && document.activeElement.children[0].textContent === 'Pilot '
+      && document.activeElement.children[1].textContent === 'm'
+      && document.activeElement.children[2].textContent === 'oves with'
+      && document.activeElement.children[3].textContent === ' approval'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).fontWeight === '700'
+      && getComputedStyle(document.activeElement.children[0]).fontStyle === 'italic'
+      && getComputedStyle(document.activeElement.children[1]).fontWeight === '700'
+      && getComputedStyle(document.activeElement.children[1]).fontStyle === 'italic'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[2]).fontWeight === '400'
+      && getComputedStyle(document.activeElement.children[2]).fontStyle === 'italic'
+      && getComputedStyle(document.activeElement.children[3]).fontWeight === '400'
+      && getComputedStyle(document.activeElement.children[3]).fontStyle === 'normal'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+Home, macos_key: Meta+ArrowLeft}
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- eval_readonly: {expression: "document.getSelection().toString() === 'Pilot m'"}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+u, macos_key: Meta+u}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-underline"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="taoffice-ppt-font-strike"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-strike"]', name: aria-pressed, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).textDecorationLine.includes('line-through')
+      && getComputedStyle(document.activeElement.children[1]).textDecorationLine.includes('line-through')
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+z, macos_key: Meta+z}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-font-strike"]', name: aria-pressed, equals: 'false'}
+- select_option: {selector: '[data-testid="taoffice-ppt-font-size"]', value: '28'}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).textDecorationLine === 'underline'
+      && document.activeElement.children[0].dataset.pointSize === '28'
+      && getComputedStyle(document.activeElement.children[1]).textDecorationLine === 'underline'
+      && document.activeElement.children[1].dataset.pointSize === '28'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[2]).textDecorationLine === 'none'
+      && document.activeElement.children[2].dataset.pointSize === '22'
+      && getComputedStyle(document.activeElement.children[3]).textDecorationLine === 'none'
+      && document.activeElement.children[3].dataset.pointSize === '22'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-left"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph-align-center"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: center}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+z, macos_key: Meta+z}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: left}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: center}
+- eval_readonly: {expression: "document.getSelection().toString() === 'Pilot m'"}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+r, macos_key: Meta+r}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Pilot moves with approval"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Pilot moves with approval"]', key: Enter}
+- eval_readonly:
+    expression: >-
+      document.activeElement.childElementCount === 4
+      && document.activeElement.children[0].textContent === 'Pilot '
+      && document.activeElement.children[1].textContent === 'm'
+      && document.activeElement.children[2].textContent === 'oves with'
+      && document.activeElement.children[3].textContent === ' approval'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).fontWeight === '700'
+      && getComputedStyle(document.activeElement.children[0]).fontStyle === 'italic'
+      && getComputedStyle(document.activeElement.children[1]).fontWeight === '700'
+      && getComputedStyle(document.activeElement.children[1]).fontStyle === 'italic'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[2]).fontWeight === '400'
+      && getComputedStyle(document.activeElement.children[2]).fontStyle === 'italic'
+      && getComputedStyle(document.activeElement.children[3]).fontWeight === '400'
+      && getComputedStyle(document.activeElement.children[3]).fontStyle === 'normal'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[0]).textDecorationLine === 'underline'
+      && document.activeElement.children[0].dataset.pointSize === '28'
+      && getComputedStyle(document.activeElement.children[1]).textDecorationLine === 'underline'
+      && document.activeElement.children[1].dataset.pointSize === '28'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.activeElement.children[2]).textDecorationLine === 'none'
+      && document.activeElement.children[2].dataset.pointSize === '22'
+      && getComputedStyle(document.activeElement.children[3]).textDecorationLine === 'none'
+      && document.activeElement.children[3].dataset.pointSize === '22'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-right"]', name: aria-pressed, equals: 'true'}
+- assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
+- screenshot: ppt-font-native-reopened.png
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 45}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: signed-slide-character-formatting
+    ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-PAT-15]
+    requirement: The independently signed native renderer formats the actual selected characters, keeps neighbors intact and reads the result back from the saved original.
+    actions: [11, 22, 31, 34, 36, 42, 44, 55, 57, 59, 62, 64, 80, 82, 89, 91, 101]
+    checkpoints:
+    - {step: 21, expectation: Font formatting is disabled until there is a text selection.}
+    - {step: 23, expectation: Enter moves focus from the shape to its text editor.}
+    - {step: 32, expectation: The range includes text from two source runs.}
+    - {step: 33, expectation: The mixed Bold state matches the selection.}
+    - {step: 35, expectation: The platform shortcut applies Bold exactly once.}
+    - {step: 37, expectation: The ribbon command returns focus to the selected text.}
+    - {step: 38, expectation: Italic is pressed after keyboard activation.}
+    - {step: 39, expectation: The edited text splits into four visible run spans.}
+    - {step: 40, expectation: Both selected runs render as bold and italic.}
+    - {step: 41, expectation: Adjacent unselected runs retain their original weight and italic styles.}
+    - {step: 43, expectation: Undo restores the previous mixed value.}
+    - {step: 45, expectation: Redo restores the four run spans.}
+    - {step: 46, expectation: Redo restores bold and italic on the selected runs.}
+    - {step: 47, expectation: Redo keeps adjacent runs unchanged.}
+    - {step: 58, expectation: The underline shortcut enables Underline for the selected range.}
+    - {step: 60, expectation: Clicking Strikethrough presses the toggle.}
+    - {step: 61, expectation: Selected runs render with line-through before undo.}
+    - {step: 63, expectation: Undo clears strikethrough while keeping underline.}
+    - {step: 65, expectation: Selecting a font size returns focus to the text box.}
+    - {step: 66, expectation: Selected runs show underline and 28-point font size.}
+    - {step: 67, expectation: Adjacent runs remain plain and 22-point before saving.}
+    - {step: 79, expectation: Before save the original still matches the fixture digest.}
+    - {step: 81, expectation: The document acknowledges the successful original save.}
+    - {step: 83, expectation: Escape returns focus to the same shape.}
+    - {step: 92, expectation: Reopening preserves the four run spans.}
+    - {step: 93, expectation: Reopening reads bold and italic on the selected runs.}
+    - {step: 94, expectation: Reopening reads the unchanged weight and italic styles on adjacent runs.}
+    - {step: 95, expectation: Reopening reads underline and 28-point font size on selected runs.}
+    - {step: 96, expectation: Reopening reads no decoration and 22-point size on adjacent runs.}
+    - {step: 102, expectation: The second slide renders with its original title.}
+    - {step: 103, expectation: The native renderer reports no runtime errors.}
+    results: [21, 23, 32, 33, 35, 37, 38, 39, 40, 41, 43, 45, 46, 47, 58, 60, 61, 63, 65, 66, 67, 79, 81, 83, 92, 93, 94, 95, 96, 102, 103]
+  - id: signed-slide-paragraph-alignment
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06]
+    requirement: The signed renderer aligns the active paragraph and preserves the computed alignment after an original save and reopen.
+    actions: [69, 71, 73, 76, 80, 90, 91]
+    checkpoints:
+    - {step: 68, expectation: Left is pressed for the original paragraph.}
+    - {step: 70, expectation: Enter on Center aligns the active paragraph.}
+    - {step: 72, expectation: One undo restores the original left alignment.}
+    - {step: 74, expectation: One redo restores center alignment.}
+    - {step: 75, expectation: The same character range remains selected across alignment and history.}
+    - {step: 77, expectation: The platform Right shortcut affects the complete active paragraph.}
+    - {step: 78, expectation: Focus remains on the text editor.}
+    - {step: 97, expectation: Right is pressed after opening the saved file.}
+    - {step: 98, expectation: The text editor renders the reopened paragraph aligned right.}
+    results: [68, 70, 72, 74, 75, 77, 78, 97, 98]
+  visual:
+  - {check: Reopened slide text styles, method: automated, reason: The case reads and captures the visible run styles after reopening.}
+  native:
+  - {check: Signed module and original PPTX round trip, method: automated, reason: The case installs the current package and opens the saved document from disk.}
+  - {check: Physical keyboard and IME candidate handling, method: manual, reason: WebView keyboard actions exercise the deployed renderer input path.}

@@ -1,0 +1,143 @@
+id: TC-TAOFFICE-137
+title: Pick Excel formula ranges and references across worksheets
+description: Point to a cell or a range during formula editing, cycle references, and keep the formula target across worksheets.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-07, UI-FOC-02, UI-INP-06, UI-INP-07, UI-KEY-02, UI-KEY-03, UI-KEY-05, UI-LST-05, UI-TAB-02]
+timeout_sec: 200
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="D2"]', timeout_sec: 55}
+- click: '[data-testid="taoffice-excel-cell"][data-address="D2"]'
+- click: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '=SUM('}
+- drag_to: {from: '[data-testid="taoffice-excel-cell"][data-address="B3"]', to: '[data-testid="taoffice-excel-cell"][data-address="B2"]'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM(B2:B3'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="D2"]', name: aria-selected, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', name: data-reference-top, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', name: data-reference-bottom, equals: 'true'}
+- assert_focus_on: '[data-testid="taoffice-excel-formula"]'
+- assert_visible: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: F4}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM($B$2:$B$3'}
+- press: {selector: '[data-testid="taoffice-excel-reference-toggle"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM(B$2:B$3'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: F4}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM($B2:$B3'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: F4}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM(B2:B3'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: F4}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM($B$2:$B$3'}
+- screenshot: excel-formula-range.png
+- type: {selector: '[data-testid="taoffice-excel-formula"]', text: ')'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D2"]', equals: '20'}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '='}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: ArrowLeft}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-input"]', name: value, equals: '=C3'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Escape}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', equals: ''}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=IF('}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Control+PageDown, macos_key: Alt+ArrowRight}
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B2"]', timeout_sec: 55}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', equals: Inventory}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=IF('}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=IF(Inventory!B2'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell-address"]', name: value, equals: 'D3'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', name: data-formula-reference, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Escape}
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="D3"]', timeout_sec: 55}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', equals: Totals}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D3"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', equals: ''}
+- click: '[data-testid="taoffice-excel-formula"]'
+- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '=IF('}
+- click: '[data-testid="taoffice-excel-sheet"][aria-selected="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B2"]', timeout_sec: 55}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- type: {selector: '[data-testid="taoffice-excel-formula"]', text: ',Totals!D2,0)'}
+- press: {selector: '[data-testid="taoffice-excel-formula-commit"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="D3"]', timeout_sec: 55}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', equals: Totals}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D3"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', equals: '20'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=IF(Inventory!B2,Totals!D2,0)'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="D3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', key: Control+z, macos_key: Meta+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', equals: ''}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D3"]', equals: '20'}
+- assert_download: {trigger: '[data-testid="taoffice-excel-save-copy"]', filename: quarterly - copy.xlsx, contains: ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/tables/table1.xml']}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: point-reference-range
+    ui_standard: [UI-BTN-07, UI-FOC-02, UI-INP-06, UI-INP-07, UI-KEY-03, UI-KEY-05, UI-LST-05]
+    requirement: Point to a range, cycle anchoring and commit one formula in the original cell.
+    actions: [12, 13, 14, 15, 22, 24, 26, 28, 30, 33, 34]
+    checkpoints:
+    - {step: 16, expectation: The reversed drag creates one normalized A1 range.}
+    - {step: 17, expectation: The formula target remains D2.}
+    - {step: 18, expectation: The upper reference edge is displayed.}
+    - {step: 19, expectation: The lower reference edge is displayed.}
+    - {step: 20, expectation: The formula field retains keyboard focus.}
+    - {step: 21, expectation: Picking a range does not change the workbook revision.}
+    - {step: 23, expectation: F4 anchors both rows and columns.}
+    - {step: 25, expectation: The reference command selects row-only anchoring.}
+    - {step: 27, expectation: F4 next anchors only the columns.}
+    - {step: 29, expectation: The next cycle restores relative references.}
+    - {step: 31, expectation: The relative reference cycles back to fully anchored.}
+    - {step: 35, expectation: Enter calculates the sum in Totals D2.}
+    - {step: 36, expectation: Enter advances from the original cell to D3.}
+    results: [16, 17, 18, 19, 20, 21, 23, 25, 27, 29, 31, 35, 36]
+  - id: browse-reference-sheet
+    ui_standard: [UI-FOC-02, UI-INP-07, UI-KEY-05, UI-LST-05, UI-TAB-02]
+    requirement: Keyboard and pointer sheet selection retain the active draft, and Escape or commit return to its original sheet.
+    actions: [37, 38, 39, 41, 44, 45, 46, 50, 54, 59, 60, 61, 63, 64, 65]
+    checkpoints:
+    - {step: 40, expectation: The first pointing arrow selects the neighbor of D3.}
+    - {step: 42, expectation: Cancel discards the in-cell draft.}
+    - {step: 43, expectation: Escape restores focus to D3.}
+    - {step: 48, expectation: The sheet shortcut opens Inventory while editing.}
+    - {step: 49, expectation: The original inline draft continues in the formula bar.}
+    - {step: 51, expectation: Pointing qualifies the reference with the other worksheet.}
+    - {step: 52, expectation: The Name box continues showing the formula target.}
+    - {step: 53, expectation: The other worksheet draws the reference border.}
+    - {step: 56, expectation: Escape returns to the originating sheet.}
+    - {step: 57, expectation: Escape returns focus to the original target.}
+    - {step: 58, expectation: Cancelling after sheet browsing leaves D3 intact.}
+    - {step: 67, expectation: The formula commit returns to the originating sheet.}
+    - {step: 68, expectation: The formula-bar checkmark leaves focus at the target.}
+    - {step: 69, expectation: The result reads Inventory B2 and Totals D2.}
+    - {step: 70, expectation: The completed cross-sheet formula remains in the formula bar.}
+    results: [40, 42, 43, 48, 49, 51, 52, 53, 56, 57, 58, 67, 68, 69, 70]
+  - id: save-pointed-formula
+    ui_standard: [UI-KEY-02]
+    requirement: Persist the pointed formulas through the ordinary workbook save workflow.
+    actions: [71, 72, 74]
+    checkpoints:
+    - {step: 73, expectation: Undo removes the completed formula as a single edit.}
+    - {step: 75, expectation: Redo reapplies the same formula.}
+    - {step: 76, expectation: Save Copy exports both worksheets and preserves the table.}
+    results: [73, 75, 76]
+  visual:
+  - {check: Formula reference edges, method: automated, reason: The case checks the range borders and captures the editing surface.}
+  native:
+  - {check: Signed plugin save and reopen, method: external, reason: TC-TAOFFICE-138 verifies the same formula commands in the signed Excel plugin.}

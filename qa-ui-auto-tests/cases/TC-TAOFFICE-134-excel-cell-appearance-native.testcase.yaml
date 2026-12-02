@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-08, UI-BTN-09, UI-FBK-02, UI-FOC-02, UI-KEY-02, UI-LST-05, UI-MNU-02]
+ui_standard: [UI-BTN-08, UI-BTN-09, UI-FBK-02, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-KEY-07, UI-LST-05, UI-MNU-02]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -45,6 +45,24 @@ steps:
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: color, equals: 'rgb(0, 0, 0)'}
 - press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: color, equals: 'rgb(217, 54, 62)'}
+- select_option: {selector: '[data-testid="taoffice-excel-font-family"]', value: Arial}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- select_option: {selector: '[data-testid="taoffice-excel-font-size"]', value: '14'}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+b, macos_key: Meta+b}
+- wait_for: '[data-testid="taoffice-excel-bold"][aria-pressed="true"]'
+- press: {selector: '[data-testid="taoffice-excel-italic"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-strikethrough"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-wrap-text"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+u, macos_key: Meta+u}
+- wait_for: '[data-testid="taoffice-excel-underline"][aria-pressed="true"]'
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: text-decoration-line, equals: underline}
+- press: {selector: '[data-testid="taoffice-excel-align-middle"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-align-middle"]'
+- wait_for: '[data-testid="taoffice-excel-align-middle"][aria-checked="true"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: vertical-align, equals: middle}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
@@ -62,6 +80,20 @@ steps:
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '24'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-family, equals: Arial}
+- eval_readonly:
+    expression: >-
+      Math.abs(parseFloat(getComputedStyle(document.querySelector('[data-testid\x3d"taoffice-excel-cell"][data-address\x3d"C2"]')).fontSize) - 56 / 3) < 0.02
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-weight, equals: '700'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-style, equals: italic}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: data-wrap, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', name: data-bold, equals: 'true'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: text-decoration-line, equals: underline}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: text-decoration-line, equals: underline}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: vertical-align, equals: middle}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: vertical-align, equals: middle}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', property: vertical-align, equals: bottom}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-underline"]', name: aria-pressed, equals: 'true'}
 - screenshot: excel-cell-appearance-reopened.png
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
@@ -69,7 +101,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="A1"]', timeout_sec: 45}
 - assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: Read-only preview for macro-enabled files}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', equals: This is a macro workbook}
-- assert_count: {selector: '[data-testid="taoffice-excel-fill-color-options"], [data-testid="taoffice-excel-align-center"]', equal: 0}
+- assert_count: {selector: '[data-testid="taoffice-excel-fill-color-options"], [data-testid="taoffice-excel-align-center"], [data-testid="taoffice-excel-underline"], [data-testid="taoffice-excel-vertical-alignment"]', equal: 0}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-workbook.xlsm', sha256: '${fixture.taoffice_macro_excel_sha}'}
 - assert_no_runtime_errors: null
 verification:
@@ -78,7 +110,7 @@ verification:
   - id: write-and-reopen
     ui_standard: [UI-BTN-08, UI-BTN-09, UI-FOC-02, UI-KEY-02, UI-LST-05, UI-MNU-02]
     requirement: The signed plugin writes worksheet styles through the normal save path. Reopening restores the style and formula with neighboring cells outside the selected range.
-    actions: [20, 21, 22, 25, 27, 28, 31, 32, 34, 36, 39, 42, 44, 45, 52]
+    actions: [20, 21, 22, 25, 27, 28, 31, 32, 34, 36, 38, 40, 42, 44, 45, 46, 47, 57, 60, 62, 63, 70]
     checkpoints:
     - {step: 23, expectation: Center is the selected alignment.}
     - {step: 24, expectation: The worksheet displays the selected alignment.}
@@ -88,26 +120,51 @@ verification:
     - {step: 33, expectation: The formula result uses the selected font color.}
     - {step: 35, expectation: Undo removes the red style while keeping the fill.}
     - {step: 37, expectation: Redo restores the selected color.}
-    - {step: 38, expectation: The original digest remains intact until Save.}
-    - {step: 40, expectation: Original-path save clears the unsaved indicator.}
-    - {step: 47, expectation: The numeric cell reopens centered.}
-    - {step: 48, expectation: The formula cell reopens centered.}
-    - {step: 49, expectation: The numeric cell preserves its fill on disk.}
-    - {step: 50, expectation: The formula cell preserves its font color on disk.}
-    - {step: 51, expectation: An adjacent cell outside the range retains automatic number alignment.}
-    - {step: 53, expectation: The raw formula survives formatting and disk save.}
-    - {step: 54, expectation: The reopened calculated value is intact.}
-    results: [23, 24, 26, 29, 30, 33, 35, 37, 38, 40, 47, 48, 49, 50, 51, 53, 54]
+    - {step: 43, expectation: Bold toggles on via keyboard shortcut.}
+    - {step: 56, expectation: The original digest remains intact until Save.}
+    - {step: 58, expectation: Original-path save clears the unsaved indicator.}
+    - {step: 65, expectation: The numeric cell reopens centered.}
+    - {step: 66, expectation: The formula cell reopens centered.}
+    - {step: 67, expectation: The numeric cell preserves its fill on disk.}
+    - {step: 68, expectation: The formula cell preserves its font color on disk.}
+    - {step: 69, expectation: An adjacent cell outside the range retains automatic number alignment.}
+    - {step: 71, expectation: The raw formula survives formatting and disk save.}
+    - {step: 72, expectation: The reopened calculated value is intact.}
+    - {step: 73, expectation: The reopened formula cell keeps its font family.}
+    - {step: 74, expectation: The reopened formula cell keeps its font size.}
+    - {step: 75, expectation: The reopened formula cell keeps bold weight.}
+    - {step: 76, expectation: The reopened formula cell keeps italic style.}
+    - {step: 77, expectation: The reopened formula cell keeps wrap text.}
+    - {step: 78, expectation: Reopening keeps bold across the formatted range.}
+    results: [23, 24, 26, 29, 30, 33, 35, 37, 43, 56, 58, 65, 66, 67, 68, 69, 71, 72, 73, 74, 75, 76, 77, 78]
   - id: compatibility-preview
     ui_standard: [UI-FBK-02]
     requirement: A macro-enabled workbook uses the read-only compatibility view with its explanation and original bytes.
-    actions: [56, 57, 58]
+    actions: [86, 87, 88]
     checkpoints:
-    - {step: 60, expectation: The application gives the reason for read-only preview.}
-    - {step: 61, expectation: The preview still displays the actual workbook data.}
-    - {step: 62, expectation: No new formatting write control is offered in compatibility preview.}
-    - {step: 63, expectation: The original macro workbook bytes match the fixture.}
-    results: [60, 61, 62, 63]
+    - {step: 90, expectation: The application gives the reason for read-only preview.}
+    - {step: 91, expectation: The preview still displays the actual workbook data.}
+    - {step: 92, expectation: No new formatting write control is offered in compatibility preview.}
+    - {step: 93, expectation: The original macro workbook bytes match the fixture.}
+    results: [90, 91, 92, 93]
+  - id: underline-and-vertical-alignment
+    ui_standard: [UI-FOC-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-KEY-07, UI-LST-05]
+    requirement: The signed worksheet handles Control+U and Command+U once at the focused cell. The original-path save retains underline and vertical alignment on the range.
+    actions: [48, 52, 58]
+    checkpoints:
+    - {step: 49, expectation: The worksheet consumes the underline shortcut once.}
+    - {step: 50, expectation: The worksheet cell retains focus.}
+    - {step: 51, expectation: The selected numeric cell displays underline.}
+    - {step: 53, expectation: Keyboard focus moves to Middle.}
+    - {step: 54, expectation: The Middle alignment radio is selected.}
+    - {step: 55, expectation: The selected numeric cell aligns to the middle.}
+    - {step: 79, expectation: Reopening preserves underline on the numeric cell.}
+    - {step: 80, expectation: The formula result retains underline.}
+    - {step: 81, expectation: The numeric cell retains vertical alignment.}
+    - {step: 82, expectation: The formula cell retains vertical alignment.}
+    - {step: 83, expectation: The neighboring cell retains default bottom alignment.}
+    - {step: 84, expectation: The ribbon reflects the reopened font style.}
+    results: [49, 50, 51, 53, 54, 55, 79, 80, 81, 82, 83, 84]
   visual:
   - {check: Saved appearance, method: automated, reason: The reopened cells are checked through their actual computed colors and alignment.}
   native:

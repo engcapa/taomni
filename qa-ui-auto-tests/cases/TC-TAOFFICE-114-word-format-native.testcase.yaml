@@ -43,6 +43,10 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-word-font-family"]', name: value, equals: Times New Roman}
 - select_option: {selector: '[data-testid="taoffice-word-font-size"]', value: '18'}
 - assert_attribute: {selector: '[data-testid="taoffice-word-font-size"]', name: value, equals: '18'}
+- click: '[data-testid="taoffice-word-strike"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-strike"]', name: aria-pressed, equals: 'true'}
+- select_option: {selector: '[data-testid="taoffice-word-font-color"]', value: '#D9363E'}
+- assert_attribute: {selector: '[data-testid="taoffice-word-font-color"]', name: value, equals: '#D9363E'}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+e, macos_key: Meta+e}
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-word-align-center"]', name: aria-pressed, equals: 'true'}
@@ -61,16 +65,24 @@ steps:
 - assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
 - eval_readonly:
     expression: >-
-      document.querySelectorAll('[data-word-bold]').length === 2 &&
-      document.querySelectorAll('[data-word-bold]')[0].textContent === 'Owner' &&
-      getComputedStyle(document.querySelectorAll('[data-word-bold]')[0]).fontSize === '24px' &&
-      document.querySelectorAll('[data-word-bold]')[1].textContent === 'required.'
+      document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]').length === 2 &&
+      document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]')[0].textContent === 'Owner' &&
+      getComputedStyle(document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]')[0]).fontSize === '24px' &&
+      document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]')[1].textContent === 'required.'
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: center}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
 - eval_readonly:
     expression: >-
       getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:first-child')).fontFamily.includes('Times New Roman') &&
       getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:nth-child(2)')).fontFamily.includes('Cambria')
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:first-child')).textDecorationLine.includes('line-through') &&
+      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:first-child')).color === 'rgb(217, 54, 62)'
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:nth-child(2)')).textDecorationLine === 'none' &&
+      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:nth-child(2)')).color !== 'rgb(217, 54, 62)'
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+ArrowLeft}
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus > span:first-child', property: font-size, equals: 24px}
@@ -85,7 +97,7 @@ verification:
   - id: signed-word-format
     ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-01, UI-KEY-05, UI-KEY-06, UI-SEL-01, UI-TIP-02, UI-PAT-15]
     requirement: The signed renderer saves the selected text's font, size and bold mark, current paragraph alignment and a distinct paragraph's style to the original DOCX.
-    actions: [21, 26, 28, 32, 34, 36, 40, 41, 44, 48, 50]
+    actions: [21, 26, 28, 32, 34, 36, 38, 40, 44, 45, 48, 52, 54]
     checkpoints:
     - {step: 27, expectation: The focused native paragraph contains the intended range.}
     - {step: 29, expectation: Bold retains keyboard focus after activation.}
@@ -93,29 +105,33 @@ verification:
     - {step: 31, expectation: The installed renderer runs its bundled formatting engine.}
     - {step: 33, expectation: The font name updates for the selected range.}
     - {step: 35, expectation: The point size updates for the same selection.}
-    - {step: 37, expectation: The effective Center shortcut keeps the focused paragraph.}
-    - {step: 38, expectation: The selected paragraph reports Center as active.}
-    - {step: 39, expectation: The document positions the text in the center.}
-    - {step: 42, expectation: The chosen style applies to the second paragraph.}
-    - {step: 43, expectation: The native source digest is intact while edits are pending.}
-    - {step: 45, expectation: The original-path save clears the dirty state.}
-    - {step: 51, expectation: The paragraph style reads back from the original path.}
-    - {step: 52, expectation: The exact character sizes and bold ranges read back from the original path.}
-    - {step: 53, expectation: The reopened paragraph is centered.}
-    - {step: 54, expectation: The reopened text matches the original sentence.}
-    - {step: 55, expectation: The chosen family applies to the intended word on reopen.}
-    results: [27, 29, 30, 31, 33, 35, 37, 38, 39, 42, 43, 45, 51, 52, 53, 54, 55]
+    - {step: 37, expectation: Clicking Strikethrough presses the toggle for the selection.}
+    - {step: 39, expectation: 'Selecting Font color updates the selection value to #D9363E.'}
+    - {step: 41, expectation: The effective Center shortcut keeps the focused paragraph.}
+    - {step: 42, expectation: The selected paragraph reports Center as active.}
+    - {step: 43, expectation: The document positions the text in the center.}
+    - {step: 46, expectation: The chosen style applies to the second paragraph.}
+    - {step: 47, expectation: The native source digest is intact while edits are pending.}
+    - {step: 49, expectation: The original-path save clears the dirty state.}
+    - {step: 55, expectation: The paragraph style reads back from the original path.}
+    - {step: 56, expectation: The exact character sizes and bold ranges read back from the original path.}
+    - {step: 57, expectation: The reopened paragraph is centered.}
+    - {step: 58, expectation: The reopened text matches the original sentence.}
+    - {step: 59, expectation: The chosen family applies to the intended word on reopen.}
+    - {step: 60, expectation: Reopening reads strikethrough and red font color on the formatted word.}
+    - {step: 61, expectation: Adjacent unselected runs remain without strikethrough or the red color override.}
+    results: [27, 29, 30, 31, 33, 35, 37, 39, 41, 42, 43, 46, 47, 49, 55, 56, 57, 58, 59, 60, 61]
   - id: signed-word-edit-mixed-format-in-place
     ui_standard: [UI-FND-04, UI-FOC-01, UI-FOC-02, UI-PAT-15]
     requirement: The reopened paragraph retains the saved font sizes when it receives focus in the signed editor.
-    actions: [56]
+    actions: [62]
     checkpoints:
-    - {step: 57, expectation: The mixed-font paragraph owns keyboard focus.}
-    - {step: 58, expectation: The saved word retains its 18-point size while it is editable.}
-    - {step: 59, expectation: Its neighboring run retains its own 11-point size.}
-    - {step: 61, expectation: Refocusing the original saved document raises no runtime errors.}
-    - {step: 62, expectation: The signed renderer shows the shared two-pixel keyboard focus ring.}
-    results: [57, 58, 59, 61, 62]
+    - {step: 63, expectation: The mixed-font paragraph owns keyboard focus.}
+    - {step: 64, expectation: The saved word retains its 18-point size while it is editable.}
+    - {step: 65, expectation: Its neighboring run retains its own 11-point size.}
+    - {step: 67, expectation: Refocusing the original saved document raises no runtime errors.}
+    - {step: 68, expectation: The signed renderer shows the shared two-pixel keyboard focus ring.}
+    results: [63, 64, 65, 67, 68]
   native:
   - {check: Signed Word formatting round trip, method: automated, reason: A fresh native session reads the edited DOCX from disk.}
   - {check: macOS physical keyboard and IME, method: manual, reason: The WKWebView QA bridge exercises editing and selection inside the packaged WebView. Physical keys and IME candidate-window delivery require independent evidence.}

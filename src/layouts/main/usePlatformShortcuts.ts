@@ -50,8 +50,10 @@ export function usePlatformShortcuts(): void {
         return;
       }
       if (mod && !event.shiftKey && !event.altKey && key === "b") {
-        // Code editors own Go to Definition and terminals own their input.
+        // Code editors own Go to Definition, editable grids own Bold, and terminals own their input.
         if (isTypingTarget(event.target)) return;
+        if (event.target instanceof HTMLElement
+          && event.target.closest('[role="grid"][aria-readonly="false"], [data-shell-claim-bold="true"]')) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         // Shared guard: Explorer has no expandable sidebar panel (U6).

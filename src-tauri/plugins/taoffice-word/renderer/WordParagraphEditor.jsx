@@ -54,7 +54,9 @@ export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styl
     published.current = null;
     control.ownerDocument.addEventListener("selectionchange", selected);
     onFocus();
-    if (!control.hasAttribute("data-pointer-focus")) {
+    const incomingRange = wordParagraphSelection(control);
+    // Editing commands can set a selection before moving focus into this field.
+    if (!control.hasAttribute("data-pointer-focus") && (!incomingRange || incomingRange.start === incomingRange.end)) {
       const { start = 0, end = start, direction } = lastRange.current ?? {};
       setWordParagraphSelection(control, Math.min(start, value.length), Math.min(end, value.length), direction);
     }

@@ -1,20 +1,19 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
-import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
-import { MAX_SLIDE_TEXT } from "./slideText.js";
+import { SlideParagraphInput } from "./SlideParagraphInput.jsx";
+import { slideParagraphAlignmentKey } from "./slideParagraphAlignment.js";
+import { slideEditText } from "./slideTextFormat.js";
 import { editShapeFrame, shapeFrameKey, shapeFrameStyle } from "./presentationTransforms.js";
 import { useCanvasTransform } from "./useCanvasTransform.js";
 
 const { React } = globalThis.__taomniHost;
 
 export function SlideCanvas({ extent, active, boxes, draft, requested, label, dimensions, path, busy, platform,
-  connector, connections = [], onSelect, children }) {
+  connector, connections = [], onSelect, textCommands, children }) {
   const input = React.useRef(null);
   const buttons = React.useRef(new Map());
   const consumed = React.useRef(null);
   const returnTo = React.useRef(null);
-  const composing = React.useRef(false);
-  const imeEscape = React.useRef(false);
   const focusedConnector = React.useRef(false);
   const [selected, setSelected] = React.useState(null);
   const [editing, setEditing] = React.useState(null);
@@ -36,8 +35,6 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
   }, [requested, active, boxes]);
 
   React.useLayoutEffect(() => {
-    composing.current = false;
-    imeEscape.current = false;
     if (editingBox) input.current?.focus({ preventScroll: true });
     else if (returnTo.current) {
       buttons.current.get(returnTo.current)?.focus({ preventScroll: true });
@@ -58,6 +55,25 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
   React.useEffect(() => {
     if (!active || (editing && !boxes.some(({ id }) => id === editing))) setEditing(null);
   }, [active, boxes, editing]);
+
+  const staysInEditor = (box, target) => {
+    if (!target) return false;
+    if (box.contains(target)) return true;
+    const ribbon = target.closest?.('[data-testid="taoffice-ppt-ribbon"]');
+    return Boolean(ribbon && box.closest(".taoffice-ppt-content")?.contains(ribbon));
+  };
+
+  React.useLayoutEffect(() => {
+    const control = input.current;
+    const box = control?.parentElement;
+    if (!editingBox || !box) return;
+    const owner = box.ownerDocument;
+    function leave(event) {
+      if (!staysInEditor(box, event.target)) setEditing(null);
+    }
+    owner.addEventListener("focusin", leave);
+    return () => owner.removeEventListener("focusin", leave);
+  }, [editingBox]);
 
   function start(box) {
     if (!box.paragraphs.length) return;
@@ -93,7 +109,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
     {children}
     {active && <div className="taoffice-ppt-canvas-objects">
       {objects.map((box, index) => {
-        const text = box.paragraphs.map(({ id, text }) => draft.edits.get(id) ?? text).join(" ").trim();
+        const text = box.paragraphs.map((paragraph) => slideEditText(paragraph, draft.edits.get(paragraph.id))).join(" ").trim();
         const objectLabel = box.picture ? label("幻灯片图片", "Slide picture")
           : box.paragraphs.length ? label("幻灯片文本框", "Slide text box") : label("幻灯片形状", "Slide shape");
         const name = objectLabel + " · " + (text || box.name || index + 1);
@@ -114,32 +130,18 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
             event.stopPropagation();
             transform.clear();
           }}
-          onCompositionStartCapture={() => { composing.current = true; }}
-          onCompositionEndCapture={() => { composing.current = false; }}
           onBlur={(event) => {
-            if (editingBox === box.id && !event.currentTarget.contains(event.relatedTarget)) setEditing(null);
+            if (editingBox === box.id && !staysInEditor(event.currentTarget, event.relatedTarget)) setEditing(null);
           }}>
-          {editingBox === box.id ? box.paragraphs.map(({ id, text: original }, paragraph) => (
-            <DocumentTextInput key={id} ref={paragraph === 0 ? input : undefined} as="textarea" rows={1}
-              data-testid="taoffice-ppt-canvas-text" aria-label={label("文本框段落", "Text box paragraph") + " " + (paragraph + 1)}
-              maxLength={MAX_SLIDE_TEXT} value={draft.edits.get(id) ?? original}
-              onEdit={(value) => draft.edit(id, value.replace(/[\r\n\t]+/gu, " "), original)}
-              onKeyDown={(event) => {
-                if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) {
-                  imeEscape.current = true;
-                  return;
-                }
-                imeEscape.current = false;
-                if (event.key === "Enter") event.preventDefault();
-                if (event.key === "Escape") finish(event, box);
-              }} onKeyUp={(event) => {
-                // WebKitGTK can consume Escape's press while an editable
-                // control is focused and still deliver its release.
-                const consumedByIme = imeEscape.current;
-                imeEscape.current = false;
-                if (event.key === "Escape" && !consumedByIme && !composing.current
-                  && !event.nativeEvent.isComposing && event.keyCode !== 229) finish(event, box);
-              }} />
+          {editingBox === box.id ? box.paragraphs.map((paragraph, index) => (
+            <SlideParagraphInput key={paragraph.id} inputRef={index === 0 ? input : undefined}
+              paragraph={paragraph} value={draft.edits.get(paragraph.id)} platform={platform} textCommands={textCommands}
+              alignment={draft.edits.get(slideParagraphAlignmentKey(paragraph.id))
+                ?? box.paragraphAlignments?.get(paragraph.id) ?? paragraph.properties?.alignment}
+              label={label("文本框段落", "Text box paragraph") + " " + (index + 1)}
+              scale={dimensions ? extent?.width / dimensions.width : undefined}
+              onEdit={(value) => draft.edit(paragraph.id, value, paragraph.text)}
+              onEscape={(event) => finish(event, box)} />
           )) : <><Button variant="ghost" className="taoffice-ppt-canvas-box-target" ref={(node) => {
             if (node) buttons.current.set(box.id, node);
             else buttons.current.delete(box.id);

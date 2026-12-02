@@ -18,7 +18,7 @@ export default defineConfig({
     },
     load(id) {
       if (id === "\0taoffice-pdf:react") {
-        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef } = globalThis.__taomniHost.React;";
+        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } = globalThis.__taomniHost.React;";
       }
       if (id === "\0taoffice-pdf:react-dom") {
         return "export const { createPortal } = globalThis.__taomniHost.ReactDOM;";

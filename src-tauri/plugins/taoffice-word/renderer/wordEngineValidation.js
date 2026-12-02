@@ -22,7 +22,7 @@ function runProperties(model, run, mark) {
   return model.children(model.child(run, "rPr")).flatMap((property) => {
     const name = property.localName;
     if ((mark === "bold" && name === "bCs") || (mark === "italic" && name === "iCs")) return [];
-    if (["b", "i"].includes(name)) {
+    if (["b", "i", "strike"].includes(name)) {
       return [[name, !["0", "false", "off"].includes(model.attr(property, "val"))]];
     }
     return [elementShape(property)];

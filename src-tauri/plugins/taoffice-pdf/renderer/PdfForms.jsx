@@ -1,4 +1,5 @@
 import { originalValue } from "./pdfForms.js";
+import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useId } = React;
@@ -48,11 +49,11 @@ export function PdfFieldControl({ field, form, label }) {
   const testProps = { "data-field": name, "data-testid": "taoffice-pdf-form-field", "aria-label": name };
   const textProps = {
     ...testProps, className: "taomni-input", value, readOnly: !editable,
-    maxLength: field.charLimit || 32767, onChange: (event) => onChange(event.target.value),
+    maxLength: field.charLimit || 32767, onEdit: onChange,
   };
   switch (field.type) {
     case "checkbox":
-      return <input {...testProps} type="checkbox" disabled={!editable} checked={value}
+      return <input {...testProps} type="checkbox" className="taomni-checkbox" disabled={!editable} checked={value}
         onChange={(event) => onChange(event.target.checked)} />;
     case "combobox":
     case "listbox":
@@ -63,6 +64,6 @@ export function PdfFieldControl({ field, form, label }) {
           <option key={index} value={item.exportValue}>{item.displayValue}</option>)}
       </select>;
     default:
-      return field.multiline ? <textarea {...textProps} rows={2} /> : <input {...textProps} type="text" />;
+      return field.multiline ? <DocumentTextInput {...textProps} as="textarea" rows={2} /> : <DocumentTextInput {...textProps} type="text" />;
   }
 }

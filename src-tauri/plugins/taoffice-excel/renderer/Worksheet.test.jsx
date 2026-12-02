@@ -10,16 +10,17 @@ beforeAll(async () => {
 });
 afterEach(cleanup);
 
-function mount(permitted = true, apply = vi.fn(() => true)) {
+function mount(permitted = true, apply = vi.fn(() => true), platform = "windows") {
   const range = { start: { row: 0, column: 0 }, sheet: "Orders", window: { rows: 3, columns: 3, cells: [
     { row: 0, column: 0, value: "Keyboard", editType: "string" },
     { row: 1, column: 0, value: "12", editType: "number" },
     { row: 1, column: 1, value: "24", formula: "A2*2", editType: "input", typedValue: { kind: "number", value: 24 } },
+    { row: 1, column: 2, value: "", editType: "input" },
   ] } };
   function Grid() {
     const [cursor, move] = React.useState(range.start);
     return <Worksheet range={range} cursor={cursor} move={move} active pending={false}
-      label={(_, en) => en} platform="windows" editor={{ permitted, edits: new Map(), apply, formulaBar: true }} />;
+      label={(_, en) => en} platform={platform} editor={{ permitted, edits: new Map(), apply, formulaBar: true }} />;
   }
   render(<Grid />);
   return apply;
@@ -142,4 +143,35 @@ it("commits a formula draft to its original cell while a pointer selects another
   expect(document.activeElement).toBe(cell("A2"));
   expect(cell("A2").getAttribute("aria-selected")).toBe("true");
   expect(formula.value).toBe("12");
+});
+
+it("points to a cell or range without moving the edit target and cycles anchors only outside IME", () => {
+  const apply = mount(true, vi.fn(() => true), "macos");
+  fireEvent.click(cell("C2"));
+  const formula = screen.getByTestId("taoffice-excel-formula");
+  act(() => formula.focus());
+  fireEvent.change(formula, { target: { value: "=SUM(" } });
+  formula.setSelectionRange(5, 5);
+  fireEvent.compositionStart(formula);
+  fireEvent.pointerDown(cell("B2"), { button: 0, pointerId: 1 });
+  expect(formula.value).toBe("=SUM(");
+  fireEvent.compositionEnd(formula);
+  fireEvent.keyDown(formula, { key: "ArrowLeft" });
+  expect(formula.value).toBe("=SUM(B2");
+  fireEvent.keyDown(formula, { key: "ArrowDown", shiftKey: true });
+  expect(formula.value).toBe("=SUM(B2:B3");
+  expect(cell("B2").dataset.referenceTop).toBe("true");
+  expect(cell("B3").dataset.referenceBottom).toBe("true");
+  expect(cell("C2").getAttribute("aria-selected")).toBe("true");
+  fireEvent.keyDown(formula, { key: "F4", keyCode: 229 });
+  expect(formula.value).toBe("=SUM(B2:B3");
+  fireEvent.keyDown(formula, { key: "t", metaKey: true });
+  expect(formula.value).toBe("=SUM($B$2:$B$3");
+  fireEvent.click(screen.getByRole("button", { name: "Cycle reference type" }));
+  expect(formula.value).toBe("=SUM(B$2:B$3");
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.keyDown(formula, { key: "Escape" });
+  expect(cell("B2").dataset.formulaReference).toBeUndefined();
+  expect(document.activeElement).toBe(cell("C2"));
+  expect(apply).not.toHaveBeenCalled();
 });

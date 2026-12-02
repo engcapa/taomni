@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-INP-06, UI-FOC-02, UI-ZOOM-02, UI-PAT-15]
+ui_standard: [UI-INP-06, UI-FOC-02, UI-ZOOM-02, UI-PAT-15, UI-KEY-02, UI-SEL-01, UI-TAB-02]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -42,6 +42,48 @@ steps:
 - screenshot: word-paginated-chinese.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-pagination.docx', sha256: '${fixture.taoffice_word_pagination_sha}'}
 - assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('.taoffice-word-page').length === 1 &&
+      frames[0].document.querySelector('.taoffice-word-page').style.width === '504pt' &&
+      /Quarterly planning[\s\S]*Section A[\s\S]*Section B[\s\S]*Dana/u.test(
+        frames[0].document.querySelector('.taoffice-word-page').textContent)
+    timeout_sec: 20
+- screenshot: word-continuous-section-reading.png
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"]):has([data-word-paragraph="3"])'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 1 page}
+- screenshot: word-continuous-section-editing.png
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-layout"]'
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-orientation"]', name: value, equals: portrait}
+- select_option: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-orientation"]', value: landscape}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"]):has(table)'
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"])', property: width, equals: 672px}
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]', property: width, equals: 768px}
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]', property: min-height, equals: 768px}
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]', property: min-height, equals: 672px}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 2 pages}
+- assert_file_open_bytes: {path: "${fixture.file_open_root}/planning-sections.docx", sha256: "${fixture.taoffice_word_sections_sha}"}
+- screenshot: word-section-landscape.png
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Mod+z}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"]):has([data-word-paragraph="3"])'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 1 page}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Control+y, macos_key: Meta+Shift+z}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"])'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-layout"]', key: ArrowLeft}
+- assert_download:
+    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]'
+    filename: planning-sections - copy.docx
+    contains: ['word/document.xml', 'word/header1.xml']
+- assert_file_open_bytes: {path: "${fixture.file_open_root}/planning-sections.docx", sha256: "${fixture.taoffice_word_sections_sha}"}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -61,6 +103,32 @@ verification:
     - {step: 25, expectation: One Undo removes the IME text.}
     - {step: 27, expectation: The source digest is preserved before saving.}
     results: [13, 14, 15, 17, 20, 21, 22, 24, 25, 27]
+  - id: word-section-orientation
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-SEL-01, UI-TAB-02]
+    requirement: Keep a continuous section on the current portrait sheet and relayout only the selected section when its orientation changes.
+    actions: [30, 34, 38, 39, 42, 51, 55, 58, 59]
+    checkpoints:
+    - {step: 32, expectation: Reading shows both sections on one portrait sheet with the original table and header.}
+    - {step: 35, expectation: The measured editing page contains both section headings.}
+    - {step: 36, expectation: The continuous break does not add a page.}
+    - {step: 40, expectation: ArrowRight opens Layout and focuses its tab.}
+    - {step: 41, expectation: The second section starts in portrait.}
+    - {step: 43, expectation: The second heading and its table move to the landscape sheet.}
+    - {step: 44, expectation: The first section preserves its seven-inch width and its heading.}
+    - {step: 45, expectation: The landscape section measures eight inches wide.}
+    - {step: 46, expectation: The first section stays eight inches tall.}
+    - {step: 47, expectation: The landscape section measures seven inches tall.}
+    - {step: 48, expectation: Changing one section produces two sheets.}
+    - {step: 49, expectation: The original DOCX bytes are intact before saving.}
+    - {step: 52, expectation: Undo puts both headings on the portrait sheet.}
+    - {step: 53, expectation: Undo keeps keyboard focus in the second heading after it moves.}
+    - {step: 54, expectation: Undo restores the original one-page layout.}
+    - {step: 56, expectation: The redo moves the second heading to its landscape sheet.}
+    - {step: 57, expectation: Redo keeps keyboard focus in the moved heading.}
+    - {step: 59, expectation: Save a copy downloads a DOCX with its document and header parts.}
+    - {step: 60, expectation: The source digest is intact after saving the copy.}
+    - {step: 61, expectation: Section relayout and saving raise no runtime errors.}
+    results: [32, 35, 36, 40, 41, 43, 44, 45, 46, 47, 48, 49, 52, 53, 54, 56, 57, 59, 60, 61]
   visual:
   - {check: Contract page and zoom, method: automated, reason: The case records the paginated Chinese editing surface.}
   native:

@@ -61,6 +61,7 @@
 
 .taoffice-word-font [data-testid="taoffice-word-font-family"] { inline-size: 8.5em; }
 .taoffice-word-font [data-testid="taoffice-word-font-size"] { inline-size: 4em; }
+.taoffice-word-font [data-testid="taoffice-word-font-color"] { inline-size: 5.5em; }
 
 .taoffice-word-review-pane {
   flex: 0 0 min(320px, 42%);

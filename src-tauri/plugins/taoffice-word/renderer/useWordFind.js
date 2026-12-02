@@ -5,7 +5,7 @@ const { React } = globalThis.__taomniHost;
 const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 const blockIdentity = (block) => block.paragraph?.id ?? block.anchor;
 
-export function useWordFind({ active, platform, workspace, previewFrame, layout, draft, label }) {
+export function useWordFind({ active, platform, workspace, previewFrame, layout, draft, canReplace: replaceAllowed = false, onReplace, label }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
@@ -95,11 +95,22 @@ export function useWordFind({ active, platform, workspace, previewFrame, layout,
     const native = event.nativeEvent ?? event;
     if (!active || event.defaultPrevented || native.isComposing || native.keyCode === 229
       || event.target.closest?.('[role="dialog"]')) return false;
-    const mod = platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-    if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+    const mac = platform === "macos";
+    const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    const key = event.key.toLowerCase();
+    if (mod && !event.altKey && !event.shiftKey && key === "f") {
       event.preventDefault();
       event.stopPropagation();
       launch(event.target.ownerDocument === document ? document.activeElement : previewFrame.current);
+      return true;
+    }
+    // Preserve macOS Cmd+H (Hide application); use Shift+Cmd+H on macOS and Ctrl+H elsewhere.
+    const replaceChord = mac ? event.metaKey && !event.ctrlKey && event.shiftKey : event.ctrlKey && !event.metaKey && !event.shiftKey;
+    if (replaceAllowed && replaceChord && !event.altKey && key === "h") {
+      event.preventDefault();
+      event.stopPropagation();
+      onReplace?.();
+      launch(event.target.ownerDocument === document ? document.activeElement : previewFrame.current, true);
       return true;
     }
     if (open && event.key === "Escape") {

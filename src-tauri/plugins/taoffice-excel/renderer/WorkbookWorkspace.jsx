@@ -14,19 +14,22 @@ import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
 import { WorkbookTableDialog } from "./WorkbookTableDialog.jsx";
 import { WorkbookPivotDialog } from "./WorkbookPivotDialog.jsx";
 import { includesWorkbookPoint } from "./workbookPivots.js";
-import { defaultWorkbookColors, WorkbookAlignment, WorkbookColorButtons, WorkbookColorPalette } from "./WorkbookFormatRibbon.jsx";
+import { defaultWorkbookColors, WorkbookAlignment, WorkbookColorButtons, WorkbookColorPalette, WorkbookFontControls } from "./WorkbookFormatRibbon.jsx";
 import { workbookSelectionStyle } from "./workbookStyles.js";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
 const ORIGIN = { row: 0, column: 0 };
+const fontShortcuts = new Map([["b", "bold"], ["i", "italic"], ["u", "underline"]]);
 
 export function WorkbookWorkspace({ session, source, active, label }) {
   const id = React.useId();
   const cursors = React.useRef(new Map());
   const clipboard = React.useRef(null);
+  const sheetNavigation = React.useRef(null);
   const [sheetIndex, setSheetIndex] = React.useState(0);
   const [cursor, setCursor] = React.useState(ORIGIN);
+  const [referenceViewport, setReferenceViewport] = React.useState(null);
   const [selection, setSelection] = React.useState(null);
   const [columnWidth, setColumnWidth] = React.useState("12");
   const [range, setRange] = React.useState(null);
@@ -43,34 +46,39 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [lastColors, setLastColors] = React.useState(defaultWorkbookColors);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
-  const row = Math.floor(cursor.row / ROWS) * ROWS;
-  const column = Math.floor(cursor.column / COLUMNS) * COLUMNS;
+  const pointing = referenceViewport !== null;
+  const viewport = referenceViewport ?? cursor;
+  const row = Math.floor(viewport.row / ROWS) * ROWS;
+  const column = Math.floor(viewport.column / COLUMNS) * COLUMNS;
   const pending = range?.sheet !== sheet.sheetId || range?.start.row !== row || range?.start.column !== column
-    || range?.window.revision !== editor.revision;
+    || range?.pointing !== pointing || range?.window.revision !== editor.revision;
   const visible = range?.sheet === sheet.sheetId ? range : null;
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     let current = true;
     setProjectionError("");
-    void session.call("view", { sheetId: sheet.sheetId, row, column }).then((window) => {
-      if (current) setRange({ sheet: sheet.sheetId, start: { row, column }, window });
+    void session.call("view", { sheetId: sheet.sheetId, row, column, pointing }).then((window) => {
+      if (current) setRange({ sheet: sheet.sheetId, start: { row, column }, window, pointing });
     }).catch((failure) => {
       if (current) setProjectionError(failure.message);
     });
     return () => { current = false; };
-  }, [session, sheet.sheetId, row, column, editor.revision]);
+  }, [session, sheet.sheetId, row, column, pointing, editor.revision]);
 
-  function chooseSheet(index) {
-    if (index === sheetIndex) return;
-    cursors.current.set(sheetIndex, cursor);
+  function chooseSheet(index, point = null) {
+    if (index < 0 || index >= session.sheets.length || (index === sheetIndex && !point)) return;
+    if (!point) sheetNavigation.current?.switchSheet();
+    if (index !== sheetIndex) cursors.current.set(sheetIndex, cursor);
+    setReferenceViewport(null);
     setSheetIndex(index);
-    setCursor(cursors.current.get(index) ?? ORIGIN);
+    setCursor(point ?? cursors.current.get(index) ?? ORIGIN);
     setSelection(null);
     setFilterRequest(null);
     setSortRequest(null);
     setTableRequest(null);
     setPivotRequest(null);
     setColorRequest(null);
+    setLocated(null);
   }
 
   React.useEffect(() => {
@@ -105,7 +113,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const start = { row: Math.min(anchor.row, cursor.row), column: Math.min(anchor.column, cursor.column) };
   const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
   const styleTarget = { sheetId: sheet.sheetId, start, end, revision: editor.revision };
-  const cellStyle = workbookSelectionStyle(visible?.window.cells ?? [], styleTarget);
+  const cellStyle = workbookSelectionStyle(visible?.window.cells ?? [], styleTarget, session.defaultStyle);
   const formatUnavailable = !permitted ? label("此工作表只读。", "This worksheet is read only.")
     : groupDisabled || editor.saving ? label("工作簿正忙，请稍候。", "Wait for the workbook to finish updating.") : undefined;
   const activeColorRequest = active && !pending && colorRequest?.target.revision === editor.revision ? colorRequest : null;
@@ -134,25 +142,29 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const findLabel = label("查找", "Find");
   const replaceLabel = label("替换", "Replace");
   const findChord = source.platform === "macos" ? "⌘F" : "Ctrl+F";
+  const replaceChord = source.platform === "macos" ? "⇧⌘H" : "Ctrl+H";
   const groups = [
     { id: "home", label: label("开始", "Home"), groups: [{
       label: label("字体", "Font"),
-      content: <>{colorButton("textColor")}{colorButton("fillColor")}</>,
+      content: <WorkbookFontControls label={label} platform={source.platform} state={cellStyle}
+        unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}>
+        {colorButton("textColor")}{colorButton("fillColor")}
+      </WorkbookFontControls>,
     }, {
       label: label("对齐方式", "Alignment"),
-      content: <WorkbookAlignment label={label} state={cellStyle.horizontalAlignment}
-        unavailable={formatUnavailable} apply={(value) => editor.style(styleTarget, "horizontalAlignment", value)} />,
+      content: <WorkbookAlignment label={label} state={cellStyle}
+        unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)} />,
     }, {
       label: label("数字", "Number"),
-      content: <>
+      content: <div className="taoffice-excel-ribbon-stack">
         <Button disabled={groupDisabled} data-testid="taoffice-excel-currency"
           onClick={() => void editor.format(sheet.sheetId, start, end, "currency")}>{label("货币格式", "Currency format")}</Button>
         <Button disabled={groupDisabled} data-testid="taoffice-excel-percent"
           onClick={() => void editor.format(sheet.sheetId, start, end, "percent")}>{label("百分比格式", "Percent format")}</Button>
-      </>,
+      </div>,
     }, {
       label: label("单元格", "Cells"),
-      content: <form className="taoffice-excel-dimensions" onSubmit={(event) => {
+      content: <form className="taoffice-excel-dimensions taoffice-excel-ribbon-stack" onSubmit={(event) => {
         event.preventDefault();
         void editor.resize(sheet.sheetId, start.column, end.column, Number(columnWidth));
       }}>
@@ -165,24 +177,27 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           data-testid="taoffice-excel-apply-width">{label("应用列宽", "Apply column width")}</Button>
       </form>,
     }, {
-      label: label("编辑", "Editing"), content: <>
+      label: label("编辑", "Editing"), content: <div className="taoffice-excel-ribbon-stack">
         <Button disabled={groupDisabled}
           onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>
-        <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
-          onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
-        <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-replace" label={replaceLabel}
-          disabled={!permitted} onClick={(event) => setFind({ opener: event.currentTarget })}>
-          <Replace size={15} aria-hidden="true" />
-        </IconButton>
-      </>,
+        <div className="taoffice-excel-ribbon-row">
+          <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
+            onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
+          <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-replace" label={replaceLabel}
+            hint={replaceLabel + " (" + replaceChord + ")"}
+            disabled={!permitted} onClick={(event) => setFind({ opener: event.currentTarget })}>
+            <Replace size={15} aria-hidden="true" />
+          </IconButton>
+        </div>
+      </div>,
     }, ...((source.openRecovery || source.openDrafts) ? [{
       label: label("恢复", "Recovery"),
-      content: <>
+      content: <div className="taoffice-excel-ribbon-stack">
         {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={editor.saving}
           onClick={source.openRecovery}>{label("恢复上一版本…", "Restore previous version…")}</Button>}
         {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={editor.saving}
           onClick={source.openDrafts}>{label("恢复草稿…", "Recover draft…")}</Button>}
-      </>,
+      </div>,
     }] : [])] },
     { id: "insert", label: label("插入", "Insert"), groups: [{
       label: label("表格", "Tables"),
@@ -298,7 +313,25 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         setFind({ opener: document.activeElement });
         return;
       }
-      if (!event.target.closest("input, textarea")) documentHistoryShortcut(event, source.platform, editor);
+      if (event.target.closest("input, textarea, select")) return;
+      const key = event.key.toLowerCase();
+      // Preserve macOS Cmd+H (Hide application); use Shift+Cmd+H on macOS and Ctrl+H elsewhere.
+      const replaceModifier = source.platform === "macos" ? event.metaKey && !event.ctrlKey && event.shiftKey : event.ctrlKey && !event.metaKey && !event.shiftKey;
+      if (!find && permitted && replaceModifier && !event.altKey && key === "h") {
+        event.preventDefault();
+        event.stopPropagation();
+        setFind({ opener: document.activeElement });
+        return;
+      }
+      const field = fontShortcuts.get(key);
+      if (!formatUnavailable && modifier && !event.altKey && !event.shiftKey && field
+        && (field !== "underline" || event.target.closest('[role="gridcell"]'))) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) void editor.style(styleTarget, field, !cellStyle[field].value);
+        return;
+      }
+      documentHistoryShortcut(event, source.platform, editor);
     }}>
     <DocumentRibbon name={source.name} platform={source.platform} label={label}
       draft={editor} canSave={editor.dirty && !editor.busy} onSave={save} saveLabel={saveLabel}
@@ -313,17 +346,22 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       {filterUnavailable}
     </p>}
     {projectionError && <p role="alert" className="taoffice-excel-feedback">{projectionError}</p>}
-    {!visible && !projectionError && <p role="status" className="taoffice-excel-feedback">{label("正在读取工作表…", "Reading worksheet…")}</p>}
+    {!range && !projectionError && <p role="status" className="taoffice-excel-feedback">{label("正在读取工作表…", "Reading worksheet…")}</p>}
     <section id={`${id}-worksheet`} aria-labelledby={`${id}-sheet-${sheetIndex}`}
       role="tabpanel" className="taoffice-excel-panel">
-      {visible && <Worksheet key={sheet.sheetId} range={visible} cursor={cursor} move={setCursor}
+      {(visible || range) && <Worksheet range={visible ?? range} cursor={cursor} move={setCursor}
         active={active} pending={pending} label={label} platform={source.platform} editor={gridEditor}
-        located={located} />}
+        located={located} sheetId={sheet.sheetId} sheetName={sheet.name}
+        loadingSheet={!visible} sheetNavigation={sheetNavigation} projectionFailed={Boolean(projectionError)}
+        referenceViewport={referenceViewport} setReferenceViewport={setReferenceViewport}
+        onBrowseSheet={(delta) => chooseSheet(sheetIndex + delta)}
+        onReturnToSheet={(sheetId, point) => chooseSheet(session.sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
     </section>
     <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
       {session.sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
         type="button" className="taomni-section-tab" {...sectionTab(sheetIndex === index)}
         aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet"
+        onPointerDown={(event) => { if (index !== sheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
     {activeColorRequest && <WorkbookColorPalette key={activeColorRequest.field} label={label} request={activeColorRequest}

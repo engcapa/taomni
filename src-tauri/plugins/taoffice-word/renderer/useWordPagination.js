@@ -1,10 +1,12 @@
 import { applyWordPageMap } from "./wordPagedLayout.js";
+import { orientationKey } from "./wordFormatting.js";
+import { wordPageLayout } from "./wordPageLayout.js";
 import { WORD_PARAGRAPH_EDITOR, setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
 
 const { React } = globalThis.__taomniHost;
 const EAST_ASIAN_TEXT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
-export function useWordPagination({ document, workspace, base, draft, active, composing, engine }) {
+export function useWordPagination({ document, model, workspace, base, draft, active, composing, engine }) {
   const [result, setResult] = React.useState(null);
   const restoreFocus = React.useRef(null);
   const { edits } = draft;
@@ -20,17 +22,19 @@ export function useWordPagination({ document, workspace, base, draft, active, co
     const task = setTimeout(() => {
       void paginate.current(edits, includesEastAsianText, () => current).then((pages) => {
         if (!current) return;
-        const measured = pages && applyWordPageMap(document, base, pages, edits);
+        const orientationChanged = model.sections.some((_, index) => edits.has(orientationKey(index)));
+        const natural = orientationChanged ? wordPageLayout(document, model, edits) : base;
+        const measured = pages && applyWordPageMap(document, natural, pages, edits);
         const field = workspace.current?.ownerDocument.activeElement;
         if (field && workspace.current.contains(field) && field.matches(WORD_PARAGRAPH_EDITOR)) {
           const range = wordParagraphSelection(field);
           if (range) restoreFocus.current = { field, index: field.dataset.wordParagraph, ...range };
         }
-        setResult({ base, layout: measured ?? base });
+        setResult({ base, layout: measured ?? natural });
       });
     }, edits.size ? 220 : 0);
     return () => { current = false; clearTimeout(task); };
-  }, [active, base, composing, document, edits, workspace]);
+  }, [active, base, composing, document, edits, model, workspace]);
 
   React.useLayoutEffect(() => {
     const previous = restoreFocus.current;

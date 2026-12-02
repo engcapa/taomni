@@ -1,7 +1,6 @@
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
-import { orientationKey } from "./wordFormatting.js";
-import { wordPaperStyle, wordParagraphStyle } from "./wordPageLayout.js";
+import { wordParagraphStyle } from "./wordPageLayout.js";
 import { WordFindText } from "./WordFind.jsx";
 import { WordParagraphEditor } from "./WordParagraphEditor.jsx";
 import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
@@ -13,7 +12,7 @@ const { React } = globalThis.__taomniHost;
 
 export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
   selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
-  const { pages, sections, formatting, textBoxes } = layout;
+  const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers } = layout;
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
   const focusRequest = React.useRef(null);
@@ -122,10 +121,13 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}
     {pages.map((blocks, index) => {
       const section = sections[index];
-      const { orientation, ...paper } = wordPaperStyle(model, section, draft.edits.get(orientationKey(section)));
+      const { orientation, ...paper } = sectionStyles[section];
+      const blank = parityFillers.has(index);
+      const pageNumber = index + 1;
       return <article key={index} className="taoffice-word-sheet" data-testid="taoffice-word-sheet" data-page={index + 1}
-        data-orientation={orientation}
-        aria-label={label("第 " + (index + 1) + " 页", "Page " + (index + 1))} style={{ ...paper, zoom }}>
+        data-orientation={orientation} data-parity-blank={blank || undefined}
+        aria-label={blank ? label("第 " + pageNumber + " 页（空白页）", "Blank page " + pageNumber)
+          : label("第 " + pageNumber + " 页", "Page " + pageNumber)} style={{ ...paper, zoom }}>
         {blocks.map(renderBlock)}
         {textBoxes[index].map((box, item) => {
           const selection = index + "/" + box.id;

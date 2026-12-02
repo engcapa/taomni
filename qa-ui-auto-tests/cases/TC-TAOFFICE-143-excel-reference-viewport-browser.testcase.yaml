@@ -1,0 +1,118 @@
+id: TC-TAOFFICE-143
+title: Pick and extend an Excel formula reference across the worksheet viewport
+description: Follow the formula reference across a loaded row and column boundary and return to the original editing cell.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FOC-02, UI-INP-06, UI-INP-07, UI-KEY-02, UI-KEY-04, UI-LST-05, UI-LST-09, UI-TAB-02]
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- set_viewport: {width: 1120, height: 720}
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {"selector": "[data-testid=\"explorer-tab\"][data-active=\"true\"]", "key": "Control+l", "macos_key": "Meta+l"}
+- fill: {"selector": "[data-testid=\"explorer-address\"]", "value": "${fixture.file_open_root}"}
+- press: {"selector": "[data-testid=\"explorer-address\"]", "key": "Enter"}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {"selector": "[data-testid=\"taoffice-excel-grid\"][aria-busy=\"false\"][data-sheet=\"sheet:0\"] [data-testid=\"taoffice-excel-cell\"][data-address=\"L32\"]", "timeout_sec": 55}
+- fill: {"selector": "[data-testid=\"taoffice-excel-cell-address\"]", "value": "L32"}
+- press: {"selector": "[data-testid=\"taoffice-excel-cell-address\"]", "key": "Enter"}
+- press: {"selector": "[data-testid=\"taoffice-excel-cell\"][data-address=\"L32\"]", "key": "F2"}
+- fill: {"selector": "[data-testid=\"taoffice-excel-input\"]", "value": "=COUNTA("}
+- press: {"selector": "[data-testid=\"taoffice-excel-input\"]", "key": "ArrowRight"}
+- wait_for: {"selector": "[data-testid=\"taoffice-excel-grid\"][aria-busy=\"false\"][data-sheet=\"sheet:0\"] [data-testid=\"taoffice-excel-cell\"][data-address=\"M32\"]", "timeout_sec": 55}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "name": "value", "equals": "=COUNTA(M32"}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-cell-address\"]", "name": "value", "equals": "L32"}
+- assert_focus_on: '[data-testid="taoffice-excel-formula"]'
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Shift+ArrowDown"}
+- wait_for: {"selector": "[data-testid=\"taoffice-excel-grid\"][aria-busy=\"false\"][data-sheet=\"sheet:0\"] [data-testid=\"taoffice-excel-cell\"][data-address=\"M33\"]", "timeout_sec": 55}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "name": "value", "equals": "=COUNTA(M32:M33"}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Shift+ArrowDown"}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Shift+ArrowDown"}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Shift+ArrowDown"}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "name": "value", "equals": "=COUNTA(M32:M36"}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-cell\"][data-address=\"M36\"]", "name": "data-reference-bottom", "equals": "true"}
+- assert_element_geometry: {"selector": "[data-testid=\"taoffice-excel-cell\"][data-address=\"M36\"]", "min_width": 20, "min_height": 12, "viewport_margin": 0}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Shift+ArrowUp"}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "name": "value", "equals": "=COUNTA(M32:M35"}
+- assert_visible: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- screenshot: excel-reference-across-viewport.png
+- type: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "text": ")"}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Enter"}
+- wait_for: {"selector": "[data-testid=\"taoffice-excel-grid\"][aria-busy=\"false\"][data-sheet=\"sheet:0\"] [data-testid=\"taoffice-excel-cell\"][data-address=\"L33\"]", "timeout_sec": 55}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="L33"]'
+- press: {"selector": "[data-testid=\"taoffice-excel-cell\"][data-address=\"L33\"]", "key": "ArrowUp"}
+- wait_for: {"selector": "[data-testid=\"taoffice-excel-grid\"][aria-busy=\"false\"][data-sheet=\"sheet:0\"] [data-testid=\"taoffice-excel-cell\"][data-address=\"L32\"]", "timeout_sec": 55}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="L32"]'
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "name": "value", "equals": "=COUNTA(M32:M35)"}
+- assert_text_equals: {"selector": "[data-testid=\"taoffice-excel-cell\"][data-address=\"L32\"]", "equals": "1"}
+- click: '[data-testid="taoffice-excel-formula"]'
+- fill: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "value": "=COUNTA("}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "ArrowRight"}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Control+PageDown", "macos_key": "Alt+ArrowRight"}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "ArrowDown"}
+- wait_for: {"selector": "[data-testid=\"taoffice-excel-grid\"][aria-busy=\"false\"][data-sheet=\"sheet:1\"] [data-testid=\"taoffice-excel-cell\"][data-address=\"A2\"]", "timeout_sec": 55}
+- assert_text_equals: {"selector": "[data-testid=\"taoffice-excel-sheet\"][aria-selected=\"true\"]", "equals": "Inventory"}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "name": "value", "equals": "=COUNTA(Inventory!A2"}
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-cell\"][data-address=\"A2\"]", "name": "data-formula-reference", "equals": "true"}
+- press: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "key": "Escape"}
+- wait_for: {"selector": "[data-testid=\"taoffice-excel-grid\"][aria-busy=\"false\"][data-sheet=\"sheet:0\"] [data-testid=\"taoffice-excel-cell\"][data-address=\"L32\"]", "timeout_sec": 55}
+- assert_text_equals: {"selector": "[data-testid=\"taoffice-excel-sheet\"][aria-selected=\"true\"]", "equals": "Totals"}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="L32"]'
+- assert_attribute: {"selector": "[data-testid=\"taoffice-excel-formula\"]", "name": "value", "equals": "=COUNTA(M32:M35)"}
+- assert_text_equals: {"selector": "[data-testid=\"taoffice-excel-cell\"][data-address=\"L32\"]", "equals": "1"}
+- assert_file_open_bytes: {"path": "${fixture.file_open_root}/quarterly.xlsx", "sha256": "${fixture.taoffice_workbook_sha}"}
+- set_viewport: {width: 1440, height: 900}
+- assert_download: {"trigger": "[data-testid=\"taoffice-excel-save-copy\"]", "filename": "quarterly - copy.xlsx", "contains": ["xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml", "xl/tables/table1.xml"]}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: reference-viewport
+    ui_standard: [UI-FOC-02, UI-INP-06, UI-INP-07, UI-KEY-04, UI-LST-05, UI-LST-09]
+    requirement: Keyboard reference selection follows the active endpoint across row and column windows and commits to the original cell.
+    actions: [13, 14, 15, 16, 17, 22, 25, 26, 27, 31, 35, 36, 39]
+    checkpoints:
+    - {step: 19, expectation: The first reference crosses to column M.}
+    - {step: 20, expectation: The formula still belongs to Totals L32.}
+    - {step: 21, expectation: The formula bar continues the edit when the inline origin scrolls away.}
+    - {step: 24, expectation: The range keeps the M32 anchor across the next row block.}
+    - {step: 28, expectation: The reference can extend to an empty row beyond the used range.}
+    - {step: 29, expectation: The visible reference edge tracks the selected endpoint.}
+    - {step: 30, expectation: The selected endpoint remains on screen.}
+    - {step: 32, expectation: Reversing direction shrinks the range by one cell.}
+    - {step: 33, expectation: Pointing and extending do not create an edit revision.}
+    - {step: 38, expectation: Enter moves from the source formula cell to L33.}
+    - {step: 41, expectation: The original edit cell is visible and focused when revisited.}
+    - {step: 42, expectation: The formula in L32 keeps the entire reference.}
+    - {step: 43, expectation: The range includes the nonempty value in M35.}
+    results: [19, 20, 21, 24, 28, 29, 30, 32, 33, 38, 41, 42, 43]
+  - id: cross-sheet-viewport
+    ui_standard: [UI-FOC-02, UI-INP-07, UI-KEY-04, UI-LST-05, UI-TAB-02]
+    requirement: Worksheet switching supersedes any previous reference viewport and keeps the draft attached to its original cell.
+    actions: [44, 45, 46, 47, 48, 53]
+    checkpoints:
+    - {step: 50, expectation: The current worksheet is Inventory.}
+    - {step: 51, expectation: The pending arrow belongs to Inventory A2.}
+    - {step: 52, expectation: Only the current sheet shows the pointed reference.}
+    - {step: 55, expectation: Escape restores Totals.}
+    - {step: 56, expectation: The original target receives focus.}
+    - {step: 57, expectation: Cancelling restores the previously committed formula.}
+    - {step: 58, expectation: Cancelling did not replace the original result.}
+    results: [50, 51, 52, 55, 56, 57, 58]
+  - id: saved-reference
+    ui_standard: [UI-KEY-02]
+    requirement: The regular save workflow persists one complete formula covering the selected rows and columns.
+    actions: [59, 60]
+    checkpoints:
+    - {step: 61, expectation: Save Copy exports the edited workbook and the existing table.}
+    results: [61]
+  visual:
+  - {check: Formula reference remains on screen after crossing the viewport, method: automated, reason: Checks endpoint geometry and the visible range border.}
+  native:
+  - {check: Signed module reopens the saved formula, method: external, reason: TC-TAOFFICE-144 verifies the signed module with a real file and native WebView.}

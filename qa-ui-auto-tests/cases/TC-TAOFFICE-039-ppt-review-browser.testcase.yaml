@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-039
 title: Navigate, edit, and create PowerPoint presentations
-description: Render both slides from a real PPTX, replace text with the shared draft, retain it after cancelling close, and save an edited deck and a newly created deck.
+description: Render, edit and organize a real PPTX in Normal, Slide Sorter and Notes Page. Keep drafts across view changes and verify the edited and new decks can be saved.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-04, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-05, UI-INP-06, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-KEY-06, UI-DND-01, UI-DND-05, UI-TAB-01, UI-FND-03c, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FND-03a, UI-FND-04, UI-FND-13, UI-FOC-02, UI-INP-01, UI-INP-05, UI-INP-06, UI-LST-02, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-KEY-06, UI-DND-01, UI-DND-05, UI-TAB-01, UI-FND-03c, UI-OTH-01, UI-PAT-15, UI-ZOOM-02, UI-ZOOM-03]
 timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
@@ -115,9 +115,9 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
 - eval_readonly:
     expression: >-
-      document.querySelector('.taoffice-ppt-normal iframe').src.endsWith('/slide-engine.sandbox.html') &&
-      document.querySelector('.taoffice-ppt-normal iframe').sandbox.contains('allow-scripts') &&
-      document.querySelector('.taoffice-ppt-normal iframe').contentDocument === null
+      document.querySelector('.taoffice-ppt iframe').src.endsWith('/slide-engine.sandbox.html') &&
+      document.querySelector('.taoffice-ppt iframe').sandbox.contains('allow-scripts') &&
+      document.querySelector('.taoffice-ppt iframe').contentDocument === null
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
 - screenshot: ppt-normal-view.png
 - assert_no_runtime_errors: null
@@ -268,6 +268,79 @@ steps:
     expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Preserve this original speaker note.'
 - assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', minimum: 4.5, composite_ancestors: true}
+- assert_no_runtime_errors: null
+- set_viewport: {width: 1440, height: 900}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-ppt-zoom-value"]', value: '70'}
+- press: {selector: '[data-testid="taoffice-ppt-zoom-value"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-status-normal"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-ppt-status-sorter"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-status-sorter"]', name: aria-selected, equals: 'true'}
+- assert_not_visible: '[data-testid="taoffice-ppt-thumbnails"]'
+- assert_not_visible: '[data-testid="taoffice-ppt-slide-viewport"]'
+- wait_for: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"] img[data-image-ready="true"]'
+- wait_for: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"] img[data-image-ready="true"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ppt-sorter-grid img').naturalWidth >= 288
+- assert_solid_text_contrast: {selector: '.taoffice-ppt-sorter-grid [aria-selected="true"] .taoffice-ppt-sorter-title', minimum: 4.5, composite_ancestors: true}
+- screenshot: ppt-slide-sorter-dark.png
+- click: 'button[aria-label="Cycle application theme"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_solid_text_contrast: {selector: '.taoffice-ppt-sorter-grid [aria-selected="true"] .taoffice-ppt-sorter-title', minimum: 4.5, composite_ancestors: true}
+- assert_element_geometry: {selector: '.taoffice-ppt-view-tabs[data-compact] button', min_width: 24, min_height: 24, min_count: 3, viewport_margin: 0}
+- screenshot: ppt-slide-sorter-light.png
+- press: {selector: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnails"] [data-slide="2"][aria-selected="true"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-slide-viewport"]', name: data-zoom, equals: '70'}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', name: aria-expanded, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-status-sorter"]'
+- click: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"]'
+- assert_visible: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"][aria-selected="true"]'
+- drag_to:
+    from: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"]'
+    to: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"]'
+    to_position: {x: 170, y: 20}
+- wait_for: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"][aria-label*="Quarterly review"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"][aria-selected="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="1"][aria-label*="Quarterly review"][aria-selected="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-down"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"][aria-label*="Quarterly review"][aria-selected="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- dblclick: '[data-testid="taoffice-ppt-slide-sorter"] [data-slide="2"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnails"] [data-slide="2"][aria-selected="true"]'
+- click: '[data-testid="taoffice-ppt-ribbon-tab-view"]'
+- press: {selector: '[data-testid="taoffice-ppt-view-normal"]', key: End}
+- assert_focus_on: '[data-testid="taoffice-ppt-view-notes"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-status-notes"]', name: aria-selected, equals: 'true'}
+- wait_for: '[data-testid="taoffice-ppt-notes-page"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
+- assert_not_visible: '[data-testid="taoffice-ppt-canvas-box"]'
+- assert_disabled: '[data-testid="taoffice-ppt-notes-next"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-page textarea').value === 'Keep the appendix chart and its data.'
+- screenshot: ppt-notes-page.png
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: "Review the chart\nConfirm the source"}
+- compose_text: {selector: '[data-testid="taoffice-ppt-notes-input"]', text: '附录', during_key: Enter}
+- assert_visible: '[data-testid="taoffice-ppt-notes-page"]'
+- press: {selector: '[data-testid="taoffice-ppt-notes-prev"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-notes-page"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]'
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes-page textarea').value === 'Preserve this original speaker note.'
+- press: {selector: '[data-testid="taoffice-ppt-notes-next"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-status-notes"]', key: Home}
+- press: {selector: '[data-testid="taoffice-ppt-notes-toggle"]', key: Space}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes textarea').value.includes('Review the chart\nConfirm the source') && document.querySelector('.taoffice-ppt-notes textarea').value.includes('附录')
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- eval_readonly:
+    expression: document.querySelector('.taoffice-ppt-notes textarea').value === 'Keep the appendix chart and its data.'
+- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -442,7 +515,47 @@ verification:
     - {step: 209, expectation: The close and reopen actions add no edits to the original deck.}
     - {step: 210, expectation: The expanded status control meets text contrast in the active dark theme.}
     results: [191, 192, 196, 197, 199, 201, 203, 204, 205, 206, 208, 209, 210]
+  - id: slide-sorter
+    ui_standard: [UI-DND-01, UI-DND-05, UI-FND-03a, UI-FOC-02, UI-LST-02, UI-LST-03, UI-LST-05, UI-PAT-15, UI-TAB-01, UI-TAB-02]
+    requirement: Open Slide Sorter from the status bar. Select and reorder rendered slides by pointer or keyboard. Return to the same slide in Normal with the prior zoom and notes visibility.
+    actions: [216, 226, 231, 234, 240, 242, 245, 247, 250]
+    checkpoints:
+    - {step: 217, expectation: ArrowRight activates Slide Sorter and focuses its status bar tab.}
+    - {step: 218, expectation: The status bar tab announces the active view.}
+    - {step: 219, expectation: Slide Sorter fills the area normally occupied by the thumbnail pane and canvas.}
+    - {step: 222, expectation: Both slide previews finish decoding in the grid.}
+    - {step: 223, expectation: The decoded thumbnails retain sufficient source pixels for the wider cards.}
+    - {step: 224, expectation: The selected title meets dark-theme contrast at the large font setting.}
+    - {step: 228, expectation: The selected title also meets light-theme contrast.}
+    - {step: 229, expectation: The three status bar icons retain valid target sizes.}
+    - {step: 233, expectation: ArrowRight selects the appendix and transfers focus.}
+    - {step: 235, expectation: Enter opens the selected appendix and focuses its thumbnail in Normal.}
+    - {step: 237, expectation: Normal returns to the explicit zoom percentage.}
+    - {step: 238, expectation: Normal remembers the collapsed speaker notes.}
+    - {step: 241, expectation: A single click selects the slide and leaves the Sorter open.}
+    - {step: 244, expectation: Dragging the review slide after the appendix retains selection and focus on the moved slide.}
+    - {step: 246, expectation: Undo restores the original slide order and selected slide.}
+    - {step: 248, expectation: The equivalent Move slide down command affects the same selected slide.}
+    - {step: 251, expectation: Double-clicking the appendix returns focus to its Normal thumbnail.}
+    results: [217, 218, 219, 222, 223, 224, 228, 229, 233, 235, 237, 238, 241, 244, 246, 248, 251]
+  - id: notes-page-workflow
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-INP-01, UI-INP-06, UI-PAT-15, UI-TAB-01, UI-TAB-02]
+    requirement: Notes Page shows the live slide and the same editable note, preserves composed multiline text when navigating, and shares the draft and undo history with Normal.
+    actions: [253, 261, 262, 264, 267, 268, 269, 271, 272]
+    checkpoints:
+    - {step: 254, expectation: End activates and focuses Notes Page in the View ribbon.}
+    - {step: 255, expectation: The status bar mirrors the visible view.}
+    - {step: 256, expectation: Notes Page contains the decoded appendix preview.}
+    - {step: 258, expectation: The navigation button for the unavailable next slide is disabled.}
+    - {step: 259, expectation: The editor shows the original note for the appendix.}
+    - {step: 263, expectation: Enter during composition keeps Notes Page open.}
+    - {step: 266, expectation: The previous slide has its own original notes.}
+    - {step: 270, expectation: The Normal notes pane contains the multiline and composed text edited on Notes Page.}
+    - {step: 273, expectation: Undo restores the original note across the view transition.}
+    - {step: 274, expectation: Restoring the original order and notes clears the dirty flag.}
+    results: [254, 255, 256, 258, 259, 263, 266, 270, 273, 274]
   visual:
   - {check: Slide preview dimensions and navigation, method: automated, reason: The case waits for decoded slide images and checks their native bitmap dimensions and active page state.}
+  - {check: Slide Sorter in both themes and Notes Page, method: automated, reason: The case captures the decoded presentation in each view and checks the selected thumbnail contrast.}
   native:
   - {check: Signed module and native Save a copy, method: external, reason: TC-TAOFFICE-040 installs the signed package and uses the system chooser to save and reopen an edited deck.}

@@ -164,14 +164,16 @@ verification:
     results: [33]
   - id: R3
     ui_standard: [UI-FOC-02, UI-BTN-03, UI-BTN-05]
-    requirement: The editor manages keyboard focus and enables the explicit DOCX copy operation after an edit.
-    actions: [30, 36]
+    requirement: The editor preserves the input selection when focus moves into a cell and enables saving the edited DOCX copy.
+    actions: [30, 35, 36]
     checkpoints:
     - {step: 28, expectation: The button identifies the DOCX copy.}
     - {step: 29, expectation: The save action starts disabled.}
     - {step: 31, expectation: The first paragraph is focused.}
     - {step: 37, expectation: Escape returns focus to Edit paragraphs.}
-    results: [28, 29, 31, 37]
+    - {step: 38, expectation: The converted DOC preview shows Reviewed as the full cell value.}
+    - {step: 39, expectation: The edited DOC is available as a DOCX download.}
+    results: [28, 29, 31, 37, 38, 39]
   - id: R4
     ui_standard: [UI-FBK-03]
     requirement: A corrupted input reports recovery instructions and can be retried.

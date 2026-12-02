@@ -2,15 +2,16 @@ import { wordFormatting } from "./wordFormatting.js";
 import { wordRangeBoundary, wordRunLength, wordRunText, wordReviewElement, setWordReviewAttribute } from "./wordReviewRange.js";
 import { distributeText } from "./wordTextChanges.js";
 import { editableParagraphs, validWordTextBoundary } from "./wordXml.js";
-import { validWordFont, validWordFontSize, wordRunTypography, wordThemeFonts, WORD_FONT_SLOTS } from "./wordTypography.js";
+import { validWordColor, validWordFont, validWordFontSize, wordRunTypography, wordThemeFonts, WORD_FONT_SLOTS } from "./wordTypography.js";
 
 const MARKS = {
   bold: ["b", "bCs"],
   italic: ["i", "iCs"],
   underline: ["u"],
+  strike: ["strike"],
 };
-const TYPOGRAPHY = { fontFamily: ["rFonts"], fontSizePt: ["sz", "szCs"] };
-const DEFAULT_TYPOGRAPHY = { fontFamily: "Calibri", fontSizePt: 11 };
+const TYPOGRAPHY = { fontFamily: ["rFonts"], fontSizePt: ["sz", "szCs"], color: ["color"] };
+const DEFAULT_TYPOGRAPHY = { fontFamily: "Calibri", fontSizePt: 11, color: "auto" };
 const RUN_PROPERTIES = ["rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike",
   "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing",
   "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign",
@@ -138,6 +139,9 @@ function updateRunProperty(model, properties, mark, value) {
       }
     } else if (mark === "fontSizePt") {
       setWordReviewAttribute(model, property, "val", value * 2);
+    } else if (mark === "color") {
+      for (const attribute of [...property.attributes]) property.removeAttributeNode(attribute);
+      setWordReviewAttribute(model, property, "val", value === "auto" ? "auto" : value.slice(1).toUpperCase());
     } else {
       const bool = mark === "underline" ? value ? "single" : "none" : value ? "1" : "0";
       for (const attribute of [...property.attributes]) property.removeAttributeNode(attribute);
@@ -167,7 +171,9 @@ export function patchWordParagraphMarks(xml, operation) {
     if (written && written !== properties.firstElementChild) properties.prepend(written);
   } else {
     const validMark = Object.hasOwn(MARKS, mark) && typeof enabled === "boolean";
-    const validTypography = mark === "fontFamily" && validWordFont(value) || mark === "fontSizePt" && validWordFontSize(value);
+    const validTypography = mark === "fontFamily" && validWordFont(value)
+      || mark === "fontSizePt" && validWordFontSize(value)
+      || mark === "color" && validWordColor(value);
     if ((!validMark && !validTypography) || !(end > start)
       || !validWordTextBoundary(paragraph.text, start) || !validWordTextBoundary(paragraph.text, end)) return null;
     const runs = paragraphRuns(model, index);

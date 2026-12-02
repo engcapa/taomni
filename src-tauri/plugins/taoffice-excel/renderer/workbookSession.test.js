@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { initWasm } from "@betteroffice/xlsx";
-import { unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WorkbookSession } from "./workbookSession.js";
+import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS } from "./workbook.js";
+import { createDocument } from "./createDocument.js";
 
 const require = createRequire(import.meta.url);
 const fixture = new URL("../../../../qa-ui-auto-tests/fixtures/taoffice/quarterly.xlsx", import.meta.url);
@@ -25,6 +27,16 @@ function cell(row, column) {
 }
 
 describe("BetterOffice workbook session", () => {
+  it("projects bounded windows throughout the XLSX grid during reference selection", () => {
+    const extended = session.view({ sheetId, row: 32, column: 12, pointing: true });
+    expect(extended.cells).toHaveLength(ROWS * COLUMNS);
+    expect(extended.cells.find(({ row, column }) => row === 34 && column === 12).value).toBe("Beyond L");
+    const corner = session.view({ sheetId, row: XLSX_ROWS - 1, column: XLSX_COLUMNS - 1, pointing: true });
+    expect(corner.cells).toHaveLength(1);
+    expect(corner.cells[0]).toMatchObject({ row: XLSX_ROWS - 1, column: XLSX_COLUMNS - 1, value: "" });
+    expect(session.describe().revision).toBe(0);
+  });
+
   it("formats a whole selection in one history step and preserves formula and workbook parts", () => {
     const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
     const patch = (revision, field, value) => session.style({ ...target, revision, field, value });
@@ -64,6 +76,43 @@ describe("BetterOffice workbook session", () => {
     }
   });
 
+  it("applies font family, size, emphasis, and wrapping across a range and survives save/reopen", () => {
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
+    const patch = (revision, field, value) => session.style({ ...target, revision, field, value });
+    expect(session.describe().defaultStyle).toEqual({ fontFamily: "Calibri", fontSize: 11 });
+    expect(patch(0, "fontFamily", "Arial").revision).toBe(1);
+    expect(patch(1, "fontSize", 14).revision).toBe(2);
+    expect(patch(2, "bold", true).revision).toBe(3);
+    expect(patch(3, "italic", true).revision).toBe(4);
+    expect(patch(4, "strikethrough", true).revision).toBe(5);
+    expect(patch(5, "textWrapping", "wrap").revision).toBe(6);
+    expect(cell(1, 1).style).toMatchObject({
+      fontFamily: "Arial", fontSize: 14, bold: true, italic: true, strikethrough: true, textWrapping: "wrap",
+    });
+    expect(cell(2, 1).style).toBeUndefined();
+
+    expect(session.move({ revision: 6, direction: "undo" }).revision).toBe(7);
+    expect(cell(1, 1).style.textWrapping).toBeUndefined();
+    expect(session.move({ revision: 7, direction: "redo" }).revision).toBe(8);
+    const bytes = session.save({ revision: 8 });
+    const parts = unzipSync(bytes);
+    const baseline = unzipSync(original);
+    expect(parts["xl/tables/table1.xml"]).toEqual(baseline["xl/tables/table1.xml"]);
+
+    const reopened = new WorkbookSession(bytes);
+    try {
+      const b2 = reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 1 && column === 1);
+      const c2 = reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 1 && column === 2);
+      expect(b2.style).toMatchObject({
+        fontFamily: "Arial", fontSize: 14, bold: true, italic: true, strikethrough: true, textWrapping: "wrap",
+      });
+      expect(c2).toMatchObject({ formula: "B2*2", value: "24", style: b2.style });
+      expect(reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 2 && column === 1).style).toBeUndefined();
+    } finally {
+      reopened.dispose();
+    }
+  });
+
   it("rejects malformed or stale style requests before writing the selected range", () => {
     const target = { sheetId, revision: 0, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
     expect(() => session.style({ ...target, field: "fillColor", value: "url(example)" })).toThrow(/six-digit color/);
@@ -72,6 +121,60 @@ describe("BetterOffice workbook session", () => {
     expect(session.describe().revision).toBe(0);
     expect(cell(1, 1).style).toBeUndefined();
     expect(cell(1, 2).style).toBeUndefined();
+  });
+
+  it("writes single underline and vertical alignment without replacing other font or cell properties", () => {
+    const stylesPath = "xl/styles.xml";
+    const sheetPath = "xl/worksheets/sheet1.xml";
+    const files = unzipSync(original);
+    files[stylesPath] = strToU8(strFromU8(files[stylesPath]).replace("</font>", '<vertAlign val="superscript"/></font>'));
+    files[sheetPath] = strToU8(strFromU8(files[sheetPath]).replace('<row r="2"', '<row r="2" ht="38" customHeight="1"'));
+    session.dispose();
+    session = new WorkbookSession(zipSync(files));
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
+    const patch = (revision, field, value) => session.style({ ...target, revision, field, value });
+    expect(patch(0, "verticalAlignment", "bottom").revision).toBe(0);
+    expect(patch(0, "underline", true).revision).toBe(1);
+    expect(patch(1, "underline", true).revision).toBe(1);
+    expect(patch(1, "verticalAlignment", "middle").revision).toBe(2);
+    expect(session.view({ sheetId, row: 0, column: 0 }).rowHeights[1]).toBeGreaterThan(40);
+    expect(cell(1, 1).style).toMatchObject({ underline: true, verticalAlignment: "middle" });
+    expect(cell(1, 2)).toMatchObject({ formula: "B2*2", value: "24", style: cell(1, 1).style });
+    expect(cell(2, 1).style).toBeUndefined();
+
+    const saved = unzipSync(session.save({ revision: 2 }));
+    for (const [path, bytes] of Object.entries(files)) {
+      if (path !== stylesPath && path !== sheetPath) expect(saved[path]).toEqual(bytes);
+    }
+    expect(strFromU8(saved[stylesPath])).toContain('<scheme val="minor"/><vertAlign val="superscript"/><u/>');
+    expect(strFromU8(saved[sheetPath])).toContain("<f>B2*2</f><v>24</v>");
+    expect(patch(2, "underline", false).revision).toBe(3);
+    expect(cell(1, 1).style).toEqual({ verticalAlignment: "middle" });
+    expect(session.move({ revision: 3, direction: "undo" }).revision).toBe(4);
+    expect(cell(1, 2).style).toMatchObject({ underline: true, verticalAlignment: "middle" });
+    expect(session.move({ revision: 4, direction: "redo" }).revision).toBe(5);
+    expect(cell(1, 2).style).toEqual({ verticalAlignment: "middle" });
+  });
+
+  it("formats multiple blank rows in an Explorer-created workbook that has no styles part", () => {
+    session.dispose();
+    session = new WorkbookSession(createDocument("xlsx"));
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 2, column: 2 } };
+    expect(session.style({ ...target, revision: 0, field: "underline", value: true }).revision).toBe(1);
+    expect(session.style({ ...target, revision: 1, field: "verticalAlignment", value: "top" }).revision).toBe(2);
+    expect(session.apply({ sheetId, revision: 2, start: target.start, inputs: [["12", "=B2*2"]] }).revision).toBe(3);
+    const reopened = new WorkbookSession(session.save({ revision: 3 }));
+    try {
+      const { cells } = reopened.view({ sheetId, row: 0, column: 0 });
+      expect(cells.find(({ row, column }) => row === 1 && column === 2)).toMatchObject({
+        formula: "B2*2", value: "24", style: { underline: true, verticalAlignment: "top" },
+      });
+      expect(cells.find(({ row, column }) => row === 2 && column === 2)).toMatchObject({
+        value: "", style: { underline: true, verticalAlignment: "top" },
+      });
+    } finally {
+      reopened.dispose();
+    }
   });
 
   it("commits a rectangular range as one history operation and recalculates its dependents", () => {
