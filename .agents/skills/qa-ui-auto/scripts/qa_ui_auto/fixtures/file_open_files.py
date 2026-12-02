@@ -254,6 +254,7 @@ def setup(ctx: Any) -> None:
                        "TC-TAOFFICE-075", "TC-TAOFFICE-076", "TC-TAOFFICE-077", "TC-TAOFFICE-078",
                        "TC-TAOFFICE-083", "TC-TAOFFICE-084", "TC-TAOFFICE-085", "TC-TAOFFICE-086",
                        "TC-TAOFFICE-087", "TC-TAOFFICE-088", "TC-TAOFFICE-095", "TC-TAOFFICE-096",
+                       "TC-TAOFFICE-141", "TC-TAOFFICE-142",
                        "TC-UIC-DLG-ppt-slide-show-browser", "TC-UIC-DLG-ppt-picture-align-browser",
                        "TC-UIC-DLG-ppt-picture-align-native",
                        "TC-UIC-DLG-ppt-slide-show-native"}:

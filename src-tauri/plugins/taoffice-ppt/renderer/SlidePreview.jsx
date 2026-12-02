@@ -193,7 +193,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     {(extent) => canvas ? <SlideCanvas key={slideId} extent={extent} active={active}
       boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
       connector={canvas.connector} connections={canvas.connections}
-      onSelect={canvas.onSelect} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
+      onSelect={canvas.onSelect} font={canvas.font} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
       platform={platform} label={label}>{content}</SlideCanvas> : content}
   </SlideViewport> : null;
   const navigation = (sorter) => <SlideNavigation key={sorter ? "sorter" : "normal"}

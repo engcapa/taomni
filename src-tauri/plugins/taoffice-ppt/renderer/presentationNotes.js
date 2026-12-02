@@ -3,7 +3,7 @@ import {
   PRESENTATION_NS, RELATIONSHIPS, relationshipPart, relationships,
 } from "./presentationOpc.js";
 import { DRAWING_NS, NOTES_SLIDE_TEMPLATE, notesMasterTemplate } from "./presentationNotesTemplate.js";
-import { redistributeText } from "./slideText.js";
+import { redistributeText } from "./slideTextFormat.js";
 
 export const MAX_NOTES_TEXT = 16384;
 const CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.";

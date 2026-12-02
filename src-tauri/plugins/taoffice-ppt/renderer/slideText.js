@@ -1,5 +1,5 @@
-import { diff } from "@codemirror/merge";
 import { SaxesParser } from "saxes";
+import { redistributeText, slideEditText, validStyledRuns } from "./slideTextFormat.js";
 
 export const MAX_SLIDE_TEXT = 4096;
 const DRAWING = new Set([
@@ -27,7 +27,7 @@ function supportsTextBody(stack) {
     || (drawing(body, "txBody") && drawing(owner, "tc"));
 }
 
-function validText(text) {
+export function validSlideText(text) {
   return typeof text === "string" && text.length <= MAX_SLIDE_TEXT
     && !/[\u0000-\u001f\uFFFE\uFFFF\p{Cs}]/u.test(text);
 }
@@ -40,6 +40,7 @@ export function slideParagraphs(xml) {
   const shapeIds = new WeakMap();
   let paragraph;
   let span;
+  let run;
   let slide = false;
   parser.on("opentag", (tag) => {
     const parent = stack.at(-1);
@@ -57,9 +58,21 @@ export function slideParagraphs(xml) {
     if (!paragraph) return;
     const depth = stack.length - paragraph.depth;
     const child = stack[paragraph.depth];
+    if (depth === 1 && drawing(tag, "r")) {
+      run = { start: xml.lastIndexOf("<", parser.position - 1), contentStart: parser.position, prefix: tag.prefix };
+    }
+    if (depth === 2 && drawing(child, "pPr") && drawing(tag, "defRPr")) {
+      paragraph.defaults = tag.attributes;
+    }
+    if (depth === 2 && drawing(child, "r") && drawing(tag, "rPr") && run) {
+      if (run.properties || run.text) paragraph.supported = false;
+      run.properties = { start: xml.lastIndexOf("<", parser.position - 1), end: parser.position, attributes: tag.attributes };
+    }
     if (drawing(child, "pPr") || (drawing(child, "r") && drawing(stack[paragraph.depth + 1], "rPr"))) return;
     if (drawing(child, "endParaRPr") || (depth === 1 && drawing(tag, "r"))) return;
     if (depth === 2 && drawing(tag, "t") && drawing(parent, "r")) {
+      if (run.text) paragraph.supported = false;
+      run.text = true;
       span = {
         text: "",
         tagStart: xml.lastIndexOf("<", parser.position - 1),
@@ -67,6 +80,7 @@ export function slideParagraphs(xml) {
         tagName: tag.name,
         empty: tag.isSelfClosing,
         preserveSpace: tag.attributes["xml:space"]?.value === "preserve",
+        run,
       };
     } else {
       paragraph.supported = false;
@@ -90,11 +104,15 @@ export function slideParagraphs(xml) {
       paragraph.spans.push({ ...span, textEnd: span.empty ? span.textStart : xml.lastIndexOf("</", parser.position - 1) });
       span = undefined;
     }
+    if (run && drawing(tag, "r") && stack.length === paragraph.depth + 1) {
+      run.end = parser.position;
+      run = undefined;
+    }
     if (paragraph && stack.length === paragraph.depth) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
       if (paragraph.visualText.trim()) visible.push(paragraph.visualText);
-      if (paragraph.supported && paragraph.spans.length && validText(text)) {
-        paragraphs.push({ index: paragraphs.length, text, spans: paragraph.spans, shapeId: paragraph.shapeId });
+      if (paragraph.supported && paragraph.spans.length && validSlideText(text)) {
+        paragraphs.push({ index: paragraphs.length, text, spans: paragraph.spans, shapeId: paragraph.shapeId, defaults: paragraph.defaults });
       }
       paragraph = undefined;
     }
@@ -103,33 +121,6 @@ export function slideParagraphs(xml) {
   parser.write(xml).close();
   if (!slide) throw new Error("A presentation slide is missing its XML root.");
   return { paragraphs, visible };
-}
-
-export function redistributeText(spans, original, updated) {
-  if (spans.length === 1) return [updated];
-  let offset = 0;
-  const ranges = spans.map(({ text }) => {
-    const start = offset;
-    offset += text.length;
-    return { start, end: offset };
-  });
-  const replacements = spans.map(({ text }) => text);
-
-  for (const change of [...diff(original, updated, { scanLimit: 512 })].reverse()) {
-    const inserted = updated.slice(change.fromB, change.toB);
-    const owner = ranges.findIndex(({ end }) => change.fromA < end);
-    const first = owner < 0 ? ranges.length - 1 : owner;
-    for (let index = first; index < ranges.length; index++) {
-      const { start, end } = ranges[index];
-      if (index > first && start >= change.toA) break;
-      const localStart = Math.max(0, change.fromA - start);
-      const localEnd = Math.min(end, change.toA) - start;
-      const value = replacements[index];
-      const insertion = index === first ? inserted : "";
-      replacements[index] = value.slice(0, localStart) + insertion + value.slice(localEnd);
-    }
-  }
-  return replacements;
 }
 
 function escapedText(value) {
@@ -144,13 +135,68 @@ function textTag(xml, span, text) {
   return tag.slice(0, -1) + ' xml:space="preserve">';
 }
 
+function runProperties(xml, run, { bold, italic }) {
+  if (bold === undefined && italic === undefined) return xml.slice(run.start, run.properties?.end ?? run.contentStart);
+  const updates = new Map();
+  if (bold !== undefined) updates.set("b", Number(bold));
+  if (italic !== undefined) updates.set("i", Number(italic));
+  if (!run.properties) {
+    const name = run.prefix ? run.prefix + ":rPr" : "rPr";
+    return xml.slice(run.start, run.contentStart) + "<" + name + attributeText(updates) + "/>";
+  }
+  const { start, end } = run.properties;
+  // Scan each complete attribute, including quoted values that can contain an equals sign.
+  const tag = xml.slice(start, end).replace(/(\s+)([^\s=]+)(\s*=\s*)(["'])(.*?)\4/gsu,
+    (source, whitespace, name, equals, quote) => {
+      if (!updates.has(name)) return source;
+      const value = updates.get(name);
+      updates.delete(name);
+      return whitespace + name + equals + quote + value + quote;
+    });
+  const endTag = tag.endsWith("/>") ? "/>" : ">";
+  return xml.slice(run.start, start) + tag.slice(0, -endTag.length) + attributeText(updates) + endTag;
+}
+
+function attributeText(attributes) {
+  return Array.from(attributes, ([name, value]) => " " + name + '="' + value + '"').join("");
+}
+
+function patchStyledRuns(xml, paragraph, pieces, segments, cursor) {
+  let next = 0;
+  for (const [index, span] of paragraph.spans.entries()) {
+    const run = span.run;
+    const first = next;
+    while (pieces[next]?.span === index) next++;
+    const fragments = pieces.slice(first, next);
+    if (!fragments.length) fragments.push({ text: "" });
+    if (fragments.length === 1 && fragments[0].text === span.text
+      && fragments[0].bold === undefined && fragments[0].italic === undefined) continue;
+
+    segments.push(xml.slice(cursor, run.start));
+    const between = xml.slice(run.properties?.end ?? run.contentStart, span.tagStart);
+    const closeTag = span.empty ? "</" + span.tagName + ">" : "";
+    const tail = closeTag + xml.slice(span.textEnd, run.end);
+    for (const fragment of fragments) {
+      const { text } = fragment;
+      segments.push(runProperties(xml, run, fragment), between, textTag(xml, span, text), escapedText(text), tail);
+    }
+    cursor = run.end;
+  }
+  return cursor;
+}
+
 export function patchSlideText(xml, paragraphs, edits) {
   const segments = [];
   let cursor = 0;
   for (const paragraph of paragraphs) {
     if (!edits.has(paragraph.id)) continue;
     const value = edits.get(paragraph.id);
-    if (!validText(value)) throw new Error("Slide text must be a single line of at most 4096 characters.");
+    if (Array.isArray(value) && !validStyledRuns(paragraph, value)) throw new Error("Invalid PowerPoint text formatting.");
+    if (!validSlideText(Array.isArray(value) ? slideEditText(paragraph, value) : value)) throw new Error("Slide text must be a single line of at most 4096 characters.");
+    if (Array.isArray(value)) {
+      cursor = patchStyledRuns(xml, paragraph, value, segments, cursor);
+      continue;
+    }
     if (value === paragraph.text) continue;
     const replacement = redistributeText(paragraph.spans, paragraph.text, value);
     for (const [index, span] of paragraph.spans.entries()) {

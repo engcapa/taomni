@@ -17573,6 +17573,15 @@ controls:
   - id: taoffice-ppt-canvas-text
     selector: '[data-testid="taoffice-ppt-canvas-text"]'
     kind: interactive
+  - id: taoffice-ppt-font-bold
+    selector: '[data-testid="taoffice-ppt-font-bold"]'
+    kind: interactive
+  - id: taoffice-ppt-font-italic
+    selector: '[data-testid="taoffice-ppt-font-italic"]'
+    kind: interactive
+  - id: taoffice-ppt-font-hint
+    selector: '.taoffice-ppt-font-hint'
+    kind: display
   - id: taoffice-ppt-edit
     selector: '[data-testid="taoffice-ppt-edit"]'
     kind: interactive

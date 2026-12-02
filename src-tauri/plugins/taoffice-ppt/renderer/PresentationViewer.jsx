@@ -10,6 +10,8 @@ import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/doc
 import { MAX_PRESENTATION_BYTES, MAX_SLIDES, openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { convertLegacyPresentation } from "./legacyPresentation.js";
 import { MAX_SLIDE_TEXT } from "./slideText.js";
+import { replaceStyledSlideText, slideEditText } from "./slideTextFormat.js";
+import { useSlideFontCommands } from "./SlideFontCommands.jsx";
 import { NewPresentation } from "./NewPresentation.jsx";
 import { SlidePreview } from "./SlidePreview.jsx";
 import { SpeakerNotes, SpeakerNotesToggle } from "./SpeakerNotes.jsx";
@@ -236,7 +238,11 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
 
   const editReason = !presentation.editable ? label("此演示文稿受保护。", "This presentation is protected.")
     : !page.paragraphs.length ? label("此幻灯片没有可编辑的文本。", "This slide has no editable text.") : "";
-  const titles = useMemo(() => slides.map(item => draft.edits.get(item.paragraphs[0]?.id) ?? item.visible[0] ?? ""),
+  const titles = useMemo(() => slides.map((item) => {
+    const first = item.paragraphs[0];
+    const edit = first && draft.edits.get(first.id);
+    return edit === undefined || !first ? item.visible[0] ?? "" : slideEditText(first, edit);
+  }),
     [slides, draft.edits]);
   const slideTitle = titles[slide];
   const description = slideTitle ? pageStatus + " · " + slideTitle : pageStatus;
@@ -244,6 +250,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const canvasUnavailable = !canvasView || !permitCanvasEdits || structure.pending || draft.saving;
   const connector = useSlideConnectors({ presentation, path: page.path, boxes, draft, active,
     editable: !canvasUnavailable, label });
+  const font = useSlideFontCommands({ page, draft, active, available: canvasView && permitCanvasEdits,
+    busy: structure.pending || draft.saving || Boolean(connector.choosing), platform: source.platform, label });
   const canPlay = active && mode === "preview" && !master && !structure.pending && !connector.choosing && Boolean(preview);
   const canStartShow = canPlay && slides.some((item) => !item.hidden);
   const animationEditor = useSlideAnimationEditor({ slide: page, draft, boxes, selection: selectedShape,
@@ -292,9 +300,10 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const editor = mode === "edit" && <div className="taoffice-ppt-editor" aria-label={label("幻灯片文本", "Slide text")}>
     {page.paragraphs.map((paragraph, index) => <label key={paragraph.id}>
       <span>{label("段落", "Paragraph")} {index + 1}</span>
-      <DocumentTextInput ref={index === 0 ? editField : undefined} className="taomni-input" type="text" value={draft.edits.get(paragraph.id) ?? paragraph.text}
+      <DocumentTextInput ref={index === 0 ? editField : undefined} className="taomni-input" type="text" value={slideEditText(paragraph, draft.edits.get(paragraph.id))}
         data-testid="taoffice-ppt-paragraph" maxLength={MAX_SLIDE_TEXT}
-        onEdit={(value) => draft.edit(paragraph.id, value, paragraph.text)} />
+        onEdit={(value) => draft.edit(paragraph.id,
+          replaceStyledSlideText(paragraph, draft.edits.get(paragraph.id), value), paragraph.text)} />
     </label>)}
   </div>;
   const notes = <SpeakerNotes id={notesId} open={viewName === "notes" || notesOpen} note={note} label={label}
@@ -366,7 +375,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
                 onClick={() => reorder(slide, slide + 1)}>{label("下移幻灯片", "Move slide down")}</Button>
             </>}
           </>,
-        }, ...(canRecover ? [{
+        }, { label: label("字体", "Font"), content: font.buttons }, ...(canRecover ? [{
           label: label("恢复", "Recovery"),
           content: <>
             {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={draft.saving}
@@ -461,7 +470,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         view={{ size: slideSize(presentation.widthEmu, presentation.heightEmu), zoom, onFitChange: setFitZoom }}
         workspace={{ id: viewId, selected: viewName, sorter: { hidden: hiddenSlides, open: (index) => changeView("normal", index) } }}
         notes={notes}
-        canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, busy: structure.pending || draft.saving,
+        canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, font, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
           onSelect: (id) => setSelectedShape((previous) => previous?.id === id && previous.path === page.path
             ? previous : { path: page.path, id }),

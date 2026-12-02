@@ -1,6 +1,7 @@
 import { Play, Sparkles, X } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
+import { slideEditText } from "./slideTextFormat.js";
 import { changeAnimation, readSlideAnimations, slideAnimationEffects, slideAnimationKey } from "./presentationAnimations.js";
 
 const { React } = globalThis.__taomniHost;
@@ -26,7 +27,7 @@ export function useSlideAnimationEditor({ slide, draft, boxes, selection, availa
   const original = React.useMemo(() => readSlideAnimations(slide.xml), [slide.xml]);
   const entries = draft.edits.get(key) ?? original.entries;
   const names = new Map(boxes.map(({ id, name, paragraphs }) => {
-    const visible = paragraphs.map(({ id, text }) => draft.edits.get(id) ?? text).join(" ").trim();
+    const visible = paragraphs.map((paragraph) => slideEditText(paragraph, draft.edits.get(paragraph.id))).join(" ").trim();
     return [id, visible || name || label("形状", "Shape") + " " + id];
   }));
   const override = choice?.path === slide.path && choice.after === selection;

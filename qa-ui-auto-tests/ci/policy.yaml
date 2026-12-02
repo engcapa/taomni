@@ -157,6 +157,8 @@ requires_plugin:
   TC-TAOFFICE-138: taoffice-excel
   TC-TAOFFICE-139: taoffice-word
   TC-TAOFFICE-140: taoffice-word
+  TC-TAOFFICE-141: taoffice-ppt
+  TC-TAOFFICE-142: taoffice-ppt
   TC-TAOFFICE-143: taoffice-excel
   TC-TAOFFICE-144: taoffice-excel
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -294,6 +296,8 @@ cases:
 - TC-TAOFFICE-138
 - TC-TAOFFICE-139
 - TC-TAOFFICE-140
+- TC-TAOFFICE-141
+- TC-TAOFFICE-142
 - TC-TAOFFICE-143
 - TC-TAOFFICE-144
 - TC-UIC-DLG-taoffice-image-crop-browser
