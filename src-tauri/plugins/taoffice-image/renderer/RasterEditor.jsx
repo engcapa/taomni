@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { RasterOperationDialog } from "./RasterOperationDialog.jsx";
@@ -68,6 +69,7 @@ export default function RasterEditor({ source, active, label }) {
   return <section className="taoffice-image taoffice-raster-editor" data-testid="taoffice-raster-editor"
     data-dirty={editing.dirty} aria-label={source.name} aria-busy={busy} onKeyDown={keyDown}>
     <div className="taoffice-image-tools">
+      <WorkspaceFileSlot />
       <span>{readOnly ? label("只读图片", "Read-only image") : label("原图编辑", "Edit original pixels")}</span>
       {image && <span data-testid="taoffice-raster-size" data-width={image.width} data-height={image.height}>
         {image.width} × {image.height}

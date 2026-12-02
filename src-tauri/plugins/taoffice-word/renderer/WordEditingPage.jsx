@@ -15,7 +15,17 @@ const { React } = globalThis.__taomniHost;
 export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
   selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
   const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers, decorations, pageNumbers } = layout;
-  const pictures = React.useMemo(() => wordBodyPictures(model, document.parts), [model, document.parts]);
+  const [pictures, setPictures] = React.useState(() => new Map());
+  React.useLayoutEffect(() => {
+    const urls = [];
+    try {
+      setPictures(wordBodyPictures(model, document.parts, "word/document.xml", urls));
+    } catch (error) {
+      urls.forEach(url => URL.revokeObjectURL(url));
+      throw error;
+    }
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, [model, document.parts]);
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
   const focusRequest = React.useRef(null);

@@ -1,8 +1,10 @@
+import { DEFAULT_OFFICE_OPEN_MIB, validOfficeOpenMiB } from "../../../src-tauri/crates/taomni-plugin-api/frontend/taofficeLimits";
 import { create } from "zustand";
 import type { AppProxyConfig } from "../ipc/proxy";
 
 export type FileHandler = "taomni" | "notepad" | "workspace" | "system" | "taoffice";
 export interface FileOpenPreferences {
+  officeOpenMiB: number;
   defaultHandler: "taomni" | "system";
   associations: Record<string, FileHandler>;
   markdownImageDir: string;
@@ -20,6 +22,7 @@ export interface FileOpenPreferences {
 }
 export const FILE_OPEN_PREFERENCES_KEY = "taomni.fileOpen.preferences.v1";
 export const DEFAULT_FILE_OPEN_PREFERENCES: FileOpenPreferences = {
+  officeOpenMiB: DEFAULT_OFFICE_OPEN_MIB,
   defaultHandler: "taomni", associations: {}, markdownImageDir: "assets",
   markdownImageTemplate: "image-{date}-{time}.png", convertTables: true,
   markdownRestrictRemoteImages: false, markdownProxyMode: "app",
@@ -33,6 +36,7 @@ const VALID_HANDLERS = new Set<string>(["taomni", "notepad", "workspace", "syste
 function validated(value: Partial<FileOpenPreferences>): FileOpenPreferences {
   const defaults = DEFAULT_FILE_OPEN_PREFERENCES;
   return {
+    officeOpenMiB: validOfficeOpenMiB(value.officeOpenMiB) ? value.officeOpenMiB : defaults.officeOpenMiB,
     defaultHandler: value.defaultHandler === "system" ? "system" : "taomni",
     associations: Object.fromEntries(
       Object.entries(value.associations ?? {}).filter(([key, handler]) => /^[a-z0-9_-]+$/i.test(key) && VALID_HANDLERS.has(handler)),
@@ -56,6 +60,9 @@ function read(): FileOpenPreferences {
   catch { return { ...DEFAULT_FILE_OPEN_PREFERENCES, associations: {} }; }
 }
 export const useFileOpenPreferences = create<FileOpenPreferences>(() => read());
+export function officeOpenBytes(): number {
+  return useFileOpenPreferences.getState().officeOpenMiB * 1024 * 1024;
+}
 export function setFileOpenPreferences(patch: Partial<FileOpenPreferences>): void {
   const next = validated({ ...useFileOpenPreferences.getState(), ...patch });
   localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, JSON.stringify(next));

@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 use tauri::Window;
 use tauri_plugin_dialog::DialogExt;
 
-const MAX_COPY_BYTES: usize = 32 * 1024 * 1024;
+const MAX_COPY_BYTES: usize = super::MAX_DOCUMENT_BYTES as usize;
 
 pub(crate) fn validate(source: &Path, bytes: &[u8]) -> Result<(), String> {
     if super::is_owned_temp(source) {
         return Err("permission: Temporary documents are read-only".into());
     }
     if bytes.is_empty() || bytes.len() > MAX_COPY_BYTES {
-        return Err("too_large: Document copies are limited to 32 MiB".into());
+        return Err("too_large: Document copies are limited to 512 MiB".into());
     }
     Ok(())
 }

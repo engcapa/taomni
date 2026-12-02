@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -8,7 +9,7 @@ const CT = "application/vnd.openxmlformats-officedocument.spreadsheetml";
 const WORKBOOK = "xl/workbook.xml";
 const WORKBOOK_RELS = "xl/_rels/workbook.xml.rels";
 const MAX_READ_BYTES = 48 * 1024 * 1024;
-export const MAX_WORKBOOK_BYTES = 16 * 1024 * 1024;
+export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
 export const STYLE = { header: 1, input: 2, dateInput: 3, date: 4, day: 5, hours: 6 };
 
 export function columnName(index) {
@@ -102,7 +103,7 @@ export function writeWorkbook(sheets) {
   };
   sheets.forEach((sheet, index) => { files[`xl/${worksheet(index)}`] = xml(sheetXml(sheet)); });
   const bytes = zipSync(files, { level: 4, mtime: new Date(1980, 0, 1) });
-  if (bytes.length > MAX_WORKBOOK_BYTES) throw new Error("The exported workbook exceeds 16 MiB.");
+  if (bytes.length > MAX_WORKBOOK_BYTES) throw new Error("The exported workbook exceeds 512 MiB.");
   return bytes;
 }
 
@@ -166,7 +167,7 @@ function readSheet(root, strings, columns, maxRows) {
 }
 
 export function readWorkbookSheets(bytes, requested) {
-  if (!bytes.length || bytes.length > MAX_WORKBOOK_BYTES) throw new Error("Project workbooks are limited to 16 MiB.");
+  if (!bytes.length || bytes.length > MAX_WORKBOOK_BYTES) throw new Error("Project workbooks are limited to 512 MiB.");
   const index = readParts(bytes, new Set([WORKBOOK, WORKBOOK_RELS]));
   const workbook = readXml(index[WORKBOOK], MAIN);
   const relationships = readXml(index[WORKBOOK_RELS], PACKAGE_REL);

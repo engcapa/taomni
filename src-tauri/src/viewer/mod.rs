@@ -28,7 +28,7 @@ pub(crate) mod tiff_preview;
 
 pub(crate) use assets::save_pasted_image;
 pub(crate) use chunks::read_text_chunk;
-pub(crate) use filesystem::{read_bytes, stat};
+pub(crate) use filesystem::{read_bytes, read_with_limit, stat};
 pub(crate) use html::{HtmlSession, close_html, open_html, register_protocol};
 pub(crate) use network::resolve_proxy as resolve_preview_proxy;
 pub(crate) use paths::{display as display_path, io_error as path_io_error};
@@ -49,6 +49,11 @@ pub(crate) fn drawio_renderer_url() -> Option<String> {
 
 pub(crate) const DEFAULT_TEXT_BYTES: u64 = 5 * 1024 * 1024;
 pub(crate) const HARD_TEXT_BYTES: u64 = 20 * 1024 * 1024;
+pub(crate) const MAX_DOCUMENT_BYTES: u64 = 512 << 20;
+pub(crate) fn document_open_limit(requested: Option<u64>) -> Result<u64, String> {
+    filesystem::limit(requested, 128 << 20, MAX_DOCUMENT_BYTES)
+}
+
 pub(crate) const HARD_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]

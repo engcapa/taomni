@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { SaxesParser } from "saxes";
 import { durationText, MINUTE, scheduleDate, scheduleDateText, scheduleDuration } from "./scheduleTime.js";
 
@@ -5,12 +6,12 @@ const PROJECT_NS = "http://schemas.microsoft.com/project";
 const PROJECT_FIELDS = new Set(["Name", "ScheduleFromStart", "StartDate", "FinishDate"]);
 const TASK_FIELDS = new Set(["UID", "Name", "Start", "Finish", "Duration", "OutlineLevel", "Summary", "Milestone",
   "PercentComplete", "EarlyStart", "EarlyFinish", "LateStart", "LateFinish", "TotalSlack", "Critical"]);
-export const MAX_PROJECT_BYTES = 8 * 1024 * 1024;
+export const MAX_PROJECT_BYTES = MAX_OFFICE_BYTES;
 export const MAX_TASK_NAME = 255;
 const MAX_TASKS = 10000;
 
 export function parseProject(bytes) {
-  if (bytes.length > MAX_PROJECT_BYTES) throw new Error("Project XML preview is limited to 8 MiB.");
+  if (bytes.length > MAX_PROJECT_BYTES) throw new Error("Project XML preview is limited to 512 MiB.");
   const xml = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   const parser = new SaxesParser({ xmlns: true });
   const stack = [];
@@ -155,6 +156,6 @@ export function projectCopy(project, edits, schedule) {
   }
   pieces.push(project.xml.slice(cursor));
   const bytes = new TextEncoder().encode(pieces.join(""));
-  if (bytes.length > MAX_PROJECT_BYTES) throw new Error("The saved copy exceeds 8 MiB.");
+  if (bytes.length > MAX_PROJECT_BYTES) throw new Error("The saved copy exceeds 512 MiB.");
   return bytes;
 }

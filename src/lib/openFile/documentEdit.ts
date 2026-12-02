@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../runtime";
 
-export const DOCUMENT_SAVE_LIMIT = 32 << 20;
+import { MAX_OFFICE_BYTES } from "../../../src-tauri/crates/taomni-plugin-api/frontend/taofficeLimits";
+import { officeOpenBytes } from "./preferences";
+
+export const DOCUMENT_SAVE_LIMIT = MAX_OFFICE_BYTES;
 
 interface EditInfo {
   lease: string;
@@ -88,13 +91,13 @@ export function editDocumentError(failure: unknown) {
 }
 
 export async function openModuleDocumentEdit(
-  path: string, slug: string, version: string, previewDrafts = false,
+  path: string, slug: string, version: string, previewDrafts = false, maxBytes = officeOpenBytes(),
 ): Promise<DocumentEditLease> {
   if (!isTauriRuntime()) {
     const { openPreviewDocumentEdit } = await import("../../stubs/documentEdit");
-    return openPreviewDocumentEdit(path, previewDrafts);
+    return openPreviewDocumentEdit(path, previewDrafts, maxBytes);
   }
-  const response = await invoke<ArrayBuffer>("viewer_document_open_edit", { path, slug, version });
+  const response = await invoke<ArrayBuffer>("viewer_document_open_edit", { path, slug, version, maxBytes });
   const { info, bytes } = unpackDocument<EditInfo>(response);
   const { lease, digest, modifiedAt, mime, recoveryError } = info;
   let draftId = info.draftId;
@@ -185,15 +188,15 @@ export async function openModuleDocumentEdit(
 
 function checkBytes(bytes: Uint8Array) {
   if (!bytes.byteLength || bytes.byteLength > DOCUMENT_SAVE_LIMIT) {
-    throw new Error("too_large: Save candidates must fit in 32 MiB");
+    throw new Error("too_large: Save candidates must fit in 512 MiB");
   }
 }
 
-function unpackDocument<T>(response: ArrayBuffer) {
+export function unpackDocument<T>(response: ArrayBuffer) {
   const bytes = new Uint8Array(response);
   if (bytes.byteLength < 5) throw new Error("io: Incomplete document session");
   const length = new DataView(bytes.buffer).getUint32(0, true);
-  if (length < 1 || length > 4096 || length + 4 >= bytes.byteLength) {
+  if (length < 1 || length > 4096 || length + 4 > bytes.byteLength) {
     throw new Error("io: Invalid document session information");
   }
   const info = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + length))) as T;

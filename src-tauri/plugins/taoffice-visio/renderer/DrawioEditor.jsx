@@ -1,4 +1,6 @@
-import { DRAWIO_MAX_BYTES, parseDrawio } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioCodec";
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
+import { parseDrawio } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioCodec";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { DrawioSaveAs } from "./DrawioSaveAs.jsx";
@@ -108,6 +110,7 @@ function DrawioWorkspace({ xml, source, label, locale }) {
         if (event.shiftKey) showCopy("drawio", event.target);
         else void save();
       }}>
+      <WorkspaceFileSlot />
       <Button variant="primary" busy={draft.saving} disabled={!loaded} data-testid="taoffice-drawio-save"
         onClick={() => void save()}>{source.saveOriginal ? label("保存", "Save") : label("保存副本…", "Save copy…")}</Button>
       <Button disabled={!loaded || draft.saving} data-testid="taoffice-drawio-save-as"
@@ -152,9 +155,9 @@ export function DrawioEditor({ source, label, locale }) {
   useEffect(() => {
     let disposed = false;
     source.read().then(async (blob) => {
-      if (blob.size > DRAWIO_MAX_BYTES) throw new Error("File exceeds 20 MiB.");
+      if (blob.size > MAX_OFFICE_BYTES) throw new Error("File exceeds 512 MiB.");
       const xml = await blob.text();
-      parseDrawio(xml);
+      parseDrawio(xml, MAX_OFFICE_BYTES);
       if (!disposed) setResult({ source, attempt, xml });
     }).catch(() => {
       if (!disposed) setResult({ source, attempt, error: true });

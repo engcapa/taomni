@@ -1,4 +1,6 @@
-import { unzipSync, zipSync } from "fflate";
+import { zipOfficeParts } from "../../../crates/taomni-plugin-api/frontend/officeArchive.js";
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
+import { unzipSync } from "fflate";
 import { patchSlideText, slideParagraphs } from "./slideText.js";
 import { applyPresentationNotes, readPresentationNotes } from "./presentationNotes.js";
 import { applySlideOrder, slideIdList, slideRelationshipId, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
@@ -13,9 +15,9 @@ import {
   invalidPackage, MAX_XML_BYTES, parseXml, PRESENTATION_NS, relationshipOwner, relationshipPart, relationships, targetPath,
 } from "./presentationOpc.js";
 
-export const MAX_PRESENTATION_BYTES = 24 * 1024 * 1024;
+export const MAX_PRESENTATION_BYTES = MAX_OFFICE_BYTES;
 export const MAX_SLIDES = 300;
-const MAX_COPY_BYTES = 32 * 1024 * 1024;
+const MAX_COPY_BYTES = MAX_OFFICE_BYTES;
 const MAX_EXPANDED_BYTES = 96 * 1024 * 1024;
 const MAX_PARTS = 4096;
 const PRES_KIND = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
@@ -23,12 +25,12 @@ const PRES_KIND = "application/vnd.openxmlformats-officedocument.presentationml.
 const MACRO_KIND = "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml";
 
 function archive(parts, level) {
-  return zipSync(parts, { level });
+  return zipOfficeParts(parts, level);
 }
 
 function loadParts(bytes) {
   if (bytes.length < 22) throw invalidPackage();
-  if (bytes.length > MAX_PRESENTATION_BYTES) throw new Error("PowerPoint preview is limited to 24 MiB.");
+  if (bytes.length > MAX_PRESENTATION_BYTES) throw new Error("PowerPoint preview is limited to 512 MiB.");
   let expanded = 0;
   const names = new Set();
   return unzipSync(bytes, {
@@ -39,7 +41,7 @@ function loadParts(bytes) {
       if (names.has(path)) throw invalidPackage();
       names.add(path);
       expanded += part.originalSize;
-      if (expanded > MAX_EXPANDED_BYTES || names.size > MAX_PARTS
+      if (expanded > MAX_EXPANDED_BYTES + bytes.length || names.size > MAX_PARTS
         || (part.compression === 0 && part.size !== part.originalSize)
         || (/\.(?:xml|rels)$/iu.test(path) && part.originalSize > MAX_XML_BYTES)) {
         throw new Error("The unpacked presentation exceeds the preview limits.");
@@ -154,6 +156,6 @@ export function savePresentationCopy(presentation, edits) {
   const parts = changedParts(presentation, edits, { writeTiming: true });
   applyPresentationNotes(parts, presentation, edits);
   const output = archive(parts, 6);
-  if (output.length > MAX_COPY_BYTES) throw new Error("The presentation copy exceeds 32 MiB.");
+  if (output.length > MAX_COPY_BYTES) throw new Error("The presentation copy exceeds 512 MiB.");
   return output;
 }

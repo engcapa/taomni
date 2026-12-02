@@ -42,7 +42,7 @@ fn session(root: &Path) -> (Session, PathBuf) {
     let path = root.join("notes.docx");
     fs::write(&path, b"first").unwrap();
     let path = path.canonicalize().unwrap();
-    let (target, baseline) = DocumentTarget::open(&path, &path).unwrap();
+    let (target, baseline) = DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES).unwrap();
     (
         Session {
             window: "main".into(),
@@ -111,7 +111,7 @@ fn indexes_only_confirmed_backups_and_retries_the_same_request() {
 fn another_window_keeps_its_draft_when_the_first_changes_disk_bytes() {
     let temp = tempfile::tempdir().unwrap();
     let (session, path) = session(temp.path());
-    let (target, baseline) = DocumentTarget::open(&path, &path).unwrap();
+    let (target, baseline) = DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES).unwrap();
     let mut other = Edit {
         target,
         baseline,
@@ -185,8 +185,40 @@ fn hard_links_are_read_only_for_original_save() {
     let (_session, path) = session(temp.path());
     fs::hard_link(&path, path.with_file_name("alias.docx")).unwrap();
     assert!(
-        DocumentTarget::open(&path, &path)
+        DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES)
             .unwrap_err()
             .starts_with("read_only:")
     );
+}
+
+#[test]
+fn document_open_budget_accepts_the_exact_size_and_rejects_growth() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sized.docx");
+    let file = fs::File::create(&path).unwrap();
+    let default = crate::viewer::document_open_limit(None).unwrap();
+    assert_eq!(default, 128 << 20);
+    file.set_len(default).unwrap();
+    let display = crate::viewer::display_path(&path);
+    assert_eq!(
+        crate::viewer::read_with_limit(&display, default)
+            .unwrap()
+            .size,
+        default
+    );
+    file.set_len(default + 1).unwrap();
+    assert!(
+        crate::viewer::read_with_limit(&display, default)
+            .unwrap_err()
+            .starts_with("too_large:")
+    );
+    assert!(
+        DocumentTarget::open(&path, &path, default)
+            .unwrap_err()
+            .starts_with("too_large:")
+    );
+    file.set_len(1 << 20).unwrap();
+    assert!(DocumentTarget::open(&path, &path, 1 << 20).is_ok());
+    assert!(DocumentTarget::open(&path, &path, (1 << 20) - 1).is_err());
+    assert!(crate::viewer::document_open_limit(Some(MAX_DOCUMENT_BYTES + 1)).is_err());
 }

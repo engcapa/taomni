@@ -32,17 +32,18 @@ describe("global file-opening settings", () => {
 
   it("allows real clear-then-type replacements without reinserting validated defaults", () => {
     render(<FileOpenSettings />);
-    for (const [testId, value] of [["file-open-image-dir", "images"], ["file-open-image-template", "paste-{date}-{time}.png"], ["file-open-font-size", "16"]]) {
+    for (const [testId, value] of [["file-open-image-dir", "images"], ["file-open-image-template", "paste-{date}-{time}.png"], ["file-open-font-size", "16"], ["file-open-office-limit", "192"]]) {
       const input = screen.getByTestId(testId) as HTMLInputElement;
       fireEvent.change(input, { target: { value: "" } });
       expect(input.value).toBe("");
       fireEvent.change(input, { target: { value } });
       expect(input.value).toBe(value);
     }
-    expect(useFileOpenPreferences.getState()).toMatchObject({ markdownImageDir: "images", markdownImageTemplate: "paste-{date}-{time}.png", fontSize: 16 });
+    expect(useFileOpenPreferences.getState()).toMatchObject({ markdownImageDir: "images", markdownImageTemplate: "paste-{date}-{time}.png", fontSize: 16, officeOpenMiB: 192 });
     fireEvent.click(screen.getByTestId("file-open-settings-reset"));
     expect(screen.getByTestId("file-open-image-dir")).toHaveValue("assets");
     expect(screen.getByTestId("file-open-font-size")).toHaveValue(13);
+    expect(screen.getByTestId("file-open-office-limit")).toHaveValue(128);
   });
   it("changes individual extensions without replacing their group and rejects invalid keys", () => {
     render(<FileOpenSettings />);

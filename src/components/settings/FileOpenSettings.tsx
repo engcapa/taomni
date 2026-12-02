@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MAX_OFFICE_OPEN_MIB, validOfficeOpenMiB } from "../../../src-tauri/crates/taomni-plugin-api/frontend/taofficeLimits";
 import { FileText, RotateCcw } from "lucide-react";
 import { AppProxyPanel } from "./AppProxyPanel";
 import { useLocale } from "../../lib/i18n";
@@ -29,6 +30,8 @@ export function FileOpenSettings() {
   const { locale } = useLocale();
   const label = (zh: string, en: string) => locale.startsWith("zh") ? zh : en;
   const preferences = useFileOpenPreferences();
+  const [officeLimit, setOfficeLimit] = useState(String(preferences.officeOpenMiB));
+  useEffect(() => setOfficeLimit(String(preferences.officeOpenMiB)), [preferences.officeOpenMiB]);
   const [extension, setExtension] = useState("");
   const [extensionError, setExtensionError] = useState(false);
   const [customHandler, setCustomHandler] = useState<FileHandler>("notepad");
@@ -41,6 +44,7 @@ export function FileOpenSettings() {
   const restoreDefaults = () => {
     resetFileOpenPreferences();
     const next = useFileOpenPreferences.getState();
+    setOfficeLimit(String(next.officeOpenMiB));
     setImageDir(next.markdownImageDir); setImageTemplate(next.markdownImageTemplate); setFontSize(String(next.fontSize));
   };
   const update = setFileOpenPreferences;
@@ -99,6 +103,16 @@ export function FileOpenSettings() {
         <span className="text-[var(--taomni-text-muted)]">{label("Ctrl/⌘ + 双击 取另一种", "Ctrl/⌘ + double-click uses the alternative")}</span>
       </div>
 
+      <label className="mb-4 flex flex-wrap items-center gap-2">
+        {label("TaOffice 打开文件上限（MiB）", "TaOffice file open limit (MiB)")}
+        <input type="number" min={1} max={MAX_OFFICE_OPEN_MIB} step={1} className="taomni-input h-8 w-24"
+          data-testid="file-open-office-limit" value={officeLimit}
+          onChange={(event) => {
+            const raw = event.currentTarget.value;
+            setOfficeLimit(raw);
+            if (validOfficeOpenMiB(Number(raw))) update({ officeOpenMiB: Number(raw) });
+          }} onBlur={() => setOfficeLimit(String(useFileOpenPreferences.getState().officeOpenMiB))} />
+      </label>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left">
           <thead><tr className="border-b border-[var(--taomni-divider)] text-[var(--taomni-text-muted)]">

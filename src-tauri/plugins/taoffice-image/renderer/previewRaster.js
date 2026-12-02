@@ -1,4 +1,5 @@
-const MAX_INPUT_BYTES = 32 * 1024 * 1024;
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
+const MAX_INPUT_BYTES = MAX_OFFICE_BYTES;
 const MAX_PIXELS = 24_000_000;
 const MAX_EDGE = 16_384;
 const THUMBNAIL_EDGE = 2048;

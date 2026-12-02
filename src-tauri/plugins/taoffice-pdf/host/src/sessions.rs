@@ -15,7 +15,7 @@ use uuid::Uuid;
 #[cfg(test)]
 mod tests;
 
-const MAX_BYTES: usize = 32 << 20;
+const MAX_BYTES: usize = 512 << 20;
 const CHUNK_BYTES: usize = 768 << 10;
 const MAX_HANDLES: usize = 6;
 const MAX_PAGES: usize = 2500;
@@ -149,7 +149,7 @@ impl PluginHandler for Documents {
                 let Begin { id, size } = request(params)?;
                 if size == 0 || size > MAX_BYTES || documents.len() >= MAX_HANDLES {
                     return Err(invalid(
-                        "PDF input is limited to 32 MiB and six active sessions",
+                        "PDF input is limited to 512 MiB and six active sessions",
                     ));
                 }
                 let Entry::Vacant(entry) = documents.entry(id) else {
@@ -420,7 +420,7 @@ impl Editor {
         }
         .map_err(|error| invalid(error.to_string()))?;
         if bytes.is_empty() || bytes.len() > MAX_BYTES {
-            return Err(invalid("PDF candidates are limited to 32 MiB"));
+            return Err(invalid("PDF candidates are limited to 512 MiB"));
         }
         self.engine
             .check_save(self.document, &bytes)
@@ -465,7 +465,7 @@ impl Editor {
             .extract(self.document, &indices)
             .map_err(|error| invalid(error.to_string()))?;
         if bytes.is_empty() || bytes.len() > MAX_BYTES {
-            return Err(invalid("PDF extracts are limited to 32 MiB"));
+            return Err(invalid("PDF extracts are limited to 512 MiB"));
         }
         Ok(bytes)
     }

@@ -12,6 +12,7 @@ import { basename, sftpOpenPath } from "../../lib/sftp";
 import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, selectModuleDocumentPicture, selectModuleProjectWorkbook, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
 import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
+import { officeOpenBytes } from "../../lib/openFile/preferences";
 import { openFile } from "../../lib/openFile";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
@@ -88,6 +89,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
     setEditLease(undefined);
     setRecovery(undefined);
     if (!enabled || !version) { setInput(undefined); return; }
+    const maxBytes = officeOpenBytes();
     let alive = true;
     const ensureCurrent = () => {
       const current = usePluginFrontendStore.getState();
@@ -108,7 +110,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
     const initialize = async () => {
       if (!readOnly && declaredWrite && ["docx", "xlsx", "pptx", "pdf", "drawio"].includes(extension)) {
         try {
-          editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts);
+          editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts, maxBytes);
           if (!alive) { editLease.close(); return; }
           if (editLease.recoveryError) setEditNotice(editLease.recoveryError);
         } catch (failure) {
@@ -141,9 +143,9 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
           }),
           openDiskVersion: nativeEdit && (async () => {
             ensureCurrent();
-            const observed = await readModuleDocument(path, slug, version);
+            const observed = await readModuleDocument(path, slug, version, maxBytes);
             ensureCurrent();
-            await openReadOnlyDocument(name, observed.bytes, label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
+            await openReadOnlyDocument(name, Array.from(new Uint8Array(await observed.arrayBuffer())), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
           saveCopy: readOnly ? undefined : async (bytes, options) => {
@@ -176,9 +178,9 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
           read: async () => {
             ensureCurrent();
             if (nativeEdit) return nativeEdit.initial;
-            const data = await readModuleDocument(path, slug, version);
+            const data = await readModuleDocument(path, slug, version, maxBytes);
             ensureCurrent();
-            return new Blob([Uint8Array.from(data.bytes)], { type: data.mime });
+            return data;
           },
         },
       });

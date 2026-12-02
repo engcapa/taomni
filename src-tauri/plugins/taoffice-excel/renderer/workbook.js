@@ -1,8 +1,9 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 export const ROWS = 32;
 export const COLUMNS = 12;
 export const XLSX_ROWS = 1048576;
 export const XLSX_COLUMNS = 16384;
-const MAX_BYTES = 16 * 1024 * 1024;
+const MAX_BYTES = MAX_OFFICE_BYTES;
 const CHUNK_BYTES = 768 * 1024;
 
 export function legacyWorkbookFormat(extension) {
@@ -13,7 +14,7 @@ export function legacyWorkbookFormat(extension) {
 export async function openWorkbook(api, source, id, signal) {
   const workbook = await source.read();
   signal.throwIfAborted();
-  if (workbook.size > MAX_BYTES) throw new Error("Workbook preview is limited to 16 MiB.");
+  if (workbook.size > MAX_BYTES) throw new Error("Workbook preview is limited to 512 MiB.");
   const options = { signal };
   const format = legacyWorkbookFormat(source.extension);
   await api.invoke("workbook/begin", { id, size: workbook.size, ...(format ? { format } : {}) }, options);

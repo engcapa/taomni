@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use crate::{Thumbnail, decode_thumbnail};
 
-const MAX_BYTES: usize = 32 * 1024 * 1024;
+const MAX_BYTES: usize = 512 << 20;
 
 thread_local! {
     static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };

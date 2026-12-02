@@ -226,7 +226,7 @@ impl PluginHandler for Workbooks {
                 let Begin { id, size, format } = request(params)?;
                 if size == 0 || size > MAX_INPUT_BYTES {
                     return Err(invalid(
-                        "Workbook preview requires a file between 1 byte and 16 MiB",
+                        "Workbook preview requires a file between 1 byte and 512 MiB",
                     ));
                 }
                 if sessions.len() >= MAX_OPEN {

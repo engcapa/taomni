@@ -61,7 +61,7 @@ export function ProjectInterchange({ source, api, snapshot, importProject, dirty
     signal.throwIfAborted();
     if (!file) return;
     if (file.size > MAX_WORKBOOK_BYTES || !file.name.toLowerCase().endsWith(".xlsx")) {
-      throw new Error(label("请选择 16 MiB 以内的 .xlsx 工作簿。", "Choose an .xlsx workbook up to 16 MiB."));
+      throw new Error(label("请选择 512 MiB 以内的 .xlsx 工作簿。", "Choose an .xlsx workbook up to 512 MiB."));
     }
     const data = await file.arrayBuffer();
     signal.throwIfAborted();

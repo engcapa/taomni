@@ -1692,6 +1692,8 @@
 - `[data-testid="sidebar-tool-taoffice-image"]` — interactive — F-FILEOPEN-1.sidebar-tool-taoffice-image
 - `[data-testid="sidebar-tool-taoffice-video"]` — interactive — F-FILEOPEN-1.sidebar-tool-taoffice-video
 - `[data-testid="document-workspace"]` — display — F-FILEOPEN-1.document-workspace
+- `[data-testid="taoffice-open-file"]` — interactive — F-FILEOPEN-1.taoffice-open-file
+- `[data-testid="taoffice-workspace-toolbar"]` — display — F-FILEOPEN-1.taoffice-workspace-toolbar
 - `[data-testid="document-workspace-open"]` — interactive — F-FILEOPEN-1.document-workspace-open
 - `[data-testid="taoffice-drawio-editor"]` — display — F-FILEOPEN-1.taoffice-drawio-editor
 - `[data-testid="taoffice-drawio-canvas"]` — display — F-FILEOPEN-1.taoffice-drawio-canvas
@@ -2363,6 +2365,7 @@
 - `[data-testid="file-open-image-template"]` — interactive — F-FILEOPEN-1.file-open-image-template
 - `[data-testid="file-open-convert-tables"]` — interactive — F-FILEOPEN-1.file-open-convert-tables
 - `[data-testid="file-open-wrap"]` — interactive — F-FILEOPEN-1.file-open-wrap
+- `[data-testid="file-open-office-limit"]` — interactive — F-FILEOPEN-1.file-open-office-limit
 - `[data-testid="file-open-font-size"]` — interactive — F-FILEOPEN-1.file-open-font-size
 - `[data-testid="html-preview-proxy-mode"]` — interactive — F-FILEOPEN-1.html-preview-proxy-mode
 - `[data-testid="html-preview-custom-proxy-panel"]` — display — F-FILEOPEN-1.html-preview-custom-proxy-panel

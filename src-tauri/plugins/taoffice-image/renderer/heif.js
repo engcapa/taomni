@@ -1,7 +1,8 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import workerSource from "./heif.worker.js?raw";
 
 const WASM_URL = new URL(/* @vite-ignore */ "./heif.wasm", import.meta.url);
-const MAX_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = MAX_OFFICE_BYTES;
 const MAX_AXIS = 1600;
 const MAX_PNG_BYTES = 12 * 1024 * 1024;
 const DECODE_TIMEOUT_MS = 25_000;

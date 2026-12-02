@@ -11,7 +11,8 @@ use image::{
 };
 use serde::Deserialize;
 
-pub const MAX_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_INPUT_BYTES: usize = 512 << 20;
+const MAX_OUTPUT_BYTES: usize = 32 << 20;
 const PREVIEW_EDGE: u32 = 1440;
 const MAX_EDGE: u32 = 8192;
 const MAX_PIXELS: u64 = 16 * 1024 * 1024;
@@ -79,7 +80,7 @@ pub struct Encoded {
 
 impl Raster {
     pub fn decode(bytes: &[u8]) -> Result<Self, RasterError> {
-        if bytes.is_empty() || bytes.len() > MAX_BYTES {
+        if bytes.is_empty() || bytes.len() > MAX_INPUT_BYTES {
             return Err(RasterError::Limits);
         }
         let format = image::guess_format(bytes).map_err(|_| RasterError::Format)?;
@@ -231,7 +232,7 @@ struct LimitedOutput(Vec<u8>);
 
 impl Write for LimitedOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > MAX_BYTES.saturating_sub(self.0.len()) {
+        if bytes.len() > MAX_OUTPUT_BYTES.saturating_sub(self.0.len()) {
             return Err(io::Error::new(
                 io::ErrorKind::FileTooLarge,
                 "Image copy exceeds 32 MiB",

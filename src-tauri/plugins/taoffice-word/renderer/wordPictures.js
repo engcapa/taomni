@@ -37,13 +37,18 @@ function mediaPaths(parts, part) {
   return paths;
 }
 
-function imageSource(bytes, path, width, height) {
+function imageSource(bytes, path, width, height, urls) {
   const ext = path.split(".").at(-1).toLowerCase();
   if (ext === "wmf" || ext === "emf") {
     const svg = wordMetafileSvg(bytes, ext, width, height);
     return svg && "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
   if (!Object.hasOwn(mediaTypes, ext)) return null;
+  if (urls && bytes.length >= 256 * 1024) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/" + mediaTypes[ext] }));
+    urls.push(url);
+    return url;
+  }
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 8192) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
@@ -95,7 +100,7 @@ function dimension(value) {
 
 // Picture references belong to the containing part. Record the adjacent text
 // spans so editing an earlier run also moves its following inline picture.
-export function wordBodyPictures(model, parts, part = "word/document.xml") {
+export function wordBodyPictures(model, parts, part = "word/document.xml", urls) {
   const paths = mediaPaths(parts, part);
   const sources = new Map();
   const byParagraph = new Map();
@@ -124,7 +129,7 @@ export function wordBodyPictures(model, parts, part = "word/document.xml") {
       const extent = frame && Array.from(frame.children).find(child => child.localName === "extent");
       const width = dimension(extent?.getAttribute("cx")) ?? vmlSize(frame, "width");
       const height = dimension(extent?.getAttribute("cy")) ?? vmlSize(frame, "height");
-      if (!sources.has(path)) sources.set(path, imageSource(parts[path], path, width, height));
+      if (!sources.has(path)) sources.set(path, imageSource(parts[path], path, width, height, urls));
       const src = sources.get(path);
       if (!src) continue;
       if (alternate) selectedBranches.set(alternate, branch);

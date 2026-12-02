@@ -11,7 +11,7 @@ Office 365 是产品体验的对齐目标。本机 WPS 桌面版用于实测其�
 
 本机测试用例
 
-在本机当前操作系统先跑受影响的前端和 Rust 单元测试、pnpm check:refactor 和对应模块生产构建，再实际运行受影响的 Browser、Native 用例，以及 ui-contract 和完整 crash-regression。按功能、界面和交互变更补充或调整用例。通过本机验证后再推送候选，GitHub Browser 和 Native 可累积多个功能后合批运行。
+在本机当前操作系统先跑受影响的前端和 Rust 单元测试、pnpm check:refactor 和对应模块生产构建，再实际运行受影响的 Browser、Native 用例，以及 ui-contract 和完整 crash-regression。按功能、界面和交互变更补充或调整用例。先在本机 Linux 用 Browser 和匹配源码的签名 Native 验证受影响的功能，修复相关失败后推送同分支候选。macOS、Windows 累积多项功能后通过 GitHub 合批验证，保留各自的原始回执。
 
 Native 用匹配候选源码的 QA release 和签名插件包，为 com.taomni.app.qa 设置独立数据、配置和缓存目录。在 X11 环境用 Xvfb 新建显示会话，设置 DISPLAY=:n，并通过 dbus-run-session 启动独立 D-Bus，让 QA 窗口、键鼠和剪贴板与日常桌面隔离。本机缺 SSH/SFTP 服务、夹具或测试账号时，相关用例可先跳过并记录原因。保留回执和失败现场，及时清理可重建产物与重复下载。
 
@@ -53,7 +53,7 @@ Excel 已发出的运行截至交接仍在陆续出分片。46863020707 对应 a
 
 2）检查当前可用空间，按第一节要求完成本机验证，保留候选对应的回执和原应用读回。
 
-3）候选推送后，用 gh 从可信分支手动调度 qa-ui-auto-platforms.yml，传完整候选 head、scope=selected、modes=browser,native、native_release=true、tags=taoffice,calculator。按批次统一跑 Linux、Windows，按跨平台验收计划补 macOS。工作流会追加 ui-contract 和 crash-regression。取得 run ID 立刻启动 .agents/skills/qa-ui-auto/scripts/ci_live_monitor.py，分片一结束就下载核对。相关失败修复后用新候选复跑，按 qa-ui-auto-tests/ci/README.md 保存对应源码和原始回执。共享菜单修正、Word 和 PPT 的最新检查点仍待这一轮匹配源码的签名验证。
+3）积累多项已在 Linux 本机验过的功能后，用 gh 从可信分支手动调度 qa-ui-auto-platforms.yml，传完整候选 head、scope=selected、modes=browser,native、native_release=true、tags=taoffice,calculator。按批次统一跑 Windows、macOS；发布需要的 Linux 托管证据随批次补齐。工作流会追加 ui-contract 和 crash-regression。取得 run ID 立刻启动 .agents/skills/qa-ui-auto/scripts/ci_live_monitor.py，分片一结束就下载核对。相关失败修复后用新候选复跑，按 qa-ui-auto-tests/ci/README.md 保存对应源码和原始回执。共享菜单修正、Word 和 PPT 的最新检查点仍待这一轮匹配源码的签名验证。
 
 4）按 TASK 和 AC 更新真实状态，补齐浅深主题与字号端点的验证、Microsoft 365 原应用语料、AC-11 的三个继续编辑工作流、V-05 时延和包体、四个目标平台签名包、V-06 对应源码的 G1 至 G11 证据。开发目标目前暂停，恢复时以全部设计项实现且验证通过为完成条件。
 

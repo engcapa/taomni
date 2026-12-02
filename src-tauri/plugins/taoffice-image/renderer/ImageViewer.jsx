@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 export { createDocument } from "./createDocument.js";
 
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
@@ -60,7 +61,7 @@ function ThumbnailViewer({ source, label, locale }) {
     timeout: label("读取此 HEIC 照片超时。请重试或用系统应用打开。", "This HEIC photo took too long to read. Retry or open it in the system app."),
     engine: label("无法加载 HEIC 解码器。", "Could not load the HEIC decoder."),
     empty: label("文件内容为空。", "The image file is empty."),
-    size: label("图片文件超过 32 MiB 的预览上限。", "The image exceeds the 32 MiB preview limit."),
+    size: label("图片文件超过 512 MiB 的预览上限。", "The image exceeds the 512 MiB preview limit."),
   };
   const chineseErrors = {
     "raw-format": "无法读取此相机 RAW 文件的目录。",
@@ -85,6 +86,7 @@ function ThumbnailViewer({ source, label, locale }) {
   });
   return <section className="taoffice-image" data-testid="taoffice-image-viewer" aria-label={source.name} aria-busy={loading}>
     <div className="taoffice-image-tools">
+      <WorkspaceFileSlot />
       <span>{label("只读预览", "Read-only preview")}</span>
       {!loading && state.url && <>
         <span data-testid="taoffice-image-preview-source">{origins[state.origin]}</span>

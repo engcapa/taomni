@@ -188,6 +188,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-021", "TC-TAOFFICE-022", "TC-TAOFFICE-061", "TC-TAOFFICE-062", "TC-TAOFFICE-066",
         "TC-TAOFFICE-067", "TC-TAOFFICE-101", "TC-TAOFFICE-102", "TC-TAOFFICE-103", "TC-TAOFFICE-104",
         "TC-TAOFFICE-111", "TC-TAOFFICE-112", "TC-TAOFFICE-113", "TC-TAOFFICE-114",
+        "TC-TAOFFICE-124", "TC-TAOFFICE-125",
     }:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."

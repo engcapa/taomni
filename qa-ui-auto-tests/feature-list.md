@@ -17859,6 +17859,12 @@ controls:
   - id: document-workspace
     selector: '[data-testid="document-workspace"]'
     kind: display
+  - id: taoffice-open-file
+    selector: '[data-testid="taoffice-open-file"]'
+    kind: interactive
+  - id: taoffice-workspace-toolbar
+    selector: '[data-testid="taoffice-workspace-toolbar"]'
+    kind: display
   - id: document-workspace-open
     selector: '[data-testid="document-workspace-open"]'
     kind: interactive
@@ -19883,6 +19889,9 @@ controls:
     kind: interactive
   - id: file-open-wrap
     selector: '[data-testid="file-open-wrap"]'
+    kind: interactive
+  - id: file-open-office-limit
+    selector: '[data-testid="file-open-office-limit"]'
     kind: interactive
   - id: file-open-font-size
     selector: '[data-testid="file-open-font-size"]'

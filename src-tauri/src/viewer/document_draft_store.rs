@@ -1,5 +1,6 @@
+use super::MAX_DOCUMENT_BYTES;
 use super::{
-    document_target::{MAX_DOCUMENT_BYTES, digest, io_error},
+    document_target::{digest, io_error},
     filesystem::bounded_read,
     paths::ScopedRoot,
 };
@@ -18,7 +19,8 @@ const FORMAT_VERSION: u32 = 1;
 const SEALED_FORMAT_VERSION: u32 = 2;
 const PLAIN_SUFFIX: &str = ".draft";
 const SEALED_SUFFIX: &str = ".sealed-draft";
-const MAX_COMPRESSED_BYTES: usize = 16 << 20;
+// A stored Office package can contain already-compressed images and video.
+const MAX_COMPRESSED_BYTES: usize = MAX_DOCUMENT_BYTES as usize + (2 << 20);
 const MAX_HEADER_BYTES: usize = 4096;
 const MAX_DRAFTS: usize = 20;
 
@@ -126,7 +128,7 @@ impl DraftStore {
         }
         if candidate.is_empty() || candidate.len() as u64 > MAX_DOCUMENT_BYTES {
             return Err(
-                "too_large: Draft checkpoints must fit in 32 MiB before compression".into(),
+                "too_large: Draft checkpoints must fit in 512 MiB before compression".into(),
             );
         }
         let protected = vault.is_some();
@@ -155,7 +157,7 @@ impl DraftStore {
                 .map_err(|error| io_error("compress document draft", error))?,
         );
         if compressed.len() > MAX_COMPRESSED_BYTES {
-            return Err("too_large: Compressed document drafts must fit in 16 MiB".into());
+            return Err("too_large: Compressed document draft exceeds its storage budget".into());
         }
         let version = DraftVersion {
             draft_id,
@@ -258,7 +260,7 @@ impl DraftStore {
         let limit = MAX_COMPRESSED_BYTES + vault.map_or(0, |_| PDF_DRAFT_ENVELOPE_BYTES);
         let payload = bounded_read(&mut file, limit as u64)?;
         if payload.len() > limit {
-            return Err("too_large: The compressed draft exceeds 16 MiB".into());
+            return Err("too_large: The compressed draft exceeds its storage budget".into());
         }
         let compressed = if let Some(vault) = vault {
             let header = serde_json::to_vec(&version)

@@ -173,6 +173,35 @@ async fn viewer_document_read(
 }
 
 #[tauri::command]
+async fn viewer_document_read_binary(
+    path: String,
+    slug: String,
+    version: String,
+    max_bytes: Option<u64>,
+    state: State<'_, AppState>,
+) -> Result<tauri::ipc::Response, String> {
+    let registry = state.plugins.clone();
+    let profile = state.core.paths.clone();
+    on_worker(move || {
+        let path = viewer::document_access::approved_path(
+            &registry,
+            &[&profile.data, &profile.config, &profile.cache],
+            &path,
+            &slug,
+            &version,
+        )?;
+        let data = viewer::read_with_limit(
+            &viewer::display_path(&path),
+            viewer::document_open_limit(max_bytes)?,
+        )?;
+        Ok(tauri::ipc::Response::new(
+            viewer::document_commit::pack_info(&data.mime, &data.bytes)?,
+        ))
+    })
+    .await
+}
+
+#[tauri::command]
 async fn viewer_document_save_copy(
     path: String,
     slug: String,
@@ -213,6 +242,47 @@ async fn viewer_document_save_copy(
     .await
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CopyRequest {
+    path: String,
+    slug: String,
+    version: String,
+    output_extension: Option<String>,
+}
+
+#[tauri::command]
+async fn viewer_document_save_copy_binary(
+    request: tauri::ipc::Request<'_>,
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let header = request
+        .headers()
+        .get("x-document-copy")
+        .and_then(|value| value.to_str().ok())
+        .ok_or("Missing copy metadata")?;
+    let meta: CopyRequest =
+        serde_json::from_str(&urlencoding::decode(header).map_err(|_| "Invalid copy metadata")?)
+            .map_err(|_| "Invalid copy metadata")?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Document copies require binary bytes".into());
+    };
+    if bytes.len() as u64 > viewer::MAX_DOCUMENT_BYTES {
+        return Err("too_large: Document copies must fit in 512 MiB".into());
+    }
+    viewer_document_save_copy(
+        meta.path,
+        meta.slug,
+        meta.version,
+        bytes.clone(),
+        meta.output_extension,
+        window,
+        state,
+    )
+    .await
+}
+
 #[tauri::command]
 async fn viewer_document_select_picture(
     path: String,
@@ -245,6 +315,7 @@ async fn viewer_document_select_picture(
 
 #[tauri::command]
 async fn viewer_document_select_project_workbook(
+    max_bytes: Option<u64>,
     path: String,
     version: String,
     window: Window,
@@ -271,7 +342,8 @@ async fn viewer_document_select_project_workbook(
             return Ok(None);
         };
         approved()?;
-        viewer::document_workbook::read(&selected, &roots).map(Some)
+        viewer::document_workbook::read(&selected, &roots, viewer::document_open_limit(max_bytes)?)
+            .map(Some)
     })
     .await
 }
@@ -442,7 +514,9 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_archive_job_resume"
             | "viewer_archive_job_discard"
             | "viewer_media_open"
+            | "viewer_document_read_binary"
             | "viewer_document_read"
+            | "viewer_document_save_copy_binary"
             | "viewer_document_save_copy"
             | "viewer_document_select_picture"
             | "viewer_document_select_project_workbook"
@@ -478,7 +552,9 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_archive_job_resume,
         crate::commands::viewer::viewer_archive_job_discard,
         crate::commands::viewer::viewer_media_open,
+        crate::commands::viewer::viewer_document_read_binary,
         crate::commands::viewer::viewer_document_read,
+        crate::commands::viewer::viewer_document_save_copy_binary,
         crate::commands::viewer::viewer_document_save_copy,
         crate::commands::viewer::viewer_document_select_picture,
         crate::commands::viewer::viewer_document_select_project_workbook,

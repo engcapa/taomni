@@ -1,6 +1,7 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { PermissionFlag } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-export const MAX_EXPORTED_BYTES = 32 * 1024 * 1024;
+export const MAX_EXPORTED_BYTES = MAX_OFFICE_BYTES;
 const SUPPORTED = new Set(["text", "checkbox", "combobox", "listbox"]);
 
 export async function loadForm(pdf) {

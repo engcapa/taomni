@@ -8,7 +8,7 @@ use std::{io::Cursor, sync::Arc};
 use taomni_plugin_api::RpcError;
 use zip::ZipArchive;
 
-pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_INPUT_BYTES: usize = 512 << 20;
 pub const WINDOW_ROWS: u32 = 32;
 pub const WINDOW_COLUMNS: u32 = 12;
 pub(super) const MAX_ENTRY_BYTES: u64 = 24 * 1024 * 1024;
@@ -93,7 +93,7 @@ pub(super) fn check_package<'a>(bytes: &'a [u8], open_error: &str) -> Result<Sou
     for index in 0..zip.len() {
         let part = zip.by_index_raw(index).map_err(invalid)?;
         let name = part.name().map_err(invalid)?.into_owned();
-        if part.encrypted() || !names.insert(name) {
+        if part.encrypted() || !names.insert(name.clone()) {
             return Err(invalid(
                 "The workbook contains an encrypted or duplicate part",
             ));
@@ -102,8 +102,8 @@ pub(super) fn check_package<'a>(bytes: &'a [u8], open_error: &str) -> Result<Sou
         let compressed = part.compressed_size();
         compressed_total = compressed_total.saturating_add(compressed);
         expanded_total = expanded_total.saturating_add(size);
-        if size > MAX_ENTRY_BYTES
-            || expanded_total > MAX_EXPANDED_BYTES
+        if (size > MAX_ENTRY_BYTES && !name.starts_with("xl/media/"))
+            || expanded_total > MAX_EXPANDED_BYTES + bytes.len() as u64
             || compressed_total > bytes.len() as u64
         {
             return Err(invalid("The workbook exceeds the expanded preview limit"));

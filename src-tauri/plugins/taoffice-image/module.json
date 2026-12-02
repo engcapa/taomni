@@ -3,7 +3,7 @@
   "slug": "taoffice-image",
   "name": "TaOffice Image",
   "description": "Edit PNG and JPEG images and preview HEIC photos, Photoshop files and camera RAW images.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

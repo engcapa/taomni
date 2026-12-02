@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
 import { VideoExport } from "./VideoExport.js";
 import { outputFormats } from "./conversion.js";
@@ -122,7 +123,7 @@ export default function MediaPlayer({ document: source, active, api }) {
 
   return h("section", { ref: diagnostics.section, "data-testid": "taoffice-media", "aria-label": source.name, className: "taoffice-media" },
     h("style", null, styles),
-    h("h2", null, source.name),
+    h("div", { className: "taoffice-media-mode" }, h(WorkspaceFileSlot), h("h2", null, source.name)),
     source.extension === "mkv" && h("label", { className: "taoffice-media-mode" },
       label("播放方式", "Playback mode"),
       h("select", { className: "taomni-input", "data-testid": "taoffice-media-playback-mode",

@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import workerSource from "./raster.worker.js?raw";
 
 const engineUrl = new URL(/* @vite-ignore */ "./heif.wasm", import.meta.url);
@@ -6,7 +7,7 @@ const maxBytes = 32 * 1024 * 1024;
 export async function openRasterSession(source, signal) {
   const file = await source.read();
   signal.throwIfAborted();
-  if (!file.size || file.size > maxBytes) throw new Error("limits");
+  if (!file.size || file.size > MAX_OFFICE_BYTES) throw new Error("limits");
   const response = await fetch(engineUrl, { signal });
   if (!response.ok) throw new Error("engine");
   const [input, wasm] = await Promise.all([file.arrayBuffer(), response.arrayBuffer()]);

@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../runtime";
-import { viewerReadBytes, type ViewerBytes } from "../viewer";
+import { officeOpenBytes } from "./preferences";
+import { DOCUMENT_SAVE_LIMIT, unpackDocument } from "./documentEdit";
+import { type ViewerBytes } from "../viewer";
 
 type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio" | "vsdx" | "png" | "jpg";
 export interface ModuleSaveCopyOptions { extension?: CopyExtension }
@@ -18,8 +20,14 @@ export function moduleCopyExtensions(slug: string): readonly CopyExtension[] | u
 
 export interface MediaSourceLease { url: string; close: () => void }
 
-export function readModuleDocument(path: string, slug: string, version: string): Promise<ViewerBytes> {
-  return isTauriRuntime() ? invoke("viewer_document_read", { path, slug, version }) : viewerReadBytes(path);
+export async function readModuleDocument(path: string, slug: string, version: string, maxBytes = officeOpenBytes()): Promise<Blob> {
+  if (!isTauriRuntime()) {
+    const { readPreviewDocument } = await import("../../stubs/documentEdit");
+    return readPreviewDocument(path, maxBytes);
+  }
+  const response = await invoke<ArrayBuffer>("viewer_document_read_binary", { path, slug, version, maxBytes });
+  const { info: mime, bytes } = unpackDocument<string>(response);
+  return new Blob([bytes], { type: mime });
 }
 
 export async function selectModuleDocumentPicture(path: string, version: string): Promise<File | null> {
@@ -28,15 +36,15 @@ export async function selectModuleDocumentPicture(path: string, version: string)
 }
 
 export async function selectModuleProjectWorkbook(path: string, version: string): Promise<File | null> {
-  const selected = await invoke<(ViewerBytes & { name: string }) | null>("viewer_document_select_project_workbook", { path, version });
+  const selected = await invoke<(ViewerBytes & { name: string }) | null>("viewer_document_select_project_workbook", { path, version, maxBytes: officeOpenBytes() });
   return selected ? new File([Uint8Array.from(selected.bytes)], selected.name, { type: selected.mime }) : null;
 }
 
 export function saveModuleDocumentCopy(
   path: string, name: string, slug: string, version: string, bytes: Uint8Array, options?: ModuleSaveCopyOptions,
 ): Promise<string | null> {
-  if (!bytes.length || bytes.length > 32 * 1024 * 1024) {
-    return Promise.reject(new Error("Document copies are limited to 32 MiB."));
+  if (!bytes.length || bytes.length > DOCUMENT_SAVE_LIMIT) {
+    return Promise.reject(new Error("Document copies are limited to 512 MiB."));
   }
   const outputExtension = options?.extension;
   if (outputExtension !== undefined && (!moduleCopyExtensions(slug)?.includes(outputExtension)
@@ -44,7 +52,8 @@ export function saveModuleDocumentCopy(
     return Promise.reject(new Error("The requested document copy format is unavailable."));
   }
   if (isTauriRuntime()) {
-    return invoke("viewer_document_save_copy", { path, slug, version, bytes: Array.from(bytes), outputExtension });
+    const metadata = encodeURIComponent(JSON.stringify({ path, slug, version, outputExtension }));
+    return invoke("viewer_document_save_copy_binary", bytes, { headers: { "x-document-copy": metadata } });
   }
   const filename = name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {
     const defaultExtension = slug === "taoffice-project" && extension.toLowerCase() === "mpx" ? "xml" : extension;
@@ -72,7 +81,7 @@ export async function openDocumentMedia(path: string, mime: string, slug: string
     const { token, url } = await invoke<{ token: string; url: string }>("viewer_media_open", { path, slug, version });
     return { url, close: () => { void invoke("viewer_media_close", { token }).catch(() => {}); } };
   }
-  const data = await viewerReadBytes(path);
-  const url = URL.createObjectURL(new Blob([Uint8Array.from(data.bytes)], { type: mime }));
+  const data = await readModuleDocument(path, slug, version);
+  const url = URL.createObjectURL(data.slice(0, data.size, mime));
   return { url, close: () => URL.revokeObjectURL(url) };
 }

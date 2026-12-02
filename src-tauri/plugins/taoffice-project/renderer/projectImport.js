@@ -45,7 +45,7 @@ async function convert(api, file, signal, method, maxOutput) {
 export async function readProject(api, source, signal) {
   const file = await source.read();
   signal.throwIfAborted();
-  if (file.size > MAX_PROJECT_BYTES) throw new Error("Project preview is limited to 8 MiB.");
+  if (file.size > MAX_PROJECT_BYTES) throw new Error("Project preview is limited to 512 MiB.");
   if (source.extension === "mpp") throw new Error("MPP is available as an export format.");
   if (source.extension !== "mpx") return new Uint8Array(await file.arrayBuffer());
   return convert(api, file, signal, "project/convert", MAX_PROJECT_BYTES);

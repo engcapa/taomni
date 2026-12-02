@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n";
 import { deferred, moduleRecord } from "../../lib/tests/pluginFrontendHarness";
 import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
-import { viewerReadBytes, type ViewerBytes } from "../../lib/viewer";
+import { readModuleDocument } from "../../lib/openFile/mediaStream";
 import { sftpOpenPath } from "../../lib/sftp";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { ModuleDocumentPane, type ModuleDocumentInput } from "./ModuleDocumentPane";
@@ -19,7 +19,9 @@ vi.mock("../../lib/sftp", async (original) => ({
   ...await original<typeof import("../../lib/sftp")>(), sftpOpenPath: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../lib/settingsNavigation", () => ({ openSettingsSection: vi.fn() }));
-vi.mock("../../lib/viewer", () => ({ viewerReadBytes: vi.fn() }));
+vi.mock("../../lib/openFile/mediaStream", async (original) => ({
+  ...await original<typeof import("../../lib/openFile/mediaStream")>(), readModuleDocument: vi.fn(),
+}));
 
 const viewer = { path: "/tmp/ledger.xlsx", kind: "document" as const };
 const slug = "taoffice-excel";
@@ -41,7 +43,7 @@ afterEach(cleanup);
 it("shows the document owner and lets the user explicitly open the store or system app", async () => {
   render(<ModuleDocumentPane viewer={viewer} active />);
   expect(screen.getByText("Excel is not installed")).toBeVisible();
-  expect(viewerReadBytes).not.toHaveBeenCalled();
+  expect(readModuleDocument).not.toHaveBeenCalled();
   expect(sftpOpenPath).not.toHaveBeenCalled();
   act(() => install("disabled"));
   expect(screen.getByText("Excel is disabled")).toBeVisible();
@@ -59,19 +61,19 @@ it("invalidates pending reads and prevents another read after disable or close",
   expect(screen.getByTestId("document-readonly")).toBeVisible();
   expect(attached.readOnly).toBe(true);
   const first = attached;
-  const pending = deferred<ViewerBytes>();
-  vi.mocked(viewerReadBytes).mockReturnValueOnce(pending.promise);
+  const pending = deferred<Blob>();
+  vi.mocked(readModuleDocument).mockReturnValueOnce(pending.promise);
   const read = first.read();
-  expect(viewerReadBytes).toHaveBeenCalledWith(viewer.path);
+  expect(readModuleDocument).toHaveBeenCalledWith(viewer.path, slug, expect.any(String), 128 << 20);
   act(() => install("disabled"));
-  pending.resolve({ bytes: [42], mime: "application/octet-stream", size: 1 });
+  pending.resolve(new Blob([Uint8Array.of(42)]));
   await expect(read).rejects.toMatchObject({ name: "AbortError" });
   await expect(first.read()).rejects.toMatchObject({ name: "AbortError" });
   act(() => install("enabled"));
   expect(attached).not.toBe(first);
   view.unmount();
   await expect(attached.read()).rejects.toMatchObject({ name: "AbortError" });
-  expect(viewerReadBytes).toHaveBeenCalledTimes(1);
+  expect(readModuleDocument).toHaveBeenCalledTimes(1);
 });
 
 it("offers conversion destinations only to the authorized writable document", async () => {
@@ -97,7 +99,7 @@ it.each([
 ])("grants read-only document access for $extension", async (owner) => {
   install("enabled", owner);
   const path = `/tmp/sample.${owner.extension.toUpperCase()}`;
-  vi.mocked(viewerReadBytes).mockResolvedValueOnce({ bytes: [80, 75], mime: "application/octet-stream", size: 2 });
+  vi.mocked(readModuleDocument).mockResolvedValueOnce(new Blob([Uint8Array.of(80, 75)]));
   render(<ModuleDocumentPane viewer={{ ...viewer, path }} active />);
 
   expect(screen.getByRole("status")).toHaveTextContent("Read-only preview for macro-enabled files");
@@ -106,7 +108,7 @@ it.each([
   expect(attached.saveCopy).toBeUndefined();
   expect(attached.trackDraft).toBeUndefined();
   expect(await attached.read()).toHaveProperty("size", 2);
-  expect(viewerReadBytes).toHaveBeenCalledWith(path);
+  expect(readModuleDocument).toHaveBeenCalledWith(path, owner.slug, expect.any(String), 128 << 20);
 });
 
 it("offers Visio export formats from a writable source and revokes the copy lease for read-only sources", async () => {

@@ -149,9 +149,20 @@ steps:
     contains: '"associations":{}'
 - assert_no_runtime_errors: null
 - screenshot: global-file-settings-reset.png
+- fill: {selector: '[data-testid="file-open-office-limit"]', value: '192'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"officeOpenMiB":192'}
+- click: '[data-testid="file-open-settings-reset"]'
+- assert_attribute: {selector: '[data-testid="file-open-office-limit"]', name: value, equals: '128'}
 verification:
   review: reviewed
   requirements:
+  - id: document-open-limit
+    requirement: File open settings persist the selected TaOffice limit and reset to 128 MiB.
+    actions: [60, 62]
+    checkpoints:
+    - {step: 61, expectation: The selected 192 MiB limit is persisted.}
+    - {step: 63, expectation: Restore defaults displays 128 MiB.}
+    results: [61, 63]
   - id: R1
     requirement: Project tree uses the shared workspace viewer and activates rather than duplicating it.
     actions:

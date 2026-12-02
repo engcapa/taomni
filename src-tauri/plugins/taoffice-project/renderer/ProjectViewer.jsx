@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 export { createDocument } from "./createDocument.js";
 
 import { MAX_TASK_NAME, parseProject, projectCopy } from "./projectXml.js";
@@ -51,6 +52,7 @@ export default function ProjectViewer({ document: source, active, api }) {
       : state.error ? <div role="alert" data-testid="taoffice-project-error">
           <p>{label("无法打开项目。", "Could not open the project.")} {state.error}</p>
           <div className="taoffice-project-toolbar">
+      <WorkspaceFileSlot />
             <button type="button" className="taomni-btn" data-testid="taoffice-project-retry" onClick={() => {
               setSystemError("");
               setRetry((value) => value + 1);
