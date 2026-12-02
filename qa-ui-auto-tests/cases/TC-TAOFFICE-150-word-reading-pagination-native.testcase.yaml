@@ -26,6 +26,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-reading.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: frames[0].document.querySelectorAll('.taoffice-word-page-wrapper > section').length === 7
@@ -78,23 +79,23 @@ verification:
   - id: word-preview-page-flow
     ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
     requirement: Natural wrapping, explicit breaks, section numbering, and page decorations stay aligned when navigating and zooming in reading view.
-    actions: [18, 27, 30, 32, 36]
+    actions: [18, 28, 31, 33, 37]
     checkpoints:
-    - {step: 20, expectation: Reading displays seven physical sheets.}
-    - {step: 21, expectation: The long paragraph continues with Scope 15 on the second sheet and keeps the final line there.}
-    - {step: 22, expectation: The continuous section shares sheet 2 and the explicit break leaves dispatch on sheet 3.}
-    - {step: 23, expectation: Sheet 4 is blank and the odd and even sections and appendix start on sheets 5 through 7.}
-    - {step: 24, expectation: The footer field counts seven sheets and the appendix restarts the page label at 9.}
-    - {step: 25, expectation: The original header appears on each content sheet.}
-    - {step: 28, expectation: Keyboard zoom shows 110 percent.}
-    - {step: 29, expectation: Zoom keeps the paragraph and physical sheet associations.}
-    - {step: 31, expectation: The search input receives focus.}
-    - {step: 33, expectation: Find reports one result on the continued paragraph.}
-    - {step: 34, expectation: The visible hit is highlighted on sheet 2.}
-    - {step: 37, expectation: Closing Find returns focus to its ribbon command.}
-    - {step: 38, expectation: Reading and searching preserve the original DOCX bytes.}
-    - {step: 39, expectation: The workflow raises no runtime errors.}
-    results: [20, 21, 22, 23, 24, 25, 28, 29, 31, 33, 34, 37, 38, 39]
+    - {step: 21, expectation: Reading displays seven physical sheets.}
+    - {step: 22, expectation: The long paragraph continues with Scope 15 on the second sheet and keeps the final line there.}
+    - {step: 23, expectation: The continuous section shares sheet 2 and the explicit break leaves dispatch on sheet 3.}
+    - {step: 24, expectation: Sheet 4 is blank and the odd and even sections and appendix start on sheets 5 through 7.}
+    - {step: 25, expectation: The footer field counts seven sheets and the appendix restarts the page label at 9.}
+    - {step: 26, expectation: The original header appears on each content sheet.}
+    - {step: 29, expectation: Keyboard zoom shows 110 percent.}
+    - {step: 30, expectation: Zoom keeps the paragraph and physical sheet associations.}
+    - {step: 32, expectation: The search input receives focus.}
+    - {step: 34, expectation: Find reports one result on the continued paragraph.}
+    - {step: 35, expectation: The visible hit is highlighted on sheet 2.}
+    - {step: 38, expectation: Closing Find returns focus to its ribbon command.}
+    - {step: 39, expectation: Reading and searching preserve the original DOCX bytes.}
+    - {step: 40, expectation: The workflow raises no runtime errors.}
+    results: [21, 22, 23, 24, 25, 26, 29, 30, 32, 34, 35, 38, 39, 40]
   visual:
   - {check: Word paper layout and footer placement, method: automated, reason: The report captures the rendered Word sheets.}
   native:

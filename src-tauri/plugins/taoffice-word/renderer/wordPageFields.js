@@ -1,3 +1,4 @@
+import { wordBodyPictures } from "./wordPictures.js";
 import { wordPageFieldValue } from "./wordPageNumbers.js";
 import { wordCharacterStyle, wordRunTypography } from "./wordTypography.js";
 
@@ -23,13 +24,13 @@ function pageField(instruction) {
   return { name, format };
 }
 
-function parseWordFields(parts, ns, createReplacement) {
+function parseWordFields(parts, ns, createReplacement, includePlain = false) {
   const decoder = new TextDecoder();
   const parser = new DOMParser();
   for (const [path, bytes] of Object.entries(parts)) {
     if (!PART_PATH.test(path)) continue;
     const xml = decoder.decode(bytes);
-    if (!/\b(?:fldChar|fldSimple)\b/u.test(xml)) continue;
+    if (!includePlain && !/\b(?:fldChar|fldSimple)\b/u.test(xml)) continue;
     const root = parser.parseFromString(xml, "application/xml").documentElement;
     if (root.namespaceURI !== ns || !["hdr", "ftr"].includes(root.localName)) continue;
     for (const paragraph of [...root.getElementsByTagNameNS(ns, "p")]) {
@@ -154,14 +155,22 @@ export function readWordPageFields(parts, model) {
   const { ns, child, attr } = model;
   const fields = new Map();
   const source = [];
-  parseWordFields(parts, ns, (path, xml, paragraph) => (field) => {
-    const marker = fieldMarker(xml, fields.size);
-    fields.set(marker, field);
-    if (["hdr", "ftr"].includes(paragraph.parentElement.localName) && source.at(-1)?.paragraph !== paragraph) {
+  const pictures = new Map();
+  parseWordFields(parts, ns, (path, xml, paragraph) => {
+    if (["hdr", "ftr"].includes(paragraph.parentElement.localName)) {
       source.push({ path, paragraph });
+      if (!pictures.has(path)) {
+        const nodes = [...paragraph.ownerDocument.getElementsByTagNameNS(ns, "p")];
+        pictures.set(path, new Map([...wordBodyPictures({ ns, nodes }, parts, path)]
+          .map(([index, images]) => [nodes[index], images])));
+      }
     }
-    return marker;
-  });
+    return (field) => {
+      const marker = fieldMarker(xml, fields.size);
+      fields.set(marker, field);
+      return marker;
+    };
+  }, true);
   const decorations = new Map();
   for (const { path, paragraph } of source) {
     const properties = child(paragraph, "pPr");
@@ -174,6 +183,10 @@ export function readWordPageFields(parts, model) {
       const field = fields.get(text.textContent);
       return field ? { style, field } : { style, text: text.textContent };
     });
+    for (const image of [...(pictures.get(path)?.get(paragraph) ?? [])].reverse()) {
+      runs.splice(image.spans, 0, { image });
+    }
+    if (!runs.length) continue;
     if (!decorations.has(path)) decorations.set(path, []);
     decorations.get(path).push({ runs, alignment });
   }

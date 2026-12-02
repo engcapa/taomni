@@ -464,7 +464,7 @@
   z-index: var(--taomni-z-content);
   overflow: auto;
   outline: 2px solid var(--taomni-focus-ring);
-  background: var(--taomni-card-bg);
+  background: transparent;
 }
 
 .taoffice-ppt-edit-paragraph {
@@ -489,8 +489,8 @@
   min-height: 1.5em;
   width: 100%;
   padding: 4px;
-  background: var(--taomni-card-bg);
-  color: var(--taomni-text);
+  background: transparent;
+  color: #000;
   font: inherit;
   outline: none;
   overflow-wrap: anywhere;

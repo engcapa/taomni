@@ -19,8 +19,8 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Pending review from this draft}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
@@ -37,7 +37,7 @@ steps:
 - wait_for: '[data-testid="document-draft-resume"]:enabled'
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Pending review from this draft}
 - assert_no_runtime_errors: null
 verification:

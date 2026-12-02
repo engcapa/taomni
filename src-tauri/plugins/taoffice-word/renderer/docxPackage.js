@@ -104,7 +104,7 @@ export function wordDocumentForStructure(docx, structure, review) {
 }
 
 function updatedPart(original, body, targets, docx, edits) {
-  targets.sort((a, b) => a.spans[0].tagStart - b.spans[0].tagStart);
+  targets.sort((a, b) => a.start - b.start);
   const text = patchParagraphs(original, targets, edits);
   return body ? patchWordFormatting(text, edits, docx.paragraphs) : text;
 }

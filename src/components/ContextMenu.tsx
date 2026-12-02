@@ -578,7 +578,6 @@ function MenuRow({
       data-active={active ? "true" : undefined}
       className={rowClassName}
       style={item.danger ? { color: "var(--taomni-danger-text)" } : undefined}
-      onMouseEnter={handleHover}
       onMouseMove={handleMouseMove}
       onMouseDown={item.preventMouseDownFocus ? (e) => e.preventDefault() : undefined}
       onClick={() => {

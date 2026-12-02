@@ -147,7 +147,7 @@ describe("Word odd and even section starts", () => {
     const text = "Work and updated schedule.";
     const output = saveDocxCopy(document, new Map([[paragraph.id, text]]));
     const reopened = openDocx(output);
-    expect(reopened.paragraphs[paragraph.id].text).toBe(text);
+    expect(reopened.paragraphs.find(item => item.id === paragraph.id).text).toBe(text);
     expect(wordPageLayout(reopened).sections).toEqual(wordPageLayout(document).sections);
     for (const [name, bytes] of Object.entries(document.parts)) {
       if (name !== "word/document.xml") expect(Buffer.from(reopened.parts[name]).equals(bytes), name).toBe(true);

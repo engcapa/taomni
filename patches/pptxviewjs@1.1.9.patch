@@ -1,8 +1,109 @@
 diff --git a/dist/PptxViewJS.es.js b/dist/PptxViewJS.es.js
-index f292b070a843ac1d9f4ee29928881f501f86e2c3..0562ca2d3fec4a69cf516aca4c76bac9a2f4dd06 100644
+index f292b070a843ac1d9f4ee29928881f501f86e2c3..a111fe03b7bc9b2f3426b17323a25129c3acd0b7 100644
 --- a/dist/PptxViewJS.es.js
 +++ b/dist/PptxViewJS.es.js
-@@ -25480,44 +25480,20 @@ function requireGraphicsAdapter () {
+@@ -23565,74 +23565,35 @@ function requireGraphicsAdapter () {
+ 	     * Draw group shape
+ 	     */
+ 	    drawGroupShape(shape, bounds) {
+-	        // Skip shapes with zero or invalid dimensions
+-	        if (!bounds || bounds.w <= 0 || bounds.h <= 0) {
+-	            return;
+-	        }
+-	        
+-	        if (!this.graphics || !this.graphics.context) {return;}
+-
+-	        this.graphics.SaveGrState();
+-
++	        const ctx = this.graphics?.context;
++	        if (!ctx || !bounds || !shape.shapeTree?.length) return;
++	        const group = shape.groupCoordSystem;
++	        const coords = this.coordinateSystem;
++	        ctx.save();
+ 	        try {
+-	            // Apply group-level transformations if available
+-	            if (shape.transform) {
+-	                const ctx = this.graphics.context;
+-
+-	                // Apply rotation
+-	                if (shape.transform.rotation && shape.transform.rotation !== 0) {
+-	                    const centerX = bounds.x + bounds.w / 2;
+-	                    const centerY = bounds.y + bounds.h / 2;
+-	                    ctx.save();
+-	                    ctx.translate(centerX, centerY);
+-	                    ctx.rotate(shape.transform.rotation * Math.PI / 180);
+-	                    ctx.translate(-centerX, -centerY);
+-	                }
+-
+-	                // Apply flip transformations
+-	                if (shape.transform.flipH || shape.transform.flipV) {
+-	                    const scaleX = shape.transform.flipH ? -1 : 1;
+-	                    const scaleY = shape.transform.flipV ? -1 : 1;
+-	                    const centerX = bounds.x + bounds.w / 2;
+-	                    const centerY = bounds.y + bounds.h / 2;
+-
+-	                    ctx.save();
+-	                    ctx.translate(centerX, centerY);
+-	                    ctx.scale(scaleX, scaleY);
+-	                    ctx.translate(-centerX, -centerY);
+-	                }
+-	            }
+-
+-	            // DON'T draw group background or border - let child shapes be visible
+-	            // Group shapes are logical containers and should not render visual boundaries
+-
+-	            // Draw child shapes
+-	            if (shape.shapeTree && shape.shapeTree.length > 0) {
+-	                // Sort child shapes by rendering order for proper z-index
+-	                const sortedChildShapes = this.sortShapesByRenderOrder(shape.shapeTree);
+-
+-	                for (let i = 0; i < sortedChildShapes.length; i++) {
+-	                    const childShape = sortedChildShapes[i];
+-
+-	                    try {
+-	                        // Get child shape bounds directly from the child shape
+-	                        const childBounds = this.getShapeBounds(childShape);
+-
+-	                        if (childBounds && childBounds.w > 0 && childBounds.h > 0) {
+-	                            // Draw child shape directly using its own bounds
+-	                            this.drawShapeGeometry(childShape, childBounds);
+-	                        }
+-
+-	                    } catch (error) {
+-	                        // Continue with other child shapes
+-	                    }
+-	                }
++	            if (coords && group?.chExt.cx > 0 && group.chExt.cy > 0
++	                && group.groupExt.cx > 0 && group.groupExt.cy > 0) {
++	                const px = coords.scaledWidth / coords.slideWidthEMU;
++	                const py = coords.scaledHeight / coords.slideHeightEMU;
++	                const w = group.groupExt.cx * px;
++	                const h = group.groupExt.cy * py;
++	                const centerX = coords.offsetX + group.groupOff.x * px + w / 2;
++	                const centerY = coords.offsetY + group.groupOff.y * py + h / 2;
++	                ctx.translate(centerX, centerY);
++	                ctx.rotate((shape.transform?.rotation || 0) * Math.PI / 180);
++	                ctx.scale(shape.transform?.flipH ? -1 : 1, shape.transform?.flipV ? -1 : 1);
++	                ctx.scale(w / (group.chExt.cx * px), h / (group.chExt.cy * py));
++	                ctx.translate(-coords.offsetX - (group.chOff.x + group.chExt.cx / 2) * px,
++	                    -coords.offsetY - (group.chOff.y + group.chExt.cy / 2) * py);
++	            }
++	            for (const child of this.sortShapesByRenderOrder(shape.shapeTree)) {
++	                // Drawing now takes place in the parent group's child coordinate system.
++	                const local = child.originalBounds ? { ...child, bounds: child.originalBounds } : child;
++	                const childBounds = this.getShapeBounds(local);
++	                if (childBounds) this.drawShapeGeometry(local, childBounds);
+ 	            }
+-
+-	        } catch (error) {
+ 	        } finally {
+-	            // Always restore graphics state
+-	            this.graphics.RestoreGrState();
++	            ctx.restore();
+ 	        }
+ 	    }
+ 
+@@ -25480,44 +25441,20 @@ function requireGraphicsAdapter () {
  	                // Render bullet for first line of paragraph
  	                if (lineIndex === 0) {
  	                    if (paraProps.bullet && paraProps.bullet.type !== 'none') {

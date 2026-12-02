@@ -365,7 +365,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
                   focusTarget.current = editField;
                   setMode("edit");
                 }
-              }}>{label("编辑幻灯片文本", "Edit slide text")}</Button>
+              }}>{label("文本大纲", "Text outline")}</Button>
             {permitted && structureView && <SlideStructureControls active={active} slide={page.path} count={count}
               layouts={layouts} busy={structure.pending || draft.saving} limit={MAX_SLIDES}
               change={structure.change} label={label} platform={source.platform} />}

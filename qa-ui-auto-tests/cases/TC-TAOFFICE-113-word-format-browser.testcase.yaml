@@ -18,6 +18,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - assert_visible: '[data-testid="taoffice-word-bold"]:disabled[aria-describedby]'
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
@@ -148,80 +149,80 @@ verification:
   - id: word-character-range
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-KEY-06, UI-TIP-02, UI-PAT-15]
     requirement: The Font group applies formatting to the selected Word text and preserves the original range for another command.
-    actions: [14, 19, 21, 27, 30, 33, 35]
+    actions: [15, 20, 22, 28, 31, 34, 36]
     checkpoints:
-    - {step: 12, expectation: Bold is disabled in reading view and references the editing requirement.}
-    - {step: 20, expectation: The selected prefix starts without bold.}
-    - {step: 22, expectation: Keyboard activation keeps focus on the button.}
-    - {step: 23, expectation: The selected range shows Bold as pressed.}
-    - {step: 24, expectation: The same range keeps its existing italic mark.}
-    - {step: 25, expectation: The bundled document engine confirms the safe formatting change.}
-    - {step: 26, expectation: The paper shows bold on Owner and the previously bold suffix only.}
-    - {step: 28, expectation: The effective Underline shortcut keeps focus in the originating paragraph.}
-    - {step: 29, expectation: The same selected text is underlined.}
-    - {step: 31, expectation: Undo removes Underline.}
-    - {step: 32, expectation: The same Undo leaves the earlier Bold edit applied.}
-    - {step: 34, expectation: Enter activates the Underline button for the same selection.}
-    - {step: 36, expectation: Space switches off Italic for the selected text.}
-    results: [12, 20, 22, 23, 24, 25, 26, 28, 29, 31, 32, 34, 36]
+    - {step: 13, expectation: Bold is disabled in reading view and references the editing requirement.}
+    - {step: 21, expectation: The selected prefix starts without bold.}
+    - {step: 23, expectation: Keyboard activation keeps focus on the button.}
+    - {step: 24, expectation: The selected range shows Bold as pressed.}
+    - {step: 25, expectation: The same range keeps its existing italic mark.}
+    - {step: 26, expectation: The bundled document engine confirms the safe formatting change.}
+    - {step: 27, expectation: The paper shows bold on Owner and the previously bold suffix only.}
+    - {step: 29, expectation: The effective Underline shortcut keeps focus in the originating paragraph.}
+    - {step: 30, expectation: The same selected text is underlined.}
+    - {step: 32, expectation: Undo removes Underline.}
+    - {step: 33, expectation: The same Undo leaves the earlier Bold edit applied.}
+    - {step: 35, expectation: Enter activates the Underline button for the same selection.}
+    - {step: 37, expectation: Space switches off Italic for the selected text.}
+    results: [13, 21, 23, 24, 25, 26, 27, 29, 30, 32, 33, 35, 37]
   - id: word-paragraph-style
     ui_standard: [UI-FOC-02, UI-KEY-06]
     requirement: The style picker changes only the current paragraph and can be undone independently.
-    actions: [39, 40, 43]
+    actions: [40, 41, 44]
     checkpoints:
-    - {step: 41, expectation: The active paragraph acquires Heading 2.}
-    - {step: 44, expectation: Undo restores that paragraph to its original style.}
-    - {step: 45, expectation: The source bytes remain intact before saving.}
-    results: [41, 44, 45]
+    - {step: 42, expectation: The active paragraph acquires Heading 2.}
+    - {step: 45, expectation: Undo restores that paragraph to its original style.}
+    - {step: 46, expectation: The source bytes remain intact before saving.}
+    results: [42, 45, 46]
   - id: word-font-and-alignment
     ui_standard: [UI-SEL-01, UI-BTN-07, UI-FOC-02, UI-INP-06, UI-KEY-01, UI-KEY-05, UI-KEY-06, UI-TIP-02, UI-PAT-15]
     requirement: Font selections style the exact range and paragraph commands align only their owning paragraph using the ribbon or platform shortcut.
-    actions: [49, 55, 57, 59, 60, 62, 64, 67, 72, 74, 76, 78, 80, 82, 114, 116]
+    actions: [50, 56, 58, 60, 61, 63, 65, 68, 73, 75, 77, 79, 81, 83, 115, 117]
     checkpoints:
-    - {step: 47, expectation: The first heading uses the document's 14-point style.}
-    - {step: 50, expectation: Font commands require a selected text range.}
-    - {step: 56, expectation: The selected text's underlying font and size are shown.}
-    - {step: 58, expectation: Tab advances from the font name to the point size while preserving the document range.}
-    - {step: 61, expectation: Only the selected prefix is painted with the selected font and size.}
-    - {step: 63, expectation: Clicking Strikethrough presses the toggle for the selected range.}
-    - {step: 65, expectation: Strikethrough and red font color apply to the selected run.}
-    - {step: 66, expectation: Adjacent unselected text keeps no strikethrough and its default color.}
-    - {step: 68, expectation: The paragraph shortcut leaves focus in the source paragraph.}
-    - {step: 69, expectation: Center is reported as the active alignment.}
-    - {step: 70, expectation: The selected paragraph becomes centered on paper.}
-    - {step: 71, expectation: The adjacent paragraph remains left-aligned.}
-    - {step: 73, expectation: Keyboard activation of Align Right updates the text alignment.}
-    - {step: 75, expectation: Keyboard activation of Center returns the paragraph to centered alignment.}
-    - {step: 77, expectation: The Justify button acts on the same paragraph.}
-    - {step: 79, expectation: Align Left uses the same paragraph.}
-    - {step: 81, expectation: Undo restores the previous alignment.}
-    - {step: 83, expectation: Escape during IME composition leaves the editing view open.}
-    - {step: 84, expectation: The composing text commits to the focused paragraph.}
-    - {step: 85, expectation: The source bytes remain intact before saving.}
-    - {step: 87, expectation: Typography and paragraph commands leave the runtime healthy.}
-    - {step: 115, expectation: The Replace shortcut opens the Find and Replace bar with the replace field visible.}
-    - {step: 117, expectation: Pressing Escape dismisses the Find and Replace bar cleanly.}
-    results: [47, 50, 56, 58, 61, 63, 65, 66, 68, 69, 70, 71, 73, 75, 77, 79, 81, 83, 84, 85, 87, 115, 117]
+    - {step: 48, expectation: The first heading uses the document's 14-point style.}
+    - {step: 51, expectation: Font commands require a selected text range.}
+    - {step: 57, expectation: The selected text's underlying font and size are shown.}
+    - {step: 59, expectation: Tab advances from the font name to the point size while preserving the document range.}
+    - {step: 62, expectation: Only the selected prefix is painted with the selected font and size.}
+    - {step: 64, expectation: Clicking Strikethrough presses the toggle for the selected range.}
+    - {step: 66, expectation: Strikethrough and red font color apply to the selected run.}
+    - {step: 67, expectation: Adjacent unselected text keeps no strikethrough and its default color.}
+    - {step: 69, expectation: The paragraph shortcut leaves focus in the source paragraph.}
+    - {step: 70, expectation: Center is reported as the active alignment.}
+    - {step: 71, expectation: The selected paragraph becomes centered on paper.}
+    - {step: 72, expectation: The adjacent paragraph remains left-aligned.}
+    - {step: 74, expectation: Keyboard activation of Align Right updates the text alignment.}
+    - {step: 76, expectation: Keyboard activation of Center returns the paragraph to centered alignment.}
+    - {step: 78, expectation: The Justify button acts on the same paragraph.}
+    - {step: 80, expectation: Align Left uses the same paragraph.}
+    - {step: 82, expectation: Undo restores the previous alignment.}
+    - {step: 84, expectation: Escape during IME composition leaves the editing view open.}
+    - {step: 85, expectation: The composing text commits to the focused paragraph.}
+    - {step: 86, expectation: The source bytes remain intact before saving.}
+    - {step: 88, expectation: Typography and paragraph commands leave the runtime healthy.}
+    - {step: 116, expectation: The Replace shortcut opens the Find and Replace bar with the replace field visible.}
+    - {step: 118, expectation: Pressing Escape dismisses the Find and Replace bar cleanly.}
+    results: [48, 51, 57, 59, 62, 64, 66, 67, 69, 70, 71, 72, 74, 76, 78, 80, 82, 84, 85, 86, 88, 116, 118]
   - id: word-edit-mixed-format-in-place
     ui_standard: [UI-FND-04, UI-FOC-01, UI-FOC-02, UI-INP-06, UI-KEY-02, UI-PAT-15]
     requirement: Edit in the formatted paragraph using the keyboard and commit one IME replacement across two font runs.
-    actions: [88, 97, 100, 103, 109, 112]
+    actions: [89, 98, 101, 104, 110, 113]
     checkpoints:
-    - {step: 89, expectation: The formatted paragraph owns the focus.}
-    - {step: 90, expectation: The focused word retains its 18-point size.}
-    - {step: 91, expectation: The adjacent run still uses its own 11-point size.}
-    - {step: 98, expectation: Keyboard selection crosses the format boundary and includes the first space of the next run.}
-    - {step: 101, expectation: The committed replacement appears exactly once without splitting the paragraph.}
-    - {step: 102, expectation: The composing operation leaves the original edit field focused.}
-    - {step: 104, expectation: One Undo restores the exact original sentence.}
-    - {step: 105, expectation: The restored word retains its point size while focused.}
-    - {step: 106, expectation: The source retains its original bytes before saving.}
-    - {step: 107, expectation: The mixed-format editing workflow raises no runtime errors.}
-    - {step: 108, expectation: The focused editor shows the shared two-pixel keyboard focus ring.}
-    - {step: 110, expectation: Clicking keeps the editor focused.}
-    - {step: 111, expectation: The pointer selection has no keyboard focus ring.}
-    - {step: 113, expectation: Keyboard navigation restores the two-pixel focus ring.}
-    results: [89, 90, 91, 98, 101, 102, 104, 105, 106, 107, 108, 110, 111, 113]
+    - {step: 90, expectation: The formatted paragraph owns the focus.}
+    - {step: 91, expectation: The focused word retains its 18-point size.}
+    - {step: 92, expectation: The adjacent run still uses its own 11-point size.}
+    - {step: 99, expectation: Keyboard selection crosses the format boundary and includes the first space of the next run.}
+    - {step: 102, expectation: The committed replacement appears exactly once without splitting the paragraph.}
+    - {step: 103, expectation: The composing operation leaves the original edit field focused.}
+    - {step: 105, expectation: One Undo restores the exact original sentence.}
+    - {step: 106, expectation: The restored word retains its point size while focused.}
+    - {step: 107, expectation: The source retains its original bytes before saving.}
+    - {step: 108, expectation: The mixed-format editing workflow raises no runtime errors.}
+    - {step: 109, expectation: The focused editor shows the shared two-pixel keyboard focus ring.}
+    - {step: 111, expectation: Clicking keeps the editor focused.}
+    - {step: 112, expectation: The pointer selection has no keyboard focus ring.}
+    - {step: 114, expectation: Keyboard navigation restores the two-pixel focus ring.}
+    results: [90, 91, 92, 99, 102, 103, 105, 106, 107, 108, 109, 111, 112, 114]
   visual:
   - {check: Mixed fonts and selection on paper, method: automated, reason: The case inspects each focused run and captures the actual selected text.}
   native:

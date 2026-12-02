@@ -6,6 +6,7 @@ import { WordPageFields } from "./WordPageFields.jsx";
 import { WordParagraphEditor } from "./WordParagraphEditor.jsx";
 import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
 import { wordParagraphAlignment, wordParagraphStyleId } from "./wordParagraphMarks.js";
+import { wordBodyPictures } from "./wordPictures.js";
 import { WordTextBox } from "./WordTextBox.jsx";
 import { ordinaryWordParagraph } from "./wordParagraphStructure.js";
 
@@ -14,6 +15,7 @@ const { React } = globalThis.__taomniHost;
 export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
   selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
   const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers, decorations, pageNumbers } = layout;
+  const pictures = React.useMemo(() => wordBodyPictures(model, document.parts), [model, document.parts]);
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
   const focusRequest = React.useRef(null);
@@ -81,6 +83,16 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     </table>;
     const { paragraph, heading, align } = block;
     const highlights = matches?.get(block);
+    const blockPictures = pictures.get(block.index);
+    if (!paragraph && blockPictures?.length) {
+      let offset = 0;
+      return <p key={key} style={{ textAlign: align }}>{blockPictures.map((picture, index) => {
+        const before = block.text.slice(offset, picture.offset);
+        offset = picture.offset;
+        return <React.Fragment key={index}>{before}<img className="taoffice-word-picture" src={picture.src}
+          alt={picture.alt} style={{ ...picture.style, width: picture.width, height: picture.height }} /></React.Fragment>;
+      })}{block.text.slice(offset)}</p>;
+    }
     if (!paragraph) return <p key={key} style={{ textAlign: align }}>
       <WordFindText text={block.text || "\u00a0"} matches={highlights} selected={activeMatch} />
     </p>;
@@ -89,7 +101,7 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     const alignment = wordParagraphAlignment(model, styleCatalog, paragraph.index);
     const paragraphStyle = wordParagraphStyle(block, formatting, draft.edits, alignment);
     const name = paragraph.tableDepth ? label("表格单元格段落", "Table cell paragraph") : label("正文段落", "Body paragraph");
-    const fieldLabel = name + " " + (paragraph.id + 1);
+    const fieldLabel = name + " " + (paragraph.index + 1);
     function focusParagraph() {
       setSelectedBox(null);
       selectParagraph(paragraph.index);
@@ -98,9 +110,9 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
       setStructureNotice("");
       draft.edit(paragraph.id, text, paragraph.text);
     }
-    const inputRef = paragraph.id === 0 ? editor : undefined;
+    const inputRef = paragraph === document.paragraphs[0] ? editor : undefined;
     if (!paragraph.revisions) return <WordParagraphEditor key={key} docx={document} model={model} styleCatalog={styleCatalog}
-      paragraph={paragraph} styleId={styleId} value={value} paragraphStyle={paragraphStyle} heading={heading}
+      paragraph={paragraph} pictures={blockPictures} styleId={styleId} value={value} paragraphStyle={paragraphStyle} heading={heading}
       matches={highlights} activeMatch={matches ? activeMatch : undefined} platform={platform} inputRef={inputRef}
       name={fieldLabel} onFocus={focusParagraph} onSelect={(range, text) => rememberSelection(paragraph, range, text)}
       onStructure={(event, range) => handleParagraphKey(event, paragraph, range)} onEdit={editParagraph} />;

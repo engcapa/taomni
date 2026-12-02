@@ -131,21 +131,25 @@ export function slideTextStylesResolver({ parts, file }, slidePath, root, chosen
   const defaults = child(optionalPart(parts, file, "presentation"), "defaultTextStyle");
   const theme = themeContext(parts, file, slidePath, root, layoutPath, layout, masterPath, master);
 
-  function resolve(shape, paragraph, localProperties) {
-    const level = paragraph.properties?.level ?? 0;
-
+  function ancestors(shape) {
     const info = placeholder(shape);
     const role = roleOf(info?.type);
     const layoutMatches = info ? layoutShapes.filter(({ info: candidate }) => roleOf(candidate.type) === role) : [];
     const layoutShape = layoutMatches.find(({ info: candidate }) => candidate.index === info?.index)
       ?? (layoutMatches.length === 1 ? layoutMatches[0] : undefined);
-    const masterShape = masterShapes.find(({ info: candidate }) => roleOf(candidate.type) === role);
+    const masterShape = info && masterShapes.find(({ info: candidate }) => roleOf(candidate.type) === role);
+    return { role, layout: layoutShape?.shape, master: masterShape?.shape };
+  }
+
+  function resolve(shape, paragraph, localProperties) {
+    const level = paragraph.properties?.level ?? 0;
+    const { role, layout, master } = ancestors(shape);
     const style = role === "title" ? "titleStyle" : role === "body" ? "bodyStyle" : "otherStyle";
     const properties = [
       localProperties,
       ...shapeProperties(shape, level),
-      ...shapeProperties(layoutShape?.shape, level, true),
-      ...shapeProperties(masterShape?.shape, level, true),
+      ...shapeProperties(layout, level, true),
+      ...shapeProperties(master, level, true),
       ...listProperties(child(masterStyles, style), level),
       ...listProperties(defaults, level),
     ].filter(Boolean);
@@ -160,5 +164,5 @@ export function slideTextStylesResolver({ parts, file }, slidePath, root, chosen
     };
   }
 
-  return { resolve, theme };
+  return { resolve, theme, ancestors };
 }

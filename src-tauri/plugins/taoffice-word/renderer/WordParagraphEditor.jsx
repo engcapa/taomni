@@ -1,3 +1,4 @@
+import { editedPictureOffsets } from "./wordPictures.js";
 import { renderWordParagraph, normalizeWordParagraphInput, wordParagraphPaste } from "./wordParagraphDom.js";
 import { setWordParagraphSelection, wordParagraphSelection } from "./wordParagraphSelection.js";
 import { wordMarkedRuns } from "./wordParagraphMarks.js";
@@ -7,7 +8,7 @@ import { validWordText } from "./wordXml.js";
 const { React } = globalThis.__taomniHost;
 
 export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styleId, value, paragraphStyle, heading,
-  matches, activeMatch, platform, inputRef, name, onFocus, onSelect, onStructure, onEdit }) {
+  matches, activeMatch, pictures, platform, inputRef, name, onFocus, onSelect, onStructure, onEdit }) {
   const field = React.useRef(null);
   const composition = React.useRef(null);
   const lastRange = React.useRef(null);
@@ -16,6 +17,7 @@ export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styl
   latest.current = { docx, onSelect };
   const runs = React.useMemo(() => wordMarkedRuns(model, styleCatalog, paragraph, value),
     [model, styleCatalog, paragraph, value]);
+  const placedPictures = React.useMemo(() => editedPictureOffsets(pictures, paragraph, value), [pictures, paragraph, value]);
   const first = runs[0]?.marks;
   const mixed = first && runs.some(({ marks }) => Object.keys(first).some((mark) => marks[mark] !== first[mark]));
   const characterStyle = first && wordCharacterStyle(mixed ? { fontFamily: first.fontFamily, fontSizePt: first.fontSizePt } : first);
@@ -47,7 +49,7 @@ export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styl
     const range = control.ownerDocument.activeElement === control && wordParagraphSelection(control);
     paint(control, value, runs, range);
     selected();
-  }, [value, runs, matches, activeMatch, selected]);
+  }, [value, runs, matches, activeMatch, selected, placedPictures]);
 
   function focus(event) {
     const control = event.currentTarget;
@@ -76,7 +78,7 @@ export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styl
   }
 
   function paint(control, text, textRuns, range) {
-    renderWordParagraph(control, text, textRuns, matches, activeMatch);
+    renderWordParagraph(control, text, textRuns, matches, activeMatch, placedPictures);
     if (range) {
       setWordParagraphSelection(control, Math.min(range.start, text.length), Math.min(range.end, text.length), range.direction);
     }

@@ -18,6 +18,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: frames[0].document.querySelectorAll('section.taoffice-word-page').length === 6
@@ -94,52 +95,52 @@ verification:
   - id: word-section-pages
     ui_standard: [UI-PAT-15, UI-ZOOM-02]
     requirement: Reading and editing keep the section anchors on the same six physical pages and use the preceding sheet size for empty parity pages. The reading view shows the correct first and even page decorations.
-    actions: [10, 20, 36]
+    actions: [10, 21, 37]
     checkpoints:
-    - {step: 12, expectation: Reading renders six sheets.}
-    - {step: 13, expectation: Scope uses page 1 with its own header and footer. Work starts on page 3 and review uses the even header and footer on page 4.}
-    - {step: 14, expectation: Release uses its first-page header and footer on page 6.}
-    - {step: 15, expectation: Page 2 has no content and uses 504 by 576 point portrait paper.}
-    - {step: 16, expectation: Page 5 has no content and uses 576 by 504 point landscape paper.}
-    - {step: 21, expectation: The bundled measurement engine publishes a compatible page map.}
-    - {step: 22, expectation: Editing shows six sheets in its status.}
-    - {step: 27, expectation: The scope starts on page 1.}
-    - {step: 28, expectation: The work starts on page 3.}
-    - {step: 29, expectation: The review starts on page 4.}
-    - {step: 30, expectation: The release starts on page 6.}
-    - {step: 31, expectation: Page 2 has no editable content or decorations.}
-    - {step: 32, expectation: Page 5 has no editable content or decorations.}
-    - {step: 33, expectation: Blank page 5 is eight inches wide.}
-    - {step: 34, expectation: Blank page 5 is seven inches tall.}
-    - {step: 35, expectation: The review page still has its anchored header text box.}
-    - {step: 37, expectation: Keyboard activation changes the Word document zoom to 90 percent.}
-    results: [12, 13, 14, 15, 16, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37]
+    - {step: 13, expectation: Reading renders six sheets.}
+    - {step: 14, expectation: Scope uses page 1 with its own header and footer. Work starts on page 3 and review uses the even header and footer on page 4.}
+    - {step: 15, expectation: Release uses its first-page header and footer on page 6.}
+    - {step: 16, expectation: Page 2 has no content and uses 504 by 576 point portrait paper.}
+    - {step: 17, expectation: Page 5 has no content and uses 576 by 504 point landscape paper.}
+    - {step: 22, expectation: The bundled measurement engine publishes a compatible page map.}
+    - {step: 23, expectation: Editing shows six sheets in its status.}
+    - {step: 28, expectation: The scope starts on page 1.}
+    - {step: 29, expectation: The work starts on page 3.}
+    - {step: 30, expectation: The review starts on page 4.}
+    - {step: 31, expectation: The release starts on page 6.}
+    - {step: 32, expectation: Page 2 has no editable content or decorations.}
+    - {step: 33, expectation: Page 5 has no editable content or decorations.}
+    - {step: 34, expectation: Blank page 5 is eight inches wide.}
+    - {step: 35, expectation: Blank page 5 is seven inches tall.}
+    - {step: 36, expectation: The review page still has its anchored header text box.}
+    - {step: 38, expectation: Keyboard activation changes the Word document zoom to 90 percent.}
+    results: [13, 14, 15, 16, 17, 22, 23, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38]
   - id: word-section-edit
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Editing uses the same paragraph and physical page through Undo and Redo, then saves through the document ribbon.
-    actions: [39, 41, 44, 48]
+    actions: [40, 42, 45, 49]
     checkpoints:
-    - {step: 40, expectation: The work schedule text changes on page 3.}
-    - {step: 42, expectation: Undo restores the original work schedule.}
-    - {step: 43, expectation: Undo returns focus to the edited paragraph.}
-    - {step: 45, expectation: Redo reapplies the edit in the same paragraph.}
-    - {step: 46, expectation: The original on disk is intact before saving.}
-    - {step: 48, expectation: Save a Copy downloads a DOCX with its document and decoration parts.}
-    - {step: 49, expectation: The original DOCX digest remains unchanged after downloading the copy.}
-    - {step: 50, expectation: The workflow raises no runtime errors.}
-    results: [40, 42, 43, 45, 46, 48, 49, 50]
+    - {step: 41, expectation: The work schedule text changes on page 3.}
+    - {step: 43, expectation: Undo restores the original work schedule.}
+    - {step: 44, expectation: Undo returns focus to the edited paragraph.}
+    - {step: 46, expectation: Redo reapplies the edit in the same paragraph.}
+    - {step: 47, expectation: The original on disk is intact before saving.}
+    - {step: 49, expectation: Save a Copy downloads a DOCX with its document and decoration parts.}
+    - {step: 50, expectation: The original DOCX digest remains unchanged after downloading the copy.}
+    - {step: 51, expectation: The workflow raises no runtime errors.}
+    results: [41, 43, 44, 46, 47, 49, 50, 51]
   - id: word-section-number-fields
     ui_standard: [UI-PAT-15, UI-ZOOM-02]
     requirement: Reading and editing show the authored PAGE and NUMPAGES fields using the same numbered sections and total sheets.
-    actions: [10, 20]
+    actions: [10, 21]
     checkpoints:
-    - {step: 17, expectation: Reading redraws the lower Roman start and parity-corrected decimal restart from PAGE fields.}
-    - {step: 18, expectation: Reading shows the continuing decimal and upper Roman section numbers. NUMPAGES shows all six physical sheets.}
-    - {step: 23, expectation: The editing footer keeps lower Roman v on the first sheet.}
-    - {step: 24, expectation: The editing footer shows 9 on physical sheet 3.}
-    - {step: 25, expectation: The editing footer continues at 10 on physical sheet 4.}
-    - {step: 26, expectation: The editing footer restarts at VIII on physical sheet 6.}
-    results: [17, 18, 23, 24, 25, 26]
+    - {step: 18, expectation: Reading redraws the lower Roman start and parity-corrected decimal restart from PAGE fields.}
+    - {step: 19, expectation: Reading shows the continuing decimal and upper Roman section numbers. NUMPAGES shows all six physical sheets.}
+    - {step: 24, expectation: The editing footer keeps lower Roman v on the first sheet.}
+    - {step: 25, expectation: The editing footer shows 9 on physical sheet 3.}
+    - {step: 26, expectation: The editing footer continues at 10 on physical sheet 4.}
+    - {step: 27, expectation: The editing footer restarts at VIII on physical sheet 6.}
+    results: [18, 19, 24, 25, 26, 27]
   visual:
   - {check: Word section reading and editing layouts, method: automated, reason: The case records actual rendered pages.}
   native:

@@ -14,7 +14,7 @@ import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/doc
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
-import { useWordPreview } from "./useWordPreview.js";
+import { opensWordEditor, useWordPreview } from "./useWordPreview.js";
 import { WordFind, wordFindGroup } from "./WordFind.jsx";
 import { useWordFind } from "./useWordFind.js";
 import { useWordPagination } from "./useWordPagination.js";
@@ -81,7 +81,7 @@ function WordPreviewStatus({ state, legacy, label, retry, cancel }) {
 }
 
 function LoadedWord({ source, document: originalDocument, preview: initialPreview, active, label, legacy }) {
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useState(() => opensWordEditor(source, originalDocument, legacy));
   const [preview, setPreview] = useState(initialPreview);
   const [previewError, setPreviewError] = useState("");
   const [previewing, setPreviewing] = useState(false);
@@ -121,12 +121,12 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
   useEffect(applyPreviewZoom, [zoom]);
 
   useEffect(() => {
-    if (editMode && !finder.open) editor.current?.focus();
+    if (active && editMode && !finder.open) editor.current?.focus({ preventScroll: true });
   }, [editMode]);
 
   useEffect(() => {
     if (editMode) return;
-    if (!draft.edits.size) {
+    if (!draft.edits.size && initialPreview != null) {
       setPreview(initialPreview);
       setPreviewError("");
       setPreviewing(false);
@@ -180,7 +180,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
             <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
               disabled={!canEdit} aria-describedby={legacy ? conversionNote : undefined}
               onClick={() => editMode ? showPreview() : setEditMode(true)}>
-              {editMode ? label("返回阅读视图", "Return to reading view") : label("编辑文档", "Edit document")}
+              {editMode ? label("阅读视图", "Reading view") : label("编辑文档", "Edit document")}
             </Button>
             {saveOriginal && source.openRecovery && <Button data-testid="taoffice-document-open-backups"
               disabled={draft.saving} onClick={source.openRecovery}>
@@ -230,7 +230,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
         }} onStructure={(operation) => {
           const result = editWordStructure(document, draft.edits, operation);
           return result && draft.replaceEdits(result.edits) ? result.focus : null;
-        }} /> : <iframe ref={previewFrame} onLoad={() => { applyPreviewZoom(); finder.previewLoaded(); }} className="taoffice-word-preview"
+        }} /> : preview != null && <iframe ref={previewFrame} onLoad={() => { applyPreviewZoom(); finder.previewLoaded(); }} className="taoffice-word-preview"
           data-testid="taoffice-word-preview" sandbox="allow-same-origin"
           title={label("Word 页面预览", "Word page preview")} srcDoc={preview} />}
       {review.pane}

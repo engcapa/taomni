@@ -16,9 +16,9 @@ function shapeTree(root) {
 
 export function canvasTextBoxes(presentation, slide, layout) {
   const root = parseXml(presentation.parts[slide.path], "sld", namespaces);
-  const { resolve } = slideTextStylesResolver(presentation, slide.path, root, layout);
+  const { resolve, ancestors } = slideTextStylesResolver(presentation, slide.path, root, layout);
   const boxes = [];
-  for (const { shape, name, id, frame, textLocked, move, resize, picture } of slideShapeFrames(root, presentation)) {
+  for (const { shape, name, id, frame, textLocked, move, resize, picture } of slideShapeFrames(root, presentation, ancestors)) {
     const paragraphs = textLocked ? [] : slide.paragraphs.filter((paragraph) => paragraph.shapeId === id);
     const textBody = first(shape, "txBody");
     const drawingParagraphs = Array.from(textBody?.children ?? [])

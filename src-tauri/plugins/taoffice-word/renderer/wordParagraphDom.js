@@ -1,3 +1,4 @@
+import { insertWordPictures } from "./wordPictures.js";
 import { wordFindPieces } from "./wordFindText.js";
 import { wordCharacterStyle } from "./wordTypography.js";
 import { MAX_PARAGRAPH_LENGTH, validWordTextBoundary } from "./wordXml.js";
@@ -17,7 +18,7 @@ function appendWordText(container, text, matches, activeMatch) {
   }
 }
 
-export function renderWordParagraph(editor, value, runs, matches, activeMatch) {
+export function renderWordParagraph(editor, value, runs, matches, activeMatch, pictures) {
   const owner = editor.ownerDocument;
   const content = owner.createDocumentFragment();
   if (!value) {
@@ -39,6 +40,7 @@ export function renderWordParagraph(editor, value, runs, matches, activeMatch) {
     }
   }
   editor.replaceChildren(content);
+  insertWordPictures(editor, pictures);
 }
 
 export function normalizeWordParagraphInput(text) {

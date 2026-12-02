@@ -20,8 +20,13 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
     return true;
   }
 
+  function contentChildren(node) {
+    return wordChildren(node).flatMap(item => item.localName === "sdt"
+      ? contentChildren(child(item, "sdtContent")) : [item]);
+  }
+
   function blocks(node) {
-    return wordChildren(node).flatMap((item, order) => {
+    return contentChildren(node).flatMap((item, order) => {
       if (item.localName === "p") {
         const paragraph = editable.get(item);
         const properties = child(item, "pPr");
@@ -54,8 +59,8 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
         return prefix;
       }
       if (item.localName === "tbl") {
-        const rows = wordChildren(item).filter(tag => tag.localName === "tr").map(row =>
-          wordChildren(row).filter(tag => tag.localName === "tc").map(cell => {
+        const rows = contentChildren(item).filter(tag => tag.localName === "tr").map(row =>
+          contentChildren(row).filter(tag => tag.localName === "tc").map(cell => {
             const props = child(cell, "tcPr");
             const span = props && Number(attr(child(props, "gridSpan"), "val"));
             return { span: Number.isInteger(span) && span > 0 && span <= 63 ? span : 1, blocks: blocks(cell) };

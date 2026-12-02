@@ -67,6 +67,11 @@ def setup(ctx: Any) -> None:
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154", "TC-TAOFFICE-155", "TC-TAOFFICE-156"}:
+        name = "illustrated-review.docx" if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154"} else "illustrated-review.pptx"
+        public = "VariousPictures.docx" if name.endswith(".docx") else "54542_cropped_bitmap.pptx"
+        for fixture in (name, public):
+            files[fixture] = (TAOFFICE_ASSETS / fixture).read_bytes()
     if ctx.case_id == "TC-TAOFFICE-002":
         files["records.tsv"] = 'City\tNote\r\nTokyo\t"Metro, East"\r\nParis\t"Line 1\nLine 2"\r\n'.encode()
     if ctx.case_id == "TC-TAOFFICE-004":

@@ -26,8 +26,8 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+ArrowLeft}
 - press: Shift+ArrowRight
 - press: Shift+ArrowRight
@@ -60,8 +60,8 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
 - eval_readonly:
     expression: >-

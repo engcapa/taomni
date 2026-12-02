@@ -46,7 +46,7 @@ steps:
 - click: '[data-testid="ai-chat-drawer"] button[aria-label="History"]'
 - click: 'xpath=//*[@data-testid="ai-chat-drawer"]//div[text()="QA file path entry"]'
 - wait_for: '[data-testid="ai-file-link"]'
-- click: '[data-testid="ai-file-link"]'
+- press: {selector: '[data-testid="ai-file-link"]', key: Enter}
 - wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"] .cm-content'
 - assert_items:
     selector: '[data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line'

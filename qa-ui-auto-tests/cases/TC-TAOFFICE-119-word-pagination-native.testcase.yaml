@@ -26,8 +26,8 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
 - press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
@@ -40,8 +40,8 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
 - eval_readonly:
@@ -52,6 +52,7 @@ steps:
 - assert_no_runtime_errors: null
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-edit', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
 - eval_readonly:
     expression: >-
@@ -91,6 +92,7 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-edit', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
 - eval_readonly:
     expression: >-
@@ -126,32 +128,32 @@ verification:
   - id: word-section-orientation
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-SEL-01, UI-TAB-02]
     requirement: Save a section-specific orientation in the original DOCX and retain both sections and the inherited header on reopen.
-    actions: [41, 45, 49, 50, 53, 62, 66, 69, 71, 74, 78]
+    actions: [41, 46, 50, 51, 54, 63, 67, 70, 72, 75, 80]
     checkpoints:
-    - {step: 43, expectation: Reading shows both sections on one portrait sheet with the original table and header.}
-    - {step: 46, expectation: The measured editing page contains both section headings.}
-    - {step: 47, expectation: The continuous break does not add a page.}
-    - {step: 51, expectation: ArrowRight opens Layout and focuses its tab.}
-    - {step: 52, expectation: The second section starts in portrait.}
-    - {step: 54, expectation: The second heading and its table move to the landscape sheet.}
-    - {step: 55, expectation: The first section preserves its seven-inch width and its heading.}
-    - {step: 56, expectation: The landscape section measures eight inches wide.}
-    - {step: 57, expectation: The first section stays eight inches tall.}
-    - {step: 58, expectation: The landscape section measures seven inches tall.}
-    - {step: 59, expectation: Changing one section produces two sheets.}
-    - {step: 60, expectation: The original DOCX bytes are intact before saving.}
-    - {step: 63, expectation: Undo puts both headings on the portrait sheet.}
-    - {step: 64, expectation: Undo keeps keyboard focus in the second heading after it moves.}
-    - {step: 65, expectation: Undo restores the original one-page layout.}
-    - {step: 67, expectation: The redo moves the second heading to its landscape sheet.}
-    - {step: 68, expectation: Redo keeps keyboard focus in the moved heading.}
-    - {step: 70, expectation: The selected section's orientation save receives its acknowledgement.}
-    - {step: 76, expectation: A new reading view shows the portrait and landscape sheets with their text and inherited header.}
-    - {step: 79, expectation: The second heading stays in the landscape section when editing the reopened DOCX.}
-    - {step: 80, expectation: The first heading remains on the portrait section.}
-    - {step: 81, expectation: The signed renderer still shows two pages.}
-    - {step: 82, expectation: The signed layout and disk round trip raise no runtime errors.}
-    results: [43, 46, 47, 51, 52, 54, 55, 56, 57, 58, 59, 60, 63, 64, 65, 67, 68, 70, 76, 79, 80, 81, 82]
+    - {step: 44, expectation: Reading shows both sections on one portrait sheet with the original table and header.}
+    - {step: 47, expectation: The measured editing page contains both section headings.}
+    - {step: 48, expectation: The continuous break does not add a page.}
+    - {step: 52, expectation: ArrowRight opens Layout and focuses its tab.}
+    - {step: 53, expectation: The second section starts in portrait.}
+    - {step: 55, expectation: The second heading and its table move to the landscape sheet.}
+    - {step: 56, expectation: The first section preserves its seven-inch width and its heading.}
+    - {step: 57, expectation: The landscape section measures eight inches wide.}
+    - {step: 58, expectation: The first section stays eight inches tall.}
+    - {step: 59, expectation: The landscape section measures seven inches tall.}
+    - {step: 60, expectation: Changing one section produces two sheets.}
+    - {step: 61, expectation: The original DOCX bytes are intact before saving.}
+    - {step: 64, expectation: Undo puts both headings on the portrait sheet.}
+    - {step: 65, expectation: Undo keeps keyboard focus in the second heading after it moves.}
+    - {step: 66, expectation: Undo restores the original one-page layout.}
+    - {step: 68, expectation: The redo moves the second heading to its landscape sheet.}
+    - {step: 69, expectation: Redo keeps keyboard focus in the moved heading.}
+    - {step: 71, expectation: The selected section's orientation save receives its acknowledgement.}
+    - {step: 78, expectation: A new reading view shows the portrait and landscape sheets with their text and inherited header.}
+    - {step: 81, expectation: The second heading stays in the landscape section when editing the reopened DOCX.}
+    - {step: 82, expectation: The first heading remains on the portrait section.}
+    - {step: 83, expectation: The signed renderer still shows two pages.}
+    - {step: 84, expectation: The signed layout and disk round trip raise no runtime errors.}
+    results: [44, 47, 48, 52, 53, 55, 56, 57, 58, 59, 60, 61, 64, 65, 66, 68, 69, 71, 78, 81, 82, 83, 84]
   visual:
   - {check: Signed pagination and edit surface, method: automated, reason: The case records the last section after reopening.}
   native:

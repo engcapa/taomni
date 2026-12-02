@@ -18,8 +18,8 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 25}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
 - eval_readonly:
@@ -44,6 +44,7 @@ steps:
 - assert_no_runtime_errors: null
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-edit', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
 - eval_readonly:
     expression: >-
@@ -106,29 +107,29 @@ verification:
   - id: word-section-orientation
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-SEL-01, UI-TAB-02]
     requirement: Keep a continuous section on the current portrait sheet and relayout only the selected section when its orientation changes.
-    actions: [30, 34, 38, 39, 42, 51, 55, 58, 59]
+    actions: [30, 35, 39, 40, 43, 52, 56, 59, 60]
     checkpoints:
-    - {step: 32, expectation: Reading shows both sections on one portrait sheet with the original table and header.}
-    - {step: 35, expectation: The measured editing page contains both section headings.}
-    - {step: 36, expectation: The continuous break does not add a page.}
-    - {step: 40, expectation: ArrowRight opens Layout and focuses its tab.}
-    - {step: 41, expectation: The second section starts in portrait.}
-    - {step: 43, expectation: The second heading and its table move to the landscape sheet.}
-    - {step: 44, expectation: The first section preserves its seven-inch width and its heading.}
-    - {step: 45, expectation: The landscape section measures eight inches wide.}
-    - {step: 46, expectation: The first section stays eight inches tall.}
-    - {step: 47, expectation: The landscape section measures seven inches tall.}
-    - {step: 48, expectation: Changing one section produces two sheets.}
-    - {step: 49, expectation: The original DOCX bytes are intact before saving.}
-    - {step: 52, expectation: Undo puts both headings on the portrait sheet.}
-    - {step: 53, expectation: Undo keeps keyboard focus in the second heading after it moves.}
-    - {step: 54, expectation: Undo restores the original one-page layout.}
-    - {step: 56, expectation: The redo moves the second heading to its landscape sheet.}
-    - {step: 57, expectation: Redo keeps keyboard focus in the moved heading.}
-    - {step: 59, expectation: Save a copy downloads a DOCX with its document and header parts.}
-    - {step: 60, expectation: The source digest is intact after saving the copy.}
-    - {step: 61, expectation: Section relayout and saving raise no runtime errors.}
-    results: [32, 35, 36, 40, 41, 43, 44, 45, 46, 47, 48, 49, 52, 53, 54, 56, 57, 59, 60, 61]
+    - {step: 33, expectation: Reading shows both sections on one portrait sheet with the original table and header.}
+    - {step: 36, expectation: The measured editing page contains both section headings.}
+    - {step: 37, expectation: The continuous break does not add a page.}
+    - {step: 41, expectation: ArrowRight opens Layout and focuses its tab.}
+    - {step: 42, expectation: The second section starts in portrait.}
+    - {step: 44, expectation: The second heading and its table move to the landscape sheet.}
+    - {step: 45, expectation: The first section preserves its seven-inch width and its heading.}
+    - {step: 46, expectation: The landscape section measures eight inches wide.}
+    - {step: 47, expectation: The first section stays eight inches tall.}
+    - {step: 48, expectation: The landscape section measures seven inches tall.}
+    - {step: 49, expectation: Changing one section produces two sheets.}
+    - {step: 50, expectation: The original DOCX bytes are intact before saving.}
+    - {step: 53, expectation: Undo puts both headings on the portrait sheet.}
+    - {step: 54, expectation: Undo keeps keyboard focus in the second heading after it moves.}
+    - {step: 55, expectation: Undo restores the original one-page layout.}
+    - {step: 57, expectation: The redo moves the second heading to its landscape sheet.}
+    - {step: 58, expectation: Redo keeps keyboard focus in the moved heading.}
+    - {step: 60, expectation: Save a copy downloads a DOCX with its document and header parts.}
+    - {step: 61, expectation: The source digest is intact after saving the copy.}
+    - {step: 62, expectation: Section relayout and saving raise no runtime errors.}
+    results: [33, 36, 37, 41, 42, 44, 45, 46, 47, 48, 49, 50, 53, 54, 55, 57, 58, 60, 61, 62]
   visual:
   - {check: Contract page and zoom, method: automated, reason: The case records the paginated Chinese editing surface.}
   native:

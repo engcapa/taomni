@@ -235,3 +235,14 @@
   gap: 4px;
   font-size: var(--taomni-fs-small);
 }
+
+.taoffice-word-picture {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.taoffice-word-line:has(.taoffice-word-picture),
+.taoffice-word-sheet p:has(.taoffice-word-picture) {
+  position: relative;
+  isolation: isolate;
+}

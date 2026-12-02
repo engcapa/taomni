@@ -10,8 +10,9 @@ import { useCanvasTransform } from "./useCanvasTransform.js";
 const { React } = globalThis.__taomniHost;
 
 export function SlideCanvas({ extent, active, boxes, draft, requested, label, dimensions, path, busy, platform,
-  connector, connections = [], onSelect, textCommands, children }) {
+  connector, connections = [], onSelect, onEditing, textCommands, children }) {
   const input = React.useRef(null);
+  const textClick = React.useRef(null);
   const buttons = React.useRef(new Map());
   const consumed = React.useRef(null);
   const returnTo = React.useRef(null);
@@ -22,6 +23,11 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
     : boxes.filter(({ paragraphs, move, resize }) => paragraphs.length || move || resize);
   const available = objects.some(({ id }) => id === selected) ? selected : objects[0]?.id;
   const editingBox = active && !connector && objects.some(({ id }) => id === editing) ? editing : null;
+  React.useLayoutEffect(() => {
+    if (!editingBox) return;
+    onEditing?.({ path, id: editingBox });
+    return () => onEditing?.(null);
+  }, [editingBox, path, onEditing]);
   const transform = useCanvasTransform({ dimensions, extent, revision: draft.revision, active, busy: busy || Boolean(connector),
     commit: dimensions && ((box, frame) => editShapeFrame(draft, path, box, frame)),
   });
@@ -36,7 +42,20 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
   }, [requested, active, boxes]);
 
   React.useLayoutEffect(() => {
-    if (editingBox) input.current?.focus({ preventScroll: true });
+    if (editingBox && input.current) {
+      const point = textClick.current;
+      textClick.current = null;
+      const owner = input.current.ownerDocument;
+      const field = point && owner.elementFromPoint(point.x, point.y)?.closest('[contenteditable="true"]');
+      const target = field && input.current.closest(".taoffice-ppt-canvas-box").contains(field) ? field : input.current;
+      target.focus({ preventScroll: true });
+      if (point) {
+        const caret = owner.caretPositionFromPoint?.(point.x, point.y);
+        const range = caret ? null : owner.caretRangeFromPoint?.(point.x, point.y);
+        const node = caret?.offsetNode ?? range?.startContainer;
+        if (node && target.contains(node)) owner.getSelection()?.collapse(node, caret?.offset ?? range.startOffset);
+      }
+    }
     else if (returnTo.current) {
       buttons.current.get(returnTo.current)?.focus({ preventScroll: true });
       returnTo.current = null;
@@ -144,7 +163,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
               typography={box.paragraphStyles?.get(paragraph.id)?.typography}
               listMarker={markers[index]}
               label={label("文本框段落", "Text box paragraph") + " " + (index + 1)}
-              scale={dimensions ? extent?.width / dimensions.width : undefined}
+              scale={dimensions ? extent?.width * 9525 / dimensions.widthEmu : undefined}
               onEdit={(value) => draft.edit(paragraph.id, value, paragraph.text)}
               onEscape={(event) => finish(event, box)} />
           )) : <><Button variant="ghost" className="taoffice-ppt-canvas-box-target" ref={(node) => {
@@ -159,8 +178,16 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
             aria-pressed={connector ? startChosen : box.id === selected} onFocus={() => {
               setSelected(box.id);
               if (!connector) onSelect?.(box.id);
-            }} onClick={() => {
+            }} onClick={(event) => {
               if (connector) connector.pick(box.id);
+              else if (!busy && event.detail > 0 && box.paragraphs.length && transform.dragged.current !== event.currentTarget) {
+                const rect = event.currentTarget.getBoundingClientRect();
+                const edge = Math.min(event.clientX - rect.left, rect.right - event.clientX, event.clientY - rect.top, rect.bottom - event.clientY);
+                if (edge > 3) {
+                  textClick.current = { x: event.clientX, y: event.clientY };
+                  start(box);
+                }
+              }
               else if (selected !== box.id) {
                 setSelected(box.id);
                 onSelect?.(box.id);

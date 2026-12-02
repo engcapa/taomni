@@ -41,3 +41,6 @@ unchanged file hashes after read-only reopening. Cases 041/042/057/058 use these
 bytes under the visible name `visio-routing.vsdx`. The smaller original fixture
 remains a structural codec unit input; Microsoft Visio rejected that original
 and its saved copy because required package parts were missing or invalid.
+
+- `illustrated-review.docx` and `illustrated-review.pptx` share a 96 × 64 four-color PNG. The Word file places the image between two text runs. The slide refers to its image through an absolute OPC relationship with an escaped space.
+- `VariousPictures.docx` and `54542_cropped_bitmap.pptx` are Apache POI regression documents from commit `f63b77bb7497d950073969f9d418f2270dd87edd`. They exercise five mixed-format illustrations and nested rotated groups of cropped pictures. Copyright The Apache Software Foundation. [Word source](https://github.com/apache/poi/blob/f63b77bb7497d950073969f9d418f2270dd87edd/test-data/document/VariousPictures.docx) · [PowerPoint source](https://github.com/apache/poi/blob/f63b77bb7497d950073969f9d418f2270dd87edd/test-data/slideshow/54542_cropped_bitmap.pptx) · [Apache License 2.0](../../../src-tauri/vendor/wry/LICENSE-APACHE) · [Upstream notice](https://github.com/apache/poi/blob/f63b77bb7497d950073969f9d418f2270dd87edd/legal/NOTICE)

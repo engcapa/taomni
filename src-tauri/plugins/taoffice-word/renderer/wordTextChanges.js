@@ -1,6 +1,7 @@
 import { diff } from "@codemirror/merge";
 
 export function distributeText(spans, original, updated) {
+  if (!spans.length) return [];
   if (spans.length === 1) return [updated];
 
   let offset = 0;

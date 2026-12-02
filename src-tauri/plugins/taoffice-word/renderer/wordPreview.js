@@ -1,4 +1,5 @@
 import { parseAsync, renderDocument } from "docx-preview";
+import { wordPreviewImageLoader } from "./wordPictures.js";
 import { docxPreviewBytes } from "./docxPackage.js";
 import { markWordPageFields } from "./wordPageFields.js";
 import { wordFormatting } from "./wordFormatting.js";
@@ -29,6 +30,7 @@ export async function renderWordPreview(docx, edits = new Map(), signal) {
   const bytes = docxPreviewBytes(docx, edits, (parts) => markWordPageFields(parts, ns, fields));
   const file = await parseAsync(bytes, options);
   signal?.throwIfAborted();
+  file.loadDocumentImage = wordPreviewImageLoader(docx.parts, file.loadDocumentImage.bind(file));
   const alternate = file.settingsPart?.settings?.evenAndOddHeaders ?? false;
   const sections = prepareWordPreviewSections(file);
   const nodes = await renderDocument(file, { ...options, renderHeaders: false, renderFooters: false });

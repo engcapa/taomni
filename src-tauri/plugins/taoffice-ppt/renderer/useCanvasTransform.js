@@ -23,6 +23,7 @@ export function offsetFrame(frame, dx, dy, resize, { widthEmu, heightEmu }, prop
 
 export function useCanvasTransform({ dimensions, extent, commit, revision, active, busy }) {
   const gesture = React.useRef(null);
+  const dragged = React.useRef(null);
   const [preview, setPreview] = React.useState(null);
 
   function clear() {
@@ -37,6 +38,7 @@ export function useCanvasTransform({ dimensions, extent, commit, revision, activ
       onPointerDown(event) {
         if (!commit || busy || !extent?.width || !extent?.height || !event.isPrimary || event.button !== 0) return;
         const target = event.currentTarget;
+        dragged.current = null;
         const xScale = dimensions.widthEmu / extent.width;
         const yScale = dimensions.heightEmu / extent.height;
         gesture.current = { target, frame, xScale, yScale, x: event.clientX, y: event.clientY,
@@ -57,7 +59,10 @@ export function useCanvasTransform({ dimensions, extent, commit, revision, activ
         const drag = gesture.current;
         if (!drag || drag.target !== event.currentTarget || drag.id !== event.pointerId) return;
         clear();
-        if (drag.next && drag.revision === revision && !busy && active) commit(box, drag.next);
+        if (drag.next) {
+          dragged.current = drag.target;
+          if (drag.revision === revision && !busy && active) commit(box, drag.next);
+        }
       },
       onPointerCancel: clear,
       onLostPointerCapture: clear,
@@ -77,5 +82,5 @@ export function useCanvasTransform({ dimensions, extent, commit, revision, activ
     return true;
   }
 
-  return { nudge, pointer, preview, clear };
+  return { nudge, pointer, preview, clear, dragged };
 }

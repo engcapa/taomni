@@ -26,6 +26,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - press: {selector: '[data-testid="taoffice-word-replace-open"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-word-find-input"]'
@@ -48,6 +49,7 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
@@ -61,20 +63,20 @@ verification:
   - id: word-find-signed-save
     ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
     requirement: Keyboard navigation chooses one Word match and the signed editor saves just that replacement.
-    actions: [20, 22, 24, 29, 34, 36, 40]
+    actions: [21, 23, 25, 30, 35, 37, 41]
     checkpoints:
-    - {step: 21, expectation: The ribbon command opens editable Find and focuses the search field.}
-    - {step: 23, expectation: Two matching paragraphs are counted.}
-    - {step: 25, expectation: Enter activates the second result.}
-    - {step: 26, expectation: Find retains focus during keyboard navigation.}
-    - {step: 30, expectation: The status reports one replacement.}
-    - {step: 31, expectation: The first match remains in the edited document.}
-    - {step: 32, expectation: The second match has the new value.}
-    - {step: 33, expectation: The original digest remains intact before saving.}
-    - {step: 35, expectation: Focus returns to the Replace ribbon command.}
-    - {step: 37, expectation: The signed save clears the dirty state.}
-    - {step: 42, expectation: Both the saved replacement and the retained match read back on disk.}
-    results: [21, 23, 25, 26, 30, 31, 32, 33, 35, 37, 42]
+    - {step: 22, expectation: The ribbon command opens editable Find and focuses the search field.}
+    - {step: 24, expectation: Two matching paragraphs are counted.}
+    - {step: 26, expectation: Enter activates the second result.}
+    - {step: 27, expectation: Find retains focus during keyboard navigation.}
+    - {step: 31, expectation: The status reports one replacement.}
+    - {step: 32, expectation: The first match remains in the edited document.}
+    - {step: 33, expectation: The second match has the new value.}
+    - {step: 34, expectation: The original digest remains intact before saving.}
+    - {step: 36, expectation: Focus returns to the Replace ribbon command.}
+    - {step: 38, expectation: The signed save clears the dirty state.}
+    - {step: 44, expectation: Both the saved replacement and the retained match read back on disk.}
+    results: [22, 24, 26, 27, 31, 32, 33, 34, 36, 38, 44]
   visual:
   - {check: Word Find count and focus, method: automated, reason: The signed renderer reports the selected match and keeps the search input focused.}
   native:

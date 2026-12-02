@@ -315,6 +315,7 @@ describe("ContextMenu", () => {
       expect(fix1).not.toHaveAttribute("data-active");
 
       // Hovering or moving mouse without physical displacement does not steal focus back
+      fireEvent.mouseEnter(fix1);
       fireEvent.mouseMove(fix1, { movementX: 0, movementY: 0 });
       expect(fix2).toHaveAttribute("data-active", "true");
       expect(fix1).not.toHaveAttribute("data-active");
