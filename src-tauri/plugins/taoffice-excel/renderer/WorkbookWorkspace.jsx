@@ -14,8 +14,9 @@ import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
 import { WorkbookTableDialog } from "./WorkbookTableDialog.jsx";
 import { WorkbookPivotDialog } from "./WorkbookPivotDialog.jsx";
 import { includesWorkbookPoint } from "./workbookPivots.js";
-import { defaultWorkbookColors, WorkbookAlignment, WorkbookColorButtons, WorkbookColorPalette, WorkbookFontControls } from "./WorkbookFormatRibbon.jsx";
-import { workbookSelectionStyle } from "./workbookStyles.js";
+import { defaultWorkbookStyleActions, WorkbookAlignment, WorkbookFontControls,
+  WorkbookStyleButtons, WorkbookStyleMenu } from "./WorkbookFormatRibbon.jsx";
+import { defaultWorkbookBorderLine, workbookSelectionStyle } from "./workbookStyles.js";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -42,8 +43,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [pivotRequest, setPivotRequest] = React.useState(null);
   const [pivotResult, setPivotResult] = React.useState(null);
   const [located, setLocated] = React.useState(null);
-  const [colorRequest, setColorRequest] = React.useState(null);
-  const [lastColors, setLastColors] = React.useState(defaultWorkbookColors);
+  const [styleRequest, setStyleRequest] = React.useState(null);
+  const [styleActions, setStyleActions] = React.useState(defaultWorkbookStyleActions);
+  const [borderLine, setBorderLine] = React.useState(defaultWorkbookBorderLine);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
   const pointing = referenceViewport !== null;
@@ -77,7 +79,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     setSortRequest(null);
     setTableRequest(null);
     setPivotRequest(null);
-    setColorRequest(null);
+    setStyleRequest(null);
     setLocated(null);
   }
 
@@ -87,7 +89,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       setSortRequest(null);
       setTableRequest(null);
       setPivotRequest(null);
-      setColorRequest(null);
+      setStyleRequest(null);
     }
   }, [active]);
 
@@ -116,22 +118,30 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const cellStyle = workbookSelectionStyle(visible?.window.cells ?? [], styleTarget, session.defaultStyle);
   const formatUnavailable = !permitted ? label("此工作表只读。", "This worksheet is read only.")
     : groupDisabled || editor.saving ? label("工作簿正忙，请稍候。", "Wait for the workbook to finish updating.") : undefined;
-  const activeColorRequest = active && !pending && colorRequest?.target.revision === editor.revision ? colorRequest : null;
-  const closeColor = React.useCallback((returnFocus) => {
-    setColorRequest(null);
-    if (returnFocus && colorRequest?.opener.isConnected) colorRequest.opener.focus({ preventScroll: true });
-  }, [colorRequest]);
+  const sameStyleTarget = styleRequest && styleRequest.target.sheetId === styleTarget.sheetId
+    && styleRequest.target.revision === styleTarget.revision
+    && ["start", "end"].every((endpoint) => styleRequest.target[endpoint].row === styleTarget[endpoint].row
+      && styleRequest.target[endpoint].column === styleTarget[endpoint].column);
+  const activeStyleRequest = active && !formatUnavailable && sameStyleTarget ? styleRequest : null;
+  const closeStyleMenu = React.useCallback((returnFocus) => {
+    setStyleRequest(null);
+    if (returnFocus && styleRequest?.opener.isConnected) styleRequest.opener.focus({ preventScroll: true });
+  }, [styleRequest]);
 
-  async function chooseColor({ target, field }, value) {
-    if (await editor.style(target, field, value)) setLastColors((previous) => ({ ...previous, [field]: value }));
+  function applyStyle(target, field, value) {
+    return editor.style(target, field, field === "border" ? { preset: value, ...borderLine } : value);
   }
 
-  function colorButton(field) {
+  async function chooseStyle({ target, field }, value) {
+    if (await applyStyle(target, field, value)) setStyleActions((previous) => ({ ...previous, [field]: value }));
+  }
+
+  function styleButtons(field) {
     const menuId = id + "-" + field;
-    return <WorkbookColorButtons label={label} field={field} state={cellStyle[field]} lastColor={lastColors[field]}
-      menuId={menuId} unavailable={formatUnavailable} expanded={activeColorRequest?.field === field}
-      apply={(value) => editor.style(styleTarget, field, value)} toggle={(opener) => {
-        setColorRequest(activeColorRequest?.field === field ? null : { field, menuId, target: styleTarget, opener });
+    return <WorkbookStyleButtons label={label} field={field} state={cellStyle[field]} lastValue={styleActions[field]}
+      menuId={menuId} unavailable={formatUnavailable} expanded={activeStyleRequest?.field === field}
+      apply={(value) => applyStyle(styleTarget, field, value)} toggle={(opener) => {
+        setStyleRequest(activeStyleRequest?.field === field ? null : { field, menuId, target: styleTarget, opener });
       }} />;
   }
   const frozen = !!visible?.window.frozenRows && !!visible?.window.frozenCols;
@@ -148,7 +158,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       label: label("字体", "Font"),
       content: <WorkbookFontControls label={label} platform={source.platform} state={cellStyle}
         unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}>
-        {colorButton("textColor")}{colorButton("fillColor")}
+        {styleButtons("border")}{styleButtons("fillColor")}{styleButtons("textColor")}
       </WorkbookFontControls>,
     }, {
       label: label("对齐方式", "Alignment"),
@@ -260,7 +270,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
 
   const gridEditor = {
     ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true,
-    onSelect: (first) => { setSelection(first); setColorRequest(null); },
+    onSelect: (first) => { setSelection(first); setStyleRequest(null); },
     filter: {
       request: filterRequest, disabled: !permitted || editor.busy || editor.saving || pending,
       reason: permitted ? filterUnavailable : label("此工作表只读。", "This worksheet is read only."),
@@ -364,8 +374,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onPointerDown={(event) => { if (index !== sheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
-    {activeColorRequest && <WorkbookColorPalette key={activeColorRequest.field} label={label} request={activeColorRequest}
-      state={cellStyle[activeColorRequest.field]} choose={chooseColor} close={closeColor} />}
+    {activeStyleRequest && <WorkbookStyleMenu key={activeStyleRequest.field} label={label} request={activeStyleRequest}
+      state={cellStyle[activeStyleRequest.field]} choose={chooseStyle} close={closeStyleMenu} borderLine={borderLine}
+      changeBorderLine={(patch) => setBorderLine((previous) => ({ ...previous, ...patch }))} />}
     {showConflict && <DocumentSaveConflict label={label} source={source} draft={editor} />}
     {active && filterRequest && <WorkbookColumnFilter key={(filterRequest.tableKey ?? "") + ":" + filterRequest.column}
       request={filterRequest} label={label} onClose={closeFilter} onLoad={editor.filterValues}

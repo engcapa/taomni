@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-142
-title: PowerPoint saves selected character styles and paragraph alignment from the signed module
-description: Format a mixed selection and align its paragraph in the native WebView. Save the original PPTX and reopen it to verify the round trip.
+title: PowerPoint saves character formatting, alignment and lists from the signed module
+description: Apply font properties, paragraph alignment and numbering. Verify the signed module saves the original PPTX and reads the edits after reopening.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-BTN-07, UI-BTN-08, UI-FOC-02, UI-INP-01, UI-KEY-01, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06, UI-MNU-02, UI-PAT-15, UI-SEL-01, UI-TIP-02]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -29,6 +29,9 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
 - assert_disabled: '[data-testid="taoffice-ppt-font-bold"]'
+- assert_disabled: '[data-testid="taoffice-ppt-font-family"]'
+- assert_disabled: '[data-testid="taoffice-ppt-font-color"]'
+- assert_disabled: '[data-testid="taoffice-ppt-font-color-options"]'
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Pilot moves with approval"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+Home, macos_key: Meta+ArrowLeft}
@@ -121,6 +124,17 @@ steps:
       && document.activeElement.children[2].dataset.pointSize === '22'
       && getComputedStyle(document.activeElement.children[3]).textDecorationLine === 'none'
       && document.activeElement.children[3].dataset.pointSize === '22'
+- eval_readonly: {expression: "document.querySelector('select.taoffice-ppt-font-family').value === 'Arial'"}
+- select_option: {selector: '[data-testid="taoffice-ppt-font-family"]', value: Times New Roman}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- eval_readonly: {expression: "document.getSelection().toString() === 'Pilot m'"}
+- eval_readonly: {expression: "getComputedStyle(document.activeElement.children[0]).fontFamily.includes('Times New Roman') && getComputedStyle(document.activeElement.children[2]).fontFamily.includes('Arial')"}
+- press: {selector: '[data-testid="taoffice-ppt-font-color-options"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-font-color-menu"]'
+- click: '[data-testid="taoffice-ppt-font-color-accent1"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-font-color-menu"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- eval_readonly: {expression: "getComputedStyle(document.activeElement.children[0]).color === 'rgb(68, 114, 196)' && getComputedStyle(document.activeElement.children[2]).color === 'rgb(16, 39, 66)'"}
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-left"]', name: aria-pressed, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-ppt-paragraph-align-center"]', key: Enter}
 - assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: center}
@@ -132,6 +146,23 @@ steps:
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+r, macos_key: Meta+r}
 - assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- press: {selector: '[data-testid="taoffice-ppt-paragraph-bullets"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-bullets"]', name: aria-pressed, equals: 'true'}
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-list-marker"]', equals: '•'}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- eval_readonly: {expression: "document.getSelection().toString() === 'Pilot m'"}
+- press: {selector: '[data-testid="taoffice-ppt-paragraph-numbering"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-list-marker"]', equals: '1.'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+z, macos_key: Meta+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-list-marker"]', equals: '•'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-list-marker"]', equals: '1.'}
+- eval_readonly:
+    expression: >-
+      document.querySelector(".taoffice-ppt-list-marker").getBoundingClientRect().left
+      > document.activeElement.getBoundingClientRect().left + document.activeElement.clientWidth * 0.52
+      && document.querySelector(".taoffice-ppt-list-marker").getBoundingClientRect().right
+      < document.activeElement.firstElementChild.getBoundingClientRect().left
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
@@ -144,6 +175,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
+- assert_ppt_list_preview: null
 - press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Pilot moves with approval"]', key: Enter}
 - eval_readonly:
     expression: >-
@@ -178,6 +210,11 @@ steps:
       && document.activeElement.children[3].dataset.pointSize === '22'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-align-right"]', name: aria-pressed, equals: 'true'}
 - assert_computed_style: {selector: '[data-testid="taoffice-ppt-canvas-text"]', property: text-align, equals: right}
+- eval_readonly: {expression: "getComputedStyle(document.activeElement.children[0]).fontFamily.includes('Times New Roman') && getComputedStyle(document.activeElement.children[2]).fontFamily.includes('Arial')"}
+- eval_readonly: {expression: "getComputedStyle(document.activeElement.children[0]).color === 'rgb(68, 114, 196)' && getComputedStyle(document.activeElement.children[2]).color === 'rgb(16, 39, 66)'"}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph-numbering"]', name: aria-pressed, equals: 'true'}
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-list-marker"]', equals: '1.'}
+- eval_readonly: {expression: "document.activeElement.textContent === 'Pilot moves with approval'"}
 - screenshot: ppt-font-native-reopened.png
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
 - press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
@@ -189,55 +226,92 @@ verification:
   - id: signed-slide-character-formatting
     ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-PAT-15]
     requirement: The independently signed native renderer formats the actual selected characters, keeps neighbors intact and reads the result back from the saved original.
-    actions: [11, 22, 31, 34, 36, 42, 44, 55, 57, 59, 62, 64, 80, 82, 89, 91, 101]
+    actions: [11, 25, 34, 37, 39, 45, 47, 58, 60, 62, 65, 67, 106, 108, 115, 118, 133]
     checkpoints:
     - {step: 21, expectation: Font formatting is disabled until there is a text selection.}
-    - {step: 23, expectation: Enter moves focus from the shape to its text editor.}
-    - {step: 32, expectation: The range includes text from two source runs.}
-    - {step: 33, expectation: The mixed Bold state matches the selection.}
-    - {step: 35, expectation: The platform shortcut applies Bold exactly once.}
-    - {step: 37, expectation: The ribbon command returns focus to the selected text.}
-    - {step: 38, expectation: Italic is pressed after keyboard activation.}
-    - {step: 39, expectation: The edited text splits into four visible run spans.}
-    - {step: 40, expectation: Both selected runs render as bold and italic.}
-    - {step: 41, expectation: Adjacent unselected runs retain their original weight and italic styles.}
-    - {step: 43, expectation: Undo restores the previous mixed value.}
-    - {step: 45, expectation: Redo restores the four run spans.}
-    - {step: 46, expectation: Redo restores bold and italic on the selected runs.}
-    - {step: 47, expectation: Redo keeps adjacent runs unchanged.}
-    - {step: 58, expectation: The underline shortcut enables Underline for the selected range.}
-    - {step: 60, expectation: Clicking Strikethrough presses the toggle.}
-    - {step: 61, expectation: Selected runs render with line-through before undo.}
-    - {step: 63, expectation: Undo clears strikethrough while keeping underline.}
-    - {step: 65, expectation: Selecting a font size returns focus to the text box.}
-    - {step: 66, expectation: Selected runs show underline and 28-point font size.}
-    - {step: 67, expectation: Adjacent runs remain plain and 22-point before saving.}
-    - {step: 79, expectation: Before save the original still matches the fixture digest.}
-    - {step: 81, expectation: The document acknowledges the successful original save.}
-    - {step: 83, expectation: Escape returns focus to the same shape.}
-    - {step: 92, expectation: Reopening preserves the four run spans.}
-    - {step: 93, expectation: Reopening reads bold and italic on the selected runs.}
-    - {step: 94, expectation: Reopening reads the unchanged weight and italic styles on adjacent runs.}
-    - {step: 95, expectation: Reopening reads underline and 28-point font size on selected runs.}
-    - {step: 96, expectation: Reopening reads no decoration and 22-point size on adjacent runs.}
-    - {step: 102, expectation: The second slide renders with its original title.}
-    - {step: 103, expectation: The native renderer reports no runtime errors.}
-    results: [21, 23, 32, 33, 35, 37, 38, 39, 40, 41, 43, 45, 46, 47, 58, 60, 61, 63, 65, 66, 67, 79, 81, 83, 92, 93, 94, 95, 96, 102, 103]
+    - {step: 26, expectation: Enter moves focus from the shape to its text editor.}
+    - {step: 35, expectation: The range includes text from two source runs.}
+    - {step: 36, expectation: The mixed Bold state matches the selection.}
+    - {step: 38, expectation: The platform shortcut applies Bold exactly once.}
+    - {step: 40, expectation: The ribbon command returns focus to the selected text.}
+    - {step: 41, expectation: Italic is pressed after keyboard activation.}
+    - {step: 42, expectation: The edited text splits into four visible run spans.}
+    - {step: 43, expectation: Both selected runs render as bold and italic.}
+    - {step: 44, expectation: Adjacent unselected runs retain their original weight and italic styles.}
+    - {step: 46, expectation: Undo restores the previous mixed value.}
+    - {step: 48, expectation: Redo restores the four run spans.}
+    - {step: 49, expectation: Redo restores bold and italic on the selected runs.}
+    - {step: 50, expectation: Redo keeps adjacent runs unchanged.}
+    - {step: 61, expectation: The underline shortcut enables Underline for the selected range.}
+    - {step: 63, expectation: Clicking Strikethrough presses the toggle.}
+    - {step: 64, expectation: Selected runs render with line-through before undo.}
+    - {step: 66, expectation: Undo clears strikethrough while keeping underline.}
+    - {step: 68, expectation: Selecting a font size returns focus to the text box.}
+    - {step: 69, expectation: Selected runs show underline and 28-point font size.}
+    - {step: 70, expectation: Adjacent runs remain plain and 22-point before saving.}
+    - {step: 105, expectation: Before save the original still matches the fixture digest.}
+    - {step: 107, expectation: The document acknowledges the successful original save.}
+    - {step: 109, expectation: Escape returns focus to the same shape.}
+    - {step: 119, expectation: Reopening preserves the four run spans.}
+    - {step: 120, expectation: Reopening reads bold and italic on the selected runs.}
+    - {step: 121, expectation: Reopening reads the unchanged weight and italic styles on adjacent runs.}
+    - {step: 122, expectation: Reopening reads underline and 28-point font size on selected runs.}
+    - {step: 123, expectation: Reopening reads no decoration and 22-point size on adjacent runs.}
+    - {step: 134, expectation: The second slide renders with its original title.}
+    - {step: 135, expectation: The native renderer reports no runtime errors.}
+    results: [21, 26, 35, 36, 38, 40, 41, 42, 43, 44, 46, 48, 49, 50, 61, 63, 64, 66, 68, 69, 70, 105, 107, 109, 119, 120, 121, 122, 123, 134, 135]
   - id: signed-slide-paragraph-alignment
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-04, UI-KEY-05, UI-KEY-06]
     requirement: The signed renderer aligns the active paragraph and preserves the computed alignment after an original save and reopen.
-    actions: [69, 71, 73, 76, 80, 90, 91]
+    actions: [83, 85, 87, 90, 106, 116, 118]
     checkpoints:
-    - {step: 68, expectation: Left is pressed for the original paragraph.}
-    - {step: 70, expectation: Enter on Center aligns the active paragraph.}
-    - {step: 72, expectation: One undo restores the original left alignment.}
-    - {step: 74, expectation: One redo restores center alignment.}
-    - {step: 75, expectation: The same character range remains selected across alignment and history.}
-    - {step: 77, expectation: The platform Right shortcut affects the complete active paragraph.}
-    - {step: 78, expectation: Focus remains on the text editor.}
-    - {step: 97, expectation: Right is pressed after opening the saved file.}
-    - {step: 98, expectation: The text editor renders the reopened paragraph aligned right.}
-    results: [68, 70, 72, 74, 75, 77, 78, 97, 98]
+    - {step: 82, expectation: Left is pressed for the original paragraph.}
+    - {step: 84, expectation: Enter on Center aligns the active paragraph.}
+    - {step: 86, expectation: One undo restores the original left alignment.}
+    - {step: 88, expectation: One redo restores center alignment.}
+    - {step: 89, expectation: The same character range remains selected across alignment and history.}
+    - {step: 91, expectation: The platform Right shortcut affects the complete active paragraph.}
+    - {step: 92, expectation: Focus remains on the text editor.}
+    - {step: 124, expectation: Right is pressed after opening the saved file.}
+    - {step: 125, expectation: The text editor renders the reopened paragraph aligned right.}
+    results: [82, 84, 86, 88, 89, 91, 92, 124, 125]
+  - id: signed-slide-font-family-and-color
+    ui_standard: [UI-BTN-03, UI-BTN-08, UI-FOC-02, UI-INP-01, UI-KEY-01, UI-KEY-06, UI-MNU-02, UI-SEL-01, UI-TIP-02]
+    requirement: The signed renderer preserves the chosen font name and theme-linked text color when saving the original PPTX and reopening.
+    actions: [72, 76, 78]
+    checkpoints:
+    - {step: 22, expectation: The font selector is disabled outside the slide text selection.}
+    - {step: 23, expectation: The Font color main button is disabled outside the slide text selection.}
+    - {step: 24, expectation: The Font color palette is disabled outside the slide text selection.}
+    - {step: 71, expectation: The font name resolves the source slide's theme font.}
+    - {step: 73, expectation: Changing the font name returns focus to the slide text.}
+    - {step: 74, expectation: Changing the font name preserves the selected characters.}
+    - {step: 75, expectation: The selected runs use Times New Roman and the adjacent run keeps Arial.}
+    - {step: 77, expectation: The signed module opens its palette from the keyboard trigger.}
+    - {step: 79, expectation: The palette closes when the color is applied.}
+    - {step: 80, expectation: Palette action returns focus to the canvas selection.}
+    - {step: 81, expectation: The selected characters take the deck's first accent and adjacent characters retain fixed RGB.}
+    - {step: 126, expectation: Reopening the original preserves the new typeface and the neighboring font.}
+    - {step: 127, expectation: Reopening the original preserves its theme-linked color and adjacent fixed RGB.}
+    results: [22, 23, 24, 71, 73, 74, 75, 77, 79, 80, 81, 126, 127]
+  - id: signed-slide-paragraph-lists
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-KEY-06, UI-PAT-15]
+    requirement: The signed module persists a real numbered paragraph through native undo, redo, original save, close and reopen.
+    actions: [93, 98, 100, 102]
+    checkpoints:
+    - {step: 94, expectation: An existing partial text selection scopes Bullets to its paragraph.}
+    - {step: 95, expectation: The signed module displays the bullet alongside the paragraph.}
+    - {step: 96, expectation: The bullet command returns focus to the same text paragraph.}
+    - {step: 97, expectation: The original characters stay selected after applying Bullets.}
+    - {step: 99, expectation: Numbering changes the marker to the first decimal item.}
+    - {step: 101, expectation: One native undo restores the bullet choice.}
+    - {step: 103, expectation: One native redo restores numbering before Save.}
+    - {step: 128, expectation: The Numbering toggle reflects the persisted choice.}
+    - {step: 129, expectation: The numbered item reopens from the saved original PPTX.}
+    - {step: 130, expectation: The generated marker stays separate from the saved paragraph text.}
+    - {step: 104, expectation: The number stays beside the right-aligned text in the installed renderer.}
+    - {step: 117, expectation: The reopened slide draws the numbered paragraph near the right edge.}
+    results: [94, 95, 96, 97, 99, 101, 103, 104, 117, 128, 129, 130]
   visual:
   - {check: Reopened slide text styles, method: automated, reason: The case reads and captures the visible run styles after reopening.}
   native:

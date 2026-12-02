@@ -55,7 +55,7 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
         expected.update({"heif.wasm", "heif-third-party-notices.txt"})
     if slug == "taoffice-word":
         expected.update({"legacy-doc.worker.txt", "legacy-office.worker.txt", "doc-converter_bg.wasm",
-                         "doc-converter-NOTICES.txt", "OfficeParser-LICENSE.txt", "wordEngine.worker.txt", "word-edit.wasm",
+                         "doc-converter-NOTICES.txt", "OfficeParser-LICENSE.txt", "RTF.js-LICENSE.txt", "wordEngine.worker.txt", "word-edit.wasm",
                          "BetterOffice-fonts-NOTICES.txt", "Word-NotoCJK-LICENSE.txt", "word-font-cjk.otf",
                          *(f"word-font-{style}.ttf" for style in ("normal", "bold", "italic", "bold-italic"))})
     if with_receipt:

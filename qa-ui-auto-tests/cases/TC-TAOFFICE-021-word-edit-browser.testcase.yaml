@@ -21,6 +21,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
@@ -113,52 +114,52 @@ verification:
   - id: R1
     ui_standard: [UI-DLG-06]
     requirement: The document close prompt initially focuses Cancel.
-    actions: [23]
+    actions: [24]
     checkpoints:
-    - {step: 24, expectation: Cancel owns focus.}
-    results: [24]
+    - {step: 25, expectation: Cancel owns focus.}
+    results: [25]
   - id: R2
     ui_standard: [UI-DLG-04]
     requirement: Escape closes the prompt and keeps the edited document visible.
-    actions: [25]
+    actions: [26]
     checkpoints:
-    - {step: 26, expectation: The prompt is detached.}
-    - {step: 27, expectation: The preview contains both edited body paragraphs.}
-    - {step: 28, expectation: The selected table cell contains the edit.}
-    - {step: 29, expectation: The final run retains its bold formatting.}
-    results: [26, 27, 28, 29]
+    - {step: 27, expectation: The prompt is detached.}
+    - {step: 28, expectation: The preview contains both edited body paragraphs.}
+    - {step: 29, expectation: The selected table cell contains the edit.}
+    - {step: 30, expectation: The final run retains its bold formatting.}
+    results: [27, 28, 29, 30]
   - id: R3
     ui_standard: [UI-FOC-02]
     requirement: Keyboard entry focuses the first paragraph, and leaving the editor with Escape returns focus to Edit paragraphs.
-    actions: [14, 20]
+    actions: [15, 21]
     checkpoints:
-    - {step: 15, expectation: The first body paragraph owns focus.}
-    - {step: 21, expectation: The Edit paragraphs button owns focus.}
-    results: [15, 21]
+    - {step: 16, expectation: The first body paragraph owns focus.}
+    - {step: 22, expectation: The Edit paragraphs button owns focus.}
+    results: [16, 22]
   - id: RPAGE
     ui_standard: [UI-FND-04, UI-FOC-02]
     requirement: The document zoom carries between reading and editing and editable table cells follow reading order.
-    actions: [33, 36, 38, 40, 42, 44]
+    actions: [34, 37, 39, 41, 43, 45]
     checkpoints:
-    - {step: 35, expectation: The rendered document page is enlarged by ten percent.}
-    - {step: 37, expectation: Zoom is retained and the table and follow-up text remain on their respective pages.}
-    - {step: 39, expectation: Tab moves from the first table cell to the next cell in the same row.}
-    - {step: 41, expectation: Escape returns to the editing mode button.}
-    - {step: 43, expectation: Reset returns the page to its original scale.}
-    - {step: 45, expectation: Zoom out changes the status bar to ninety percent.}
-    results: [35, 37, 39, 41, 43, 45]
+    - {step: 36, expectation: The rendered document page is enlarged by ten percent.}
+    - {step: 38, expectation: Zoom is retained and the table and follow-up text remain on their respective pages.}
+    - {step: 40, expectation: Tab moves from the first table cell to the next cell in the same row.}
+    - {step: 42, expectation: Escape returns to the editing mode button.}
+    - {step: 44, expectation: Reset returns the page to its original scale.}
+    - {step: 46, expectation: Zoom out changes the status bar to ninety percent.}
+    results: [36, 38, 40, 42, 44, 46]
   - id: document-ribbon-history
     ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: The shared ribbon follows the selected panel and document history owns the platform's editing shortcuts.
-    actions: [47, 50, 55, 57, 62, 65]
+    actions: [48, 51, 56, 58, 63, 66]
     checkpoints:
-    - {step: 49, expectation: End activates View at the end of the ribbon.}
-    - {step: 51, expectation: Home returns focus to the first ribbon tab.}
-    - {step: 58, expectation: Undo returns focus to the same editable field.}
-    - {step: 60, expectation: Undo restores the text exported to the copy and the original still has unsaved changes.}
-    - {step: 63, expectation: Redo restores the Chinese text.}
-    - {step: 66, expectation: The quick access Undo command restores the previous text.}
-    results: [49, 51, 58, 60, 63, 66]
+    - {step: 50, expectation: End activates View at the end of the ribbon.}
+    - {step: 52, expectation: Home returns focus to the first ribbon tab.}
+    - {step: 59, expectation: Undo returns focus to the same editable field.}
+    - {step: 61, expectation: Undo restores the text exported to the copy and the original still has unsaved changes.}
+    - {step: 64, expectation: Redo restores the Chinese text.}
+    - {step: 67, expectation: The quick access Undo command restores the previous text.}
+    results: [50, 52, 59, 61, 64, 67]
   visual:
   - {check: Word header and table, method: automated, reason: Browser assertions read the rendered page elements.}
   native:

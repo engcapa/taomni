@@ -1,8 +1,13 @@
-import { docxPreviewBytes, MAX_DOCX_BYTES, openDocx } from "./docxPackage.js";
+import { MAX_DOCX_BYTES, openDocx } from "./docxPackage.js";
 import { convertLegacyWord, isLegacyWordFormat } from "./legacyWord.js";
 import { renderWordPreview } from "./wordPreview.js";
 
 const { useEffect, useRef, useState } = globalThis.__taomniHost.React;
+
+export function opensWordEditor(source, document, legacy) {
+  return !legacy && !source.readOnly && !!source.saveCopy
+    && (document.paragraphs.length > 0 || [...document.textBoxes.values()].some(boxes => boxes.length));
+}
 
 export function useWordPreview(source) {
   const [attempt, setAttempt] = useState(0);
@@ -25,7 +30,7 @@ export function useWordPreview(source) {
       if (legacy) update({ phase: "converting" });
       const packageBytes = legacy ? await convertLegacyWord(bytes, source.extension, task.signal) : bytes;
       const document = openDocx(packageBytes);
-      const preview = await renderWordPreview(docxPreviewBytes(document, new Map()));
+      const preview = opensWordEditor(source, document, legacy) ? null : await renderWordPreview(document, undefined, task.signal);
       update({ phase: "ready", document, preview });
     }
     void load().catch((error) => update({ phase: "failed", error }));

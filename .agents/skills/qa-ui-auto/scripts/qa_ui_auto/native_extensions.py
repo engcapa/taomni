@@ -100,6 +100,10 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .native_paste import copy as native_copy, run as native_paste
     from .export_quality import native as assert_export_quality
     register_verb("assert_export_quality")(assert_export_quality)
+    from .illustrated_picture import native as assert_illustrated_picture
+    register_verb("assert_illustrated_picture")(assert_illustrated_picture)
+    from .ppt_list_preview import native as assert_ppt_list_preview
+    register_verb("assert_ppt_list_preview")(assert_ppt_list_preview)
     from .drawio_roundtrip import assert_preview, assert_export
     register_verb("assert_drawio_preview")(assert_preview)
     register_verb("assert_drawio_roundtrip")(assert_export)

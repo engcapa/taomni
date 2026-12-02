@@ -64,7 +64,7 @@ it("uses slide-local list levels and inherited title alignment in editable text 
   const alignmentFor = (presentation) => {
     const slide = presentation.slides[1];
     const box = canvasTextBoxes(presentation, slide).find(({ id }) => id === title.shapeId);
-    return box.paragraphAlignments.get(title.id);
+    return box.paragraphStyles.get(title.id).alignment;
   };
   expect(alignmentFor(source)).toBe("ctr");
 

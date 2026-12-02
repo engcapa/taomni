@@ -4,7 +4,9 @@ import { deferred } from "./tests/pluginFrontendHarness";
 import { createPluginFrontendApi, installPluginFrontendHost } from "./pluginFrontendHost";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), cancel: vi.fn().mockResolvedValue(true) }));
-vi.mock("./ipc/plugin", () => ({ invokePlugin: mocks.invoke, cancelPluginRequest: mocks.cancel }));
+vi.mock(import("./ipc/plugin"), async (original) => ({
+  ...await original(), invokePlugin: mocks.invoke, cancelPluginRequest: mocks.cancel,
+}));
 
 beforeEach(() => { mocks.invoke.mockReset(); mocks.cancel.mockClear(); });
 

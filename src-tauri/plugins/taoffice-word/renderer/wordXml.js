@@ -15,7 +15,12 @@ const VML = "urn:schemas-microsoft-com:vml";
 
 function tableDepth(stack) {
   if (!isWord(stack[0], "document") || !isWord(stack[1], "body")) return -1;
-  const ancestors = stack.slice(2, -1);
+  const ancestors = [];
+  for (let index = 2; index < stack.length - 1; index++) {
+    const node = stack[index];
+    if (isWord(node, "sdt") && !node.contentLocked && isWord(stack[index + 1], "sdtContent")) index++;
+    else ancestors.push(node);
+  }
   if (ancestors.length % TABLE_PATH.length !== 0
     || ancestors.some((tag, index) => !isWord(tag, TABLE_PATH[index % TABLE_PATH.length]))) return -1;
   return ancestors.length / TABLE_PATH.length;
@@ -34,6 +39,7 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
   const paragraphs = [];
   let body = false;
   let paragraphIndex = -1;
+  let originalId = 0;
   let paragraph;
   let span;
   parser.on("doctype", () => { throw new Error("DOCX XML declarations must not contain a document type."); });
@@ -41,12 +47,17 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
     const parent = stack.at(-1);
     stack.push(tag);
     if (stack.length > 128) throw new Error("The Word document is nested too deeply.");
+    if (isWord(parent, "sdtPr") && isWord(stack.at(-3), "sdt")) {
+      const value = Object.values(tag.attributes).find(attribute => attribute.local === "val")?.value;
+      if (isWord(tag, "dataBinding") || isWord(tag, "showingPlcHdr")
+        || isWord(tag, "lock") && ["contentLocked", "sdtContentLocked"].includes(value)) stack.at(-3).contentLocked = true;
+    }
     if (isWord(tag, "p")) paragraphIndex++;
     if (stack.length === 2 && isWord(stack[0], "document") && isWord(tag, "body")) body = true;
     if (!paragraph && isWord(tag, "p")) {
       const depth = insideTextBox ? boxParagraphDepth(stack) : tableDepth(stack);
       if (depth >= 0) paragraph = {
-        depth: stack.length, index: paragraphIndex, tableDepth: depth,
+        depth: stack.length, index: paragraphIndex, tableDepth: depth, inControl: stack.some(node => isWord(node, "sdt")),
         start: xml.lastIndexOf("<", parser.position - 1), supported: true, spans: [],
       };
       return;
@@ -57,6 +68,13 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
     const inserted = isWord(child, "ins");
     if (level === 1 && (inserted || isWord(child, "del"))) paragraph.revisions = true;
     if (isWord(child, "del")) return;
+    const object = stack[paragraph.depth + 1];
+    if (isWord(child, "r") && (isWord(object, "drawing") || isWord(object, "pict"))) {
+      paragraph.hasDrawing = true;
+      // Nested Word text belongs to a separate text box and its own writer.
+      if (isWord(tag, "txbxContent")) paragraph.supported = false;
+      return;
+    }
     const run = inserted ? stack[paragraph.depth + 1] : child;
     const runDepth = inserted ? 2 : 1;
     if (isWord(child, "pPr") || (isWord(run, "r") && isWord(stack[paragraph.depth + runDepth], "rPr"))) return;
@@ -88,10 +106,12 @@ export function editableParagraphs(xml, { insideTextBox = false } = {}) {
     }
     if (paragraph && stack.length === paragraph.depth) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
-      if (paragraph.supported && (paragraph.spans.length || paragraph.revisions) && validWordText(text)) {
+      if (paragraph.supported && validWordText(text)) {
+        // Previously editable paragraphs retain their numeric draft keys.
+        const original = !paragraph.inControl && !paragraph.hasDrawing && (paragraph.spans.length || paragraph.revisions);
         paragraphs.push({
-          id: paragraphs.length, index: paragraph.index, tableDepth: paragraph.tableDepth,
-          start: paragraph.start, end: parser.position, text, spans: paragraph.spans, revisions: Boolean(paragraph.revisions),
+          id: original ? originalId++ : "paragraph/" + paragraph.index, index: paragraph.index, tableDepth: paragraph.tableDepth,
+          start: paragraph.start, end: parser.position, tagName: tag.name, selfClosing: tag.isSelfClosing, text, spans: paragraph.spans, revisions: Boolean(paragraph.revisions),
         });
       }
       paragraph = undefined;
@@ -136,6 +156,19 @@ export function patchParagraphs(xml, paragraphs, edits) {
       throw new Error("Use one line of text with up to 4096 characters per paragraph.");
     }
     if (value === paragraph.text) continue;
+    if (!paragraph.spans.length) {
+      const prefix = paragraph.tagName.slice(0, -1);
+      const run = `<${prefix}r><${prefix}t xml:space="preserve">${xmlText(value)}</${prefix}t></${prefix}r>`;
+      if (paragraph.selfClosing) {
+        pieces.push(xml.slice(cursor, paragraph.end - 2), ">", run, `</${paragraph.tagName}>`);
+        cursor = paragraph.end;
+      } else {
+        const closing = xml.lastIndexOf("</", paragraph.end - 1);
+        pieces.push(xml.slice(cursor, closing), run);
+        cursor = closing;
+      }
+      continue;
+    }
     const replacements = distributeText(paragraph.spans, paragraph.text, value);
     for (const [index, span] of paragraph.spans.entries()) {
       const replacement = replacements[index];

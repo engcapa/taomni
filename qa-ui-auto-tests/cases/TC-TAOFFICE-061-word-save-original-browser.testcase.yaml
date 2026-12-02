@@ -21,6 +21,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
@@ -58,12 +59,14 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-word-preview"]', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
       document.querySelector('.taoffice-word-preview').contentDocument?.body?.textContent.includes('Word save writes this paragraph') &&
       document.querySelector('.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning')
     expect_truthy: true
+    timeout_sec: 20
 - press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
 - wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
 - eval_readonly:
@@ -75,32 +78,32 @@ verification:
   - id: save-original
     ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
     requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [16, 30, 36]
+    actions: [17, 31, 37]
     checkpoints:
-    - {step: 31, expectation: The revision is clean after the Save acknowledgement.}
-    - {step: 32, expectation: The edited paragraph retains focus.}
-    - {step: 38, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [31, 32, 38]
+    - {step: 32, expectation: The revision is clean after the Save acknowledgement.}
+    - {step: 33, expectation: The edited paragraph retains focus.}
+    - {step: 40, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
+    results: [32, 33, 40]
   - id: word-section-layout
     ui_standard: [UI-TAB-02, UI-BTN-03]
     requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
-    actions: [18, 21, 23, 25, 27, 39]
+    actions: [19, 22, 24, 26, 28, 41]
     checkpoints:
-    - {step: 19, expectation: Right Arrow focuses Layout from Home.}
-    - {step: 22, expectation: The visible paper uses landscape dimensions.}
-    - {step: 24, expectation: The active paragraph uses 1.5-line spacing.}
-    - {step: 26, expectation: The active paragraph moves 0.25 inches inward.}
-    - {step: 28, expectation: Decrease Indent returns the paragraph to its original position.}
-    - {step: 40, expectation: The original file reopens in landscape.}
-    - {step: 41, expectation: The reopened paragraph retains both its spacing and indentation.}
-    results: [19, 22, 24, 26, 28, 40, 41]
+    - {step: 20, expectation: Right Arrow focuses Layout from Home.}
+    - {step: 23, expectation: The visible paper uses landscape dimensions.}
+    - {step: 25, expectation: The active paragraph uses 1.5-line spacing.}
+    - {step: 27, expectation: The active paragraph moves 0.25 inches inward.}
+    - {step: 29, expectation: Decrease Indent returns the paragraph to its original position.}
+    - {step: 42, expectation: The original file reopens in landscape.}
+    - {step: 43, expectation: The reopened paragraph retains both its spacing and indentation.}
+    results: [20, 23, 25, 27, 29, 42, 43]
   - id: ribbon-selected-marker
     ui_standard: [UI-TAB-01, UI-FND-03c]
     requirement: The selected ribbon tab identifies its state through the prototype underline.
-    actions: [18]
+    actions: [19]
     checkpoints:
-    - {step: 20, expectation: The active tab has an underline and the Home tab border is transparent.}
-    results: [20]
+    - {step: 21, expectation: The active tab has an underline and the Home tab border is transparent.}
+    results: [21]
   visual:
   - {check: The saved revision renders as clean, method: automated, reason: The ribbon status is visible before reopening the original.}
   native:

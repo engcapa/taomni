@@ -1,4 +1,4 @@
-"""Generate a Word document with odd and even section starts and page decorations."""
+"""Generate a Word document with odd and even section starts, decorations, and page number restarts."""
 
 from io import BytesIO
 from pathlib import Path
@@ -8,6 +8,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION_START
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 
@@ -50,6 +52,56 @@ release.different_first_page_header_footer = True
 release.first_page_header.is_linked_to_previous = release.first_page_footer.is_linked_to_previous = False
 release.first_page_header.paragraphs[0].text = "D planning header on the first page"
 release.first_page_footer.paragraphs[0].text = "D planning footer on the first page"
+
+def page_numbers(section, format, start=None):
+    numbering = OxmlElement("w:pgNumType")
+    numbering.set(qn("w:fmt"), format)
+    if start is not None:
+        numbering.set(qn("w:start"), str(start))
+    section._sectPr.insert_element_before(numbering, "w:cols", "w:titlePg", "w:docGrid")
+
+
+def append_field_element(run, name, attribute=None, text=None):
+    node = OxmlElement("w:" + name)
+    if attribute:
+        node.set(qn("w:" + name + "Type"), attribute)
+    node.text = text
+    run._r.append(node)
+    return node
+
+
+def add_page_field(paragraph, name, simple):
+    if simple:
+        field = OxmlElement("w:fldSimple")
+        field.set(qn("w:instr"), f" {name} ")
+        field.append(paragraph.add_run("222")._r)
+        paragraph._p.append(field)
+        return
+    append_field_element(paragraph.add_run(), "fldChar", "begin")
+    instruction = append_field_element(paragraph.add_run(), "instrText", text=f" {name} \\* MERGEFORMAT ")
+    instruction.set(qn("xml:space"), "preserve")
+    append_field_element(paragraph.add_run(), "fldChar", "separate")
+    paragraph.add_run("111")
+    append_field_element(paragraph.add_run(), "fldChar", "end")
+
+
+first, schedule, review, release = document.sections
+page_numbers(first, "lowerRoman", 5)
+page_numbers(schedule, "decimal", 8)
+page_numbers(review, "decimal")
+page_numbers(release, "upperRoman", 8)
+for footer, simple in (
+    (first.footer, False),
+    (schedule.footer, True),
+    (review.even_page_footer, False),
+    (release.first_page_footer, True),
+):
+    paragraph = footer.paragraphs[0]
+    paragraph.add_run(" Section page ")
+    add_page_field(paragraph, "PAGE", simple)
+    paragraph.add_run(" of ")
+    add_page_field(paragraph, "NUMPAGES", not simple)
+
 
 boxes = {
     str(document.sections[0].header.part.partname).lstrip("/"): "A",

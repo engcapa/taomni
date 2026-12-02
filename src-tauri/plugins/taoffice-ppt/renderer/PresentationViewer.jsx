@@ -365,7 +365,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
                   focusTarget.current = editField;
                   setMode("edit");
                 }
-              }}>{label("编辑幻灯片文本", "Edit slide text")}</Button>
+              }}>{label("文本大纲", "Text outline")}</Button>
             {permitted && structureView && <SlideStructureControls active={active} slide={page.path} count={count}
               layouts={layouts} busy={structure.pending || draft.saving} limit={MAX_SLIDES}
               change={structure.change} label={label} platform={source.platform} />}
@@ -377,7 +377,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
             </>}
           </>,
         }, { label: label("字体", "Font"), content: textCommands.fontButtons },
-        { label: label("段落", "Paragraph"), content: textCommands.alignmentButtons }, ...(canRecover ? [{
+        { label: label("段落", "Paragraph"), content: textCommands.paragraphButtons }, ...(canRecover ? [{
           label: label("恢复", "Recovery"),
           content: <>
             {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={draft.saving}

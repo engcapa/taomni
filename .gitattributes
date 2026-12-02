@@ -13,3 +13,5 @@ src-tauri/plugins/taoffice-video/packaging/SOURCE.md text eol=lf
 src/components/viewer/markdown/vendor/viewer-static.min.js -text -diff
 # Keep legacy MPX records and their declared code page intact for the native importer.
 qa-ui-auto-tests/fixtures/taoffice/*.mpx -text -diff
+# Preserve upstream diff context and its whitespace in the pinned Canvas renderer patch.
+patches/pptxviewjs@1.1.9.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

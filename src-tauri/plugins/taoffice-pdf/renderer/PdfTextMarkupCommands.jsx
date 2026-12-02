@@ -1,7 +1,7 @@
 import { ChevronDown, Highlighter, Strikethrough, Underline } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ModuleActionMenu } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
-import { PDF_HIGHLIGHT_COLORS, pdfTextSelection } from "./pdfTextMarkup.js";
+import { PDF_HIGHLIGHT_COLORS } from "./pdfTextMarkup.js";
 
 const { React } = globalThis.__taomniHost;
 const commands = [
@@ -10,22 +10,10 @@ const commands = [
   ["strikeout", Strikethrough, "为所选文字加删除线", "Strike through selection"],
 ];
 
-export function PdfTextMarkupCommands({ label, viewport, disabled, areaTool, color, onColor, onMark }) {
+export function PdfTextMarkupCommands({ label, selected, disabled, areaTool, color, onColor, onMark }) {
   const explanation = React.useId();
-  const [selected, setSelected] = React.useState(false);
   const [failure, setFailure] = React.useState(false);
-  React.useEffect(() => {
-    const container = viewport.current;
-    if (!container) return;
-    function updateSelection() {
-      setSelected(Boolean(pdfTextSelection(container)));
-      setFailure(false);
-    }
-    const owner = container.ownerDocument;
-    owner.addEventListener("selectionchange", updateSelection);
-    updateSelection();
-    return () => owner.removeEventListener("selectionchange", updateSelection);
-  }, [viewport]);
+  React.useEffect(() => { if (!selected) setFailure(false); }, [selected]);
 
   const unavailable = disabled || areaTool || !selected;
   const selectedColor = PDF_HIGHLIGHT_COLORS.find(([, value]) => value === color);

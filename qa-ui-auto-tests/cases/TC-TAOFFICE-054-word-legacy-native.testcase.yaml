@@ -65,6 +65,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="accepted-doc.docx"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
@@ -108,6 +109,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="accepted-odt.docx"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
@@ -151,6 +153,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="accepted-rtf.docx"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
@@ -206,13 +209,13 @@ verification:
   - id: R4
     ui_standard: [UI-KEY-06]
     requirement: Enter on the archive member opens its temporary file in the signed Word module read-only.
-    actions: [104]
+    actions: [107]
     checkpoints:
-    - {step: 106, expectation: The temporary document displays the read-only notice.}
-    - {step: 107, expectation: The preview shows the selected member's text and table.}
-    - {step: 108, expectation: The active document has no paragraph editing action.}
-    - {step: 109, expectation: The active document has no save action.}
-    results: [106, 107, 108, 109]
+    - {step: 109, expectation: The temporary document displays the read-only notice.}
+    - {step: 110, expectation: The preview shows the selected member's text and table.}
+    - {step: 111, expectation: The active document has no paragraph editing action.}
+    - {step: 112, expectation: The active document has no save action.}
+    results: [109, 110, 111, 112]
   visual:
   - {check: Document preview, method: automated, reason: Assertions inspect visible layout guidance and page content.}
   native:

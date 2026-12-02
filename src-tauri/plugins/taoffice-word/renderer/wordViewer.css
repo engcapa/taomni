@@ -101,6 +101,11 @@
   font: 11pt/1.45 Calibri, Aptos, sans-serif;
 }
 
+.taoffice-word-paper-fields { position: absolute; }
+.taoffice-word-paper-fields[data-placement="header"] { top: var(--taoffice-word-header); }
+.taoffice-word-paper-fields[data-placement="footer"] { bottom: var(--taoffice-word-footer); }
+.taoffice-word-sheet .taoffice-word-paper-fields p { margin: 0; }
+
 .taoffice-word-sheet table { border-collapse: collapse; width: 100%; table-layout: fixed; }
 .taoffice-word-sheet + .taoffice-word-sheet { margin-top: 1em; }
 .taoffice-word-sheet td { border: 1px solid #999; padding: .25em .45em; vertical-align: top; }
@@ -229,4 +234,15 @@
   display: grid;
   gap: 4px;
   font-size: var(--taomni-fs-small);
+}
+
+.taoffice-word-picture {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.taoffice-word-line:has(.taoffice-word-picture),
+.taoffice-word-sheet p:has(.taoffice-word-picture) {
+  position: relative;
+  isolation: isolate;
 }

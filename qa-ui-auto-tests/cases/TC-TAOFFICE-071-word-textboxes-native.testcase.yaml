@@ -26,8 +26,8 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - dblclick: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Body textbox note"]'
 - assert_focus_on: '[data-testid="taoffice-word-textbox-paragraph"]'
 - fill: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', value: '正文合同备注'}
@@ -43,8 +43,8 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 正文合同备注"]'
 - assert_count: {selector: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 页眉合同备注"]', equal: 2}
 - assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Separate textbox note"]'

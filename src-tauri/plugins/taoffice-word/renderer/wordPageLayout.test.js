@@ -90,7 +90,7 @@ describe("Word editing page", () => {
       .toEqual(draft.pages.map((page) => page.map((block) => block.text)));
     expect(sectionPaper(savedModel, 1)).toMatchObject({ base: "landscape", startType: "continuous" });
     expect(sectionPaper(savedModel, 0)).toMatchObject({ base: "portrait", width: 10080, height: 11520 });
-    expect(saved.headers.sections.map(({ references }) => references.find(({ type }) => type === "default")?.path))
+    expect(saved.decorations.sections.map(({ headerRefs }) => headerRefs.find(({ type }) => type === "default")?.path))
       .toEqual(["word/header1.xml", "word/header1.xml"]);
     expect(saved.parts["word/header1.xml"]).toEqual(document.parts["word/header1.xml"]);
   });
@@ -126,4 +126,18 @@ describe("Word editing page", () => {
     const properties = updated.child(updated.nodes[1], "pPr");
     expect(updated.children(properties).map((node) => node.localName)).toEqual(["pStyle", "jc", "rPr"]);
   });
+});
+
+it("reopens the Microsoft cost table with its column widths, merged totals and band shading", () => {
+  const bytes = new Uint8Array(readFileSync("qa-ui-auto-tests/fixtures/taoffice/project-costs.docx"));
+  const docx = openDocx(bytes);
+  const vision = docx.paragraphs.find(paragraph => paragraph.text === "Visión");
+  const reopened = openDocx(saveDocxCopy(docx, new Map([[vision.id, "Visión 2026"]])));
+  const [table] = wordPageLayout(reopened).pages[0];
+  expect(table.width).toBe("5.5in");
+  expect(parseFloat(table.columns[1]) / parseFloat(table.columns[0])).toBeCloseTo(2880 / 1260);
+  expect(table.rows[1][0].blocks[0].paragraph.text).toBe("Visión 2026");
+  expect(table.rows.at(-1).some(cell => cell.span > 1)).toBe(true);
+  expect(table.rows[0][0].style).toMatchObject({ backgroundColor: "#FCDBDB", borderTop: "0.5pt solid #F79595" });
+  expect(table.rows[1][1].style.backgroundColor).toBeUndefined();
 });

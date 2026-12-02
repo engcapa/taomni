@@ -32,7 +32,7 @@ export function relationships(parts, file) {
 }
 
 export function targetPath(base, relative, mode) {
-  if (!relative || (mode && mode !== "Internal") || /[:?\\%\u0000-\u0020]/u.test(relative) || relative.startsWith("//")) return null;
+  if (!relative || (mode && mode !== "Internal") || /[:?#\\\u0000-\u0020]/u.test(relative) || relative.startsWith("//")) return null;
   const root = relative.startsWith("/") ? [] : base.split("/").slice(0, -1);
   for (const segment of relative.replace(/^\//u, "").split("/")) {
     if (!segment || segment === ".") continue;
@@ -40,6 +40,12 @@ export function targetPath(base, relative, mode) {
       if (!root.length) return null;
       root.pop();
     } else {
+      try {
+        const decoded = decodeURIComponent(segment);
+        if (decoded === "." || decoded === ".." || /[:?#/\\%\u0000-\u001f]/u.test(decoded)) return null;
+      } catch {
+        return null;
+      }
       root.push(segment);
     }
   }

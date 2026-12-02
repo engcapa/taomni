@@ -79,3 +79,21 @@ function wrap(body) {
   return '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
     + body + "</w:body></w:document>";
 }
+
+it("types into blank and picture-only paragraphs without shifting older draft keys", () => {
+  const xml = wrap('<w:p/><w:p><w:r><w:drawing/></w:r></w:p><w:p><w:r><w:t>Memo</w:t></w:r></w:p>');
+  const paragraphs = editableParagraphs(xml);
+  expect(paragraphs.map(item => item.id)).toEqual(["paragraph/0", "paragraph/1", 0]);
+  const edited = patchParagraphs(xml, paragraphs, new Map([["paragraph/0", "Start"], ["paragraph/1", " Caption"]]));
+  expect(editableParagraphs(edited).map(item => item.text)).toEqual(["Start", " Caption", "Memo"]);
+  expect(edited).toContain("<w:drawing/>");
+});
+
+it("keeps structured row content editable while respecting locked controls", () => {
+  const cell = '<w:sdtContent><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:sdtContent>';
+  const xml = wrap('<w:tbl><w:sdt>' + cell + '</w:sdt><w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr>'
+    + cell + '</w:sdt></w:tbl>');
+  const paragraphs = editableParagraphs(xml);
+  expect(paragraphs.map(item => item.text)).toEqual(["Cell"]);
+  expect(patchParagraphs(xml, paragraphs, new Map([[paragraphs[0].id, "Edited"]]))).toBe(xml.replace("Cell", "Edited"));
+});

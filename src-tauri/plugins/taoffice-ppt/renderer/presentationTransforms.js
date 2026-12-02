@@ -31,6 +31,7 @@ export function shapeIdentity(shape) {
 }
 
 function shapeTransform(shape) {
+  if (!shape) return null;
   const transform = DRAWING_NS.map((ns) => child(child(shape, "spPr"), "xfrm", ns)).find(Boolean);
   if (!transform || Number(transform.getAttribute("rot") ?? 0) !== 0
     || locked(transform, "flipH") || locked(transform, "flipV")) return null;
@@ -54,7 +55,7 @@ function connectedShapes(root) {
     Array.from(root.getElementsByTagNameNS(namespace, tag), (node) => node.getAttribute("id")))));
 }
 
-export function slideShapeFrames(root, presentation) {
+export function slideShapeFrames(root, presentation, ancestors) {
   const ids = new Map();
   for (const properties of root.getElementsByTagNameNS(root.namespaceURI, "cNvPr")) {
     const id = properties.getAttribute("id");
@@ -67,7 +68,11 @@ export function slideShapeFrames(root, presentation) {
     const picture = shape.localName === "pic";
     const identity = shapeIdentity(shape);
     const id = identity?.getAttribute("id");
-    const transform = shapeTransform(shape);
+    let transform = shapeTransform(shape);
+    if (!transform && ancestors && !picture && !DRAWING_NS.some(ns => child(child(shape, "spPr"), "xfrm", ns))) {
+      const inherited = ancestors(shape);
+      transform = shapeTransform(inherited.layout) ?? shapeTransform(inherited.master);
+    }
     if (!id || ids.get(id) !== 1 || !transform || !validShapeFrame(presentation, transform.frame)) return [];
     const properties = child(shape, picture ? "nvPicPr" : "nvSpPr");
     const specific = child(properties, picture ? "cNvPicPr" : "cNvSpPr");

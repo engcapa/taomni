@@ -1,22 +1,31 @@
-import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Strikethrough, Underline } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, List, ListOrdered, Strikethrough, Underline } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton.tsx";
 import { slideParagraphAlignmentKey } from "./slideParagraphAlignment.js";
+import { slideParagraphListEdit, slideParagraphListKey } from "./slideParagraphList.js";
 import {
-  canMarkSlideText, richSlideText, setSlideFontSize, setSlideMark, slideEditText,
-  slideSelectedFontSize, slideSelectedMark,
+  canMarkSlideText, richSlideText, setSlideFontColor, setSlideFontFamily, setSlideFontSize,
+  setSlideMark, slideEditText, slideSelectedFontColor, slideSelectedFontFamily, slideSelectedFontSize, slideSelectedMark,
 } from "./slideTextFormat.js";
 import { restoreSlideTextSelection, slideTextSelection } from "./slideTextSelection.js";
+import { defaultSlideFontColor, SlideFontColor } from "./SlideFontColor.jsx";
 
 const { React } = globalThis.__taomniHost;
 const fontSizes = [12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 44, 54, 60];
+const fontFamilies = ["Aptos", "Arial", "Calibri", "Cambria", "Courier New", "Times New Roman", "Microsoft YaHei", "SimSun", "KaiTi"];
+const localizedFonts = new Map([["Microsoft YaHei", "微软雅黑"], ["SimSun", "宋体"], ["KaiTi", "楷体"]]);
 const alignments = [
   { value: "l", id: "left", key: "l", Icon: AlignLeft, zh: "左对齐", en: "Align left" },
   { value: "ctr", id: "center", key: "e", Icon: AlignCenter, zh: "居中", en: "Center" },
   { value: "r", id: "right", key: "r", Icon: AlignRight, zh: "右对齐", en: "Align right" },
 ];
+const listCommands = [
+  { kind: "bullet", id: "bullets", Icon: List, zh: "项目符号", en: "Bullets" },
+  { kind: "number", id: "numbering", Icon: ListOrdered, zh: "编号", en: "Numbering" },
+];
 
 export function useSlideTextCommands({ page, boxes, draft, active, available, busy, platform, label }) {
   const [selection, setSelection] = React.useState(null);
+  const [lastColor, setLastColor] = React.useState(defaultSlideFontColor);
   const report = React.useCallback((field, paragraph, text, range, { updateExisting = false } = {}) => {
     setSelection((previous) => {
       if (updateExisting && previous?.field !== field) return previous;
@@ -31,6 +40,11 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
   }, []);
   const fontHintId = React.useId();
   const alignmentHintId = React.useId();
+  const colorMenuId = React.useId();
+  const ownsFocus = React.useCallback((target) => {
+    const menu = target.closest?.('[data-testid="taoffice-ppt-font-color-menu"]');
+    return menu?.id === colorMenuId || menu?.querySelector("[data-ppt-text-popup]")?.dataset.pptTextPopup === colorMenuId;
+  }, [colorMenuId]);
   const mac = platform === "macos";
   const keyHint = (name, key) => name + " (" + (mac ? "⌘" : "Ctrl+") + key.toUpperCase() + ")";
   const keyBinding = (key) => (mac ? "Meta+" : "Control+") + key.toUpperCase();
@@ -40,10 +54,12 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
   const fontEligible = (current) => eligible(current) && canMarkSlideText(current.paragraph, current.text, current.range);
   const enabled = fontEligible(selection);
   const alignmentEnabled = Boolean(eligible(selection));
-  const originalAlignment = (paragraph) => boxes.find(({ id }) => id === paragraph.shapeId)
-    ?.paragraphAlignments?.get(paragraph.id) ?? paragraph.properties?.alignment ?? "l";
+  const originalStyle = (paragraph) => boxes.find(({ id }) => id === paragraph.shapeId)?.paragraphStyles?.get(paragraph.id);
+  const originalAlignment = (paragraph) => originalStyle(paragraph)?.alignment ?? paragraph.properties?.alignment ?? "l";
   const selectedAlignment = alignmentEnabled && (draft.edits.get(slideParagraphAlignmentKey(selection.paragraph.id))
     ?? originalAlignment(selection.paragraph));
+  const listKind = (paragraph) => draft.edits.get(slideParagraphListKey(paragraph.id))?.kind ?? originalStyle(paragraph)?.list?.kind ?? "none";
+  const selectedList = alignmentEnabled && listKind(selection.paragraph);
 
   function keepSelection(event) {
     const field = selection?.field;
@@ -80,6 +96,14 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
     applyRuns(current, (paragraph, runs, range) => setSlideFontSize(paragraph, runs, range, sizePt));
   }
 
+  function changeFamily(current, family) {
+    applyRuns(current, (paragraph, runs, range) => setSlideFontFamily(paragraph, runs, range, family, originalStyle(paragraph)?.typography));
+  }
+
+  function changeColor(current, color) {
+    applyRuns(current, (paragraph, runs, range) => setSlideFontColor(paragraph, runs, range, color, originalStyle(paragraph)?.typography));
+  }
+
   function changeAlignment(current, alignment) {
     if (!eligible(current)) return;
     const { paragraph } = current;
@@ -87,10 +111,22 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
     restoreSelection(current);
   }
 
+  function changeList(current, command) {
+    if (!eligible(current)) return;
+    const { paragraph } = current;
+    const original = originalStyle(paragraph)?.list;
+    const kind = listKind(paragraph) === command ? "none" : command;
+    const key = slideParagraphListKey(paragraph.id);
+    draft.edit(key, kind === (original?.kind ?? "none") ? undefined : slideParagraphListEdit(original, kind), undefined);
+    restoreSelection(current);
+  }
+
   function shortcut(event, paragraph, text) {
-    if (event.defaultPrevented || event.shiftKey || event.altKey
+    if (event.shiftKey || event.altKey
       || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
     const key = event.key.toLowerCase();
+    // The desktop prevents reload in capture while allowing commands to reach the active document.
+    if (event.defaultPrevented && key !== "r") return;
     const mark = { b: "bold", i: "italic", u: "underline" }[key];
     const alignment = alignments.find((command) => command.key === key);
     if (!mark && !alignment) return;
@@ -106,10 +142,15 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
 
   const unavailable = busy ? label("正在更新演示文稿…", "Updating presentation…")
     : !available ? label("当前视图无法设置文字格式。", "Text formatting is unavailable in this view.") : "";
-  const sizeState = enabled
-    ? slideSelectedFontSize(selection.paragraph, richSlideText(selection.paragraph, draft.edits.get(selection.paragraph.id)), selection.range)
-    : null;
+  const typography = enabled ? originalStyle(selection.paragraph)?.typography : undefined;
+  const selectedRuns = enabled ? richSlideText(selection.paragraph, draft.edits.get(selection.paragraph.id)) : [];
+  const selectionValue = (read) => enabled ? read(selection.paragraph, selectedRuns, selection.range, typography) : null;
+  const sizeState = selectionValue(slideSelectedFontSize);
+  const familyState = selectionValue(slideSelectedFontFamily);
+  const colorState = selectionValue(slideSelectedFontColor);
   const currentSize = sizeState == null || sizeState === "mixed" ? "" : String(sizeState);
+  const currentFamily = familyState == null || familyState === "mixed" ? "" : familyState;
+  const familyChoices = currentFamily && !fontFamilies.includes(currentFamily) ? [currentFamily, ...fontFamilies] : fontFamilies;
   const sizeChoices = typeof sizeState === "number" && !fontSizes.includes(sizeState) ? [sizeState, ...fontSizes] : fontSizes;
   const toggleCommands = [
     ["bold", "b", Bold, label("加粗", "Bold")],
@@ -120,6 +161,12 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
   const fontButtons = (
     <div className="taoffice-ppt-font">
       <div className="taoffice-ppt-font-row">
+        <select className="taomni-input taoffice-ppt-font-family" data-testid="taoffice-ppt-font-family"
+          aria-label={label("字体名称", "Font name")} aria-describedby={enabled ? undefined : fontHintId}
+          disabled={!enabled} value={currentFamily} onChange={(event) => changeFamily(selection, event.target.value)}>
+          <option disabled value="">{familyState === "mixed" ? label("混合", "Mixed") : ""}</option>
+          {familyChoices.map((family) => <option key={family} value={family}>{label(localizedFonts.get(family) ?? family, family)}</option>)}
+        </select>
         <select className="taomni-input taoffice-ppt-font-size" data-testid="taoffice-ppt-font-size"
           aria-label={label("字号", "Font size")} aria-describedby={enabled ? undefined : fontHintId}
           disabled={!enabled} value={currentSize}
@@ -127,9 +174,6 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
           <option disabled value="">{sizeState === "mixed" ? label("混合", "Mixed") : ""}</option>
           {sizeChoices.map((size) => <option key={size} value={size}>{size}</option>)}
         </select>
-        {!enabled && <span id={fontHintId} className="taoffice-ppt-format-hint taoffice-ppt-font-hint">
-          {unavailable || label("选择文字以设置格式。", "Select text to format.")}
-        </span>}
       </div>
       <div className="taoffice-ppt-font-row">
         {toggleCommands.map(([mark, key, Icon, name]) =>
@@ -143,12 +187,27 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
             onClick={() => toggle(selection, mark)}>
             <Icon size={14} aria-hidden="true" />
           </IconButton>)}
+        <SlideFontColor id={colorMenuId} label={label} selection={selection} enabled={enabled}
+          typography={typography} selectedColor={colorState} hintId={fontHintId} keepSelection={keepSelection}
+          apply={changeColor} lastColor={lastColor} setLastColor={setLastColor} />
       </div>
+      {!enabled && <span id={fontHintId} className="taoffice-ppt-format-hint taoffice-ppt-font-hint">
+        {unavailable || label("选择文字以设置格式。", "Select text to format.")}
+      </span>}
     </div>
   );
 
-  const alignmentButtons = (
+  const paragraphButtons = (
     <div className="taoffice-ppt-font">
+      <div className="taoffice-ppt-font-row">
+        {listCommands.map(({ kind, id, Icon, zh, en }) =>
+          <IconButton key={id} className="taoffice-ribbon-icon taoffice-ppt-format-toggle"
+            data-testid={"taoffice-ppt-paragraph-" + id} label={label(zh, en)} aria-pressed={selectedList === kind}
+            aria-describedby={alignmentEnabled ? undefined : alignmentHintId} disabled={!alignmentEnabled}
+            onPointerDown={keepSelection} onClick={() => changeList(selection, kind)}>
+            <Icon size={14} aria-hidden="true" />
+          </IconButton>)}
+      </div>
       <div className="taoffice-ppt-font-row">
         {alignments.map(({ value, id, key, Icon, zh, en }) => {
           const name = label(zh, en);
@@ -167,5 +226,5 @@ export function useSlideTextCommands({ page, boxes, draft, active, available, bu
     </div>
   );
 
-  return { report, forget, shortcut, fontButtons, alignmentButtons };
+  return { report, forget, shortcut, ownsFocus, fontButtons, paragraphButtons };
 }

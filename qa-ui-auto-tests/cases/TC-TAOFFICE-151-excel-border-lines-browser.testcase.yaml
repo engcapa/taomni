@@ -1,0 +1,121 @@
+id: TC-TAOFFICE-151
+title: Choose Excel border line colors and styles from the Home ribbon
+description: Use the nested keyboard menus to configure the border, apply it to a range, undo and redo it, and reuse the split action.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-08, UI-FOC-02, UI-MNU-01, UI-MNU-02, UI-MNU-04]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B2"]', timeout_sec: 45}
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Shift+ArrowRight}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Shift+ArrowDown}
+- press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: ArrowDown}
+- assert_focus_on: '[data-testid="taoffice-excel-borders-menu"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-borders-line-style"]', name: aria-haspopup, equals: menu}
+- press: End
+- press: {selector: '[data-testid="taoffice-excel-borders-line-style"]', key: ArrowRight}
+- wait_for: '[data-testid="taoffice-excel-borders-line-style-solid"][role="menuitemradio"][aria-checked="true"]'
+- assert_focus_on: '[role="menu"]:has([data-testid="taoffice-excel-borders-line-style-solid"])'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-excel-borders-menu"]'
+- press: ArrowUp
+- press: ArrowRight
+- wait_for: '[data-testid="taoffice-excel-borders-line-color-automatic"][role="menuitemradio"][aria-checked="true"]'
+- press: ArrowLeft
+- assert_focus_on: '[data-testid="taoffice-excel-borders-menu"]'
+- press: ArrowRight
+- click: '[data-testid="taoffice-excel-borders-line-color-d9363e"]'
+- assert_focus_on: '[data-testid="taoffice-excel-borders-options"]'
+- press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: Enter}
+- press: End
+- press: ArrowRight
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-borders-line-style-dashed"] .taoffice-excel-border-line-sample', property: border-bottom-color, equals: 'rgb(217, 54, 62)'}
+- press: ArrowDown
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-excel-borders-options"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', name: aria-selected, equals: 'true'}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]:not([data-border-edges])'
+- press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: Enter}
+- click: '[data-testid="taoffice-excel-borders-outer"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][data-border-edges~="top"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: border-top-style, equals: dashed}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: border-right-color, equals: 'rgb(217, 54, 62)'}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]:not([data-border-edges])'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '24'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]:not([data-border-edges])'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C3"][data-border-edges~="bottom"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: border-bottom-style, equals: dashed}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: border-bottom-color, equals: 'rgb(217, 54, 62)'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
+- press: {selector: '[data-testid="taoffice-excel-borders"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"][data-border-edges~="left"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', property: border-left-style, equals: dashed}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', property: border-left-color, equals: 'rgb(217, 54, 62)'}
+- press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: Enter}
+- press: End
+- press: ArrowRight
+- wait_for: '[data-testid="taoffice-excel-borders-line-style-dashed"][aria-checked="true"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-excel-borders-options"]'
+- screenshot: excel-border-lines.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: line-menu-keyboard
+    ui_standard: [UI-FOC-02, UI-MNU-01, UI-MNU-02, UI-MNU-04]
+    requirement: The nested menus show the current line options, support keyboard navigation, and return focus to the intended level.
+    actions: [15, 18, 19, 22, 24, 25, 27, 29, 30, 32, 33, 34, 36, 37, 60, 61, 62, 64, 65]
+    checkpoints:
+    - {step: 16, expectation: The split arrow sends focus to the main Borders menu.}
+    - {step: 17, expectation: Line style exposes a nested menu.}
+    - {step: 20, expectation: Thin solid is initially checked.}
+    - {step: 21, expectation: The nested menu receives focus.}
+    - {step: 23, expectation: Escape closes the submenu and focuses the root.}
+    - {step: 26, expectation: Automatic is initially checked.}
+    - {step: 28, expectation: Left Arrow returns to the parent menu.}
+    - {step: 31, expectation: Choosing a color closes the menu and focuses the split arrow.}
+    - {step: 35, expectation: Stroke previews use the current ink color.}
+    - {step: 38, expectation: Choosing a style focuses the split arrow.}
+    - {step: 63, expectation: The chosen line style is checked on reopening.}
+    - {step: 66, expectation: Closing both menu levels restores the split arrow.}
+    results: [16, 17, 20, 21, 23, 26, 28, 31, 35, 38, 63, 66]
+  - id: selected-range-line
+    ui_standard: [UI-BTN-08]
+    requirement: The chosen line is applied with the requested range preset as a single undoable command and can be reused.
+    actions: [12, 13, 14, 30, 37, 42, 43, 49, 51, 55, 56]
+    checkpoints:
+    - {step: 39, expectation: Configuring a line preserves the range.}
+    - {step: 40, expectation: The workbook remains saved when only configuring a line.}
+    - {step: 41, expectation: The range still has no border until the preset is applied.}
+    - {step: 45, expectation: The applied outline is dashed.}
+    - {step: 46, expectation: The outline uses the chosen red on the opposite edge.}
+    - {step: 47, expectation: The adjacent cell is clear.}
+    - {step: 48, expectation: The selected formula cell still calculates its value.}
+    - {step: 50, expectation: One undo removes the entire outline.}
+    - {step: 53, expectation: Redo restores the stroke.}
+    - {step: 54, expectation: Redo restores the color.}
+    - {step: 58, expectation: The main split button applies the last stroke to the new selection.}
+    - {step: 59, expectation: The main split button also reuses the current ink.}
+    results: [39, 40, 41, 45, 46, 47, 48, 50, 53, 54, 58, 59]
+  visual:
+  - {check: Colored stroke samples and worksheet outline, method: automated, reason: The case measures the actual rendered line and ink.}
+  native:
+  - {check: Signed XLSX save and reopen, method: external, reason: TC-TAOFFICE-152 checks the desktop save path and packaged renderer.}

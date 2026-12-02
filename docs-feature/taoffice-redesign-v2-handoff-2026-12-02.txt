@@ -1,0 +1,68 @@
+TaOffice 开发交接
+2026-12-02，当前分支 feat/taoffice-document-modules
+
+一、接手背景与约定
+
+Office 365 与本机 WPS 高保真对齐
+
+Office 365 是产品体验的对齐目标。本机 WPS 桌面版用于实测其支持的文档格式。Word、Excel、PPT、PDF 开发时持续与仓库的高保真原型对齐，界面控件和交互遵循 UI-STANDARD。其余插件按各自设计与验收项推进。所有 TaOffice 产品均以独立官方插件交付。四份原型位于 docs-feature/taoffice-prototype-word.html、docs-feature/taoffice-prototype-excel.html、docs-feature/taoffice-prototype-ppt.html、docs-feature/taoffice-prototype-pdf.html。界面规范位于 docs-feature/ui-standard/UI-STANDARD.md。
+
+打开同一份实际文件，在相同窗口尺寸、字体和缩放条件下核对功能、功能区分组、按钮布局与风格、文档展示及编辑操作。核对选区、焦点、输入法、快捷键、撤销重做，以及保存、重开和继续编辑的结果。记录应用版本、操作步骤、对照截图和文件读回结果。涉及 Microsoft 365 原应用互操作的验收项，按设计在对应原应用中完成读回和继续编辑。
+
+本机测试用例
+
+在本机当前操作系统先跑受影响的前端和 Rust 单元测试、pnpm check:refactor 和对应模块生产构建，再实际运行受影响的 Browser、Native 用例，以及 ui-contract 和完整 crash-regression。按功能、界面和交互变更补充或调整用例。通过本机验证后再推送候选，GitHub Browser 和 Native 可累积多个功能后合批运行。
+
+Native 用匹配候选源码的 QA release 和签名插件包，为 com.taomni.app.qa 设置独立数据、配置和缓存目录。在 X11 环境用 Xvfb 新建显示会话，设置 DISPLAY=:n，并通过 dbus-run-session 启动独立 D-Bus，让 QA 窗口、键鼠和剪贴板与日常桌面隔离。本机缺 SSH/SFTP 服务、夹具或测试账号时，相关用例可先跳过并记录原因。保留回执和失败现场，及时清理可重建产物与重复下载。
+
+外网连接与 GitHub 登录
+
+本机访问外网时使用 HTTP 代理 http://10.1.0.80:3228 加速。运行外网命令时可把 HTTP_PROXY 和 HTTPS_PROXY 都设为该地址。本机 Browser 和 Native 的回环服务走本地连接。
+
+本工作站的 GitHub CLI 已登录，访问 engcapa/taomni 和 Actions 时直接复用现有 gh 会话。用 gh auth status --hostname github.com 查看登录状态。换机器后需要建立会话时，使用 gh auth login --hostname github.com --web。通过 gh 触发工作流、查询运行和下载分片，具体参数见接手顺序。
+
+二、从哪里接手
+
+直接从当前分支最新检查点继续。以 docs-feature/taoffice-redesign-v2.md 的 TASK-01 至 TASK-15、AC-01 至 AC-18 和 V-01 至 V-06 为验收清单。计算器的独立设计在 docs-feature/tools-calculator-design.md。远程 main 的 57c0e3089 已通过 3420e5636 合入。aba296d89 是最近一次较完整的本机集成候选，包含 Word 分节页码、Excel 基础边框、PPT 字体和 PDF 阅读更新。本次接手后的 Excel、PPT、Word 与共享菜单改动在它之后，需以最新提交重新核对用例选集和签名包。
+
+三、本轮实现和验证
+
+Word 0.6.11。已把临时检出中的阅读分页收进当前分支。按正文可用高度让长段落跨页，保留行内格式和段落查找。连续节、手动分页、奇偶补页、页眉页脚和节内页码按实际页序显示。切换文档或离开预览时取消旧的测量。新增 TC-TAOFFICE-149/150。集成工作树的 53 项单测、插件生产构建和两条用例静态预检通过。集成前的阅读分页候选在本机 Browser 111、118、139、149 全通过。同一 DOCX 在本机 WPS 导出 7 页，第 2 页从 Scope 15 开始，第 4 页补空白，附录显示 Page 9 of 7。当前候选需要实际运行 Browser 149 和签名 Native 150，并复验 113、114、118、119、139、140。继续核对复杂表格跨页、多栏、脚注、复杂编辑装饰中的域及实际打印。
+
+Excel 0.4.19。a93c154d3、16df2a61d、b450aa2c8 已推送。边框新增线色及细实线、虚线、点线、双线，选区应用和清除支持整次撤销重做，原型也已同步。55 项 Excel 单测、生产构建和独立 XLSX 读回通过，核对了蓝色双线、公式和填充。已对照本机 WPS 菜单，本轮导出件还需在 WPS 或 Microsoft Excel 重开。GitHub 在 TC-151 实测发现共享门户子菜单打开后偶尔无法获得键盘焦点。核心检查点 21bc0e5b2 让等待定位的子菜单在视口外即可取得焦点，并阻止获焦滚动。共享菜单及 Excel 共 77 项单测通过，TC-EXPLORER-001 和 TC-152 已更新。接手先在本机实际跑 Browser 133、151、EXPLORER-001 和签名 Native 134、152，再核对打开子菜单、选择、逐层 Escape 回焦和工作簿重开。
+
+PPT 0.3.23。a46bdb303 已合入当前分支。「开始 → 段落」新增默认项目符号、十进制编号和清除列表，保存继承列表属性和原有文本，支持恢复选区及单次撤销。编辑覆盖层和签名预览引擎都修复了右对齐时标记与文字错位。68 项单测、生产构建、QA 目录门禁和本机 Browser 039、077、087、141 通过。WPS 12.1.2.29183 重开实际 PPTX，写入 in WPS 并保存，独立读回确认编号、悬挂缩进和右对齐。新版签名 Native 142 仅完成静态预检。接手运行 142、040、084 及相关备注、放映回归。继续对齐多段落选择、列表样式菜单与层级编辑。
+
+PDF 0.3.16。a9e4fb175 加入「开始」的手形拖阅及文字选择，修正 WebKitGTK 在焦点移到工具栏时丢失标注选区的问题。aba296d89 的本机专项 Browser 007、017、145、147 和签名 Native 146、148 通过。此前修复了短末页的激活页码。最新候选需复测跨页表单、连续阅读、涂黑后保存重开及恢复，重点是 018、080、146、148 和大纲、缩放焦点。
+
+工作区及其他。独立 Tao Notepad 和 TaOffice 六类工作区、打开方式、Explorer 新建和 Tools 入口已实现。82fd49071 调整 Notepad 路由等待并修正 Visio 导出与共享 IPC 测试。Image 的核心预览与签名插件编辑入口仍需用原图裁剪、另存和重开一并核对。Video、Calculator、归档、旧 DOC/XLS、带宏 DOCM/XLSM 的相关用例需纳入最新集成验证。旧格式和带宏文件按设计支持打开，原文件保护和宏禁用需保留。Calculator 按独立设计对照本机系统计算器。
+
+Project 与 Visio。Project 已实现 XLSX 导入、导出、工作日历重算和动态甘特，在本机 WPS 核对过工期改动与后继任务移位，Calc 验过起止日期、前置关系和例外日历。AC-13 还需用实际 Microsoft Excel 覆盖四类编辑后导回，核对任务、排程、依赖和日历。MPP 按要求只导出，待在已激活的 Windows Microsoft Project 写出并重开，旧环境 COM 启动返回 0x80080005。Visio 0.4.0 已接入签名的 diagrams.net 经典编辑器，支持 VSD/VSDX 导出可编辑 draw.io、保样式导入和编辑，.drawio 默认原格式保存，显式选择才转 VSDX。签名用例已有历史回执。下一步用 diagrams.net Desktop 实改 VSD 和 VSDX 导出件的节点、样式及连接线，并用 Microsoft Visio 重开生成的 VSDX，核对母版、EMF 和连接器。设计 §8.4 保存了历史分片来源。
+
+四、先处理的失败与分片
+
+aba296d89 的本机匹配签名候选在 125、134、140、142、146、148 共 6 项全部通过。补跑的 7 项里有 4 通过，036 未等到 Excel B2，040 在 PPT 保存副本过程中找不到目标节点，084 的 PPT 草稿恢复中备份按钮无法获焦。Browser 两批共 43 通过、1 失败，113 第 56 步遇到页面执行上下文随导航重建，专项另有通过。先用最新候选孤立复跑并保留失败现场，再判断产品回归或用例时序。
+
+旧 PR 运行 46831905930 的实际选集源码为 9cb6147e01a992c4bcde696c739832b716e9b963。三平台 Native 在下载签名模块前置步骤失败，该 PR 的签名生产任务按事件策略跳过。TC-FILE-OPEN-008 在三端已打开正确的 Notepad 文档，固定聊天抽屉仍然可见。Windows 后续批次也记录了 008 失败，此项仍需复现。82fd49071 涉及的四个前端测试文件本机 22 项通过。另有 18 项 Code Workspace 和 3 项 MainLayout 退出测试在同一 origin/main 基线复现，candidate rehearsal 在两个源码上都需要用 Node 测试入口验证。基线对照在 /tmp/taoffice-ci-check.bhOK86/evidence.json。
+
+Excel 已发出的运行截至交接仍在陆续出分片。46863020707 对应 a93c154d3，早期 TC-151 缺工作簿夹具，后续已补。46866097636 对应 16df2a61d，TC-133 在 Linux 和 Windows 分片通过，TC-151 在这两端的已下载分片发现子菜单焦点失败。46868506845 对应 b450aa2c8，仅 Windows，已有分片记录 TC-FILE-OPEN-008 失败。以收集器现存原始回执核对最新结果。三个已启动的实时收集器仍写入 /tmp/taoffice-excel-line-ml9RHd/github-<run-id>/，同名 .log 可按用例查询。运行链接分别是 https://github.com/engcapa/taomni/actions/runs/46863020707 、https://github.com/engcapa/taomni/actions/runs/46866097636 和 https://github.com/engcapa/taomni/actions/runs/46868506845 。
+
+五、接手顺序
+
+1）先读取现有分片和对应源码、用例摘要、Runner、构建身份与回执。按上节优先复现菜单焦点、008、036、040、084、113。基线失败只有拿到对照证据才可从本次回归中隔离。再运行最新树的 Word 149/150、Excel 133/134/151/152、PPT 141/142、PDF 146/148、Explorer 001/128/129 和工作区 124/125。
+
+2）检查当前可用空间，按第一节要求完成本机验证，保留候选对应的回执和原应用读回。
+
+3）候选推送后，用 gh 从可信分支手动调度 qa-ui-auto-platforms.yml，传完整候选 head、scope=selected、modes=browser,native、native_release=true、tags=taoffice,calculator。按批次统一跑 Linux、Windows，按跨平台验收计划补 macOS。工作流会追加 ui-contract 和 crash-regression。取得 run ID 立刻启动 .agents/skills/qa-ui-auto/scripts/ci_live_monitor.py，分片一结束就下载核对。相关失败修复后用新候选复跑，按 qa-ui-auto-tests/ci/README.md 保存对应源码和原始回执。共享菜单修正、Word 和 PPT 的最新检查点仍待这一轮匹配源码的签名验证。
+
+4）按 TASK 和 AC 更新真实状态，补齐浅深主题与字号端点的验证、Microsoft 365 原应用语料、AC-11 的三个继续编辑工作流、V-05 时延和包体、四个目标平台签名包、V-06 对应源码的 G1 至 G11 证据。开发目标目前暂停，恢复时以全部设计项实现且验证通过为完成条件。
+
+六、证据位置
+
+Word 的 WPS 导出、测试输入和截图在 /tmp/taoffice-word-reading.uDAKVz/wps-final/ 。本机 Browser 回执在 /tmp/taoffice-word-reading.uDAKVz/reading-batch/run-20261202-170306-178928693/runner_receipt.json 。输入 SHA-256 为 870b8b8a8b46e13569db107de2237c3b4b8db03dcfa14cba39e9dfafff02d149 。
+
+aba296d89 的签名与回归证据在 /tmp/taoffice-parity-next.ZWa5Un/ 。integrated-native-focus/run-20261202-175506-529662123/ 和 integrated-native-recheck/run-20261202-180310-028452334/ 各有 summary.json 与 runner_receipt.json。integrated-linux-browser-shard-1 与 shard-2 对应 Browser。run-integrated-native.sh 记录隔离与信任设置，复用时换成新源码、包版本和二进制身份。
+
+PPT 的本机回执在 /data-raw-ssd/code-src/person/.taoffice-ppt-lists.eAgjqN/evidence/browser-final/run-20261202-190122-852989611/runner_receipt.json 。原应用读回在同一个 evidence 目录下的 wps/round-trip.json，含保存文件和截图。
+
+Excel 的焦点复现及单测日志在 /tmp/taoffice-excel-line-ml9RHd/submenu-baseline.log 与 submenu-fixed.log 。同目录留有发布前的 WPS 对比和 GitHub 回执。Project、Visio 历史证据位于 /tmp/taoffice-main-merge.3sWYMo/project-wps-workbook/ 与 visio-diagrams-net/ 。旧交接可用 git show 3287c5c1b:docs-feature/taoffice-redesign-v2-handoff-2026-12-02.md 查看。

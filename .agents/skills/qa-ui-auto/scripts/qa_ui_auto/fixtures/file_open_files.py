@@ -67,6 +67,14 @@ def setup(ctx: Any) -> None:
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154", "TC-TAOFFICE-155", "TC-TAOFFICE-156"}:
+        name = "illustrated-review.docx" if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154"} else "illustrated-review.pptx"
+        public = "VariousPictures.docx" if name.endswith(".docx") else "54542_cropped_bitmap.pptx"
+        tables = ("Bug66263-table.docx", "project-costs.docx") if name.endswith(".docx") else ()
+        for fixture in (name, public, *tables):
+            files[fixture] = (TAOFFICE_ASSETS / fixture).read_bytes()
+    if ctx.case_id == "TC-TAOFFICE-157":
+        files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
     if ctx.case_id == "TC-TAOFFICE-002":
         files["records.tsv"] = 'City\tNote\r\nTokyo\t"Metro, East"\r\nParis\t"Line 1\nLine 2"\r\n'.encode()
     if ctx.case_id == "TC-TAOFFICE-004":
@@ -130,7 +138,7 @@ def setup(ctx: Any) -> None:
         files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {
         "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
-        "TC-TAOFFICE-145", "TC-TAOFFICE-146",
+        "TC-TAOFFICE-145", "TC-TAOFFICE-146", "TC-TAOFFICE-147", "TC-TAOFFICE-148",
     }:
         files["report.pdf"] = pdf_fixture()
         files["locked.pdf"] = locked_pdf_fixture()
@@ -144,6 +152,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-097", "TC-TAOFFICE-098", "TC-TAOFFICE-133", "TC-TAOFFICE-134",
         "TC-TAOFFICE-137", "TC-TAOFFICE-138",
         "TC-TAOFFICE-143", "TC-TAOFFICE-144",
+        "TC-TAOFFICE-151", "TC-TAOFFICE-152",
         "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
@@ -191,6 +200,9 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_word_sections_sha"] = hashlib.sha256(files["planning-sections.docx"]).hexdigest()
         files["planning-pagination.docx"] = (TAOFFICE_ASSETS / "planning-pagination.docx").read_bytes()
         ctx.values["taoffice_word_pagination_sha"] = hashlib.sha256(files["planning-pagination.docx"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-149", "TC-TAOFFICE-150"}:
+        files["planning-reading.docx"] = (TAOFFICE_ASSETS / "planning-reading.docx").read_bytes()
+        ctx.values["taoffice_word_reading_sha"] = hashlib.sha256(files["planning-reading.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-139", "TC-TAOFFICE-140"}:
         files["planning-parity.docx"] = (TAOFFICE_ASSETS / "planning-parity.docx").read_bytes()
         ctx.values["taoffice_word_parity_sha"] = hashlib.sha256(files["planning-parity.docx"]).hexdigest()

@@ -1,13 +1,16 @@
+import { wordTableLayout, wordTableStyles } from "./wordTableLayout.js";
 import {
   alignmentKey, indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH,
-  wordFormatting, wordSectionNeedsBlankPage, wordSectionStartsPage,
+  wordFormatting, wordSectionStartsPage,
 } from "./wordFormatting.js";
 import { wordPageDecorationType } from "./wordPageDecorations.js";
+import { numberWordSheets, wordSectionNumbers } from "./wordPageNumbers.js";
 
 // The editor retains document order, including identical text in different cells.
 // Only paragraphs approved by the package reader receive an editing control.
 export function wordPageLayout(document, model = wordFormatting(document.xml), edits = new Map()) {
   const { ns, children: wordChildren, child, attr, body, nodes: paragraphs, sectionLookup } = model;
+  const tableStyles = wordTableStyles(model, document.parts);
   const indices = new Map(paragraphs.map((paragraph, index) => [paragraph, index]));
   const editable = new Map(document.paragraphs.map(paragraph => [paragraphs[paragraph.index], paragraph]));
   const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
@@ -19,8 +22,13 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
     return true;
   }
 
+  function contentChildren(node) {
+    return wordChildren(node).flatMap(item => item.localName === "sdt"
+      ? contentChildren(child(item, "sdtContent")) : [item]);
+  }
+
   function blocks(node) {
-    return wordChildren(node).flatMap((item, order) => {
+    return contentChildren(node).flatMap((item, order) => {
       if (item.localName === "p") {
         const paragraph = editable.get(item);
         const properties = child(item, "pPr");
@@ -53,20 +61,14 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
         return prefix;
       }
       if (item.localName === "tbl") {
-        const rows = wordChildren(item).filter(tag => tag.localName === "tr").map(row =>
-          wordChildren(row).filter(tag => tag.localName === "tc").map(cell => {
-            const props = child(cell, "tcPr");
-            const span = props && Number(attr(child(props, "gridSpan"), "val"));
-            return { span: Number.isInteger(span) && span > 0 && span <= 63 ? span : 1, blocks: blocks(cell) };
-          }));
+        const table = wordTableLayout(model, item, tableStyles, contentChildren, blocks);
         const first = item.getElementsByTagNameNS(ns, "p")[0];
-        return [{ kind: "table", rows, section: sectionLookup.get(first), order }];
+        return [{ kind: "table", ...table, section: sectionLookup.get(first), order }];
       }
       return [];
     });
   }
-  const parityFillers = new Set();
-  if (!body) return { pages: [], paper: {}, sectionStyles: [], sections: [], formatting: [], parityFillers };
+  if (!body) return { pages: [], paper: {}, sectionStyles: [], sections: [], formatting: [], parityFillers: new Set() };
   const papers = model.sections.map((_, index) => sectionPaper(model, index, edits.get(orientationKey(index))));
   const sectionStyles = papers.map((paper) => paperStyle(model, paper));
   const pages = [[]];
@@ -79,11 +81,6 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
         if (pages.at(-1).length) {
           pages.push([]);
           sections.push(sections.at(-1));
-        }
-        if (wordSectionNeedsBlankPage(next.startType, pages.length)) {
-          parityFillers.add(pages.length - 1);
-          pages.push([]);
-          sections.push(activeSection);
         }
       }
       activeSection = block.section;
@@ -99,31 +96,50 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
       page.push(block);
     }
   }
-  const textBoxes = wordTextBoxesOnPages(document, pages, sections, parityFillers);
   const formatting = paragraphs.map((_, index) => paragraphFormatting(model, index));
   const source = wordChildren(body).filter((node) => node.localName !== "sectPr");
-  return { pages, sections, sectionStyles, formatting, textBoxes, source, parityFillers, paper: sectionStyles[sections[0]] };
+  const sectionNumbers = wordSectionNumbers(model);
+  const sheets = wordEditorSheets(document, pages, sections, sectionNumbers);
+  return { ...sheets, sectionStyles, sectionNumbers, formatting, source, paper: sectionStyles[sheets.sections[0]] };
 }
 
-export function wordTextBoxesOnPages(document, pages, sections, parityFillers) {
+export function wordEditorSheets(document, pages, sections, sectionNumbers) {
   const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
   const seen = new Set();
   function anchors(block) {
     return block.kind === "table" ? block.rows.flatMap((row) => row.flatMap((cell) => cell.blocks.flatMap(anchors))) : [block.index];
   }
-  return pages.map((blocks, index) => {
-    if (parityFillers.has(index)) return [];
+
+  const sheets = numberWordSheets(pages.map((blocks, index) => ({ blocks, section: sections[index] })), sectionNumbers);
+  const parityFillers = new Set();
+  const textBoxes = [];
+  const decorations = [];
+  for (const [index, sheet] of sheets.entries()) {
+    if (sheet.blank) {
+      parityFillers.add(index);
+      textBoxes.push([]);
+      decorations.push(null);
+      continue;
+    }
+    const { blocks, section, number } = sheet;
     const owning = new Set(blocks.flatMap(anchors));
     const page = bodyBoxes.filter(({ anchor }) => owning.has(anchor));
-    const section = sections[index];
-    const headerSection = document.headers?.sections[section];
-    const type = wordPageDecorationType({ titlePage: headerSection?.titlePage, alternate: document.headers?.alternate,
-      firstOfSection: !seen.has(section), pageNumber: index + 1 });
+    const paper = document.decorations?.sections[section];
+    const type = wordPageDecorationType({ titlePage: paper?.titlePage, alternate: document.decorations?.alternate,
+      firstOfSection: !seen.has(section), pageNumber: number });
     seen.add(section);
     for (const block of blocks) seen.add(block.section);
-    const header = headerSection?.references.find((reference) => reference.type === type)?.path;
-    return [...page, ...(document.textBoxes?.get(header) ?? [])];
-  });
+    const header = paper?.headerRefs.find((reference) => reference.type === type)?.path;
+    const footer = paper?.footerRefs.find((reference) => reference.type === type)?.path;
+    textBoxes.push([...page, ...(document.textBoxes?.get(header) ?? [])]);
+    decorations.push({
+      header: document.pageFields?.get(header), footer: document.pageFields?.get(footer),
+    });
+  }
+  return {
+    pages: sheets.map(({ blank, blocks }) => blank ? [] : blocks), sections: sheets.map(({ section }) => section),
+    pageNumbers: sheets, parityFillers, textBoxes, decorations,
+  };
 }
 
 export function wordPaperStyle(model, section, edit) {
@@ -137,6 +153,8 @@ function paperStyle(model, { width, height, margin, orientation }) {
     orientation, width: inches(width), minHeight: inches(height),
     paddingTop: inset("top", height / 2), paddingRight: inset("right", width / 2),
     paddingBottom: inset("bottom", height / 2), paddingLeft: inset("left", width / 2),
+    "--taoffice-word-header": inches(twips(model.attr(margin, "header"), TWIPS_PER_INCH / 2, 0, height / 2)),
+    "--taoffice-word-footer": inches(twips(model.attr(margin, "footer"), TWIPS_PER_INCH / 2, 0, height / 2)),
   };
 }
 

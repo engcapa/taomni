@@ -18,8 +18,8 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Home, macos_key: Meta+ArrowLeft}
 - press: ArrowRight
 - press: Enter

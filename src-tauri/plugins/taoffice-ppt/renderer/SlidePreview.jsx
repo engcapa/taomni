@@ -24,7 +24,7 @@ function navigateSandbox(frame) {
 const TIMEOUT = 25_000;
 
 function isSameSlide(previous, next) {
-  return previous?.bytes === next.bytes && previous.slide === next.slide
+  return previous?.bytes === next.bytes && previous.slide === next.slide && previous.editingBox === next.editingBox
     && previous.width === next.width && previous.height === next.height;
 }
 
@@ -41,9 +41,11 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     for (const url of thumbnails.values()) if (url) URL.revokeObjectURL(url);
     thumbnails.clear();
   }, [thumbnails]);
+  const [editor, setEditor] = useState(null);
   const request = useRef({});
   const slideId = slideIds?.[slide];
-  request.current = { bytes, slide, slideId, width, height, thumbnails, visible: viewName === "notes" ? [] : visible };
+  const editingBox = active && canvas && viewName === "normal" && editor?.path === slideId ? editor.id : null;
+  request.current = { bytes, slide, slideId, editingBox, width, height, thumbnails, visible: viewName === "notes" ? [] : visible };
   const connection = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
@@ -85,7 +87,8 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       const buffer = changedSource ? desired.bytes.slice().buffer : undefined;
       resetTimeout(pending);
       port.postMessage(
-        { id: sequence, index, width: desired.width, height: desired.height, bytes: buffer, thumbnailOnly },
+        { id: sequence, index, width: desired.width, height: desired.height, bytes: buffer, thumbnailOnly,
+          editing: !thumbnailOnly && desired.editingBox ? { path: desired.slideId, id: desired.editingBox } : null },
         buffer ? [buffer] : [],
       );
     }
@@ -156,7 +159,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
       return;
     }
     connection.current?.();
-  }, [bytes, slide, width, height, result, visible, viewName]);
+  }, [bytes, slide, width, height, result, visible, viewName, editingBox]);
 
   const current = isSameSlide(result, request.current) ? result : null;
   const image = current?.url ?? (slideId && result?.slideId === slideId && !current?.failure ? result?.url : null);
@@ -191,7 +194,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   const page = viewName === "normal" && view && !alternate ? <SlideViewport size={view.size} zoom={view.zoom} onFitChange={view.onFitChange}
     description={description} busy={busy}>
     {(extent) => canvas ? <SlideCanvas key={slideId} extent={extent} active={active}
-      boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
+      onEditing={setEditor} boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
       connector={canvas.connector} connections={canvas.connections}
       onSelect={canvas.onSelect} textCommands={canvas.textCommands} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
       platform={platform} label={label}>{content}</SlideCanvas> : content}

@@ -1,7 +1,9 @@
 import { renderDocument } from "docx-preview";
 import { wordPageDecorationType } from "./wordPageDecorations.js";
+import { renderWordFieldValues } from "./wordPageFields.js";
 
-function placeDecoration(page, template, kind, margins) {
+function placeDecoration(sheet, template, kind, fields, total) {
+  const { page, section: { pageMargins: margins } } = sheet;
   const node = template?.querySelector(`:scope > ${kind}`)?.cloneNode(true);
   if (!node) return;
   const inset = margins?.[kind];
@@ -10,16 +12,17 @@ function placeDecoration(page, template, kind, margins) {
     node.style[kind === "header" ? "marginTop" : "marginBottom"] = `calc(${inset} - ${edge})`;
     node.style.minHeight = `calc(${edge} - ${inset})`;
   }
+  renderWordFieldValues(node, fields, sheet, total);
   if (kind === "header") page.prepend(node);
   else page.append(node);
 }
 
-export async function renderWordPreviewDecorations(file, options, layout, alternate) {
+export async function renderWordPreviewDecorations(file, options, layout, alternate, fields) {
   const variants = new Map();
   for (const entry of layout) {
-    const { page, section, firstOfSection, pageNumber } = entry;
-    if (!section) continue;
-    const type = wordPageDecorationType({ titlePage: section.titlePage, alternate, firstOfSection, pageNumber });
+    const { section, firstOfSection, number, blank } = entry;
+    if (!section || blank) continue;
+    const type = wordPageDecorationType({ titlePage: section.titlePage, alternate, firstOfSection, pageNumber: number });
     const header = section.headerRefs?.find((reference) => reference.type === type);
     const footer = section.footerRefs?.find((reference) => reference.type === type);
     if (!header && !footer) continue;
@@ -33,7 +36,7 @@ export async function renderWordPreviewDecorations(file, options, layout, altern
         pages: [],
       });
     }
-    variants.get(key).pages.push({ page, margins: section.pageMargins });
+    variants.get(key).pages.push(entry);
   }
   if (!variants.size) return;
 
@@ -53,9 +56,9 @@ export async function renderWordPreviewDecorations(file, options, layout, altern
     const wrapper = nodes.find((node) => node.classList?.contains(options.className + "-wrapper"));
     for (const [index, { pages }] of templates.entries()) {
       const template = wrapper?.children[index];
-      for (const { page, margins } of pages) {
-        placeDecoration(page, template, "header", margins);
-        placeDecoration(page, template, "footer", margins);
+      for (const sheet of pages) {
+        placeDecoration(sheet, template, "header", fields, layout.length);
+        placeDecoration(sheet, template, "footer", fields, layout.length);
       }
     }
   } finally {

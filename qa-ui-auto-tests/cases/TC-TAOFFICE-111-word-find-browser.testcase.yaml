@@ -18,6 +18,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - press: {selector: '[data-testid="taoffice-word-find-open"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-word-find-input"]'
@@ -65,31 +66,31 @@ verification:
   - id: word-find-preview-and-focus
     ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-01, UI-PAT-05, UI-PAT-15]
     requirement: Find matches across adjacent runs in the reading view and returns focus after two Escape presses.
-    actions: [12, 14, 17, 20]
+    actions: [13, 15, 18, 21]
     checkpoints:
-    - {step: 13, expectation: The search input receives initial focus.}
-    - {step: 15, expectation: The count reports one result.}
-    - {step: 16, expectation: Both formatted runs contain portions of the active highlight.}
-    - {step: 18, expectation: Escape clears the query.}
-    - {step: 19, expectation: The first Escape leaves Find open.}
-    - {step: 21, expectation: Closing Find returns focus to its ribbon command.}
-    results: [13, 15, 16, 18, 19, 21]
+    - {step: 14, expectation: The search input receives initial focus.}
+    - {step: 16, expectation: The count reports one result.}
+    - {step: 17, expectation: Both formatted runs contain portions of the active highlight.}
+    - {step: 19, expectation: Escape clears the query.}
+    - {step: 20, expectation: The first Escape leaves Find open.}
+    - {step: 22, expectation: Closing Find returns focus to its ribbon command.}
+    results: [14, 16, 17, 19, 20, 22]
   - id: word-find-edit-history
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-05]
     requirement: IME Escape leaves Find open and a batch replacement can be undone in one operation.
-    actions: [23, 25, 29, 36, 44]
+    actions: [24, 26, 30, 37, 45]
     checkpoints:
-    - {step: 24, expectation: The effective Find shortcut opens and focuses its input.}
-    - {step: 26, expectation: The committed Chinese query stays in Find and reports no matches.}
-    - {step: 30, expectation: Arrow Down preserves the input focus.}
-    - {step: 31, expectation: The indicator advances to the second result.}
-    - {step: 37, expectation: The replacement status counts two changes.}
-    - {step: 38, expectation: The baseline paragraph shows the replacement.}
-    - {step: 39, expectation: The second paragraph shows the replacement.}
-    - {step: 43, expectation: Closing Find returns to the launching paragraph.}
-    - {step: 45, expectation: One Undo restores the first paragraph.}
-    - {step: 46, expectation: The same Undo restores the second paragraph.}
-    results: [24, 26, 30, 31, 37, 38, 39, 43, 45, 46]
+    - {step: 25, expectation: The effective Find shortcut opens and focuses its input.}
+    - {step: 27, expectation: The committed Chinese query stays in Find and reports no matches.}
+    - {step: 31, expectation: Arrow Down preserves the input focus.}
+    - {step: 32, expectation: The indicator advances to the second result.}
+    - {step: 38, expectation: The replacement status counts two changes.}
+    - {step: 39, expectation: The baseline paragraph shows the replacement.}
+    - {step: 40, expectation: The second paragraph shows the replacement.}
+    - {step: 44, expectation: Closing Find returns to the launching paragraph.}
+    - {step: 46, expectation: One Undo restores the first paragraph.}
+    - {step: 47, expectation: The same Undo restores the second paragraph.}
+    results: [25, 27, 31, 32, 38, 39, 40, 44, 46, 47]
   visual:
   - {check: Word find highlights and controls, method: automated, reason: Content highlights and counts are read and the replacement controls are captured.}
   native:

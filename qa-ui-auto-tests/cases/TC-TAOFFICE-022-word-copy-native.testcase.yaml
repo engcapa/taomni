@@ -27,8 +27,8 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- click: '[data-testid="taoffice-word-edit"]'
+- wait_for: '[data-testid="taoffice-word-editor"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Pilot moves to Tuesday & Wednesday}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', value: Manager approval is required.}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Waiting for approval}
@@ -53,6 +53,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="revised.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="revised.docx"]'
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - wait_for: '[data-testid="taoffice-word-preview"]'
 - eval_readonly:
     expression: >-
@@ -115,30 +116,30 @@ verification:
   - id: RPAGE
     ui_standard: [UI-FND-04, UI-FOC-02]
     requirement: The document zoom carries between reading and editing and editable table cells follow reading order.
-    actions: [43, 46, 50, 52, 54, 56]
+    actions: [44, 47, 51, 53, 55, 57]
     checkpoints:
-    - {step: 45, expectation: The rendered document page is enlarged by ten percent.}
-    - {step: 47, expectation: The editor retains both pages at the selected zoom.}
-    - {step: 48, expectation: The continuation paragraph remains on the second page.}
-    - {step: 49, expectation: The second row preserves the edited cell value.}
-    - {step: 51, expectation: Tab moves from the first table cell to the next cell in the same row.}
-    - {step: 53, expectation: Escape returns to the editing mode button.}
-    - {step: 55, expectation: Reset returns the page to its original scale.}
-    - {step: 57, expectation: Zoom out changes the status bar to ninety percent.}
-    results: [45, 47, 48, 49, 51, 53, 55, 57]
+    - {step: 46, expectation: The rendered document page is enlarged by ten percent.}
+    - {step: 48, expectation: The editor retains both pages at the selected zoom.}
+    - {step: 49, expectation: The continuation paragraph remains on the second page.}
+    - {step: 50, expectation: The second row preserves the edited cell value.}
+    - {step: 52, expectation: Tab moves from the first table cell to the next cell in the same row.}
+    - {step: 54, expectation: Escape returns to the editing mode button.}
+    - {step: 56, expectation: Reset returns the page to its original scale.}
+    - {step: 58, expectation: Zoom out changes the status bar to ninety percent.}
+    results: [46, 48, 49, 50, 52, 54, 56, 58]
   - id: document-ribbon-history
     ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
-    actions: [59, 62, 67, 69, 74, 77]
+    actions: [60, 63, 68, 70, 75, 78]
     checkpoints:
-    - {step: 61, expectation: End activates View at the end of the ribbon.}
-    - {step: 63, expectation: Home focuses the first ribbon tab.}
-    - {step: 66, expectation: The unavailable history command is disabled.}
-    - {step: 70, expectation: Undo keeps focus on the same editable field.}
-    - {step: 72, expectation: Undo returns to saved content and clears the dirty indicator.}
-    - {step: 75, expectation: Redo restores the Chinese text.}
-    - {step: 78, expectation: Quick Access Undo restores the previously saved text.}
-    results: [61, 63, 66, 70, 72, 75, 78]
+    - {step: 62, expectation: End activates View at the end of the ribbon.}
+    - {step: 64, expectation: Home focuses the first ribbon tab.}
+    - {step: 67, expectation: The unavailable history command is disabled.}
+    - {step: 71, expectation: Undo keeps focus on the same editable field.}
+    - {step: 73, expectation: Undo returns to saved content and clears the dirty indicator.}
+    - {step: 76, expectation: Redo restores the Chinese text.}
+    - {step: 79, expectation: Quick Access Undo restores the previously saved text.}
+    results: [62, 64, 67, 71, 73, 76, 79]
   visual:
   - {check: Word paper and table cell positions, method: automated, reason: The editing surface retains the selected zoom and the second-row cell.}
   native:

@@ -2,6 +2,7 @@ import { useBookmarkWindows } from "./useBookmarkWindows";
 import { useNotesWorkspaceNavigation } from "./useNotesWorkspaceNavigation";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { t as tr } from "../../lib/i18n";
+import { isDocumentWorkspace } from "../../lib/documentWorkspaces";
 import { setActiveQueryTab } from "../../lib/queryRegistry";
 import {
   hasServersRouteParam,
@@ -34,8 +35,6 @@ export interface UseMainWindowLifecycleContext {
 export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
   useNotesWorkspaceNavigation();
   const { layout } = context;
-  // Used only to re-apply the sidebar collapse state when a rail-only surface
-  // (Explorer) unmounts the sidebar Panel and another mode mounts it again.
   const activeSideTab = useAppStore((state) => state.activeSideTab);
 
   const openDetachedSftp = useCallback(createOpenDetachedSftp({
@@ -123,19 +122,14 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
     if (layout.activeTabId) layout.setTabHasNewOutput(layout.activeTabId, false);
   }, [layout.activeTabId, layout.setTabHasNewOutput]);
 
-  // Track which tab the AI Chat Drawer should consider "active" when the user
-  // types `@terminal:last-N` or sends generated SQL back to a query tab.
-  // `setActiveTerminalTab` is terminal-only (that registry pulls xterm
-  // buffers), but a tab-bound chat drawer can belong to any tab kind that
-  // exposes a chat toggle (terminal + rdp + database), so the drawer-sync gets the
-  // active tab id for those kinds and survives tab switches.
+  // A document workspace keeps the previous session mounted in the background.
+  // Its drawer, terminal and query bindings belong to that session.
+  const sessionTab = isDocumentWorkspace(activeSideTab) ? undefined : layout.activeTab;
   useEffect(() => {
-    const terminalTabId = layout.activeTab?.type === "terminal" ? layout.activeTabId : null;
-    setActiveTerminalTab(terminalTabId);
-    setActiveQueryTab(layout.activeTab?.type === "database" ? layout.activeTabId : null);
-    const chatBoundTabId = chatBindingIdForTab(layout.activeTab);
-    void layout.syncTabChatWithActiveTab(chatBoundTabId);
-  }, [layout.activeTab, layout.activeTabId, layout.syncTabChatWithActiveTab]);
+    setActiveTerminalTab(sessionTab?.type === "terminal" ? sessionTab.id : null);
+    setActiveQueryTab(sessionTab?.type === "database" ? sessionTab.id : null);
+    void layout.syncTabChatWithActiveTab(chatBindingIdForTab(sessionTab));
+  }, [sessionTab, layout.syncTabChatWithActiveTab]);
 
   useEffect(() => {
     layout.tabsRef.current = layout.tabs;
@@ -189,9 +183,11 @@ export function useMainWindowLifecycle(context: UseMainWindowLifecycleContext) {
       if (!primary || event.altKey || event.key.toLowerCase() !== "l") return;
 
       if (event.shiftKey) {
+        const app = useAppStore.getState();
+        if (isDocumentWorkspace(app.activeSideTab)) return;
         event.preventDefault();
         const aiOff = useAiStore.getState().config?.fully_disabled === true;
-        const current = useAppStore.getState().tabs.find((tab) => tab.id === useAppStore.getState().activeTabId);
+        const current = app.tabs.find((tab) => tab.id === app.activeTabId);
         const chatTabId = chatBindingIdForTab(current);
         if (!aiOff && chatTabId) {
           void layout.toggleTabChat(chatTabId);

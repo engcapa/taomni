@@ -9,7 +9,9 @@ import vncManifest from "../../../src-tauri/plugins/vnc-client/module.json";
 import VncSessionPane from "./VncSessionPane";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), closeViewer: vi.fn(), loadFrontend: vi.fn() }));
-vi.mock("../../lib/ipc/plugin", () => ({ listPlugins: mocks.list }));
+vi.mock(import("../../lib/ipc/plugin"), async (original) => ({
+  ...await original(), listPlugins: mocks.list,
+}));
 vi.mock("../../lib/pluginLoader", () => ({ loadPluginFrontend: mocks.loadFrontend }));
 vi.mock("../../../src-tauri/plugins/vnc-client/renderer/VncPanel", () => ({
   default: ({ host }: { host: string }) => {

@@ -20,6 +20,8 @@ const MAX_EXPANDED_BYTES = 96 * 1024 * 1024;
 const MAX_PARTS = 4096;
 const PRES_KIND = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
 
+const MACRO_KIND = "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml";
+
 function archive(parts, level) {
   return zipSync(parts, { level });
 }
@@ -83,7 +85,9 @@ export function openPresentation(bytes, sharedParts) {
   const file = [...rootLinks.values()].map((link) => internalTarget("", link, "officeDocument")).find(Boolean);
   const type = Array.from(contentTypes.children).find((element) => element.namespaceURI === CONTENT_TYPES
     && element.localName === "Override" && element.getAttribute("PartName") === "/" + file)?.getAttribute("ContentType");
-  if (!file || type !== PRES_KIND) throw invalidPackage();
+  const macroEnabled = type === MACRO_KIND
+    || Object.keys(parts).some(path => path.toLowerCase().endsWith("/vbaproject.bin"));
+  if (!file || (type !== PRES_KIND && type !== MACRO_KIND)) throw invalidPackage();
   const root = parseXml(parts[file], "presentation", [...PRESENTATION_NS]);
   const slides = presentationSlides(parts, file, root);
   const { master, notes } = readPresentationNotes(parts, file, slides);
@@ -100,10 +104,10 @@ export function openPresentation(bytes, sharedParts) {
     slides: slides.map((slide, index) => ({ ...slide, notes: notes[index] })),
     width: Math.round(1440 * Math.min(1, aspect)),
     height: Math.round(1440 / Math.max(1, aspect)),
-    editable: !hasSignature && !protectedPresentation,
+    editable: !macroEnabled && !hasSignature && !protectedPresentation,
     widthEmu: width > 0 ? width : 12192000,
     heightEmu: height > 0 ? height : 6858000,
-    canReorder: !hasSignature && !protectedPresentation && !root.getElementsByTagNameNS("*", "sectionLst").length,
+    canReorder: !macroEnabled && !hasSignature && !protectedPresentation && !root.getElementsByTagNameNS("*", "sectionLst").length,
   };
 }
 

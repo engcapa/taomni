@@ -113,6 +113,8 @@ button{font-family:inherit;}
 .slide-canvas .ph{position:absolute;outline:none;border-radius:3px;border:1.5px dashed transparent;padding:4px 6px;}
 .slide-canvas .ph[data-selected="true"]{border-color:var(--accent-border);}
 .slide-canvas .ph[data-editing="true"]{border-style:solid;border-color:var(--accent);background:rgba(47,111,237,.03);}
+.slide-canvas .ph[data-list-marker]::before{content:attr(data-list-marker) / "";display:inline-block;min-inline-size:20px;pointer-events:none;user-select:none;}
+.slide-canvas .ph[data-list="number"]::before{min-inline-size:27px;}
 .ph-title{font-size:26px;font-weight:700;top:36px;left:48px;right:48px;}
 .ph-body{font-size:15px;line-height:1.6;top:108px;left:48px;right:48px;bottom:48px;color:var(--text-2);}
 .ph-col{top:108px;bottom:48px;width:290px;font-size:13px;line-height:1.55;color:var(--text-2);}
@@ -399,11 +401,14 @@ button{font-family:inherit;}
     <div class="label">字体</div>
   </div>
   <div class="rgroup">
+    <div class="rrow" id="paragraphLists">
+      <button class="rbtn tooltip-host" id="btnBullets" disabled aria-label="项目符号" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /></svg><div class="ttip">项目符号</div></button>
+      <button class="rbtn tooltip-host" id="btnNumbering" disabled aria-label="编号" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11M4 10h2M5 10V4H4M6 18H4c0-1 2-2 2-3a1 1 0 0 0-2 0"/></svg><div class="ttip">编号</div></button>
+    </div>
     <div class="rrow">
       <button class="rbtn tooltip-host" id="btnAlignLeft" aria-label="左对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-horizontal-justify-start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="6" height="14" x="6" y="5" rx="2" /> <rect width="6" height="10" x="16" y="7" rx="2" /> <path d="M2 2v20" /></svg><div class="ttip">左对齐</div></button>
       <button class="rbtn tooltip-host" id="btnAlignCenter" aria-label="水平居中"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-horizontal-justify-center" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="6" height="14" x="2" y="5" rx="2" /> <rect width="6" height="10" x="16" y="7" rx="2" /> <path d="M12 2v20" /></svg><div class="ttip">水平居中</div></button>
       <button class="rbtn tooltip-host" id="btnAlignRight" aria-label="右对齐"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-align-horizontal-justify-end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="6" height="14" x="2" y="5" rx="2" /> <rect width="6" height="10" x="12" y="7" rx="2" /> <path d="M22 2v20" /></svg><div class="ttip">右对齐</div></button>
-      <button class="rbtn tooltip-host" disabled aria-label="项目符号 · 后续增量" aria-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" class="lucide lucide-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /></svg><div class="ttip">项目符号 · 后续增量</div></button>
     </div>
     <div class="label">段落</div>
   </div>
@@ -966,8 +971,80 @@ document.addEventListener('click', e=>{
   if(!textColorPop.contains(e.target) && e.target.id!=='btnTextColorCaret') textColorPop.setAttribute('data-open','false');
 });
 
-// ================= object alignment (shapes only) =================
+// ================= paragraph lists and alignment =================
+const paragraphLists = document.getElementById('paragraphLists');
+const listButtons = [
+  [document.getElementById('btnBullets'), 'bullet'],
+  [document.getElementById('btnNumbering'), 'number'],
+];
+let paragraphRange;
+
+function editedPlaceholder(){
+  return document.querySelector('.slide-canvas .ph[data-editing="true"]');
+}
+
+function showParagraphList(field){
+  const kind = slides[activeIdx].paragraphLists?.[field.dataset.key];
+  if(kind){
+    field.dataset.list = kind;
+    field.dataset.listMarker = kind === 'bullet' ? '•' : '1.';
+  } else {
+    delete field.dataset.list;
+    delete field.dataset.listMarker;
+  }
+}
+
+function syncParagraphLists(){
+  const field = editedPlaceholder();
+  for(const [button, kind] of listButtons){
+    const pressed = field?.dataset.list === kind;
+    button.disabled = !field;
+    button.dataset.on = String(pressed);
+    button.setAttribute('aria-pressed', String(pressed));
+  }
+}
+
+for(const [button, kind] of listButtons){
+  button.addEventListener('pointerdown', e=>{
+    if(e.button === 0 && editedPlaceholder()) e.preventDefault();
+  });
+  button.addEventListener('click', ()=>{
+    const field = editedPlaceholder();
+    if(!field) return;
+    const lists = slides[activeIdx].paragraphLists ??= {};
+    const key = field.dataset.key;
+    if(lists[key] === kind) delete lists[key];
+    else lists[key] = kind;
+    showParagraphList(field);
+    syncParagraphLists();
+    markChanged();
+    field.focus({preventScroll:true});
+    if(paragraphRange && field.contains(paragraphRange.commonAncestorContainer)){
+      const range = getSelection();
+      range.removeAllRanges();
+      range.addRange(paragraphRange);
+    }
+    paragraphRange = undefined;
+  });
+}
+
+paragraphLists.addEventListener('focusout', e=>{
+  const field = editedPlaceholder();
+  if(field && e.relatedTarget !== field && !paragraphLists.contains(e.relatedTarget)){
+    field.dispatchEvent(new FocusEvent('blur'));
+  }
+});
+
+
 function alignSelectedShape(mode){
+  const field = editedPlaceholder();
+  if(field){
+    const alignments = slides[activeIdx].paragraphAlignments ??= {};
+    alignments[field.dataset.key] = mode;
+    field.style.textAlign = mode;
+    markChanged();
+    return;
+  }
   if(!selectedPh || !selectedPh.startsWith('shape')){ toast('请先选中一个形状'); return; }
   const s=slides[activeIdx];
   const sh=s.shapes.find(x=>x.id===selectedPh);
@@ -1174,6 +1251,7 @@ function renderCanvas(){
     drawConnector(svg, s.shapes);
   }
   updateAnimTags();
+  syncParagraphLists();
 }
 
 function makePlaceholder(key, cls, text, placeholderText){
@@ -1181,26 +1259,58 @@ function makePlaceholder(key, cls, text, placeholderText){
   div.className='ph '+cls;
   div.dataset.key=key;
   div.contentEditable='false';
+  div.tabIndex=0;
+  div.style.textAlign = slides[activeIdx].paragraphAlignments?.[key] ?? '';
+  showParagraphList(div);
   div.setAttribute('data-selected', selectedPh===key ? 'true':'false');
   div.innerHTML = '<span class="anim-tag" data-has="false"></span>' + (text ? esc(text).replace(/\\n/g,'<br>') : '<span style="color:var(--text-muted)">'+placeholderText+'</span>');
-  div.addEventListener('click', e=>{ e.stopPropagation(); selectedPh=key; renderCanvas(); syncSidePanelTarget(key); });
-  div.addEventListener('dblclick', e=>{
-    e.stopPropagation();
+  function selectPlaceholder(){
+    selectedPh=key;
+    for(const object of div.parentElement.querySelectorAll('.ph,.shape')){
+      object.dataset.selected = String(object === div);
+    }
+    syncSidePanelTarget(key);
+  }
+  function editPlaceholder(){
+    selectPlaceholder();
     div.setAttribute('data-editing','true');
     div.contentEditable='true';
     if(div.querySelector('span[style]')) div.innerHTML='<span class="anim-tag" data-has="false"></span>';
     div.focus();
+    syncParagraphLists();
+  }
+  div.addEventListener('click', e=>{ e.stopPropagation(); selectPlaceholder(); });
+  div.addEventListener('dblclick', e=>{ e.stopPropagation(); editPlaceholder(); });
+  div.addEventListener('keydown', e=>{
+    if(e.isComposing) return;
+    if(e.key === 'Enter' && !div.isContentEditable){
+      e.preventDefault();
+      editPlaceholder();
+    } else if(e.key === 'Escape' && div.isContentEditable){
+      e.preventDefault();
+      finishPlaceholder();
+    }
   });
-  div.addEventListener('blur', ()=>{
+  div.addEventListener('blur', e=>{
+    if(!div.isContentEditable) return;
+    if(paragraphLists.contains(e.relatedTarget)){
+      const range = getSelection();
+      paragraphRange = range.rangeCount ? range.getRangeAt(0).cloneRange() : undefined;
+      return;
+    }
+    finishPlaceholder();
+  });
+  function finishPlaceholder(){
     div.setAttribute('data-editing','false');
     div.contentEditable='false';
+    syncParagraphLists();
     const s=slides[activeIdx];
     const txt=div.textContent.trim();
     if(key==='title') s.title=txt;
     else if(key==='body') { if(s.layout==='twocol'){ const parts=(s.body||'').split('\\n'); parts[0]=txt; s.body=parts.join('\\n'); } else s.body=txt; }
     else if(key==='body2'){ const parts=(s.body||'').split('\\n'); parts[1]=txt; s.body=parts.join('\\n'); }
-    markChanged(); renderThumbs();
-  });
+    if(txt !== text){ markChanged(); renderThumbs(); }
+  }
   return div;
 }
 
@@ -1528,8 +1638,9 @@ window.addEventListener('keydown', e=>{
   if(mod && e.key.toLowerCase()==='d'){ e.preventDefault(); dupSlide(); }
   if(mod && !e.shiftKey && e.key.toLowerCase()==='z'){ e.preventDefault(); pptUndoClick(); }
   if(mod && (e.key.toLowerCase()==='y' || (e.shiftKey && e.key.toLowerCase()==='z'))){ e.preventDefault(); pptRedoClick(); }
-  if(e.key==='ArrowDown' && activeIdx<slides.length-1 && document.activeElement.tagName!=='TEXTAREA'){ activeIdx++; selectedPh=null; render(); }
-  if(e.key==='ArrowUp' && activeIdx>0 && document.activeElement.tagName!=='TEXTAREA'){ activeIdx--; selectedPh=null; render(); }
+  if(document.activeElement.isContentEditable || document.activeElement.tagName==='TEXTAREA') return;
+  if(e.key==='ArrowDown' && activeIdx<slides.length-1){ activeIdx++; selectedPh=null; render(); }
+  if(e.key==='ArrowUp' && activeIdx>0){ activeIdx--; selectedPh=null; render(); }
 });
 function pptUndoClick(){
   if(!pptUndoStack.length) return;

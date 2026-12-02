@@ -1,0 +1,72 @@
+id: TC-TAOFFICE-155
+title: Edit and reopen an illustrated PPTX in the browser workspace
+description: Open the document from Explorer, edit on the paper or slide, check history, and verify the saved original and embedded picture.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FOC-02, UI-KEY-04]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="illustrated-review.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- assert_illustrated_picture: null
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Field review"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review'}
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: 'Field review approved'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Mod+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review approved'}
+- screenshot: illustrated-edit.png
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="illustrated-review.pptx"]'
+- assert_illustrated_picture: null
+- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Field review"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review approved'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
+- assert_illustrated_picture: groups
+- screenshot: public-office-picture.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: illustrated-edit
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Opening the file exposes the editable surface and rendered picture. Undo, redo and Save operate on that document.
+    actions: [10, 13, 16, 17, 19, 22, 26]
+    checkpoints:
+    - {step: 12, expectation: Both known picture colors are painted on the opened document.}
+    - {step: 14, expectation: A single click focuses the editable text.}
+    - {step: 18, expectation: Undo restores the original text.}
+    - {step: 20, expectation: Redo restores the edit.}
+    - {step: 23, expectation: Save acknowledges the original file.}
+    - {step: 27, expectation: The picture decodes after closing and reopening the original path.}
+    - {step: 29, expectation: The reopened text includes the saved edit.}
+    results: [12, 14, 18, 20, 23, 27, 29]
+  - id: public-picture-layout
+    ui_standard: [UI-FOC-02]
+    requirement: Open the published sample from Explorer and render its original picture content and placement.
+    actions: [30, 31, 32]
+    checkpoints:
+    - {step: 33, expectation: The actual rendered picture pixels match the published sample.}
+    results: [33]
+  visual:
+  - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
+  native:
+  - {check: Desktop save and reopen, method: external, reason: TC-TAOFFICE-156 exercises the signed module and real files.}

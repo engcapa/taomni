@@ -1,4 +1,4 @@
-use crate::workbook_package::{MAIN, attribute, invalid};
+use crate::workbook_package::{MAIN, attribute, invalid, position};
 use quick_xml::{
     NsReader, Writer,
     events::{BytesEnd, BytesStart, BytesText, Event},
@@ -10,6 +10,7 @@ use taomni_plugin_api::RpcError;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Element {
     Worksheet,
+    MergeCells,
     SheetData,
     Row,
     Cell,
@@ -23,6 +24,7 @@ impl Element {
     fn from(parent: Option<Self>, tag: &str) -> Self {
         match (parent, tag) {
             (None, "worksheet") => Self::Worksheet,
+            (Some(Self::Worksheet), "mergeCells") => Self::MergeCells,
             (Some(Self::Worksheet), "sheetData") => Self::SheetData,
             (Some(Self::SheetData), "row") => Self::Row,
             (Some(Self::Row), "c") => Self::Cell,
@@ -141,6 +143,10 @@ pub(super) fn rewrite(
     mut edits: BTreeMap<String, String>,
     check_current: &mut impl FnMut() -> Result<(), RpcError>,
 ) -> Result<Vec<u8>, RpcError> {
+    let targets: Vec<_> = edits
+        .keys()
+        .map(|address| position(address).ok_or_else(|| invalid("Invalid worksheet cell address")))
+        .collect::<Result<_, _>>()?;
     let mut reader = NsReader::from_str(xml);
     let mut parents = Vec::new();
     let mut selected = None::<SelectedCell>;
@@ -165,12 +171,29 @@ pub(super) fn rewrite(
                     && parent == Some(Element::Worksheet)
                     && matches!(
                         local,
-                        "sheetProtection" | "protectedRanges" | "mergeCells" | "dataValidations"
+                        "sheetProtection" | "protectedRanges" | "dataValidations"
                     )
                 {
                     return Err(invalid(
-                        "Workbooks with protected ranges, merged cells or validation on this sheet are read-only here",
+                        "Workbooks with protected ranges or validation on this sheet are read-only here",
                     ));
+                }
+                if is_sheet_element && parent == Some(Element::MergeCells) && local == "mergeCell" {
+                    let invalid_ref = || invalid("Invalid merged cell reference");
+                    let range = attribute(tag, "ref")?.ok_or_else(invalid_ref)?;
+                    let (first, last) = range.split_once(':').unwrap_or((&range, &range));
+                    let first = position(first).ok_or_else(invalid_ref)?;
+                    let last = position(last).ok_or_else(invalid_ref)?;
+                    if first.0 > last.0 || first.1 > last.1 {
+                        return Err(invalid_ref());
+                    }
+                    if targets.iter().any(|&(row, col)| {
+                        (row, col) != first
+                            && (first.0..=last.0).contains(&row)
+                            && (first.1..=last.1).contains(&col)
+                    }) {
+                        return Err(invalid("Edit the top-left cell of the merged range"));
+                    }
                 }
                 if is_sheet_element
                     && local == "f"

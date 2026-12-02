@@ -63,6 +63,18 @@ def raster(ctx: StepContext, args: Any) -> None:
     browser(ctx, args)
 
 
+@verb("assert_illustrated_picture")
+def illustrated_picture(ctx: StepContext, args: Any) -> None:
+    from ..illustrated_picture import browser
+    browser(ctx, args)
+
+
+@verb("assert_ppt_list_preview")
+def ppt_list_preview(ctx: StepContext, args: Any) -> None:
+    from ..ppt_list_preview import browser
+    browser(ctx, args)
+
+
 @verb("assert_drawio_preview")
 def drawio_preview(ctx: StepContext, args: Any) -> None:
     from ..drawio_roundtrip import assert_preview

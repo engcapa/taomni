@@ -1,4 +1,4 @@
-import { wordTextBoxesOnPages } from "./wordPageLayout.js";
+import { wordEditorSheets } from "./wordPageLayout.js";
 
 export function applyWordPageMap(document, natural, result, edits) {
   const sourceCount = natural.source.length;
@@ -46,6 +46,8 @@ export function applyWordPageMap(document, natural, result, edits) {
       previousPage = page;
     }
   }
-  const textBoxes = wordTextBoxesOnPages(document, pages, sections, parityFillers);
-  return { ...natural, pages, sections, textBoxes, parityFillers, measured: true };
+  const occupiedPages = pages.filter((_, index) => !parityFillers.has(index));
+  const occupiedSections = sections.filter((_, index) => !parityFillers.has(index));
+  const sheets = wordEditorSheets(document, occupiedPages, occupiedSections, natural.sectionNumbers);
+  return { ...natural, ...sheets, measured: true };
 }

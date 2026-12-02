@@ -1,9 +1,12 @@
+import { unzipSync, zipSync } from "fflate";
 import { PPTXViewer } from "pptxviewjs";
 
 let viewer;
 let canvas;
 let working = false;
 let rendered;
+let source;
+let currentEditor;
 
 async function pngFromCanvas(canvas) {
   const blob = await new Promise((resolve, reject) => {
@@ -22,8 +25,29 @@ function thumbnailCanvas(source) {
   return thumbnail;
 }
 
-async function render({ bytes, index, width, height, thumbnailOnly }) {
-  if (bytes) {
+// The editable DOM paints the glyphs. Render the same shape fill, picture and
+// surrounding slide content underneath it, including transparent text boxes.
+function canvasBytes(bytes, editing) {
+  if (!editing) return bytes;
+  const parts = unzipSync(new Uint8Array(bytes));
+  const xml = new DOMParser().parseFromString(new TextDecoder().decode(parts[editing.path]), "application/xml");
+  const root = xml.documentElement;
+  const shapes = root.getElementsByTagNameNS(root.namespaceURI, "sp");
+  for (const shape of shapes) {
+    const id = shape.getElementsByTagNameNS(root.namespaceURI, "cNvPr")[0]?.getAttribute("id");
+    if (id !== editing.id) continue;
+    const text = shape.getElementsByTagNameNS(root.namespaceURI, "txBody")[0];
+    text?.remove();
+    break;
+  }
+  parts[editing.path] = new TextEncoder().encode(new XMLSerializer().serializeToString(xml));
+  return zipSync(parts, { level: 0 }).buffer;
+}
+
+async function render({ bytes, index, width, height, thumbnailOnly, editing }) {
+  if (bytes) source = bytes;
+  if (bytes || currentEditor?.path !== editing?.path || currentEditor?.id !== editing?.id) {
+    currentEditor = editing;
     viewer?.destroy();
     viewer = new PPTXViewer({
       enableThumbnails: false,
@@ -32,7 +56,7 @@ async function render({ bytes, index, width, height, thumbnailOnly }) {
       autoRenderFirstSlide: false,
     });
     canvas = document.createElement("canvas");
-    await viewer.loadFile(bytes);
+    await viewer.loadFile(canvasBytes(source, editing));
     viewer.setCanvas(canvas);
     rendered = undefined;
   }

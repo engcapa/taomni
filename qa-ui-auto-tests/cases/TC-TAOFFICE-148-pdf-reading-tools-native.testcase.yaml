@@ -1,0 +1,97 @@
+id: TC-TAOFFICE-148
+title: Read and mark a PDF with the signed desktop reading tools
+description: Drag a zoomed page, navigate by keyboard, then switch tools and underline selected text after moving focus to the ribbon.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-pdf, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-BTN-03, UI-FOC-03, UI-PAT-15, UI-ZOOM-02]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]:enabled', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-select-tool"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-pdf-hand-tool"]', key: Space}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-hand-tool"]', name: aria-pressed, equals: 'true'}
+- assert_focus_on: '[data-testid="taoffice-pdf-hand-tool"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-pdf-viewport"]', property: cursor, equals: grab}
+- press: {selector: '[data-testid="taoffice-pdf-zoom-slider"]', key: End}
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-scale="4"][data-ready="true"]'
+- drag_to:
+    from: '[data-testid="taoffice-pdf-viewport"]'
+    by: {dx: -150, dy: -170}
+    macos_appkit: true
+- eval_readonly:
+    expression: document.querySelector(".taoffice-pdf-viewport").scrollLeft > 80 && document.querySelector(".taoffice-pdf-viewport").scrollTop > 80
+- eval_readonly:
+    expression: getSelection().isCollapsed && !document.querySelector(".taoffice-pdf-viewport").hasAttribute("data-panning")
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: PageDown
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Control+0, macos_key: Meta+0}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-fit"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-pdf-select-tool"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-hand-tool"]', name: aria-pressed, equals: 'false'}
+- assert_focus_on: '[data-testid="taoffice-pdf-select-tool"]'
+- drag_to:
+    from: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(1)'
+    to: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(2)'
+    macos_appkit: true
+- eval_readonly:
+    expression: getSelection().toString().includes("regio") && getSelection().toString().includes("Repo")
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
+- wait_for: '[data-testid="taoffice-pdf-text-markup-underline"][aria-disabled="false"]'
+- press: {selector: '[data-testid="taoffice-pdf-text-markup-underline"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="underline"] line', equal: 2}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- screenshot: pdf-reading-tools.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: hand-tool-drag
+    ui_standard: [UI-BTN-03, UI-FOC-03, UI-PAT-15, UI-ZOOM-02]
+    requirement: The Home hand tool supports keyboard activation and moves the zoomed PDF by dragging the visible paper.
+    actions: [20, 24, 26, 30, 32]
+    checkpoints:
+    - {step: 21, expectation: The hand tool is pressed.}
+    - {step: 22, expectation: The hand tool keeps keyboard focus after activation.}
+    - {step: 23, expectation: The page identifies the drag state with a hand cursor.}
+    - {step: 27, expectation: The reading surface moves vertically and horizontally.}
+    - {step: 28, expectation: The drag creates no text selection and releases its panning state.}
+    - {step: 29, expectation: Reading focus moves to the page after interaction.}
+    - {step: 31, expectation: PageDown still advances the active PDF page.}
+    - {step: 33, expectation: The fit-width command still applies to the active PDF.}
+    results: [21, 22, 23, 27, 28, 29, 31, 33]
+  - id: selected-text-annotate
+    ui_standard: [UI-BTN-03, UI-FOC-03, UI-PAT-15]
+    requirement: Select text switches to normal text selection and a keyboard ribbon command uses the selection from the same page.
+    actions: [34, 37, 39, 41]
+    checkpoints:
+    - {step: 35, expectation: Switching to Select text releases the hand tool.}
+    - {step: 36, expectation: The Select text command retains keyboard focus after activation.}
+    - {step: 38, expectation: The same drag now selects text from two lines.}
+    - {step: 40, expectation: Opening Annotate holds the selected range.}
+    - {step: 42, expectation: Activating underline adds marks to both selected lines.}
+    - {step: 43, expectation: The source PDF matches its original file digest before saving.}
+    results: [35, 36, 38, 40, 42, 43]
+  visual:
+  - {check: PDF text selection and annotation view, method: automated, reason: The screenshot captures the marks after a reading-tool switch.}
+  native:
+  - {check: Packaged WebView drag and keyboard focus, method: automated, reason: Pointer and keyboard inputs reach the installed signed PDF module.}

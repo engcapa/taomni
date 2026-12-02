@@ -1,0 +1,67 @@
+id: TC-TAOFFICE-157
+title: Edit and reopen Microsoft SalesTemplate.xlsx in the signed Excel workspace
+description: Check two named worksheets and persist a sales table body edit through the original path.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-KEY-04, UI-FOC-02]
+timeout_sec: 250
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B5"]', timeout_sec: 55}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B5"]', equals: template}
+- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B5"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B5"]', equals: Frames}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '5017'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5017'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B5"]', timeout_sec: 55}
+- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5017'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B5"]', equals: Frames}
+- screenshot: microsoft-sales-reopened.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: sales-table-original
+    ui_standard: [UI-KEY-04, UI-FOC-02]
+    requirement: Edit the signed module's Output worksheet, save and reopen the sales table.
+    actions: [18, 21, 25, 26, 27, 29, 33, 35]
+    checkpoints:
+    - {step: 20, expectation: The Template sheet contains the template row.}
+    - {step: 23, expectation: The next worksheet shows the Frames product.}
+    - {step: 28, expectation: The edited sales value appears in the grid.}
+    - {step: 36, expectation: The reopened Output sheet shows the saved sales value.}
+    - {step: 37, expectation: The associated product is still Frames.}
+    results: [20, 23, 28, 36, 37]
+  visual:
+  - {check: Sales table values, method: automated, reason: The reopened grid shows the edited quarterly value alongside its product name.}
+  native:
+  - {check: Original workbook, method: automated, reason: The signed Excel host opens and updates the real workbook on disk.}

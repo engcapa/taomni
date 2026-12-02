@@ -1,6 +1,11 @@
 import { SaxesParser } from "saxes";
-import { slideParagraphAlignmentKey, validSlideParagraphAlignment } from "./slideParagraphAlignment.js";
-import { redistributeText, slideEditText, validStyledRuns } from "./slideTextFormat.js";
+import { hasRunOverride, redistributeText, slideEditText, validStyledRuns } from "./slideTextFormat.js";
+import {
+  closeRunPropertyChild, openRunPropertyChild, patchRunProperties, scanRunProperties,
+} from "./slideRunXml.js";
+import {
+  beginParagraphProperties, closeParagraphProperties, openParagraphPropertyChild, patchParagraphProperties,
+} from "./slideParagraphXml.js";
 
 export const MAX_SLIDE_TEXT = 4096;
 const DRAWING = new Set([
@@ -42,6 +47,7 @@ export function slideParagraphs(xml) {
   let paragraph;
   let span;
   let run;
+  let runProperties;
   let slide = false;
   parser.on("opentag", (tag) => {
     const parent = stack.at(-1);
@@ -67,19 +73,18 @@ export function slideParagraphs(xml) {
     }
     if (depth === 1 && drawing(tag, "pPr")) {
       if (paragraph.properties || paragraph.spans.length) paragraph.supported = false;
-      const level = Number(tag.attributes.lvl?.value);
-      paragraph.properties = {
-        start: xml.lastIndexOf("<", parser.position - 1), end: parser.position,
-        alignment: tag.attributes.algn?.value, level: Number.isInteger(level) && level >= 0 && level < 9 ? level : 0,
-      };
+      paragraph.properties = beginParagraphProperties(xml, tag, parser.position);
     }
+    if (depth === 2 && drawing(child, "pPr")) openParagraphPropertyChild(xml, tag, parser.position, paragraph.properties);
     if (depth === 2 && drawing(child, "pPr") && drawing(tag, "defRPr")) {
       paragraph.defaults = tag.attributes;
+      runProperties = paragraph.defaultTypography = scanRunProperties(xml, tag, parser.position, stack.length);
     }
     if (depth === 2 && drawing(child, "r") && drawing(tag, "rPr") && run) {
       if (run.properties || run.text) paragraph.supported = false;
-      run.properties = { start: xml.lastIndexOf("<", parser.position - 1), end: parser.position, attributes: tag.attributes };
+      runProperties = run.properties = scanRunProperties(xml, tag, parser.position, stack.length);
     }
+    if (runProperties) openRunPropertyChild(xml, stack, tag, parser.position, runProperties);
     if (drawing(child, "pPr") || (drawing(child, "r") && drawing(stack[paragraph.depth + 1], "rPr"))) return;
     if (drawing(child, "endParaRPr") || (depth === 1 && drawing(tag, "r"))) return;
     if (depth === 2 && drawing(tag, "t") && drawing(parent, "r")) {
@@ -112,6 +117,14 @@ export function slideParagraphs(xml) {
   parser.on("processinginstruction", preventEditing);
   parser.on("doctype", () => { throw new Error("Presentation XML cannot declare a document type."); });
   parser.on("closetag", (tag) => {
+    const depth = paragraph && stack.length - paragraph.depth;
+    if ((depth === 1 || depth === 2) && drawing(stack[paragraph.depth], "pPr")) {
+      closeParagraphProperties(xml, tag, parser.position, depth, paragraph.properties);
+    }
+    if (runProperties) {
+      closeRunPropertyChild(xml, tag, parser.position, stack.length, runProperties);
+      if (runProperties.depth === stack.length) runProperties = undefined;
+    }
     if (span && drawing(tag, "t")) {
       paragraph.spans.push({ ...span, textEnd: span.empty ? span.textStart : xml.lastIndexOf("</", parser.position - 1) });
       span = undefined;
@@ -124,8 +137,8 @@ export function slideParagraphs(xml) {
       const text = paragraph.spans.map((entry) => entry.text).join("");
       if (paragraph.visualText.trim()) visible.push(paragraph.visualText);
       if (paragraph.supported && paragraph.spans.length && validSlideText(text)) {
-        const { spans, shapeId, defaults, properties, prefix, contentStart } = paragraph;
-        paragraphs.push({ index: paragraphs.length, text, spans, shapeId, defaults, properties, prefix, contentStart });
+        const { spans, shapeId, defaults, defaultTypography, properties, prefix, contentStart } = paragraph;
+        paragraphs.push({ index: paragraphs.length, text, spans, shapeId, defaults, defaultTypography, properties, prefix, contentStart });
       }
       paragraph = undefined;
     }
@@ -148,42 +161,6 @@ function textTag(xml, span, text) {
   return tag.slice(0, -1) + ' xml:space="preserve">';
 }
 
-function runProperties(xml, run, { bold, italic, underline, strike, fontSizePt }) {
-  if (bold === undefined && italic === undefined && underline === undefined
-    && strike === undefined && fontSizePt === undefined) {
-    return xml.slice(run.start, run.properties?.end ?? run.contentStart);
-  }
-  const updates = new Map();
-  if (bold !== undefined) updates.set("b", Number(bold));
-  if (italic !== undefined) updates.set("i", Number(italic));
-  if (underline !== undefined) updates.set("u", underline ? "sng" : "none");
-  if (strike !== undefined) updates.set("strike", strike ? "sngStrike" : "noStrike");
-  if (fontSizePt !== undefined) updates.set("sz", Math.round(fontSizePt * 100));
-  if (!run.properties) {
-    const name = run.prefix ? run.prefix + ":rPr" : "rPr";
-    return xml.slice(run.start, run.contentStart) + "<" + name + attributeText(updates) + "/>";
-  }
-  const { start, end } = run.properties;
-  return xml.slice(run.start, start) + updateTagAttributes(xml.slice(start, end), updates);
-}
-
-function updateTagAttributes(tag, updates) {
-  // Scan each complete attribute, including quoted values that can contain an equals sign.
-  const updated = tag.replace(/(\s+)([^\s=]+)(\s*=\s*)(["'])(.*?)\4/gsu,
-    (source, whitespace, name, equals, quote) => {
-      if (!updates.has(name)) return source;
-      const value = updates.get(name);
-      updates.delete(name);
-      return whitespace + name + equals + quote + value + quote;
-    });
-  const endTag = updated.endsWith("/>") ? "/>" : ">";
-  return updated.slice(0, -endTag.length) + attributeText(updates) + endTag;
-}
-
-function attributeText(attributes) {
-  return Array.from(attributes, ([name, value]) => " " + name + '="' + value + '"').join("");
-}
-
 function patchStyledRuns(xml, paragraph, pieces, segments, cursor) {
   let next = 0;
   for (const [index, span] of paragraph.spans.entries()) {
@@ -192,10 +169,7 @@ function patchStyledRuns(xml, paragraph, pieces, segments, cursor) {
     while (pieces[next]?.span === index) next++;
     const fragments = pieces.slice(first, next);
     if (!fragments.length) fragments.push({ text: "" });
-    if (fragments.length === 1 && fragments[0].text === span.text
-      && fragments[0].bold === undefined && fragments[0].italic === undefined
-      && fragments[0].underline === undefined && fragments[0].strike === undefined
-      && fragments[0].fontSizePt === undefined) continue;
+    if (fragments.length === 1 && fragments[0].text === span.text && !hasRunOverride(fragments[0])) continue;
 
     segments.push(xml.slice(cursor, run.start));
     const between = xml.slice(run.properties?.end ?? run.contentStart, span.tagStart);
@@ -203,34 +177,18 @@ function patchStyledRuns(xml, paragraph, pieces, segments, cursor) {
     const tail = closeTag + xml.slice(span.textEnd, run.end);
     for (const fragment of fragments) {
       const { text } = fragment;
-      segments.push(runProperties(xml, run, fragment), between, textTag(xml, span, text), escapedText(text), tail);
+      segments.push(patchRunProperties(xml, run, fragment), between, textTag(xml, span, text), escapedText(text), tail);
     }
     cursor = run.end;
   }
   return cursor;
 }
 
-function patchParagraphAlignment(xml, paragraph, alignment, segments, cursor) {
-  if (!validSlideParagraphAlignment(alignment)) throw new Error("Invalid PowerPoint paragraph alignment.");
-  const { properties, prefix, contentStart } = paragraph;
-  if (properties?.alignment === alignment) return cursor;
-  const updates = new Map([["algn", alignment]]);
-  if (properties) {
-    const { start, end } = properties;
-    segments.push(xml.slice(cursor, start), updateTagAttributes(xml.slice(start, end), updates));
-    return end;
-  }
-  const name = prefix ? prefix + ":pPr" : "pPr";
-  segments.push(xml.slice(cursor, contentStart), "<" + name + attributeText(updates) + "/>");
-  return contentStart;
-}
-
 export function patchSlideText(xml, paragraphs, edits) {
   const segments = [];
   let cursor = 0;
   for (const paragraph of paragraphs) {
-    const alignmentKey = slideParagraphAlignmentKey(paragraph.id);
-    if (edits.has(alignmentKey)) cursor = patchParagraphAlignment(xml, paragraph, edits.get(alignmentKey), segments, cursor);
+    cursor = patchParagraphProperties(xml, paragraph, edits, segments, cursor);
     if (!edits.has(paragraph.id)) continue;
     const value = edits.get(paragraph.id);
     if (Array.isArray(value) && !validStyledRuns(paragraph, value)) throw new Error("Invalid PowerPoint text formatting.");

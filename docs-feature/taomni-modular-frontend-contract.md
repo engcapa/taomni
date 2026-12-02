@@ -121,7 +121,7 @@ TaOffice Image 0.1.0 接管 HEIC、HEIF、PSD、CR2、NEF、ARW 和 DNG 的只�
 | `zustand` | `create`、`createStore`、`useStore` |
 | `icons` | 显式公开的 Check、Loader2、Package、RefreshCw、X |
 | `i18n` | `getLocale`、`t`、`useLocale`、`useT` |
-| `ui.AnchoredMenu` | 可选。SDK 的 `ModuleActionMenu` 传入翻译后的菜单项和当前窗口的触发控件。支持该字段的宿主使用与核心一致的键盘导航和焦点恢复。早期宿主显示共享对话框。 |
+| `ui.AnchoredMenu` | 可选。SDK 的 `ModuleActionMenu` 传入翻译后的菜单项和当前窗口的触发控件。支持该字段的宿主使用与核心一致的键盘导航和焦点恢复。门户子菜单打开后取得键盘焦点并保持页面滚动位置，Escape 回到父菜单。核心入口由 TC-EXPLORER-001 覆盖，Excel 入口由 TC-TAOFFICE-151/152 覆盖。早期宿主显示共享对话框。 |
 | `formatShortcutDisplay` | 按当前平台显示快捷键。兼容旧版核心的模块可以回退到平台对应的标签 |
 
 组件的类型以 `src/lib/pluginFrontendHost.ts` 为准：

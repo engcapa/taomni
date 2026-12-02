@@ -109,15 +109,45 @@ it.each([
   expect(viewerReadBytes).toHaveBeenCalledWith(path);
 });
 
-it("offers Visio page exports only on a writable Visio source", async () => {
+it("offers Visio export formats from a writable source and revokes the copy lease for read-only sources", async () => {
   const viewer = { path: "/tmp/plan.vsdx", kind: "document" as const };
   install("enabled", { slug: "taoffice-visio", name: "Visio", kind: "visio", extension: "vsdx" });
   const view = render(<ModuleDocumentPane viewer={viewer} active />);
-  expect(attached.copyExtensions).toEqual(["svg", "pdf"]);
+  expect(attached.copyExtensions).toEqual(["svg", "pdf", "drawio", "vsdx"]);
   const writable = attached;
-  await expect(writable.saveCopy!(new Uint8Array([1]), { extension: "mp4" })).rejects.toThrow("format is unavailable");
+  const bytes = new Uint8Array([1]);
+  await expect(writable.saveCopy!(bytes, { extension: "mp4" })).rejects.toThrow("format is unavailable");
+  await expect(writable.saveCopy!(bytes, { extension: "vsdx" })).rejects.toThrow("format is unavailable");
   view.rerender(<ModuleDocumentPane viewer={{ ...viewer, readOnlyReason: "Archive entry" }} active />);
+  expect(attached.readOnly).toBe(true);
   expect(attached.saveCopy).toBeUndefined();
   expect(attached.copyExtensions).toBeUndefined();
-  await expect(writable.saveCopy!(new Uint8Array([1]), { extension: "pdf" })).rejects.toMatchObject({ name: "AbortError" });
+  await expect(writable.saveCopy!(bytes, { extension: "pdf" })).rejects.toMatchObject({ name: "AbortError" });
+  await expect(writable.saveCopy!(bytes, { extension: "drawio" })).rejects.toMatchObject({ name: "AbortError" });
+});
+
+it("downloads a draw.io copy by default and a VSDX copy on explicit request", async () => {
+  install("enabled", { slug: "taoffice-visio", name: "Visio", kind: "visio", extension: "drawio" });
+  render(<ModuleDocumentPane viewer={{ ...viewer, path: "/tmp/plan.drawio" }} active />);
+
+  const downloads: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push(this.download);
+  });
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = vi.fn(() => "blob:visio-copy");
+    static revokeObjectURL = vi.fn();
+  });
+  vi.useFakeTimers();
+  try {
+    const bytes = new Uint8Array([1]);
+    await expect(attached.saveCopy!(bytes)).resolves.toBe("plan - copy.drawio");
+    await expect(attached.saveCopy!(bytes, { extension: "vsdx" })).resolves.toBe("plan - copy.vsdx");
+    expect(downloads).toEqual(["plan - copy.drawio", "plan - copy.vsdx"]);
+  } finally {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    click.mockRestore();
+  }
 });

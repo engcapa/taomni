@@ -17108,6 +17108,9 @@ TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪�
 TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开、键盘浏览与源文件摘要。
 TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
 TC-TAOFFICE-113/114 验证 Word 的选区格式、内置段落样式、独立撤销、签名 BetterOffice 资源和原路径读回。
+TC-TAOFFICE-153 至 156 从 Explorer 打开图文 DOCX/PPTX，验证页面或画布就地编辑、图片像素、撤销重做、保存和重开。
+
+TC-TAOFFICE-149/150 验证 Word 阅读视图的长段落换页、连续节、手动分页符、奇偶补页、页眉页脚域、键盘缩放、查找焦点与源文件摘要。
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
 TC-TAOFFICE-116/117 验证键盘新建 ZIP 与 7z、原生文件选择、在独立归档副本增删成员及精确提取。
 
@@ -17153,6 +17156,9 @@ files:
   - src-tauri/plugins/taoffice-word/renderer/wordPagedLayout.js
   - src-tauri/plugins/taoffice-word/renderer/wordPaginationWorker.js
   - src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewFlow.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewLines.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewMeasure.js
   - src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphDom.js
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphSelection.js
@@ -17588,6 +17594,33 @@ controls:
   - id: taoffice-ppt-font-size
     selector: '[data-testid="taoffice-ppt-font-size"]'
     kind: interactive
+  - id: taoffice-ppt-font-family
+    selector: '[data-testid="taoffice-ppt-font-family"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color
+    selector: '[data-testid="taoffice-ppt-font-color"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color-options
+    selector: '[data-testid="taoffice-ppt-font-color-options"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color-menu
+    selector: '[data-testid="taoffice-ppt-font-color-menu"]'
+    kind: display
+  - id: taoffice-ppt-font-color-accent1
+    selector: '[data-testid="taoffice-ppt-font-color-accent1"]'
+    kind: interactive
+  - id: taoffice-ppt-font-color-d9363e
+    selector: '[data-testid="taoffice-ppt-font-color-d9363e"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-bullets
+    selector: '[data-testid="taoffice-ppt-paragraph-bullets"]'
+    kind: interactive
+  - id: taoffice-ppt-paragraph-numbering
+    selector: '[data-testid="taoffice-ppt-paragraph-numbering"]'
+    kind: interactive
+  - id: taoffice-ppt-list-marker
+    selector: '[data-testid="taoffice-ppt-list-marker"]'
+    kind: display
   - id: taoffice-ppt-paragraph-align-left
     selector: '[data-testid="taoffice-ppt-paragraph-align-left"]'
     kind: interactive
@@ -18153,7 +18186,50 @@ controls:
   - id: taoffice-excel-font-family
     selector: '[data-testid="taoffice-excel-font-family"]'
     kind: interactive
+  - id: taoffice-excel-borders
+    selector: '[data-testid="taoffice-excel-borders"]'
+    kind: interactive
+  - id: taoffice-excel-borders-options
+    selector: '[data-testid="taoffice-excel-borders-options"]'
+    kind: interactive
+  - id: taoffice-excel-borders-menu
+    selector: '[data-testid="taoffice-excel-borders-menu"]'
+    kind: display
+  - id: taoffice-excel-borders-all
+    selector: '[data-testid="taoffice-excel-borders-all"]'
+    kind: interactive
+  - id: taoffice-excel-borders-outer
+    selector: '[data-testid="taoffice-excel-borders-outer"]'
+    kind: interactive
+  - id: taoffice-excel-borders-bottom
+    selector: '[data-testid="taoffice-excel-borders-bottom"]'
+    kind: interactive
+  - id: taoffice-excel-borders-none
+    selector: '[data-testid="taoffice-excel-borders-none"]'
+    kind: interactive
     optional: true
+  - id: taoffice-excel-borders-line-color
+    selector: '[data-testid="taoffice-excel-borders-line-color"]'
+    kind: interactive
+    aliases:
+      - '[data-testid="taoffice-excel-borders-line-color-automatic"]'
+      - '[data-testid="taoffice-excel-borders-line-color-1f2328"]'
+      - '[data-testid="taoffice-excel-borders-line-color-d9363e"]'
+      - '[data-testid="taoffice-excel-borders-line-color-c77700"]'
+      - '[data-testid="taoffice-excel-borders-line-color-1f8a4c"]'
+      - '[data-testid="taoffice-excel-borders-line-color-2f6fed"]'
+      - '[data-testid="taoffice-excel-borders-line-color-6b3fa0"]'
+      - '[data-testid="taoffice-excel-borders-line-color-5b616b"]'
+      - '[data-testid="taoffice-excel-borders-line-color-ffffff"]'
+  - id: taoffice-excel-borders-line-style
+    selector: '[data-testid="taoffice-excel-borders-line-style"]'
+    kind: interactive
+    aliases:
+      - '[data-testid="taoffice-excel-borders-line-style-solid"]'
+      - '[data-testid="taoffice-excel-borders-line-style-dashed"]'
+      - '[data-testid="taoffice-excel-borders-line-style-dotted"]'
+      - '[data-testid="taoffice-excel-borders-line-style-double"]'
+      - '[role="menu"]:has([data-testid="taoffice-excel-borders-line-style-solid"])'
   - id: taoffice-excel-underline
     selector: '[data-testid="taoffice-excel-underline"]'
     kind: interactive
@@ -19124,6 +19200,12 @@ controls:
     kind: interactive
   - id: taoffice-pdf-fit
     selector: '[data-testid="taoffice-pdf-fit"]'
+    kind: interactive
+  - id: taoffice-pdf-select-tool
+    selector: '[data-testid="taoffice-pdf-select-tool"]'
+    kind: interactive
+  - id: taoffice-pdf-hand-tool
+    selector: '[data-testid="taoffice-pdf-hand-tool"]'
     kind: interactive
   - id: taoffice-pdf-rotate
     selector: '[data-testid="taoffice-pdf-rotate"]'
@@ -20480,3 +20562,4 @@ TC-NP-103 在同一 native 边界验证 U2 的 Save As 默认目录：未命名�
 确认后由 `assert_file_open_bytes` 独立读取宿主机字节；随后新未命名文档的默认目录必须复用真实 localStorage 记住的上次保存目录。
 TC-NP-007 在浏览器补齐 AC-1..AC-4 的渲染层断言：深浅主题下 Save As 弹窗计算背景/文字色、`/preview` HOME 默认路径与上次目录记忆、
 编辑器右键应用菜单（行 testid、命令执行与外点关闭）。原生 OS HOME、文件对话框与物理快捷输入不由这些浏览器断言证明。
+TC-TAOFFICE-153/154 还核对微软成本表的列宽比例、底色以及未锁定内容控件中的表格行，编辑后重开原件。TC-TAOFFICE-157 使用签名 Excel 宿主打开微软销售工作簿，修改 Output 表的季度销量并从磁盘重开。
