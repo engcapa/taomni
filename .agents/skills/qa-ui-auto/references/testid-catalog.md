@@ -1947,6 +1947,7 @@
 - `[data-testid="taoffice-word-editor"]` — display — F-FILEOPEN-1.taoffice-word-editor
 - `[data-testid="taoffice-word-textbox"]` — display — F-FILEOPEN-1.taoffice-word-textbox
 - `[data-testid="taoffice-word-sheet"]` — display — F-FILEOPEN-1.taoffice-word-sheet
+- `[data-testid="taoffice-word-sheet"][data-parity-blank="true"]` — display — F-FILEOPEN-1.taoffice-word-parity-blank
 - `[data-testid="taoffice-word-textbox-select"]` — interactive — F-FILEOPEN-1.taoffice-word-textbox-select
 - `[data-testid="taoffice-word-textbox-paragraph"]` — interactive — F-FILEOPEN-1.taoffice-word-textbox-paragraph
 - `[data-testid="taoffice-word-zoom-in"]` — interactive — F-FILEOPEN-1.taoffice-word-zoom-in

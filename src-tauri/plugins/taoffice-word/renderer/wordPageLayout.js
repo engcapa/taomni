@@ -1,5 +1,6 @@
 import {
-  alignmentKey, indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH, wordFormatting, wordSectionStartsPage,
+  alignmentKey, indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH,
+  wordFormatting, wordSectionNeedsBlankPage, wordSectionStartsPage,
 } from "./wordFormatting.js";
 
 // The editor retains document order, including identical text in different cells.
@@ -63,7 +64,8 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
       return [];
     });
   }
-  if (!body) return { pages: [], paper: {}, sectionStyles: [], sections: [], formatting: [] };
+  const parityFillers = new Set();
+  if (!body) return { pages: [], paper: {}, sectionStyles: [], sections: [], formatting: [], parityFillers };
   const papers = model.sections.map((_, index) => sectionPaper(model, index, edits.get(orientationKey(index))));
   const sectionStyles = papers.map((paper) => paperStyle(model, paper));
   const pages = [[]];
@@ -71,14 +73,20 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
   let activeSection = 0;
   for (const block of blocks(body)) {
     if (block.section != null && block.section !== activeSection) {
-      const startsPage = wordSectionStartsPage(papers[activeSection], papers[block.section]);
-      activeSection = block.section;
-      if (startsPage && pages.at(-1).length) {
-        pages.push([]);
-        sections.push(activeSection);
-      } else if (!pages.at(-1).length) {
-        sections[sections.length - 1] = activeSection;
+      const next = papers[block.section];
+      if (wordSectionStartsPage(papers[activeSection], next)) {
+        if (pages.at(-1).length) {
+          pages.push([]);
+          sections.push(sections.at(-1));
+        }
+        if (wordSectionNeedsBlankPage(next.startType, pages.length)) {
+          parityFillers.add(pages.length - 1);
+          pages.push([]);
+          sections.push(activeSection);
+        }
       }
+      activeSection = block.section;
+      if (!pages.at(-1).length) sections[sections.length - 1] = activeSection;
     }
     const page = pages.at(-1);
     if (block.kind === "pageBreak" || block.kind === "breakBefore") {
@@ -90,18 +98,19 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
       page.push(block);
     }
   }
-  const textBoxes = wordTextBoxesOnPages(document, pages, sections);
+  const textBoxes = wordTextBoxesOnPages(document, pages, sections, parityFillers);
   const formatting = paragraphs.map((_, index) => paragraphFormatting(model, index));
   const source = wordChildren(body).filter((node) => node.localName !== "sectPr");
-  return { pages, sections, sectionStyles, formatting, textBoxes, source, paper: sectionStyles[sections[0]] };
+  return { pages, sections, sectionStyles, formatting, textBoxes, source, parityFillers, paper: sectionStyles[sections[0]] };
 }
 
-export function wordTextBoxesOnPages(document, pages, sections) {
+export function wordTextBoxesOnPages(document, pages, sections, parityFillers) {
   const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
   function anchors(block) {
     return block.kind === "table" ? block.rows.flatMap((row) => row.flatMap((cell) => cell.blocks.flatMap(anchors))) : [block.index];
   }
   return pages.map((blocks, index) => {
+    if (parityFillers.has(index)) return [];
     const owning = new Set(blocks.flatMap(anchors));
     const page = bodyBoxes.filter(({ anchor }) => owning.has(anchor));
     const header = document.headerPaths?.[sections[index]];

@@ -17148,6 +17148,11 @@ files:
   - src-tauri/plugins/taoffice-pdf/renderer/PdfPassword.jsx
   - src-tauri/plugins/taoffice-excel/renderer/**
   - src-tauri/plugins/taoffice-word/renderer/WordViewer.jsx
+  - src-tauri/plugins/taoffice-word/renderer/WordEditingPage.jsx
+  - src-tauri/plugins/taoffice-word/renderer/wordPageLayout.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPagedLayout.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPaginationWorker.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js
   - src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphDom.js
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphSelection.js
@@ -18644,6 +18649,9 @@ controls:
     kind: display
   - id: taoffice-word-sheet
     selector: '[data-testid="taoffice-word-sheet"]'
+    kind: display
+  - id: taoffice-word-parity-blank
+    selector: '[data-testid="taoffice-word-sheet"][data-parity-blank="true"]'
     kind: display
   - id: taoffice-word-textbox-select
     selector: '[data-testid="taoffice-word-textbox-select"]'

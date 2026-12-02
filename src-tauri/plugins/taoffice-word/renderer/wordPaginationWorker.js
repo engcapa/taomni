@@ -28,7 +28,7 @@ export async function paginateWord(input, fontBytes) {
   const body = structured.stories.find((story) => story.story === "body");
   if (!body) return null;
   const sourceBlocks = body.blocks.filter((block) => block.paragraph || block.kind === "table");
-  const pages = layout.pages.map(({ sectionIndex, size }) => ({ section: sectionIndex, size }));
+  const pages = layout.pages.map(({ sectionIndex, size, parityFiller }) => ({ section: sectionIndex, size, parityFiller }));
   const blocks = [];
   const byId = new Map(sourceBlocks.map((block, index) => [block.id, index]));
   for (const item of layout.fragments) {

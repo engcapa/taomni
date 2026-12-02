@@ -1,0 +1,52 @@
+"""Generate a Word document with odd and even section starts."""
+
+from io import BytesIO
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+from docx import Document
+from docx.enum.section import WD_ORIENT, WD_SECTION_START
+from docx.shared import Inches, Pt
+
+
+here = Path(__file__).resolve().parent
+header_box = runpy.run_path(str(here / "word-build-textbox.py"))["box"]
+output = Path(sys.argv[1]) if len(sys.argv) == 2 else here / "planning-parity.docx"
+
+document = Document()
+normal = document.styles["Normal"]
+normal.font.name = "Carlito"
+normal.font.size = Pt(11)
+
+sections = [
+    (WD_SECTION_START.NEW_PAGE, False, "A", "scope", "Scope and assumptions."),
+    (WD_SECTION_START.ODD_PAGE, True, "B", "work", "Work and schedule."),
+    (WD_SECTION_START.EVEN_PAGE, True, "C", "review", "Review and decision."),
+    (WD_SECTION_START.EVEN_PAGE, False, "D", "release", "Release and handover."),
+]
+
+for index, (start, landscape, name, title, description) in enumerate(sections):
+    section = document.add_section(start) if index else document.sections[0]
+    section.start_type = start
+    section.orientation = WD_ORIENT.LANDSCAPE if landscape else WD_ORIENT.PORTRAIT
+    section.page_width, section.page_height = (Inches(8), Inches(7)) if landscape else (Inches(7), Inches(8))
+    section.left_margin = section.right_margin = Inches(1)
+    section.top_margin = section.bottom_margin = Inches(1)
+    section.header.is_linked_to_previous = section.footer.is_linked_to_previous = False
+    section.header.paragraphs[0].text = f"{name} planning header"
+    section.footer.paragraphs[0].text = f"{name} planning footer"
+    document.add_heading(f"Section {name} {title}", level=1)
+    document.add_paragraph(description)
+
+original = BytesIO()
+document.save(original)
+with ZipFile(original) as source, ZipFile(output, "w") as archive:
+    for name in source.namelist():
+        content = source.read(name)
+        if name in {"word/header1.xml", "word/header3.xml"}:
+            letter = "A" if name.endswith("1.xml") else "C"
+            box = header_box(f"{letter} planning", 100 + ord(letter), 300, 18, 176, 36)
+            content = content.replace(b"</w:hdr>", box.encode("utf-8") + b"</w:hdr>")
+        archive.writestr(ZipInfo(name), content, compress_type=ZIP_DEFLATED)

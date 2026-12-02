@@ -1,0 +1,145 @@
+id: TC-TAOFFICE-140
+title: Verify odd and even Word sections in the signed plugin
+description: Preserve physical page anchors and blank paper across four sections and document edits.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- eval_readonly:
+    expression: frames[0].document.querySelectorAll('section.taoffice-word-page').length === 6
+    timeout_sec: 20
+- eval_readonly:
+    expression: >-
+      /A planning header[\s\S]*Section A scope[\s\S]*A planning footer/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[0].textContent) &&
+      /Section B work/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[2].textContent) &&
+      /Section C review/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[3].textContent)
+- eval_readonly:
+    expression: /D planning header[\s\S]*Section D release[\s\S]*D planning footer/u.test(frames[0].document.querySelectorAll('section.taoffice-word-page')[5].textContent)
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].childNodes.length === 0 &&
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].dataset.parityBlank === 'true' &&
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].style.width === '504pt' &&
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].style.minHeight === '576pt'
+    timeout_sec: 15
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].childNodes.length === 0 &&
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].dataset.parityBlank === 'true' &&
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].style.width === '576pt' &&
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].style.minHeight === '504pt'
+    timeout_sec: 15
+- screenshot: word-parity-reading.png
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 6 pages}
+- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="1"]', contains: Section A scope}
+- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"]', contains: Section B work}
+- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="4"]', contains: Section C review}
+- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="6"]', contains: Section D release}
+- wait_for: '[data-testid="taoffice-word-sheet"][data-page="2"][data-parity-blank="true"][data-orientation="portrait"]:empty'
+- wait_for: '[data-testid="taoffice-word-sheet"][data-page="5"][data-parity-blank="true"][data-orientation="landscape"]:empty'
+- assert_computed_style: {selector: '[data-testid="taoffice-word-sheet"][data-page="5"]', property: width, equals: 768px}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-sheet"][data-page="5"]', property: min-height, equals: 672px}
+- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="4"] [data-testid="taoffice-word-textbox"]', contains: C planning note}
+- press: {selector: '[data-testid="taoffice-word-zoom-out"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '90%'}
+- press: {selector: '[data-testid="taoffice-word-zoom-reset"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', value: Work and updated schedule.}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and updated schedule.}
+- press: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', key: Mod+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and schedule.}
+- assert_focus_on: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]'
+- press: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', key: Control+y, macos_key: Meta+Shift+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and updated schedule.}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-parity.docx', sha256: '${fixture.taoffice_word_parity_sha}'}
+- screenshot: word-parity-editing.png
+- press: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('.taoffice-word-page[data-parity-blank]').length === 2 &&
+      frames[0].document.querySelectorAll('section.taoffice-word-page')[2].textContent.includes('Work and updated schedule.')
+    timeout_sec: 25
+- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 6 pages}
+- wait_for: '[data-testid="taoffice-word-sheet"][data-page="2"][data-parity-blank="true"][data-orientation="portrait"]:empty'
+- wait_for: '[data-testid="taoffice-word-sheet"][data-page="5"][data-parity-blank="true"][data-orientation="landscape"]:empty'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and updated schedule.}
+- screenshot: word-parity-reopened.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-section-pages
+    ui_standard: [UI-PAT-15, UI-ZOOM-02]
+    requirement: Reading and editing keep the section anchors on the same six physical pages and use the preceding sheet size for empty parity pages.
+    actions: [18, 26, 38]
+    checkpoints:
+    - {step: 20, expectation: Reading renders six sheets.}
+    - {step: 21, expectation: Scope uses page 1 with its own header and footer. Work starts on page 3 and review on page 4.}
+    - {step: 22, expectation: Release and its own header and footer remain on page 6.}
+    - {step: 23, expectation: Page 2 has no content and uses 504 by 576 point portrait paper.}
+    - {step: 24, expectation: Page 5 has no content and uses 576 by 504 point landscape paper.}
+    - {step: 27, expectation: The bundled measurement engine publishes a compatible page map.}
+    - {step: 28, expectation: Editing shows six sheets in its status.}
+    - {step: 29, expectation: The scope starts on page 1.}
+    - {step: 30, expectation: The work starts on page 3.}
+    - {step: 31, expectation: The review starts on page 4.}
+    - {step: 32, expectation: The release starts on page 6.}
+    - {step: 33, expectation: Page 2 has no editable content or decorations.}
+    - {step: 34, expectation: Page 5 has no editable content or decorations.}
+    - {step: 35, expectation: Blank page 5 is eight inches wide.}
+    - {step: 36, expectation: Blank page 5 is seven inches tall.}
+    - {step: 37, expectation: The review page still has its anchored header text box.}
+    - {step: 39, expectation: Keyboard activation changes the Word document zoom to 90 percent.}
+    results: [20, 21, 22, 23, 24, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 39]
+  - id: word-section-edit
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Editing uses the same paragraph and physical page through Undo and Redo, then saves through the document ribbon.
+    actions: [41, 43, 46, 50, 54, 57]
+    checkpoints:
+    - {step: 42, expectation: The work schedule text changes on page 3.}
+    - {step: 44, expectation: Undo restores the original work schedule.}
+    - {step: 45, expectation: Undo returns focus to the edited paragraph.}
+    - {step: 47, expectation: Redo reapplies the edit in the same paragraph.}
+    - {step: 48, expectation: The original on disk is intact before saving.}
+    - {step: 51, expectation: The Save shortcut clears the dirty state.}
+    - {step: 56, expectation: The original file reopens with the edited text and two blank pages.}
+    - {step: 59, expectation: The reopened file has six editable sheets.}
+    - {step: 60, expectation: The reopened portrait filler has no editable content.}
+    - {step: 61, expectation: The reopened landscape filler has no editable content.}
+    - {step: 62, expectation: The edited text remains on physical page 3.}
+    - {step: 64, expectation: The workflow raises no runtime errors.}
+    results: [42, 44, 45, 47, 48, 51, 56, 59, 60, 61, 62, 64]
+  visual:
+  - {check: Word section reading and editing layouts, method: automated, reason: The case records actual rendered pages.}
+  native:
+  - {check: Signed renderer and original-path DOCX save, method: automated, reason: Install the signed module and reopen the real file.}

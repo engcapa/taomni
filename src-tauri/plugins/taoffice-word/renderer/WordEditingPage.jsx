@@ -12,7 +12,7 @@ const { React } = globalThis.__taomniHost;
 
 export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
   selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
-  const { pages, sections, sectionStyles, formatting, textBoxes } = layout;
+  const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers } = layout;
   const previousSelection = React.useRef(null);
   const surface = React.useRef(null);
   const focusRequest = React.useRef(null);
@@ -122,9 +122,12 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     {pages.map((blocks, index) => {
       const section = sections[index];
       const { orientation, ...paper } = sectionStyles[section];
+      const blank = parityFillers.has(index);
+      const pageNumber = index + 1;
       return <article key={index} className="taoffice-word-sheet" data-testid="taoffice-word-sheet" data-page={index + 1}
-        data-orientation={orientation}
-        aria-label={label("第 " + (index + 1) + " 页", "Page " + (index + 1))} style={{ ...paper, zoom }}>
+        data-orientation={orientation} data-parity-blank={blank || undefined}
+        aria-label={blank ? label("第 " + pageNumber + " 页（空白页）", "Blank page " + pageNumber)
+          : label("第 " + pageNumber + " 页", "Page " + pageNumber)} style={{ ...paper, zoom }}>
         {blocks.map(renderBlock)}
         {textBoxes[index].map((box, item) => {
           const selection = index + "/" + box.id;

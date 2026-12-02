@@ -10,11 +10,18 @@ export function applyWordPageMap(document, natural, result, edits) {
   const pages = Array.from(result.pages, () => []);
   const sections = result.pages.map(({ section }) => section);
   if (sections.some((section) => !Number.isInteger(section) || !natural.sectionStyles[section])) return null;
+  const parityFillers = new Set();
+  for (const [page, { parityFiller }] of result.pages.entries()) {
+    if (!parityFiller) continue;
+    if (page === 0 || page === pages.length - 1 || parityFillers.has(page - 1)) return null;
+    sections[page] = sections[page - 1];
+    parityFillers.add(page);
+  }
   const locations = new Map();
   let lastPage = 0;
   let lastIndex = -1;
   for (const { page, index, rect } of result.blocks) {
-    if (!pages[page] || page < lastPage || index <= lastIndex || index >= result.order.length
+    if (!pages[page] || parityFillers.has(page) || page < lastPage || index <= lastIndex || index >= result.order.length
       || !Object.values(rect).every(Number.isFinite)) return null;
     if (index === sourceCount && page !== lastPage) return null;
     locations.set(index, page);
@@ -22,7 +29,8 @@ export function applyWordPageMap(document, natural, result, edits) {
     lastIndex = index;
   }
   let previousPage = -1;
-  for (const naturalPage of natural.pages) {
+  for (const [index, naturalPage] of natural.pages.entries()) {
+    if (natural.parityFillers.has(index)) continue;
     const firstPage = locations.get(naturalPage[0]?.order);
     if (firstPage === undefined || firstPage <= previousPage) return null;
     for (const block of naturalPage) {
@@ -38,6 +46,6 @@ export function applyWordPageMap(document, natural, result, edits) {
       previousPage = page;
     }
   }
-  const textBoxes = wordTextBoxesOnPages(document, pages, sections);
-  return { ...natural, pages, sections, textBoxes, measured: true };
+  const textBoxes = wordTextBoxesOnPages(document, pages, sections, parityFillers);
+  return { ...natural, pages, sections, textBoxes, parityFillers, measured: true };
 }

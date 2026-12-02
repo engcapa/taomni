@@ -62,6 +62,11 @@ export function wordSectionStartsPage(previous, next) {
     || previous.orientation !== next.orientation;
 }
 
+export function wordSectionNeedsBlankPage(startType, nextPage) {
+  return startType === "oddPage" && nextPage % 2 === 0
+    || startType === "evenPage" && nextPage % 2 === 1;
+}
+
 export function paragraphFormatting(model, index) {
   const { child, attr, nodes, sectionLookup } = model;
   const node = nodes[index];

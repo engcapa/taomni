@@ -62,6 +62,7 @@ TaOffice 系列以本机 WPS 桌面版作为高保真对照。对 WPS 支持的�
 - Word、Excel 与 PPT 的功能区按当前工作区可用宽度和每组控件的实际占宽排布，空间不足的整组命令按顺序进入「更多」。展开后可直接操作表单和按钮。Escape 关闭当前对话框并回到原命令，后续 Escape 依次收起已显示的工具提示和「更多」。[共用功能区](../src-tauri/crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx)
 - Word 的编辑段落按 DOCX run 绘制字体、字号和字符样式。浏览器和 WebView 在可编辑段落内执行点选、拖选和键盘选区。文本位置继续使用 UTF-16 偏移，与文档模型、查找命中、批注锚点和重新分页后恢复的选区相对应。输入法保留组合期间的原生光标与格式，结束后按一次编辑提交。 [Word 段落编辑](../src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx)
 - Word 打开有连续节的 DOCX 时按节定义和纸张大小安排页面。相同纸型的连续节可共用一页。改变当前节方向后，从目标节起按该纸型重新布局。撤销恢复原节方向和分页。保存只更新目标节的纸张属性。 [Word 纸张布局](../src-tauri/plugins/taoffice-word/renderer/wordPageLayout.js)
+- Word 在阅读与编辑中按实际页序处理 DOCX 的奇数页、偶数页分节。需要补页时，将上一页的纸型用于一张空白页，页内无正文或页眉页脚。编辑状态栏把补页计入总页数。阅读器识别已显式分页的段落，编辑器使用 BetterOffice 测量结果。保存后的 DOCX 保留原有分节与页眉页脚关系。阅读模式下依内容溢出产生的分页、显示页码重启以及交替页眉页脚的位置仍需与 Office 365 核对。 [阅读分页](../src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js) · [编辑分页](../src-tauri/plugins/taoffice-word/renderer/wordPagedLayout.js)
 - Excel 在「开始」提供水平对齐、字体色和背景填充，主按钮可复用最近一次所选颜色。色板与「更多」的所有权由触发按钮和菜单的可访问关联确定，关闭后焦点回到原按钮。选区格式统一时显示当前值，混合时显示未统一的状态。XLSX 选区格式由编辑会话写入样式及受影响工作表，可撤销和重做。 [Excel 外观命令](../src-tauri/plugins/taoffice-excel/renderer/WorkbookFormatRibbon.jsx)
 - Excel 在公式栏或单元格编辑公式时，可点选单元格、拖选范围或切换到其它工作表插入引用。F4（macOS 也可用 ⌘T）和公式栏的引用按钮按顺序切换绝对引用、行固定、列固定和相对引用。编辑期间保留公式所属工作表和单元格。提交后重算，取消则回到原单元格和原公式。引用选择与提交由 TC-TAOFFICE-137/138 验收。 [Excel 公式引用](../src-tauri/plugins/taoffice-excel/renderer/useWorkbookFormulaPoint.js)
 - PPT 在缩放旁提供备注开关。收起后释放备注区全部高度，展开后用紧凑输入行显示当前页备注。普通视图在适应窗口时重新计算可见面积，手动缩放时保留观看点。保存提示由状态栏承载。 [PPT 备注](../src-tauri/plugins/taoffice-ppt/renderer/SpeakerNotes.jsx)
@@ -533,6 +534,7 @@ V-03 的保存与恢复按以下顺序验收。用指定签名版本启动隔离
 | Word 字体和段落样式 | UI-BTN-03、UI-INP-06、UI-FOC-02、UI-KEY-01/02/06、UI-TIP-02、UI-PAT-15 | 「开始」中的字体按钮按正文选区应用字符格式，按钮反馈混合状态。样式选择器将内置段落样式应用于该段。Ctrl/⌘+B、I、U 在正文选区内调用同一命令。每次操作保留选区并形成一个撤销单位。 |
 | Word 分页和页数 | UI-INP-06、UI-FOC-02、UI-ZOOM-02、UI-PAT-15 | Word 插件使用签名的本地字体和 BetterOffice 页映射更新编辑页。页映射与原始段落或表格对应，组词结束后应用当前修订结果并保留选区，底部显示页数。 |
 | Word 连续节和页面方向 | UI-LST-05、UI-FOC-02、UI-PAT-15 | 同纸型连续节共页，第二节改为横向时保留第一节纸张。TC-TAOFFICE-118/119 核对实际纸张尺寸、撤销、当前节及保存重开。 |
+| Word 奇偶页分节 | UI-FOC-02、UI-KEY-02、UI-PAT-15、UI-ZOOM-02 | TC-TAOFFICE-139/140 核对六个实际页面、补页尺寸、空白内容、键盘缩放、撤销和保存重开。以同一份 DOCX 的 WPS PDF 导出页序和纸型为参照。 |
 | Project 工作簿交换 | UI-BTN-04、UI-DLG-04/07/16、UI-FOC-02、UI-PAT-07/15 | 导出确认范围并选择目标，导入验证工作簿后显示任务数。取消和完成返回触发按钮。原生同窗口选择及写入由 TC-TAOFFICE-030 覆盖，浏览器流程由 TC-TAOFFICE-029 覆盖。 |
 | 原路径提交、另存、冲突及关闭 | UI-DLG-12、UI-FBK-03/04、UI-DST-05、UI-FOC-02 | 状态和可执行动作可见，系统对话属于发起窗口，取消后不会丢弃草稿或改变当前文件，恢复时结果可读回。 |
 | 导航栏缩放、面板和内容 | UI-ZOOM-02/03、UI-FND-04、UI-PNL-02 | 字号不改变文档原有样式。缩放时保留内容锚点、焦点和未保存输入。若新增可调整分隔条，键盘调整、默认尺寸和恢复均进入用例。 |
