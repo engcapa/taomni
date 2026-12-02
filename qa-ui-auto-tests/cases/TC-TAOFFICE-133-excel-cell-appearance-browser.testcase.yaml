@@ -91,6 +91,25 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
 - assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', property: background-color, equals: 'rgb(255, 255, 255)'}
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- select_option: {selector: '[data-testid="taoffice-excel-font-family"]', value: Arial}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- select_option: {selector: '[data-testid="taoffice-excel-font-size"]', value: '14'}
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+b, macos_key: Meta+b}
+- wait_for: '[data-testid="taoffice-excel-bold"][aria-pressed="true"]'
+- press: {selector: '[data-testid="taoffice-excel-bold"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-bold"][aria-pressed="false"]'
+- press: {selector: '[data-testid="taoffice-excel-bold"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-italic"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-strikethrough"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: data-strikethrough, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-excel-wrap-text"]', key: Enter}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-family, equals: Arial}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-size, equals: 18.6667px}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-weight, equals: '700'}
+- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', property: font-style, equals: italic}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', name: data-wrap, equals: 'true'}
 - screenshot: excel-cell-appearance.png
 - assert_download: {trigger: '[data-testid="taoffice-excel-save-copy"]', filename: quarterly - copy.xlsx, contains: ['xl/styles.xml', 'xl/tables/table1.xml']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
@@ -101,7 +120,7 @@ verification:
   - id: range-appearance
     ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-KEY-02, UI-LST-05]
     requirement: Keyboard commands format the whole selected range while the calculation, adjacent data and last applied formats retain their values.
-    actions: [12, 13, 16, 21, 24, 25, 29, 30, 35, 38, 40, 41, 69, 71, 72, 75, 77, 78, 79, 81, 83]
+    actions: [12, 13, 16, 21, 24, 25, 29, 30, 35, 38, 40, 41, 69, 71, 72, 75, 77, 78, 79, 81, 83, 84, 86, 88, 90, 92, 93, 94, 96, 97]
     checkpoints:
     - {step: 14, expectation: Shift selection keeps the numeric cell selected.}
     - {step: 15, expectation: Shift selection includes the dependent formula cell.}
@@ -128,8 +147,16 @@ verification:
     - {step: 76, expectation: One undo restores the cleared fill.}
     - {step: 80, expectation: The yellow swatch formats a previously unfilled cell.}
     - {step: 82, expectation: One undo restores the adjacent cell's original fill.}
-    - {step: 85, expectation: The copy contains a styles part and the original table part.}
-    results: [14, 15, 17, 18, 19, 20, 27, 28, 31, 32, 33, 34, 36, 37, 39, 42, 43, 44, 45, 70, 73, 74, 76, 80, 82, 85]
+    - {step: 89, expectation: The Bold toggle reflects the keyboard shortcut.}
+    - {step: 91, expectation: The Bold toggle button clears bold.}
+    - {step: 95, expectation: Strikethrough applies to the active cell.}
+    - {step: 98, expectation: The cell displays the chosen font family.}
+    - {step: 99, expectation: The cell displays the chosen point font size.}
+    - {step: 100, expectation: The cell displays bold font weight.}
+    - {step: 101, expectation: The cell displays italic font style.}
+    - {step: 102, expectation: Wrap text is enabled on the formatted cell.}
+    - {step: 104, expectation: The copy contains a styles part and the original table part.}
+    results: [14, 15, 17, 18, 19, 20, 27, 28, 31, 32, 33, 34, 36, 37, 39, 42, 43, 44, 45, 70, 73, 74, 76, 80, 82, 89, 91, 95, 98, 99, 100, 101, 102, 104]
   - id: palette-focus
     ui_standard: [UI-FOC-02, UI-MNU-02, UI-MNU-05, UI-TIP-01]
     requirement: The color palette fits the current viewport and closing it restores the trigger, including when it opens within More commands.

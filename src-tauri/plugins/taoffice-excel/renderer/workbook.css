@@ -378,6 +378,14 @@
   white-space: nowrap;
 }
 
+.taoffice-excel-grid td[data-wrap="true"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  height: auto;
+  min-height: var(--taoffice-excel-row-height);
+}
+
 .taoffice-excel-grid td[aria-selected="true"] {
   background: var(--taomni-selected);
   box-shadow: inset 0 0 0 1px var(--taomni-selected-border);

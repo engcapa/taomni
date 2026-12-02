@@ -1782,6 +1782,12 @@
 - `[data-testid="taoffice-excel-align-left"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-left
 - `[data-testid="taoffice-excel-align-center"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-center
 - `[data-testid="taoffice-excel-align-right"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-right
+- `[data-testid="taoffice-excel-wrap-text"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-wrap-text
+- `[data-testid="taoffice-excel-font-family"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-font-family
+- `[data-testid="taoffice-excel-font-size"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-font-size
+- `[data-testid="taoffice-excel-bold"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-bold
+- `[data-testid="taoffice-excel-italic"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-italic
+- `[data-testid="taoffice-excel-strikethrough"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-strikethrough
 - `[data-testid="taoffice-excel-font-color"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-font-color
 - `[data-testid="taoffice-excel-font-color-options"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-font-color-options
 - `[data-testid="taoffice-excel-font-color-group"]` — display [optional] — F-FILEOPEN-1.taoffice-excel-font-color-group

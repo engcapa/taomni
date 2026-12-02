@@ -14,7 +14,7 @@ import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
 import { WorkbookTableDialog } from "./WorkbookTableDialog.jsx";
 import { WorkbookPivotDialog } from "./WorkbookPivotDialog.jsx";
 import { includesWorkbookPoint } from "./workbookPivots.js";
-import { defaultWorkbookColors, WorkbookAlignment, WorkbookColorButtons, WorkbookColorPalette } from "./WorkbookFormatRibbon.jsx";
+import { defaultWorkbookColors, WorkbookAlignment, WorkbookColorButtons, WorkbookColorPalette, WorkbookFontControls } from "./WorkbookFormatRibbon.jsx";
 import { workbookSelectionStyle } from "./workbookStyles.js";
 
 const { React } = globalThis.__taomniHost;
@@ -112,7 +112,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const start = { row: Math.min(anchor.row, cursor.row), column: Math.min(anchor.column, cursor.column) };
   const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
   const styleTarget = { sheetId: sheet.sheetId, start, end, revision: editor.revision };
-  const cellStyle = workbookSelectionStyle(visible?.window.cells ?? [], styleTarget);
+  const cellStyle = workbookSelectionStyle(visible?.window.cells ?? [], styleTarget, session.defaultStyle);
   const formatUnavailable = !permitted ? label("此工作表只读。", "This worksheet is read only.")
     : groupDisabled || editor.saving ? label("工作簿正忙，请稍候。", "Wait for the workbook to finish updating.") : undefined;
   const activeColorRequest = active && !pending && colorRequest?.target.revision === editor.revision ? colorRequest : null;
@@ -144,22 +144,25 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const groups = [
     { id: "home", label: label("开始", "Home"), groups: [{
       label: label("字体", "Font"),
-      content: <>{colorButton("textColor")}{colorButton("fillColor")}</>,
+      content: <WorkbookFontControls label={label} platform={source.platform} state={cellStyle}
+        unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}>
+        {colorButton("textColor")}{colorButton("fillColor")}
+      </WorkbookFontControls>,
     }, {
       label: label("对齐方式", "Alignment"),
-      content: <WorkbookAlignment label={label} state={cellStyle.horizontalAlignment}
-        unavailable={formatUnavailable} apply={(value) => editor.style(styleTarget, "horizontalAlignment", value)} />,
+      content: <WorkbookAlignment label={label} state={cellStyle}
+        unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)} />,
     }, {
       label: label("数字", "Number"),
-      content: <>
+      content: <div className="taoffice-excel-ribbon-stack">
         <Button disabled={groupDisabled} data-testid="taoffice-excel-currency"
           onClick={() => void editor.format(sheet.sheetId, start, end, "currency")}>{label("货币格式", "Currency format")}</Button>
         <Button disabled={groupDisabled} data-testid="taoffice-excel-percent"
           onClick={() => void editor.format(sheet.sheetId, start, end, "percent")}>{label("百分比格式", "Percent format")}</Button>
-      </>,
+      </div>,
     }, {
       label: label("单元格", "Cells"),
-      content: <form className="taoffice-excel-dimensions" onSubmit={(event) => {
+      content: <form className="taoffice-excel-dimensions taoffice-excel-ribbon-stack" onSubmit={(event) => {
         event.preventDefault();
         void editor.resize(sheet.sheetId, start.column, end.column, Number(columnWidth));
       }}>
@@ -172,24 +175,26 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           data-testid="taoffice-excel-apply-width">{label("应用列宽", "Apply column width")}</Button>
       </form>,
     }, {
-      label: label("编辑", "Editing"), content: <>
+      label: label("编辑", "Editing"), content: <div className="taoffice-excel-ribbon-stack">
         <Button disabled={groupDisabled}
           onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>
-        <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
-          onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
-        <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-replace" label={replaceLabel}
-          disabled={!permitted} onClick={(event) => setFind({ opener: event.currentTarget })}>
-          <Replace size={15} aria-hidden="true" />
-        </IconButton>
-      </>,
+        <div className="taoffice-excel-ribbon-row">
+          <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
+            onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
+          <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-replace" label={replaceLabel}
+            disabled={!permitted} onClick={(event) => setFind({ opener: event.currentTarget })}>
+            <Replace size={15} aria-hidden="true" />
+          </IconButton>
+        </div>
+      </div>,
     }, ...((source.openRecovery || source.openDrafts) ? [{
       label: label("恢复", "Recovery"),
-      content: <>
+      content: <div className="taoffice-excel-ribbon-stack">
         {source.openRecovery && <Button data-testid="taoffice-document-open-backups" disabled={editor.saving}
           onClick={source.openRecovery}>{label("恢复上一版本…", "Restore previous version…")}</Button>}
         {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={editor.saving}
           onClick={source.openDrafts}>{label("恢复草稿…", "Recover draft…")}</Button>}
-      </>,
+      </div>,
     }] : [])] },
     { id: "insert", label: label("插入", "Insert"), groups: [{
       label: label("表格", "Tables"),
@@ -305,7 +310,22 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         setFind({ opener: document.activeElement });
         return;
       }
-      if (!event.target.closest("input, textarea")) documentHistoryShortcut(event, source.platform, editor);
+      if (event.target.closest("input, textarea, select")) return;
+      const key = event.key.toLowerCase();
+      if (!find && permitted && modifier && !event.altKey && !event.shiftKey && key === "h") {
+        event.preventDefault();
+        event.stopPropagation();
+        setFind({ opener: document.activeElement });
+        return;
+      }
+      if (!formatUnavailable && modifier && !event.altKey && !event.shiftKey && (key === "b" || key === "i")) {
+        const field = key === "b" ? "bold" : "italic";
+        event.preventDefault();
+        event.stopPropagation();
+        void editor.style(styleTarget, field, !cellStyle[field].value);
+        return;
+      }
+      documentHistoryShortcut(event, source.platform, editor);
     }}>
     <DocumentRibbon name={source.name} platform={source.platform} label={label}
       draft={editor} canSave={editor.dirty && !editor.busy} onSave={save} saveLabel={saveLabel}

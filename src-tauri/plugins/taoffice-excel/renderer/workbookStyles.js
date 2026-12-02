@@ -1,13 +1,34 @@
 import { workbookRangeAddress } from "./workbookTables.js";
 
 const horizontal = Object.freeze({ Left: "left", Center: "center", Right: "right" });
-export const workbookStyleFields = ["horizontalAlignment", "textColor", "fillColor"];
+export const workbookStyleFields = [
+  "fontFamily", "fontSize", "bold", "italic", "strikethrough",
+  "textColor", "fillColor", "horizontalAlignment", "textWrapping",
+];
+const booleanFields = new Set(["bold", "italic", "strikethrough"]);
 const hexColor = /^#[0-9a-f]{6}$/i;
+const fontName = /^[^\u0000-\u001f\u007f]{1,120}$/u;
 
 export function workbookStylePatch(field, value) {
   if (field === "horizontalAlignment") {
     if (!Object.values(horizontal).includes(value)) throw new Error("Choose a supported horizontal alignment.");
     return { horizontalAlignment: value };
+  }
+  if (booleanFields.has(field)) {
+    if (typeof value !== "boolean") throw new Error("Choose a valid text formatting toggle.");
+    return { [field]: value };
+  }
+  if (field === "fontFamily") {
+    if (typeof value !== "string" || !fontName.test(value) || !value.trim()) throw new Error("Choose a supported font name.");
+    return { fontFamily: value.trim() };
+  }
+  if (field === "fontSize") {
+    if (!Number.isFinite(value) || value < 6 || value > 72) throw new Error("Choose a font size between 6 and 72 pt.");
+    return { fontSize: value };
+  }
+  if (field === "textWrapping") {
+    if (!["wrap", "overflow", "clip"].includes(value)) throw new Error("Choose a supported text wrapping mode.");
+    return { textWrapping: value };
   }
   if (field !== "textColor" && field !== "fillColor") throw new Error("Choose a supported cell style.");
   if (value === null) return { clear: [field] };
@@ -19,7 +40,7 @@ function projectedColor(value) {
   return hexColor.test(value) ? value.toLowerCase() : undefined;
 }
 
-export function projectWorkbookStyles(handle, index, start, end) {
+export function projectWorkbookStyles(handle, index, start, end, normalFont) {
   const { formats, columns } = handle.captureFormat(index, workbookRangeAddress(start, end));
   const resolved = new Map();
   return formats.map(({ alignment, font, fill }, offset) => {
@@ -28,6 +49,7 @@ export function projectWorkbookStyles(handle, index, start, end) {
     const solid = fill?.Solid;
     const explicitText = text && text !== "Auto" && (text.Theme?.idx !== 1 || text.Theme.tint !== 0);
     const usesColor = explicitText || solid;
+    let colorFields;
     if (usesColor) {
       const key = JSON.stringify([text, solid]);
       if (!resolved.has(key)) {
@@ -39,18 +61,28 @@ export function projectWorkbookStyles(handle, index, start, end) {
           ink: projectedColor(formatting.textColor),
         });
       }
-      return { horizontalAlignment: horizontal[alignment.h], ...resolved.get(key) };
+      colorFields = resolved.get(key);
     }
-    const horizontalAlignment = horizontal[alignment.h];
-    return horizontalAlignment ? { horizontalAlignment } : undefined;
+    const style = {};
+    const align = horizontal[alignment.h];
+    if (align) style.horizontalAlignment = align;
+    if (font.name && font.name !== normalFont?.name) style.fontFamily = font.name;
+    if (Number.isFinite(font.size_pt) && font.size_pt !== normalFont?.size_pt) style.fontSize = font.size_pt;
+    if (font.bold) style.bold = true;
+    if (font.italic) style.italic = true;
+    if (font.strike) style.strikethrough = true;
+    if (alignment.wrap_text) style.textWrapping = "wrap";
+    if (colorFields) Object.assign(style, colorFields);
+    return Object.keys(style).length ? style : undefined;
   });
 }
 
-export function workbookSelectionStyle(cells, { start, end }) {
+export function workbookSelectionStyle(cells, { start, end }, defaultStyle) {
   const area = cells.filter(({ row, column }) => row >= start.row && row <= end.row
     && column >= start.column && column <= end.column);
   return Object.fromEntries(workbookStyleFields.map((field) => {
-    const values = new Set(area.map((cell) => cell.style?.[field] ?? null));
+    const fallback = defaultStyle?.[field] ?? null;
+    const values = new Set(area.map((cell) => cell.style?.[field] ?? fallback));
     return [field, { value: values.size === 1 ? values.values().next().value : null, mixed: values.size > 1 }];
   }));
 }

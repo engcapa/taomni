@@ -315,6 +315,11 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                   ...columnStyle(columnOffset),
                   backgroundColor: format.paper,
                   color: format.ink,
+                  fontFamily: format.fontFamily,
+                  fontSize: format.fontSize ? `${format.fontSize}pt` : undefined,
+                  fontWeight: format.bold ? 700 : undefined,
+                  fontStyle: format.italic ? "italic" : undefined,
+                  textDecoration: format.strikethrough ? "line-through" : undefined,
                 } : columnStyle(columnOffset)}
                 data-frozen-column={column < window.frozenCols || undefined}
                 aria-readonly={!editor.permitted || !cell?.editType}
@@ -328,6 +333,10 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                 data-reference-left={referenced && column === bounds.start.column || undefined}
                 data-reference-right={referenced && column === bounds.end.column || undefined}
                 data-horizontal-alignment={format?.horizontalAlignment}
+                data-bold={format?.bold || undefined}
+                data-italic={format?.italic || undefined}
+                data-strikethrough={format?.strikethrough || undefined}
+                data-wrap={format?.textWrapping === "wrap" || undefined}
                 title={cell?.value}
                 onClick={(event) => {
                   if (editing) {

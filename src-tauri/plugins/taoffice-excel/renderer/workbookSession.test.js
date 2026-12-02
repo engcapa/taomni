@@ -75,6 +75,43 @@ describe("BetterOffice workbook session", () => {
     }
   });
 
+  it("applies font family, size, emphasis, and wrapping across a range and survives save/reopen", () => {
+    const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
+    const patch = (revision, field, value) => session.style({ ...target, revision, field, value });
+    expect(session.describe().defaultStyle).toEqual({ fontFamily: "Calibri", fontSize: 11 });
+    expect(patch(0, "fontFamily", "Arial").revision).toBe(1);
+    expect(patch(1, "fontSize", 14).revision).toBe(2);
+    expect(patch(2, "bold", true).revision).toBe(3);
+    expect(patch(3, "italic", true).revision).toBe(4);
+    expect(patch(4, "strikethrough", true).revision).toBe(5);
+    expect(patch(5, "textWrapping", "wrap").revision).toBe(6);
+    expect(cell(1, 1).style).toMatchObject({
+      fontFamily: "Arial", fontSize: 14, bold: true, italic: true, strikethrough: true, textWrapping: "wrap",
+    });
+    expect(cell(2, 1).style).toBeUndefined();
+
+    expect(session.move({ revision: 6, direction: "undo" }).revision).toBe(7);
+    expect(cell(1, 1).style.textWrapping).toBeUndefined();
+    expect(session.move({ revision: 7, direction: "redo" }).revision).toBe(8);
+    const bytes = session.save({ revision: 8 });
+    const parts = unzipSync(bytes);
+    const baseline = unzipSync(original);
+    expect(parts["xl/tables/table1.xml"]).toEqual(baseline["xl/tables/table1.xml"]);
+
+    const reopened = new WorkbookSession(bytes);
+    try {
+      const b2 = reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 1 && column === 1);
+      const c2 = reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 1 && column === 2);
+      expect(b2.style).toMatchObject({
+        fontFamily: "Arial", fontSize: 14, bold: true, italic: true, strikethrough: true, textWrapping: "wrap",
+      });
+      expect(c2).toMatchObject({ formula: "B2*2", value: "24", style: b2.style });
+      expect(reopened.view({ sheetId, row: 0, column: 0 }).cells.find(({ row, column }) => row === 2 && column === 1).style).toBeUndefined();
+    } finally {
+      reopened.dispose();
+    }
+  });
+
   it("rejects malformed or stale style requests before writing the selected range", () => {
     const target = { sheetId, revision: 0, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
     expect(() => session.style({ ...target, field: "fillColor", value: "url(example)" })).toThrow(/six-digit color/);

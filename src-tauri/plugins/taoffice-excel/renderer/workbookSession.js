@@ -94,7 +94,15 @@ function workbookContext(bytes) {
       return { sheetId: table.anchor.sheet.sheetId, start, end, headers: table.headerRows, totals: table.totalsRows };
     }));
     const autoFilters = new WorkbookAutoFilters(handle, base, structure.content.sheets);
-    return { base, handle, sheets, tableHeaders, autoFilters, pivots: readWorkbookPivots(base, autoFilters.parts),
+    const normalIndex = Math.max(0, handle.sheetInfo().sheetIds.indexOf(sheets[0].sheetId));
+    const corner = handle.captureFormat(normalIndex, "XFD1048576:XFD1048576").formats[0];
+    const normalFont = corner?.font ? { name: corner.font.name ?? null, size_pt: corner.font.size_pt ?? null } : null;
+    const defaultStyle = {
+      fontFamily: normalFont?.name || "Calibri",
+      fontSize: Number.isFinite(normalFont?.size_pt) ? normalFont.size_pt : 11,
+    };
+    return { base, handle, sheets, tableHeaders, autoFilters, normalFont, defaultStyle,
+      pivots: readWorkbookPivots(base, autoFilters.parts),
       size: Object.values(base).reduce((size, bytes) => size + bytes.byteLength, 0),
       readOnly: Object.keys(base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/")),
       charts: new WorkbookCharts(handle, base), version: catalog.version };
@@ -122,7 +130,7 @@ export class WorkbookSession {
   get charts() { return this.context.charts; }
 
   describe() {
-    return { sheets: this.sheets, readOnly: this.readOnly, ...this.state() };
+    return { sheets: this.sheets, readOnly: this.readOnly, defaultStyle: this.context.defaultStyle, ...this.state() };
   }
 
   dispose() {
@@ -145,7 +153,7 @@ export class WorkbookSession {
     const columns = pointing ? XLSX_COLUMNS : Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
     const end = rectangle({ row, column }, Math.min(ROWS, rows - row), Math.min(COLUMNS, columns - column));
     const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
-    const styles = projectWorkbookStyles(this.handle, index, { row, column }, end);
+    const styles = projectWorkbookStyles(this.handle, index, { row, column }, end, this.context.normalFont);
     const { frozenRows, frozenCols } = this.handle.sheetInfoFor(index);
     const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
       Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));

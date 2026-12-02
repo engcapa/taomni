@@ -18128,6 +18128,30 @@ controls:
     selector: '[data-testid="taoffice-excel-align-right"]'
     kind: interactive
     optional: true
+  - id: taoffice-excel-wrap-text
+    selector: '[data-testid="taoffice-excel-wrap-text"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-family
+    selector: '[data-testid="taoffice-excel-font-family"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-font-size
+    selector: '[data-testid="taoffice-excel-font-size"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-bold
+    selector: '[data-testid="taoffice-excel-bold"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-italic
+    selector: '[data-testid="taoffice-excel-italic"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-excel-strikethrough
+    selector: '[data-testid="taoffice-excel-strikethrough"]'
+    kind: interactive
+    optional: true
   - id: taoffice-excel-font-color
     selector: '[data-testid="taoffice-excel-font-color"]'
     kind: interactive

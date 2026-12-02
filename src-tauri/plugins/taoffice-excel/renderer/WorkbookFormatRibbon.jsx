@@ -1,4 +1,6 @@
-import { AlignCenter, AlignLeft, AlignRight, Baseline, ChevronDown, PaintBucket } from "lucide-react";
+import {
+  AlignCenter, AlignLeft, AlignRight, Baseline, Bold, ChevronDown, Italic, PaintBucket, Strikethrough, WrapText,
+} from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
@@ -10,6 +12,14 @@ const alignments = [
   { value: "left", zh: "左对齐", en: "Align left", Icon: AlignLeft },
   { value: "center", zh: "居中", en: "Center", Icon: AlignCenter },
   { value: "right", zh: "右对齐", en: "Align right", Icon: AlignRight },
+];
+const fontFamilies = ["Calibri", "Aptos", "Cambria", "Arial", "Times New Roman", "Courier New", "Microsoft YaHei", "SimSun", "KaiTi"];
+const fontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
+const chineseFontNames = { "Microsoft YaHei": "微软雅黑", "SimSun": "宋体", "KaiTi": "楷体" };
+const fontToggles = [
+  { field: "bold", chord: "B", zh: "加粗", en: "Bold", Icon: Bold },
+  { field: "italic", chord: "I", zh: "斜体", en: "Italic", Icon: Italic },
+  { field: "strikethrough", zh: "删除线", en: "Strikethrough", Icon: Strikethrough },
 ];
 const palettes = {
   textColor: {
@@ -34,37 +44,93 @@ const palettes = {
   },
 };
 
+function fontSelect(field, title, state, presets, testId, unavailable, apply, label, optionLabel = String) {
+  const current = state.mixed || state.value == null ? "" : state.value;
+  const choices = current !== "" && !presets.includes(current) ? [current, ...presets] : presets;
+  return <select className="taomni-input" data-testid={testId} value={current}
+    aria-label={title} disabled={!!unavailable} title={unavailable || title}
+    onChange={(event) => {
+      if (unavailable) return;
+      const value = field === "fontSize" ? Number(event.target.value) : event.target.value;
+      void apply(field, value);
+    }}>
+    <option disabled value="">{state.mixed ? label("混合", "Mixed") : ""}</option>
+    {choices.map((choice) => <option key={choice} value={choice}>{optionLabel(choice)}</option>)}
+  </select>;
+}
+
+export function WorkbookFontControls({ label, platform, state, unavailable, apply, children }) {
+  const prefix = platform === "macos" ? "⌘" : "Ctrl+";
+  const keyPrefix = platform === "macos" ? "Meta+" : "Control+";
+  return <div className="taoffice-excel-font">
+    <div className="taoffice-excel-font-row">
+      {fontSelect("fontFamily", label("字体名称", "Font name"), state.fontFamily, fontFamilies, "taoffice-excel-font-family",
+        unavailable, apply, label, (name) => label(Object.hasOwn(chineseFontNames, name) ? chineseFontNames[name] : name, name))}
+      {fontSelect("fontSize", label("字号", "Font size"), state.fontSize, fontSizes, "taoffice-excel-font-size",
+        unavailable, apply, label)}
+    </div>
+    <div className="taoffice-excel-font-row taoffice-excel-format-group">
+      {fontToggles.map(({ field, chord, zh, en, Icon }) => {
+        const title = label(zh, en);
+        const pressed = state[field].mixed ? "mixed" : Boolean(state[field].value);
+        return <IconButton key={field} className="taoffice-ribbon-icon" label={title}
+          hint={unavailable || (chord ? `${title} (${prefix}${chord})` : title)}
+          aria-keyshortcuts={chord ? keyPrefix + chord : undefined}
+          aria-disabled={!!unavailable || undefined} aria-pressed={pressed}
+          data-testid={`taoffice-excel-${field}`} data-mixed={state[field].mixed}
+          onClick={() => { if (!unavailable) void apply(field, !state[field].value); }}>
+          <Icon size={15} aria-hidden="true" />
+        </IconButton>;
+      })}
+      {children}
+    </div>
+  </div>;
+}
+
 export function WorkbookAlignment({ label, state, unavailable, apply }) {
   const [focused, setFocused] = React.useState(null);
-  const tabStop = focused ?? state.value ?? "left";
-  return <div className="taoffice-excel-format-group" role="radiogroup" aria-label={label("水平对齐", "Horizontal alignment")}
-    aria-description={state.mixed ? label("选区包含不同的对齐方式。", "The selection has mixed alignment.") : undefined}
-    data-testid="taoffice-excel-alignment" data-mixed={state.mixed}
-    onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
-    }}
-    onKeyDown={(event) => {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-      const buttons = [...event.currentTarget.querySelectorAll("button")];
-      const index = buttons.indexOf(event.target);
-      const movement = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-      const next = movement ? (index + movement + buttons.length) % buttons.length
-        : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : -1;
-      if (next < 0 || index < 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      buttons[next].focus();
-      if (!unavailable) void apply(alignments[next].value);
-    }}>
-    {alignments.map(({ value, zh, en, Icon }) =>
-      <IconButton key={value} className="taoffice-ribbon-icon" label={label(zh, en)}
-        role="radio" tabIndex={tabStop === value ? 0 : -1} hint={unavailable}
-        aria-disabled={!!unavailable || undefined} aria-checked={!state.mixed && state.value === value}
-        data-testid={"taoffice-excel-align-" + value} onFocus={() => setFocused(value)}
-        onClick={() => { if (!unavailable) void apply(value); }}>
-        <Icon aria-hidden="true" />
-      </IconButton>)}
-  </div>;
+  const tabStop = focused ?? state.horizontalAlignment.value ?? "left";
+  const wrapped = state.textWrapping.mixed ? "mixed" : state.textWrapping.value === "wrap";
+  const wrapTitle = label("自动换行", "Wrap text");
+  return <>
+    <div className="taoffice-excel-format-group" role="radiogroup" aria-label={label("水平对齐", "Horizontal alignment")}
+      aria-description={state.horizontalAlignment.mixed ? label("选区包含不同的对齐方式。", "The selection has mixed alignment.") : undefined}
+      data-testid="taoffice-excel-alignment" data-mixed={state.horizontalAlignment.mixed}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        const buttons = [...event.currentTarget.querySelectorAll("button")];
+        const index = buttons.indexOf(event.target);
+        const movement = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        const next = movement ? (index + movement + buttons.length) % buttons.length
+          : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : -1;
+        if (next < 0 || index < 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        buttons[next].focus();
+        if (!unavailable) void apply("horizontalAlignment", alignments[next].value);
+      }}>
+      {alignments.map(({ value, zh, en, Icon }) =>
+        <IconButton key={value} className="taoffice-ribbon-icon" label={label(zh, en)}
+          role="radio" tabIndex={tabStop === value ? 0 : -1} hint={unavailable}
+          aria-disabled={!!unavailable || undefined}
+          aria-checked={!state.horizontalAlignment.mixed && state.horizontalAlignment.value === value}
+          data-testid={"taoffice-excel-align-" + value} onFocus={() => setFocused(value)}
+          onClick={() => { if (!unavailable) void apply("horizontalAlignment", value); }}>
+          <Icon aria-hidden="true" />
+        </IconButton>)}
+    </div>
+    <div className="taoffice-excel-format-group">
+      <IconButton className="taoffice-ribbon-icon" label={wrapTitle} hint={unavailable || wrapTitle}
+        aria-disabled={!!unavailable || undefined} aria-pressed={wrapped}
+        data-testid="taoffice-excel-wrap-text" data-mixed={state.textWrapping.mixed}
+        onClick={() => { if (!unavailable) void apply("textWrapping", state.textWrapping.value === "wrap" ? "overflow" : "wrap"); }}>
+        <WrapText size={15} aria-hidden="true" />
+      </IconButton>
+    </div>
+  </>;
 }
 
 export function WorkbookColorButtons({ label, field, state, lastColor, menuId, unavailable, expanded, apply, toggle }) {
