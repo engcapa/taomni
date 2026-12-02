@@ -17108,6 +17108,7 @@ TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪�
 TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开、键盘浏览与源文件摘要。
 TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
 TC-TAOFFICE-113/114 验证 Word 的选区格式、内置段落样式、独立撤销、签名 BetterOffice 资源和原路径读回。
+TC-TAOFFICE-149/150 验证 Word 阅读视图的长段落换页、连续节、手动分页符、奇偶补页、页眉页脚域、键盘缩放、查找焦点与源文件摘要。
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
 TC-TAOFFICE-116/117 验证键盘新建 ZIP 与 7z、原生文件选择、在独立归档副本增删成员及精确提取。
 
@@ -17153,6 +17154,9 @@ files:
   - src-tauri/plugins/taoffice-word/renderer/wordPagedLayout.js
   - src-tauri/plugins/taoffice-word/renderer/wordPaginationWorker.js
   - src-tauri/plugins/taoffice-word/renderer/wordPreviewSections.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewFlow.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewLines.js
+  - src-tauri/plugins/taoffice-word/renderer/wordPreviewMeasure.js
   - src-tauri/plugins/taoffice-word/renderer/WordParagraphEditor.jsx
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphDom.js
   - src-tauri/plugins/taoffice-word/renderer/wordParagraphSelection.js

@@ -192,6 +192,9 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_word_sections_sha"] = hashlib.sha256(files["planning-sections.docx"]).hexdigest()
         files["planning-pagination.docx"] = (TAOFFICE_ASSETS / "planning-pagination.docx").read_bytes()
         ctx.values["taoffice_word_pagination_sha"] = hashlib.sha256(files["planning-pagination.docx"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-149", "TC-TAOFFICE-150"}:
+        files["planning-reading.docx"] = (TAOFFICE_ASSETS / "planning-reading.docx").read_bytes()
+        ctx.values["taoffice_word_reading_sha"] = hashlib.sha256(files["planning-reading.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-139", "TC-TAOFFICE-140"}:
         files["planning-parity.docx"] = (TAOFFICE_ASSETS / "planning-parity.docx").read_bytes()
         ctx.values["taoffice_word_parity_sha"] = hashlib.sha256(files["planning-parity.docx"]).hexdigest()

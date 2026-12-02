@@ -2,26 +2,40 @@ import { wordSectionStartsPage } from "./wordFormatting.js";
 import { inheritWordReferences } from "./wordPageDecorations.js";
 import { numberWordSheets } from "./wordPageNumbers.js";
 
-const sectionMarker = "taoffice-word-section-marker-";
+const markerPrefix = "taoffice-word-flow-";
+const marker = /^taoffice-word-flow-(\d+)-(\d+)-([01])([01])([01])([01])([01])$/u;
 
-// docx-preview lays out each section separately. Its parsed part still exposes
-// the section starts and relationship references needed by the reading view.
-export function prepareWordPreviewSections({ documentPart }, alternate) {
-  const { body } = documentPart;
-  const sections = body.children.flatMap((block) => block.sectionProps ? [block.sectionProps] : []);
-  sections.push(body.props);
-  if (sections.length > 1
-    && (alternate || sections.some(({ type, titlePage, pageNumber }) => titlePage || pageNumber || type === "oddPage" || type === "evenPage"))) {
-    // A section can produce more than one sheet after an explicit page break.
-    // docx-preview copies the paragraph class when it splits the paragraph.
-    let section = 0;
-    for (const block of body.children) {
-      if (block.type === "paragraph" || block.type === "table") {
-        block.className = [block.className, sectionMarker + section].filter(Boolean).join(" ");
-      }
-      if (block.sectionProps) section++;
-    }
+function styleProperty(styles, styleId, property) {
+  const seen = new Set();
+  while (styleId && !seen.has(styleId)) {
+    seen.add(styleId);
+    const style = styles.get(styleId);
+    const value = style?.paragraphProps?.[property];
+    if (value != null) return value;
+    styleId = style?.basedOn;
   }
+}
+
+export function prepareWordPreviewSections({ documentPart, stylesPart }) {
+  const { body } = documentPart;
+  const sections = [];
+  const styles = new Map(stylesPart?.styles.map((style) => [style.id, style]));
+  const defaultStyle = stylesPart?.styles.find((style) => style.target === "p" && style.isDefault)?.id;
+  for (const [index, block] of body.children.entries()) {
+    if (block.type === "paragraph" || block.type === "table") {
+      const property = (name) => block[name] ?? styleProperty(styles, block.styleName ?? defaultStyle, name);
+      const before = property("pageBreakBefore") ? 1 : 0;
+      const keep = property("keepLines") ? 1 : 0;
+      const next = property("keepNext") ? 1 : 0;
+      const exact = property("lineSpacing")?.lineRule === "exact" ? 1 : 0;
+      const last = block.type === "paragraph" ? block.children?.findLast((run) => run.children?.length)?.children.at(-1) : null;
+      const hard = last?.type === "break" && last.break === "page" ? 1 : 0;
+      block.className = [block.className, markerPrefix + sections.length + "-" + index + "-" + before + keep + next + hard + exact]
+        .filter(Boolean).join(" ");
+    }
+    if (block.sectionProps) sections.push(block.sectionProps);
+  }
+  sections.push(body.props);
   for (let index = 1; index < sections.length; index++) {
     const previous = sections[index - 1];
     const current = sections[index];
@@ -38,7 +52,8 @@ function paper({ pageSize, type }) {
 
 function samePageDecoration(previous, next) {
   const marginNames = ["left", "right", "top", "bottom", "header", "footer", "gutter"];
-  return !next.titlePage && marginNames.every((name) => previous.pageMargins?.[name] === next.pageMargins?.[name])
+  return !next.titlePage && next.pageNumber?.start == null
+    && marginNames.every((name) => previous.pageMargins?.[name] === next.pageMargins?.[name])
     && ["headerRefs", "footerRefs"].every((name) => {
       const first = previous[name] ?? [];
       const second = next[name] ?? [];
@@ -47,49 +62,58 @@ function samePageDecoration(previous, next) {
     });
 }
 
-function previewSectionIndex(page) {
-  let index;
-  for (const block of page.querySelectorAll(`:scope > article > [class*="${sectionMarker}"]`)) {
-    const marker = [...block.classList].find((name) => name.startsWith(sectionMarker));
-    if (!marker) continue;
-    index ??= Number(marker.slice(sectionMarker.length));
-    block.classList.remove(marker);
-    if (!block.classList.length) block.removeAttribute("class");
-  }
-  return index;
+export function wordPreviewArticles(page) {
+  return [...page.children].filter((element) => element.localName === "article");
 }
 
-function appendContinuation(page, candidate) {
-  const article = page.querySelector(":scope > article:last-of-type");
-  const continuation = candidate.querySelector(":scope > article");
-  if (!article || !continuation) return false;
-  article.style.marginBottom = "0";
-  article.after(continuation);
-  candidate.remove();
-  return true;
-}
-
-export function layoutWordPreviewSections(content, sections, className) {
-  const pages = [...content.querySelectorAll(`.${className}-wrapper > section.${className}`)];
-  const indices = pages.map(previewSectionIndex);
-  const layout = [];
-  const onePageEach = pages.length === sections.length;
-  let page;
-  let section = 0;
-  for (const [index, candidate] of pages.entries()) {
-    const sectionIndex = indices[index] ?? (onePageEach ? index : section);
-    const next = sections[sectionIndex];
-    const previous = sections[section];
-    const continuous = page && previous && next && previous !== next && onePageEach
-      && !wordSectionStartsPage(paper(previous), paper(next)) && samePageDecoration(previous, next);
-    if (!continuous || page.querySelector(":scope > ol") || candidate.querySelector(":scope > ol")
-      || !appendContinuation(page, candidate)) {
-      layout.push({ page: candidate, section: sectionIndex });
-      page = candidate;
+export function collectWordPreviewSheets(content, sections, className) {
+  const pages = [...content.querySelectorAll("." + className + "-wrapper > section." + className)];
+  const sheets = [];
+  const articleSections = new WeakMap();
+  const rules = new WeakMap();
+  let priorSection = 0;
+  let endsWithBreak = false;
+  for (const [pageIndex, page] of pages.entries()) {
+    const articles = wordPreviewArticles(page);
+    let section = pages.length === sections.length ? pageIndex : priorSection;
+    for (const article of articles) {
+      let markedSection;
+      for (const block of article.children) {
+        const name = [...block.classList].find((className) => marker.test(className));
+        if (!name) continue;
+        const [, number, id, before, keep, next, hard, exact] = name.match(marker);
+        markedSection ??= Number(number);
+        rules.set(block, { id, before: before === "1", keep: keep === "1", next: next === "1", hard: hard === "1" });
+        if (exact === "1") block.dataset.wordFlowExactSpacing = "";
+        block.classList.remove(name);
+        if (!block.classList.length) block.removeAttribute("class");
+      }
+      section = markedSection ?? section;
+      articleSections.set(article, section);
     }
-    section = sectionIndex;
+
+    const first = articles[0];
+    const headSection = articleSections.get(first) ?? section;
+    const prior = sheets.at(-1);
+    const previous = sections[priorSection];
+    const next = sections[headSection];
+    if (first && prior && previous && next && headSection !== priorSection && !endsWithBreak
+      && !rules.get(first.firstElementChild)?.before
+      && !wordSectionStartsPage(paper(previous), paper(next)) && samePageDecoration(previous, next)
+      && !prior.page.querySelector(":scope > ol") && !page.querySelector(":scope > ol")) {
+      prior.page.append(...articles);
+      page.remove();
+    } else {
+      sheets.push({ page, section: headSection });
+    }
+    priorSection = section;
+    endsWithBreak = !!rules.get(articles.at(-1)?.lastElementChild)?.hard;
   }
-  const numbered = numberWordSheets(layout, sections.map(({ pageNumber, type }) => ({
+  return { sheets, articleSections, rules };
+}
+
+export function numberWordPreviewSheets(sheets, sections) {
+  const numbered = numberWordSheets(sheets, sections.map(({ pageNumber, type }) => ({
     startType: type, start: Number.isSafeInteger(pageNumber?.start) && pageNumber.start >= 0 ? pageNumber.start : null,
     format: pageNumber?.format,
   })));

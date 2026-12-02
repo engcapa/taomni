@@ -1,0 +1,101 @@
+id: TC-TAOFFICE-150
+title: Paginate overflowing Word paragraphs in native reading view
+description: Split a formatted paragraph across paper and preserve continuous sections, inserted page breaks, header and footer fields, and source bytes.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
+timeout_sec: 280
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-reading.docx"]'
+- wait_for: '[data-testid="taoffice-word-preview"]'
+- eval_readonly:
+    expression: frames[0].document.querySelectorAll('.taoffice-word-page-wrapper > section').length === 7
+    timeout_sec: 20
+- eval_readonly:
+    expression: >-
+      /Scope 01.*Scope 14/su.test(frames[0].document.querySelectorAll('.taoffice-word-page > article')[0].textContent) &&
+      frames[0].document.querySelectorAll('.taoffice-word-page > article')[1].textContent.startsWith('Scope 15') &&
+      frames[0].document.querySelectorAll('.taoffice-word-page > article')[1].textContent.includes('Scope 19')
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent.includes('Continuous review follows the scope.') &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent.includes('End of review.') &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[2].textContent.includes('Explicit break starts dispatch.')
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('.taoffice-word-page')[3].childNodes.length === 0 &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[4].textContent.includes('Odd section') &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[5].textContent.includes('Even section') &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[6].textContent.includes('Appendix')
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelector('.taoffice-word-page-wrapper').textContent.match(/Page \d+ of \d+/gu)?.join('|') ===
+      'Page 1 of 7|Page 2 of 7|Page 3 of 7|Page 5 of 7|Page 6 of 7|Page 9 of 7'
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelector('.taoffice-word-page-wrapper').textContent.match(/Supplier review contract/gu)?.length === 6 &&
+      frames[0].document.querySelectorAll('.taoffice-word-page > header').length === 6
+- screenshot: word-reading-split.png
+- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '110%'}
+- eval_readonly:
+    expression: >-
+      frames[0].document.querySelectorAll('.taoffice-word-page').length === 7 &&
+      frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent.includes('Scope 15')
+- press: {selector: '[data-testid="taoffice-word-find-open"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
+- fill: {selector: '[data-testid="taoffice-word-find-input"]', value: 'Scope 17 Validate'}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '1/1'}
+- eval_readonly:
+    expression: frames[0].document.querySelector('mark[data-word-find-current]').closest('section').dataset.page === '2'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-word-find-open"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-reading.docx', sha256: '${fixture.taoffice_word_reading_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-preview-page-flow
+    ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
+    requirement: Natural wrapping, explicit breaks, section numbering, and page decorations stay aligned when navigating and zooming in reading view.
+    actions: [18, 27, 30, 32, 36]
+    checkpoints:
+    - {step: 20, expectation: Reading displays seven physical sheets.}
+    - {step: 21, expectation: The long paragraph continues with Scope 15 on the second sheet and keeps the final line there.}
+    - {step: 22, expectation: The continuous section shares sheet 2 and the explicit break leaves dispatch on sheet 3.}
+    - {step: 23, expectation: Sheet 4 is blank and the odd and even sections and appendix start on sheets 5 through 7.}
+    - {step: 24, expectation: The footer field counts seven sheets and the appendix restarts the page label at 9.}
+    - {step: 25, expectation: The original header appears on each content sheet.}
+    - {step: 28, expectation: Keyboard zoom shows 110 percent.}
+    - {step: 29, expectation: Zoom keeps the paragraph and physical sheet associations.}
+    - {step: 31, expectation: The search input receives focus.}
+    - {step: 33, expectation: Find reports one result on the continued paragraph.}
+    - {step: 34, expectation: The visible hit is highlighted on sheet 2.}
+    - {step: 37, expectation: Closing Find returns focus to its ribbon command.}
+    - {step: 38, expectation: Reading and searching preserve the original DOCX bytes.}
+    - {step: 39, expectation: The workflow raises no runtime errors.}
+    results: [20, 21, 22, 23, 24, 25, 28, 29, 31, 33, 34, 37, 38, 39]
+  visual:
+  - {check: Word paper layout and footer placement, method: automated, reason: The report captures the rendered Word sheets.}
+  native:
+  - {check: The packaged Word renderer paginates the real DOCX, method: automated, reason: The test installs the signed module and reads the file from disk.}

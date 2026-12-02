@@ -21,6 +21,22 @@ describe("Word Find", () => {
     expect(preview.body.innerHTML).toBe(original);
   });
 
+  it("finds and highlights a phrase across pages of the same paragraph", () => {
+    const preview = document.implementation.createHTMLDocument();
+    preview.body.innerHTML = '<section class="taoffice-word-page"><article>'
+      + '<p data-word-flow-paragraph="5"><span>delivery </span></p></article></section>'
+      + '<section class="taoffice-word-page"><article>'
+      + '<p data-word-flow-paragraph="5"><strong>schedule</strong> pending</p>'
+      + '<p>delivery</p><p> schedule</p></article></section>';
+    const blocks = wordPreviewSearchBlocks(preview);
+    const results = findWordText(blocks, "delivery schedule");
+    expect(results.matches).toHaveLength(1);
+    const highlighted = highlightWordPreview(results.matches);
+    expect([...highlighted.marks.get(0)].map((mark) => mark.textContent)).toEqual(["delivery ", "schedule"]);
+    highlighted.clear();
+    expect(findWordText(wordPreviewSearchBlocks(preview), "delivery schedule").matches).toHaveLength(1);
+  });
+
   it("preserves non-target parts and writes all supported matches through one draft update", () => {
     const source = openDocx(new Uint8Array(readFileSync("qa-ui-auto-tests/fixtures/taoffice/planning-notes.docx")));
     const edits = new Map([[5, "assigned owner"]]);

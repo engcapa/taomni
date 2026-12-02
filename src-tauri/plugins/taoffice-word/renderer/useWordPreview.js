@@ -25,7 +25,7 @@ export function useWordPreview(source) {
       if (legacy) update({ phase: "converting" });
       const packageBytes = legacy ? await convertLegacyWord(bytes, source.extension, task.signal) : bytes;
       const document = openDocx(packageBytes);
-      const preview = await renderWordPreview(document);
+      const preview = await renderWordPreview(document, undefined, task.signal);
       update({ phase: "ready", document, preview });
     }
     void load().catch((error) => update({ phase: "failed", error }));

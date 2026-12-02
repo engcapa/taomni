@@ -10,9 +10,22 @@ function textNodes(paragraph) {
 }
 
 export function wordPreviewSearchBlocks(document) {
-  return Array.from(document?.querySelectorAll("section.taoffice-word-page article p") ?? [], (anchor) => ({
-    anchor, text: textNodes(anchor).map((node) => node.data).join(""),
-  }));
+  const blocks = [];
+  const continuations = new Map();
+  for (const paragraph of document?.querySelectorAll("section.taoffice-word-page article p") ?? []) {
+    const text = textNodes(paragraph).map((node) => node.data).join("");
+    const id = paragraph.dataset.wordFlowParagraph;
+    const previous = id === undefined ? undefined : continuations.get(id);
+    if (previous) {
+      previous.text += text;
+      previous.paragraphs.push(paragraph);
+    } else {
+      const block = { anchor: paragraph, paragraphs: [paragraph], text };
+      blocks.push(block);
+      if (id !== undefined) continuations.set(id, block);
+    }
+  }
+  return blocks;
 }
 
 // Split only text nodes in the reading iframe. Inline formatting, links and
@@ -23,7 +36,7 @@ export function highlightWordPreview(matches) {
     const owner = paragraph.ownerDocument;
     let offset = 0;
     let index = 0;
-    for (const node of textNodes(paragraph)) {
+    for (const node of group[0].block.paragraphs.flatMap(textNodes)) {
       const text = node.data;
       const boundary = offset + text.length;
       const fragment = owner.createDocumentFragment();

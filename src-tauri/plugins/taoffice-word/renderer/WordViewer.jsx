@@ -132,15 +132,14 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       setPreviewing(false);
       return;
     }
-    let current = true;
+    const render = new AbortController();
     setPreviewing(true);
     setPreviewError("");
-    void Promise.resolve()
-      .then(() => renderWordPreview(originalDocument, draft.edits))
-      .then((updated) => { if (current) setPreview(updated); })
-      .catch((failure) => { if (current) setPreviewError(String(failure)); })
-      .finally(() => { if (current) setPreviewing(false); });
-    return () => { current = false; };
+    void renderWordPreview(originalDocument, draft.edits, render.signal)
+      .then((updated) => { if (!render.signal.aborted) setPreview(updated); })
+      .catch((failure) => { if (!render.signal.aborted) setPreviewError(String(failure)); })
+      .finally(() => { if (!render.signal.aborted) setPreviewing(false); });
+    return () => render.abort();
   }, [originalDocument, draft.edits, editMode, initialPreview]);
 
   function save() { void draft.save().catch(() => {}); }
