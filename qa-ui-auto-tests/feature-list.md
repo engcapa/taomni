@@ -18804,6 +18804,9 @@ controls:
   - id: taoffice-word-sheet
     selector: '[data-testid="taoffice-word-sheet"]'
     kind: display
+  - id: taoffice-word-bullet-marker
+    selector: '.taoffice-word-sheet .taoffice-word-bullet-marker'
+    kind: display
   - id: taoffice-word-parity-blank
     selector: '[data-testid="taoffice-word-sheet"][data-parity-blank="true"]'
     kind: display
@@ -20576,3 +20579,5 @@ TC-TAOFFICE-153/154 还核对微软成本表的列宽比例、底色以及未锁
 TC-TAOFFICE-157 和 162 核对微软销售模板的五列合并标题、跨合并区域的方向键、表头填充、数值色阶、隐藏网格线和嵌入图片。
 
 TC-TAOFFICE-158 至 161 从独立工作区的系统选择器打开真实文件。Word 用微软成本表执行查找替换、居中、改价和撤销重做；PPT 在 POI 裁剪图片上加入文本框与演讲者备注；Excel 在微软销售表改销量、计算合计并设置粗体。独立解包核对修改、图像、表格与版式，随后重开原件。三组用例还覆盖表格金额的选区批注、带图幻灯片的复制和重排、系统剪贴板四格批量粘贴与整次撤销，以及已有合计公式的重算。边界用例在 127 MiB 设置下验证拒绝，将上限调回 128 MiB 后编辑同一份恰好 128 MiB 的带图 DOCX 并核对五个媒体部件。
+
+TC-TAOFFICE-153、158 核对 Word 编辑页的悬挂项目符号。158 在微软成本表内用 Enter 续写交付项，保存重开后核对新增行、15 个圆点和原始编号定义。

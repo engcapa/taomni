@@ -94,6 +94,30 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] strong', equals: Budget reviewer}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Verify revised estimate}
 - assert_no_runtime_errors: null
+- assert_items: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equals: ['•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•']}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().width > 0 &&
+      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().right <
+      document.querySelector('.taoffice-word-bullet [data-word-paragraph]').getBoundingClientRect().left
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: End, macos_key: Meta+ArrowRight}
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]'
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', value: Confirm rollout date}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]', timeout_sec: 55}
+- assert_office_package:
+    file: project-costs.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:tc/w:p[w:pPr/w:numPr/w:numId[@w:val="5"]]/w:r/w:t[.="Confirm rollout date"]', values: [Confirm rollout date]}
+    preserve_parts: [word/numbering.xml]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', equals: Confirm rollout date}
+- assert_count: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equal: 15}
+- screenshot: word-cost-bullets.png
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -124,6 +148,18 @@ verification:
     - {step: 63, expectation: "The reviewer survives reopening the original table."}
     - {step: 64, expectation: "The saved comment is available in the review pane."}
     results: [50, 54, 57, 63, 64]
+  - id: cost-table-bullets
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: The editable Microsoft cost table shows each original hanging bullet outside its text selection.
+    actions: [14, 69, 71, 72, 77]
+    checkpoints:
+    - {step: 66, expectation: All fourteen list paragraphs display a marker.}
+    - {step: 67, expectation: The first visible marker sits before its editable text.}
+    - {step: 70, expectation: Enter continues the list in the same table cell and focuses the new item.}
+    - {step: 74, expectation: The saved item references the original numbering definition.}
+    - {step: 78, expectation: Reopening retains the added list text inside its bullet paragraph.}
+    - {step: 79, expectation: All fifteen list markers render after reopening.}
+    results: [66, 67, 70, 74, 78, 79]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

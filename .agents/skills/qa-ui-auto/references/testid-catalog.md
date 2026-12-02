@@ -2003,6 +2003,7 @@
 - `[data-testid="taoffice-word-editor"]` — display — F-FILEOPEN-1.taoffice-word-editor
 - `[data-testid="taoffice-word-textbox"]` — display — F-FILEOPEN-1.taoffice-word-textbox
 - `[data-testid="taoffice-word-sheet"]` — display — F-FILEOPEN-1.taoffice-word-sheet
+- `.taoffice-word-sheet .taoffice-word-bullet-marker` — display — F-FILEOPEN-1.taoffice-word-bullet-marker
 - `[data-testid="taoffice-word-sheet"][data-parity-blank="true"]` — display — F-FILEOPEN-1.taoffice-word-parity-blank
 - `[data-testid="taoffice-word-textbox-select"]` — interactive — F-FILEOPEN-1.taoffice-word-textbox-select
 - `[data-testid="taoffice-word-textbox-paragraph"]` — interactive — F-FILEOPEN-1.taoffice-word-textbox-paragraph

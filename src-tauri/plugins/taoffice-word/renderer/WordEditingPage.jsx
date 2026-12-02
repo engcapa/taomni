@@ -1,5 +1,7 @@
 import { DocumentTextInput } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentTextInput.jsx";
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
+import { wordBulletLayout } from "./wordBulletLayout.js";
+import { indentKey, TWIPS_PER_INCH } from "./wordFormatting.js";
 import { wordParagraphStyle } from "./wordPageLayout.js";
 import { WordFindText } from "./WordFind.jsx";
 import { WordPageFields } from "./WordPageFields.jsx";
@@ -15,6 +17,7 @@ const { React } = globalThis.__taomniHost;
 export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
   selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
   const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers, decorations, pageNumbers } = layout;
+  const bullets = React.useMemo(() => wordBulletLayout(document.parts, model, styleCatalog), [document.parts, model, styleCatalog]);
   const [pictures, setPictures] = React.useState(() => new Map());
   React.useLayoutEffect(() => {
     const urls = [];
@@ -92,6 +95,18 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
       <tbody>{block.rows.map((row, index) => <tr key={index} style={{ height: block.rowHeights[index] }}>{row.map((cell, col) =>
         <td key={col} colSpan={cell.span} style={cell.style}>{cell.blocks.map(renderBlock)}</td>)}</tr>)}</tbody>
     </table>;
+    const content = renderParagraph(block, key);
+    const bullet = bullets.get(block.index);
+    if (!bullet) return content;
+    const indent = Number(draft.edits.get(indentKey(block.index)) ?? bullet.indent);
+    return <div key={key} className="taoffice-word-bullet" style={{ marginInlineStart: indent / TWIPS_PER_INCH + "in" }}>
+      <span className="taoffice-word-bullet-marker" aria-hidden="true"
+        style={{ insetInlineStart: -bullet.hanging / TWIPS_PER_INCH + "in" }}>{bullet.glyph}</span>
+      {content}
+    </div>;
+  }
+
+  function renderParagraph(block, key) {
     const { paragraph, heading, align } = block;
     const highlights = matches?.get(block);
     const blockPictures = pictures.get(block.index);
@@ -111,6 +126,7 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     const styleId = wordParagraphStyleId(model, styleCatalog, paragraph.index);
     const alignment = wordParagraphAlignment(model, styleCatalog, paragraph.index);
     const paragraphStyle = wordParagraphStyle(block, formatting, draft.edits, alignment);
+    if (bullets.has(block.index)) delete paragraphStyle.marginInlineStart;
     const name = paragraph.tableDepth ? label("表格单元格段落", "Table cell paragraph") : label("正文段落", "Body paragraph");
     const fieldLabel = name + " " + (paragraph.index + 1);
     function focusParagraph() {
