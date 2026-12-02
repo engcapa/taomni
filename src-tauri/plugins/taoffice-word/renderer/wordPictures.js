@@ -7,6 +7,16 @@ const officeRelationships = [
 ];
 const mediaTypes = { png: "png", jpeg: "jpeg", jpg: "jpeg", gif: "gif", bmp: "bmp", webp: "webp", svg: "svg+xml" };
 const emusPerPixel = 9525;
+const markupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+function vmlSize(shape, property) {
+  if (shape?.localName !== "shape") return undefined;
+  const css = (shape.getAttribute("style") || "").split(";").map(entry => entry.split(":"))
+    .find(([key]) => key.trim().toLowerCase() === property)?.[1]?.trim();
+  const match = css?.match(/^(\d+(?:\.\d+)?)(pt|in|cm|mm|pc|px)$/iu);
+  return match ? Number(match[1]) * ({ pt: 96 / 72, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, pc: 16, px: 1 }[match[2].toLowerCase()]) : undefined;
+}
+
 
 function mediaPaths(parts, part) {
   const slash = part.lastIndexOf("/") + 1;
@@ -94,6 +104,7 @@ export function wordBodyPictures(model, parts, part = "word/document.xml") {
     let spans = 0;
     let offset = 0;
     const pictures = [];
+    const selectedBranches = new Map();
     for (const node of paragraph.getElementsByTagName("*")) {
       if (node.localName === "t" && node.namespaceURI === model.ns) {
         spans++;
@@ -105,14 +116,18 @@ export function wordBodyPictures(model, parts, part = "word/document.xml") {
       if (!path) continue;
       let frame = node.parentElement;
       while (frame && !["inline", "anchor", "shape"].includes(frame.localName)) frame = frame.parentElement;
-      // The DrawingML choice and the VML fallback represent the same object.
-      if (node.closest("Fallback") && pictures.some(picture => picture.path === path && picture.spans === spans)) continue;
+      let branch = node;
+      while (branch && branch !== paragraph && !(branch.parentElement?.namespaceURI === markupCompatibility
+        && branch.parentElement.localName === "AlternateContent")) branch = branch.parentElement;
+      const alternate = branch && branch !== paragraph ? branch.parentElement : null;
+      if (alternate && selectedBranches.has(alternate) && selectedBranches.get(alternate) !== branch) continue;
       const extent = frame && Array.from(frame.children).find(child => child.localName === "extent");
-      const width = dimension(extent?.getAttribute("cx"));
-      const height = dimension(extent?.getAttribute("cy"));
+      const width = dimension(extent?.getAttribute("cx")) ?? vmlSize(frame, "width");
+      const height = dimension(extent?.getAttribute("cy")) ?? vmlSize(frame, "height");
       if (!sources.has(path)) sources.set(path, imageSource(parts[path], path, width, height));
       const src = sources.get(path);
       if (!src) continue;
+      if (alternate) selectedBranches.set(alternate, branch);
       const properties = frame && Array.from(frame.children).find(child => child.localName === "docPr");
       pictures.push({ path, src, offset, spans, width, height, style: anchoredStyle(frame),
         alt: properties?.getAttribute("descr") || properties?.getAttribute("name") || path.split("/").at(-1) });

@@ -1,3 +1,4 @@
+import { wordTableLayout, wordTableStyles } from "./wordTableLayout.js";
 import {
   alignmentKey, indentKey, orientationKey, paragraphFormatting, sectionPaper, spacingKey, twips, TWIPS_PER_INCH,
   wordFormatting, wordSectionStartsPage,
@@ -9,6 +10,7 @@ import { numberWordSheets, wordSectionNumbers } from "./wordPageNumbers.js";
 // Only paragraphs approved by the package reader receive an editing control.
 export function wordPageLayout(document, model = wordFormatting(document.xml), edits = new Map()) {
   const { ns, children: wordChildren, child, attr, body, nodes: paragraphs, sectionLookup } = model;
+  const tableStyles = wordTableStyles(model, document.parts);
   const indices = new Map(paragraphs.map((paragraph, index) => [paragraph, index]));
   const editable = new Map(document.paragraphs.map(paragraph => [paragraphs[paragraph.index], paragraph]));
   const bodyBoxes = document.textBoxes?.get("word/document.xml") ?? [];
@@ -59,14 +61,9 @@ export function wordPageLayout(document, model = wordFormatting(document.xml), e
         return prefix;
       }
       if (item.localName === "tbl") {
-        const rows = contentChildren(item).filter(tag => tag.localName === "tr").map(row =>
-          contentChildren(row).filter(tag => tag.localName === "tc").map(cell => {
-            const props = child(cell, "tcPr");
-            const span = props && Number(attr(child(props, "gridSpan"), "val"));
-            return { span: Number.isInteger(span) && span > 0 && span <= 63 ? span : 1, blocks: blocks(cell) };
-          }));
+        const table = wordTableLayout(model, item, tableStyles, contentChildren, blocks);
         const first = item.getElementsByTagNameNS(ns, "p")[0];
-        return [{ kind: "table", rows, section: sectionLookup.get(first), order }];
+        return [{ kind: "table", ...table, section: sectionLookup.get(first), order }];
       }
       return [];
     });

@@ -664,3 +664,18 @@ TC-TAOFFICE-123 在 Windows 2025 x64 和 macOS 15 ARM64 的签名包复跑中均
 Windows Native 的 4 个分片收齐，118 项通过，5 项失败。失败项涉及固定聊天抽屉、Word 查找替换与段落样式、Excel 查找及恢复焦点。macOS 本轮收齐第 2、3 分片，GitHub 取消了仍在排队的第 1、4 分片。将已完成分片与较早用同一 QA release 构建运行的第 1、4 分片逐项核对，122 项的用例摘要全部与本轮选集一致。对应结果为 113 项通过、9 项失败，Visio 用例全部通过。各分片的原始状态保留在各自回执中。macOS 两分片复跑的 Video、Calculator 和 Image 构建被 GitHub 取消，该次运行没有用例回执。 [Windows 汇总](https://github.com/engcapa/taomni/actions/runs/46655938236/artifacts/15495665605) · [macOS 较早全选集汇总](https://github.com/engcapa/taomni/actions/runs/46638859068) · [macOS 修正用例汇总](https://github.com/engcapa/taomni/actions/runs/46658400155/artifacts/15496376442) · [macOS 两分片复跑汇总](https://github.com/engcapa/taomni/actions/runs/46663932947/artifacts/15500370085)
 
 本机回执、用例摘要和可编辑样本保存在 `qa-ui-auto-report/taoffice-visio/linux-68dfb2f6b/`。
+
+### 8.5 真实文件编辑与读回（2026-12-02）
+
+Word 0.6.12、PPT 0.3.24 从 Explorer 打开可写 DOCX/PPTX 后可直接在纸面或普通画布输入。TC-153 至 TC-156 核对图片实际像素、焦点、撤销重做、保存和重开。Word 样本覆盖行内、页眉页脚、WMF/EMF、浮动 GIF 和含内容控件的表格。PPT 样本覆盖带转义字符的图片关系及嵌套旋转、裁剪的图片组。Excel 0.4.20 的 TC-157 在微软销售模板的 Output 工作表修改 C5，保留合并标题和原有销售表。夹具、版本和许可见 [TaOffice 语料目录](../qa-ui-auto-tests/fixtures/taoffice/README.md)。
+
+V-04 当前记录如下。
+
+| 实测范围 | 结果 |
+|---|---|
+| Apache POI 真实文件，Linux Browser 的 Explorer 打开入口 | 首轮 30 份 DOCX 中 29 份打开，30 份 PPTX 均生成画面。深层嵌套样本 deep-table-cell.docx 达到解析深度上限。此项只统计打开。 |
+| 独立格式读回 | 首轮通过包编辑器修改并保存的 42 个样本全部在 LibreOffice 文档模型中读回新增内容。|
+| WPS Office 12.1.2.29183 | WPS 重开经 TaOffice 界面修改保存的 4 份 DOCX 与 3 份 PPTX，四份 Word 文件在 WPS 再输入、保存后读回两次编辑。销售模板、项目成本表和 Bug66263-table.docx 均从原件取得 WPS 参照。 |
+| 微软公开样本回归 | project-costs.docx 使用 7920 twip 表宽和 1260、2880、1260、1260、1260 twip 五列，WPS 显示红色边框和粉色交替填充。该项的包读回核对列宽比例、合并合计格及改过的单元格。SalesTemplate.xlsx 的 Rust 宿主读回 C5，并逐字节比较两个销售表定义和未修改的模板工作表。 |
+
+Microsoft 365 原应用、复杂环绕及跨页表格、跨段选择、系统输入法、四平台签名和 V-05/V-06 仍按 §8.1 单独验收。历史回执与本次候选的托管结果分别记录。

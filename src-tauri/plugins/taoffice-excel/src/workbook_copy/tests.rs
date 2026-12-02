@@ -137,3 +137,50 @@ fn preserves_excel_escapes_and_refuses_an_edit_to_a_protected_sheet() {
     let out = sheet::rewrite(&format!("{xml}</worksheet>"), edit(), &mut || Ok(())).unwrap();
     assert!(String::from_utf8(out).unwrap().contains("_x005F_x000A_"));
 }
+
+#[test]
+fn retains_microsoft_sales_tables_after_editing_a_quarter() {
+    let input =
+        include_bytes!("../../../../../qa-ui-auto-tests/fixtures/taoffice/SalesTemplate.xlsx");
+    let workbook = Workbook::open(input.to_vec()).unwrap();
+    assert_eq!(workbook.sheets(), ["Template", "Output", "Sheet1"]);
+    let change = Edit {
+        sheet: "Output".into(),
+        address: "C5".into(),
+        value: "5017".into(),
+    };
+    assert!(
+        create(
+            &workbook,
+            &[Edit {
+                sheet: "Output".into(),
+                address: "C2".into(),
+                value: "809".into()
+            }],
+            || Ok(())
+        )
+        .is_err()
+    );
+    let result = create(&workbook, &[change], || Ok(())).unwrap();
+    let mut updated = Workbook::open(result.bytes.clone()).unwrap();
+    let sheet = serde_json::to_value(updated.sheet("Output", 0, 0, || Ok(())).unwrap()).unwrap();
+    assert!(
+        sheet["cells"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|cell| cell["row"] == 4 && cell["column"] == 2 && cell["value"] == "5017")
+    );
+    let mut original = ZipArchive::new(Cursor::new(input.as_slice())).unwrap();
+    let mut saved = ZipArchive::new(Cursor::new(result.bytes.as_slice())).unwrap();
+    for name in [
+        "xl/tables/table1.xml",
+        "xl/tables/table2.xml",
+        "xl/worksheets/sheet1.xml",
+    ] {
+        assert_eq!(
+            read_entry(&mut original, name),
+            read_entry(&mut saved, name)
+        );
+    }
+}

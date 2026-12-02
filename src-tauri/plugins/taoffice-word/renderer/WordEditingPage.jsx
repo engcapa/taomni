@@ -77,9 +77,10 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
 
   function renderBlock(block) {
     const key = `${block.kind}-${block.index ?? ""}-${block.order}`;
-    if (block.kind === "table") return <table key={key}>
-      <tbody>{block.rows.map((row, index) => <tr key={index}>{row.map((cell, col) =>
-        <td key={col} colSpan={cell.span}>{cell.blocks.map(renderBlock)}</td>)}</tr>)}</tbody>
+    if (block.kind === "table") return <table key={key} style={{ width: block.width }}>
+      {!!block.columns.length && <colgroup>{block.columns.map((width, column) => <col key={column} style={{ width }} />)}</colgroup>}
+      <tbody>{block.rows.map((row, index) => <tr key={index} style={{ height: block.rowHeights[index] }}>{row.map((cell, col) =>
+        <td key={col} colSpan={cell.span} style={cell.style}>{cell.blocks.map(renderBlock)}</td>)}</tr>)}</tbody>
     </table>;
     const { paragraph, heading, align } = block;
     const highlights = matches?.get(block);

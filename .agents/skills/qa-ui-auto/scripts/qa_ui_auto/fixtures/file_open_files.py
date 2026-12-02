@@ -70,8 +70,11 @@ def setup(ctx: Any) -> None:
     if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154", "TC-TAOFFICE-155", "TC-TAOFFICE-156"}:
         name = "illustrated-review.docx" if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154"} else "illustrated-review.pptx"
         public = "VariousPictures.docx" if name.endswith(".docx") else "54542_cropped_bitmap.pptx"
-        for fixture in (name, public):
+        tables = ("Bug66263-table.docx", "project-costs.docx") if name.endswith(".docx") else ()
+        for fixture in (name, public, *tables):
             files[fixture] = (TAOFFICE_ASSETS / fixture).read_bytes()
+    if ctx.case_id == "TC-TAOFFICE-157":
+        files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
     if ctx.case_id == "TC-TAOFFICE-002":
         files["records.tsv"] = 'City\tNote\r\nTokyo\t"Metro, East"\r\nParis\t"Line 1\nLine 2"\r\n'.encode()
     if ctx.case_id == "TC-TAOFFICE-004":

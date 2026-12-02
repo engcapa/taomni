@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
 ui_standard: [UI-FOC-02, UI-KEY-04]
-timeout_sec: 240
+timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -50,6 +50,34 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
 - assert_illustrated_picture: metafiles
 - screenshot: public-office-picture.png
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="Bug66263-table.docx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', equals: 'SDT Cell 1'}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', value: 'Reviewed SDT Cell 1'}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="Bug66263-table.docx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', equals: 'Reviewed SDT Cell 1'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="project-costs.docx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', equals: 'Visión'}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', value: 'Visión 2026'}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="project-costs.docx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', equals: 'Visión 2026'}
+- eval_readonly:
+    expression: >-
+      Math.abs(document.querySelector('.taoffice-word-sheet table tr').cells[1].getBoundingClientRect().width /
+      document.querySelector('.taoffice-word-sheet table tr').cells[0].getBoundingClientRect().width - 2880 / 1260) < 0.05
+- assert_computed_style: {selector: '.taoffice-word-sheet table tr:first-child td:first-child', property: background-color, equals: 'rgb(252, 219, 219)'}
+- screenshot: project-costs-reopened.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -74,6 +102,24 @@ verification:
     checkpoints:
     - {step: 41, expectation: The actual rendered picture pixels match the published sample.}
     results: [41]
+  - id: bug66263-table
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Edit and save the original Bug66263-table.docx table from Explorer.
+    actions: [45, 47, 48, 52]
+    checkpoints:
+    - {step: 46, expectation: The original table cell opens directly in the editable sheet.}
+    - {step: 53, expectation: The reopened original contains the saved table edit.}
+    results: [46, 53]
+  - id: project-costs
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Edit and save the original project-costs.docx table from Explorer.
+    actions: [56, 58, 59, 63]
+    checkpoints:
+    - {step: 57, expectation: The original table cell opens directly in the editable sheet.}
+    - {step: 64, expectation: The reopened original contains the saved table edit.}
+    - {step: 65, expectation: The deliverable column retains the width ratio from the original table grid.}
+    - {step: 66, expectation: The heading row has its original pink band fill.}
+    results: [57, 64, 65, 66]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:
