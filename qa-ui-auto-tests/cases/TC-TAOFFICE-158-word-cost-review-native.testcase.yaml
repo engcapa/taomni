@@ -138,7 +138,7 @@ steps:
 - assert_office_package:
     file: project-costs.docx
     xml:
-    - {part: word/document.xml, xpath: './/w:tc/w:p/w:r[w:rPr/w:b]/w:t[.="Scope review"]', values: [Scope review]}
+    - {part: word/document.xml, xpath: './/w:tc/w:p/w:r[w:t="Scope review"]/w:rPr/w:b', values: ['']}
     - {part: word/comments.xml, xpath: './/w:comment[@w:author="Budget reviewer"]/w:p/w:r/w:t', values: [Verify revised estimate]}
     preserve_parts: [word/footer1.xml, word/numbering.xml]
 - assert_no_runtime_errors: null
