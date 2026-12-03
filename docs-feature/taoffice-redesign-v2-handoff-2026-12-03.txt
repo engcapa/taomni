@@ -2,11 +2,23 @@ TaOffice 开发交接｜2026-12-03
 
 一、从这里接手
 
+核心目标｜让 TaOffice 系列的主要功能、界面和操作与 WPS 桌面版高保真对齐，达到生产可用。以本机 WPS 为实机原型，逐项采集功能区的每个按钮、下拉菜单和各类对象的右键菜单，记录可用条件、执行效果和截图。对照时用同一份真实 Office 文件、相同窗口尺寸、字体和缩放。可写 Word、PPT 打开即能所见即所得地编辑，图片、表格和版式在编辑、保存和重开后均应正确呈现。开发者用 Linux Native 用例覆盖常用操作，并将 TaOffice 保存的文件交回 WPS 继续编辑、保存和独立读回。设计中指定的 Microsoft 365 互操作项在对应原应用验收。
+
+本机环境｜Linux Mint 22.3 x86_64，Bash，工作目录 /data-raw-ssd/code-src/person/taomni。开发和测试使用 Node.js 22、pnpm 10。已安装中文 WPS Office 12.1.2.29183，可分别用 wps、et、wpp 打开文字、表格和演示文件。已有参照截图采自 1440×900 X11 桌面。本机先跑 Browser 和匹配源码的签名 Native，Native 使用独立 Xvfb、D-Bus 和 com.taomni.app.qa 配置。Windows、macOS 待多项功能在 Linux 通过后，通过 GitHub Actions 合批验证。
+
+网络代理｜本机访问外网使用 HTTP 代理 http://10.1.0.80:3228 。在需要代理的终端执行以下设置，保留已有绕过项，让 Browser、WebDriver 和 Native 回环服务直连。
+
+  export HTTP_PROXY=http://10.1.0.80:3228 HTTPS_PROXY=http://10.1.0.80:3228
+  export NO_PROXY="localhost,127.0.0.1,::1${NO_PROXY:+,$NO_PROXY}${no_proxy:+,$no_proxy}"
+  export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY"
+
+GitHub｜仓库为 https://github.com/engcapa/taomni ，开发分支为 feat/taoffice-document-modules。本工作站已登录 GitHub CLI，直接复用现有 gh 会话，可用 gh auth status --hostname github.com 核对。换机时用 gh auth login --hostname github.com --web 登录。合批使用 .github/workflows/qa-ui-auto-platforms.yml，传入完整候选提交 SHA。取得运行 ID 后，用 .agents/skills/qa-ui-auto/scripts/ci_live_monitor.py 收集已完成分片和原始回执。
+
 分支 feat/taoffice-document-modules，产品源码 aa34a865d67d3db1912e2502e8ca677023c8eeb3。交接时已核对 GitHub 同名分支指向该 SHA。当前处于开发和验证阶段，尚未达到生产发布条件。
 
 首要事项是修正 PPT 用例 TC-TAOFFICE-159 的首页定位，随后在当前候选上验证隐藏与取消隐藏的完整往返。上一轮真实文件已证明重排后的首页正确写入隐藏属性。当前候选仍需验证取消隐藏、撤销、保存并重开。详见第三节。
 
-目标是让用户从独立工作区打开真实文档，直接在纸面、网格或幻灯片上编辑，用功能区、右键和键盘操作，保存原件后还能在原应用继续工作。总设计以 docs-feature/taoffice-redesign-v2.md v2.24 为准，涉及 TASK-01～21、AC-01～19、V-01～07。逐控件工作包在 §6.2，发布与性能验收在 §8。原交接 docs-feature/taoffice-redesign-v2-handoff-2026-12-02.txt 保留各轮详细记录和环境设置。
+总设计以 docs-feature/taoffice-redesign-v2.md v2.24 为准，涉及 TASK-01～21、AC-01～19、V-01～07。逐控件工作包在 §6.2，发布与性能验收在 §8。原交接 docs-feature/taoffice-redesign-v2-handoff-2026-12-02.txt 保留各轮详细记录。
 
 二、各模块已交付到分支的内容
 
