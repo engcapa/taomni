@@ -126,7 +126,7 @@ function changedParts(presentation, edits, { writeTiming = false, playback } = {
     const transition = writeTiming && edits.get(slideTransitionKey(slide.path));
     if (transition) xml = changeSlideTransition(xml, transition);
     const hidden = edits.get(slideHiddenKey(slide.path));
-    if (writeTiming && hidden !== undefined && hidden !== slide.hidden) xml = changeSlideVisibility(xml, hidden);
+    if (writeTiming && hidden !== undefined) xml = changeSlideVisibility(xml, hidden);
     if (writeTiming) xml = patchSlideAnimations(xml, presentation, edits.get(slideAnimationKey(slide.path)));
     if (playback?.path === slide.path) xml = hideAnimatedShapes(xml, playback.hidden);
     if (xml !== slide.xml) parts[slide.path] = encoder.encode(xml);
