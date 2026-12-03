@@ -82,7 +82,8 @@ steps:
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 0}
 - click: '[data-testid="side-tab-notepad"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: Recovery disk original}
-- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="notepad-menu-file"]'
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-file"]'
 - click: '[data-testid="notepad-menu-item-file.open"]'
 - fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/notes.txt'}
 - press: {selector: '[data-testid="text-input-dialog-input"]', key: Enter}
@@ -96,7 +97,7 @@ steps:
 - eval_readonly:
     expression: >-
       document.querySelector('[data-workspace] > [role] button')?.textContent.trim() === '' &&
-      document.querySelector('[data-workspace] > [role] button')?.dataset.taomniTooltip === 'Open file' &&
+      document.querySelector('[data-workspace] > [role] button')?.dataset.taomniTooltip === 'Main menu' &&
       document.querySelector('[data-workspace] > [role] button')?.querySelector('svg') &&
       document.querySelector('[data-workspace] > .taoffice-ribbon-tabs') === null
 - screenshot: empty-office-toolbar.png
@@ -113,10 +114,28 @@ steps:
 - eval_readonly:
     expression: >-
       document.querySelector('.taoffice-ribbon-quick button')?.textContent.trim() === '' &&
-      document.querySelector('.taoffice-ribbon-quick button')?.dataset.taomniTooltip === 'Open file' &&
+      document.querySelector('.taoffice-ribbon-quick button')?.dataset.taomniTooltip === 'Main menu' &&
       document.querySelector('.taoffice-ribbon-quick button')?.querySelector('svg') &&
       document.querySelector('[data-workspace] > [role] button') === null
 - screenshot: open-document-toolbar.png
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- wait_for: '[data-testid="taoffice-menu-file"]'
+- press: ArrowRight
+- wait_for: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-view"]'
+- screenshot: word-view-menu.png
+- click: '[data-testid="taoffice-menu-reading"]'
+- wait_for: '[data-testid="taoffice-word-edit"][aria-pressed="false"]'
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-file"]'
+- click: '[data-testid="taoffice-menu-open"]'
+- wait_for: '[data-testid="text-input-dialog-input"]'
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -124,26 +143,35 @@ verification:
   - id: document-surfaces
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
     requirement: The keyboard opens and dismisses the drawer and each document workspace retains its active file. Empty TaOffice views expose the picker alongside disabled document actions.
-    actions: [7, 9, 58, 66, 73, 75, 76, 77, 78]
+    actions: [7, 9, 58, 66, 73, 76, 77, 78, 79]
     checkpoints:
     - {step: 8, expectation: The drawer button reports its menu expanded.}
     - {step: 11, expectation: Escape restores focus to TaOffice.}
     - {step: 61, expectation: Open with loads the selected file in Tao Notepad.}
     - {step: 68, expectation: Both documents belong to Tao Notepad.}
     - {step: 74, expectation: Returning to Tao Notepad restores the last active document.}
-    - {step: 79, expectation: The File menu opens notes.txt in the active Notepad editor.}
-    results: [8, 11, 61, 68, 74, 79]
+    - {step: 80, expectation: The File menu opens notes.txt in the active Notepad editor.}
+    results: [8, 11, 61, 68, 74, 80]
   - id: office-toolbar-file-picker
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-TIP-02]
     requirement: Show one labelled icon in the upper toolbar. Cancelling restores focus and opening moves the command into the document ribbon.
-    actions: [90, 92]
+    actions: [91, 93]
     checkpoints:
     - {step: 5, expectation: The empty Notepad header has no standalone file button.}
-    - {step: 86, expectation: The empty Office view shows a named icon and a single top toolbar.}
-    - {step: 91, expectation: Cancelling returns focus to the open icon.}
-    - {step: 97, expectation: The document opens in editing mode.}
-    - {step: 98, expectation: The document ribbon owns the icon after opening.}
-    results: [5, 86, 91, 97, 98]
+    - {step: 87, expectation: The empty Office view shows a named icon and a single top toolbar.}
+    - {step: 92, expectation: Cancelling returns focus to the open icon.}
+    - {step: 98, expectation: The document opens in editing mode.}
+    - {step: 99, expectation: The document ribbon owns the icon after opening.}
+    results: [5, 87, 92, 98, 99]
+  - id: application-menu
+    ui_standard: [UI-POP-01, UI-BTN-03, UI-FOC-02, UI-TIP-02]
+    requirement: Open the leftmost menu by keyboard, dismiss both levels, and change the live document to reading view.
+    actions: [101, 103, 105, 106, 108, 109, 111]
+    checkpoints:
+    - {step: 104, expectation: File contains the open command.}
+    - {step: 107, expectation: Escape restores focus to Main menu.}
+    - {step: 112, expectation: View → Reading view switches the current document out of editing mode.}
+    results: [104, 107, 112]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:

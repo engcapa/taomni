@@ -133,7 +133,11 @@ export function VisioPages({ initialPages, diagram, topology = [], source, activ
         {label("无法预览编辑后的图形，当前显示原图。", "Could not preview the edits. Showing the original diagram.")}
       </p>}
     <div className="taoffice-visio-toolbar" role="group" aria-label={label("Visio 工具栏", "Visio controls")}>
-      <WorkspaceFileSlot />
+      <WorkspaceFileSlot groups={[{ label: label("视图", "View"), children: [
+        { label: label("适应页面", "Fit page"), checked: zoom === null, onClick: () => setZoom(null) },
+        { label: label("上一页", "Previous page"), disabled: pageIndex === 0, onClick: () => setPage(pageIndex - 1) },
+        { label: label("下一页", "Next page"), disabled: pageIndex >= pages.length - 1, onClick: () => setPage(pageIndex + 1) },
+      ] }]} />
       <Button data-testid="taoffice-visio-previous" disabled={pageIndex === 0} onClick={() => setPage(pageIndex - 1)}>
         {label("上一页", "Previous page")}
       </Button>

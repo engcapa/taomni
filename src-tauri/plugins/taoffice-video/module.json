@@ -3,7 +3,7 @@
   "slug": "taoffice-video",
   "name": "TaOffice Media",
   "description": "Play local media, prepare compatible playback for legacy video, and save trimmed or resized video copies.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

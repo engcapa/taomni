@@ -173,6 +173,12 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       copy={saveOriginal && <Button data-testid="taoffice-word-save" disabled={!draft.dirty || draft.saving}
         onClick={() => void draft.save({ copy: true }).catch(() => {})}>{copyLabel}</Button>}
       testId="taoffice-word-ribbon"
+      menuGroups={[{ label: label("视图", "View"), testId: "taoffice-menu-view", children: [
+        { label: label("阅读视图", "Reading view"), checked: !editMode, disabled: !canEdit,
+          testId: "taoffice-menu-reading", onClick: showPreview },
+        { label: label("编辑视图", "Editing view"), checked: editMode, disabled: !canEdit, onClick: () => setEditMode(true) },
+        { label: label("实际大小 (100%)", "Actual size (100%)"), onClick: () => setZoom(100) },
+      ] }]}
       groupsByTab={[
         { id: "home", label: label("开始", "Home"), groups: [...(canEdit ? [{
           label: label("编辑", "Editing"),

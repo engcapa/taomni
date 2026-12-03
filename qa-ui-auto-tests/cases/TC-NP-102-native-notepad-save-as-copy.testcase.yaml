@@ -46,6 +46,7 @@ steps:
     key: Control+a
     macos_key: Meta+a
 - type: 'Save-as native body'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - click: '[data-testid="notepad-menu-item-file.saveAs"]'
 - wait_for: '[data-testid="notepad-save-as-dialog"]'
@@ -71,6 +72,7 @@ steps:
     key: Control+a
     macos_key: Meta+a
 - type: 'Copy native body'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - click: '[data-testid="notepad-menu-item-file.saveCopy"]'
 - wait_for: '[data-testid="notepad-save-as-dialog"]'

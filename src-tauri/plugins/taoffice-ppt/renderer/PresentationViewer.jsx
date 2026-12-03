@@ -359,6 +359,11 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       copy={saveOriginal && <Button data-testid="taoffice-ppt-save" disabled={!draft.dirty || draft.saving || mode === "new"}
         aria-describedby={!draft.dirty && mode !== "new" ? saveHint : undefined}
         onClick={() => void draft.save({ copy: true }).catch(() => {})}>{copyLabel}</Button>}
+      menuGroups={[{ label: label("幻灯片放映", "Slide Show"), children: [
+        { label: label("从头开始", "From beginning"), disabled: !canStartShow, onClick: () => startShow(false, null) },
+        { label: label("从当前页开始", "From current slide"), disabled: !canStartShow, onClick: () => startShow(true, null) },
+        { label: hideLabel, checked: hiddenSlides[slide], disabled: !canHideSlide, onClick: toggleHidden },
+      ] }]}
       groupsByTab={[
         { id: "home", label: label("开始", "Home"), groups: [{
           label: label("幻灯片", "Slides"),

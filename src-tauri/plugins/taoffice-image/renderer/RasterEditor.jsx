@@ -69,7 +69,12 @@ export default function RasterEditor({ source, active, label }) {
   return <section className="taoffice-image taoffice-raster-editor" data-testid="taoffice-raster-editor"
     data-dirty={editing.dirty} aria-label={source.name} aria-busy={busy} onKeyDown={keyDown}>
     <div className="taoffice-image-tools">
-      <WorkspaceFileSlot />
+      <WorkspaceFileSlot groups={[{ label: label("图像", "Image"), children: [
+        { label: label("向左旋转", "Rotate left"), disabled: readOnly || controlsDisabled || !canEdit, onClick: () => edit("rotate-left") },
+        { label: label("向右旋转", "Rotate right"), disabled: readOnly || controlsDisabled || !canEdit, onClick: () => edit("rotate-right") },
+        { label: label("撤销", "Undo"), disabled: readOnly || controlsDisabled || !editing.canUndo, onClick: () => void editing.undo() },
+        { label: label("重做", "Redo"), disabled: readOnly || controlsDisabled || !editing.canRedo, onClick: () => void editing.redo() },
+      ] }]} />
       <span>{readOnly ? label("只读图片", "Read-only image") : label("原图编辑", "Edit original pixels")}</span>
       {image && <span data-testid="taoffice-raster-size" data-width={image.width} data-height={image.height}>
         {image.width} × {image.height}

@@ -25,6 +25,7 @@ steps:
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
 - screenshot: explorer-restored-untitled.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - click: '[data-testid="notepad-menu-item-file.close"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
@@ -54,16 +55,16 @@ verification:
   - id: R2
     ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05]
     requirement: File > Close removes the untitled tab without confirmation and its persisted draft restores the exact unsaved text on startup.
-    actions: [19, 20, 24]
+    actions: [20, 21, 25]
     checkpoints:
-    - {step: 21, expectation: File > Close removes the editor without another action.}
-    - {step: 22, expectation: No save or discard choice is shown for the untitled draft.}
-    - {step: 23, expectation: The separate Tao Notepad workspace remains open after the editor closes.}
-    - {step: 25, expectation: Startup restores the closed tab as an untitled dirty editor.}
-    - {step: 26, expectation: Both lines of the closed draft survived.}
-    - {step: 27, expectation: No disk-file recovery notice appears above the restored untitled editor.}
-    - {step: 28, expectation: Closing and recovering the draft raised no runtime errors.}
-    results: [21, 22, 23, 25, 26, 27, 28]
+    - {step: 22, expectation: File > Close removes the editor without another action.}
+    - {step: 23, expectation: No save or discard choice is shown for the untitled draft.}
+    - {step: 24, expectation: The separate Tao Notepad workspace remains open after the editor closes.}
+    - {step: 26, expectation: Startup restores the closed tab as an untitled dirty editor.}
+    - {step: 27, expectation: Both lines of the closed draft survived.}
+    - {step: 28, expectation: No disk-file recovery notice appears above the restored untitled editor.}
+    - {step: 29, expectation: Closing and recovering the draft raised no runtime errors.}
+    results: [22, 23, 24, 26, 27, 28, 29]
   visual:
   - {check: Draft editor and tab status, method: automated, reason: The recovered content and the active tab's unsaved indicator are asserted together.}
   native:

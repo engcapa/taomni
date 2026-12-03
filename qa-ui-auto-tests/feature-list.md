@@ -17925,6 +17925,33 @@ controls:
   - id: taoffice-open-file
     selector: '[data-testid="taoffice-open-file"]'
     kind: interactive
+  - id: taoffice-main-menu
+    selector: '[data-testid="taoffice-main-menu"]'
+    kind: interactive
+  - id: taoffice-main-menu-popup
+    selector: '[data-testid="taoffice-main-menu-popup"]'
+    kind: display
+  - id: taoffice-menu-file
+    selector: '[data-testid="taoffice-menu-file"]'
+    kind: interactive
+  - id: taoffice-menu-close
+    selector: '[data-testid="taoffice-menu-close"]'
+    kind: interactive
+  - id: taoffice-menu-window
+    selector: '[data-testid="taoffice-menu-window"]'
+    kind: interactive
+  - id: taoffice-menu-open
+    selector: '[data-testid="taoffice-menu-open"]'
+    kind: interactive
+  - id: taoffice-menu-edit
+    selector: '[data-testid="taoffice-menu-edit"]'
+    kind: interactive
+  - id: taoffice-menu-view
+    selector: '[data-testid="taoffice-menu-view"]'
+    kind: interactive
+  - id: taoffice-menu-reading
+    selector: '[data-testid="taoffice-menu-reading"]'
+    kind: interactive
   - id: taoffice-workspace-toolbar
     selector: '[data-testid="taoffice-workspace-toolbar"]'
     kind: display
@@ -20377,6 +20404,12 @@ controls:
   - id: notepad-tool-symbols
     selector: '[data-testid="notepad-tool-symbols"]'
     kind: interactive
+  - id: notepad-main-menu
+    selector: '[data-testid="notepad-main-menu"]'
+    kind: interactive
+  - id: notepad-main-menu-popup
+    selector: '[data-testid="notepad-main-menu-popup"]'
+    kind: display
   - id: notepad-menu-file
     selector: '[data-testid="notepad-menu-file"]'
     kind: interactive

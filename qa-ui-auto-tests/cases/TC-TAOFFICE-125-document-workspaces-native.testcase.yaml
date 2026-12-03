@@ -98,7 +98,7 @@ steps:
 - eval_readonly:
     expression: >-
       document.querySelector('[data-workspace] > [role] button')?.textContent.trim() === '' &&
-      document.querySelector('[data-workspace] > [role] button')?.dataset.taomniTooltip === 'Open file' &&
+      document.querySelector('[data-workspace] > [role] button')?.dataset.taomniTooltip === 'Main menu' &&
       document.querySelector('[data-workspace] > [role] button')?.querySelector('svg') &&
       document.querySelector('[data-workspace] > .taoffice-ribbon-tabs') === null
 - screenshot: empty-office-toolbar.png
@@ -111,10 +111,26 @@ steps:
 - eval_readonly:
     expression: >-
       document.querySelector('.taoffice-ribbon-quick button')?.textContent.trim() === '' &&
-      document.querySelector('.taoffice-ribbon-quick button')?.dataset.taomniTooltip === 'Open file' &&
+      document.querySelector('.taoffice-ribbon-quick button')?.dataset.taomniTooltip === 'Main menu' &&
       document.querySelector('.taoffice-ribbon-quick button')?.querySelector('svg') &&
       document.querySelector('[data-workspace] > [role] button') === null
 - screenshot: open-document-toolbar.png
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- wait_for: '[data-testid="taoffice-menu-file"]'
+- press: ArrowRight
+- wait_for: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-view"]'
+- screenshot: word-view-menu.png
+- click: '[data-testid="taoffice-menu-reading"]'
+- wait_for: '[data-testid="taoffice-word-edit"][aria-pressed="false"]'
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-file"]'
+- native_file_dialog: {kind: open, title: Open file, action: cancel, trigger: '[data-testid="taoffice-menu-open"]'}
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -141,6 +157,15 @@ verification:
     - {step: 95, expectation: The document opens in editing mode.}
     - {step: 96, expectation: The document ribbon owns the icon after opening.}
     results: [5, 88, 91, 95, 96]
+  - id: application-menu
+    ui_standard: [UI-POP-01, UI-BTN-03, UI-FOC-02, UI-TIP-02]
+    requirement: Open the leftmost menu by keyboard, dismiss both levels, and change the live document to reading view.
+    actions: [98, 100, 102, 103, 105, 106, 108]
+    checkpoints:
+    - {step: 101, expectation: File contains the open command.}
+    - {step: 104, expectation: Escape restores focus to Main menu.}
+    - {step: 109, expectation: View → Reading view switches the current document out of editing mode.}
+    results: [101, 104, 109]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:

@@ -3,7 +3,7 @@
   "slug": "taoffice-visio",
   "name": "TaOffice Visio",
   "description": "Edit diagrams in the offline diagrams.net workspace, preview Visio files, and publish editable draw.io and VSDX diagrams.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

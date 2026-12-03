@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useContextMenu, type MenuItem } from "../ContextMenu";
+import { ApplicationMenuButton } from "../ui/ApplicationMenuButton";
+import type { MenuItem } from "../ContextMenu";
 import { NOTEPAD_COMMAND_BY_ID, commandLabel } from "../../lib/notepad/commands/catalog";
 import { NOTEPAD_MENUS, type NotepadMenuNode } from "../../lib/notepad/commands/menus";
 import { formatShortcutDisplay, useNotepadKeymap } from "../../lib/notepad/commands/keymap";
@@ -131,8 +131,6 @@ export function NotepadMenuBar({
 }: NotepadMenuBarProps) {
   const label = useViewerLabels();
   const { locale } = useLocale();
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const menu = useContextMenu({ onClose: () => setOpenMenuId(null) });
   const resolveShortcut = useNotepadKeymap((s) => s.resolveShortcut);
   useNotepadKeymap((s) => s.overrides);
   
@@ -235,46 +233,19 @@ export function NotepadMenuBar({
     return collapsed;
   };
 
-  const openMenuAt = (menuId: string, target: HTMLElement, nodes: NotepadMenuNode[]) => {
-    const rect = target.getBoundingClientRect();
-    setOpenMenuId(menuId);
-    menu.showAt(rect.left, rect.bottom + 2, nodesToItems(nodes));
-  };
-
   return (
-    <>
-      {menu.render}
-      <nav className="np-menubar" aria-label="Notepad Menu Bar" data-testid="notepad-menubar">
-        {NOTEPAD_MENUS.map((top) => (
-          <button
-            key={top.id}
-            type="button"
-            className="np-menu-trigger"
-            data-testid={`notepad-menu-${top.id}`}
-            data-open={openMenuId === top.id || undefined}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (openMenuId === top.id) {
-                menu.close("programmatic");
-                return;
-              }
-              openMenuAt(top.id, event.currentTarget, top.items);
-            }}
-            onMouseEnter={(event) => {
-              // Prototype: hovering another top-level menu while a menu is open
-              // switches to it without an extra click.
-              if (openMenuId && openMenuId !== top.id) openMenuAt(top.id, event.currentTarget, top.items);
-            }}
-          >
-            {label(top.zhLabel, top.enLabel)}
-          </button>
-        ))}
+      <nav className="np-menubar" aria-label={label("记事本菜单", "Notepad menu")} data-testid="notepad-menubar">
+        <ApplicationMenuButton label={label("主菜单", "Main menu")} testId="notepad-main-menu"
+          items={() => NOTEPAD_MENUS.map((top) => ({
+            label: label(top.zhLabel, top.enLabel),
+            testId: `notepad-menu-${top.id}`,
+            children: nodesToItems(top.items),
+          }))} />
         {recordingMacro && (
           <span className="np-record-chip" data-testid="notepad-menubar-recording">
             {label(`● 录制中 · ${recordedSteps} 步`, `● Recording · ${recordedSteps} steps`)}
           </span>
         )}
       </nav>
-    </>
   );
 }

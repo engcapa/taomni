@@ -34,9 +34,11 @@ steps:
 - wait_for: '[data-testid="notepad-menubar-recording"]'
 - click: '[data-testid="viewer-editor"] .cm-content'
 - type: ab
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-edit"]'
 - wait_for: '[data-testid="notepad-menu-item-edit.selectAll"]'
 - click: '[data-testid="notepad-menu-item-edit.selectAll"]'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-edit"]'
 - wait_for: '[data-testid="notepad-menu-group-case"]'
 - hover: '[data-testid="notepad-menu-group-case"]'
@@ -46,6 +48,7 @@ steps:
 - wait_for:
     selector: '[data-testid="notepad-menubar-recording"]'
     state: detached
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-macro"]'
 - wait_for: '[data-testid="notepad-menu-item-macro.saveCurrent"]'
 - click: '[data-testid="notepad-menu-item-macro.saveCurrent"]'
@@ -61,6 +64,7 @@ steps:
 - press: Mod+a
 - press: Backspace
 - type: seed
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-macro"]'
 - wait_for: '[data-testid="notepad-menu-macro-EchoUpper"]'
 - click: '[data-testid="notepad-menu-macro-EchoUpper"]'
@@ -68,10 +72,12 @@ steps:
     selector: '[data-testid="viewer-editor"] .cm-line'
     equals:
     - SEEDAB
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-edit"]'
 - wait_for: '[data-testid="notepad-menu-item-file.toggleReadonly"]'
 - click: '[data-testid="notepad-menu-item-file.toggleReadonly"]'
 - wait_for: '[data-testid="notepad-status-readonly"]'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - wait_for: '[data-testid="notepad-menu-item-file.saveAs"]'
 - assert_disabled: '[data-testid="notepad-menu-item-file.save"]'
@@ -79,8 +85,9 @@ steps:
 - assert_enabled: '[data-testid="notepad-menu-item-file.saveCopy"]'
 - assert_enabled: '[data-testid="notepad-menu-item-file.print"]'
 - press: Escape
+- press: Escape
 - wait_for:
-    selector: '[data-testid="context-menu"]'
+    selector: '[data-testid="notepad-main-menu-popup"]'
     state: detached
 - click: '[data-testid="notepad-status-readonly"]'
 - wait_for:
@@ -89,6 +96,7 @@ steps:
 - assert_count:
     selector: '[data-testid="notepad-status-readonly"]'
     equal: 0
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - wait_for: '[data-testid="notepad-menu-item-view.distractionFree"]'
 - click: '[data-testid="notepad-menu-item-view.distractionFree"]'
@@ -100,6 +108,7 @@ steps:
     selector: '[data-testid="notepad-exit-view-mode"]'
     state: detached
 - assert_visible: '[data-testid="notepad-menubar"]'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - wait_for: '[data-testid="notepad-menu-item-view.toggleCharPanel"]'
 - click: '[data-testid="notepad-menu-item-view.toggleCharPanel"]'
@@ -112,6 +121,7 @@ steps:
     selector: '[data-testid="viewer-editor"] .cm-line'
     equals:
     - A
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - wait_for: '[data-testid="notepad-menu-item-file.openWith"]'
 - click: '[data-testid="notepad-menu-item-file.openWith"]'
@@ -128,6 +138,7 @@ steps:
 - press: Mod+a
 - press: Backspace
 - type: "b\na"
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-edit"]'
 - wait_for: '[data-testid="notepad-menu-group-line-ops"]'
 - hover: '[data-testid="notepad-menu-group-line-ops"]'
@@ -171,91 +182,91 @@ verification:
     actions:
     - 7
     - 10
-    - 13
-    - 18
-    - 19
-    - 23
-    - 25
+    - 14
+    - 20
+    - 21
     - 26
-    - 31
+    - 28
+    - 29
     - 34
+    - 38
     checkpoints:
-    - step: 35
+    - step: 39
       expectation: Replaying the saved EchoUpper macro appends typed text and uppercases the seeded document to SEEDAB.
     results:
-    - 35
+    - 39
   - id: R2
     requirement: Read-only toggle preserves Save As, Save a Copy and Print in the File menu while clicking the status bar chip exits read-only.
     actions:
-    - 36
-    - 38
-    - 40
+    - 41
+    - 43
     - 46
-    - 48
+    - 53
+    - 55
     checkpoints:
-    - step: 39
-      expectation: Read-only status chip appears.
-    - step: 42
-      expectation: Save stays disabled while reading a read-only buffer.
-    - step: 43
-      expectation: Save As remains enabled in read-only mode.
     - step: 44
-      expectation: Save a Copy remains enabled in read-only mode.
-    - step: 45
-      expectation: Print remains enabled in read-only mode.
+      expectation: Read-only status chip appears.
+    - step: 48
+      expectation: Save stays disabled while reading a read-only buffer.
+    - step: 49
+      expectation: Save As remains enabled in read-only mode.
     - step: 50
+      expectation: Save a Copy remains enabled in read-only mode.
+    - step: 51
+      expectation: Print remains enabled in read-only mode.
+    - step: 57
       expectation: Clicking the status chip clears read-only state.
     results:
-    - 42
-    - 43
-    - 44
-    - 45
+    - 48
+    - 49
     - 50
+    - 51
+    - 57
   - id: R3
     requirement: Distraction-Free toggles np-mode-focus with a floating exit pill; CharPanel inserts once; Open With hides TaOffice for non-office files; empty-selection sort prompts; ReDoS errors surface verbatim.
     actions:
-    - 51
-    - 53
-    - 56
     - 59
     - 61
-    - 66
+    - 64
     - 68
     - 70
-    - 74
-    - 79
-    - 86
-    - 88
-    - 91
-    - 93
-    - 94
-    - 96
+    - 75
+    - 78
+    - 80
+    - 84
+    - 89
+    - 97
+    - 99
+    - 102
+    - 104
+    - 105
+    - 107
     checkpoints:
-    - step: 55
+    - step: 63
       expectation: Distraction-Free enters np-mode-focus with an exit control.
-    - step: 58
+    - step: 66
       expectation: Exit pill restores the menubar.
-    - step: 67
+    - step: 76
       expectation: Clicking row 65 inserts exactly one 'A'.
-    - step: 73
+    - step: 83
       expectation: TaOffice is omitted for non-office documents.
-    - step: 90
+    - step: 101
       expectation: Confirming the whole-doc prompt sorts lines to ['a', 'b'].
-    - step: 95
+    - step: 106
       expectation: ReDoS pattern error message mentions catastrophic backtracking before Escape closes Find.
-    - step: 98
+    - step: 109
       expectation: Find bar detaches cleanly after Escape.
-    - step: 99
+    - step: 110
       expectation: No uncaught runtime errors occur across all flows.
     results:
-    - 55
-    - 58
-    - 67
-    - 73
-    - 90
-    - 95
-    - 98
-    - 99
+    - 63
+    - 66
+    - 76
+    - 83
+    - 101
+    - 106
+    - 109
+    - 110
   visual:
   - check: Focus mode hide chrome, whole-doc confirmation modal and ReDoS message layout
     method: manual

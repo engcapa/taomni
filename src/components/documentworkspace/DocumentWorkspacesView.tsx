@@ -1,5 +1,4 @@
-import { createPortal } from "react-dom";
-import { WorkspaceToolbarContext } from "./WorkspaceFileSlot";
+import { WorkspaceMenu, WorkspaceToolbarContext } from "./WorkspaceFileSlot";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import { useMemo, useRef, useState } from "react";
 import { FolderOpen, Loader2 } from "lucide-react";
@@ -68,18 +67,30 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
     onClick={(event) => void choose(workspace, event.currentTarget)}>
     {busy ? <Loader2 size={16} aria-hidden="true" className="animate-spin" /> : <FolderOpen size={16} aria-hidden="true" />}
   </IconButton>;
+  const actions = workspace && workspace !== "notepad" ? {
+    attach: setToolbarSlot,
+    busy,
+    open: (trigger: HTMLButtonElement) => void choose(workspace, trigger),
+    close: active ? () => useExplorerStore.getState().closeTab(active) : undefined,
+    windows: tabs.filter((tab) => tab.fileWorkspace === workspace).map((tab) => ({
+      label: tab.title, checked: tab.id === active, role: "menuitemradio" as const,
+      onClick: () => useExplorerStore.getState().setActiveTab(tab.id),
+    })),
+    openButton,
+  } : null;
   return <section data-testid="document-workspace" data-workspace={workspace} aria-label={name}
     hidden={!workspace} className="min-w-0 min-h-0 flex-1 flex-col" style={{ display: workspace ? "flex" : "none" }}>
     {workspace === "notepad" && <div className="flex items-center gap-2 px-2 py-1 border-b border-[var(--taomni-divider)]">
       <span className="text-ui-body font-semibold">{name}</span>
     </div>}
-    {workspace && workspace !== "notepad" && (toolbarSlot ? createPortal(openButton, toolbarSlot)
-      : <WorkspaceToolbar workspace={workspace}>{openButton}</WorkspaceToolbar>)}
+    {workspace && workspace !== "notepad" && !toolbarSlot && <WorkspaceToolbar workspace={workspace}>
+      <WorkspaceMenu key={workspace} actions={actions} />{openButton}
+    </WorkspaceToolbar>}
     {failure?.workspace === workspace && failure && <p role="alert" className="px-2 py-1">{failure.message}</p>}
     <div className="relative min-w-0 min-h-0 flex-1">
       {tabs.map(({ id, fileViewer, fileWorkspace }) => fileViewer && <div key={id} className="absolute inset-0"
         hidden={fileWorkspace !== workspace || id !== active}>
-        <WorkspaceToolbarContext.Provider value={workspace !== "notepad" && fileWorkspace === workspace && id === active ? setToolbarSlot : null}>
+        <WorkspaceToolbarContext.Provider value={workspace !== "notepad" && fileWorkspace === workspace && id === active ? actions : null}>
           <ViewerShell viewer={fileViewer} active={fileWorkspace === workspace && id === active}
           host={fileWorkspace === "notepad" ? "notepad" : undefined} />
         </WorkspaceToolbarContext.Provider>

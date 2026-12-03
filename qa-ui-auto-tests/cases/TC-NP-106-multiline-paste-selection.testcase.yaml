@@ -18,6 +18,7 @@ steps:
   - type: '!'
   - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, 'second line!']}
   - press: Mod+a
+  - click: '[data-testid="notepad-main-menu"]'
   - click: '[data-testid="notepad-menu-edit"]'
   - click: '[data-testid="notepad-menu-item-edit.pasteSpecial"]'
   - click: '[data-testid="notepad-paste-plain"]'
@@ -35,11 +36,11 @@ verification:
       results: [9, 11]
     - id: R2
       requirement: Paste Special uses the same document coordinates when replacing a selection at EOF.
-      actions: [12, 13, 14, 15]
+      actions: [12, 14, 15, 16]
       checkpoints:
-        - {step: 16, expectation: The plain text replaces both selected lines and removes the exclamation mark.}
-        - {step: 17, expectation: Neither entry point raised an uncaught editor error.}
-      results: [16, 17]
+        - {step: 17, expectation: The plain text replaces both selected lines and removes the exclamation mark.}
+        - {step: 18, expectation: Neither entry point raised an uncaught editor error.}
+      results: [17, 18]
   visual:
     - {check: Editor lines and caret placement, method: automated, reason: Assert each line before and after typing at the resulting caret.}
   native:

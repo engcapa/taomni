@@ -453,51 +453,53 @@ export function NotepadEditor({
         onCloseDoc={(doc) => viewerTabHost.closeDoc(doc.docKey, { host: doc.host, workspaceId: doc.workspaceId })}
         onJumpHit={handleJumpSearchHit}
       />
-      {store.ui.menubar && (
-        <NotepadMenuBar
-          dirty={document.dirty}
-          readOnly={effectiveReadOnly}
-          recordingMacro={store.macro.recording}
-          recordedSteps={store.macro.buffer.length}
-          hasRecordedBuffer={store.macro.buffer.length > 0}
-          recentFiles={recentFiles.map((r) => r.path)}
-          savedMacros={store.macro.saved.map((m) => ({ name: m.name, shortcut: m.key }))}
-          documents={menuDocuments}
-          checks={menuChecks}
-          capabilities={{ pinTabs: hostCtx.host !== "workspace" }}
-          onCommand={(id) => void actions.registry.execute(id)}
-          onOpenRecent={(path) => void viewerTabHost.openFile(path, hostCtx)}
-          onOpenAllRecent={() => void actions.registry.execute("file.openAllRecentFiles")}
-          onClearRecent={() => void actions.registry.execute("file.clearRecentFiles")}
-          onOpenSavedMacro={(name) => {
-            const macro = useNotepadStore.getState().macro.saved.find((m) => m.name === name);
-            if (macro) void actions.sessionAndMacroHelpers.runSavedMacro(macro);
-          }}
-          onValidateMacros={() => void actions.registry.execute("tools.validateMacros")}
-          onActivateDocument={(targetDocKey) => viewerTabHost.activateDoc(targetDocKey, hostCtx)}
-        />
-      )}
+      <div className="np-command-row">
+        {store.ui.menubar && (
+          <NotepadMenuBar
+            dirty={document.dirty}
+            readOnly={effectiveReadOnly}
+            recordingMacro={store.macro.recording}
+            recordedSteps={store.macro.buffer.length}
+            hasRecordedBuffer={store.macro.buffer.length > 0}
+            recentFiles={recentFiles.map((r) => r.path)}
+            savedMacros={store.macro.saved.map((m) => ({ name: m.name, shortcut: m.key }))}
+            documents={menuDocuments}
+            checks={menuChecks}
+            capabilities={{ pinTabs: hostCtx.host !== "workspace" }}
+            onCommand={(id) => void actions.registry.execute(id)}
+            onOpenRecent={(path) => void viewerTabHost.openFile(path, hostCtx)}
+            onOpenAllRecent={() => void actions.registry.execute("file.openAllRecentFiles")}
+            onClearRecent={() => void actions.registry.execute("file.clearRecentFiles")}
+            onOpenSavedMacro={(name) => {
+              const macro = useNotepadStore.getState().macro.saved.find((m) => m.name === name);
+              if (macro) void actions.sessionAndMacroHelpers.runSavedMacro(macro);
+            }}
+            onValidateMacros={() => void actions.registry.execute("tools.validateMacros")}
+            onActivateDocument={(targetDocKey) => viewerTabHost.activateDoc(targetDocKey, hostCtx)}
+          />
+        )}
 
-      {store.ui.toolbar && (
-        <NotepadToolbar
-          dirty={document.dirty}
-          readOnly={effectiveReadOnly}
-          large={document.large}
-          saving={document.saving}
-          wrap={prefs.wrap}
-          allSymbols={allSymbolsOn}
-          split={docState.split}
-          syncScroll={docState.syncScrollV || docState.syncScrollH}
-          hasRecordedBuffer={store.macro.buffer.length > 0}
-          panels={{
-            minimap: store.panels.minimap.open,
-            doclist: store.panels.doclist.open,
-            chars: store.panels.chars.open,
-          }}
-          recordingMacro={store.macro.recording}
-          onCommand={(id) => void actions.registry.execute(id)}
-        />
-      )}
+        {store.ui.toolbar && (
+          <NotepadToolbar
+            dirty={document.dirty}
+            readOnly={effectiveReadOnly}
+            large={document.large}
+            saving={document.saving}
+            wrap={prefs.wrap}
+            allSymbols={allSymbolsOn}
+            split={docState.split}
+            syncScroll={docState.syncScrollV || docState.syncScrollH}
+            hasRecordedBuffer={store.macro.buffer.length > 0}
+            panels={{
+              minimap: store.panels.minimap.open,
+              doclist: store.panels.doclist.open,
+              chars: store.panels.chars.open,
+            }}
+            recordingMacro={store.macro.recording}
+            onCommand={(id) => void actions.registry.execute(id)}
+          />
+        )}
+      </div>
 
       {document.large && !docState.largeEditConfirmed && (
         <div className="fv-banner info" data-testid="viewer-large-file">

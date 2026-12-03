@@ -171,7 +171,12 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
     save();
   }}>
     <div className="taoffice-project-toolbar">
-      <WorkspaceFileSlot />
+      <WorkspaceFileSlot fileItems={source.saveCopy ? [{
+        label: label("保存副本", "Save a copy"), disabled: !draft.dirty || draft.saving, onClick: save,
+      }] : []} groups={[{ label: label("项目", "Project"), children: [
+        { label: label("重算排程", "Recalculate schedule"), disabled: !source.saveCopy || !model || draft.saving, onClick: calculate },
+        { label: label("清除任务筛选", "Clear task filter"), disabled: !filter, onClick: () => { setFilter(""); setPage(0); } },
+      ] }]} />
       <h2>{project.title || source.name}</h2>
       <input type="search" className="taomni-input" data-testid="taoffice-project-filter"
         aria-label={label("筛选任务", "Filter tasks")} placeholder={label("筛选任务", "Filter tasks")} value={filter}

@@ -67,11 +67,13 @@ describe("NotepadEditor UI workbench", () => {
       />,
     );
 
-    // Menu bar has strictly the 9 expected menus and no Language/Plugins/Run menus
-    const menuButtons = Array.from(screen.getByTestId("notepad-menubar").querySelectorAll("button"));
-    expect(menuButtons).toHaveLength(9);
+    expect(screen.getByTestId("notepad-menubar").querySelectorAll("button")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("notepad-main-menu"));
+    expect(screen.getByTestId("notepad-main-menu-popup").querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(9);
     expect(screen.queryByTestId("notepad-menu-language")).toBeNull();
     expect(screen.queryByTestId("notepad-menu-plugins")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "Escape" });
 
     // Primary editor testid & save button state preserved for QA contracts
     expect(screen.getByTestId("viewer-editor")).toBeInTheDocument();
@@ -137,12 +139,14 @@ describe("NotepadEditor UI workbench", () => {
     render(<NotepadEditor document={doc} onError={vi.fn()} onCursorChange={vi.fn()} />);
 
     // Saved macro click runs saved macro's steps ("HI!"), not buffer ("WRONG").
+    fireEvent.click(screen.getByTestId("notepad-main-menu"));
     fireEvent.click(screen.getByTestId("notepad-menu-macro"));
     fireEvent.click(screen.getByTestId("notepad-menu-macro-SayHi"));
     expect(useDocumentStore.getState().documents[doc.key].content).toContain("HI!");
     expect(useDocumentStore.getState().documents[doc.key].content).not.toContain("WRONG");
 
     // Distraction-free sets focus mode and shows floating Exit button
+    fireEvent.click(screen.getByTestId("notepad-main-menu"));
     fireEvent.click(screen.getByTestId("notepad-menu-view"));
     fireEvent.click(screen.getByTestId("notepad-menu-item-view.distractionFree"));
     expect(useNotepadStore.getState().viewMode).toBe("focus");
@@ -173,6 +177,7 @@ describe("NotepadEditor UI workbench", () => {
         onActivateDocument={vi.fn()}
       />,
     );
+    fireEvent.click(screen.getByTestId("notepad-main-menu"));
     fireEvent.click(screen.getByTestId("notepad-menu-file"));
     expect(screen.getByTestId("notepad-menu-item-file.save")).toBeDisabled();
     expect(screen.getByTestId("notepad-menu-item-file.saveAs")).not.toBeDisabled();

@@ -328,7 +328,14 @@ export default function PdfViewer({ document: source, active, api }) {
   return <div className="taoffice-pdf" data-testid="taoffice-pdf" onKeyDown={onViewerKey}>
     <style>{styles}</style>
     <div className="taoffice-pdf-toolbar" role="group" aria-label={label("PDF 文件操作", "PDF file actions")}>
-      <WorkspaceFileSlot />
+      <WorkspaceFileSlot fileItems={[
+        ...(draft.original ? [{ label: label("保存", "Save"), disabled: !draft.dirty || draft.saving, onClick: () => void draft.save().catch(() => {}) }] : []),
+        ...(source.openDrafts ? [{ label: label("恢复草稿…", "Recover draft…"), disabled: draft.saving, onClick: source.openDrafts }] : []),
+      ]} groups={[{ label: label("视图", "View"), children: [
+        { label: label("适应宽度", "Fit width"), disabled: !pdf, checked: zoom === null, onClick: () => setZoom(null) },
+        { label: label("上一页", "Previous page"), disabled: currentPage <= 1, onClick: () => go(currentPage - 1) },
+        { label: label("下一页", "Next page"), disabled: currentPage >= pageCount, onClick: () => go(currentPage + 1) },
+      ] }]} />
       {draft.original && <Button data-testid="taoffice-document-save" variant="primary"
         disabled={!draft.dirty} busy={draft.saving} onClick={() => void draft.save().catch(() => {})}>
         {label("保存", "Save")}
