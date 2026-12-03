@@ -19468,6 +19468,57 @@ controls:
   - id: taoffice-pdf-rotate
     selector: '[data-testid="taoffice-pdf-rotate"]'
     kind: interactive
+  - id: taoffice-pdf-context-menu
+    selector: '[data-testid="taoffice-pdf-context-menu"]'
+    kind: display
+  - id: taoffice-pdf-context-copy
+    selector: '[data-testid="taoffice-pdf-context-copy"]'
+    kind: interactive
+  - id: taoffice-pdf-context-highlight
+    selector: '[data-testid="taoffice-pdf-context-highlight"]'
+    kind: interactive
+  - id: taoffice-pdf-context-underline
+    selector: '[data-testid="taoffice-pdf-context-underline"]'
+    kind: interactive
+  - id: taoffice-pdf-context-strikeout
+    selector: '[data-testid="taoffice-pdf-context-strikeout"]'
+    kind: interactive
+  - id: taoffice-pdf-context-rotate-right
+    selector: '[data-testid="taoffice-pdf-context-rotate-right"]'
+    kind: interactive
+  - id: taoffice-pdf-context-rotate-left
+    selector: '[data-testid="taoffice-pdf-context-rotate-left"]'
+    kind: interactive
+  - id: taoffice-pdf-context-select-tool
+    selector: '[data-testid="taoffice-pdf-context-select-tool"]'
+    kind: interactive
+  - id: taoffice-pdf-context-hand-tool
+    selector: '[data-testid="taoffice-pdf-context-hand-tool"]'
+    kind: interactive
+  - id: taoffice-pdf-context-fit
+    selector: '[data-testid="taoffice-pdf-context-fit"]'
+    kind: interactive
+  - id: taoffice-pdf-context-find
+    selector: '[data-testid="taoffice-pdf-context-find"]'
+    kind: interactive
+  - id: taoffice-pdf-context-toggle-nav
+    selector: '[data-testid="taoffice-pdf-context-toggle-nav"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-rotate-right
+    selector: '[data-testid="taoffice-pdf-thumb-rotate-right"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-rotate-left
+    selector: '[data-testid="taoffice-pdf-thumb-rotate-left"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-move-earlier
+    selector: '[data-testid="taoffice-pdf-thumb-move-earlier"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-move-later
+    selector: '[data-testid="taoffice-pdf-thumb-move-later"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-delete
+    selector: '[data-testid="taoffice-pdf-thumb-delete"]'
+    kind: interactive
   - id: taoffice-pdf-page-error
     selector: '[data-testid="taoffice-pdf-page-error"]'
     kind: display

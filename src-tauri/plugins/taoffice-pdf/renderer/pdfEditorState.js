@@ -27,8 +27,9 @@ export function changePageLayout(layout, pageNumber, action) {
   const item = layout[index];
   if (!item) return layout;
   const next = layout.slice();
-  if (action === "rotate") {
-    next[index] = { ...item, rotation: (item.rotation + 90) % 360 };
+  if (action === "rotate" || action === "rotate-ccw") {
+    const delta = action === "rotate-ccw" ? 270 : 90;
+    next[index] = { ...item, rotation: (item.rotation + delta) % 360 };
   } else {
     const destination = index + (action === "earlier" ? -1 : 1);
     if (destination < 0 || destination >= next.length) return layout;

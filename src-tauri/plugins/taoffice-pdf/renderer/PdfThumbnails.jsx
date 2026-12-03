@@ -43,7 +43,7 @@ function PdfThumbnail({ pdf, number, rotation, active, formRevision }) {
   return <canvas ref={canvas} aria-hidden="true" data-ready={ready} />;
 }
 
-export function PdfThumbnails({ pdf, layout, page, active, formRevision, initialFocus, onSelect, label }) {
+export function PdfThumbnails({ pdf, layout, page, active, formRevision, initialFocus, onSelect, onContextMenu, label }) {
   const selected = React.useRef(null);
   const focusSelection = React.useRef(initialFocus);
   const heading = label("页面缩略图", "Page thumbnails");
@@ -61,7 +61,22 @@ export function PdfThumbnails({ pdf, layout, page, active, formRevision, initial
     role="listbox" aria-label={heading} aria-orientation="vertical"
     onKeyDown={(event) => {
       if (!active || event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey
-        || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        || event.ctrlKey || event.metaKey) return;
+      if (onContextMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+        const button = event.target.closest('[data-testid="taoffice-pdf-thumbnail"]');
+        if (button) {
+          event.preventDefault();
+          event.stopPropagation();
+          onContextMenu({
+            position: Number(button.dataset.page),
+            sourceNumber: Number(button.dataset.sourcePage),
+            trigger: button,
+            point: null,
+          });
+        }
+        return;
+      }
+      if (event.shiftKey) return;
       const next = thumbnailTarget(event.key, page, layout.length);
       if (next === null) return;
       event.preventDefault();
@@ -77,6 +92,19 @@ export function PdfThumbnails({ pdf, layout, page, active, formRevision, initial
       return <Button key={number} ref={current ? selected : null} role="option" aria-selected={current}
         aria-label={label(`第 ${position} 页`, `Page ${position}`)} tabIndex={current ? 0 : -1}
         data-testid="taoffice-pdf-thumbnail" data-page={position} data-source-page={number}
+        onContextMenu={(event) => {
+          if (!onContextMenu) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.focus({ preventScroll: true });
+          if (position !== page) onSelect(position);
+          onContextMenu({
+            position,
+            sourceNumber: number,
+            trigger: event.currentTarget,
+            point: event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null,
+          });
+        }}
         onClick={(event) => {
           if (position !== page) {
             focusSelection.current = event.currentTarget === document.activeElement;

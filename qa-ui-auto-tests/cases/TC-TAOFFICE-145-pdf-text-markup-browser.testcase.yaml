@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-MNU-02]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-MNU-02, UI-POP-01]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -63,6 +63,26 @@ steps:
 - click: '[data-testid="taoffice-pdf-highlight-color"]'
 - click: '[data-testid="taoffice-pdf-highlight-color-yellow"]'
 - assert_attribute: {selector: '[data-testid="taoffice-pdf-highlight-color"]', name: aria-label, equals: 'Highlight color · Yellow'}
+- drag_to:
+    from: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(1)'
+    to: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(2)'
+- right_click: '[data-testid="taoffice-pdf-viewport"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-copy"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-strikeout"]'
+- screenshot: pdf-text-context.png
+- press: {selector: '[data-testid="taoffice-pdf-context-menu"]', key: Escape}
+- wait_for: {selector: '[data-testid="taoffice-pdf-context-menu"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
+- click: '[data-testid="taoffice-pdf-context-copy"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
+- click: '[data-testid="taoffice-pdf-context-strikeout"]'
+- assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="strikeout"] line', equal: 2}
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -93,6 +113,20 @@ verification:
     - {step: 38, expectation: Undo removes the strikethrough.}
     - {step: 42, expectation: Export preserves the original bytes.}
     results: [13, 29, 32, 34, 36, 38, 42]
+  - id: selection-context-menu
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Right-clicking or pressing Shift+F10 on selected PDF text preserves the selection, returns focus to the viewport on Escape, copies the selected text, and applies strikethrough from the context menu.
+    actions: [50, 51, 56, 59, 61, 63, 65]
+    checkpoints:
+    - {step: 52, expectation: Right-clicking selected PDF text opens the context menu.}
+    - {step: 53, expectation: The selected-text context menu exposes Copy.}
+    - {step: 54, expectation: The selected-text context menu exposes Strikethrough.}
+    - {step: 58, expectation: Escape closes the menu and restores focus to the PDF viewport.}
+    - {step: 60, expectation: Shift+F10 reopens the selected-text context menu.}
+    - {step: 62, expectation: Clicking Copy returns focus to the PDF viewport.}
+    - {step: 66, expectation: Context-menu Strikethrough marks both selected text lines.}
+    - {step: 67, expectation: Focus returns to the PDF viewport after applying the markup.}
+    results: [52, 53, 54, 58, 60, 62, 66, 67]
   visual:
   - {check: Separate text markup per line, method: automated, reason: Checks two polygons or lines for the actual text range and captures the PDF.}
   native:

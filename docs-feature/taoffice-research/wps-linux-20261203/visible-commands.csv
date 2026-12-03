@@ -810,25 +810,25 @@ pdf,文件,9,文档属性,已见,pdf/file.webp,,待逐项核对,,TASK-20
 pdf,文件,10,帮助,已见,pdf/file.webp,,待逐项核对,,TASK-20
 pdf,文件,11,设置,已见,pdf/file.webp,,待逐项核对,,TASK-20
 pdf,文件,12,退出,已见,pdf/file.webp,,待逐项核对,,TASK-20
-pdf,右键/页面,1,右旋转,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
-pdf,右键/页面,2,左旋转,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
-pdf,右键/页面,3,选择工具,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
-pdf,右键/页面,4,手型工具,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
+pdf,右键/页面,1,右旋转,已执行并读回,pdf/context-page.webp,,页面右键支持向右旋转 90° 并保持焦点回到视口,TC-TAOFFICE-148,TASK-20
+pdf,右键/页面,2,左旋转,已执行并读回,pdf/context-page.webp,,页面右键支持向左旋转 90° 并保持焦点回到视口,TC-TAOFFICE-148,TASK-20
+pdf,右键/页面,3,选择工具,已执行并读回,pdf/context-page.webp,,页面右键支持单选切换选择文本工具并同步功能区按压态,TC-TAOFFICE-148,TASK-20
+pdf,右键/页面,4,手型工具,已执行并读回,pdf/context-page.webp,,页面右键支持单选切换手型工具并同步功能区按压态,TC-TAOFFICE-148,TASK-20
 pdf,右键/页面,5,编辑内容,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
 pdf,右键/页面,6,PDF转换,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
 pdf,右键/页面,7,提取和识别,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
 pdf,右键/页面,8,添加书签,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
-pdf,右键/页面,9,隐藏导航窗格,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
+pdf,右键/页面,9,隐藏导航窗格,已执行并读回,pdf/context-page.webp,,页面右键支持显示与隐藏缩略图导航窗格,TC-TAOFFICE-148,TASK-20
 pdf,右键/页面,10,页面属性,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
 pdf,右键/页面,11,调整页面大小,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
 pdf,右键/页面,12,字数统计,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
 pdf,右键/页面,13,WPS_AI,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
 pdf,右键/页面,14,打印,已见,pdf/context-page.webp,,待逐项核对,,TASK-20
-pdf,右键/选中文字,1,复制,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
+pdf,右键/选中文字,1,复制,已执行并读回,pdf/context-text.webp,,选中文字右键保留选区并复制所选正文,TC-TAOFFICE-146,TASK-20
 pdf,右键/选中文字,2,全选,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
-pdf,右键/选中文字,3,高亮附注,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
-pdf,右键/选中文字,4,下划线附注,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
-pdf,右键/选中文字,5,删除线附注,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
+pdf,右键/选中文字,3,高亮附注,已执行并读回,pdf/context-text.webp,,选中文字右键复用当前高亮色板并保留选区,TC-TAOFFICE-146,TASK-20
+pdf,右键/选中文字,4,下划线附注,已执行并读回,pdf/context-text.webp,,选中文字右键对选区施加下划线标注,TC-TAOFFICE-146,TASK-20
+pdf,右键/选中文字,5,删除线附注,已执行并读回,pdf/context-text.webp,,选中文字右键对选区施加删除线并经 PdfCraft 写回重开,TC-TAOFFICE-146,TASK-20
 pdf,右键/选中文字,6,编辑内容,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
 pdf,右键/选中文字,7,擦除,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
 pdf,右键/选中文字,8,超链接,已见,pdf/context-text.webp,,待逐项核对,,TASK-20
@@ -839,10 +839,10 @@ pdf,右键/页面缩略图,1,放大缩略图,已见,pdf/context-thumbnail.webp,,
 pdf,右键/页面缩略图,2,缩小缩略图,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
 pdf,右键/页面缩略图,3,插入页面,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
 pdf,右键/页面缩略图,4,替换页面,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
-pdf,右键/页面缩略图,5,删除页面,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
+pdf,右键/页面缩略图,5,删除页面,已执行并读回,pdf/context-thumbnail.webp,,缩略图右键复用页面删除命令并受权限与末页约束,TC-TAOFFICE-148,TASK-20
 pdf,右键/页面缩略图,6,提取页面,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
-pdf,右键/页面缩略图,7,右旋转,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
-pdf,右键/页面缩略图,8,左旋转,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
+pdf,右键/页面缩略图,7,右旋转,已执行并读回,pdf/context-thumbnail.webp,,缩略图右键支持按目标页向右旋转并支持 Shift+F10,TC-TAOFFICE-148,TASK-20
+pdf,右键/页面缩略图,8,左旋转,已执行并读回,pdf/context-thumbnail.webp,,缩略图右键支持按目标页向左旋转并受权限约束,TC-TAOFFICE-148,TASK-20
 pdf,右键/页面缩略图,9,页面属性,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
 pdf,右键/页面缩略图,10,调整页面大小,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20
 pdf,右键/页面缩略图,11,打印,已见,pdf/context-thumbnail.webp,,待逐项核对,,TASK-20

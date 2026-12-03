@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-pdf, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-KEY-06, UI-MNU-02]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-KEY-06, UI-MNU-02, UI-POP-01]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -44,8 +44,19 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="underline"] line', equal: 2}
 - click: '[data-testid="taoffice-pdf-text-markup-highlight"]'
 - assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="highlight"][data-color="#A0C4FF"] polygon', equal: 2}
-- click: '[data-testid="taoffice-pdf-text-markup-strikeout"]'
+- right_click: '[data-testid="taoffice-pdf-viewport"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-copy"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-strikeout"]'
+- screenshot: pdf-text-context-native.png
+- press: {selector: '[data-testid="taoffice-pdf-context-menu"]', key: Escape}
+- wait_for: {selector: '[data-testid="taoffice-pdf-context-menu"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
+- click: '[data-testid="taoffice-pdf-context-strikeout"]'
 - assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="strikeout"] line', equal: 2}
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
 - press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Control+s, macos_key: Meta+s}
 - assert_text: {selector: '[data-testid="taoffice-pdf-save-output"]', contains: Saved report.pdf}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -67,28 +78,31 @@ verification:
   review: reviewed
   requirements:
   - id: selected-text-command-focus
-    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-MNU-02]
-    requirement: Native ribbon commands act on the selected PDF text, with keyboard menu activation and focus return.
-    actions: [19, 21, 22, 26, 29, 31, 33]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-MNU-02, UI-POP-01]
+    requirement: Native ribbon and selected-text context-menu commands act on the selected PDF text with keyboard activation and focus return.
+    actions: [19, 21, 22, 26, 29, 31, 33, 38, 41, 43]
     checkpoints:
     - {step: 20, expectation: The underline command is unavailable while the page has no selection.}
     - {step: 23, expectation: Choosing the blue preset returns focus to the menu trigger.}
     - {step: 27, expectation: The native canvas range contains both lines.}
     - {step: 30, expectation: Enter marks both selected lines with underline.}
     - {step: 32, expectation: Highlight preserves the same two selected lines and blue preset.}
-    - {step: 34, expectation: Strikethrough follows both selected lines.}
-    results: [20, 23, 27, 30, 32, 34]
+    - {step: 34, expectation: Right-clicking the selected text opens the context menu.}
+    - {step: 40, expectation: Escape closes the menu and restores focus to the PDF viewport.}
+    - {step: 44, expectation: Context-menu Strikethrough follows both selected lines.}
+    - {step: 45, expectation: Focus returns to the PDF viewport after context-menu markup.}
+    results: [20, 23, 27, 30, 32, 34, 40, 44, 45]
   - id: saved-text-markup
     ui_standard: [UI-KEY-02]
     requirement: Save writes all three annotation subtypes back to the original page.
-    actions: [35, 37, 41, 45]
+    actions: [46, 48, 52, 56]
     checkpoints:
-    - {step: 36, expectation: The plugin confirms the original path save.}
-    - {step: 44, expectation: The first page has no saved annotations.}
-    - {step: 47, expectation: The second page contains an underline annotation.}
-    - {step: 48, expectation: The second page contains a highlight annotation.}
-    - {step: 49, expectation: The second page contains a strikethrough annotation.}
-    results: [36, 44, 47, 48, 49]
+    - {step: 47, expectation: The plugin confirms the original path save.}
+    - {step: 55, expectation: The first page has no saved annotations.}
+    - {step: 58, expectation: The second page contains an underline annotation.}
+    - {step: 59, expectation: The second page contains a highlight annotation.}
+    - {step: 60, expectation: The second page contains a strikethrough annotation.}
+    results: [47, 55, 58, 59, 60]
   visual:
   - {check: Text markup after reopening, method: automated, reason: The report captures the original file reopened with all three persisted annotation subtypes.}
   native:
