@@ -87,7 +87,7 @@ steps:
 - press: Enter
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
 - assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Illustrated appendix}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Illustrated appendix, method: paste}
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: ''}
 - press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
