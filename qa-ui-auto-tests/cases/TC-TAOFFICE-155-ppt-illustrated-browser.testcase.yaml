@@ -98,6 +98,43 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
 - click: '[data-testid="taoffice-ppt-hide-slide"]'
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- screenshot: ppt-picture-context.png
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]', key: Shift+F10}
+- click: '[data-testid="taoffice-ppt-context-bring-front"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- right_click: '[data-testid="taoffice-ppt-preview"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- screenshot: ppt-slide-context.png
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas"]'
+- right_click: '[data-testid="taoffice-ppt-preview"]'
+- click: '[data-testid="taoffice-ppt-context-insert-textbox"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: Canvas menu note}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- screenshot: ppt-object-context.png
+- click: '[data-testid="taoffice-ppt-context-animate"]'
+- wait_for: '[data-testid="taoffice-ppt-animation-pane"]'
+- click: '[data-testid="taoffice-ppt-animation-close"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-context-layout"]'
+- wait_for: '[data-testid="taoffice-ppt-master-view"]'
+- click: '[data-testid="taoffice-ppt-master-exit"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -148,6 +185,25 @@ verification:
     - {step: 82, expectation: "Slide show from beginning starts at the unhidden first slide."}
     - {step: 90, expectation: "Hiding and unhiding a clean visible slide restores clean status."}
     results: [36, 38, 41, 42, 44, 45, 47, 48, 51, 52, 54, 56, 59, 64, 67, 72, 76, 79, 82, 90]
+  - id: slide-object-and-background-menus
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Picture, text box, slide background, and thumbnail Layout context menus operate on the clicked target, restore focus on Escape or panel close, and persist edits cleanly.
+    actions: [91, 94, 96, 97, 99, 101, 103, 106, 108, 109, 111, 112, 114, 117, 119, 121, 122, 124, 126]
+    checkpoints:
+    - {step: 92, expectation: Right-clicking a slide picture opens the canvas context menu.}
+    - {step: 95, expectation: Escape closes the picture menu and returns focus to Picture 4.}
+    - {step: 98, expectation: Bring to Front from Shift+F10 marks the presentation dirty.}
+    - {step: 100, expectation: Undo restores the clean state.}
+    - {step: 104, expectation: Right-clicking empty slide background opens the slide context menu.}
+    - {step: 107, expectation: Escape returns focus to the slide canvas.}
+    - {step: 110, expectation: Insert text box from the slide menu opens inline text editing.}
+    - {step: 113, expectation: Escape from text editing focuses the new Canvas menu note box.}
+    - {step: 118, expectation: Animation Pane opens from the text box context menu.}
+    - {step: 120, expectation: Closing Animation Pane returns focus to Canvas menu note.}
+    - {step: 123, expectation: Thumbnail Layout opens Slide Master view.}
+    - {step: 125, expectation: Exiting Slide Master returns focus to the triggering thumbnail.}
+    - {step: 127, expectation: Saving the new text box clears the dirty state.}
+    results: [92, 95, 98, 100, 104, 107, 110, 113, 118, 120, 123, 125, 127]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

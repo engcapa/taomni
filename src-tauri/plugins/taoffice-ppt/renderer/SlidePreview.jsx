@@ -195,7 +195,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     description={description} busy={busy}>
     {(extent) => canvas ? <SlideCanvas key={slideId} extent={extent} active={active}
       onEditing={setEditor} boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
-      connector={canvas.connector} connections={canvas.connections}
+      connector={canvas.connector} connections={canvas.connections} actions={canvas.actions}
       onSelect={canvas.onSelect} textCommands={canvas.textCommands} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
       platform={platform} label={label}>{content}</SlideCanvas> : content}
   </SlideViewport> : null;

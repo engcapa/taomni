@@ -25,6 +25,9 @@ export function SlideThumbnailMenu({ request, close, commands, count, limit, lab
         trigger.focus({ preventScroll: true });
         commands.toggleHidden();
       } },
+    { label: "", separator: true },
+    { label: label("版式…", "Layout…"), disabled: !commands.openLayout || commands.busy,
+      testId: "taoffice-ppt-context-layout", onClick: () => commands.openLayout(trigger) },
   ];
   return <>
     {request.point && <span ref={setPoint} aria-hidden="true" style={{

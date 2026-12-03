@@ -6,11 +6,13 @@ import { slideListMarkers } from "./slideParagraphList.js";
 import { slideEditText } from "./slideTextFormat.js";
 import { editShapeFrame, shapeFrameKey, shapeFrameStyle } from "./presentationTransforms.js";
 import { useCanvasTransform } from "./useCanvasTransform.js";
+import { SlideCanvasMenu, slideCanvasMenuAvailable } from "./SlideCanvasMenu.jsx";
 
 const { React } = globalThis.__taomniHost;
 
 export function SlideCanvas({ extent, active, boxes, draft, requested, label, dimensions, path, busy, platform,
-  connector, connections = [], onSelect, onEditing, textCommands, children }) {
+  connector, connections = [], onSelect, onEditing, textCommands, actions, children }) {
+  const canvasRef = React.useRef(null);
   const input = React.useRef(null);
   const textClick = React.useRef(null);
   const buttons = React.useRef(new Map());
@@ -19,6 +21,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
   const focusedConnector = React.useRef(false);
   const [selected, setSelected] = React.useState(null);
   const [editing, setEditing] = React.useState(null);
+  const [menu, setMenu] = React.useState(null);
   const objects = connector ? boxes.filter(({ connectable }) => connectable)
     : boxes.filter(({ paragraphs, move, resize }) => paragraphs.length || move || resize);
   const available = objects.some(({ id }) => id === selected) ? selected : objects[0]?.id;
@@ -75,6 +78,9 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
   React.useEffect(() => {
     if (!active || (editing && !boxes.some(({ id }) => id === editing))) setEditing(null);
   }, [active, boxes, editing]);
+  React.useEffect(() => {
+    setMenu(null);
+  }, [active, path, connector]);
 
   const staysInEditor = (box, target) => {
     if (!target) return false;
@@ -125,8 +131,48 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
     }
   }
 
-  return <div className="taoffice-ppt-canvas" data-testid="taoffice-ppt-canvas"
-    data-connectors={connections.map(({ start, end }) => start + ":" + end).join(" ")}>
+  function openObjectMenu(event, box, pointer) {
+    if (!active || connector || !slideCanvasMenuAvailable()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const trigger = buttons.current.get(box.id) ?? event.currentTarget;
+    setSelected(box.id);
+    onSelect?.(box.id);
+    trigger?.focus?.({ preventScroll: true });
+    setMenu({
+      kind: box.picture ? "picture" : "object",
+      box,
+      trigger,
+      startEdit: start,
+      point: pointer && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null,
+    });
+  }
+
+  function openBackgroundMenu(event, pointer) {
+    if (!active || connector || editingBox || !slideCanvasMenuAvailable()) return;
+    if (event.target instanceof Element && event.target.closest(".taoffice-ppt-canvas-box")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const trigger = canvasRef.current;
+    trigger?.focus?.({ preventScroll: true });
+    setMenu({
+      kind: "background",
+      box: null,
+      trigger,
+      point: pointer && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null,
+    });
+  }
+
+  return <div ref={canvasRef} tabIndex={-1} className="taoffice-ppt-canvas" data-testid="taoffice-ppt-canvas"
+    data-connectors={connections.map(({ start, end }) => start + ":" + end).join(" ")}
+    onContextMenu={(event) => openBackgroundMenu(event, true)}
+    onKeyDown={(event) => {
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      const isMenuKey = event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
+      if (isMenuKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        openBackgroundMenu(event, false);
+      }
+    }}>
     {children}
     {active && <div className="taoffice-ppt-canvas-objects">
       {objects.map((box, index) => {
@@ -193,7 +239,14 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
                 onSelect?.(box.id);
               }
             }}
+            onContextMenu={(event) => openObjectMenu(event, box, true)}
             onDoubleClick={() => { if (!connector) start(box); }} onKeyDown={(event) => {
+              if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229
+                && !event.ctrlKey && !event.metaKey && !event.altKey
+                && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+                openObjectMenu(event, box, false);
+                return;
+              }
               if (connector || !box.move || !transform.nudge(event, box, frame, false)) navigate(event, box, index);
             }} />
             {!connector && box.id === selected && box.resize && <IconButton className="taomni-btn taoffice-ppt-canvas-resize"
@@ -211,5 +264,7 @@ export function SlideCanvas({ extent, active, boxes, draft, requested, label, di
         </div>;
       })}
     </div>}
+    {menu && <SlideCanvasMenu request={menu} close={() => setMenu(null)} actions={actions}
+      path={path} draft={draft} busy={busy} label={label} platform={platform} />}
   </div>;
 }

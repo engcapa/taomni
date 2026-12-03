@@ -19,6 +19,7 @@ function effectName(effect, label) {
 export function useSlideAnimationEditor({ slide, draft, boxes, selection, available, editable, active, label }) {
   const id = React.useId();
   const trigger = React.useRef(null);
+  const opener = React.useRef(null);
   const targetInput = React.useRef(null);
   const closeButton = React.useRef(null);
   const [open, setOpen] = React.useState(false);
@@ -46,7 +47,16 @@ export function useSlideAnimationEditor({ slide, draft, boxes, selection, availa
 
   function close() {
     setOpen(false);
-    if (active && trigger.current?.getClientRects().length) trigger.current.focus({ preventScroll: true });
+    const targetControl = opener.current?.getClientRects?.().length ? opener.current : trigger.current;
+    opener.current = null;
+    if (active && targetControl?.getClientRects?.().length) targetControl.focus({ preventScroll: true });
+  }
+
+  function openFor(shapeId, origin) {
+    if (!available) return;
+    opener.current = origin ?? null;
+    if (shapeId && names.has(shapeId)) setChoice({ path: slide.path, id: shapeId, after: selection });
+    setOpen(true);
   }
 
   function update(next) {
@@ -56,9 +66,10 @@ export function useSlideAnimationEditor({ slide, draft, boxes, selection, availa
   }
 
   return {
+    openFor,
     controls: (preview) => <div className="taoffice-ppt-transition-controls">
       <Button ref={trigger} data-testid="taoffice-ppt-animation-open" aria-expanded={open && available}
-        aria-controls={id} disabled={!available} onClick={() => open ? close() : setOpen(true)}>
+        aria-controls={id} disabled={!available} onClick={() => { opener.current = null; if (open) close(); else setOpen(true); }}>
         <Sparkles size={14} aria-hidden="true" />{label("动画窗格", "Animation Pane")}
       </Button>
       <Button data-testid="taoffice-ppt-animation-preview" disabled={!available || effect === "none"}

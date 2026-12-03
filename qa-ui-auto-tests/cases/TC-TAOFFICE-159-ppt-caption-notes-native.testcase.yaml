@@ -230,6 +230,55 @@ steps:
       hidden: false
       notes: [Explain the crop during review]
     preserve_parts: [ppt/media/image1.png]
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- right_click: '[data-testid="taoffice-ppt-preview"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas"]'
+- right_click: '[data-testid="taoffice-ppt-preview"]'
+- click: '[data-testid="taoffice-ppt-context-insert-textbox"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: Canvas menu note, method: paste}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- click: '[data-testid="taoffice-ppt-context-animate"]'
+- wait_for: '[data-testid="taoffice-ppt-animation-pane"]'
+- click: '[data-testid="taoffice-ppt-animation-close"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- click: '[data-testid="taoffice-ppt-context-layout"]'
+- wait_for: '[data-testid="taoffice-ppt-master-view"]'
+- click: '[data-testid="taoffice-ppt-master-exit"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: true
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Canvas menu note]}
+    preserve_parts: [ppt/media/image1.png]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -300,6 +349,24 @@ verification:
     - {step: 132, expectation: "Hiding and unhiding a clean visible slide restores clean status."}
     - {step: 136, expectation: "Re-saving the hidden first slide writes show=0 on the relationship-ordered first slide with all notes and media preserved."}
     results: [83, 86, 91, 97, 102, 110, 113, 115, 119, 127, 132, 136]
+  - id: canvas-and-layout-context-menus
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Picture, slide background, text box, and thumbnail Layout context menus operate on the clicked target, restore focus cleanly, and save the inserted text box to disk while retaining hidden slides, notes, drawings, and groups.
+    actions: [137, 139, 141, 143, 145, 147, 148, 150, 151, 153, 154, 156, 158, 159, 161, 163]
+    checkpoints:
+    - {step: 138, expectation: "Right-clicking Picture 4 opens the canvas context menu."}
+    - {step: 140, expectation: "Escape restores focus to Picture 4."}
+    - {step: 144, expectation: "Right-clicking the blank Slide 3 background opens the slide menu."}
+    - {step: 146, expectation: "Escape restores focus to the slide canvas."}
+    - {step: 149, expectation: "Insert text box from the slide menu opens inline editing."}
+    - {step: 152, expectation: "Escape focuses the created Canvas menu note box."}
+    - {step: 155, expectation: "Animation Pane opens from the object context menu."}
+    - {step: 157, expectation: "Closing Animation Pane returns focus to Canvas menu note."}
+    - {step: 160, expectation: "Thumbnail Layout opens Slide Master view."}
+    - {step: 162, expectation: "Exiting Slide Master restores focus to Slide 3 thumbnail."}
+    - {step: 164, expectation: "Save clears the dirty flag."}
+    - {step: 165, expectation: "The saved PPTX persists Canvas menu note on Slide 3 while retaining hidden Slide 1, notes, pictures, and groups."}
+    results: [138, 140, 144, 146, 149, 152, 155, 157, 160, 162, 164, 165]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

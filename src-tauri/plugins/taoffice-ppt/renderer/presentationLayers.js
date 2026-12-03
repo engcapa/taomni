@@ -28,6 +28,18 @@ export function movePictureLayer(order, id, direction) {
   return items.join(",");
 }
 
+export function movePictureLayerEdge(order, id, edge) {
+  const items = order ? order.split(",") : [];
+  const index = items.indexOf(id);
+  if (index < 0) return order;
+  const target = edge === "front" ? items.length - 1 : 0;
+  if (index === target) return order;
+  items.splice(index, 1);
+  if (edge === "front") items.push(id);
+  else items.unshift(id);
+  return items.join(",");
+}
+
 export function sortCanvasBoxes(boxes, order) {
   if (!order) return boxes;
   const position = new Map(order.split(",").map((id, index) => [id, index]));

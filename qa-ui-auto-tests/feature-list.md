@@ -17699,6 +17699,51 @@ controls:
   - id: taoffice-ppt-context-hide
     selector: '[data-testid="taoffice-ppt-context-hide"]'
     kind: interactive
+  - id: taoffice-ppt-context-layout
+    selector: '[data-testid="taoffice-ppt-context-layout"]'
+    kind: interactive
+  - id: taoffice-ppt-canvas-menu
+    selector: '[data-testid="taoffice-ppt-canvas-menu"]'
+    kind: display
+  - id: taoffice-ppt-context-bring-forward
+    selector: '[data-testid="taoffice-ppt-context-bring-forward"]'
+    kind: interactive
+  - id: taoffice-ppt-context-send-backward
+    selector: '[data-testid="taoffice-ppt-context-send-backward"]'
+    kind: interactive
+  - id: taoffice-ppt-context-bring-front
+    selector: '[data-testid="taoffice-ppt-context-bring-front"]'
+    kind: interactive
+  - id: taoffice-ppt-context-send-back
+    selector: '[data-testid="taoffice-ppt-context-send-back"]'
+    kind: interactive
+  - id: taoffice-ppt-context-animate
+    selector: '[data-testid="taoffice-ppt-context-animate"]'
+    kind: interactive
+  - id: taoffice-ppt-context-edit-text
+    selector: '[data-testid="taoffice-ppt-context-edit-text"]'
+    kind: interactive
+  - id: taoffice-ppt-context-copy-text
+    selector: '[data-testid="taoffice-ppt-context-copy-text"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-layout
+    selector: '[data-testid="taoffice-ppt-context-slide-layout"]'
+    kind: interactive
+  - id: taoffice-ppt-context-insert-textbox
+    selector: '[data-testid="taoffice-ppt-context-insert-textbox"]'
+    kind: interactive
+  - id: taoffice-ppt-context-insert-rectangle
+    selector: '[data-testid="taoffice-ppt-context-insert-rectangle"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-new
+    selector: '[data-testid="taoffice-ppt-context-slide-new"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-hide
+    selector: '[data-testid="taoffice-ppt-context-slide-hide"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-show
+    selector: '[data-testid="taoffice-ppt-context-slide-show"]'
+    kind: interactive
   - id: taoffice-ppt-hide-slide
     selector: '[data-testid="taoffice-ppt-hide-slide"]'
     kind: interactive

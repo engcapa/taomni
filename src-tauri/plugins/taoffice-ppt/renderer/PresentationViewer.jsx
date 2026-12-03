@@ -292,15 +292,18 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
     target?.focus({ preventScroll: true });
   }
 
+  function openMaster(trigger) {
+    if (!masterAvailable) return;
+    changeView("normal");
+    setMaster({ trigger });
+  }
+
   const masterViewButton = (testId) => <>
     <IconButton className="taoffice-ribbon-icon" data-testid={testId} label={masterLabel}
       disabled={!masterAvailable} aria-pressed={Boolean(master)} aria-describedby={masterReason ? masterHint + testId : undefined}
       onClick={(event) => {
         if (master) closeMaster();
-        else {
-          changeView("normal");
-          setMaster({ trigger: event.currentTarget });
-        }
+        else openMaster(event.currentTarget);
       }}>
       <LayoutTemplate size={17} aria-hidden="true" />
     </IconButton>
@@ -486,6 +489,25 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         notes={notes}
         canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, textCommands, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
+          actions: {
+            editable: !canvasUnavailable && !connector.choosing,
+            originalLayers,
+            canAnimate: canvasView,
+            openAnimation: animationEditor.openFor,
+            canLayout: masterAvailable && !structure.pending && !draft.saving,
+            openLayout: openMaster,
+            canInsert: !canvasUnavailable && !connector.choosing,
+            insertTextBox: () => void structure.change("textBox", textBoxLabel),
+            insertRectangle: () => void structure.change("shape", label("矩形", "Rectangle")),
+            canNewSlide: permitted && structureView && !structure.pending && !draft.saving && count < MAX_SLIDES
+              && Boolean(layouts.find(({ id }) => id === currentLayout)?.id ?? layouts[0]?.id),
+            newSlide: () => void structure.change("insert", layouts.find(({ id }) => id === currentLayout)?.id ?? layouts[0]?.id),
+            canHide: canHideSlide,
+            hidden: hiddenSlides[slide],
+            toggleHidden,
+            canShow: canStartShow,
+            startShow: (trigger) => startShow(true, trigger),
+          },
           onSelect: (id) => setSelectedShape((previous) => previous?.id === id && previous.path === page.path
             ? previous : { path: page.path, id }),
           requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
@@ -493,6 +515,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         transition={active && canvasView && transitionPreview?.path === page.path ? transitionPreview : null}
         thumbnailActions={{ layout: layouts.find(({ id }) => id === currentLayout)?.id ?? layouts[0]?.id,
           toggleHidden: canHideSlide ? toggleHidden : undefined, hidden: hiddenSlides[slide],
+          openLayout: masterAvailable ? openMaster : undefined,
           limit: MAX_SLIDES, busy: structure.pending || draft.saving || !!connector.choosing }}
         changeStructure={permitted && structureView ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>
