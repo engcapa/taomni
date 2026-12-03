@@ -1698,7 +1698,6 @@
 - `[data-testid="document-workspace"]` — display — F-FILEOPEN-1.document-workspace
 - `[data-testid="taoffice-open-file"]` — interactive — F-FILEOPEN-1.taoffice-open-file
 - `[data-testid="taoffice-workspace-toolbar"]` — display — F-FILEOPEN-1.taoffice-workspace-toolbar
-- `[data-testid="document-workspace-open"]` — interactive — F-FILEOPEN-1.document-workspace-open
 - `[data-testid="taoffice-drawio-editor"]` — display — F-FILEOPEN-1.taoffice-drawio-editor
 - `[data-testid="taoffice-drawio-canvas"]` — display — F-FILEOPEN-1.taoffice-drawio-canvas
 - `[data-testid="taoffice-drawio-save"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save

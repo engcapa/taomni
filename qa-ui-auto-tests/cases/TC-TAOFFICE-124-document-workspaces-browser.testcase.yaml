@@ -5,13 +5,15 @@ modes: [browser]
 covers: [F-FILEOPEN-1, F-EXPLORER-1]
 tags: [file-open, taoffice, taoffice-workspace, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
+ui_standard: [UI-TIP-02, UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
 timeout_sec: 285
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - click: '[data-testid="side-tab-notepad"]'
 - assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"]'
+- assert_count: {selector: '[data-testid="document-workspace"][data-workspace="notepad"] > div:first-child button', equal: 0}
+- screenshot: notepad-workspace.png
 - press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="side-tab-taoffice"]', name: aria-expanded, equals: 'true'}
 - press: Escape
@@ -19,44 +21,44 @@ steps:
 - assert_focus_on: '[data-testid="side-tab-taoffice"]'
 - press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
 - press: Enter
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
 - press: ArrowDown
 - press: Enter
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
 - press: ArrowDown
 - press: ArrowDown
 - press: Enter
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-ppt"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
-- press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
-- press: ArrowDown
-- press: ArrowDown
-- press: ArrowDown
-- press: Enter
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-ppt"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
 - press: ArrowDown
 - press: ArrowDown
 - press: ArrowDown
-- press: ArrowDown
 - press: Enter
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
 - press: ArrowDown
 - press: ArrowDown
 - press: ArrowDown
 - press: ArrowDown
+- press: Enter
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
+- press: {selector: '[data-testid="side-tab-taoffice"]', key: Enter}
+- press: ArrowDown
+- press: ArrowDown
+- press: ArrowDown
+- press: ArrowDown
 - press: ArrowDown
 - press: Enter
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-project"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-project"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - click: '[data-testid="side-tab-tools"]'
 - assert_visible: '[data-testid="sidebar-tool-taoffice-image"]'
 - click: '[data-testid="sidebar-tool-taoffice-image"]'
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - click: '[data-testid="side-tab-tools"]'
 - click: '[data-testid="sidebar-tool-taoffice-video"]'
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-video"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-video"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -76,21 +78,27 @@ steps:
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-visio"]'
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 0}
 - click: '[data-testid="side-tab-notepad"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: Recovery disk original}
-- press: {selector: '[data-testid="document-workspace-open"]', key: Enter}
-- wait_for: '[data-testid="text-input-dialog-input"]'
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="notepad-menu-file"]'
+- assert_visible: '[data-testid="notepad-menu-item-file.open"]'
 - press: Escape
-- assert_focus_on: '[data-testid="document-workspace-open"]'
+- assert_not_visible: '[data-testid="notepad-menu-item-file.open"]'
 - seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-word"]'
 - assert_count: {selector: '[data-testid="taoffice-open-file"]:visible', equal: 1}
 - assert_visible: '[data-testid="taoffice-workspace-toolbar"] button:disabled'
-- assert_not_visible: '[data-testid="document-workspace-open"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('[data-workspace] > [role] button')?.textContent.trim() === '' &&
+      document.querySelector('[data-workspace] > [role] button')?.dataset.taomniTooltip === 'Open file' &&
+      document.querySelector('[data-workspace] > [role] button')?.querySelector('svg') &&
+      document.querySelector('[data-workspace] > .taoffice-ribbon-tabs') === null
+- screenshot: empty-office-toolbar.png
 - press: {selector: '[data-testid="taoffice-open-file"]', key: Enter}
 - wait_for: '[data-testid="text-input-dialog-input"]'
 - press: Escape
@@ -98,9 +106,16 @@ steps:
 - press: {selector: '[data-testid="taoffice-open-file"]', key: Enter}
 - fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/planning-notes.docx'}
 - press: {selector: '[data-testid="text-input-dialog-input"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-word-ribbon"] [data-testid="taoffice-open-file"]'
+- assert_visible: '[data-testid="taoffice-word-ribbon"] [data-testid="taoffice-open-file"][aria-label="Open file"]'
 - assert_count: {selector: '[data-testid="taoffice-open-file"]:visible', equal: 1}
 - assert_visible: '[data-testid="taoffice-word-edit"][aria-pressed="true"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-ribbon-quick button')?.textContent.trim() === '' &&
+      document.querySelector('.taoffice-ribbon-quick button')?.dataset.taomniTooltip === 'Open file' &&
+      document.querySelector('.taoffice-ribbon-quick button')?.querySelector('svg') &&
+      document.querySelector('[data-workspace] > [role] button') === null
+- screenshot: open-document-toolbar.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -108,23 +123,25 @@ verification:
   - id: document-surfaces
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
     requirement: The keyboard opens and dismisses the drawer and each document workspace retains its active file. Empty TaOffice views expose the picker alongside disabled document actions.
-    actions: [5, 7, 56, 64, 71]
+    actions: [7, 9, 58, 66, 73]
     checkpoints:
-    - {step: 6, expectation: The drawer button reports its menu expanded.}
-    - {step: 9, expectation: Escape restores focus to TaOffice.}
-    - {step: 59, expectation: Open with loads the selected file in Tao Notepad.}
-    - {step: 66, expectation: Both documents belong to Tao Notepad.}
-    - {step: 72, expectation: Returning to Tao Notepad restores the last active document.}
-    results: [6, 9, 59, 66, 72]
+    - {step: 8, expectation: The drawer button reports its menu expanded.}
+    - {step: 11, expectation: Escape restores focus to TaOffice.}
+    - {step: 61, expectation: Open with loads the selected file in Tao Notepad.}
+    - {step: 68, expectation: Both documents belong to Tao Notepad.}
+    - {step: 74, expectation: Returning to Tao Notepad restores the last active document.}
+    results: [8, 11, 61, 68, 74]
   - id: office-toolbar-file-picker
-    ui_standard: [UI-BTN-03, UI-FOC-02]
-    requirement: The toolbar picker returns focus on cancel and opens Word directly for editing.
-    actions: [89]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-TIP-02]
+    requirement: Show one labelled icon in the upper toolbar. Cancelling restores focus and opening moves the command into the document ribbon.
+    actions: [89, 91]
     checkpoints:
-    - {step: 91, expectation: The Word ribbon contains the open command after loading.}
-    - {step: 92, expectation: Exactly one open command is visible.}
-    - {step: 93, expectation: Word opens in editing mode.}
-    results: [91, 92, 93]
+    - {step: 5, expectation: The empty Notepad header has no standalone file button.}
+    - {step: 85, expectation: The empty Office view shows a named icon and a single top toolbar.}
+    - {step: 90, expectation: Cancelling returns focus to the open icon.}
+    - {step: 96, expectation: The document opens in editing mode.}
+    - {step: 97, expectation: The document ribbon owns the icon after opening.}
+    results: [5, 85, 90, 96, 97]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:

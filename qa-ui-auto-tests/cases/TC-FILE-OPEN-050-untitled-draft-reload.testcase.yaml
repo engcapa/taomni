@@ -29,7 +29,7 @@ steps:
 - click: '[data-testid="notepad-menu-item-file.close"]'
 - wait_for: {selector: '[data-testid="file-viewer"]', state: detached}
 - assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
-- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="document-workspace-open"]'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"]'
 - reload_window: null
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}

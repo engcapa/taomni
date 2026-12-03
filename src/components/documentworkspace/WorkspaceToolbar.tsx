@@ -1,4 +1,3 @@
-import { WorkspaceRibbonTabs } from "./WorkspaceRibbonTabs";
 import type { ReactNode } from "react";
 import { Crop, ListPlus, Play, Redo2, RotateCcw, Save, Search, SkipBack, Undo2, ZoomIn, type LucideIcon } from "lucide-react";
 import { Button } from "../ui/Button";
@@ -24,13 +23,11 @@ export function WorkspaceToolbar({ workspace, children }: {
   workspace: Exclude<DocumentWorkspace, "notepad">; children: ReactNode;
 }) {
   const label = useViewerLabels();
-  return <><div className="flex flex-wrap items-center gap-1 border-b border-[var(--taomni-divider)] px-2 py-1"
+  return <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--taomni-divider)] px-2 py-1"
     role="group" aria-label={label("快速访问工具栏", "Quick Access Toolbar")} data-testid="taoffice-workspace-toolbar">
     {children}
     {commands[workspace].map(([Icon, zh, en]) => <Button key={en} variant="ghost" disabled
       aria-label={label(zh, en)} title={label(zh, en)}><Icon size={15} aria-hidden="true" /></Button>)}
     <span className="ml-2 text-ui-body font-semibold">{documentWorkspaceName(workspace)}</span>
-  </div>
-    <WorkspaceRibbonTabs key={workspace} workspace={workspace} />
-  </>;
+  </div>;
 }

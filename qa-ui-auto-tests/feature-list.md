@@ -17877,9 +17877,6 @@ controls:
   - id: taoffice-workspace-toolbar
     selector: '[data-testid="taoffice-workspace-toolbar"]'
     kind: display
-  - id: document-workspace-open
-    selector: '[data-testid="document-workspace-open"]'
-    kind: interactive
   - id: taoffice-drawio-editor
     selector: '[data-testid="taoffice-drawio-editor"]'
     kind: display
