@@ -18873,6 +18873,63 @@ controls:
   - id: taoffice-word-output
     selector: '[data-testid="taoffice-word-output"]'
     kind: display
+  - id: taoffice-word-context-menu
+    selector: '[data-testid="taoffice-word-context-menu"]'
+    kind: display
+  - id: taoffice-word-context-copy
+    selector: '[data-testid="taoffice-word-context-copy"]'
+    kind: interactive
+  - id: taoffice-word-context-cut
+    selector: '[data-testid="taoffice-word-context-cut"]'
+    kind: interactive
+  - id: taoffice-word-context-paste
+    selector: '[data-testid="taoffice-word-context-paste"]'
+    kind: interactive
+  - id: taoffice-word-context-select-all
+    selector: '[data-testid="taoffice-word-context-select-all"]'
+    kind: interactive
+  - id: taoffice-word-context-bold
+    selector: '[data-testid="taoffice-word-context-bold"]'
+    kind: interactive
+  - id: taoffice-word-context-italic
+    selector: '[data-testid="taoffice-word-context-italic"]'
+    kind: interactive
+  - id: taoffice-word-context-underline
+    selector: '[data-testid="taoffice-word-context-underline"]'
+    kind: interactive
+  - id: taoffice-word-context-align
+    selector: '[data-testid="taoffice-word-context-align"]'
+    kind: interactive
+  - id: taoffice-word-context-align-left
+    selector: '[data-testid="taoffice-word-context-align-left"]'
+    kind: interactive
+  - id: taoffice-word-context-align-center
+    selector: '[data-testid="taoffice-word-context-align-center"]'
+    kind: interactive
+  - id: taoffice-word-context-align-right
+    selector: '[data-testid="taoffice-word-context-align-right"]'
+    kind: interactive
+  - id: taoffice-word-context-align-both
+    selector: '[data-testid="taoffice-word-context-align-both"]'
+    kind: interactive
+  - id: taoffice-word-context-indent-increase
+    selector: '[data-testid="taoffice-word-context-indent-increase"]'
+    kind: interactive
+  - id: taoffice-word-context-indent-decrease
+    selector: '[data-testid="taoffice-word-context-indent-decrease"]'
+    kind: interactive
+  - id: taoffice-word-context-comment
+    selector: '[data-testid="taoffice-word-context-comment"]'
+    kind: interactive
+  - id: taoffice-word-context-track-change
+    selector: '[data-testid="taoffice-word-context-track-change"]'
+    kind: interactive
+  - id: taoffice-word-context-caption
+    selector: '[data-testid="taoffice-word-context-caption"]'
+    kind: interactive
+  - id: taoffice-word-context-save-picture
+    selector: '[data-testid="taoffice-word-context-save-picture"]'
+    kind: interactive
   - id: taoffice-project-schedule
     selector: '[data-testid="taoffice-project-schedule"]'
     kind: display

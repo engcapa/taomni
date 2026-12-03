@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
 timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
@@ -119,6 +119,25 @@ steps:
     - {part: word/document.xml, xpath: './/w:body/w:p[7]', values: [Illustrated appendixx]}
     preserve_xml:
     - {part: word/document.xml, xpath: './/w:body/w:p[6]/w:r/w:drawing'}
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img:first-of-type'
+- wait_for: '[data-testid="taoffice-word-context-menu"]'
+- press: {selector: '[data-testid="taoffice-word-context-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img:first-of-type'
+- click: '[data-testid="taoffice-word-context-caption"]'
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Picture menu caption, method: paste}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: VariousPictures.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[7]', values: [Picture menu caption]}
+    - {part: word/document.xml, xpath: './/w:body/w:p[8]', values: [Illustrated appendixx]}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[6]/w:r/w:drawing'}
+    preserve_parts: [word/_rels/document.xml.rels, word/media/image1.wmf, word/media/image5.jpeg, word/media/image4.emf, word/media/image3.emf, word/media/image2.png]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -184,6 +203,18 @@ verification:
     - {step: 96, expectation: Save clears the dirty flag.}
     - {step: 97, expectation: The saved DOCX contains the extended caption and five source drawings.}
     results: [92, 94, 96, 97]
+  - id: picture-context-caption
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Right-clicking an inline picture opens the picture context menu, Escape returns focus, and Insert caption creates a new editable caption while preserving all five source drawings and media parts.
+    actions: [98, 100, 102, 103, 106, 107]
+    checkpoints:
+    - {step: 99, expectation: Right-clicking the picture opens the Word context menu.}
+    - {step: 101, expectation: Escape closes the menu and restores focus to the picture paragraph.}
+    - {step: 104, expectation: Insert caption focuses the newly inserted caption paragraph.}
+    - {step: 105, expectation: All five pictures stay intact in their original paragraph.}
+    - {step: 108, expectation: Save clears the dirty flag.}
+    - {step: 109, expectation: The saved DOCX contains both captions and all five drawings and media parts intact.}
+    results: [99, 101, 104, 105, 108, 109]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

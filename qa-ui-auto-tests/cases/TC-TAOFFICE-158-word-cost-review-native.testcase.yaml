@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-KEY-04, UI-PAT-15]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-PAT-15, UI-POP-01]
 timeout_sec: 420
 steps:
 - open: '${cfg.app.base_url}'
@@ -118,6 +118,28 @@ steps:
 - assert_count: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equal: 15}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Vision and scope document.}
 - screenshot: word-cost-bullets.png
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- wait_for: '[data-testid="taoffice-word-context-menu"]'
+- press: {selector: '[data-testid="taoffice-word-context-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- click: '[data-testid="taoffice-word-context-select-all"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- click: '[data-testid="taoffice-word-context-bold"]'
+- wait_for: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] [data-word-bold]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- click: '[data-testid="taoffice-word-context-comment"]'
+- wait_for: '[data-testid="taoffice-word-comment-dialog"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: Scope review}
+- press: {selector: '[data-testid="taoffice-word-comment-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]', timeout_sec: 55}
+- assert_office_package:
+    file: project-costs.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:tc/w:p/w:r[w:rPr/w:b]/w:t[.="Scope review"]', values: [Scope review]}
+    preserve_parts: [word/footer1.xml, word/numbering.xml, word/comments.xml]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -162,6 +184,19 @@ verification:
     - {step: 79, expectation: All fifteen list markers render after reopening.}
     - {step: 80, expectation: The preceding item retains its complete original sentence.}
     results: [66, 67, 70, 74, 78, 79, 80]
+  - id: table-cell-context-menu
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Right-clicking a table cell opens the cell context menu, supports Select cell, Bold, and Insert comment modal with Escape focus restoration, and persists bold formatting to disk.
+    actions: [82, 84, 86, 87, 88, 89, 91, 92, 95, 97]
+    checkpoints:
+    - {step: 83, expectation: Right-clicking the table cell opens the context menu.}
+    - {step: 85, expectation: Escape closes the menu and returns focus to the cell paragraph.}
+    - {step: 90, expectation: Bold from the context menu styles the selected cell text.}
+    - {step: 94, expectation: Insert comment anchors the dialog quote to the selected table cell text.}
+    - {step: 96, expectation: Escape closes the comment dialog and restores focus to the table cell.}
+    - {step: 98, expectation: Save clears the dirty flag.}
+    - {step: 99, expectation: "The saved DOCX persists the bold run on Scope review while retaining footer, numbering, and comments."}
+    results: [83, 85, 90, 94, 96, 98, 99]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

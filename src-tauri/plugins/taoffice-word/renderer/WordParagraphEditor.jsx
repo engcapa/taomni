@@ -8,7 +8,7 @@ import { validWordText } from "./wordXml.js";
 const { React } = globalThis.__taomniHost;
 
 export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styleId, value, paragraphStyle, heading,
-  matches, activeMatch, pictures, platform, inputRef, name, onFocus, onSelect, onStructure, onEdit }) {
+  matches, activeMatch, pictures, platform, inputRef, name, onFocus, onSelect, onStructure, onEdit, onClipboardText }) {
   const field = React.useRef(null);
   const composition = React.useRef(null);
   const lastRange = React.useRef(null);
@@ -160,15 +160,30 @@ export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styl
     };
   }, [selected]);
 
+  function recordClipboardSelection(event) {
+    const range = wordParagraphSelection(event.currentTarget);
+    if (range && range.end > range.start) onClipboardText?.(value.slice(range.start, range.end));
+  }
+
+  function preserveContextSelection(event) {
+    if (event.button !== 2 || event.target instanceof Element && event.target.closest("img.taoffice-word-picture")) return;
+    const control = event.currentTarget;
+    if (control.ownerDocument.activeElement !== control) return;
+    const range = wordParagraphSelection(control);
+    if (range && range.end > range.start) event.preventDefault();
+  }
+
   return <div className="taoffice-word-line" data-heading={heading} data-word-style={styleId} data-word-rich={mixed || undefined}
     style={{ ...paragraphStyle, ...characterStyle }}>
     <div ref={setField} contentEditable role="textbox" spellCheck={false} aria-multiline="true" aria-label={name}
       data-testid="taoffice-word-paragraph" data-index={paragraph.id} data-word-paragraph={paragraph.index}
       data-word-style={styleId} data-location={paragraph.tableDepth ? "table" : "body"}
       onFocus={focus} onBlur={blur}
+      onMouseDown={preserveContextSelection}
       onPointerDown={(event) => { event.currentTarget.dataset.pointerFocus = ""; }}
       onPointerUp={endPointerSelection} onPointerCancel={endPointerSelection}
-      onKeyUp={selected} onInput={change} onKeyDown={key} onPaste={paste}
+      onKeyUp={selected} onInput={change} onKeyDown={key}
+      onCopy={recordClipboardSelection} onCut={recordClipboardSelection} onPaste={paste}
       onDrop={(event) => event.preventDefault()}
       onCompositionStart={() => { composition.current = { value }; }}
       onCompositionEnd={commitComposition} />

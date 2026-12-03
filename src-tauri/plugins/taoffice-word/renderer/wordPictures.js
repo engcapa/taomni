@@ -169,6 +169,7 @@ export function insertWordPictures(editor, pictures) {
     const img = owner.createElement("img");
     img.src = picture.src;
     img.dataset.wordObject = String(picture.objectIndex);
+    img.dataset.wordPicturePath = picture.path;
     img.alt = picture.alt;
     img.draggable = false;
     img.className = "taoffice-word-picture";
