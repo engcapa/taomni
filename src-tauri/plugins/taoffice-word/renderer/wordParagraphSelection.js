@@ -50,16 +50,14 @@ export function moveWordSelection(surface, move) {
   const selection = surface.ownerDocument.getSelection();
   const anchor = [selection.anchorNode, selection.anchorOffset];
   const focus = [selection.focusNode, selection.focusOffset];
+  // Keep the shared host alive after the first cross-field movement. WebKit
+  // blurs a nested editor when the host is made non-editable immediately.
   surface.contentEditable = "true";
-  try {
-    move(selection);
-    if (![selection.anchorNode, selection.focusNode].every(node => {
-      const field = paragraphField(node);
-      return field?.getAttribute("contenteditable") === "true" && surface.contains(field);
-    })) selection.setBaseAndExtent(...anchor, ...focus);
-  } finally {
-    surface.removeAttribute("contenteditable");
-  }
+  move(selection);
+  if (![selection.anchorNode, selection.focusNode].every(node => {
+    const field = paragraphField(node);
+    return field?.getAttribute("contenteditable") === "true" && surface.contains(field);
+  })) selection.setBaseAndExtent(...anchor, ...focus);
 }
 
 export function wordSelectedPictureSides(editor) {

@@ -26,6 +26,7 @@ export function useWordRangeEditing({ surface, active, docx, onStructure, focusR
   const selection = () => active && wordDocumentSelection(surface.current);
 
   function replace(range, text) {
+    surface.current?.removeAttribute("contenteditable");
     try {
       const focus = onStructure({ kind: "replaceRange", ...range, text: text.replace(/[\r\n\t]+/gu, " ") });
       if (focus) {
