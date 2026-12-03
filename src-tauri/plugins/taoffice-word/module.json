@@ -3,7 +3,7 @@
   "slug": "taoffice-word",
   "name": "TaOffice Word",
   "description": "Open writable DOCX files in the editing view with embedded pictures and hanging bullet lists. Split illustrated and empty paragraphs. Edit mixed-format DOCX text, styles, and section orientation. View paginated sections with first-page and odd/even headers and footers and section page numbers, find and replace text, review comments and tracked changes, and recover drafts. Open DOC, ODT and RTF with optional DOCX conversion. Preview macro-enabled DOCM files read-only.",
-  "version": "0.6.16",
+  "version": "0.6.17",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

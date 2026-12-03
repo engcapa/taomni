@@ -98,6 +98,13 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
 - assert_illustrated_picture: metafiles
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: End}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- press: {key: x}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendixx}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -160,6 +167,15 @@ verification:
     - {step: 82, expectation: "The caption is editable after saving and reopening."}
     - {step: 83, expectation: "All public picture formats render again after reopening."}
     results: [70, 71, 74, 76, 82, 83]
+  - id: escape-continues-editing
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Escape in an ordinary DOCX keeps the insertion point in its paragraph and accepts the next character.
+    actions: [84, 85, 87, 89]
+    checkpoints:
+    - {step: 86, expectation: The caption keeps keyboard focus.}
+    - {step: 88, expectation: The character was appended at the caret.}
+    - {step: 90, expectation: Save clears the dirty flag.}
+    results: [86, 88, 90]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

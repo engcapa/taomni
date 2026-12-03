@@ -155,7 +155,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
     if (finder.keyboard(event)) return;
     if (format.keyboard(event)) return;
     if (canEdit && !finder.contains(event.target) && documentHistoryShortcut(event, source.platform, draft)) return;
-    if (editMode && event.key === "Escape") {
+    if (editMode && event.key === "Escape" && legacy) {
       event.preventDefault();
       event.stopPropagation();
       showPreview();
