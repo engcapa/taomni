@@ -19,6 +19,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   referenceViewport, setReferenceViewport, onBrowseSheet, onReturnToSheet }) {
   const { window, start } = range;
   const current = useRef(null);
+  const nameBox = useRef(null);
   const grid = useRef(null);
   const restoreFocus = useRef(null);
   const [anchor, setAnchor] = useState(null);
@@ -132,12 +133,18 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       void editor.clear(range.sheet, anchor ?? cursor, cursor);
       return;
     }
-    if (event.key === "Tab" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) return;
+    if ((event.key === "Tab" || event.key === "Enter") && (event.ctrlKey || event.metaKey)) return;
+    if (event.key === "Tab" && !editor.formulaBar) return;
+    if (event.key === "F6" && !event.ctrlKey && !event.metaKey && nameBox.current) {
+      event.preventDefault();
+      nameBox.current.focus();
+      return;
+    }
     const next = moveInMergedSheet(event, cursor, window);
     if (!next) return;
     event.preventDefault();
     event.stopPropagation();
-    select(next, event.shiftKey && event.key !== "Enter");
+    select(next, event.shiftKey && event.key !== "Enter" && event.key !== "Tab");
   }
 
   const inRange = (row, column) => row >= Math.min(cursor.row, anchor?.row ?? cursor.row)
@@ -239,7 +246,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   return <>
     <div className="taoffice-excel-formula">
       {editor.formulaBar ? <input className="taomni-input taomni-mono taoffice-excel-name-box"
-        data-testid="taoffice-excel-cell-address" aria-label={label("名称框", "Name box")}
+        ref={nameBox} data-testid="taoffice-excel-cell-address" aria-label={label("名称框", "Name box")}
         readOnly={editing} value={nameInput ?? draft?.address ?? address}
         onChange={(event) => setNameInput(event.target.value)} onBlur={() => setNameInput(null)}
         onKeyDown={(event) => {
