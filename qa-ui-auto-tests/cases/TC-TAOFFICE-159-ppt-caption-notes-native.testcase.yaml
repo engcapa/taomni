@@ -75,10 +75,19 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
 - assert_office_package:
     file: 54542_cropped_bitmap.pptx
-    xml:
-    - {part: ppt/slides/slide2.xml, xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
-    - {part: ppt/notesSlides/notesSlide1.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Explain the crop during review]}
-    - {part: ppt/notesSlides/notesSlide2.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Open with the duplicated slide]}
+    slide_count: 2
+    slides:
+    - index: 1
+      hidden: false
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Explain the crop during review]
     preserve_parts: [ppt/media/image1.png]
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
@@ -118,12 +127,23 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
 - assert_office_package:
     file: 54542_cropped_bitmap.pptx
-    xml:
-    - {part: ppt/notesSlides/notesSlide1.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Explain the crop during review]}
-    - {part: ppt/notesSlides/notesSlide3.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Open with the duplicated slide]}
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: true
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
     preserve_parts: [ppt/media/image1.png]
-    attributes:
-    - {part: ppt/slides/slide1.xml, xpath: '.', name: show, value: '0'}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
 - native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
@@ -132,6 +152,84 @@ steps:
 - click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
 - assert_illustrated_picture: groups
+- click: '[data-testid="taoffice-ppt-ribbon-tab-show"]'
+- click: '[data-testid="taoffice-ppt-show-first"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- click: '[data-testid="taoffice-ppt-show-current"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="3"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: false
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
+    preserve_parts: [ppt/media/image1.png]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- click: '[data-testid="taoffice-ppt-ribbon-tab-show"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-show-first"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: true
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
+    preserve_parts: [ppt/media/image1.png]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -186,13 +284,22 @@ verification:
     results: [58, 59, 62, 65, 66, 67, 69, 70, 72, 73, 76, 78, 80, 85, 86, 90, 93, 94]
   - id: slide-visibility
     ui_standard: [UI-POP-01, UI-FOC-02]
-    requirement: Hide the first slide from the thumbnail menu and retain the state in the original PPTX after reopening.
-    actions: [83, 86]
+    requirement: Hide and unhide the first slide across context menu, ribbon, undo/redo, slide show and original PPTX saves resolved by OPC slide order.
+    actions: [81, 82, 84, 87, 89, 95, 96, 98, 99, 101, 103, 104, 106, 109, 111, 114, 116, 117, 120, 122, 124, 126, 128, 129, 131, 133, 134]
     checkpoints:
     - {step: 83, expectation: "The first thumbnail reports Hidden after the context-menu command."}
-    - {step: 86, expectation: "The saved package contains show=0 on slide1.xml."}
+    - {step: 86, expectation: "The relationship-ordered first slide contains show=0 while sibling slides stay visible with intact notes and embedded PNG."}
     - {step: 91, expectation: "The reopened presentation still reports the first slide as hidden."}
-    results: [83, 86, 91]
+    - {step: 97, expectation: "Slide show from beginning skips the hidden first slide and starts on slide 2."}
+    - {step: 102, expectation: "Slide show from current starts on slide 3."}
+    - {step: 110, expectation: "Re-hiding a reopened hidden slide restores clean status."}
+    - {step: 113, expectation: "Undo restores the unhidden state."}
+    - {step: 115, expectation: "Redo restores the clean hidden state."}
+    - {step: 119, expectation: "Saving the unhidden deck removes show=0 on the relationship-ordered first slide."}
+    - {step: 127, expectation: "After reopening, slide show from beginning starts on the unhidden first slide."}
+    - {step: 132, expectation: "Hiding and unhiding a clean visible slide restores clean status."}
+    - {step: 136, expectation: "Re-saving the hidden first slide writes show=0 on the relationship-ordered first slide with all notes and media preserved."}
+    results: [83, 86, 91, 97, 102, 110, 113, 115, 119, 127, 132, 136]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

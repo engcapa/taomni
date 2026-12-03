@@ -3,17 +3,11 @@ import { MAX_SLIDES, openPresentation, savePresentationCopy } from "./presentati
 import { editSlidesInWorker } from "./presentationStructureWorker.js";
 import { checkedCanvasShapeInsertion } from "./presentationTextBoxes.js";
 import { checkedCanvasPictureInsertion, readSlidePicture } from "./presentationPictures.js";
-import { slideHiddenKey } from "./presentationVisibility.js";
 
 const { React } = globalThis.__taomniHost;
 
 export function draftPresentation(base, edits) {
-  const structure = edits.get(STRUCTURE_EDIT) ?? base;
-  const slides = structure.slides.map((slide) => {
-    const hidden = edits.get(slideHiddenKey(slide.path));
-    return hidden === undefined ? slide : { ...slide, hidden };
-  });
-  return slides.some((slide, index) => slide !== structure.slides[index]) ? { ...structure, slides } : structure;
+  return edits.get(STRUCTURE_EDIT) ?? base;
 }
 
 export function useSlideStructure({ draft, edits, presentation, slide, paused, active, permitted, permitCanvasEdits, focusSelection, label }) {

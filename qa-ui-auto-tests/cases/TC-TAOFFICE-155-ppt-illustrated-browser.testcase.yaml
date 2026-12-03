@@ -75,6 +75,29 @@ steps:
 - click: '[data-testid="taoffice-ppt-show-close"]'
 - press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-show-current"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- click: '[data-testid="taoffice-ppt-show-first"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -102,7 +125,7 @@ verification:
   - id: slide-context-actions
     ui_standard: [UI-POP-01, UI-FOC-02]
     requirement: Operate the thumbnail under the pointer and restore focus after a keyboard dismissal or a structural change.
-    actions: [35, 37, 39, 40, 43, 46, 49, 50, 53, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66]
+    actions: [35, 37, 39, 40, 43, 46, 49, 50, 53, 55, 57, 58, 59, 60, 61, 62, 63, 65, 66, 68, 71, 74, 77, 78, 80, 81, 83, 84, 86, 87, 89]
     checkpoints:
     - {step: 36, expectation: "Deletion is unavailable on the only slide."}
     - {step: 38, expectation: "Escape returns to the opener."}
@@ -119,7 +142,12 @@ verification:
     - {step: 59, expectation: "The first thumbnail is marked hidden."}
     - {step: 64, expectation: "Slide show skips the hidden first slide."}
     - {step: 67, expectation: "The hidden state is saved with the presentation."}
-    results: [36, 38, 41, 42, 44, 45, 47, 48, 51, 52, 54, 56, 59, 64, 67]
+    - {step: 72, expectation: "Toggling hide back to the saved state restores clean status."}
+    - {step: 76, expectation: "Undo restores the unhidden state."}
+    - {step: 79, expectation: "Slide show from current starts at slide 2."}
+    - {step: 82, expectation: "Slide show from beginning starts at the unhidden first slide."}
+    - {step: 90, expectation: "Hiding and unhiding a clean visible slide restores clean status."}
+    results: [36, 38, 41, 42, 44, 45, 47, 48, 51, 52, 54, 56, 59, 64, 67, 72, 76, 79, 82, 90]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:
