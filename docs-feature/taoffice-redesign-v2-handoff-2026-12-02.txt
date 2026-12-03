@@ -97,4 +97,4 @@ Linux Browser 全选集（含 crash-regression、ui-contract）155/155 通过；
 
 同一真实 128 MiB VariousPictures DOCX 在 0.6.15 签名模块及匹配 Linux QA 核心下连续五次通过 TC-TAOFFICE-161。每次均验证 127 MiB 拒绝、128 MiB 打开、可编辑正文、五个媒体部件、保存、关闭和重开。五次原始 performance.json 位于 geometry-perf-1 至 geometry-perf-5，汇总在 geometry-perf-summary.json。按 nearest rank，首次打开 p50/p95 为 5891/6083 ms，重开为 5776/6385 ms，保存为 6232/6276 ms。200 ms 采样的最高 RSS 为核心 1.21 GiB、WebKitWebProcess 1.75 GiB、WebKitNetworkProcess 0.92 GiB。此前未做媒体测量替换的五次样本渲染进程峰值为 3.33 GiB，不能把两批样本的时延混为同一候选指标。新的测量输入只优化超大图片分页内存，完整 V-05 仍需按设计补齐按键首帧、连续标签切换、跨表公式和四平台包体。
 
-本次新增源码和 0.6.15 签名包已在本地生产构建，远端推送须以 2c0d6ba0b 为提交。Microsoft 365 本体、Windows/macOS 合批回执、G1-G11 和完整 V-06 仍未完成。
+本次新增源码和 0.6.15 签名包已在本地生产构建。当前提交绑定的 0.6.15 签名包又通过了 TC-TAOFFICE-158 成本表完整原生流程，回执在 geometry-word-cost-current/run-*/。Microsoft 365 本体、Windows/macOS 合批回执、G1-G11 和完整 V-06 仍未完成。
