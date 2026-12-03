@@ -16,7 +16,8 @@ function plainRuns(model, node, allowList) {
     && node.getElementsByTagNameNS(model.ns, "commentReference").length === 0;
 }
 
-export function changeWordParagraph(xml, { kind, index, start, end }) {
+export function changeWordParagraph(xml, operation) {
+  const { kind, index } = operation;
   const model = wordFormatting(xml);
   const node = model.nodes[index];
   const parent = node?.parentElement;
@@ -25,7 +26,7 @@ export function changeWordParagraph(xml, { kind, index, start, end }) {
   const editable = editableParagraphs(xml);
   const paragraph = editable.find((item) => item.index === index);
   if (!paragraph) return null;
-  if (kind === "split") return splitParagraph(xml, model, node, paragraph, start, end);
+  if (kind === "split") return splitParagraph(xml, model, node, paragraph, operation);
   if (kind === "merge") {
     const before = node.previousElementSibling;
     if (!plainRuns(model, before, false)) return null;
@@ -49,18 +50,25 @@ function setText(slot, value) {
   if (value.trim() !== value) slot.setAttributeNS("http://www.w3.org/XML/1998/namespace", "xml:space", "preserve");
 }
 
-function appendFragment(model, target, run, values) {
-  if (!values.some(Boolean)) return;
-  const copy = run.cloneNode(true);
-  runText(model, copy).forEach((slot, index) => {
-    if (values[index]) setText(slot, values[index]);
-    else slot.remove();
-  });
-  target.append(copy);
+function appendRun(model, target, source, contents) {
+  if (!contents.length) return;
+  const run = source.cloneNode(false);
+  const props = model.child(source, "rPr");
+  if (props) run.append(props.cloneNode(true));
+  run.append(...contents);
+  target.append(run);
+}
+
+function appendText(contents, slot, value) {
+  if (!value) return;
+  const copy = slot.cloneNode(false);
+  setText(copy, value);
+  contents.push(copy);
 }
 
 function addEmptyRun(model, paragraph, styleRun) {
-  if (runs(model, paragraph).length) return;
+  // An empty w:p without runs is a valid, editable Word paragraph.
+  if (!styleRun || runs(model, paragraph).length) return;
   const run = styleRun.cloneNode(false);
   const props = model.child(styleRun, "rPr");
   if (props) run.append(props.cloneNode(true));
@@ -70,11 +78,12 @@ function addEmptyRun(model, paragraph, styleRun) {
   paragraph.append(run);
 }
 
-function splitParagraph(xml, model, node, paragraph, start, end) {
+function splitParagraph(xml, model, node, paragraph, { start, end, pictureSides }) {
   if (!validWordTextBoundary(paragraph.text, start) || !validWordTextBoundary(paragraph.text, end) || end < start) return null;
   const numbering = model.child(model.child(node, "pPr"), "numPr");
   const listId = model.child(numbering, "numId");
-  if (!paragraph.text && listId && model.attr(listId, "val") !== "0") {
+  if (!paragraph.text && !node.getElementsByTagNameNS(model.ns, "drawing").length
+    && !node.getElementsByTagNameNS(model.ns, "pict").length && listId && model.attr(listId, "val") !== "0") {
     // An empty item ends this list without modifying surrounding paragraphs.
     listId.setAttributeNS(model.ns, listId.getAttributeNodeNS(model.ns, "val")?.name ?? "w:val", "0");
     const replacement = new XMLSerializer().serializeToString(node);
@@ -91,18 +100,30 @@ function splitParagraph(xml, model, node, paragraph, start, end) {
   const sourceRuns = runs(model, node);
   let offset = 0;
   let boundaryRun = sourceRuns[0];
+  let pictureIndex = 0;
   for (const run of sourceRuns) {
     const left = [];
     const right = [];
-    for (const slot of runText(model, run)) {
+    for (const slot of run.children) {
+      if (slot.namespaceURI !== model.ns) return null;
+      if (slot.localName === "rPr") continue;
+      if (slot.localName === "drawing" || slot.localName === "pict") {
+        // Adjacent images have identical text offsets. Use their positions in
+        // the actual selection. Keep unrendered package objects on one side.
+        const side = pictureSides?.get(pictureIndex) ?? (offset < start ? -1 : 1);
+        pictureIndex++;
+        if (side !== 0) (side < 0 ? left : right).push(slot.cloneNode(true));
+        continue;
+      }
+      if (slot.localName !== "t") return null;
       const value = slot.textContent;
-      left.push(value.slice(0, Math.max(0, start - offset)));
-      right.push(value.slice(Math.max(0, end - offset)));
+      appendText(left, slot, value.slice(0, Math.max(0, start - offset)));
+      appendText(right, slot, value.slice(Math.max(0, end - offset)));
       if (offset <= end) boundaryRun = run;
       offset += value.length;
     }
-    appendFragment(model, before, run, left);
-    appendFragment(model, after, run, right);
+    appendRun(model, before, run, left);
+    appendRun(model, after, run, right);
   }
   addEmptyRun(model, before, boundaryRun);
   addEmptyRun(model, after, boundaryRun);

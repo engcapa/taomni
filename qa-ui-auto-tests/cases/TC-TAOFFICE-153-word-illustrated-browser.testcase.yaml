@@ -78,6 +78,27 @@ steps:
       document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().right <
       document.querySelector('.taoffice-word-bullet [data-word-paragraph]').getBoundingClientRect().left
 - assert_no_runtime_errors: null
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- assert_illustrated_picture: metafiles
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"]', key: Control+End, macos_key: Meta+ArrowDown}
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Illustrated appendix}
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: ''}
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
+- press: {selector: '[data-testid="taoffice-document-save"]:enabled', key: Enter}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
+- assert_illustrated_picture: metafiles
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -127,6 +148,18 @@ verification:
     - {step: 61, expectation: All fourteen list paragraphs display a marker.}
     - {step: 62, expectation: The first visible marker sits before its editable text.}
     results: [61, 62]
+  - id: split-picture-paragraph
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Create a caption after the original pictures with Enter, edit it, use the ribbon and reopen the saved document.
+    actions: [66, 68, 69, 72, 73, 75, 77, 79, 80, 81]
+    checkpoints:
+    - {step: 70, expectation: "Enter focuses the new paragraph following the drawings."}
+    - {step: 71, expectation: "Five pictures remain together in their original paragraph."}
+    - {step: 74, expectation: "Undo removes the caption."}
+    - {step: 76, expectation: "Redo restores the caption."}
+    - {step: 82, expectation: "The caption is editable after saving and reopening."}
+    - {step: 83, expectation: "All public picture formats render again after reopening."}
+    results: [70, 71, 74, 76, 82, 83]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

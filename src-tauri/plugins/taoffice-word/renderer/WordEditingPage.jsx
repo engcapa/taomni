@@ -6,7 +6,7 @@ import { wordParagraphStyle } from "./wordPageLayout.js";
 import { WordFindText } from "./WordFind.jsx";
 import { WordPageFields } from "./WordPageFields.jsx";
 import { WordParagraphEditor } from "./WordParagraphEditor.jsx";
-import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
+import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection, wordSelectedPictureSides } from "./wordParagraphSelection.js";
 import { wordParagraphAlignment, wordParagraphStyleId } from "./wordParagraphMarks.js";
 import { wordBodyPictures } from "./wordPictures.js";
 import { WordTextBox } from "./WordTextBox.jsx";
@@ -73,7 +73,8 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
       : event.key === "Backspace" && start === 0 && end === 0 ? "merge" : null;
     if (!kind) return;
     try {
-      const focus = onStructure({ kind, index: paragraph.index, start, end });
+      const pictureSides = kind === "split" ? wordSelectedPictureSides(event.currentTarget) : undefined;
+      const focus = onStructure({ kind, index: paragraph.index, start, end, pictureSides });
       if (!focus) {
         setStructureNotice(kind === "split"
           ? label("此段落无法拆分。", "This paragraph cannot be split.")

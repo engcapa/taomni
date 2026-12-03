@@ -12,6 +12,36 @@ const originalBytes = readFileSync("qa-ui-auto-tests/fixtures/taoffice/planning-
 const wrap = (body) => `<w:document xmlns:w="${ns}" xmlns:w14="urn:word14"><w:body>${body}</w:body></w:document>`;
 
 describe("Word paragraph structure", () => {
+  it("keeps all five original drawings when splitting after the pictures, including after a save", () => {
+    const file = openDocx(readFileSync("qa-ui-auto-tests/fixtures/taoffice/VariousPictures.docx"));
+    const result = editWordStructure(file, new Map(), { kind: "split", index: 5, start: 1, end: 1 });
+    const reopened = openDocx(saveDocxCopy(file, result.edits));
+    const model = wordFormatting(reopened.xml);
+    const original = wordFormatting(file.xml);
+    const drawings = (p) => Array.from(p.getElementsByTagNameNS(ns, "drawing"));
+    expect(drawings(model.nodes[5])).toHaveLength(5);
+    // Serializing a detached paragraph can move an inherited xmlns declaration onto a drawing.
+    function drawingTree(node) {
+      const attributes = Array.from(node.attributes)
+        .filter(attr => attr.namespaceURI !== "http://www.w3.org/2000/xmlns/")
+        .map(attr => [attr.namespaceURI, attr.localName, attr.value]).sort();
+      return [node.namespaceURI, node.localName, attributes,
+        Array.from(node.childNodes, child => child.nodeType === 1 ? drawingTree(child) : child.nodeValue)];
+    }
+    expect(drawings(model.nodes[5]).map(drawingTree)).toEqual(drawings(original.nodes[5]).map(drawingTree));
+    expect(drawings(model.nodes[6])).toHaveLength(0);
+    for (const [part, bytes] of Object.entries(file.parts)) {
+      if (part !== "word/document.xml") expect(reopened.parts[part]).toEqual(bytes);
+    }
+  });
+
+  it("splits an empty paragraph without a run and preserves its paragraph properties", () => {
+    const source = wrap('<w:p><w:pPr><w:jc w:val="right"/></w:pPr></w:p>');
+    const result = changeWordParagraph(source, { kind: "split", index: 0, start: 0, end: 0 });
+    expect(editableParagraphs(result.xml).map(({ text }) => text)).toEqual(["", ""]);
+    expect(wordFormatting(result.xml).root.getElementsByTagNameNS(ns, "jc")).toHaveLength(2);
+  });
+
   it("splits the selected text across mixed runs without duplicating paragraph identities", () => {
     const unmodified = "<w:p> <w:r><w:t>Keep exact XML</w:t></w:r> </w:p>";
     const source = wrap('<w:p w14:paraId="11111111"><w:pPr><w:jc w:val="right"/></w:pPr>' +
