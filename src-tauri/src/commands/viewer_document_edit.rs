@@ -23,6 +23,7 @@ fn document_header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str, 
 #[tauri::command]
 async fn viewer_document_open_edit(
     path: String,
+    max_bytes: Option<u64>,
     slug: String,
     version: String,
     window: Window,
@@ -36,6 +37,7 @@ async fn viewer_document_open_edit(
         let (info, bytes) = edits.open(
             &plugins,
             DocumentOpen {
+                open_limit: crate::viewer::document_open_limit(max_bytes)?,
                 window: &label,
                 path: &path,
                 slug: &slug,
@@ -67,8 +69,8 @@ async fn viewer_document_commit(
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("io: Document commits require binary bytes".into());
     };
-    if bytes.len() > (32 << 20) {
-        return Err("too_large: Save candidates must fit in 32 MiB".into());
+    if bytes.len() as u64 > crate::viewer::MAX_DOCUMENT_BYTES {
+        return Err("too_large: Save candidates must fit in 512 MiB".into());
     }
     let bytes = bytes.clone();
     let edits = state.core.document_edits.clone();
@@ -145,8 +147,8 @@ async fn viewer_document_persist_draft(
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("io: Draft checkpoints require binary bytes".into());
     };
-    if bytes.len() > (32 << 20) {
-        return Err("too_large: Draft checkpoints must fit in 32 MiB before compression".into());
+    if bytes.len() as u64 > crate::viewer::MAX_DOCUMENT_BYTES {
+        return Err("too_large: Draft checkpoints must fit in 512 MiB before compression".into());
     }
     let write = DraftWrite {
         lease,

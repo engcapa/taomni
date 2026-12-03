@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { unzipSync, zipSync } from "fflate";
 
 const VISIO = "http://schemas.microsoft.com/office/visio/2012/main";
@@ -5,7 +6,7 @@ const TYPES = "http://schemas.openxmlformats.org/package/2006/content-types";
 const RELS = "http://schemas.openxmlformats.org/package/2006/relationships";
 const DOCUMENT_RELS = "http://schemas.microsoft.com/visio/2010/relationships/";
 const OFFICE_RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const MAX_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = MAX_OFFICE_BYTES;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
 export const MAX_TEXT = 2048;
@@ -44,7 +45,7 @@ function loadParts(input) {
       || entries.has(path)) throw invalid();
     entries.add(path);
     size += part.originalSize;
-    if (size > 96 * 1024 * 1024 || entries.size > 4096
+    if (size > 96 * 1024 * 1024 + input.length || entries.size > 4096
       || (part.compression === 0 && part.size !== part.originalSize)) throw invalid();
     return !part.name.endsWith("/");
   } });

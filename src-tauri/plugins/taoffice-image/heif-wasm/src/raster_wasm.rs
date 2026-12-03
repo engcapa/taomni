@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 
-use crate::raster::{Edit, Encoded, MAX_BYTES, Output, Raster, RasterError};
+use crate::raster::{Edit, Encoded, MAX_INPUT_BYTES, Output, Raster, RasterError};
 
 thread_local! {
     static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -20,7 +20,7 @@ struct Render {
 #[unsafe(no_mangle)]
 extern "C" fn raster_input(length: usize) -> *mut u8 {
     let mut bytes = Vec::new();
-    if length == 0 || length > MAX_BYTES || bytes.try_reserve_exact(length).is_err() {
+    if length == 0 || length > MAX_INPUT_BYTES || bytes.try_reserve_exact(length).is_err() {
         return std::ptr::null_mut();
     }
     bytes.resize(length, 0);

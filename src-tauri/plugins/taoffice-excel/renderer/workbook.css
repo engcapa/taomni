@@ -502,3 +502,19 @@
 .taoffice-excel-table-form,
 .taoffice-excel-table-form label { display: grid; gap: 8px; }
 .taoffice-excel-table-form .taomni-input { width: 100%; }
+
+.taoffice-excel-picture {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.taoffice-excel-picture img {
+  position: absolute;
+  max-width: none;
+}
+
+.taoffice-excel-grid table[data-gridlines="false"] td {
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}

@@ -4,10 +4,14 @@ import { editableParagraphs, MAX_PARAGRAPH_LENGTH, validWordTextBoundary } from 
 const STRUCTURAL_PROPERTIES = new Set(["sectPr", "pPrChange", "numPr", "pageBreakBefore", "framePr"]);
 
 export function ordinaryWordParagraph(model, node) {
-  if (!node || node.parentElement !== model.body || node.localName !== "p" || node.namespaceURI !== model.ns) return false;
-  if (Array.from(node.children).some((child) => child.namespaceURI !== model.ns || !["pPr", "r"].includes(child.localName))) return false;
+  return node?.parentElement === model.body && plainRuns(model, node, false);
+}
+
+function plainRuns(model, node, allowList) {
+  if (!node || node.localName !== "p" || node.namespaceURI !== model.ns) return false;
+  if (Array.from(node.children).some((child) => child.namespaceURI !== model.ns || !["pPr", "r"].includes(child.localName) && !(allowList && child.localName === "proofErr"))) return false;
   const props = model.child(node, "pPr");
-  return !model.children(props).some((child) => STRUCTURAL_PROPERTIES.has(child.localName))
+  return !model.children(props).some((child) => STRUCTURAL_PROPERTIES.has(child.localName) && !(allowList && child.localName === "numPr"))
     && node.getElementsByTagNameNS(model.ns, "rPrChange").length === 0
     && node.getElementsByTagNameNS(model.ns, "commentReference").length === 0;
 }
@@ -15,14 +19,16 @@ export function ordinaryWordParagraph(model, node) {
 export function changeWordParagraph(xml, { kind, index, start, end }) {
   const model = wordFormatting(xml);
   const node = model.nodes[index];
-  if (!ordinaryWordParagraph(model, node)) return null;
+  const parent = node?.parentElement;
+  const sameStory = parent === model.body || parent?.namespaceURI === model.ns && parent.localName === "tc";
+  if (!sameStory || !plainRuns(model, node, kind === "split")) return null;
   const editable = editableParagraphs(xml);
   const paragraph = editable.find((item) => item.index === index);
   if (!paragraph) return null;
   if (kind === "split") return splitParagraph(xml, model, node, paragraph, start, end);
   if (kind === "merge") {
     const before = node.previousElementSibling;
-    if (!ordinaryWordParagraph(model, before)) return null;
+    if (!plainRuns(model, before, false)) return null;
     const previous = editable.find((item) => model.nodes[item.index] === before);
     if (!previous || previous.text.length + paragraph.text.length > MAX_PARAGRAPH_LENGTH) return null;
     return joinParagraphs(xml, model, before, node, previous, paragraph);
@@ -66,6 +72,15 @@ function addEmptyRun(model, paragraph, styleRun) {
 
 function splitParagraph(xml, model, node, paragraph, start, end) {
   if (!validWordTextBoundary(paragraph.text, start) || !validWordTextBoundary(paragraph.text, end) || end < start) return null;
+  const numbering = model.child(model.child(node, "pPr"), "numPr");
+  const listId = model.child(numbering, "numId");
+  if (!paragraph.text && listId && model.attr(listId, "val") !== "0") {
+    // An empty item ends this list without modifying surrounding paragraphs.
+    listId.setAttributeNS(model.ns, listId.getAttributeNodeNS(model.ns, "val")?.name ?? "w:val", "0");
+    const replacement = new XMLSerializer().serializeToString(node);
+    return { xml: xml.slice(0, paragraph.start) + replacement + xml.slice(paragraph.end),
+      focus: { index: paragraph.index, caret: 0 } };
+  }
   const before = node.cloneNode(false);
   const after = node.ownerDocument.createElementNS(model.ns, node.nodeName);
   const props = model.child(node, "pPr");

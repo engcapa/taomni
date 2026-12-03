@@ -14,7 +14,7 @@ mod calculation_chain;
 mod formula_cache;
 mod sheet;
 
-pub const MAX_COPY_BYTES: usize = 24 * 1024 * 1024;
+pub const MAX_COPY_BYTES: usize = 512 << 20;
 const MAX_EDITS: usize = 128;
 
 #[derive(Clone, Deserialize, PartialEq, Eq)]

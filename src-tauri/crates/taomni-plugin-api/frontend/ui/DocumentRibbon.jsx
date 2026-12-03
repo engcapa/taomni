@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "./WorkspaceFileSlot.js";
 import { ChevronDown, ChevronUp, ChevronsRight, Loader2, Redo2, Save, Undo2 } from "lucide-react";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
@@ -115,6 +116,7 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
     <style>{styles + tabStyles}</style>
     <div className="taoffice-ribbon-header">
       <div className="taoffice-ribbon-quick" role="group" aria-label={label("快速访问工具栏", "Quick Access Toolbar")} aria-describedby={`${id}-availability`}>
+        <WorkspaceFileSlot />
         {saveTestId && <IconButton className="taoffice-ribbon-icon" label={saveLabel} hint={`${saveLabel} (${command}S)`}
           disabled={!canSave || draft.saving} aria-busy={draft.saving} aria-describedby={`${id}-state`} onClick={onSave}>
           {draft.saving ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : <Save size={14} aria-hidden="true" />}

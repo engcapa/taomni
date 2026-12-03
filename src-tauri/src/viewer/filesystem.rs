@@ -47,7 +47,14 @@ pub(super) fn open_regular(path: &str) -> Result<(PathBuf, File, fs::Metadata), 
 
 /// The extra byte detects growth/truncation without unbounded fs::read.
 pub(super) fn bounded_read(file: &mut File, limit: u64) -> Result<Vec<u8>, String> {
+    let size = file
+        .metadata()
+        .map_err(|error| io_error("stat file", error))?
+        .len();
     let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(size.min(limit).saturating_add(1) as usize)
+        .map_err(|_| "too_large: Insufficient memory for this file")?;
     file.take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| io_error("read file", error))?;
@@ -109,6 +116,10 @@ pub(crate) fn stat(path: &str) -> Result<FileStat, String> {
 
 pub(crate) fn read_bytes(path: &str, max_bytes: Option<u64>) -> Result<BytesData, String> {
     let limit = limit(max_bytes, HARD_BYTES, HARD_BYTES)?;
+    read_with_limit(path, limit)
+}
+
+pub(crate) fn read_with_limit(path: &str, limit: u64) -> Result<BytesData, String> {
     let (path, mut file, metadata) = open_regular(path)?;
     if metadata.len() > limit {
         return Err(format!(

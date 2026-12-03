@@ -1,3 +1,4 @@
+import { officeOpenBytes } from "../lib/openFile/preferences";
 import type { DocumentDraftLease, DocumentDraftVersion, DocumentEditLease, DocumentSaveReceipt } from "../lib/openFile/documentEdit";
 import { vfsReadBytes, vfsStat, vfsWriteBytes } from "./localVfs";
 import { sha256Bytes } from "./commands/workspace/encoding";
@@ -6,8 +7,8 @@ const pending = new Map<string, Promise<DocumentSaveReceipt>>();
 
 /** The browser stores byte snapshots in its fixture filesystem. Native tests
  * separately verify the real transaction journal, publication and permissions. */
-export async function openPreviewDocumentEdit(path: string, previewDrafts = false): Promise<DocumentEditLease> {
-  const initial = await vfsReadBytes(path);
+export async function openPreviewDocumentEdit(path: string, previewDrafts = false, maxBytes = officeOpenBytes()): Promise<DocumentEditLease> {
+  const initial = await readPreviewBytes(path, maxBytes);
   let baseline = await sha256Bytes(new Uint8Array(initial));
   let revision = 0;
   let lastReceipt: DocumentSaveReceipt | undefined;
@@ -102,4 +103,17 @@ function previewDraftLease(path: string, baseline: DocumentEditLease["baseline"]
       return new Blob([Uint8Array.from(checkpoint.bytes)]);
     },
   };
+}
+
+async function readPreviewBytes(path: string, maxBytes: number) {
+  const metadata = await vfsStat(path);
+  const tooLarge = () => new Error(`too_large: The document exceeds ${maxBytes >> 20} MiB`);
+  if (metadata.size > maxBytes) throw tooLarge();
+  const initial = await vfsReadBytes(path);
+  if (initial.byteLength > maxBytes) throw tooLarge();
+  return initial;
+}
+
+export async function readPreviewDocument(path: string, maxBytes: number) {
+  return new Blob([await readPreviewBytes(path, maxBytes)], { type: "application/octet-stream" });
 }

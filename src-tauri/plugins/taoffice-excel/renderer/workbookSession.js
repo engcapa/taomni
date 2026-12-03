@@ -1,5 +1,9 @@
+import { worksheetPresentation, applyColorScales } from "./workbookColorScales.js";
+import { workbookVisuals } from "./workbookVisuals.js";
+import { zipOfficeParts } from "../../../crates/taomni-plugin-api/frontend/officeArchive.js";
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
-import { unzipSync, zipSync } from "fflate";
+import { unzipSync } from "fflate";
 import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS, columnName } from "./workbook.js";
 import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
 import { WorkbookCharts } from "./workbookCharts.js";
@@ -14,7 +18,7 @@ import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } 
 import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
 import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
 
-export const MAX_WORKBOOK_BYTES = 16 << 20;
+export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
 export const MAX_BATCH_CELLS = 4096;
 const LAST_ROW = XLSX_ROWS - 1;
 const LAST_COLUMN = XLSX_COLUMNS - 1;
@@ -22,7 +26,7 @@ const MAX_CONTEXT_BYTES = 192 << 20;
 
 function packageParts(bytes) {
   if (!bytes.byteLength || bytes.byteLength > MAX_WORKBOOK_BYTES) {
-    throw new Error("Workbook preview is limited to 16 MiB.");
+    throw new Error("Workbook preview is limited to 512 MiB.");
   }
   const names = new Set();
   let expanded = 0;
@@ -32,7 +36,7 @@ function packageParts(bytes) {
       || /[:\\\x00]/.test(part.name)) throw new Error("Invalid workbook package part.");
     names.add(part.name);
     expanded += part.originalSize;
-    if (names.size > 8192 || expanded > 128 << 20) throw new Error("Expanded workbook exceeds preview limits.");
+    if (names.size > 8192 || expanded > (128 << 20) + bytes.length) throw new Error("Expanded workbook exceeds preview limits.");
     return true;
   } });
 }
@@ -109,6 +113,7 @@ function workbookContext(bytes) {
       fontSize: Number.isFinite(normalFont?.size_pt) ? normalFont.size_pt : 11,
     };
     return { base, handle, sheets, tableHeaders, autoFilters, normalFont, defaultStyle,
+      sheetPresentation: new Map(), visualSheets: new Map(structure.content.sheets.map((sheet) => [sheet.anchor.sheet.sheetId, sheet])), media: new Map(),
       pivots: readWorkbookPivots(base, autoFilters.parts),
       size: Object.values(base).reduce((size, bytes) => size + bytes.byteLength, 0),
       readOnly: Object.keys(base).some((name) => name.toLowerCase().startsWith("_xmlsignatures/")),
@@ -183,7 +188,20 @@ export class WorkbookSession {
     const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
     const charts = this.charts.view(this.states[this.position].charts, sheet, index, { row, column }, end);
     const pivots = this.context.pivots.filter((pivot) => pivot.sheetId === sheetId);
-    return { rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, rowHeights, charts, pivots,
+    const visuals = workbookVisuals(this.handle, index, { row, column }, end, cells, this.context.visualSheets.get(sheetId), this.context.media, this.base);
+    const presentation = this.context.sheetPresentation;
+    if (!presentation.has(sheetId)) {
+      const part = this.autoFilters.parts.get(sheetId);
+      presentation.set(sheetId, part && this.base[part] ? worksheetPresentation(this.base[part]) : { gridlines: true, scales: [] });
+    }
+    const { gridlines, scales } = presentation.get(sheetId);
+    applyColorScales(scales, cells, { row, column }, end, this.revision, (rule) => {
+      // Large source ranges retain the engine's paint without an unbounded worksheet scan.
+      if ((rule.end.row - rule.start.row + 1) * (rule.end.column - rule.start.column + 1) > MAX_BATCH_CELLS) return null;
+      return this.readBlock(sheetId, rule.start, rule.end).flatMap((line) =>
+        line.flatMap(({ value }) => value.kind === "number" ? [value.value] : []));
+    });
+    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, rowHeights, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
@@ -532,7 +550,7 @@ export class WorkbookSession {
   }
 
   adoptPackage(parts, verify, { styles = false } = {}) {
-    const context = workbookContext(zipSync(parts));
+    const context = workbookContext(zipOfficeParts(parts));
     try {
       const sameSheets = this.sheets.length === context.sheets.length && this.sheets.every(({ sheetId, name }, index) =>
         sheetId === context.sheets[index].sheetId && name === context.sheets[index].name);
@@ -627,7 +645,7 @@ export class WorkbookSession {
     if (!filters.size && !charts.length && !metadataRestored) return bytes;
     this.autoFilters.stage(candidate, filters);
     this.charts.stage(candidate, charts, this.sheets);
-    return zipSync(candidate);
+    return zipOfficeParts(candidate);
   }
 
   checkRevision(revision, writing = true) {

@@ -1,5 +1,6 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 const TRANSFER_BYTES = 768 * 1024;
-const MAX_COPY_BYTES = 24 * 1024 * 1024;
+const MAX_COPY_BYTES = MAX_OFFICE_BYTES;
 export const MAX_EDITS = 128;
 export const numericCell = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 

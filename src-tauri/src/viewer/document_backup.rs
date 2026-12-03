@@ -1,4 +1,5 @@
-use super::document_target::{MAX_DOCUMENT_BYTES, Snapshot, digest, io_error};
+use super::MAX_DOCUMENT_BYTES;
+use super::document_target::{Snapshot, digest, io_error};
 use super::filesystem::bounded_read;
 use super::paths::ScopedRoot;
 use serde::{Deserialize, Serialize};

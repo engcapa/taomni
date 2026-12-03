@@ -18,7 +18,7 @@ function vmlSize(shape, property) {
 }
 
 
-function mediaPaths(parts, part) {
+export function wordImageRelationships(parts, part) {
   const slash = part.lastIndexOf("/") + 1;
   const bytes = parts[part.slice(0, slash) + "_rels/" + part.slice(slash) + ".rels"];
   const paths = new Map();
@@ -37,13 +37,18 @@ function mediaPaths(parts, part) {
   return paths;
 }
 
-function imageSource(bytes, path, width, height) {
+function imageSource(bytes, path, width, height, urls) {
   const ext = path.split(".").at(-1).toLowerCase();
   if (ext === "wmf" || ext === "emf") {
     const svg = wordMetafileSvg(bytes, ext, width, height);
     return svg && "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
   if (!Object.hasOwn(mediaTypes, ext)) return null;
+  if (urls && bytes.length >= 256 * 1024) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/" + mediaTypes[ext] }));
+    urls.push(url);
+    return url;
+  }
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 8192) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
@@ -56,7 +61,7 @@ export function wordPreviewImageLoader(parts, originalLoad) {
   const sources = new Map();
   return (id, part) => {
     const owner = part?.path ?? "word/document.xml";
-    if (!relationships.has(owner)) relationships.set(owner, mediaPaths(parts, owner));
+    if (!relationships.has(owner)) relationships.set(owner, wordImageRelationships(parts, owner));
     const path = relationships.get(owner).get(id);
     if (path && /\.(?:emf|wmf)$/iu.test(path)) {
       if (!sources.has(path)) sources.set(path, imageSource(parts[path], path));
@@ -95,8 +100,8 @@ function dimension(value) {
 
 // Picture references belong to the containing part. Record the adjacent text
 // spans so editing an earlier run also moves its following inline picture.
-export function wordBodyPictures(model, parts, part = "word/document.xml") {
-  const paths = mediaPaths(parts, part);
+export function wordBodyPictures(model, parts, part = "word/document.xml", urls) {
+  const paths = wordImageRelationships(parts, part);
   const sources = new Map();
   const byParagraph = new Map();
   if (!paths.size) return byParagraph;
@@ -124,7 +129,7 @@ export function wordBodyPictures(model, parts, part = "word/document.xml") {
       const extent = frame && Array.from(frame.children).find(child => child.localName === "extent");
       const width = dimension(extent?.getAttribute("cx")) ?? vmlSize(frame, "width");
       const height = dimension(extent?.getAttribute("cy")) ?? vmlSize(frame, "height");
-      if (!sources.has(path)) sources.set(path, imageSource(parts[path], path, width, height));
+      if (!sources.has(path)) sources.set(path, imageSource(parts[path], path, width, height, urls));
       const src = sources.get(path);
       if (!src) continue;
       if (alternate) selectedBranches.set(alternate, branch);

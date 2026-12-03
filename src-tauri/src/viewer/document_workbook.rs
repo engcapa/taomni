@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 use tauri::Window;
 use tauri_plugin_dialog::DialogExt;
 
-const MAX_WORKBOOK_BYTES: u64 = 16 * 1024 * 1024;
-
 #[derive(Debug, Serialize)]
 pub(crate) struct DocumentWorkbook {
     name: String,
     #[serde(flatten)]
     content: BytesData,
+}
+
+pub(crate) fn pack(workbook: DocumentWorkbook) -> Result<Vec<u8>, String> {
+    let info = serde_json::json!({"name": workbook.name, "mime": workbook.content.mime});
+    super::document_commit::pack_info(&info, &workbook.content.bytes)
 }
 
 pub(crate) fn choose(window: &Window, document: &Path) -> Result<Option<PathBuf>, String> {
@@ -29,7 +32,11 @@ pub(crate) fn choose(window: &Window, document: &Path) -> Result<Option<PathBuf>
         .transpose()
 }
 
-pub(crate) fn read(selected: &Path, protected: &[&Path]) -> Result<DocumentWorkbook, String> {
+pub(crate) fn read(
+    selected: &Path,
+    protected: &[&Path],
+    limit: u64,
+) -> Result<DocumentWorkbook, String> {
     let selected = absolute(&display(selected))?;
     reject_profile_paths(protected, &selected)?;
     let name = selected
@@ -43,7 +50,7 @@ pub(crate) fn read(selected: &Path, protected: &[&Path]) -> Result<DocumentWorkb
     {
         return Err("format: Select an Excel workbook (.xlsx)".into());
     }
-    let content = super::read_bytes(&display(&selected), Some(MAX_WORKBOOK_BYTES))?;
+    let content = super::read_with_limit(&display(&selected), limit)?;
     if !content.bytes.starts_with(b"PK\x03\x04") {
         return Err("format: The file is not an Excel workbook".into());
     }
@@ -64,14 +71,18 @@ mod tests {
         let fixture = include_bytes!("../../../qa-ui-auto-tests/fixtures/taoffice/quarterly.xlsx");
         std::fs::write(&workbook, fixture).unwrap();
         assert_eq!(
-            read(&workbook, &[]).unwrap().content.bytes.as_slice(),
+            read(&workbook, &[], 128 << 20)
+                .unwrap()
+                .content
+                .bytes
+                .as_slice(),
             fixture
         );
-        assert!(read(&workbook, &[directory.path()]).is_err());
+        assert!(read(&workbook, &[directory.path()], 128 << 20).is_err());
         let disguised = workbook.with_extension("xlsm");
         std::fs::write(&disguised, fixture).unwrap();
-        assert!(read(&disguised, &[]).is_err());
+        assert!(read(&disguised, &[], 128 << 20).is_err());
         std::fs::write(&workbook, b"invalid").unwrap();
-        assert!(read(&workbook, &[]).is_err());
+        assert!(read(&workbook, &[], 128 << 20).is_err());
     }
 }

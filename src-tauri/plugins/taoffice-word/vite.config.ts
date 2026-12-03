@@ -37,6 +37,7 @@ export default defineConfig({
       for (const name of ["doc-converter_bg.wasm", "doc-converter-NOTICES.txt"]) {
         cpSync(join(converter, name), join(outDir, name));
       }
+      cpSync(require.resolve("jszip/LICENSE.markdown"), join(outDir, "JSZip-LICENSE.txt"));
       cpSync(require.resolve("rtf.js/LICENSE"), join(outDir, "RTF.js-LICENSE.txt"));
       cpSync(join(officeParserDir, "LICENSE"), join(outDir, "OfficeParser-LICENSE.txt"));
       cpSync(join(docxDist, "generated/edit/docx_edit_bg.wasm"), join(outDir, "word-edit.wasm"));

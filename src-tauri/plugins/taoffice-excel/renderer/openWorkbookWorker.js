@@ -1,7 +1,8 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import workerUrl from "./workbook.worker.js?worker&url";
 
 const WASM = new URL("./xlsx-wasm.wasm", import.meta.url);
-const MAX_WORKBOOK_BYTES = 16 << 20;
+const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
 
 async function readAsset(url, signal) {
   const response = await fetch(url, { signal });
@@ -11,7 +12,7 @@ async function readAsset(url, signal) {
 
 export async function openWorkbookWorker(source, signal) {
   const input = await source.read();
-  if (input.size > MAX_WORKBOOK_BYTES) throw new Error("Workbook preview is limited to 16 MiB.");
+  if (input.size > MAX_WORKBOOK_BYTES) throw new Error("Workbook preview is limited to 512 MiB.");
   const [script, wasm, bytes] = await Promise.all([
     readAsset(workerUrl, signal), readAsset(WASM, signal), input.arrayBuffer(),
   ]);

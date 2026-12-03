@@ -11,7 +11,7 @@ mod mpx;
 #[cfg(test)]
 mod tests;
 
-pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_BYTES: usize = 512 << 20;
 const UNASSIGNED_RESOURCE_UID: i32 = -65_535;
 
 pub fn import_to_mspdi(
@@ -19,7 +19,7 @@ pub fn import_to_mspdi(
     mut check_current: impl FnMut() -> Result<(), String>,
 ) -> Result<Vec<u8>, String> {
     if bytes.len() > MAX_BYTES {
-        return Err("Project previews are limited to 8 MiB".into());
+        return Err("Project previews are limited to 512 MiB".into());
     }
     check_current()?;
     if !bytes.starts_with(b"MPX") {
@@ -87,7 +87,7 @@ impl Xml {
 
     fn check_size(&self) -> Result<(), String> {
         if self.0.len() > MAX_BYTES {
-            return Err("The converted project exceeds 8 MiB".into());
+            return Err("The converted project exceeds 512 MiB".into());
         }
         Ok(())
     }

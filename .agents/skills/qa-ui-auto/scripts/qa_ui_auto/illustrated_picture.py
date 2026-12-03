@@ -4,8 +4,12 @@ from .steps.assertions import assert_readonly_result
 READ_METAFILES = """() => {
   const pictures = [...document.querySelectorAll('.taoffice-word-sheet img.taoffice-word-picture')];
   if (pictures.length !== 5) return false;
-  for (const image of pictures) {
-    if (!image.complete || !image.naturalWidth) return false;
+  // OOXML wp:extent for each drawing in the public VariousPictures original.
+  const frames = [[181,194], [130,92], [256,179], [226,137], [192,176]];
+  for (const [index, image] of pictures.entries()) {
+    const [width, height] = frames[index];
+    if (!image.complete || !image.naturalWidth || Math.abs(image.offsetWidth - width) > 1
+      || Math.abs(image.offsetHeight - height) > 1) return false;
     const canvas = document.createElement('canvas');
     canvas.width = 96;
     canvas.height = 64;

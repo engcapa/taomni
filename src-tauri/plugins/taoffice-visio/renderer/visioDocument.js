@@ -1,9 +1,10 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import engine from "../wasm/.build/visio.mjs?raw";
 import worker from "./decode.worker.js?raw";
 import { editableVisio, visioPageTopology } from "./visioPackage.js";
 import { preparePage } from "./visioSvg.js";
 
-const MAX_INPUT = 32 * 1024 * 1024;
+const MAX_INPUT = MAX_OFFICE_BYTES;
 const TIMEOUT_MS = 25_000;
 const stencils = new Set(["vss", "vst"]);
 const assets = new URL(/* @vite-ignore */ "./", import.meta.url);

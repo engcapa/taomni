@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { decodeHeif } from "./heif.js";
 import { decodePsd } from "./psd.js";
 import { decodeRaw } from "./raw.js";
@@ -14,7 +15,7 @@ export async function readImagePreview(source, signal) {
   const file = await source.read();
   signal.throwIfAborted();
   if (!file.size) throw new Error("empty");
-  if (file.size > 32 * 1024 * 1024) throw new Error("size");
+  if (file.size > MAX_OFFICE_BYTES) throw new Error("size");
   const bytes = new Uint8Array(await file.arrayBuffer());
   signal.throwIfAborted();
   const preview = await decode(bytes, signal);

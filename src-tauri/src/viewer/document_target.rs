@@ -8,7 +8,7 @@ use std::{
 };
 use uuid::Uuid;
 
-pub(super) const MAX_DOCUMENT_BYTES: u64 = 32 << 20;
+use super::MAX_DOCUMENT_BYTES;
 
 #[derive(Debug)]
 pub(super) struct DocumentTarget {
@@ -26,7 +26,11 @@ pub(super) struct Snapshot {
 }
 
 impl DocumentTarget {
-    pub(super) fn open(original: &Path, canonical: &Path) -> Result<(Self, Snapshot), String> {
+    pub(super) fn open(
+        original: &Path,
+        canonical: &Path,
+        open_limit: u64,
+    ) -> Result<(Self, Snapshot), String> {
         reject_links(original)?;
         crate::workspace::viewer_io::reject_private_document_target(canonical)?;
         let parent = canonical
@@ -40,7 +44,7 @@ impl DocumentTarget {
             parent: ScopedRoot::new(parent)?,
             name: file_name(name)?.into(),
         };
-        let snapshot = target.read()?;
+        let snapshot = target.read_limited(open_limit)?;
         if snapshot.permissions.readonly() {
             return Err("read_only: The document is write-protected".into());
         }
@@ -51,21 +55,31 @@ impl DocumentTarget {
     }
 
     pub(super) fn read(&self) -> Result<Snapshot, String> {
+        self.read_limited(MAX_DOCUMENT_BYTES)
+    }
+
+    fn read_limited(&self, limit: u64) -> Result<Snapshot, String> {
         self.ensure_parent()?;
         let mut file = self.parent.open(&self.name)?;
         let before = file
             .metadata()
             .map_err(|error| io_error("stat document", error))?;
         check_link_count(&file)?;
-        if before.len() > MAX_DOCUMENT_BYTES {
-            return Err("too_large: The document exceeds 32 MiB".into());
+        if before.len() > limit {
+            return Err(format!(
+                "too_large: The document exceeds {} MiB",
+                limit >> 20
+            ));
         }
-        let bytes = bounded_read(&mut file, MAX_DOCUMENT_BYTES)?;
+        let bytes = bounded_read(&mut file, limit)?;
         let after = file
             .metadata()
             .map_err(|error| io_error("stat document", error))?;
-        if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
-            return Err("too_large: The document exceeds 32 MiB".into());
+        if bytes.len() as u64 > limit {
+            return Err(format!(
+                "too_large: The document exceeds {} MiB",
+                limit >> 20
+            ));
         }
         if before.len() != after.len() || before.modified().ok() != after.modified().ok() {
             return Err("conflict: The document changed while reading".into());

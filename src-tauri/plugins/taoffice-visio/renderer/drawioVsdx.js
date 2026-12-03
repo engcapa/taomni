@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { parseDrawio } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioCodec";
 import { drawioPlainText } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioProjection";
 import { readDrawioGraph } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioModel";
@@ -194,6 +195,6 @@ function point(element) {
 
 export function exportDrawioVsdx(xml) {
   const adjustments = new Set();
-  const pages = parseDrawio(xml).map((page) => convertPage(page, adjustments));
+  const pages = parseDrawio(xml, MAX_OFFICE_BYTES).map((page) => convertPage(page, adjustments));
   return { bytes: writeVsdx(pages), adjustments: [...adjustments].sort() };
 }

@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 export { createDocument } from "./createDocument.js";
 
 import { legacyWorkbookFormat, openWorkbook, ROWS, COLUMNS } from "./workbook.js";
@@ -148,6 +149,7 @@ function CompatibilityWorkbook({ document: source, active, api, fallback }) {
       {book && legacyWorkbookFormat(source.extension) && <p className="taoffice-excel-feedback" data-testid="taoffice-excel-readonly">
         {label("只读预览", "Read-only preview")}
       </p>}
+      {book && <WorkspaceFileSlot />}
       {book && <div className="taoffice-excel-sheets" role="tablist" aria-label={label("工作表", "Worksheets")}>
         {book.sheets.map((name, index) => <button key={name} id={`${prefix}-sheet-${index}`}
           ref={(node) => { sheetButtons.current[index] = node; }} role="tab" type="button" className="taomni-section-tab"

@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 export { createDocument } from "./createDocument.js";
 
 import { openPdf, PasswordResponses } from "./pdfDocument.js";
@@ -298,6 +299,7 @@ export default function PdfViewer({ document: source, active, api }) {
   return <div className="taoffice-pdf" data-testid="taoffice-pdf" onKeyDown={onViewerKey}>
     <style>{styles}</style>
     <div className="taoffice-pdf-toolbar" role="group" aria-label={label("PDF 文件操作", "PDF file actions")}>
+      <WorkspaceFileSlot />
       {draft.original && <Button data-testid="taoffice-document-save" variant="primary"
         disabled={!draft.dirty} busy={draft.saving} onClick={() => void draft.save().catch(() => {})}>
         {label("保存", "Save")}

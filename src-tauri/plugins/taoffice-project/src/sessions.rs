@@ -151,7 +151,7 @@ impl PluginHandler for Projects {
             "project/begin" => {
                 let Begin { id, size } = request(params)?;
                 if size == 0 || size > MAX_BYTES {
-                    return Err(invalid("Project previews are limited to 8 MiB"));
+                    return Err(invalid("Project previews are limited to 512 MiB"));
                 }
                 if sessions.len() >= MAX_OPEN {
                     return Err(invalid(

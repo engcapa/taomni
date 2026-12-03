@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { isTauriRuntime } from "./runtime";
 import type { FileKind } from "./openFile/classifyFile";
 
 export const VIEWER_TEXT_EDIT_LIMIT = 5 * 1024 * 1024;
@@ -96,7 +97,10 @@ export function viewerHtmlOpen(path: string, allowNetwork: boolean, allowScripts
 export function viewerHtmlClose(token: string): Promise<void> {
   return invoke("viewer_html_close", { token });
 }
-export function viewerCreateTemp(fileName: string, bytes: number[]): Promise<ViewerTemp> {
+export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array): Promise<ViewerTemp> {
+  if (bytes instanceof Uint8Array && isTauriRuntime()) {
+    return invoke("viewer_document_temp_binary", bytes, { headers: { "x-document-name": encodeURIComponent(fileName) } });
+  }
   return invoke("viewer_create_temp", { fileName, bytes });
 }
 export function viewerReleaseTemp(path: string): Promise<void> {

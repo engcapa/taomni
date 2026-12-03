@@ -67,7 +67,7 @@ steps:
 - assert_text: {selector: '[data-testid="document-backup-restore"]', contains: Restore and reopen}
 - press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
 - wait_for: {selector: '[data-testid="document-backup-recovery"]', state: detached}
-- wait_for: '[data-testid="taoffice-word-preview"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-editor"] [data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Baseline plan & owners}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - assert_no_runtime_errors: null
 verification:

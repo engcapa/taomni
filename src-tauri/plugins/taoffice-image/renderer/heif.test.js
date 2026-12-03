@@ -92,7 +92,7 @@ describe("HEIF Worker lifecycle", () => {
     await expect(decodeHeif(new TextEncoder().encode("This is not a HEIC image."))).rejects.toThrow("format");
     const missingExtendedLength = new Uint8Array([0, 0, 0, 1, 102, 116, 121, 112]);
     await expect(decodeHeif(missingExtendedLength)).rejects.toThrow("format");
-    await expect(decodeHeif(new Uint8Array(32 * 1024 * 1024 + 1))).rejects.toThrow("limits");
+    await expect(decodeHeif({ byteLength: 512 * 1024 * 1024 + 1 })).rejects.toThrow("limits");
     const reason = new DOMException("Viewer closed", "AbortError");
     await expect(decodeHeif(bytes, AbortSignal.abort(reason))).rejects.toBe(reason);
     expect(fetchWasm).not.toHaveBeenCalled();

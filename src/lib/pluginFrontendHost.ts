@@ -11,6 +11,8 @@ import { isTauriRuntime } from "./runtime";
 import { AnchoredMenu } from "../components/ui/AnchoredMenu";
 import { ReferenceRateNetworkSettings } from "../components/plugins/ReferenceRateNetworkSettings";
 
+import { WorkspaceFileSlot } from "../components/documentworkspace/WorkspaceFileSlot";
+
 export interface PluginFrontendApi {
   native?: boolean;
   calculatorRateUpdates?: boolean;
@@ -106,7 +108,7 @@ const host = Object.freeze({
   ReactDOM: Object.freeze({ createPortal, flushSync }),
   zustand: Object.freeze({ create, createStore, useStore }),
   icons: Object.freeze({ Check, Loader2, Package, RefreshCw, X }),
-  ui: Object.freeze({ AnchoredMenu, ReferenceRateNetworkSettings }),
+  ui: Object.freeze({ AnchoredMenu, ReferenceRateNetworkSettings, WorkspaceFileSlot }),
   i18n: Object.freeze({ getLocale, t, useLocale, useT }),
   formatShortcutDisplay,
 });

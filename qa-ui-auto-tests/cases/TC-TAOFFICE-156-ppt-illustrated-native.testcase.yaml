@@ -31,7 +31,7 @@ steps:
 - click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Field review"]'
 - assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review'}
-- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: 'Field review approved'}
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: 'Field review approved', method: paste}
 - press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Mod+z}
 - assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review'}
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}

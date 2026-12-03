@@ -1,7 +1,7 @@
 use super::{
-    document_access,
+    MAX_DOCUMENT_BYTES, document_access,
     document_backup::{self, DocumentBackups, Version},
-    document_target::{DocumentTarget, MAX_DOCUMENT_BYTES, Snapshot, digest},
+    document_target::{DocumentTarget, Snapshot, digest},
     filesystem,
 };
 use crate::plugin::PluginRegistry;
@@ -79,6 +79,7 @@ pub(crate) struct BackupList {
 }
 
 pub(crate) struct DocumentOpen<'a> {
+    pub open_limit: u64,
     pub window: &'a str,
     pub path: &'a str,
     pub slug: &'a str,
@@ -168,7 +169,7 @@ impl DocumentEdits {
             }
             let kind = DocumentKind::of(request.slug, &path)?;
             let _write = crate::workspace::viewer_io::serialize_file_write();
-            let (target, mut baseline) = DocumentTarget::open(original, &path)?;
+            let (target, mut baseline) = DocumentTarget::open(original, &path, request.open_limit)?;
             kind.verify(&baseline.bytes)?;
             let mut backups = DocumentBackups::open(request.profile, request.slug, schema, &path)?;
             let recovery_error = backups.reconcile(&baseline.digest).err();
@@ -224,7 +225,7 @@ impl DocumentEdits {
         bytes: Vec<u8>,
     ) -> Result<CommitReceipt, String> {
         if bytes.is_empty() || bytes.len() as u64 > MAX_DOCUMENT_BYTES {
-            return Err("too_large: Save candidates must fit in 32 MiB".into());
+            return Err("too_large: Save candidates must fit in 512 MiB".into());
         }
         self.with_session(registry, window, lease, |session, edit| {
             session.kind.verify(&bytes)?;
@@ -420,7 +421,7 @@ impl Session {
                 }
             }
         }
-        edit.baseline.bytes.clear();
+        edit.baseline.bytes = Vec::new();
         let receipt = CommitReceipt {
             request_id,
             revision,

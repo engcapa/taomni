@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { usePendingAction } from "../../../crates/taomni-plugin-api/frontend/ui/usePendingAction";
 import { composing, VisioFind } from "./VisioFind.jsx";
@@ -132,6 +133,7 @@ export function VisioPages({ initialPages, diagram, topology = [], source, activ
         {label("无法预览编辑后的图形，当前显示原图。", "Could not preview the edits. Showing the original diagram.")}
       </p>}
     <div className="taoffice-visio-toolbar" role="group" aria-label={label("Visio 工具栏", "Visio controls")}>
+      <WorkspaceFileSlot />
       <Button data-testid="taoffice-visio-previous" disabled={pageIndex === 0} onClick={() => setPage(pageIndex - 1)}>
         {label("上一页", "Previous page")}
       </Button>

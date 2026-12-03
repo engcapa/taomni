@@ -18,9 +18,17 @@ fn registry() -> &'static Mutex<HashMap<String, Arc<OwnedTemp>>> {
 }
 
 pub(crate) fn create_temp(file_name_input: &str, bytes: &[u8]) -> Result<TempFile, String> {
+    create_temp_with_limit(file_name_input, bytes, HARD_BYTES)
+}
+
+pub(crate) fn create_temp_with_limit(
+    file_name_input: &str,
+    bytes: &[u8],
+    limit: u64,
+) -> Result<TempFile, String> {
     let file_name = file_name(file_name_input)?;
-    if bytes.len() as u64 > HARD_BYTES {
-        return Err("too_large: Temp copy exceeds 64 MiB".into());
+    if bytes.len() as u64 > limit {
+        return Err(format!("too_large: Temp copy exceeds {} MiB", limit >> 20));
     }
     let directory = tempfile::Builder::new()
         .prefix("taomni-viewer-")

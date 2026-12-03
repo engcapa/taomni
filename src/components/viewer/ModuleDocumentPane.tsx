@@ -12,6 +12,7 @@ import { basename, sftpOpenPath } from "../../lib/sftp";
 import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, selectModuleDocumentPicture, selectModuleProjectWorkbook, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
 import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
+import { officeOpenBytes } from "../../lib/openFile/preferences";
 import { openFile } from "../../lib/openFile";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
@@ -28,6 +29,7 @@ export interface ModuleDocumentInput {
     extension: string;
     platform: AppPlatform;
     readOnly: boolean;
+    maxOpenBytes?: number;
     read: () => Promise<Blob>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     choosePicture?: () => Promise<File | null>;
@@ -88,6 +90,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
     setEditLease(undefined);
     setRecovery(undefined);
     if (!enabled || !version) { setInput(undefined); return; }
+    const maxBytes = officeOpenBytes();
     let alive = true;
     const ensureCurrent = () => {
       const current = usePluginFrontendStore.getState();
@@ -108,7 +111,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
     const initialize = async () => {
       if (!readOnly && declaredWrite && ["docx", "xlsx", "pptx", "pdf", "drawio"].includes(extension)) {
         try {
-          editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts);
+          editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts, maxBytes);
           if (!alive) { editLease.close(); return; }
           if (editLease.recoveryError) setEditNotice(editLease.recoveryError);
         } catch (failure) {
@@ -121,7 +124,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       setEditLease(nativeEdit);
       setInput({
         document: {
-          name, extension, platform: getAppPlatform(), readOnly, trackDraft,
+          name, extension, platform: getAppPlatform(), readOnly, maxOpenBytes: maxBytes, trackDraft,
           saveOriginal: nativeEdit && ((request) => {
             ensureCurrent();
             return nativeEdit.commit(request);
@@ -141,9 +144,9 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
           }),
           openDiskVersion: nativeEdit && (async () => {
             ensureCurrent();
-            const observed = await readModuleDocument(path, slug, version);
+            const observed = await readModuleDocument(path, slug, version, maxBytes);
             ensureCurrent();
-            await openReadOnlyDocument(name, observed.bytes, label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
+            await openReadOnlyDocument(name, new Uint8Array(await observed.arrayBuffer()), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
           saveCopy: readOnly ? undefined : async (bytes, options) => {
@@ -158,13 +161,13 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
           } : undefined,
           chooseProjectWorkbook: !readOnly && slug === "taoffice-project" && isTauriRuntime() ? async () => {
             ensureCurrent();
-            const selected = await selectModuleProjectWorkbook(path, version);
+            const selected = await selectModuleProjectWorkbook(path, version, maxBytes);
             ensureCurrent();
             return selected;
           } : undefined,
           openMedia: async (mime) => {
             ensureCurrent();
-            const lease = await openDocumentMedia(path, mime, slug, version);
+            const lease = await openDocumentMedia(path, mime, slug, version, maxBytes);
             try { ensureCurrent(); } catch (error) { lease.close(); throw error; }
             leases.add(lease);
             return { url: lease.url, close: () => { if (leases.delete(lease)) lease.close(); } };
@@ -176,9 +179,9 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
           read: async () => {
             ensureCurrent();
             if (nativeEdit) return nativeEdit.initial;
-            const data = await readModuleDocument(path, slug, version);
+            const data = await readModuleDocument(path, slug, version, maxBytes);
             ensureCurrent();
-            return new Blob([Uint8Array.from(data.bytes)], { type: data.mime });
+            return data;
           },
         },
       });
@@ -231,7 +234,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       {...recovery} name={name} path={originalPath} lease={editLease} onClose={() => setRecovery(undefined)}
       preserveEdits={preserveEdits} saveCopy={input.document.saveCopy}
       reload={() => { setRecovery(undefined); reload((value) => value + 1); }}
-      openReadOnly={async (blob) => openReadOnlyDocument(name, Array.from(new Uint8Array(await blob.arrayBuffer())),
+      openReadOnly={async (blob) => openReadOnlyDocument(name, new Uint8Array(await blob.arrayBuffer()),
         label("草稿，只读", "Draft, read only"))}
       resume={(blob, recovered) => {
         setInput((current) => current && { document: { ...current.document, read: async () => blob, recovered } });
@@ -258,7 +261,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
   </section>;
 }
 
-async function openReadOnlyDocument(name: string, bytes: number[], reason: string, ensureCurrent?: () => void) {
+async function openReadOnlyDocument(name: string, bytes: Uint8Array, reason: string, ensureCurrent?: () => void) {
   const temp = await viewerCreateTemp(name, bytes);
   try {
     ensureCurrent?.();

@@ -35,7 +35,7 @@ function baseline(rows) {
     }
     const chunk = atob(encoded);
     size += chunk.length;
-    if (size > MAX_PROJECT_BYTES) throw new Error("The workbook Project data exceeds 8 MiB.");
+    if (size > MAX_PROJECT_BYTES) throw new Error("The workbook Project data exceeds 512 MiB.");
     chunks.push(chunk);
   }
   return parseProject(Uint8Array.from(chunks.join(""), (value) => value.charCodeAt(0)));

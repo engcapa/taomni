@@ -173,7 +173,7 @@ export function usePdfForms(pdf, source, label, saveAction, onPreviewChange, pag
     const task = Promise.resolve(owner.snapshot).catch(() => {}).then(async () => {
       if (live.current !== owner) throw new DOMException("PDF closed", "AbortError");
       const bytes = await read();
-      if (bytes.length > MAX_EXPORTED_BYTES) throw new Error(label("PDF 副本超过 32 MiB。", "The PDF copy exceeds 32 MiB."));
+      if (bytes.length > MAX_EXPORTED_BYTES) throw new Error(label("PDF 副本超过 512 MiB。", "The PDF copy exceeds 512 MiB."));
       return bytes;
     }).finally(() => { if (owner.snapshot === task) owner.snapshot = null; });
     owner.snapshot = task;

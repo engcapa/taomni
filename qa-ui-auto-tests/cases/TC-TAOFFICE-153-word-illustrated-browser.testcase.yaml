@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-153
 title: Edit and reopen an illustrated DOCX in the browser workspace
-description: Open the document from Explorer, edit on the paper or slide, check history, and verify the saved original and embedded picture.
+description: Open the document from Explorer, edit on the paper or slide, check history, and verify the saved original, picture pixels and DrawingML frame dimensions.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word]
@@ -71,6 +71,13 @@ steps:
 - assert_computed_style: {selector: '.taoffice-word-sheet table tr:first-child td:first-child', property: background-color, equals: 'rgb(252, 219, 219)'}
 - screenshot: project-costs-reopened.png
 - assert_no_runtime_errors: null
+- assert_items: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equals: ['•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•']}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().width > 0 &&
+      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().right <
+      document.querySelector('.taoffice-word-bullet [data-word-paragraph]').getBoundingClientRect().left
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -112,6 +119,14 @@ verification:
     - {step: 57, expectation: The deliverable column retains the width ratio from the original table grid.}
     - {step: 58, expectation: The heading row has its original pink band fill.}
     results: [49, 56, 57, 58]
+  - id: cost-table-bullets
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: The editable Microsoft cost table shows each original hanging bullet outside its text selection.
+    actions: [10]
+    checkpoints:
+    - {step: 61, expectation: All fourteen list paragraphs display a marker.}
+    - {step: 62, expectation: The first visible marker sits before its editable text.}
+    results: [61, 62]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

@@ -7,8 +7,8 @@ const MAX_CELLS = 10000;
 const MAX_LINK_LENGTH = 1_500_000;
 const serialize = (node: Node) => new XMLSerializer().serializeToString(node);
 
-function xmlDocument(xml: string): Document {
-  if (xml.length > DRAWIO_MAX_BYTES || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("draw.io XML exceeds limits or contains a document type");
+function xmlDocument(xml: string, maxBytes = DRAWIO_MAX_BYTES): Document {
+  if (xml.length > maxBytes || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("draw.io XML exceeds limits or contains a document type");
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.querySelector("parsererror")) throw new Error("Invalid draw.io XML");
   return doc;
@@ -34,14 +34,14 @@ function decodeCompressed(data: string): string {
   return decodeURIComponent(strFromU8(output));
 }
 
-export function parseDrawio(input: string): DrawioPage[] {
+export function parseDrawio(input: string, inputLimit = DRAWIO_MAX_BYTES): DrawioPage[] {
   let xml = input.trim();
   if (/^https:\/\/app\.diagrams\.net\//i.test(xml)) {
     const hash = new URL(xml).hash;
     if (!hash.startsWith("#R")) throw new Error("This link does not contain an embedded draw.io document");
     xml = decodeCompressed(hash.slice(2));
   }
-  const doc = xmlDocument(xml);
+  const doc = xmlDocument(xml, inputLimit);
   const root = doc.documentElement;
   const pages = root.tagName === "mxGraphModel" ? [root] : root.tagName === "mxfile" ? Array.from(root.children) : [];
   if (!pages.length || pages.length > 100) throw new Error("draw.io must contain between 1 and 100 sheets");

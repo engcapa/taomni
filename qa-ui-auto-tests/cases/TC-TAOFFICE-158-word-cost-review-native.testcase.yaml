@@ -1,0 +1,168 @@
+id: TC-TAOFFICE-158
+title: Find and format a Microsoft project cost table across two editing sessions
+description: Replace a table label, center its paragraph, undo and redo a cost change, and verify both saves.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-PAT-15]
+timeout_sec: 420
+steps:
+- open: '${cfg.app.base_url}'
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-word"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', equals: Visión}
+- press: {selector: '[data-testid="taoffice-word-replace-open"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-word-find-input"]', value: Visión}
+- fill: {selector: '[data-testid="taoffice-word-replace-input"]', value: Scope review}
+- press: {selector: '[data-testid="taoffice-word-replace-current"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-find-feedback"]', equals: Replaced 1 match.}
+- press: {selector: '[data-testid="taoffice-word-find-close"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', equals: Scope review}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', key: Mod+e}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', property: text-align, equals: center}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]', timeout_sec: 55}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]', timeout_sec: 55}
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', equals: Scope review}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"][contenteditable="true"]', value: '450', method: paste}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"][contenteditable="true"]', key: Mod+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"][contenteditable="true"]', equals: '343'}
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"][contenteditable="true"]', equals: '450'}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"][contenteditable="true"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]', timeout_sec: 55}
+- assert_office_package:
+    file: project-costs.docx
+    xml:
+    - part: word/document.xml
+      xpath: .//w:tbl/w:tr/w:tc/w:p/w:r/w:t[.="Scope review"]
+      values:
+      - Scope review
+    - part: word/document.xml
+      xpath: .//w:tbl/w:tr/w:tc/w:p/w:r/w:t[.="450"]
+      values:
+      - '450'
+    preserve_parts:
+    - word/footer1.xml
+    - word/numbering.xml
+    preserve_xml:
+    - part: word/document.xml
+      xpath: .//w:tblGrid
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]', timeout_sec: 55}
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"][contenteditable="true"]', equals: '450'}
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', property: text-align, equals: center}
+- screenshot: word-cost-review.png
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="10"]', key: End, macos_key: Meta+ArrowRight}
+- press: {key: Shift+Home, macos_key: Meta+Shift+ArrowLeft}
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-comment-new"]:enabled', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: '450'}
+- fill: {selector: '[data-testid="taoffice-word-comment-author"]', value: Budget reviewer}
+- fill: {selector: '[data-testid="taoffice-word-comment-text"]', value: Verify revised estimate}
+- press: {selector: '[data-testid="taoffice-word-comment-add"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Verify revised estimate}
+- press: {selector: '[data-testid="taoffice-word-comment-locate"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: project-costs.docx
+    xml:
+    - {part: word/comments.xml, xpath: './/w:comment[@w:author="Budget reviewer"]/w:p/w:r/w:t', values: [Verify revised estimate]}
+    - {part: word/document.xml, xpath: './/w:tc/w:p[w:commentRangeStart][w:commentRangeEnd]/w:r/w:t', values: ['450']}
+    preserve_parts: [word/footer1.xml, word/numbering.xml]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
+- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-word-comments-toggle"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] strong', equals: Budget reviewer}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Verify revised estimate}
+- assert_no_runtime_errors: null
+- assert_items: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equals: ['•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•']}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().width > 0 &&
+      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().right <
+      document.querySelector('.taoffice-word-bullet [data-word-paragraph]').getBoundingClientRect().left
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Control+End, macos_key: Meta+ArrowDown}
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]'
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', value: Confirm rollout date}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]', timeout_sec: 55}
+- assert_office_package:
+    file: project-costs.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:tc/w:p/w:r/w:t[.="Confirm rollout date"]/../../w:pPr/w:numPr/w:numId[@w:val="5"]', values: ['']}
+    preserve_parts: [word/numbering.xml]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/project-costs.docx', title: Open file}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="7"]', equals: Confirm rollout date}
+- assert_count: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equal: 15}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Vision and scope document.}
+- screenshot: word-cost-bullets.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-cost-review
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Replace a table label, center its paragraph, undo and redo a cost change, and verify both saves.
+    actions: [13, 14, 15, 17, 18, 19, 20, 22, 24, 26, 28, 30, 32, 33, 35, 37, 40, 42]
+    checkpoints:
+    - {step: 16, expectation: "The table opens directly on the editable page."}
+    - {step: 21, expectation: "Replace reports one change."}
+    - {step: 23, expectation: "The replacement appears in the correct table cell."}
+    - {step: 25, expectation: "The edited cell is centered on the page."}
+    - {step: 31, expectation: "The first edit survives reopening."}
+    - {step: 34, expectation: "Undo restores the original cost."}
+    - {step: 36, expectation: "Redo restores the edited cost."}
+    - {step: 39, expectation: "The saved table contains both edits and retains the grid, footer and numbering."}
+    - {step: 43, expectation: "The cost reopens for a third editing session."}
+    - {step: 44, expectation: "The first session alignment survives both saves."}
+    results: [16, 21, 23, 25, 31, 34, 36, 39, 43, 44]
+  - id: review-cost-cell
+    ui_standard: [UI-FOC-02, UI-KEY-04, UI-PAT-15]
+    requirement: Select a revised amount, add a named review comment, save the original file and reopen the review pane.
+    actions: [46, 47, 48, 49, 51, 52, 53, 55, 58, 60, 61, 62]
+    checkpoints:
+    - {step: 50, expectation: "The comment is anchored to the changed amount."}
+    - {step: 54, expectation: "The review pane shows the comment."}
+    - {step: 57, expectation: "The saved DOCX contains the reviewer, comment and both anchor endpoints in the cost cell."}
+    - {step: 63, expectation: "The reviewer survives reopening the original table."}
+    - {step: 64, expectation: "The saved comment is available in the review pane."}
+    results: [50, 54, 57, 63, 64]
+  - id: cost-table-bullets
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: The editable Microsoft cost table shows each original hanging bullet outside its text selection.
+    actions: [14, 69, 71, 72, 77]
+    checkpoints:
+    - {step: 66, expectation: All fourteen list paragraphs display a marker.}
+    - {step: 67, expectation: The first visible marker sits before its editable text.}
+    - {step: 70, expectation: Enter continues the list in the same table cell and focuses the new item.}
+    - {step: 74, expectation: The saved item references the original numbering definition.}
+    - {step: 78, expectation: Reopening retains the added list text inside its bullet paragraph.}
+    - {step: 79, expectation: All fifteen list markers render after reopening.}
+    - {step: 80, expectation: The preceding item retains its complete original sentence.}
+    results: [66, 67, 70, 74, 78, 79, 80]
+  visual:
+  - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
+  native:
+  - {check: Saved original, method: automated, reason: Choose the real file with the system picker and parse the saved package independently.}

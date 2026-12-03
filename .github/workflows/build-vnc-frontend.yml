@@ -58,6 +58,7 @@ jobs:
             taoffice-project) dependencies=(src-tauri/crates/taomni-plugin-api/frontend/documentDraft.js src-tauri/crates/taomni-plugin-api/frontend/documentHistory.js) ;;
             *) echo 'Unknown module frontend' >&2; exit 1 ;;
           esac
+          if [[ "$MODULE_SLUG" == taoffice-* ]]; then dependencies+=(src-tauri/crates/taomni-plugin-api/frontend/taofficeLimits.ts src-tauri/crates/taomni-plugin-api/frontend/officeArchive.js src-tauri/crates/taomni-plugin-api/frontend/officeSave.js); fi
           case "$MODULE_SLUG" in
             calculator|mail|mfa|rdp-client|sockscap|vnc-client|taoffice-video|taoffice-pdf|taoffice-ppt|taoffice-visio|taoffice-image|taoffice-word|taoffice-excel|taoffice-project) dependencies+=(src-tauri/crates/taomni-plugin-api/frontend/ui) ;;
           esac

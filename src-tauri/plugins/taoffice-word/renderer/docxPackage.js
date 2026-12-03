@@ -1,4 +1,8 @@
+import { updateOfficeArchive } from "../../../crates/taomni-plugin-api/frontend/officeSave.js";
+import { zipOfficeParts } from "../../../crates/taomni-plugin-api/frontend/officeArchive.js";
+import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { deflateSync, inflateSync, unzipSync, zipSync } from "fflate";
+import { wordMeasurementParts } from "./wordMeasurementParts.js";
 import { editableParagraphs, patchParagraphs } from "./wordXml.js";
 import { patchWordFormatting, wordFormatting } from "./wordFormatting.js";
 import { readWordTextBoxes } from "./wordTextBoxes.js";
@@ -10,18 +14,18 @@ import { mergeWordEngineParagraph, wordEngineOperation } from "./wordEngineValid
 import { addWordComment } from "./wordComments.js";
 import { resolveWordRevision, trackWordRevision } from "./wordRevisions.js";
 
-export const MAX_DOCX_BYTES = 16 * 1024 * 1024;
+export const MAX_DOCX_BYTES = MAX_OFFICE_BYTES;
 const MAX_EXPANDED_BYTES = 64 * 1024 * 1024;
 const MAX_XML_BYTES = 8 * 1024 * 1024;
 const MAX_PARTS = 2048;
 const DOCX_DOCUMENT = "word/document.xml";
 export const WORD_BODY_STRUCTURE = "word/body";
 export const WORD_REVIEW_PARTS = "word/review-parts";
-const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
 
 export function openDocx(bytes) {
-  if (bytes.length > MAX_DOCX_BYTES) throw new Error("DOCX preview is limited to 16 MiB.");
+  if (bytes.length > MAX_DOCX_BYTES) throw new Error("DOCX preview is limited to 512 MiB.");
   if (bytes.length < 22) throw new Error("Open a valid Word DOCX package.");
   const names = new Set();
   let expanded = 0;
@@ -35,7 +39,8 @@ export function openDocx(bytes) {
       if (names.has(path)) throw new Error("Duplicate path in the DOCX package.");
       names.add(path);
       expanded += part.originalSize;
-      if (expanded > MAX_EXPANDED_BYTES || names.size > MAX_PARTS
+      if (expanded > MAX_EXPANDED_BYTES + bytes.length || names.size > MAX_PARTS
+        || (/\.(?:xml|rels)$/iu.test(path) && part.originalSize > MAX_XML_BYTES)
         || (part.compression === 0 && part.size !== part.originalSize)) {
         throw new Error("The unpacked DOCX exceeds the preview limits.");
       }
@@ -164,7 +169,7 @@ export function wordFormatEngineInput(docx, edits, operation) {
   const original = wordBodyWithEdits(docx, edits);
   const resolved = wordEngineOperation(original, operation);
   if (!resolved) return null;
-  const bytes = zipSync({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(original) });
+  const bytes = zipOfficeParts({ ...docx.parts, [DOCX_DOCUMENT]: encoder.encode(original) });
   return bytes.length <= MAX_DOCX_BYTES ? { original, operation: resolved, bytes } : null;
 }
 
@@ -199,6 +204,11 @@ export function editWordRevision(docx, edits, operation) {
   return result && { edits: afterBodyRewrite(docx, edits, result.xml) };
 }
 
+export function wordPaginationBytes(docx, edits) {
+  const parts = wordMeasurementParts(editedParts(docx, edits));
+  return parts === docx.parts ? docx.bytes : zipSync(parts, { level: 0 });
+}
+
 export function docxPreviewBytes(docx, edits, transformParts) {
   const parts = editedParts(docx, edits);
   return zipSync(transformParts ? transformParts(parts) : parts, { level: 0 });
@@ -207,7 +217,16 @@ export function docxPreviewBytes(docx, edits, transformParts) {
 export function saveDocxCopy(docx, edits) {
   const parts = editedParts(docx, edits);
   if (parts === docx.parts) return docx.bytes;
-  const output = zipSync(parts);
-  if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 16 MiB.");
+  const output = zipOfficeParts(parts);
+  if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 512 MiB.");
+  return output;
+}
+
+export async function saveWordDocument(docx, edits) {
+  if (docx.bytes.length < 32 * 1024 * 1024 || !edits.size) return saveDocxCopy(docx, edits);
+  const parts = editedParts(docx, edits);
+  if (parts === docx.parts) return docx.bytes;
+  const output = await updateOfficeArchive(docx.bytes, docx.parts, parts);
+  if (output.length > MAX_DOCX_BYTES) throw new Error("The edited DOCX exceeds 512 MiB.");
   return output;
 }

@@ -53,6 +53,6 @@ def browser(ctx, args):
 
 
 def native(ctx, args):
-    if not ctx.dry_run:
+    if not getattr(ctx, "dry_run", False):
         _observe(ctx, lambda: ctx.session.execute(f"return ({_READ_PREVIEW})();"))
     return "PowerPoint numbered paragraph preview aligned right"

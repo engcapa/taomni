@@ -2,7 +2,7 @@ use office_oxide::{Document, DocumentFormat, create, options::ParseOptions};
 use std::io::Cursor;
 use wasm_bindgen::prelude::*;
 
-const MAX_BYTES: usize = 16 * 1024 * 1024;
+const MAX_BYTES: usize = 512 << 20;
 const COMPOUND_FILE_HEADER: &[u8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1";
 
 #[wasm_bindgen]

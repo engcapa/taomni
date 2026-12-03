@@ -1,3 +1,4 @@
+import { MAX_OFFICE_BYTES } from "../../src-tauri/crates/taomni-plugin-api/frontend/taofficeLimits";
 const FIXTURE_KEY = "taomni.preview.taoffice-excel.workbook.v1";
 
 interface Cell { row: number; column: number; value: string; formula?: string }
@@ -20,7 +21,7 @@ export async function invokeExcelPreview(command: string, payload: unknown) {
     return null;
   }
   if (command === "workbook/begin") {
-    if (!Number.isSafeInteger(size) || size <= 0 || size > 16 * 1024 * 1024) throw new Error("Invalid workbook size");
+    if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_OFFICE_BYTES) throw new Error("Invalid workbook size");
     transfers.set(id, { bytes: new Uint8Array(size), offset: 0, format });
     return null;
   }

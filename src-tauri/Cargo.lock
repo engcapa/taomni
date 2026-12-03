@@ -11821,7 +11821,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-excel"
-version = "0.4.20"
+version = "0.4.22"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -11838,7 +11838,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-project"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -11854,7 +11854,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-video"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "base64 0.22.1",
  "ffmpeg-next",

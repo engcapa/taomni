@@ -1,7 +1,7 @@
 use quick_xml::{Reader, events::Event};
 use std::io::Cursor;
 
-const MAX_DRAWIO_BYTES: usize = 20 * 1024 * 1024;
+const MAX_DRAWIO_BYTES: usize = super::MAX_DOCUMENT_BYTES as usize;
 
 /// The signed editor checks the expanded graph, while the core verifies the
 /// XML envelope and keeps original saves tied to the draw.io file format.

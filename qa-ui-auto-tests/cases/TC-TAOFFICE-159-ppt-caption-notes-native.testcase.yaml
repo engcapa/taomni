@@ -1,0 +1,121 @@
+id: TC-TAOFFICE-159
+title: Edit an illustrated Apache POI presentation through two original-file saves
+description: Insert a slide caption, edit speaker notes after reopening, and check the original pictures and groups.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-ppt, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-LST-05]
+timeout_sec: 420
+steps:
+- open: '${cfg.app.base_url}'
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-ppt"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_illustrated_picture: groups
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-insert-textbox"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-text"]', timeout_sec: 55}
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: Review caption}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Review caption"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Review caption"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]', timeout_sec: 55}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]', timeout_sec: 55}
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Review caption"]'
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: Explain the crop during review}
+- press: {selector: '[data-testid="taoffice-ppt-notes-input"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]', timeout_sec: 55}
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    xml:
+    - part: ppt/slides/slide1.xml
+      xpath: .//p:sp/p:txBody/a:p/a:r/a:t
+      values:
+      - Review caption
+    - part: ppt/notesSlides/notesSlide1.xml
+      xpath: .//p:sp[p:txBody]/p:txBody/a:p/a:r/a:t
+      values:
+      - Explain the crop during review
+    preserve_parts:
+    - ppt/media/image1.png
+    preserve_xml:
+    - part: ppt/slides/slide1.xml
+      xpath: .//p:pic
+    - part: ppt/slides/slide1.xml
+      xpath: .//p:grpSp
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]', timeout_sec: 55}
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_illustrated_picture: groups
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- screenshot: ppt-caption-notes.png
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+d}
+- wait_for: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]', timeout_sec: 60}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: Open with the duplicated slide}
+- press: {selector: '[data-testid="taoffice-ppt-move-slide-up"]:enabled', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    xml:
+    - {part: ppt/slides/slide2.xml, xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+    - {part: ppt/notesSlides/notesSlide1.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Explain the crop during review]}
+    - {part: ppt/notesSlides/notesSlide2.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Open with the duplicated slide]}
+    preserve_parts: [ppt/media/image1.png]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_illustrated_picture: groups
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: ppt-caption-notes
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Insert a slide caption, edit speaker notes after reopening, and check the original pictures and groups.
+    actions: [13, 14, 15, 17, 18, 20, 21, 23, 25, 27, 29, 30, 33, 35]
+    checkpoints:
+    - {step: 16, expectation: "The original grouped and cropped pictures paint on the slide."}
+    - {step: 22, expectation: "Escape returns focus to the new caption object."}
+    - {step: 28, expectation: "The independent caption reopens over the original pictures."}
+    - {step: 32, expectation: "Caption and speaker notes reached disk and all source pictures and nested groups are intact."}
+    - {step: 36, expectation: "The original groups render after both saves."}
+    - {step: 37, expectation: "The notes belong to the reopened slide."}
+    results: [16, 22, 28, 32, 36, 37]
+  - id: duplicate-and-reorder
+    ui_standard: [UI-FOC-02, UI-KEY-04, UI-LST-05]
+    requirement: Duplicate the annotated slide, change its notes and move it before the source in the saved deck.
+    actions: [39, 40, 43, 44, 47, 50, 52, 55]
+    checkpoints:
+    - {step: 42, expectation: "The duplicate starts with the source notes."}
+    - {step: 46, expectation: "Moving the duplicate brings its own notes to the first position."}
+    - {step: 49, expectation: "Both independent slides and notes parts are saved with the original picture."}
+    - {step: 53, expectation: "The first-position duplicate still draws the nested cropped picture groups."}
+    - {step: 54, expectation: "The reopened deck starts on the reordered slide."}
+    - {step: 56, expectation: "The source slide in second position retains its own notes."}
+    results: [42, 46, 49, 53, 54, 56]
+  visual:
+  - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
+  native:
+  - {check: Saved original, method: automated, reason: Choose the real file with the system picker and parse the saved package independently.}

@@ -30,7 +30,7 @@ steps:
 - click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
 - assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Before  after'}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', value: 'Before  after approved'}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', value: 'Before  after approved', method: paste}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Mod+z}
 - assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Before  after'}
 - press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}

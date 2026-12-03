@@ -1,6 +1,6 @@
 export const MAX_XML_BYTES = 8 * 1024 * 1024;
 
-export const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+export const decoder = new TextDecoder("utf-8", { fatal: true });
 export const encoder = new TextEncoder();
 export const RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships";
 export const CONTENT_TYPES = "http://schemas.openxmlformats.org/package/2006/content-types";
