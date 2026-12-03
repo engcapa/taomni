@@ -93,6 +93,19 @@ def _check_slides(out, args, observed):
         part = entry["part"]
         root = ET.fromstring(out.read(part))
         detail = {"slide": index, "part": part}
+        if "object_order" in check:
+            tree = root.find("p:cSld/p:spTree", NS)
+            if tree is None:
+                raise StepError(f"Slide {index} ({part}) is missing its shape tree")
+            drawables = {"sp", "pic", "grpSp", "graphicFrame", "cxnSp", "contentPart"}
+            order = []
+            for child in tree:
+                if _local(child.tag) in drawables:
+                    identity = child.find("*/p:cNvPr", NS)
+                    order.append(identity.get("id") if identity is not None else None)
+            if order != check["object_order"]:
+                raise StepError(f"Slide {index} ({part}) object order: expected {check['object_order']}, found {order}")
+            detail["object_order"] = order
         if "hidden" in check:
             show = root.get("show")
             is_hidden = show in ("0", "false")

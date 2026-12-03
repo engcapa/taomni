@@ -17573,6 +17573,9 @@ controls:
   - id: taoffice-ppt-canvas-box
     selector: '[data-testid="taoffice-ppt-canvas-box"]'
     kind: interactive
+    aliases:
+    - '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:first-child > [data-testid="taoffice-ppt-canvas-box"]'
+    - '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:last-child > [data-testid="taoffice-ppt-canvas-box"]'
   - id: taoffice-ppt-canvas-resize
     selector: '[data-testid="taoffice-ppt-canvas-resize"]'
     kind: interactive

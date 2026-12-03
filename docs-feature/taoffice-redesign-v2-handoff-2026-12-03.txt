@@ -116,3 +116,9 @@ Browser 证据根目录为 /data-raw-hdd/taoffice-linux-evidence-20261203/。
 WPS 对照使用同一 planning-notes.docx。跨段替换后独立读回仍有 5 个正文段落，表格四个单元格文字不变，末段的粗体和斜体 run 保留。WPS 继续编辑后读回记录在 word-home-351400a7c/wps-readback.json。Microsoft 样式库原型截图和拼接对照图保存在该证据目录。
 
 当前阶段只做本地 Native 验证，没有启动 GitHub workflow。此前 127 项回归的 source stable: False 记录仍只作为历史失败证据，本轮未将其改写为通过。已清理 /tmp/taoffice-open-workspaces.ci91tzk7 中旧的大型回归和签名包，仅保留本轮小型运行日志、离线 PPT 构建输入和必要脚本。生成的 QA Rust 目标目录仍约 5.5 GiB，后续构建前继续复用或转移到空间更宽裕的挂载点，避免重复下载与积累。
+
+十、Excel 标题菜单及 PPT 图片层级 Native checkpoint（2026-12-04）
+
+产品候选 3185f04a7，本机签名 Excel 0.4.27、PPT 0.3.29。三个专项在同一 Linux Native 会话序列通过，0 失败、0 跳过、identity_stable=true。回执 receipt-run-20261204-065734-783161060，归档 /data-raw-hdd/taoffice-linux-evidence-20261204/final/run-20261204-065734-783161060/。TC-157 覆盖区域筛选、隐藏与恢复行、取消列宽及焦点。TC-160 核对移动、删除、撤销后表序、合并、公式及原始表和媒体。TC-156 对照 WPS 图片菜单，按显示页顺序解析第 1 页，读回九个顶层对象先置顶再置底的完整顺序，并核对组合对象和 PNG。置底后目标被矩形遮挡，用保留焦点上的 Shift+F10 继续操作。
+
+WPS 用 TC-160 的保存件继续编辑。双击第一个表签后表名在原位全选，键入 WPS Renamed，Enter 后保存。独立解析 workbook.xml 得到 WPS Renamed、Output、Summary、Sheet1。原型截图在 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-tabs/。visible-commands.csv 已清除三条 Browser 专项在 Linux Native 列的误登记。861 行仍需按命令补齐。

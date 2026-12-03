@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
 ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01, UI-BTN-03, UI-TIP-02]
-timeout_sec: 420
+timeout_sec: 450
 steps:
 - open: '${cfg.app.base_url}'
 - vault_first_run: taoffice-document
@@ -232,6 +232,40 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-cell"][data-address="B3"][colspan="2"]'
 - screenshot: excel-merged-summary.png
 - assert_no_runtime_errors: null
+- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
+- click: '[data-testid="taoffice-excel-sheet-move-left"]'
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- assert_items:
+    selector: '[data-testid="taoffice-excel-sheet"]'
+    attribute: data-sheet-name
+    equals: [Template, Output, Summary, Sheet1]
+- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
+- click: '[data-testid="taoffice-excel-sheet-delete"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]', state: detached}
+- assert_items:
+    selector: '[data-testid="taoffice-excel-sheet"]'
+    attribute: data-sheet-name
+    equals: [Template, Output, Sheet1]
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
+- assert_items:
+    selector: '[data-testid="taoffice-excel-sheet"]'
+    attribute: data-sheet-name
+    equals: [Template, Output, Summary, Sheet1]
+- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B3"][colspan="2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    attributes:
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[3]', name: name, value: Summary}
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[4]', name: name, value: Sheet1}
+    - {part: xl/worksheets/sheet4.xml, xpath: './/x:mergeCell', name: ref, value: 'B3:C3'}
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
+    preserve_parts: [xl/worksheets/sheet1.xml, xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -316,6 +350,18 @@ verification:
     - {step: 171, expectation: "Reopening Output reads 5100.0."}
     - {step: 173, expectation: "Reopening Summary reads the merged B3:C3 range."}
     results: [149, 150, 153, 155, 157, 163, 171, 173]
+  - id: worksheet-tab-order-delete-undo
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Move the renamed Summary worksheet left, delete it, and undo the deletion while preserving its position and merged heading.
+    actions: [176, 177, 180, 181, 184, 187, 189, 191]
+    checkpoints:
+    - {step: 179, expectation: "The worksheet tabs read Template, Output, Summary, Sheet1 after moving Summary left."}
+    - {step: 183, expectation: "Deleting Summary leaves Template, Output and Sheet1 in order."}
+    - {step: 185, expectation: "Undo restores Summary between Output and Sheet1."}
+    - {step: 188, expectation: "The restored Summary sheet still renders the merged B3:C3 heading."}
+    - {step: 191, expectation: "The saved workbook places Summary third and Sheet1 fourth, retains the B3:C3 merge, the Output formula, both tables, images and the template sheet."}
+    - {step: 192, expectation: "The native run has no runtime errors."}
+    results: [179, 183, 185, 188, 191, 192]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

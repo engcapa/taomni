@@ -1599,6 +1599,8 @@
 - `[data-testid="taoffice-ppt-show-image"]` — display — F-FILEOPEN-1.taoffice-ppt-show-image
 - `[data-testid="taoffice-ppt-canvas"]` — display — F-FILEOPEN-1.taoffice-ppt-canvas
 - `[data-testid="taoffice-ppt-canvas-box"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-box
+  ↳ `.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:first-child > [data-testid="taoffice-ppt-canvas-box"]` — alias
+  ↳ `.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:last-child > [data-testid="taoffice-ppt-canvas-box"]` — alias
 - `[data-testid="taoffice-ppt-canvas-resize"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-resize
 - `[data-testid="taoffice-ppt-canvas-text"]` — interactive — F-FILEOPEN-1.taoffice-ppt-canvas-text
 - `[data-testid="taoffice-ppt-font-bold"]` — interactive — F-FILEOPEN-1.taoffice-ppt-font-bold

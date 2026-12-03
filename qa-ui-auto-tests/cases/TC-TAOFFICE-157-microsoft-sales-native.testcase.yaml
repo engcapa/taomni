@@ -5,8 +5,8 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-KEY-04, UI-FOC-02]
-timeout_sec: 250
+ui_standard: [UI-KEY-04, UI-FOC-02, UI-POP-01]
+timeout_sec: 290
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -80,6 +80,73 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', key: Shift+ArrowRight}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D11"]', key: Shift+ArrowDown}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-context-filter"]', name: aria-checked, equals: 'false'}
+- screenshot: excel-range-context-filter.png
+- click: '[data-testid="taoffice-excel-context-filter"]'
+- assert_items:
+    selector: '[data-testid="taoffice-excel-column-filter"]:not([data-table])'
+    attribute: data-column
+    equals: [C, D]
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-context-filter"]', name: aria-checked, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-cell-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D12"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    attributes:
+    - {part: xl/worksheets/sheet2.xml, xpath: './x:autoFilter', name: ref, value: 'C11:D12'}
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5017']}
+    preserve_parts: [xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
+- click: '[data-testid="taoffice-excel-context-filter"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-column-filter"]:not([data-table])', state: detached}
+- right_click: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
+- wait_for: '[data-testid="taoffice-excel-header-menu"]'
+- screenshot: excel-row-header-context.png
+- press: {selector: '[data-testid="taoffice-excel-header-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
+- right_click: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
+- click: '[data-testid="taoffice-excel-row-hide"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-row-header"][data-row="12"]', state: detached}
+- wait_for: '[data-testid="taoffice-excel-row-header"][data-row="13"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    attributes:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:row[@r="12"]', name: hidden, value: '1'}
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './x:autoFilter', values: []}
+- right_click: '[data-testid="taoffice-excel-row-header"][data-row="11"]'
+- click: '[data-testid="taoffice-excel-row-unhide"]'
+- wait_for: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
+- right_click: '[data-testid="taoffice-excel-column-header"][data-column="G"]'
+- wait_for: '[data-testid="taoffice-excel-header-menu"]'
+- screenshot: excel-column-header-context.png
+- click: '[data-testid="taoffice-excel-col-width"]'
+- assert_focus_on: '[data-testid="taoffice-excel-dimension-input"]'
+- fill: {selector: '[data-testid="taoffice-excel-dimension-input"]', value: '36'}
+- press: {selector: '[data-testid="taoffice-excel-dimension-input"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-column-header"][data-column="G"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:row[@r="12"][@hidden="1"]', values: []}
+    - {part: xl/worksheets/sheet2.xml, xpath: './x:autoFilter', values: []}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5017']}
+    preserve_xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './x:cols'}
+    preserve_parts: [xl/tables/table1.xml, xl/tables/table2.xml]
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -121,6 +188,32 @@ verification:
     - {step: 62, expectation: F6 leaves the grid for the name box.}
     - {step: 64, expectation: Escape returns to the selected merged heading.}
     results: [53, 55, 58, 60, 62, 64]
+  - id: range-context-filter
+    ui_standard: [UI-KEY-04, UI-FOC-02, UI-POP-01]
+    requirement: Toggle a worksheet filter for a selected range below the sales table and preserve the table filters in the original workbook.
+    actions: [66, 67, 68, 69, 72, 74, 76, 78, 81, 82]
+    checkpoints:
+    - {step: 70, expectation: The filter command starts unchecked for the selected range.}
+    - {step: 73, expectation: Worksheet filter buttons appear on the C and D headings.}
+    - {step: 75, expectation: Reopening the range menu shows the active filter.}
+    - {step: 77, expectation: Escape restores focus to D12.}
+    - {step: 80, expectation: The original workbook stores the C11:D12 filter and edited sales value while preserving both tables and their images.}
+    - {step: 83, expectation: Removing the range filter removes its two buttons.}
+    results: [70, 73, 75, 77, 80, 83]
+  - id: header-visibility-width-cancel
+    ui_standard: [UI-KEY-04, UI-FOC-02, UI-POP-01]
+    requirement: Hide and unhide the selected row from the row header and cancel a column width edit without applying it to the file.
+    actions: [84, 87, 89, 90, 93, 96, 97, 99, 102, 104, 105, 107]
+    checkpoints:
+    - {step: 88, expectation: Dismissing the row menu returns focus to header 12.}
+    - {step: 91, expectation: Hiding row 12 removes its header.}
+    - {step: 92, expectation: Adjacent row 13 stays visible.}
+    - {step: 95, expectation: The saved worksheet marks row 12 hidden and contains no range filter.}
+    - {step: 98, expectation: Unhide restores row 12.}
+    - {step: 103, expectation: The width dialog focuses its number field.}
+    - {step: 106, expectation: Escape returns focus to column G.}
+    - {step: 109, expectation: Saving again clears the hidden row flag and retains the original column definitions and edited cell.}
+    results: [88, 91, 92, 95, 98, 103, 106, 109]
   visual:
   - {check: Sales table values, method: automated, reason: The reopened grid shows the edited quarterly value alongside its product name.}
   native:
