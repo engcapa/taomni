@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-04, UI-POP-01, UI-TIP-02]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-04, UI-POP-01, UI-TIP-02, UI-INP-07, UI-INP-09]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -166,6 +166,26 @@ steps:
 - click: '[data-testid="taoffice-excel-decimal-decrease"]'
 - assert_pattern: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', regex: '^[0-9,]+$'}
 - assert_no_runtime_errors: null
+- dblclick: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
+- assert_focus_on: '[data-testid="taoffice-excel-tab-name"]'
+- eval_readonly:
+    expression: >-
+      document.activeElement.value === 'Template' && document.activeElement.selectionStart === 0 &&
+      document.activeElement.selectionEnd === document.activeElement.value.length
+- screenshot: worksheet-tab-rename.png
+- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Draft}
+- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
+- dblclick: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
+- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Output}
+- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-tab-name"][aria-invalid="true"]'
+- assert_focus_on: '[data-testid="taoffice-excel-tab-name"]'
+- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Sales Plan}
+- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]', name: aria-selected, equals: 'true'}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -249,6 +269,19 @@ verification:
     - {step: 148, expectation: "Increase decimal places adds one decimal digit to the selected number."}
     - {step: 150, expectation: "Decrease decimal places removes the added digit."}
     results: [139, 141, 142, 145, 148, 150]
+  - id: inline-tab-rename
+    ui_standard: [UI-INP-07, UI-INP-09, UI-FOC-02]
+    requirement: Double-click the worksheet tab to edit its selected name in place, cancel with Escape or correct a duplicate and confirm with Enter.
+    actions: [152, 156, 157, 159, 160, 161, 164, 165]
+    checkpoints:
+    - {step: 153, expectation: "The sheet name field owns focus."}
+    - {step: 154, expectation: "The original name is fully selected."}
+    - {step: 158, expectation: "Escape restores focus to the original worksheet."}
+    - {step: 162, expectation: "A duplicate worksheet name is rejected inline."}
+    - {step: 163, expectation: "The invalid name stays focused for correction."}
+    - {step: 166, expectation: "Enter returns focus to the renamed tab."}
+    - {step: 167, expectation: "The renamed worksheet remains selected."}
+    results: [153, 154, 158, 162, 163, 166, 167]
   visual:
   - {check: Sales report layout, method: automated, reason: Measure the merged title and the graphic and compare the painted header to the actual workbook.}
   native:

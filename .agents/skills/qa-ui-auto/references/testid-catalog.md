@@ -1853,6 +1853,7 @@
 - `[data-testid="taoffice-excel-dimension-apply"]` — interactive — F-FILEOPEN-1.taoffice-excel-dimension-apply
 - `[data-testid="taoffice-excel-dimension-cancel"]` — interactive — F-FILEOPEN-1.taoffice-excel-dimension-cancel
 - `[data-testid="taoffice-excel-sheet-rename-dialog"]` — display — F-FILEOPEN-1.taoffice-excel-sheet-rename-dialog
+- `[data-testid="taoffice-excel-tab-name"]` — interactive — F-FILEOPEN-1.taoffice-excel-tab-name
 - `[data-testid="taoffice-excel-sheet-rename-input"]` — interactive — F-FILEOPEN-1.taoffice-excel-sheet-rename-input
 - `[data-testid="taoffice-excel-sheet-rename-apply"]` — interactive — F-FILEOPEN-1.taoffice-excel-sheet-rename-apply
 - `[data-testid="taoffice-excel-sheet-rename-cancel"]` — interactive — F-FILEOPEN-1.taoffice-excel-sheet-rename-cancel

@@ -18,6 +18,7 @@ import { defaultWorkbookStyleActions, WorkbookAlignment, WorkbookDecimalButtons,
   WorkbookStyleButtons, WorkbookStyleMenu } from "./WorkbookFormatRibbon.jsx";
 import { selectionMerged } from "./workbookMerge.js";
 import { defaultWorkbookBorderLine, workbookSelectionStyle } from "./workbookStyles.js";
+import { WorksheetTabName } from "./WorksheetTabName.jsx";
 import { WorksheetTabMenu, worksheetTabMenuAvailable } from "./WorksheetTabMenu.jsx";
 import { WorksheetDimensionDialog, WorksheetRenameDialog } from "./WorksheetDialogs.jsx";
 
@@ -52,6 +53,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [cutRange, setCutRange] = React.useState(null);
   const [sheetMenu, setSheetMenu] = React.useState(null);
   const [dimensionRequest, setDimensionRequest] = React.useState(null);
+  const [inlineName, setInlineName] = React.useState(null);
   const [renameRequest, setRenameRequest] = React.useState(null);
   const editor = useWorkbookSession(session, source);
   const sheets = editor.sheets ?? session.sheets;
@@ -103,6 +105,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       setSheetMenu(null);
       setDimensionRequest(null);
       setRenameRequest(null);
+      setInlineName(null);
     }
   }, [active]);
 
@@ -506,7 +509,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onReturnToSheet={(sheetId, point) => chooseSheet(sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
     </section>
     <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
-      {sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
+      {sheets.map((entry, index) => <React.Fragment key={entry.sheetId}><button id={`${id}-sheet-${index}`}
         type="button" className="taomni-section-tab" {...sectionTab(activeSheetIndex === index)}
         aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet" data-sheet-name={entry.name}
         onPointerDown={(event) => { if (index !== activeSheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
@@ -518,7 +521,24 @@ export function WorkbookWorkspace({ session, source, active, label }) {
             openSheetMenu(event, index, false);
           }
         }}
-        onClick={() => chooseSheet(index)}>{entry.name}</button>)}
+        hidden={inlineName === entry.sheetId} onDoubleClick={() => {
+          if (active && editor.permitted && !editor.busy && !editor.saving && entry.editable) {
+            setInlineName(entry.sheetId);
+          }
+        }}
+        onClick={() => chooseSheet(index)}>{entry.name}</button>
+        {active && inlineName === entry.sheetId && <WorksheetTabName name={entry.name} label={label}
+          rename={(name) => editor.mutateSheet({ action: "rename", index, name }, true)}
+          close={(restore) => {
+            setInlineName(null);
+            if (restore) requestAnimationFrame(() => {
+              const tab = document.getElementById(`${id}-sheet-${index}`);
+              if (document.activeElement === document.body && tab?.getAttribute("aria-selected") === "true") {
+                tab.focus({ preventScroll: true });
+              }
+            });
+          }} />}
+      </React.Fragment>)}
     </SectionTabs>
     {active && sheetMenu && <WorksheetTabMenu request={sheetMenu} close={() => setSheetMenu(null)} label={label}
       commands={{

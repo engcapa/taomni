@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-KEY-04, UI-FOC-02, UI-POP-01]
+ui_standard: [UI-KEY-04, UI-FOC-02, UI-POP-01, UI-INP-07, UI-INP-09]
 timeout_sec: 290
 steps:
 - open: ${cfg.app.base_url}
@@ -147,6 +147,39 @@ steps:
     - {part: xl/worksheets/sheet2.xml, xpath: './x:cols'}
     preserve_parts: [xl/tables/table1.xml, xl/tables/table2.xml]
 - assert_no_runtime_errors: null
+- dblclick: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
+- assert_focus_on: '[data-testid="taoffice-excel-tab-name"]'
+- eval_readonly:
+    expression: >-
+      document.activeElement.value === 'Template' && document.activeElement.selectionStart === 0 &&
+      document.activeElement.selectionEnd === document.activeElement.value.length
+- screenshot: worksheet-tab-rename.png
+- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Draft}
+- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
+- dblclick: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
+- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Output}
+- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-tab-name"][aria-invalid="true"]'
+- assert_focus_on: '[data-testid="taoffice-excel-tab-name"]'
+- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Sales Plan}
+- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Enter}
+- assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    attributes:
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[1]', name: name, value: 'Sales Plan'}
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5017']}
+    preserve_parts: [xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"][aria-selected="true"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -214,6 +247,21 @@ verification:
     - {step: 106, expectation: Escape returns focus to column G.}
     - {step: 109, expectation: Saving again clears the hidden row flag and retains the original column definitions and edited cell.}
     results: [88, 91, 92, 95, 98, 103, 106, 109]
+  - id: inline-tab-rename
+    ui_standard: [UI-INP-07, UI-INP-09, UI-FOC-02]
+    requirement: Double-click the worksheet tab to edit its selected name in place, cancel with Escape or correct a duplicate and confirm with Enter.
+    actions: [111, 115, 116, 118, 119, 120, 123, 124, 127, 130, 131, 132]
+    checkpoints:
+    - {step: 112, expectation: "The sheet name field owns focus."}
+    - {step: 113, expectation: "The original name is fully selected."}
+    - {step: 117, expectation: "Escape restores focus to the original worksheet."}
+    - {step: 121, expectation: "A duplicate worksheet name is rejected inline."}
+    - {step: 122, expectation: "The invalid name stays focused for correction."}
+    - {step: 125, expectation: "Enter returns focus to the renamed tab."}
+    - {step: 126, expectation: "The renamed worksheet remains selected."}
+    - {step: 129, expectation: "The saved workbook contains the new tab name and retains the sales edit, tables and media."}
+    - {step: 133, expectation: "The original path reopens on the renamed first worksheet."}
+    results: [112, 113, 117, 121, 122, 125, 126, 129, 133]
   visual:
   - {check: Sales table values, method: automated, reason: The reopened grid shows the edited quarterly value alongside its product name.}
   native:

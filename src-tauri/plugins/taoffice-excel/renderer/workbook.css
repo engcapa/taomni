@@ -25,6 +25,22 @@
   flex-shrink: 0;
 }
 
+.taoffice-excel-sheets button[hidden] {
+  display: none;
+}
+
+.taoffice-excel-sheets .taoffice-excel-tab-name {
+  width: auto;
+  min-width: 6ch;
+  max-width: 34ch;
+  text-align: center;
+  font: inherit;
+}
+
+.taoffice-excel-tab-error {
+  color: var(--taomni-danger);
+}
+
 .taoffice-excel-formula input {
   min-width: 0;
   flex: 1;
