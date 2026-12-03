@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | v2.25 | Word / PPT v2.3，Excel v2.4，PDF v2.6 | `feat/taoffice-document-modules @ 69ac13e2f` 起 | 2026-12-03 |
 
+- TASK-19 工作表标签末端增加「新建工作表」加号。即使起点是第一张表，WPS 也在最后追加并选中新表。TaOffice 复用工作簿插表与撤销事务，新表从 A1 开始编辑。图标名称、提示、键盘激活与新建焦点对应 UI-ICO-05、UI-TIP-02、UI-PAT-15、UI-FOC-02。[WPS 实机对照](taoffice-research/wps-linux-20261203/sheets/add-worksheet.png)
 - TASK-19 表签双击对齐 WPS 实机。可写工作表在原位全选名称，Enter 确认，Esc 取消并返回表签，重复表名在原位纠正。Native TC-TAOFFICE-157 验证焦点、直接读回工作簿和重开，关联 UI-INP-07、UI-INP-09、UI-FOC-02。[WPS 对照](taoffice-research/wps-linux-20261203/sheets/tab-rename.png)
 - v2.25 将八个 TaOffice 工作区与 Tao Notepad 的主菜单统一为工具栏最左侧的三横线按钮。文件和窗口命令由工作区负责，文档模块按当前文档状态提供编辑、格式、视图、放映等子菜单。Notepad 保留九类菜单及最近文件、宏和窗口列表。上下方向键选择，右键进入下一级，左键或 Esc 逐级退回，Enter 执行。对应 UI-BTN-03、UI-TIP-02、UI-POP-01 和 UI-FOC-02，用例 TC-TAOFFICE-124/125、TC-UIC-011。
 - v2.23 增加本机 WPS 桌面逐命令采集、对象右键菜单、逐项实现和 Native 文件读回。实施顺序见 §6.2。

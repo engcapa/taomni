@@ -21,6 +21,13 @@
   border-bottom: 1px solid var(--taomni-card-border);
 }
 
+.taoffice-excel-sheet-list {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.taoffice-excel-sheet-add,
 .taoffice-excel-sheets [role="tab"] {
   flex-shrink: 0;
 }

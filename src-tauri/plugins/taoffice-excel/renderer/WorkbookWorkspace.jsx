@@ -1,5 +1,5 @@
 import { fromTsv } from "@betteroffice/xlsx/headless";
-import { ArrowDownUp, ChartColumn, ListFilter, RefreshCw, Replace, Search, Table2, TableProperties } from "lucide-react";
+import { ArrowDownUp, ChartColumn, ListFilter, Plus, RefreshCw, Replace, Search, Table2, TableProperties } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
@@ -32,6 +32,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const cursors = React.useRef(new Map());
   const clipboard = React.useRef(null);
   const sheetNavigation = React.useRef(null);
+  const focusNewSheet = React.useRef(null);
   const [sheetIndex, setSheetIndex] = React.useState(0);
   const [cursor, setCursor] = React.useState(ORIGIN);
   const [referenceViewport, setReferenceViewport] = React.useState(null);
@@ -422,6 +423,28 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     },
   };
 
+  async function insertWorksheet(index, opener) {
+    clearCutState();
+    if (!await editor.mutateSheet({ action: "add", index })) return;
+    sheetNavigation.current?.switchSheet();
+    setReferenceViewport(null);
+    setCursor(ORIGIN);
+    setSelection(null);
+    setSheetIndex(index);
+    if (opener) focusNewSheet.current = { index, opener };
+  }
+
+  React.useLayoutEffect(() => {
+    const request = focusNewSheet.current;
+    if (!request) return;
+    if (active && pending) return;
+    focusNewSheet.current = null;
+    if (active && activeSheetIndex === request.index
+      && (document.activeElement === request.opener || document.activeElement === document.body)) {
+      document.getElementById(`${id}-worksheet`)?.querySelector('[role="gridcell"][data-address="A1"]')?.focus();
+    }
+  }, [active, activeSheetIndex, pending, id]);
+
   function openSheetMenu(event, index, pointer) {
     if (!active || !worksheetTabMenuAvailable() || editor.saving) return;
     event.preventDefault();
@@ -508,45 +531,49 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onBrowseSheet={(delta) => chooseSheet(activeSheetIndex + delta)}
         onReturnToSheet={(sheetId, point) => chooseSheet(sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
     </section>
-    <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
-      {sheets.map((entry, index) => <React.Fragment key={entry.sheetId}><button id={`${id}-sheet-${index}`}
-        type="button" className="taomni-section-tab" {...sectionTab(activeSheetIndex === index)}
-        aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet" data-sheet-name={entry.name}
-        onPointerDown={(event) => { if (index !== activeSheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
-        onContextMenu={(event) => openSheetMenu(event, index, true)}
-        onKeyDown={(event) => {
-          if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229
-            && !event.ctrlKey && !event.metaKey && !event.altKey
-            && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
-            openSheetMenu(event, index, false);
-          }
-        }}
-        hidden={inlineName === entry.sheetId} onDoubleClick={() => {
-          if (active && editor.permitted && !editor.busy && !editor.saving && entry.editable) {
-            setInlineName(entry.sheetId);
-          }
-        }}
-        onClick={() => chooseSheet(index)}>{entry.name}</button>
-        {active && inlineName === entry.sheetId && <WorksheetTabName name={entry.name} label={label}
-          rename={(name) => editor.mutateSheet({ action: "rename", index, name }, true)}
-          close={(restore) => {
-            setInlineName(null);
-            if (restore) requestAnimationFrame(() => {
-              const tab = document.getElementById(`${id}-sheet-${index}`);
-              if (document.activeElement === document.body && tab?.getAttribute("aria-selected") === "true") {
-                tab.focus({ preventScroll: true });
-              }
-            });
-          }} />}
-      </React.Fragment>)}
-    </SectionTabs>
+    <div className="taoffice-excel-sheets">
+      <SectionTabs className="taoffice-excel-sheet-list" aria-label={label("工作表", "Worksheets")}>
+        {sheets.map((entry, index) => <React.Fragment key={entry.sheetId}><button id={`${id}-sheet-${index}`}
+          type="button" className="taomni-section-tab" {...sectionTab(activeSheetIndex === index)}
+          aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet" data-sheet-name={entry.name}
+          onPointerDown={(event) => { if (index !== activeSheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
+          onContextMenu={(event) => openSheetMenu(event, index, true)}
+          onKeyDown={(event) => {
+            if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229
+              && !event.ctrlKey && !event.metaKey && !event.altKey
+              && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+              openSheetMenu(event, index, false);
+            }
+          }}
+          hidden={inlineName === entry.sheetId} onDoubleClick={() => {
+            if (active && editor.permitted && !editor.busy && !editor.saving && entry.editable) {
+              setInlineName(entry.sheetId);
+            }
+          }}
+          onClick={() => chooseSheet(index)}>{entry.name}</button>
+          {active && inlineName === entry.sheetId && <WorksheetTabName name={entry.name} label={label}
+            rename={(name) => editor.mutateSheet({ action: "rename", index, name }, true)}
+            close={(restore) => {
+              setInlineName(null);
+              if (restore) requestAnimationFrame(() => {
+                const tab = document.getElementById(`${id}-sheet-${index}`);
+                if (document.activeElement === document.body && tab?.getAttribute("aria-selected") === "true") {
+                  tab.focus({ preventScroll: true });
+                }
+              });
+            }} />}
+        </React.Fragment>)}
+      </SectionTabs>
+      <IconButton className="taoffice-ribbon-icon taoffice-excel-sheet-add" data-testid="taoffice-excel-sheet-add"
+        label={label("新建工作表", "New worksheet")} disabled={!active || !editor.permitted || editor.busy || editor.saving || pending || pointing || !!inlineName}
+        onClick={(event) => { void insertWorksheet(sheets.length, event.currentTarget); }}>
+        <Plus size={16} aria-hidden="true" />
+      </IconButton>
+    </div>
     {active && sheetMenu && <WorksheetTabMenu request={sheetMenu} close={() => setSheetMenu(null)} label={label}
       commands={{
         canEdit: editor.permitted && !editor.busy && !editor.saving && !pending,
-        insert: async (atIndex) => {
-          clearCutState();
-          if (await editor.mutateSheet({ action: "add", index: atIndex })) setSheetIndex(atIndex);
-        },
+        insert: (index) => { void insertWorksheet(index); },
         openRename: (index, opener) => {
           setRenameRequest({ index, currentName: sheets[index]?.name ?? "", opener });
         },

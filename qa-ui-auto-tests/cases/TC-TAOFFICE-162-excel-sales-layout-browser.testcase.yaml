@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-04, UI-POP-01, UI-TIP-02, UI-INP-07, UI-INP-09]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-04, UI-POP-01, UI-TIP-02, UI-INP-07, UI-INP-09, UI-ICO-05, UI-PAT-15]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -186,6 +186,26 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]', name: aria-selected, equals: 'true'}
 - assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Tab}
+- assert_focus_on: '[data-testid="taoffice-excel-sheet-add"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet-add"]', name: aria-label, equals: New worksheet}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet-add"]', name: data-taomni-tooltip, equals: New worksheet}
+- press: {selector: '[data-testid="taoffice-excel-sheet-add"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"][aria-selected="true"]'
+- assert_items:
+    selector: '[data-testid="taoffice-excel-sheet"]'
+    attribute: data-sheet-name
+    equals: ['Sales Plan', 'Output', 'Sheet1', 'Sheet2']
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
+- screenshot: new-worksheet-from-tab-strip.png
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Mod+z}
+- assert_items:
+    selector: '[data-testid="taoffice-excel-sheet"]'
+    attribute: data-sheet-name
+    equals: ['Sales Plan', 'Output', 'Sheet1']
+- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Control+y, macos_key: Meta+Shift+z}
+- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -282,6 +302,20 @@ verification:
     - {step: 166, expectation: "Enter returns focus to the renamed tab."}
     - {step: 167, expectation: "The renamed worksheet remains selected."}
     results: [153, 154, 158, 162, 163, 166, 167]
+  - id: append-from-tab-strip
+    ui_standard: [UI-ICO-05, UI-TIP-02, UI-FOC-02, UI-PAT-15]
+    requirement: Activate the named new worksheet button by keyboard and edit the appended worksheet.
+    actions: [169, 173, 178, 180]
+    checkpoints:
+    - {step: 170, expectation: "Tab from the active worksheet reaches the plus button."}
+    - {step: 171, expectation: "The icon exposes its translated accessible name."}
+    - {step: 172, expectation: "The icon exposes its translated tooltip."}
+    - {step: 174, expectation: "The generated worksheet becomes active."}
+    - {step: 175, expectation: "The new sheet follows the final existing tab even when the first tab was active."}
+    - {step: 176, expectation: "The new worksheet opens with keyboard focus on A1."}
+    - {step: 179, expectation: "One Undo restores the original tab list."}
+    - {step: 181, expectation: "Redo recreates the appended worksheet."}
+    results: [170, 171, 172, 174, 175, 176, 179, 181]
   visual:
   - {check: Sales report layout, method: automated, reason: Measure the merged title and the graphic and compare the painted header to the actual workbook.}
   native:

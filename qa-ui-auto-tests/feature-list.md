@@ -18330,6 +18330,9 @@ controls:
   - id: taoffice-excel-sheet-rename-dialog
     selector: '[data-testid="taoffice-excel-sheet-rename-dialog"]'
     kind: display
+  - id: taoffice-excel-sheet-add
+    selector: '[data-testid="taoffice-excel-sheet-add"]'
+    kind: interactive
   - id: taoffice-excel-tab-name
     selector: '[data-testid="taoffice-excel-tab-name"]'
     kind: interactive
