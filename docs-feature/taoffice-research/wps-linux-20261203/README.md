@@ -25,7 +25,7 @@ Writer 的 context-page-margin 仍命中表格，未计入页边距入口。PPT 
 | 54542_cropped_bitmap.pptx | 原稿一页。右键复制后保存读回两页，右键隐藏首页后读到该页 `show="0"`。另一份原稿右键新建、删除后分别保存，页数为 2、1。[复制](slides/duplicate-applied.webp) · [隐藏](slides/hide-applied.webp) · [新建](slides/insert-applied.webp) · [删除](slides/delete-applied.webp) |
 | order-form.pdf | 从首页 Contact 域输入并保存。独立读取表单域得到 `TaOffice PDF review`，Approved 为 Off，Region 为 West。[保存后](pdf/form-saved.webp) |
 
-原件、编辑结果的 SHA-256 和截图清单见 desktop.json。产品侧 Linux 签名用例 154、157、159 在 a8f8caa18 的回执为 `receipt-run-20261203-100519-168676858`，对应 DOCX 五图拆段、XLSX 网格 Tab 和 PPTX 缩略图菜单。隐藏幻灯片已在 WPS 读回，TaOffice 入口仍待实现。[读回记录](desktop.json)
+原件、编辑结果的 SHA-256 和截图清单见 desktop.json。产品侧 Linux 签名用例 154、157、159 在 a8f8caa18 的回执为 `receipt-run-20261203-100519-168676858`，对应 DOCX 五图拆段、XLSX 网格 Tab 和 PPTX 缩略图菜单。隐藏幻灯片在 `deeb21112` 通过 Browser 155（`run-20261203-135327-022569847`）和签名 Native 159（`run-20261203-141706-202123839`），通过 OPC 关系解析重排后的首页与独立备注，覆盖隐藏/取消隐藏脏状态复原、撤销重做、从头/当前页放映、保存重开，并由本机 WPS 演示直接打开 Native 写出的同一路径验证跳过首页放映、追加备注、插页与保存读回。[读回记录](desktop.json)
 
 ## 已安装命令资源
 

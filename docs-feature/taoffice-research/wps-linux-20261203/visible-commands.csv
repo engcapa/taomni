@@ -577,7 +577,7 @@ slides,放映,2,当页开始,已见,slides/tab-show.webp,,待逐项核对,,TASK-
 slides,放映,3,演讲者视图,已见,slides/tab-show.webp,,待逐项核对,,TASK-17
 slides,放映,4,放映设置,已见,slides/tab-show.webp,,待逐项核对,,TASK-17
 slides,放映,5,自定义放映,已见,slides/tab-show.webp,,待逐项核对,,TASK-17
-slides,放映,6,隐藏幻灯片,已见,slides/tab-show.webp,,待逐项核对,,TASK-17
+slides,放映,6,隐藏幻灯片,已执行并读回,slides/tab-show.webp,slides/hide-applied.webp,功能区与缩略图共享隐藏状态并写回show="0",TC-TAOFFICE-159,TASK-17
 slides,放映,7,排练计时,已见,slides/tab-show.webp,,待逐项核对,,TASK-17
 slides,放映,8,演讲备注,已见,slides/tab-show.webp,,待逐项核对,,TASK-17
 slides,放映,9,放映到,已见,slides/tab-show.webp,,待逐项核对,,TASK-17
@@ -642,7 +642,7 @@ slides,右键/缩略图,4,选择性粘贴,已见,slides/context-thumbnail.webp,,
 slides,右键/缩略图,5,新建幻灯片,已执行并读回,slides/context-thumbnail.webp,slides/insert-applied.webp,菜单与功能区共享页事务,TC-TAOFFICE-159,TASK-17
 slides,右键/缩略图,6,复制幻灯片,已执行并读回,slides/context-thumbnail.webp,slides/duplicate-applied.webp,菜单与功能区共享页事务,TC-TAOFFICE-159,TASK-17
 slides,右键/缩略图,7,删除幻灯片,已执行并读回,slides/context-thumbnail.webp,slides/delete-applied.webp,菜单与功能区共享页事务,TC-TAOFFICE-159,TASK-17
-slides,右键/缩略图,8,隐藏幻灯片,已执行并读回,slides/context-thumbnail.webp,slides/hide-applied.webp,待实现缩略图命令,,TASK-17
+slides,右键/缩略图,8,隐藏幻灯片,已执行并读回,slides/context-thumbnail.webp,slides/hide-applied.webp,菜单与功能区共享隐藏事务及脏状态复原,TC-TAOFFICE-159,TASK-17
 slides,右键/缩略图,9,新增节,已见,slides/context-thumbnail.webp,,待逐项核对,,TASK-17
 slides,右键/缩略图,10,更换背景图片,已见,slides/context-thumbnail.webp,,待逐项核对,,TASK-17
 slides,右键/缩略图,11,删除背景图片,已见,slides/context-thumbnail.webp,,待逐项核对,,TASK-17
