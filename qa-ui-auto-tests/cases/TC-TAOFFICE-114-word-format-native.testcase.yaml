@@ -52,7 +52,7 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-word-align-center"]', name: aria-pressed, equals: 'true'}
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: center}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+Home, macos_key: Meta+ArrowLeft}
-- select_option: {selector: '[data-testid="taoffice-word-paragraph-style"]', value: Heading2}
+- press: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading2"]', key: Enter}
 - assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
@@ -91,9 +91,37 @@ steps:
 - screenshot: word-focused-signed-mixed-fonts.png
 - assert_no_runtime_errors: null
 - assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus-visible', property: outline-width, equals: 2px}
+- click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
+- assert_count: {selector: '[data-testid="taoffice-word-style-gallery"] button', equal: 3}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('.taoffice-word-style-gallery')).display.includes('flex') &&
+      parseFloat(getComputedStyle(document.querySelector('[data-word-style-choice]:nth-child(2) span')).fontSize) >
+      parseFloat(getComputedStyle(document.querySelector('[data-word-style-choice] span')).fontSize)
+- press: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading1"]', key: Space}
+- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Heading1"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading1"]', name: aria-pressed, equals: 'true'}
+- select_option: {selector: '[data-testid="taoffice-word-paragraph-style"]', value: Title}
+- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Title"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Heading1"]'
+- screenshot: word-home-style-gallery.png
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: home-style-gallery
+    ui_standard: [UI-BTN-03, UI-FOC-02]
+    requirement: Home shows document style previews and applies the chosen paragraph style as one undoable edit.
+    actions: [69, 72, 75, 77]
+    checkpoints:
+    - {step: 70, expectation: Three quick styles are visible in the gallery.}
+    - {step: 71, expectation: The normal and heading tiles sit side by side with distinct font sizes.}
+    - {step: 73, expectation: Space applies Heading 1 to the active paragraph.}
+    - {step: 74, expectation: The gallery marks Heading 1 as current.}
+    - {step: 76, expectation: The complete list applies the document Title style.}
+    - {step: 78, expectation: Undo restores Heading 1.}
+    results: [70, 71, 73, 74, 76, 78]
   - id: signed-word-format
     ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-01, UI-KEY-05, UI-KEY-06, UI-SEL-01, UI-TIP-02, UI-PAT-15]
     requirement: The signed renderer saves the selected text's font, size and bold mark, current paragraph alignment and a distinct paragraph's style to the original DOCX.

@@ -166,11 +166,12 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
     </div>
     {groupsByTab.map((entry) => {
       const active = entry.id === selected.id;
-      const groups = entry.id === "home" && saveTestId ? [{
+      const groups = [...entry.groups];
+      if (entry.id === "home" && saveTestId) groups.splice(entry.fileGroupLast ? groups.length : 0, 0, {
         label: label("文件", "File"),
         content: <><Button data-testid={saveTestId} variant="ghost" disabled={!canSave} busy={draft.saving} onClick={onSave}
           aria-describedby={`${id}-state`}>{saveLabel}</Button>{copy}</>,
-      }, ...entry.groups] : entry.groups;
+      });
       const renderGroup = ({ label: groupLabel, content }) => <div key={groupLabel} className="taoffice-ribbon-group"
         role="group" aria-label={groupLabel}><div>{content}</div><span aria-hidden="true">{groupLabel}</span></div>;
       return <div key={entry.id} className="taoffice-ribbon-panel" role="tabpanel"

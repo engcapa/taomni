@@ -470,6 +470,8 @@ Core 将字节交给现有 `local_create_entry`。可选 `content` 表示带内�
 
 TASK-18 本批补充普通正文和同一单元格内连续纯文字段落的跨段选区。Shift+方向键沿实际文字和折行移动，跨段替换采用一次结构编辑，保留首段前缀、末段后缀及其字符格式。跨单元格、带节属性、修订、批注锚点和含图的段落拒绝合并。UI-FOC-02、UI-KEY-04 对应 TC-TAOFFICE-163/164。
 
+Word「开始 → 样式」对照 WPS 文字开始页的横向样式预览与 Microsoft Word 支持文档中的当前样式边框。前三个预览读取当前 DOCX 的样式定义，更多段落样式来自同一文件。TC-TAOFFICE-114 用同一文档检查选中态、键盘应用、撤销、保存和重开。[WPS 开始页](taoffice-research/wps-linux-20261203/writer/tab-home.webp) · [Microsoft Word 样式库截图](https://support.microsoft.com/en-us/word/media/word-2016-highlighted-style.png)
+
 **AC-19** 每个对象和命令可从索引追溯到原应用版本、可复现输入、展示位置及状态。对承诺交付的动作，分别从实际可用的功能区、右键和快捷键触发，对比焦点、选区、撤销、重做和结果。修改文件的命令重开同一路径，独立检查 OOXML/PDF 的对应内容及未涉及的关联对象。视图和导航命令核对页、缩放、像素或焦点。只读及无选区的用例确认操作边界和磁盘原件。
 
 

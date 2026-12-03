@@ -2037,6 +2037,7 @@
 - `[data-testid="taoffice-word-align-center"]` — interactive — F-FILEOPEN-1.taoffice-word-align-center
 - `[data-testid="taoffice-word-align-right"]` — interactive — F-FILEOPEN-1.taoffice-word-align-right
 - `[data-testid="taoffice-word-align-both"]` — interactive — F-FILEOPEN-1.taoffice-word-align-both
+- `[data-testid="taoffice-word-style-gallery"]` — display — F-FILEOPEN-1.taoffice-word-style-gallery
 - `[data-testid="taoffice-word-paragraph-style"]` — interactive — F-FILEOPEN-1.taoffice-word-paragraph-style
 - `[data-testid="taoffice-word-find-input"]` — interactive — F-FILEOPEN-1.taoffice-word-find-input
 - `[data-testid="taoffice-word-find-count"]` — display — F-FILEOPEN-1.taoffice-word-find-count

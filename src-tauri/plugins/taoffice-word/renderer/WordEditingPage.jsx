@@ -168,7 +168,7 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
         onSelect={(event) => rememberSelection(paragraph, wordParagraphSelection(event.currentTarget), value)} />
     </div>;
   }
-  return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor"
+  return <div ref={surface} tabIndex={-1} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor"
     data-format-engine={formatEngine} data-pagination={layout.measured ? "betteroffice" : "compatibility"}
     {...rangeEditing.handlers} onContextMenu={contextMenu.onContextMenu} onKeyDown={contextMenu.onKeyDown}>
     {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}

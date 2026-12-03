@@ -18895,6 +18895,9 @@ controls:
   - id: taoffice-word-align-both
     selector: '[data-testid="taoffice-word-align-both"]'
     kind: interactive
+  - id: taoffice-word-style-gallery
+    selector: '[data-testid="taoffice-word-style-gallery"]'
+    kind: display
   - id: taoffice-word-paragraph-style
     selector: '[data-testid="taoffice-word-paragraph-style"]'
     kind: interactive
@@ -20928,3 +20931,5 @@ TC-TAOFFICE-158 至 161 从独立工作区的系统选择器打开真实文件�
 TC-TAOFFICE-153、158 核对 Word 编辑页的悬挂项目符号。158 在微软成本表内用 Enter 续写交付项，保存重开后核对新增行、15 个圆点和原始编号定义。
 
 TC-TAOFFICE-163/164 覆盖 Word 跨段选择、替换、撤销和重做。164 通过签名桌面模块保存原件，独立核对段落数量、保留文字的字形和原表格，再重开同一路径。
+
+TC-TAOFFICE-114 核对「开始 → 样式」的正文、标题 1、标题 2 预览，以及文档的其他段落样式、撤销和原路径重开。

@@ -26,7 +26,6 @@ export function useWordRangeEditing({ surface, active, docx, onStructure, focusR
   const selection = () => active && wordDocumentSelection(surface.current);
 
   function replace(range, text) {
-    surface.current?.removeAttribute("contenteditable");
     try {
       const focus = onStructure({ kind: "replaceRange", ...range, text: text.replace(/[\r\n\t]+/gu, " ") });
       if (focus) {
@@ -42,8 +41,19 @@ export function useWordRangeEditing({ surface, active, docx, onStructure, focusR
   }
 
   function key(event) {
-    if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
-      || !event.target.closest?.(fieldSelector)) return;
+    if (!active || event.defaultPrevented || (event.target !== surface.current && !event.target.closest?.(fieldSelector))) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key === "Dead") {
+      const range = selection();
+      if (range && !composition.current) {
+        composition.current = { range, docx };
+        const caret = surface.current.ownerDocument.getSelection();
+        const field = surface.current.querySelector('[data-word-paragraph="' + range.index + '"]');
+        const point = caret.getRangeAt(0).cloneRange();
+        field.focus({ preventScroll: true });
+        caret.collapse(point.startContainer, point.startOffset);
+      }
+      return;
+    }
     const native = surface.current.ownerDocument.getSelection();
     const movement = arrowMovement[event.key];
     const modifier = event.ctrlKey || event.metaKey || event.altKey;
@@ -90,6 +100,7 @@ export function useWordRangeEditing({ surface, active, docx, onStructure, focusR
 
   function mouseDown(event) {
     drag.current = null;
+    composition.current = null;
     if (event.button !== 0 || !event.target.closest(fieldSelector)) return;
     const owner = surface.current.ownerDocument;
     const native = owner.getSelection();
@@ -136,7 +147,7 @@ export function useWordRangeEditing({ surface, active, docx, onStructure, focusR
       onMouseDownCapture: mouseDown, onMouseMoveCapture: mouseMove, onMouseUpCapture: () => { drag.current = null; },
       onCompositionStartCapture: () => {
         const range = selection();
-        composition.current = range && { range, docx };
+        if (range) composition.current = { range, docx };
         if (!range) return;
         const native = surface.current.ownerDocument.getSelection();
         native.collapse(native.anchorNode, native.anchorOffset);
