@@ -19,6 +19,8 @@ Writer 的 context-page-margin 仍命中表格，未计入页边距入口。PPT 
 
 2026-12-04 使用 TC-160 保存的销售模板，在 WPS 双击 Template 表签。表名在标签位置全选，输入 WPS Renamed 并按 Enter，保存后独立读回四张表依次为 WPS Renamed、Output、Summary、Sheet1。图中从上到下为双击前、双击后和提交后。[WPS 表签原位重命名](sheets/tab-rename.png)
 
+TaOffice Excel 0.4.28 的 TC-157 在相同模板上双击 Template，截图可见表签内已选中的名称。用例另核对 Esc 回焦、重复名称纠正、Enter 提交、原路径保存和重开。Microsoft 365 的 Excel 官方操作说明同样提供双击表签输入名称的入口。Microsoft 参照取自支持文档，本轮在 Linux 实际运行了 WPS 与 TaOffice。[TaOffice 表签原位编辑](sheets/taoffice-tab-rename.png) · [Microsoft Excel 操作说明](https://support.microsoft.com/en-us/excel/rename-a-worksheet)
+
 ## WPS 执行及磁盘回读
 
 | 样本 | 操作及可观察结果 |

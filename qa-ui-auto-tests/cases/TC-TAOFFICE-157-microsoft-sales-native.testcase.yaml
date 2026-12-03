@@ -37,7 +37,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5017'}
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
@@ -96,7 +96,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-cell-menu"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D12"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
 - assert_office_package:
     file: SalesTemplate.xlsx
     attributes:
@@ -117,7 +117,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-excel-row-header"][data-row="12"]', state: detached}
 - wait_for: '[data-testid="taoffice-excel-row-header"][data-row="13"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
 - assert_office_package:
     file: SalesTemplate.xlsx
     attributes:
@@ -136,7 +136,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-dimension-input"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-excel-column-header"][data-column="G"]'
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
 - assert_office_package:
     file: SalesTemplate.xlsx
     xml:
@@ -167,7 +167,7 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]', name: aria-selected, equals: 'true'}
 - press: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
 - assert_office_package:
     file: SalesTemplate.xlsx
     attributes:

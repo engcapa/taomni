@@ -122,3 +122,9 @@ WPS 对照使用同一 planning-notes.docx。跨段替换后独立读回仍有 5
 产品候选 3185f04a7，本机签名 Excel 0.4.27、PPT 0.3.29。三个专项在同一 Linux Native 会话序列通过，0 失败、0 跳过、identity_stable=true。回执 receipt-run-20261204-065734-783161060，归档 /data-raw-hdd/taoffice-linux-evidence-20261204/final/run-20261204-065734-783161060/。TC-157 覆盖区域筛选、隐藏与恢复行、取消列宽及焦点。TC-160 核对移动、删除、撤销后表序、合并、公式及原始表和媒体。TC-156 对照 WPS 图片菜单，按显示页顺序解析第 1 页，读回九个顶层对象先置顶再置底的完整顺序，并核对组合对象和 PNG。置底后目标被矩形遮挡，用保留焦点上的 Shift+F10 继续操作。
 
 WPS 用 TC-160 的保存件继续编辑。双击第一个表签后表名在原位全选，键入 WPS Renamed，Enter 后保存。独立解析 workbook.xml 得到 WPS Renamed、Output、Summary、Sheet1。原型截图在 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-tabs/。visible-commands.csv 已清除三条 Browser 专项在 Linux Native 列的误登记。861 行仍需按命令补齐。
+
+十一、表签原位编辑与 WPS 复存（2026-12-04）
+
+产品候选 650597385，签名 Excel 0.4.28。在 Linux Native 双击表签后核对全名选中、Esc 取消和回焦，输入重名后原位纠正，再用 Enter 提交。TC-157 直接读回新表名后关闭并重开同一路径。证据目录 /data-raw-hdd/taoffice-linux-evidence-20261204/，其中 tab-retry/run-20261204-073041-179975510 为 1/1 通过，identity_stable=true。组合轮 tab-native/run-20261204-072414-111908548 为 2/4，Notepad 102、105 通过，157 等待保存完成超时，160 的 WebDriver 启动超时。本轮将 TC-157 的原路径保存等待期限统一为 55 秒，继续要求已保存状态及 OOXML 内容均正确。
+
+WPS 表格复存后读回四张表、Summary!B3:C3、Output!C5 的 5100 和 G5 公式，见 wps-tabs/readback.json。WPS 演示打开 TC-156 保存的置底演示稿，插入一页并复存，首页九个顶层对象的 ID 顺序为 5、6、7、8、9、10、11、12、4，嵌入 PNG 摘要与原图一致，见 wps-ppt/readback.json。表签的 WPS 与 TaOffice 实机截图以及 Microsoft 365 Excel 官方操作说明链接位于 docs-feature/taoffice-research/wps-linux-20261203/README.md。
