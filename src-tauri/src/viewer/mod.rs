@@ -33,7 +33,8 @@ pub(crate) use html::{HtmlSession, close_html, open_html, register_protocol};
 pub(crate) use network::resolve_proxy as resolve_preview_proxy;
 pub(crate) use paths::{display as display_path, io_error as path_io_error};
 pub(crate) use temporary::{
-    allocate_temp, create_temp, create_temp_with_limit, is_owned_temp, release_temp, release_temp_token, shutdown,
+    allocate_temp, create_temp, create_temp_with_limit, is_owned_temp, release_temp,
+    release_temp_token, shutdown,
 };
 pub(crate) use text::{normalize_eol, read_text, write_text};
 
