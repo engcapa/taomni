@@ -160,6 +160,41 @@ steps:
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5100'}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '12300'}
 - screenshot: excel-context-reopened.png
+- right_click: '[data-testid="taoffice-excel-row-header"][data-row="5"]'
+- wait_for: '[data-testid="taoffice-excel-header-menu"]'
+- click: '[data-testid="taoffice-excel-row-height"]'
+- wait_for: '[data-testid="taoffice-excel-dimension-dialog"]'
+- fill: {selector: '[data-testid="taoffice-excel-dimension-input"]', value: '28'}
+- click: '[data-testid="taoffice-excel-dimension-apply"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-dimension-dialog"]', state: detached}
+- right_click: '[data-testid="taoffice-excel-column-header"][data-column="H"]'
+- click: '[data-testid="taoffice-excel-col-hide"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-column-header"][data-column="H"]', state: detached}
+- right_click: '[data-testid="taoffice-excel-column-header"][data-column="G"]'
+- click: '[data-testid="taoffice-excel-col-unhide"]'
+- wait_for: '[data-testid="taoffice-excel-column-header"][data-column="H"]'
+- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet1"]'
+- wait_for: '[data-testid="taoffice-excel-sheet-menu"]'
+- click: '[data-testid="taoffice-excel-sheet-insert"]'
+- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
+- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
+- click: '[data-testid="taoffice-excel-sheet-rename"]'
+- wait_for: '[data-testid="taoffice-excel-sheet-rename-dialog"]'
+- fill: {selector: '[data-testid="taoffice-excel-sheet-rename-input"]', value: Summary}
+- click: '[data-testid="taoffice-excel-sheet-rename-apply"]'
+- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
+- press: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    xml:
+    - {part: xl/workbook.xml, xpath: './/x:sheet[@name="Summary"]/@name', values: [Summary]}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:row[@r="5"]/@ht', values: ['28']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5100']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D5"]/x:v', values: ['7200']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C11"]/x:v', values: ['5100']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
+    preserve_parts: [xl/worksheets/sheet1.xml, xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -217,6 +252,20 @@ verification:
     - {step: 117, expectation: "Reopened Output worksheet shows C11=5100."}
     - {step: 118, expectation: "Reopened Output worksheet retains G5=12300."}
     results: [72, 73, 74, 76, 81, 82, 85, 88, 89, 91, 92, 96, 99, 102, 105, 107, 110, 117, 118]
+  - id: header-and-sheet-context-menus
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Set row height, hide/unhide columns, and insert and rename a worksheet via header and sheet tab context menus, then save and independently verify the XLSX package.
+    actions: [120, 122, 124, 125, 127, 128, 130, 131, 133, 135, 137, 138, 140, 141, 143]
+    checkpoints:
+    - {step: 121, expectation: "Right-clicking row header 5 opens the header menu."}
+    - {step: 126, expectation: "Applying row height 28 closes the dimension dialog."}
+    - {step: 129, expectation: "Hide column removes column H from the grid."}
+    - {step: 132, expectation: "Unhide columns restores column H."}
+    - {step: 136, expectation: "Insert worksheet creates Sheet2."}
+    - {step: 142, expectation: "Rename worksheet changes Sheet2 to Summary."}
+    - {step: 144, expectation: "Save clears the dirty flag."}
+    - {step: 145, expectation: "The saved XLSX contains the Summary sheet, row 5 height 28, intact SUM formula, tables, and images."}
+    results: [121, 126, 129, 132, 136, 142, 144, 145]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

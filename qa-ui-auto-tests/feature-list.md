@@ -18198,6 +18198,117 @@ controls:
   - id: taoffice-excel-context-sort
     selector: '[data-testid="taoffice-excel-context-sort"]'
     kind: interactive
+  - id: taoffice-excel-row-header
+    selector: '[data-testid="taoffice-excel-row-header"]'
+    kind: interactive
+  - id: taoffice-excel-column-header
+    selector: '[data-testid="taoffice-excel-column-header"]'
+    kind: interactive
+  - id: taoffice-excel-header-menu
+    selector: '[data-testid="taoffice-excel-header-menu"]'
+    kind: display
+  - id: taoffice-excel-row-copy
+    selector: '[data-testid="taoffice-excel-row-copy"]'
+    kind: interactive
+  - id: taoffice-excel-row-cut
+    selector: '[data-testid="taoffice-excel-row-cut"]'
+    kind: interactive
+  - id: taoffice-excel-row-paste
+    selector: '[data-testid="taoffice-excel-row-paste"]'
+    kind: interactive
+  - id: taoffice-excel-row-insert-above
+    selector: '[data-testid="taoffice-excel-row-insert-above"]'
+    kind: interactive
+  - id: taoffice-excel-row-insert-below
+    selector: '[data-testid="taoffice-excel-row-insert-below"]'
+    kind: interactive
+  - id: taoffice-excel-row-delete
+    selector: '[data-testid="taoffice-excel-row-delete"]'
+    kind: interactive
+  - id: taoffice-excel-row-hide
+    selector: '[data-testid="taoffice-excel-row-hide"]'
+    kind: interactive
+  - id: taoffice-excel-row-unhide
+    selector: '[data-testid="taoffice-excel-row-unhide"]'
+    kind: interactive
+  - id: taoffice-excel-row-height
+    selector: '[data-testid="taoffice-excel-row-height"]'
+    kind: interactive
+  - id: taoffice-excel-row-clear
+    selector: '[data-testid="taoffice-excel-row-clear"]'
+    kind: interactive
+  - id: taoffice-excel-col-copy
+    selector: '[data-testid="taoffice-excel-col-copy"]'
+    kind: interactive
+  - id: taoffice-excel-col-cut
+    selector: '[data-testid="taoffice-excel-col-cut"]'
+    kind: interactive
+  - id: taoffice-excel-col-paste
+    selector: '[data-testid="taoffice-excel-col-paste"]'
+    kind: interactive
+  - id: taoffice-excel-col-insert-left
+    selector: '[data-testid="taoffice-excel-col-insert-left"]'
+    kind: interactive
+  - id: taoffice-excel-col-insert-right
+    selector: '[data-testid="taoffice-excel-col-insert-right"]'
+    kind: interactive
+  - id: taoffice-excel-col-delete
+    selector: '[data-testid="taoffice-excel-col-delete"]'
+    kind: interactive
+  - id: taoffice-excel-col-hide
+    selector: '[data-testid="taoffice-excel-col-hide"]'
+    kind: interactive
+  - id: taoffice-excel-col-unhide
+    selector: '[data-testid="taoffice-excel-col-unhide"]'
+    kind: interactive
+  - id: taoffice-excel-col-width
+    selector: '[data-testid="taoffice-excel-col-width"]'
+    kind: interactive
+  - id: taoffice-excel-col-clear
+    selector: '[data-testid="taoffice-excel-col-clear"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-menu
+    selector: '[data-testid="taoffice-excel-sheet-menu"]'
+    kind: display
+  - id: taoffice-excel-sheet-insert
+    selector: '[data-testid="taoffice-excel-sheet-insert"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename
+    selector: '[data-testid="taoffice-excel-sheet-rename"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-delete
+    selector: '[data-testid="taoffice-excel-sheet-delete"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-move-left
+    selector: '[data-testid="taoffice-excel-sheet-move-left"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-move-right
+    selector: '[data-testid="taoffice-excel-sheet-move-right"]'
+    kind: interactive
+  - id: taoffice-excel-dimension-dialog
+    selector: '[data-testid="taoffice-excel-dimension-dialog"]'
+    kind: display
+  - id: taoffice-excel-dimension-input
+    selector: '[data-testid="taoffice-excel-dimension-input"]'
+    kind: interactive
+  - id: taoffice-excel-dimension-apply
+    selector: '[data-testid="taoffice-excel-dimension-apply"]'
+    kind: interactive
+  - id: taoffice-excel-dimension-cancel
+    selector: '[data-testid="taoffice-excel-dimension-cancel"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename-dialog
+    selector: '[data-testid="taoffice-excel-sheet-rename-dialog"]'
+    kind: display
+  - id: taoffice-excel-sheet-rename-input
+    selector: '[data-testid="taoffice-excel-sheet-rename-input"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename-apply
+    selector: '[data-testid="taoffice-excel-sheet-rename-apply"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename-cancel
+    selector: '[data-testid="taoffice-excel-sheet-rename-cancel"]'
+    kind: interactive
   - id: taoffice-excel-cell-address
     selector: '[data-testid="taoffice-excel-cell-address"]'
     kind: display

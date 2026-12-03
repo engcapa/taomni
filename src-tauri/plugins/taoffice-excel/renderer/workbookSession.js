@@ -17,6 +17,7 @@ import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues
 import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } from "./workbookStyles.js";
 import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
 import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
+import { applyStagingStructure, buildSheetMutationOp } from "./workbookStructure.js";
 
 export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
 export const MAX_BATCH_CELLS = 4096;
@@ -155,6 +156,7 @@ export class WorkbookSession {
 
   state() {
     return { revision: this.revision, identity: this.states[this.position].identity,
+      sheets: this.sheets,
       canUndo: this.position > 0, canRedo: this.position + 1 < this.states.length };
   }
 
@@ -167,8 +169,13 @@ export class WorkbookSession {
     const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
     const styles = projectWorkbookStyles(this.handle, index, { row, column }, end, this.context.normalFont);
     const { frozenRows, frozenCols } = this.handle.sheetInfoFor(index);
-    const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
-      Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));
+    const hiddenColumns = [];
+    const columnWidths = [];
+    for (let offset = 0; offset <= end.column - column; offset++) {
+      const width = this.handle.cellRect(index, 0, column + offset).w;
+      if (width === 0) hiddenColumns.push(column + offset);
+      columnWidths.push(Math.max(24, Math.ceil(width)));
+    }
     const hiddenRows = [];
     const rowHeights = [];
     for (let current = row; current <= end.row; current++) {
@@ -201,7 +208,7 @@ export class WorkbookSession {
       return this.readBlock(sheetId, rule.start, rule.end).flatMap((line) =>
         line.flatMap(({ value }) => value.kind === "number" ? [value.value] : []));
     });
-    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, rowHeights, charts, pivots,
+    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenColumns, hiddenRows, rowHeights, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
@@ -391,6 +398,76 @@ export class WorkbookSession {
       { type: "setColWidth", sheet: index, col: first + offset, width }
     ));
     if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  setRowHeight({ revision, sheetId, first, last, height }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!Number.isFinite(height) || height < 6 || height > 409) throw new Error("Enter a row height between 6 and 409.");
+    rectangle({ row: first, column: 0 }, last - first + 1, 1);
+    const operations = Array.from({ length: last - first + 1 }, (_, offset) => (
+      { type: "setRowHeight", sheet: index, row: first + offset, height }
+    ));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  setRowsHidden({ revision, sheetId, rows, hidden }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!Array.isArray(rows) || !rows.length) return this.state();
+    const operations = rows.map((row) => ({ type: "setRowVisibility", sheet: index, row, hidden: Boolean(hidden) }));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  setColumnsHidden({ revision, sheetId, columns, hidden }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!Array.isArray(columns) || !columns.length) return this.state();
+    const operations = columns.map((col) => ({ type: "setColVisibility", sheet: index, col, hidden: Boolean(hidden) }));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  mutateRowsOrColumns({ revision, sheetId, op, at, count = 1 }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!["insertRows", "deleteRows", "insertCols", "deleteCols"].includes(op)
+      || !Number.isInteger(at) || at < 0 || !Number.isInteger(count) || count < 1 || count > 64) {
+      throw new Error("Invalid row or column operation.");
+    }
+    return this.adoptStructure([{ type: op, sheet: index, at, count }], { allowSheetChange: false });
+  }
+
+  mutateSheet({ revision, action, index, to, name }) {
+    this.checkRevision(revision);
+    const ops = buildSheetMutationOp({
+      action, index, to, name, sheets: this.sheets,
+      allNames: this.handle.sheetInfo().sheetNames,
+      resolveIndex: (visibleIndex) => {
+        const target = this.sheets[visibleIndex];
+        if (!target) throw new Error("The worksheet is unavailable.");
+        return this.sheetIndex(target.sheetId);
+      },
+    });
+    return ops ? this.adoptStructure(ops, { allowSheetChange: true }) : this.state();
+  }
+
+  adoptStructure(ops, { allowSheetChange = false } = {}) {
+    const bytes = applyStagingStructure({
+      currentBytes: this.save({ revision: this.revision }),
+      ops, openWorkbook, packageParts, samePart, samePackageMetadata,
+    });
+    const context = workbookContext(bytes);
+    try {
+      if (!allowSheetChange) {
+        const sameSheets = this.sheets.length === context.sheets.length && this.sheets.every(({ sheetId, name }, idx) =>
+          sheetId === context.sheets[idx].sheetId && name === context.sheets[idx].name);
+        if (!sameSheets) throw new Error("The workbook operation did not preserve the worksheet list.");
+      }
+      this.advance({ context, filters: new Map(), charts: [], engineChanged: false });
+    } catch (error) {
+      context.handle.dispose();
+      throw error;
+    }
     return this.state();
   }
 

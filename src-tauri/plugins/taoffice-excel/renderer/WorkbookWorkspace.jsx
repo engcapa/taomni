@@ -17,6 +17,8 @@ import { includesWorkbookPoint } from "./workbookPivots.js";
 import { defaultWorkbookStyleActions, WorkbookAlignment, WorkbookFontControls,
   WorkbookStyleButtons, WorkbookStyleMenu } from "./WorkbookFormatRibbon.jsx";
 import { defaultWorkbookBorderLine, workbookSelectionStyle } from "./workbookStyles.js";
+import { WorksheetTabMenu, worksheetTabMenuAvailable } from "./WorksheetTabMenu.jsx";
+import { WorksheetDimensionDialog, WorksheetRenameDialog } from "./WorksheetDialogs.jsx";
 
 const { React } = globalThis.__taomniHost;
 const EMPTY_EDITS = new Map();
@@ -47,8 +49,13 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [styleActions, setStyleActions] = React.useState(defaultWorkbookStyleActions);
   const [borderLine, setBorderLine] = React.useState(defaultWorkbookBorderLine);
   const [cutRange, setCutRange] = React.useState(null);
+  const [sheetMenu, setSheetMenu] = React.useState(null);
+  const [dimensionRequest, setDimensionRequest] = React.useState(null);
+  const [renameRequest, setRenameRequest] = React.useState(null);
   const editor = useWorkbookSession(session, source);
-  const sheet = session.sheets[sheetIndex];
+  const sheets = editor.sheets ?? session.sheets;
+  const activeSheetIndex = Math.min(sheetIndex, Math.max(0, sheets.length - 1));
+  const sheet = sheets[activeSheetIndex];
   const pointing = referenceViewport !== null;
   const viewport = referenceViewport ?? cursor;
   const row = Math.floor(viewport.row / ROWS) * ROWS;
@@ -69,9 +76,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   }, [session, sheet.sheetId, row, column, pointing, editor.revision]);
 
   function chooseSheet(index, point = null) {
-    if (index < 0 || index >= session.sheets.length || (index === sheetIndex && !point)) return;
+    if (index < 0 || index >= sheets.length || (index === activeSheetIndex && !point)) return;
     if (!point) sheetNavigation.current?.switchSheet();
-    if (index !== sheetIndex) cursors.current.set(sheetIndex, cursor);
+    if (index !== activeSheetIndex) cursors.current.set(activeSheetIndex, cursor);
     setReferenceViewport(null);
     setSheetIndex(index);
     setCursor(point ?? cursors.current.get(index) ?? ORIGIN);
@@ -81,6 +88,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     setTableRequest(null);
     setPivotRequest(null);
     setStyleRequest(null);
+    setSheetMenu(null);
     setLocated(null);
   }
 
@@ -91,6 +99,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       setTableRequest(null);
       setPivotRequest(null);
       setStyleRequest(null);
+      setSheetMenu(null);
+      setDimensionRequest(null);
+      setRenameRequest(null);
     }
   }, [active]);
 
@@ -388,7 +399,36 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           command: { sheetId: sheet.sheetId, start, end, cursor, revision: editor.revision } });
       },
     },
+    headerMenu: {
+      canEdit: !groupDisabled && !editor.saving,
+      mutate: (op, at, count) => { clearCutState(); void editor.mutateRowsOrColumns(sheet.sheetId, op, at, count); },
+      hideRows: (rows, hidden) => { void editor.setRowsHidden(sheet.sheetId, rows, hidden); },
+      hideColumns: (columns, hidden) => { void editor.setColumnsHidden(sheet.sheetId, columns, hidden); },
+      openSize: (kind, first, last, initial, opener) => {
+        if (groupDisabled || editor.saving) return;
+        setDimensionRequest({
+          kind, sheetId: sheet.sheetId, first, last, opener,
+          initial: kind === "row" ? (initial ?? 15) : Number(columnWidth) || 12,
+        });
+      },
+    },
   };
+
+  function openSheetMenu(event, index, pointer) {
+    if (!active || !worksheetTabMenuAvailable() || editor.saving) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = event.currentTarget;
+    target.focus({ preventScroll: true });
+    chooseSheet(index);
+    setSheetMenu({
+      index,
+      count: sheets.length,
+      editable: sheets[index]?.editable,
+      trigger: target,
+      point: pointer && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null,
+    });
+  }
   return <div className="taoffice-excel taoffice-excel-enhanced" data-testid="taoffice-excel"
     onKeyDown={(event) => {
       if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -439,23 +479,63 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     </p>}
     {projectionError && <p role="alert" className="taoffice-excel-feedback">{projectionError}</p>}
     {!range && !projectionError && <p role="status" className="taoffice-excel-feedback">{label("正在读取工作表…", "Reading worksheet…")}</p>}
-    <section id={`${id}-worksheet`} aria-labelledby={`${id}-sheet-${sheetIndex}`}
+    <section id={`${id}-worksheet`} aria-labelledby={`${id}-sheet-${activeSheetIndex}`}
       role="tabpanel" className="taoffice-excel-panel">
       {(visible || range) && <Worksheet range={visible ?? range} cursor={cursor} move={setCursor}
         active={active} pending={pending} label={label} platform={source.platform} editor={gridEditor}
         located={located} sheetId={sheet.sheetId} sheetName={sheet.name}
         loadingSheet={!visible} sheetNavigation={sheetNavigation} projectionFailed={Boolean(projectionError)}
         referenceViewport={referenceViewport} setReferenceViewport={setReferenceViewport}
-        onBrowseSheet={(delta) => chooseSheet(sheetIndex + delta)}
-        onReturnToSheet={(sheetId, point) => chooseSheet(session.sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
+        onBrowseSheet={(delta) => chooseSheet(activeSheetIndex + delta)}
+        onReturnToSheet={(sheetId, point) => chooseSheet(sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
     </section>
     <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
-      {session.sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
-        type="button" className="taomni-section-tab" {...sectionTab(sheetIndex === index)}
-        aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet"
-        onPointerDown={(event) => { if (index !== sheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
+      {sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
+        type="button" className="taomni-section-tab" {...sectionTab(activeSheetIndex === index)}
+        aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet" data-sheet-name={entry.name}
+        onPointerDown={(event) => { if (index !== activeSheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
+        onContextMenu={(event) => openSheetMenu(event, index, true)}
+        onKeyDown={(event) => {
+          if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229
+            && !event.ctrlKey && !event.metaKey && !event.altKey
+            && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+            openSheetMenu(event, index, false);
+          }
+        }}
         onClick={() => chooseSheet(index)}>{entry.name}</button>)}
     </SectionTabs>
+    {active && sheetMenu && <WorksheetTabMenu request={sheetMenu} close={() => setSheetMenu(null)} label={label}
+      commands={{
+        canEdit: editor.permitted && !editor.busy && !editor.saving && !pending,
+        insert: async (atIndex) => {
+          clearCutState();
+          if (await editor.mutateSheet({ action: "add", index: atIndex })) setSheetIndex(atIndex);
+        },
+        openRename: (index, opener) => {
+          setRenameRequest({ index, currentName: sheets[index]?.name ?? "", opener });
+        },
+        remove: async (index) => {
+          clearCutState();
+          if (await editor.mutateSheet({ action: "remove", index })) {
+            setSheetIndex((current) => Math.max(0, Math.min(current, sheets.length - 2)));
+          }
+        },
+        move: async (from, to) => {
+          clearCutState();
+          if (await editor.mutateSheet({ action: "move", index: from, to })) setSheetIndex(to);
+        },
+      }} />}
+    {active && dimensionRequest && <WorksheetDimensionDialog request={dimensionRequest} label={label}
+      onApply={(value) => dimensionRequest.kind === "row"
+        ? editor.setRowHeight(dimensionRequest.sheetId, dimensionRequest.first, dimensionRequest.last, value)
+        : editor.resize(dimensionRequest.sheetId, dimensionRequest.first, dimensionRequest.last, value).then((ok) => {
+          if (ok) setColumnWidth(String(value));
+          return ok;
+        })}
+      onClose={() => setDimensionRequest(null)} />}
+    {active && renameRequest && <WorksheetRenameDialog request={renameRequest} label={label}
+      onApply={(name) => editor.mutateSheet({ action: "rename", index: renameRequest.index, name }, true)}
+      onClose={() => setRenameRequest(null)} />}
     {activeStyleRequest && <WorkbookStyleMenu key={activeStyleRequest.field} label={label} request={activeStyleRequest}
       state={cellStyle[activeStyleRequest.field]} choose={chooseStyle} close={closeStyleMenu} borderLine={borderLine}
       changeBorderLine={(patch) => setBorderLine((previous) => ({ ...previous, ...patch }))} />}

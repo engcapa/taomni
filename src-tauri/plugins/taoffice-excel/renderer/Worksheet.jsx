@@ -11,6 +11,7 @@ import { workbookBorderStyles } from "./workbookStyles.js";
 import { referenceSpan } from "./workbookFormulaPoint.js";
 import { useWorkbookFormulaPoint } from "./useWorkbookFormulaPoint.js";
 import { WorksheetCellMenu, worksheetMenuAvailable } from "./WorksheetCellMenu.jsx";
+import { WorksheetHeaderMenu, worksheetHeaderMenuAvailable } from "./WorksheetHeaderMenu.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useLayoutEffect, useMemo, useRef, useState } = React;
@@ -28,6 +29,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const [draft, setDraft] = useState(null);
   const [nameInput, setNameInput] = useState(null);
   const [cellMenu, setCellMenu] = useState(null);
+  const [headerMenu, setHeaderMenu] = useState(null);
   const editing = draft !== null;
   const cells = useMemo(() => new Map(window.cells.map((cell) => {
     const address = columnName(cell.column) + (cell.row + 1);
@@ -41,9 +43,14 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const rowCount = Math.min(ROWS, window.rows - start.row);
   const columnCount = Math.min(COLUMNS, window.columns - start.column);
   const hiddenRows = new Set(window.hiddenRows);
+  const hiddenColumns = new Set(window.hiddenColumns);
   const displayRows = Array.from({ length: rowCount }, (_, offset) => start.row + offset)
     .filter((row) => !hiddenRows.has(row));
+  const displayColumns = Array.from({ length: columnCount }, (_, offset) => start.column + offset)
+    .filter((column) => !hiddenColumns.has(column));
   const activeRow = hiddenRows.has(cursor.row) ? (displayRows.find((row) => row > cursor.row) ?? displayRows.at(-1)) : cursor.row;
+  const activeColumn = hiddenColumns.has(cursor.column)
+    ? (displayColumns.find((column) => column > cursor.column) ?? displayColumns.at(-1)) : cursor.column;
   const formulaPoint = useWorkbookFormulaPoint({ draft, setDraft, active: active && editor.formulaBar,
     pending, range, cursor, grid, platform, sheetId, sheetName, projectionFailed, setReferenceViewport, onBrowseSheet });
   React.useImperativeHandle(sheetNavigation, () => ({
@@ -60,15 +67,19 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     setAnchor(null);
     setNameInput(null);
     setCellMenu(null);
+    setHeaderMenu(null);
   }, [range.sheet]);
 
   useLayoutEffect(() => {
-    if (active && !editing && !pending && activeRow !== undefined && activeRow !== cursor.row) {
+    if (!active || editing || pending) return;
+    const nextRow = activeRow ?? cursor.row;
+    const nextCol = activeColumn ?? cursor.column;
+    if (nextRow !== cursor.row || nextCol !== cursor.column) {
       setAnchor(null);
-      editor.onSelect?.({ row: activeRow, column: cursor.column });
-      move({ row: activeRow, column: cursor.column });
+      editor.onSelect?.({ row: nextRow, column: nextCol });
+      move({ row: nextRow, column: nextCol });
     }
-  }, [active, activeRow, cursor, editing, editor, move, pending]);
+  }, [active, activeRow, activeColumn, cursor, editing, editor, move, pending]);
 
   useLayoutEffect(() => {
     const field = current.current;
@@ -106,11 +117,38 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       dimensions: { rows: window.rows, columns: window.columns, hiddenRows: window.hiddenRows, merges: window.merges } });
   }
 
+  function selectBand(kind, index, extend = false, focusHeader = null) {
+    const firstRow = displayRows[0] ?? start.row;
+    const lastRow = displayRows.at(-1) ?? (start.row + rowCount - 1);
+    const firstCol = displayColumns[0] ?? start.column;
+    const lastCol = displayColumns.at(-1) ?? (start.column + columnCount - 1);
+    let nextCursor;
+    let nextAnchor;
+    if (kind === "row") {
+      const fromRow = extend ? Math.min(cursor.row, index) : index;
+      const toRow = extend ? Math.max(cursor.row, index) : index;
+      nextCursor = { row: fromRow, column: firstCol };
+      nextAnchor = { row: toRow, column: lastCol };
+    } else {
+      const fromCol = extend ? Math.min(cursor.column, index) : index;
+      const toCol = extend ? Math.max(cursor.column, index) : index;
+      nextCursor = { row: firstRow, column: fromCol };
+      nextAnchor = { row: lastRow, column: toCol };
+    }
+    setAnchor(nextAnchor);
+    restoreFocus.current = focusHeader ? null : { sheet: range.sheet, opener: grid.current?.ownerDocument.activeElement };
+    editor.onSelect?.(nextAnchor, nextCursor);
+    move(nextCursor);
+    focusHeader?.focus({ preventScroll: true });
+    return { start: nextCursor, end: nextAnchor };
+  }
+
   function onGridKey(event) {
     if (editing || !active || pending || event.nativeEvent.isComposing || event.keyCode === 229
       || event.altKey || event.target.closest("button")) return;
     if ((event.key === "ContextMenu" || event.shiftKey && event.key === "F10") && !event.ctrlKey && !event.metaKey) {
-      openCellMenu(event, false);
+      if (event.target.closest("th[data-row-index], th[data-col-index]")) openHeaderMenu(event, false);
+      else openCellMenu(event, false);
       return;
     }
     if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.shiftKey && editor.cutRange) {
@@ -168,11 +206,50 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const inCutRange = (row, column) => Boolean(cut && row >= cut.start.row && row <= cut.end.row
     && column >= cut.start.column && column <= cut.end.column);
   const cellMenuAvailable = active && worksheetMenuAvailable && !editing && !pending && Boolean(editor.contextMenu);
+  const headerMenuAvailable = active && worksheetHeaderMenuAvailable() && !editing && !pending && Boolean(editor.headerMenu);
   const menuOpen = cellMenuAvailable && cellMenu && cellMenu.sheet === range.sheet
     && inRange(cellMenu.target.row, cellMenu.target.column);
+  const headerMenuOpen = headerMenuAvailable && headerMenu && headerMenu.sheet === range.sheet;
   useLayoutEffect(() => {
     if (cellMenu && !menuOpen) setCellMenu(null);
-  }, [cellMenu, menuOpen]);
+    if (headerMenu && !headerMenuOpen) setHeaderMenu(null);
+  }, [cellMenu, menuOpen, headerMenu, headerMenuOpen]);
+
+  function openHeaderMenu(event, pointer) {
+    if (!headerMenuAvailable) return;
+    const headerEl = event.target.closest("th[data-row-index], th[data-col-index]");
+    if (!headerEl || !grid.current?.contains(headerEl)) return;
+    const isRow = headerEl.hasAttribute("data-row-index");
+    const index = Number(isRow ? headerEl.dataset.rowIndex : headerEl.dataset.colIndex);
+    if (!Number.isInteger(index)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setCellMenu(null);
+    const minRow = Math.min(cursor.row, anchor?.row ?? cursor.row);
+    const maxRow = Math.max(cursor.row, anchor?.row ?? cursor.row);
+    const minCol = Math.min(cursor.column, anchor?.column ?? cursor.column);
+    const maxCol = Math.max(cursor.column, anchor?.column ?? cursor.column);
+    const firstRow = displayRows[0] ?? start.row;
+    const lastRow = displayRows.at(-1) ?? (start.row + rowCount - 1);
+    const firstCol = displayColumns[0] ?? start.column;
+    const lastCol = displayColumns.at(-1) ?? (start.column + columnCount - 1);
+    const keepBand = isRow
+      ? (index >= minRow && index <= maxRow && minCol === firstCol && maxCol === lastCol)
+      : (index >= minCol && index <= maxCol && minRow === firstRow && maxRow === lastRow);
+    const band = keepBand
+      ? { start: { row: minRow, column: minCol }, end: { row: maxRow, column: maxCol } }
+      : selectBand(isRow ? "row" : "column", index, false, headerEl);
+    if (keepBand) headerEl.focus({ preventScroll: true });
+    setHeaderMenu({
+      kind: isRow ? "row" : "column",
+      sheet: range.sheet,
+      first: isRow ? band.start.row : band.start.column,
+      last: isRow ? band.end.row : band.end.column,
+      band,
+      trigger: headerEl,
+      point: pointer && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null,
+    });
+  }
 
   function openCellMenu(event, pointer) {
     if (!cellMenuAvailable) return;
@@ -183,6 +260,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     const target = mergedOrigin(window.merges, raw);
     event.preventDefault();
     event.stopPropagation();
+    setHeaderMenu(null);
     const inside = inRange(target.row, target.column);
     if (!inside) select(target, false, true);
     else current.current?.focus({ preventScroll: true });
@@ -223,11 +301,19 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
 
   function columnStyle(offset, span = 1) {
     if (!window.columnWidths) return undefined;
-    const width = window.columnWidths.slice(offset, offset + span).reduce((sum, item) => sum + item, 0) + "px";
+    let widthSum = 0;
+    for (let step = 0; step < span; step++) {
+      const col = start.column + offset + step;
+      if (!hiddenColumns.has(col)) widthSum += window.columnWidths[offset + step] ?? 0;
+    }
+    const width = widthSum + "px";
     const frozen = start.column + offset < window.frozenCols;
     const style = { width, minWidth: width, maxWidth: width };
     if (frozen) {
-      const leadingWidth = window.columnWidths.slice(0, offset).reduce((total, value) => total + value, 0);
+      let leadingWidth = 0;
+      for (let i = 0; i < offset; i++) {
+        if (!hiddenColumns.has(start.column + i)) leadingWidth += window.columnWidths[i] ?? 0;
+      }
       style.left = `calc(var(--taoffice-excel-row-gutter) + ${leadingWidth}px)`;
     }
     return style;
@@ -328,8 +414,11 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
         data-sheet={range.sheet} data-gridlines={window.gridlines}
         {...formulaPoint.pointerEvents}
         aria-rowcount={window.rows + 1} aria-colcount={window.columns + 1} aria-readonly={!editor.permitted} aria-multiselectable="true"
-        style={window.columnWidths && { width: `calc(var(--taoffice-excel-row-gutter) + ${window.columnWidths.reduce((total, width) => total + width, 0)}px)` }}
-        tabIndex={-1} onKeyDown={onGridKey} onContextMenu={(event) => openCellMenu(event, true)} onCopy={(event) => {
+        style={window.columnWidths && { width: `calc(var(--taoffice-excel-row-gutter) + ${displayColumns.reduce((total, col) => total + (window.columnWidths[col - start.column] ?? 0), 0)}px)` }}
+        tabIndex={-1} onKeyDown={onGridKey} onContextMenu={(event) => {
+          if (event.target.closest("th[data-row-index], th[data-col-index]")) openHeaderMenu(event, true);
+          else openCellMenu(event, true);
+        }} onCopy={(event) => {
           if (!editing && active && !pending && editor.copy) {
             editor.copy(event, tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor);
           }
@@ -345,11 +434,16 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) restoreFocus.current = null;
         }} ref={grid} data-testid="taoffice-excel-grid">
         <thead><tr aria-rowindex={1}><th aria-colindex={1} aria-label={label("行号", "Row number")} />
-          {Array.from({ length: columnCount }, (_, offset) => {
-            const column = start.column + offset;
-            return <th key={column} scope="col" style={columnStyle(offset)}
+          {displayColumns.map((column) => {
+            const offset = column - start.column;
+            return <th key={column} scope="col" tabIndex={-1} style={columnStyle(offset)}
+              data-testid="taoffice-excel-column-header" data-column={columnName(column)} data-col-index={column}
               data-frozen-column={column < window.frozenCols || undefined} aria-colindex={column + 2}
-              data-active-header={inRange(cursor.row, column) || undefined}>
+              data-active-header={inRange(cursor.row, column) || undefined}
+              onClick={(event) => {
+                if (editing || event.target.closest("button")) return;
+                selectBand("column", column, event.shiftKey);
+              }}>
               <div className="taoffice-excel-column-title">{columnName(column)}{columnFilter(column)}</div>
             </th>;
           })}</tr></thead>
@@ -357,21 +451,27 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
           const height = window.rowHeights?.[row - start.row];
           return <tr key={row} aria-rowindex={row + 2} data-frozen-row={row < window.frozenRows || undefined}
             style={height > 24 ? { height: `max(var(--taoffice-excel-row-height), ${height}px)` } : undefined}>
-            <th scope="row" aria-colindex={1} data-active-header={inRange(row, cursor.column) || undefined}>{row + 1}</th>
-            {Array.from({ length: columnCount }, (_, columnOffset) => {
-              const column = start.column + columnOffset;
+            <th scope="row" tabIndex={-1} aria-colindex={1} data-testid="taoffice-excel-row-header"
+              data-row={row + 1} data-row-index={row}
+              data-active-header={inRange(row, cursor.column) || undefined}
+              onClick={(event) => {
+                if (editing) return;
+                selectBand("row", row, event.shiftKey);
+              }}>{row + 1}</th>
+            {displayColumns.map((column) => {
+              const columnOffset = column - start.column;
               const key = cellKey(row, column);
               const merge = mergedRangeAt(window.merges, { row, column });
               const firstRow = merge && Math.max(merge.start.row, displayRows[0]);
-              const firstColumn = merge && Math.max(merge.start.col, start.column);
+              const firstColumn = merge && Math.max(merge.start.col, displayColumns[0]);
               if (merge && (row !== firstRow || column !== firstColumn)) return null;
-              const span = merge ? Math.min(start.column + columnCount - 1, merge.end.col) - column + 1 : 1;
+              const span = merge ? displayColumns.filter((visible) => visible >= column && visible <= merge.end.col).length : 1;
               const rowSpan = merge && displayRows.filter((visible) => visible >= row && visible <= merge.end.row).length;
               const cell = cells.get(key);
               const format = cell?.style;
               const borders = format?.borders;
               const borderEdges = borders && Object.keys(borders).filter((side) => borders[side]).join(" ");
-              const focused = row === activeRow && column === cursor.column;
+              const focused = row === activeRow && column === activeColumn;
               const editTarget = editing && draft.sheet === range.sheet && draft.point.row === row && draft.point.column === column;
               const referenced = bounds && row >= bounds.start.row && row <= bounds.end.row
                 && column >= bounds.start.column && column <= bounds.end.column;
@@ -446,6 +546,38 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
         clear: () => { void editor.clear?.(range.sheet, anchor ?? cursor, cursor); },
         toggleFilter: editor.contextMenu.toggleFilter,
         openSort: editor.contextMenu.openSort,
+      }} />}
+    {headerMenuOpen && <WorksheetHeaderMenu request={headerMenu} close={() => setHeaderMenu(null)} label={label} platform={platform}
+      commands={{
+        pending,
+        canEdit: editor.headerMenu.canEdit,
+        canUnhide: headerMenu.kind === "row" ? window.hiddenRows?.length > 0 : window.hiddenColumns?.length > 0,
+        focusActiveCell: () => current.current?.focus({ preventScroll: true }),
+        copy: () => editor.contextMenu.copy(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end),
+        cut: () => editor.contextMenu.cut(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end),
+        paste: () => { void editor.contextMenu.paste(range.sheet, headerMenu.band.start); },
+        clear: () => { void editor.clear?.(range.sheet, headerMenu.band.start, headerMenu.band.end); },
+        insertBefore: () => editor.headerMenu.mutate(
+          headerMenu.kind === "row" ? "insertRows" : "insertCols", headerMenu.first, headerMenu.last - headerMenu.first + 1),
+        insertAfter: () => editor.headerMenu.mutate(
+          headerMenu.kind === "row" ? "insertRows" : "insertCols", headerMenu.last + 1, headerMenu.last - headerMenu.first + 1),
+        remove: () => editor.headerMenu.mutate(
+          headerMenu.kind === "row" ? "deleteRows" : "deleteCols", headerMenu.first, headerMenu.last - headerMenu.first + 1),
+        hide: () => {
+          const indices = Array.from({ length: headerMenu.last - headerMenu.first + 1 }, (_, i) => headerMenu.first + i);
+          if (headerMenu.kind === "row") editor.headerMenu.hideRows(indices, true);
+          else editor.headerMenu.hideColumns(indices, true);
+        },
+        unhide: () => {
+          if (headerMenu.kind === "row") editor.headerMenu.hideRows(window.hiddenRows ?? [], false);
+          else editor.headerMenu.hideColumns(window.hiddenColumns ?? [], false);
+        },
+        openSize: (opener) => {
+          const initial = headerMenu.kind === "row"
+            ? Math.round(((window.rowHeights?.[headerMenu.first - start.row] ?? 20) * 72) / 96) || 15
+            : undefined;
+          editor.headerMenu.openSize(headerMenu.kind, headerMenu.first, headerMenu.last, initial, opener);
+        },
       }} />}
     <footer className="taoffice-excel-pages" hidden={loadingSheet} aria-label={label("工作表页面", "Worksheet pages")}>
       <button className="taomni-btn" type="button" disabled={pending || !!referenceViewport || start.row === 0}

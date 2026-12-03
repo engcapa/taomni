@@ -523,3 +523,18 @@
   border-right-color: transparent;
   border-bottom-color: transparent;
 }
+
+.taoffice-excel-grid th[data-row-index],
+.taoffice-excel-grid th[data-col-index] {
+  cursor: pointer;
+}
+
+.taoffice-excel-dialog-field {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px;
+}
+
+.taoffice-excel-dialog-field .taomni-input {
+  width: 100%;
+}
