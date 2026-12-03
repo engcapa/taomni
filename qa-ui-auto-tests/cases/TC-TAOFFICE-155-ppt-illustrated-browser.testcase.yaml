@@ -64,6 +64,17 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
 - assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- click: '[data-testid="taoffice-ppt-context-hide"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-label, matches: '.*Hidden.*'}
+- click: '[data-testid="taoffice-ppt-ribbon-tab-show"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- click: '[data-testid="taoffice-ppt-show-first"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -91,7 +102,7 @@ verification:
   - id: slide-context-actions
     ui_standard: [UI-POP-01, UI-FOC-02]
     requirement: Operate the thumbnail under the pointer and restore focus after a keyboard dismissal or a structural change.
-    actions: [35, 37, 39, 40, 43, 46, 49, 50, 53, 55]
+    actions: [35, 37, 39, 40, 43, 46, 49, 50, 53, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66]
     checkpoints:
     - {step: 36, expectation: "Deletion is unavailable on the only slide."}
     - {step: 38, expectation: "Escape returns to the opener."}
@@ -105,7 +116,10 @@ verification:
     - {step: 52, expectation: "Slide 1 is selected after the operation."}
     - {step: 54, expectation: "The presentation has 3 slides."}
     - {step: 56, expectation: "The presentation has 2 slides."}
-    results: [36, 38, 41, 42, 44, 45, 47, 48, 51, 52, 54, 56]
+    - {step: 59, expectation: "The first thumbnail is marked hidden."}
+    - {step: 64, expectation: "Slide show skips the hidden first slide."}
+    - {step: 67, expectation: "The hidden state is saved with the presentation."}
+    results: [36, 38, 41, 42, 44, 45, 47, 48, 51, 52, 54, 56, 59, 64, 67]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

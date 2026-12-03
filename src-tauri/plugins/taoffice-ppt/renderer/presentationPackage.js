@@ -7,6 +7,7 @@ import { applySlideOrder, slideIdList, slideRelationshipId, SLIDE_ORDER_EDIT } f
 import { patchPictureLayers, pictureLayerKey } from "./presentationLayers.js";
 import { changeSlideTransition, readSlideTransition, slideTransitionKey } from "./presentationTransitions.js";
 import { patchSlideFrames } from "./presentationTransforms.js";
+import { changeSlideVisibility, slideHiddenKey } from "./presentationVisibility.js";
 import { applySlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
 import { patchSlideConnectors, slideConnectorKey } from "./presentationConnections.js";
 import { hideAnimatedShapes, patchSlideAnimations, slideAnimationKey } from "./presentationAnimations.js";
@@ -124,6 +125,8 @@ function changedParts(presentation, edits, { writeTiming = false, playback } = {
     xml = patchSlideConnectors(xml, presentation, edits.get(slideConnectorKey(slide.path)));
     const transition = writeTiming && edits.get(slideTransitionKey(slide.path));
     if (transition) xml = changeSlideTransition(xml, transition);
+    const hidden = edits.get(slideHiddenKey(slide.path));
+    if (writeTiming && hidden !== undefined && hidden !== slide.hidden) xml = changeSlideVisibility(xml, hidden);
     if (writeTiming) xml = patchSlideAnimations(xml, presentation, edits.get(slideAnimationKey(slide.path)));
     if (playback?.path === slide.path) xml = hideAnimatedShapes(xml, playback.hidden);
     if (xml !== slide.xml) parts[slide.path] = encoder.encode(xml);

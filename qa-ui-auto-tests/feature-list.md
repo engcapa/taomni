@@ -17696,6 +17696,12 @@ controls:
   - id: taoffice-ppt-context-delete
     selector: '[data-testid="taoffice-ppt-context-delete"]'
     kind: interactive
+  - id: taoffice-ppt-context-hide
+    selector: '[data-testid="taoffice-ppt-context-hide"]'
+    kind: interactive
+  - id: taoffice-ppt-hide-slide
+    selector: '[data-testid="taoffice-ppt-hide-slide"]'
+    kind: interactive
   - id: taoffice-ppt-duplicate-slide
     selector: '[data-testid="taoffice-ppt-duplicate-slide"]'
     kind: interactive
@@ -20206,6 +20212,9 @@ controls:
     kind: interactive
   - id: notepad-status-readonly
     selector: '[data-testid="notepad-status-readonly"]'
+    kind: interactive
+  - id: notepad-menu-item-file-open
+    selector: '[data-testid="notepad-menu-item-file.open"]'
     kind: interactive
   - id: notepad-menu-item-file-open-with
     selector: '[data-testid="notepad-menu-item-file.openWith"]'

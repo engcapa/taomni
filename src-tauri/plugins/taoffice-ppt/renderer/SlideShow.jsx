@@ -59,14 +59,14 @@ function revealObject(previous, next, overlay, entry) {
     { duration: entry.duration, easing: "ease-out" });
 }
 
-export function SlideShow({ opening, presentation, slides, titles, edits, close, label }) {
+export function SlideShow({ opening, presentation, slides, hiddenSlides, titles, edits, close, label }) {
   const id = React.useId();
   const sequence = React.useMemo(() => slides.flatMap((slide, index) => {
-    if (opening.preview ? slide.path !== opening.path : slide.hidden) return [];
+    if (opening.preview ? slide.path !== opening.path : hiddenSlides[index]) return [];
     const timing = readSlideAnimations(slide.xml);
     const entries = opening.preview ? [opening.preview] : edits.get(slideAnimationKey(slide.path)) ?? timing.entries;
     return [{ index, slide, entries, advanced: !timing.editable, title: titles[index] }];
-  }), [opening, slides, titles, edits]);
+  }), [opening, slides, hiddenSlides, titles, edits]);
   const first = Math.max(0, sequence.findIndex(({ slide }) => slide.path === opening.path));
   const [scene, setScene] = React.useState({ index: first, revealed: 0 });
   const [painted, setPainted] = React.useState(null);

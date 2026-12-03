@@ -149,6 +149,10 @@
   white-space: nowrap;
 }
 
+[data-slide][data-hidden="true"] .taoffice-ppt-thumb-number {
+  text-decoration: line-through;
+}
+
 .taoffice-ppt-sorter-hidden {
   color: var(--taomni-warning-text);
 }

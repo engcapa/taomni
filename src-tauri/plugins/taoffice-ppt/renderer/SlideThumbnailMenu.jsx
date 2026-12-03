@@ -20,6 +20,11 @@ export function SlideThumbnailMenu({ request, close, commands, count, limit, lab
       onClick: () => run("duplicate") },
     { label: label("删除幻灯片", "Delete slide"), disabled: !edit || count <= 1,
       testId: "taoffice-ppt-context-delete", onClick: () => run("delete") },
+    { label: label("隐藏幻灯片", "Hide slide"), checked: commands.hidden, disabled: !commands.toggleHidden,
+      testId: "taoffice-ppt-context-hide", onClick: () => {
+        trigger.focus({ preventScroll: true });
+        commands.toggleHidden();
+      } },
   ];
   return <>
     {request.point && <span ref={setPoint} aria-hidden="true" style={{

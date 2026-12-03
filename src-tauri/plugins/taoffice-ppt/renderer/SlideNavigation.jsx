@@ -14,7 +14,7 @@ function SlideThumbnail({ url, title }) {
 }
 
 export function SlideNavigation({ titles, slideIds, selected, thumbnails, width, height, active, select, reorder, observe, label,
-  platform, changeStructure, thumbnailActions, sorter }) {
+  platform, changeStructure, thumbnailActions, hiddenSlides, sorter }) {
   const pane = useRef(null);
   const prefix = useRef({ text: "", time: 0 });
   const dragged = useRef(null);
@@ -139,13 +139,13 @@ export function SlideNavigation({ titles, slideIds, selected, thumbnails, width,
     data-reordering={dragged.current != null} onKeyDown={keyDown} onContextMenu={(event) => openMenu(event, true)}>
     {titles.map((title, index) => {
       const number = index + 1;
-      const hidden = sorter?.hidden?.[index];
+      const hidden = hiddenSlides?.[index];
       const hiddenLabel = label("已隐藏", "Hidden");
       const name = label("第 " + number + " 张", "Slide " + number) + (title ? " · " + title : "")
         + (hidden ? " · " + hiddenLabel : "");
       const url = thumbnails.get(index);
       return <Button key={slideIds?.[index] ?? index} role="option" tabIndex={index === selected ? 0 : -1}
-        aria-selected={index === selected} aria-haspopup={contextAvailable ? "menu" : undefined}
+        aria-selected={index === selected} data-hidden={hidden || undefined} aria-haspopup={contextAvailable ? "menu" : undefined}
         aria-expanded={contextAvailable ? Boolean(menuOpen && menu.path === slideIds[index]) : undefined}
         aria-label={name} data-taomni-tooltip={dragged.current == null ? name : undefined}
         draggable={active && !!reorder && titles.length > 1}

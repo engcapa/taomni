@@ -39,6 +39,13 @@ def check_package(saved, reference, args):
             if not before or list(map(structure, before)) != list(map(structure, after)):
                 raise StepError(f"Changed or missing original nodes in {part}: {query}")
             observed.append({"part": part, "xpath": query, "preserved": len(after)})
+        for check in args.get("attributes", []):
+            part, query, name, expected = (check["part"], check["xpath"], check["name"], check["value"])
+            nodes = ET.fromstring(out.read(part)).findall(query, NS)
+            values = [node.get(name) for node in nodes]
+            if values != [expected] * len(nodes) or not nodes:
+                raise StepError(f"{part} {query} @{name}: expected {expected!r}, found {values!r}")
+            observed.append({"part": part, "xpath": query, "name": name, "value": expected})
         for check in args["xml"]:
             part, query = check["part"], check["xpath"]
             nodes = ET.fromstring(out.read(part)).findall(query, NS)

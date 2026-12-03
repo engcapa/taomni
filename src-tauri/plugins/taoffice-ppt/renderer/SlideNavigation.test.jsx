@@ -28,7 +28,7 @@ function Navigation({ active = true, observe = vi.fn(), reorder, sorter }) {
   const [selected, select] = React.useState(0);
   return <SlideNavigation titles={names} selected={selected} thumbnails={new Map([[1, "blob:delivery"]])}
     width={960} height={540} active={active} select={select} observe={observe} label={(_zh, en) => en}
-    reorder={reorder} sorter={sorter} />;
+    reorder={reorder} hiddenSlides={sorter?.hidden} sorter={sorter} />;
 }
 
 it("keeps one tab stop and moves selection, focus and scroll together", () => {

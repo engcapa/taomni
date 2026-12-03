@@ -6,6 +6,7 @@ import { createPresentation } from "./createPresentation.js";
 import { openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { moveSlide, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import { slideTransitionKey } from "./presentationTransitions.js";
+import { changeSlideVisibility, slideHiddenKey } from "./presentationVisibility.js";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import { shapeFrameKey } from "./presentationTransforms.js";
 import { availableSlideLayouts, currentSlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
@@ -17,6 +18,20 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 function xml(data) { return decoder.decode(data); }
+
+it("persists hidden slides as the native show attribute and restores them", () => {
+  const original = openPresentation(bytes);
+  const slide = original.slides[1];
+  const hidden = openPresentation(savePresentationCopy(original,
+    new Map([[slideHiddenKey(slide.path), true]])));
+  expect(hidden.slides[1].hidden).toBe(true);
+  expect(hidden.slides[1].xml).toMatch(/show="0"/u);
+  const shown = openPresentation(savePresentationCopy(hidden,
+    new Map([[slideHiddenKey(slide.path), false]])));
+  expect(shown.slides[1].hidden).toBe(false);
+  expect(shown.slides[1].xml).not.toMatch(/show="0"/u);
+  expect(changeSlideVisibility(slide.xml, true)).toMatch(/show="0"/u);
+});
 
 describe("PPTX presentation packages", () => {
   it("saves an attached connector only in the selected slide and preserves both shape references", () => {

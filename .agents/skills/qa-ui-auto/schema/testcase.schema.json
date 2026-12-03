@@ -675,6 +675,7 @@
             "file": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
             "preserve_parts": {"type": "array", "items": {"type": "string"}},
             "preserve_xml": {"type": "array", "items": {"type":"object","required":["part","xpath"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"}}}},
+            "attributes": {"type": "array", "items": {"type":"object","required":["part","xpath","name","value"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"name":{"type":"string"},"value":{"type":"string"}}}},
             "xml": {"type": "array", "minItems": 1, "items": {"type":"object","required":["part","xpath","values"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"values":{"type":"array","items":{"type":"string"}}}}}
           }
         },

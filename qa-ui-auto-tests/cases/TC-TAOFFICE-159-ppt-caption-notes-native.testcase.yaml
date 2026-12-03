@@ -111,6 +111,9 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 4}
 - press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
 - assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- click: '[data-testid="taoffice-ppt-context-hide"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-label, matches: '.*Hidden.*'}
 - press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]', key: Mod+s}
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
 - assert_office_package:
@@ -119,10 +122,13 @@ steps:
     - {part: ppt/notesSlides/notesSlide1.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Explain the crop during review]}
     - {part: ppt/notesSlides/notesSlide3.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Open with the duplicated slide]}
     preserve_parts: [ppt/media/image1.png]
+    attributes:
+    - {part: ppt/slides/slide1.xml, xpath: '.', name: show, value: '0'}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
 - native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
 - assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-label, matches: '.*Hidden.*'}
 - click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
 - assert_illustrated_picture: groups
@@ -157,7 +163,7 @@ verification:
   - id: slide-context-actions
     ui_standard: [UI-POP-01, UI-FOC-02]
     requirement: Use the thumbnail menu on an unselected page and persist the duplicate with its own speaker notes and grouped picture.
-    actions: [57, 61, 63, 64, 68, 71, 74, 75, 77, 79, 81, 84, 85, 86, 88]
+    actions: [57, 59, 61, 62, 64, 66, 67, 68, 70, 72, 73, 74, 76, 78, 80, 81, 83, 84, 86, 88]
     checkpoints:
     - {step: 58, expectation: "Slide 1 is selected after the operation."}
     - {step: 59, expectation: "Speaker notes identify the targeted slide."}
@@ -172,12 +178,21 @@ verification:
     - {step: 76, expectation: "The presentation has 3 slides."}
     - {step: 78, expectation: "The presentation has 4 slides."}
     - {step: 80, expectation: "The presentation has 3 slides."}
-    - {step: 82, expectation: "Save finishes on the current original file."}
-    - {step: 83, expectation: "The duplicate and source have separate persisted notes and the original embedded PNG is intact."}
-    - {step: 87, expectation: "The presentation has 3 slides."}
-    - {step: 89, expectation: "Speaker notes identify the targeted slide."}
-    - {step: 90, expectation: "The reopened duplicate retains the grouped and cropped artwork."}
-    results: [58, 59, 62, 65, 66, 67, 69, 70, 72, 73, 76, 78, 80, 82, 83, 87, 89, 90]
+    - {step: 85, expectation: "Save finishes on the current original file."}
+    - {step: 86, expectation: "The duplicate and source have separate persisted notes and the original embedded PNG is intact."}
+    - {step: 90, expectation: "The presentation has 3 slides."}
+    - {step: 93, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 94, expectation: "The reopened duplicate retains the grouped and cropped artwork."}
+    results: [58, 59, 62, 65, 66, 67, 69, 70, 72, 73, 76, 78, 80, 85, 86, 90, 93, 94]
+  - id: slide-visibility
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Hide the first slide from the thumbnail menu and retain the state in the original PPTX after reopening.
+    actions: [83, 86]
+    checkpoints:
+    - {step: 83, expectation: "The first thumbnail reports Hidden after the context-menu command."}
+    - {step: 86, expectation: "The saved package contains show=0 on slide1.xml."}
+    - {step: 91, expectation: "The reopened presentation still reports the first slide as hidden."}
+    results: [83, 86, 91]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

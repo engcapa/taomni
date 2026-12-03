@@ -17,6 +17,7 @@ import { SlidePreview } from "./SlidePreview.jsx";
 import { SpeakerNotes, SpeakerNotesToggle } from "./SpeakerNotes.jsx";
 import { SlideZoom } from "./SlideZoom.jsx";
 import { slideSize } from "./slideZoom.js";
+import { slideHiddenKey } from "./presentationVisibility.js";
 import { moveSlide, slideOrder, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import { availableSlideLayouts, currentSlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
 import { draftPresentation, useSlideStructure } from "./useSlideStructure.js";
@@ -126,7 +127,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const order = draft.edits.get(SLIDE_ORDER_EDIT);
   const slides = useMemo(() => slideOrder(presentation.slides, order), [presentation, order]);
   const slideIds = useMemo(() => slides.map(({ path }) => path), [slides]);
-  const hiddenSlides = useMemo(() => slides.map(({ hidden }) => hidden), [slides]);
+  const hiddenSlides = useMemo(() => slides.map((item) => draft.edits.get(slideHiddenKey(item.path)) ?? item.hidden),
+    [slides, draft.edits]);
   const initialOrder = useMemo(() => JSON.stringify(presentation.slides.map(({ path }) => path)), [presentation]);
   const slide = Math.max(0, slides.findIndex(({ path }) => path === selectedSlide));
   const page = slides[slide];
@@ -254,15 +256,21 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
   const textCommands = useSlideTextCommands({ page, boxes, draft, active, available: canvasView && permitCanvasEdits,
     busy: structure.pending || draft.saving || Boolean(connector.choosing), platform: source.platform, label });
   const canPlay = active && mode === "preview" && !master && !structure.pending && !connector.choosing && Boolean(preview);
-  const canStartShow = canPlay && slides.some((item) => !item.hidden);
+  const canStartShow = canPlay && hiddenSlides.includes(false);
+  const canHideSlide = active && permitCanvasEdits && structureView && !structure.pending && !draft.saving && !connector.choosing;
+  const hideLabel = label("隐藏幻灯片", "Hide slide");
+  function toggleHidden() {
+    if (canHideSlide) draft.edit(slideHiddenKey(page.path), !hiddenSlides[slide], page.hidden);
+  }
   const animationEditor = useSlideAnimationEditor({ slide: page, draft, boxes, selection: selectedShape,
     available: canvasView, editable: !canvasUnavailable && !connector.choosing, active, label });
   useEffect(() => { if (!active) setShow(null); }, [active]);
 
   function startShow(current, trigger) {
     if (!canStartShow) return;
-    const start = (current ? slides.slice(slide) : slides).find((item) => !item.hidden) ?? slides.find((item) => !item.hidden);
-    setShow({ path: start.path, trigger });
+    const next = hiddenSlides.indexOf(false, current ? slide : 0);
+    const first = next >= 0 ? next : hiddenSlides.indexOf(false);
+    setShow({ path: slides[first].path, trigger });
   }
   const canvasReason = !permitCanvasEdits ? label("当前演示文稿为只读。", "This presentation is read-only.")
     : !canvasView ? label("先返回幻灯片画布。", "Return to the slide canvas first.")
@@ -437,6 +445,10 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         { id: "show", label: label("幻灯片放映", "Slide Show"), groups: [{
           label: label("开始放映", "Start slide show"),
           content: <SlideShowCommands canStart={canStartShow} platform={source.platform} onStart={startShow} label={label} />,
+        }, {
+          label: label("设置", "Set up"),
+          content: <Button data-testid="taoffice-ppt-hide-slide" aria-pressed={hiddenSlides[slide]} disabled={!canHideSlide}
+            onClick={toggleHidden}>{hideLabel}</Button>,
         }] },
         ...(picture && permitCanvasEdits && canvasView ? [{
           id: "picture", label: label("图片格式", "Picture Format"), groups: [{
@@ -470,7 +482,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
       <SlidePreview bytes={preview} slide={slide} width={presentation.width} height={presentation.height} description={description}
         label={label} titles={titles} slideIds={slideIds} active={active} select={select} platform={source.platform}
         view={{ size: slideSize(presentation.widthEmu, presentation.heightEmu), zoom, onFitChange: setFitZoom }}
-        workspace={{ id: viewId, selected: viewName, sorter: { hidden: hiddenSlides, open: (index) => changeView("normal", index) } }}
+        workspace={{ id: viewId, selected: viewName, hiddenSlides, sorter: { open: (index) => changeView("normal", index) } }}
         notes={notes}
         canvas={permitCanvasEdits ? { boxes: canvasBoxes, draft, dimensions: presentation, textCommands, busy: structure.pending || draft.saving,
           connector: connector.choosing, connections: connector.connections,
@@ -480,6 +492,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         sidePanel={animationEditor.panel}
         transition={active && canvasView && transitionPreview?.path === page.path ? transitionPreview : null}
         thumbnailActions={{ layout: layouts.find(({ id }) => id === currentLayout)?.id ?? layouts[0]?.id,
+          toggleHidden: canHideSlide ? toggleHidden : undefined, hidden: hiddenSlides[slide],
           limit: MAX_SLIDES, busy: structure.pending || draft.saving || !!connector.choosing }}
         changeStructure={permitted && structureView ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>
@@ -524,7 +537,7 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
         </div>
       </footer>
     </> : editor || <p className="taoffice-ppt-feedback" role="alert">{label("无法准备演示文稿预览。", "Could not prepare the presentation preview.")}</p>}
-    {show && active && <SlideShow opening={show} presentation={presentation} slides={slides} titles={titles}
+    {show && active && <SlideShow opening={show} presentation={presentation} slides={slides} hiddenSlides={hiddenSlides} titles={titles}
       edits={draft.edits} close={() => setShow(null)} label={label} />}
   </div>;
 }

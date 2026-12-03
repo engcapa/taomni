@@ -1155,6 +1155,7 @@
 - `[data-testid="notepad-clipboard-history-item-0"]` — interactive — F-NOTEPAD-1.notepad-clipboard-history-item
 - `[data-testid="notepad-menu-item-file.toggleReadonly"]` — interactive — F-NOTEPAD-1.notepad-menu-item-file-toggle-readonly
 - `[data-testid="notepad-status-readonly"]` — interactive — F-NOTEPAD-1.notepad-status-readonly
+- `[data-testid="notepad-menu-item-file.open"]` — interactive — F-NOTEPAD-1.notepad-menu-item-file-open
 - `[data-testid="notepad-menu-item-file.openWith"]` — interactive — F-NOTEPAD-1.notepad-menu-item-file-open-with
 - `[data-testid="notepad-open-with-dialog"]` — display — F-NOTEPAD-1.notepad-open-with-dialog
 - `[data-testid="notepad-open-with-notepad"]` — display — F-NOTEPAD-1.notepad-open-with-notepad
@@ -1637,6 +1638,8 @@
 - `[data-testid="taoffice-ppt-context-new"]` — interactive — F-FILEOPEN-1.taoffice-ppt-context-new
 - `[data-testid="taoffice-ppt-context-duplicate"]` — interactive — F-FILEOPEN-1.taoffice-ppt-context-duplicate
 - `[data-testid="taoffice-ppt-context-delete"]` — interactive — F-FILEOPEN-1.taoffice-ppt-context-delete
+- `[data-testid="taoffice-ppt-context-hide"]` — interactive — F-FILEOPEN-1.taoffice-ppt-context-hide
+- `[data-testid="taoffice-ppt-hide-slide"]` — interactive — F-FILEOPEN-1.taoffice-ppt-hide-slide
 - `[data-testid="taoffice-ppt-duplicate-slide"]` — interactive — F-FILEOPEN-1.taoffice-ppt-duplicate-slide
 - `[data-testid="taoffice-ppt-delete-slide"]` — interactive — F-FILEOPEN-1.taoffice-ppt-delete-slide
 - `[data-testid="taoffice-ppt-move-slide-down"]` — interactive — F-FILEOPEN-1.taoffice-ppt-move-slide-down
