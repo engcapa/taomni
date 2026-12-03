@@ -90,3 +90,11 @@ Linux Browser 全选集（含 crash-regression、ui-contract）155/155 通过；
 在同一台 Linux 主机顺序运行 128 MiB 图文 DOCX 边界用例，输出读回均检查正文、五张图及关系。边界文件由真实 VariousPictures.docx 扩大现有 PNG 的辅助数据块得到。每次新建隔离进程，记录标签激活至可编辑正文连续两次绘制、Ctrl+S 至原件确认干净。五次成功操作按 nearest rank 的 p50/p95 分别为首次打开 5233/5496 ms、同会话重开 5289/5552 ms、保存 6017/6865 ms。以 200 ms 间隔独立采每进程 RSS，最高为核心 1.22 GiB、WebKit 渲染器 3.33 GiB、网络进程 0.87 GiB。原始样本及回执索引在 large-perf-summary.json。另一次 large-perf-4/run-20261203-044933-908397230/ 已确认落盘后，功能区显示已保存但标签仍提示有更改，关闭流程失败。保留了失败截图、焦点记录、原件读回和成功重跑。本次数据不能外推所有 128 MiB 文档。完整 V-05 的按键到首帧、二十次开关、平台包体等项目仍待验证。
 
 实际对照应用为 Linux WPS；Microsoft 365 原应用互操作和 macOS、Windows 匹配签名候选的合批回执仍待补齐。对齐验收继续使用设计 §8.1 和 §8.5。
+
+九、128 MiB Word 分页优化复测（2026-12-03）
+
+2c0d6ba0b 将超大 PNG/JPEG 仅在分页测量输入中替换为带有效格式的 1×1 缩略图，同时保留 DrawingML wp:extent 和原始 ZIP 部件。正文、预览、保存、草稿及图片实际渲染仍读取原始媒体。多部件引用、非 body 关系、缺少有效 DrawingML 尺寸或 VML 路径会回退到原图。新增 2 个 Word 测试与原有 61 项 renderer 测试共 61/61 通过，Word 生产构建通过。TC-TAOFFICE-153/149 的 Browser 图片像素与尺寸检查通过。
+
+同一真实 128 MiB VariousPictures DOCX 在 0.6.15 签名模块及匹配 Linux QA 核心下连续五次通过 TC-TAOFFICE-161。每次均验证 127 MiB 拒绝、128 MiB 打开、可编辑正文、五个媒体部件、保存、关闭和重开。五次原始 performance.json 位于 geometry-perf-1 至 geometry-perf-5，汇总在 geometry-perf-summary.json。按 nearest rank，首次打开 p50/p95 为 5891/6083 ms，重开为 5776/6385 ms，保存为 6232/6276 ms。200 ms 采样的最高 RSS 为核心 1.21 GiB、WebKitWebProcess 1.75 GiB、WebKitNetworkProcess 0.92 GiB。此前未做媒体测量替换的五次样本渲染进程峰值为 3.33 GiB，不能把两批样本的时延混为同一候选指标。新的测量输入只优化超大图片分页内存，完整 V-05 仍需按设计补齐按键首帧、连续标签切换、跨表公式和四平台包体。
+
+本次新增源码和 0.6.15 签名包已在本地生产构建，远端推送须以 2c0d6ba0b 为提交。Microsoft 365 本体、Windows/macOS 合批回执、G1-G11 和完整 V-06 仍未完成。
