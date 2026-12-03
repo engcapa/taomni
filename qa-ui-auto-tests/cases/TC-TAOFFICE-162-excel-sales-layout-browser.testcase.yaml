@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-KEY-04, UI-FOC-02, UI-POP-01]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-04, UI-POP-01, UI-TIP-02]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -149,6 +149,22 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]', state: detached}
 - press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
 - wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
+- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Output"]'
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="B14"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B14"]', key: Shift+ArrowRight}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-merge"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-excel-merge"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B14"][colspan="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-merge"]', name: aria-pressed, equals: 'true'}
+- screenshot: excel-merge-decimals.png
+- click: '[data-testid="taoffice-excel-merge"]'
+- wait_for: {selector: '[data-testid="taoffice-excel-cell"][data-address="B14"][colspan="2"]', state: detached}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- click: '[data-testid="taoffice-excel-decimal-increase"]'
+- assert_pattern: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', regex: '\.0$'}
+- click: '[data-testid="taoffice-excel-decimal-decrease"]'
+- assert_pattern: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', regex: '^[0-9,]+$'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -221,6 +237,18 @@ verification:
     - {step: 132, expectation: "Delete worksheet removes Summary."}
     - {step: 134, expectation: "Undo restores the deleted Summary worksheet."}
     results: [87, 90, 93, 96, 102, 107, 110, 115, 120, 126, 132, 134]
+  - id: merge-and-decimal-places
+    ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02]
+    requirement: The Home ribbon merges and unmerges a selected blank range as a pressed toggle and adds or removes decimal places on the selected cell.
+    actions: [135, 137, 138, 140, 144, 146, 147, 149]
+    checkpoints:
+    - {step: 139, expectation: "The merge toggle is not pressed while the selection holds no merged cells."}
+    - {step: 141, expectation: "The two selected cells render as one two-column merged cell."}
+    - {step: 142, expectation: "The merge toggle reports pressed for the merged selection."}
+    - {step: 145, expectation: "Pressing the toggle again restores two separate cells."}
+    - {step: 148, expectation: "Increase decimal places adds one decimal digit to the selected number."}
+    - {step: 150, expectation: "Decrease decimal places removes the added digit."}
+    results: [139, 141, 142, 145, 148, 150]
   visual:
   - {check: Sales report layout, method: automated, reason: Measure the merged title and the graphic and compare the painted header to the actual workbook.}
   native:

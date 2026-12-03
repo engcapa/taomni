@@ -72,14 +72,15 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
 
   useLayoutEffect(() => {
     if (!active || editing || pending) return;
-    const nextRow = activeRow ?? cursor.row;
-    const nextCol = activeColumn ?? cursor.column;
+    const point = mergedOrigin(window.merges, { row: activeRow ?? cursor.row, column: activeColumn ?? cursor.column });
+    const nextRow = hiddenRows.has(point.row) ? activeRow ?? cursor.row : point.row;
+    const nextCol = hiddenColumns.has(point.column) ? activeColumn ?? cursor.column : point.column;
     if (nextRow !== cursor.row || nextCol !== cursor.column) {
       setAnchor(null);
       editor.onSelect?.({ row: nextRow, column: nextCol });
       move({ row: nextRow, column: nextCol });
     }
-  }, [active, activeRow, activeColumn, cursor, editing, editor, move, pending]);
+  }, [active, activeRow, activeColumn, cursor, editing, editor, move, pending, window.merges]);
 
   useLayoutEffect(() => {
     const field = current.current;

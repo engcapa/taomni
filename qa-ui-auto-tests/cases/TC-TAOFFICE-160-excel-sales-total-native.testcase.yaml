@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01, UI-BTN-03, UI-TIP-02]
 timeout_sec: 420
 steps:
 - open: '${cfg.app.base_url}'
@@ -196,6 +196,41 @@ steps:
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C11"]/x:v', values: ['5100']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
     preserve_parts: [xl/worksheets/sheet1.xml, xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
+- click: '[data-testid="taoffice-excel-cell"][data-address="B3"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', key: Shift+ArrowRight}
+- click: '[data-testid="taoffice-excel-merge"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B3"][colspan="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-merge"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    attributes:
+    - {part: xl/worksheets/sheet4.xml, xpath: './/x:mergeCells/x:mergeCell', name: ref, value: 'B3:C3'}
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
+    preserve_parts: [xl/worksheets/sheet1.xml, xl/tables/table1.xml, xl/tables/table2.xml]
+- click: '[data-testid="taoffice-excel-merge"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C3"]'
+- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B3"][colspan="2"]'
+- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Output"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- click: '[data-testid="taoffice-excel-decimal-increase"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5100.0'}
+- click: '[data-testid="taoffice-excel-decimal-decrease"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5100'}
+- click: '[data-testid="taoffice-excel-decimal-increase"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5100.0'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/SalesTemplate.xlsx', title: Open file}
+- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Output"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5100.0'}
+- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B3"][colspan="2"]'
+- screenshot: excel-merged-summary.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -267,6 +302,20 @@ verification:
     - {step: 144, expectation: "Save clears the dirty flag."}
     - {step: 145, expectation: "The saved XLSX contains the Summary sheet, row 5 height 28, intact SUM formula, tables, and images."}
     results: [121, 126, 129, 132, 136, 142, 144, 145]
+  - id: merge-cells-ribbon
+    ui_standard: [UI-BTN-03, UI-TIP-02, UI-KEY-04]
+    requirement: Merge a selected blank range from the Home ribbon on the new worksheet, save the original workbook and read the merge from the package.
+    actions: [146, 147, 148, 151, 154, 156, 158, 159, 160, 162, 164, 166, 168, 169, 170, 172]
+    checkpoints:
+    - {step: 149, expectation: "The selected cells render as one two-column merged cell."}
+    - {step: 150, expectation: "The merge toggle reports pressed for the merged selection."}
+    - {step: 153, expectation: "The saved Summary worksheet contains a B3:C3 merge while the template sheet and tables are unchanged."}
+    - {step: 155, expectation: "Unmerge restores C3."}
+    - {step: 157, expectation: "Undo restores the merged origin."}
+    - {step: 163, expectation: "Decreasing decimal places restores 5100."}
+    - {step: 171, expectation: "Reopening Output reads 5100.0."}
+    - {step: 173, expectation: "Reopening Summary reads the merged B3:C3 range."}
+    results: [149, 150, 153, 155, 157, 163, 171, 173]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

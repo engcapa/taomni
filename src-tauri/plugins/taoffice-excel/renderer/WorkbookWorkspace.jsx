@@ -14,8 +14,9 @@ import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
 import { WorkbookTableDialog } from "./WorkbookTableDialog.jsx";
 import { WorkbookPivotDialog } from "./WorkbookPivotDialog.jsx";
 import { includesWorkbookPoint } from "./workbookPivots.js";
-import { defaultWorkbookStyleActions, WorkbookAlignment, WorkbookFontControls,
+import { defaultWorkbookStyleActions, WorkbookAlignment, WorkbookDecimalButtons, WorkbookFontControls,
   WorkbookStyleButtons, WorkbookStyleMenu } from "./WorkbookFormatRibbon.jsx";
+import { selectionMerged } from "./workbookMerge.js";
 import { defaultWorkbookBorderLine, workbookSelectionStyle } from "./workbookStyles.js";
 import { WorksheetTabMenu, worksheetTabMenuAvailable } from "./WorksheetTabMenu.jsx";
 import { WorksheetDimensionDialog, WorksheetRenameDialog } from "./WorksheetDialogs.jsx";
@@ -175,7 +176,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     }, {
       label: label("对齐方式", "Alignment"),
       content: <WorkbookAlignment label={label} state={cellStyle}
-        unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)} />,
+        unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}
+        merged={selectionMerged(visible?.window.merges, start, end)}
+        onMerge={() => { clearCutState(); void editor.mergeCells(sheet.sheetId, start, end); }} />,
     }, {
       label: label("数字", "Number"),
       content: <div className="taoffice-excel-ribbon-stack">
@@ -183,6 +186,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           onClick={() => void editor.format(sheet.sheetId, start, end, "currency")}>{label("货币格式", "Currency format")}</Button>
         <Button disabled={groupDisabled} data-testid="taoffice-excel-percent"
           onClick={() => void editor.format(sheet.sheetId, start, end, "percent")}>{label("百分比格式", "Percent format")}</Button>
+        <WorkbookDecimalButtons label={label} unavailable={formatUnavailable}
+          onChange={(format) => void editor.format(sheet.sheetId, start, end, format)} />
       </div>,
     }, {
       label: label("单元格", "Cells"),

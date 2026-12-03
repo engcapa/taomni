@@ -18,6 +18,7 @@ import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } 
 import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
 import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
 import { applyStagingStructure, buildSheetMutationOp } from "./workbookStructure.js";
+import { planCellMerge } from "./workbookMerge.js";
 
 export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
 export const MAX_BATCH_CELLS = 4096;
@@ -341,10 +342,11 @@ export class WorkbookSession {
   }
 
   format({ revision, sheetId, start, end, format }) {
-    this.checkRevision(revision);
-    this.sheetIndex(sheetId);
+    this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
-    if (!["automatic", "currency", "percent"].includes(format)) throw new Error("Choose a supported number format.");
+    if (!["automatic", "currency", "percent", "increaseDecimal", "decreaseDecimal"].includes(format)) {
+      throw new Error("Choose a supported number format.");
+    }
     const style = format === "percent" ? { type: "custom", pattern: "0%" } : format;
     return this.applyBatch([{ op: "setNumberFormat", target: rangeTarget(sheetId, start, end), format: style }], true);
   }
@@ -378,6 +380,21 @@ export class WorkbookSession {
       return this.state();
     }
     return this.applyBatch(steps, true);
+  }
+
+  mergeCells({ revision, sheetId, start, end }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    const merges = this.handle.mergedRanges(index, workbookRangeAddress(start, end));
+    if (!merges.length && start.row === end.row && start.column === end.column) return this.state();
+    const selection = { start, end };
+    const blocked = this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, selection))
+      || this.context.pivots.some((pivot) => pivot.sheetId === sheetId && rectanglesOverlap(pivot.bounds, selection));
+    const ops = planCellMerge({ index, start, end, merges, blocked,
+      values: merges.length || blocked ? [] : this.readBlock(sheetId, start, end) });
+    if (!this.handle.applyOps(ops).applied) throw new Error("The workbook could not change the merged range.");
+    this.advance();
+    return this.state();
   }
 
   freeze({ revision, sheetId, frozen }) {

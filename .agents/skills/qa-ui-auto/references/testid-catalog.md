@@ -1864,6 +1864,9 @@
 - `[data-testid="taoffice-excel-align-left"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-left
 - `[data-testid="taoffice-excel-align-center"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-center
 - `[data-testid="taoffice-excel-align-right"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-right
+- `[data-testid="taoffice-excel-merge"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge
+- `[data-testid="taoffice-excel-decimal-increase"]` — interactive — F-FILEOPEN-1.taoffice-excel-decimal-increase
+- `[data-testid="taoffice-excel-decimal-decrease"]` — interactive — F-FILEOPEN-1.taoffice-excel-decimal-decrease
 - `[data-testid="taoffice-excel-wrap-text"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-wrap-text
 - `[data-testid="taoffice-excel-font-family"]` — interactive — F-FILEOPEN-1.taoffice-excel-font-family
 - `[data-testid="taoffice-excel-borders"]` — interactive — F-FILEOPEN-1.taoffice-excel-borders

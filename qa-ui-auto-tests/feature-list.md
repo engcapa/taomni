@@ -18377,6 +18377,15 @@ controls:
     selector: '[data-testid="taoffice-excel-align-right"]'
     kind: interactive
     optional: true
+  - id: taoffice-excel-merge
+    selector: '[data-testid="taoffice-excel-merge"]'
+    kind: interactive
+  - id: taoffice-excel-decimal-increase
+    selector: '[data-testid="taoffice-excel-decimal-increase"]'
+    kind: interactive
+  - id: taoffice-excel-decimal-decrease
+    selector: '[data-testid="taoffice-excel-decimal-decrease"]'
+    kind: interactive
   - id: taoffice-excel-wrap-text
     selector: '[data-testid="taoffice-excel-wrap-text"]'
     kind: interactive
