@@ -1,5 +1,13 @@
 TaOffice 开发交接｜2026-12-03
 
+续接记录｜2026-12-03 下午，本地 Linux
+
+PPT 首页隐藏往返及 Word、Excel、PPT、PDF 右键菜单已在本分支此前的 checkpoint 完成，详见总设计 §6.2。Excel 合并和小数位见 2d59c2754，八个 TaOffice 工作区的左侧主菜单和 Notepad 九类菜单见 0ac7edec1。后续逐命令登记仍使用 visible-commands.csv。
+
+源码 0ac7edec1 对应本机签名 QA 桌面和八个模块包。菜单与保存专项 5/5，回执 receipt-run-20261203-174424-832556235。报告位于 /tmp/taoffice-open-workspaces.ci91tzk7/menu-focus-0ac7edec1/run-20261203-174424-832556235/。125 经八个入口到 Word，走完两级菜单、Esc 回焦、阅读模式切换及从菜单取消系统选择器。NP-102、NP-105、UIC-011 验证 Notepad 菜单的另存、副本、系统剪贴板与弹窗取消。
+
+160 用微软 SalesTemplate.xlsx 在 Summary 表合并 B3:C3，取消合并并撤销，在 Output 表增减小数位，保存并关闭重开。同时核对原工作表、两份结构化表和销售公式。WPS 12.1.2.29183 在同一份输出的副本中将 Summary!B3 改为 WPS menu check 并保存。独立读回确认 B3:C3、Output!C5=5100（格式 0.0）、G5=SUM(C5:D5)、销售表及两幅图像的字节摘要。原件、WPS 再保存件和读回 JSON 位于 /data-raw-hdd/taoffice-linux-evidence-20261203/menu-wps-0ac7edec1/。
+
 一、从这里接手
 
 核心目标｜让 TaOffice 系列的主要功能、界面和操作与 WPS 桌面版高保真对齐，达到生产可用。以本机 WPS 为实机原型，逐项采集功能区的每个按钮、下拉菜单和各类对象的右键菜单，记录可用条件、执行效果和截图。对照时用同一份真实 Office 文件、相同窗口尺寸、字体和缩放。可写 Word、PPT 打开即能所见即所得地编辑，图片、表格和版式在编辑、保存和重开后均应正确呈现。开发者用 Linux Native 用例覆盖常用操作，并将 TaOffice 保存的文件交回 WPS 继续编辑、保存和独立读回。设计中指定的 Microsoft 365 互操作项在对应原应用验收。
