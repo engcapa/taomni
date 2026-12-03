@@ -1,0 +1,32 @@
+# Linux WPS 实机对照
+
+2026-12-03 在隔离的 1440×900 X11 桌面上运行中文 WPS Office 12.1.2.29183。文字打开 Microsoft 项目成本表和 Apache POI 五图文档，表格打开 Microsoft 销售模板，演示打开 Apache POI 裁剪图片稿，PDF 打开两页采购表单。样本来源和再分发条件见夹具目录。[原件](../../../qa-ui-auto-tests/fixtures/taoffice/README.md)
+
+## 按操作查证
+
+用表格程序打开 UTF-8 的 visible-commands.csv，按应用、入口、对象或命令筛选。每行包含命令名、在该次转录中的次序、截图、对应开发任务，以及已有的执行或文件读回证据。Word、表格、演示和 PDF 分别有 249、255、193 和 164 条。同一命令在多个入口出现时保留多行。实机确认了 38 个页签、4 个文件菜单和 17 个对象右键入口。图标转录沿用通常名称，图集保留实际布局、禁用状态和中国版名称；展开项、图标悬停名称、许可和对象条件继续按 TASK-16 核对。[逐项清单](visible-commands.csv) · [设计及开发顺序](../../taoffice-redesign-v2.md)
+
+| 对象 | 实机覆盖 | 截图 |
+| --- | --- | --- |
+| Word | 正文、表内项目符号、表格单元格、行内图片 | [正文](writer/context-body.webp) · [表格](writer/context-cell.webp) · [图片](writer/context-illustration.webp) |
+| 表格 | 单格、范围、行、列、工作表标签、图片 | [单格](sheets/context-cell.webp) · [行](sheets/context-row-header.webp) · [标签](sheets/context-sheet-tab.webp) |
+| 演示 | 缩略图、页背景、图片、备注文字 | [缩略图](slides/context-thumbnail.webp) · [背景](slides/context-slide.webp) · [备注](slides/context-notes.webp) |
+| PDF | 页面、选中文字、缩略图。表单输入域右击后进入输入态，此次未显示弹出菜单 | [页面](pdf/context-page.webp) · [选区](pdf/context-text.webp) · [缩略图](pdf/context-thumbnail.webp) · [输入域](pdf/context-field.webp) |
+
+Writer 的 context-page-margin 仍命中表格，未计入页边距入口。PPT 的 context-picture-group 命中组内图片，独立组合对象还需核对。截图文件名以本次采集目标命名，逐项表按实际命中对象登记。
+
+## WPS 执行及磁盘回读
+
+| 样本 | 操作及可观察结果 |
+| --- | --- |
+| project-costs.docx | 替换第一列表头并保存，读回首格文字 `Budget phase `。[编辑后](writer/edited.webp) |
+| VariousPictures.docx | WPS 打开 TaOffice Native 保存的文件，保留题注 `Illustrated appendix`，继续输入 ` WPS verified` 并保存。独立解析正文仍有五个 drawing。另一次普通正文按 Esc 后输入成功。[互操作](writer/native-roundtrip.webp) · [Esc 后继续输入](writer/escape-edit.webp) |
+| SalesTemplate.xlsx | 保存后 Output!C5 是数值 5200。另一次在 Output!C5 按 Tab、Shift+Tab，名称框依次显示 D5、C5。[起点](sheets/grid-c5.webp) · [向右](sheets/grid-tab.webp) · [返回](sheets/grid-shifttab.webp) |
+| 54542_cropped_bitmap.pptx | 原稿一页。右键复制后保存读回两页，右键隐藏首页后读到该页 `show="0"`。另一份原稿右键新建、删除后分别保存，页数为 2、1。[复制](slides/duplicate-applied.webp) · [隐藏](slides/hide-applied.webp) · [新建](slides/insert-applied.webp) · [删除](slides/delete-applied.webp) |
+| order-form.pdf | 从首页 Contact 域输入并保存。独立读取表单域得到 `TaOffice PDF review`，Approved 为 Off，Region 为 West。[保存后](pdf/form-saved.webp) |
+
+原件、编辑结果的 SHA-256 和截图清单见 desktop.json。产品侧 Linux 签名用例 154、157、159 在 a8f8caa18 的回执为 `receipt-run-20261203-100519-168676858`，对应 DOCX 五图拆段、XLSX 网格 Tab 和 PPTX 缩略图菜单。隐藏幻灯片已在 WPS 读回，TaOffice 入口仍待实现。[读回记录](desktop.json)
+
+## 已安装命令资源
+
+在安装目录运行 `python collect_commands.py --output <目录>` 可重建四份压缩 CSV。每行包含资源路径、父菜单、同级顺序、元素类型、命令、资源标签、Office ID、快捷键和条件。241 份资源含经典与功能区布局、组、引用和对象条件。Word / Excel / PPT / PDF 分别有 153 / 116 / 130 / 99 个资源菜单根。尚未在桌面触发的入口保留资源级证据，下一批优先采子菜单、选区变化、只读和权限差异后再挂相应 Native 断言。[资源及哈希](resources.json) · [采集脚本](collect_commands.py)

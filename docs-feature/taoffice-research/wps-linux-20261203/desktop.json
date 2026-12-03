@@ -1,0 +1,149 @@
+{
+  "writer": {
+    "file": "project-costs.docx",
+    "input_sha256": "2f9734ed4313a4c6389ccf694500e7dc57ddede18091e30349ec74c40b03e67d",
+    "wps_output_sha256": "0b3f93624b90d93aa3ec5073de811e213d1fec586c6c420c753a35d47c00eaf9",
+    "field": "first table heading",
+    "value": "Budget phase ",
+    "screens": [
+      "writer/context-body.webp",
+      "writer/context-cell-text.webp",
+      "writer/context-cell.webp",
+      "writer/context-illustration.webp",
+      "writer/context-page-margin.webp",
+      "writer/edited.webp",
+      "writer/escape-edit.webp",
+      "writer/file.webp",
+      "writer/find.webp",
+      "writer/native-roundtrip.webp",
+      "writer/selection.webp",
+      "writer/tab-home.webp",
+      "writer/tab-insert.webp",
+      "writer/tab-layout.webp",
+      "writer/tab-membership.webp",
+      "writer/tab-references.webp",
+      "writer/tab-review.webp",
+      "writer/tab-table-styles.webp",
+      "writer/tab-table-tools.webp",
+      "writer/tab-tools.webp",
+      "writer/tab-view.webp",
+      "writer/window.webp"
+    ],
+    "native_roundtrip": {
+      "file": "VariousPictures.docx",
+      "native_case": "TC-TAOFFICE-154",
+      "native_input_to_wps_sha256": "9df544afe8c9dac4c2519e896f260b994a03586eb28b16778f68eead9c6e261a",
+      "wps_output_sha256": "3ee1d07dd0d7370628d0171773931a3fb1aa059b76cfa8e16b312a634bd326a8",
+      "caption": "Illustrated appendix",
+      "continued_edit": " WPS verified",
+      "drawings": 5
+    }
+  },
+  "sheets": {
+    "file": "SalesTemplate.xlsx",
+    "input_sha256": "9561a859b5bf90b4016fa707f667c77315e0bfd53fb02377dc9a73d64e986a8f",
+    "wps_output_sha256": "fa6e62f04375d932e110a4d08ab52532c6e985dd67814cc9341cfc1770557785",
+    "field": "Output!C5",
+    "value": 5200,
+    "screens": [
+      "sheets/context-cell.webp",
+      "sheets/context-column-header.webp",
+      "sheets/context-picture.webp",
+      "sheets/context-range.webp",
+      "sheets/context-row-header.webp",
+      "sheets/context-sheet-tab.webp",
+      "sheets/edited.webp",
+      "sheets/file.webp",
+      "sheets/find.webp",
+      "sheets/grid-c5.webp",
+      "sheets/grid-shifttab.webp",
+      "sheets/grid-tab.webp",
+      "sheets/selection.webp",
+      "sheets/tab-data.webp",
+      "sheets/tab-formulas.webp",
+      "sheets/tab-home.webp",
+      "sheets/tab-insert.webp",
+      "sheets/tab-layout.webp",
+      "sheets/tab-membership.webp",
+      "sheets/tab-review.webp",
+      "sheets/tab-table-tools.webp",
+      "sheets/tab-tools.webp",
+      "sheets/tab-view.webp",
+      "sheets/window.webp"
+    ]
+  },
+  "slides": {
+    "file": "54542_cropped_bitmap.pptx",
+    "input_sha256": "fa219615dae3cd01f62e8449f7b477bebadd53d3cfba3348ada6377098d8c65e",
+    "wps_output_sha256": "fc4a10011d0b04cd6ad9378d3c3fcd3dcaf8a1e8db1d35ce734072e62582cf06",
+    "field": "slide count",
+    "value": 2,
+    "screens": [
+      "slides/context-notes.webp",
+      "slides/context-picture-group.webp",
+      "slides/context-slide.webp",
+      "slides/context-thumbnail.webp",
+      "slides/delete-applied.webp",
+      "slides/duplicate-applied.webp",
+      "slides/edited.webp",
+      "slides/file.webp",
+      "slides/find.webp",
+      "slides/hide-applied.webp",
+      "slides/insert-applied.webp",
+      "slides/tab-animations.webp",
+      "slides/tab-design.webp",
+      "slides/tab-home.webp",
+      "slides/tab-insert.webp",
+      "slides/tab-membership.webp",
+      "slides/tab-review.webp",
+      "slides/tab-show.webp",
+      "slides/tab-tools.webp",
+      "slides/tab-transitions.webp",
+      "slides/tab-view.webp",
+      "slides/window.webp"
+    ],
+    "thumbnail_commands": {
+      "duplicate": {
+        "sha256": "07794024a02f3a9afad85d42f616c7acbf60436025fc1eebd3531e9aa23afeb3",
+        "slides": 2
+      },
+      "hide": {
+        "sha256": "ad7d3c8cec3ecd83dda719d467205a60ef83011869a9adfe3b2d3b351895b85b",
+        "slides": 2,
+        "hidden": "ppt/slides/slide1.xml"
+      },
+      "insert": {
+        "sha256": "74e444b6a831448a261625ed76ceead8a1bb326a86565ba3508844947a01aa94",
+        "slides": 2
+      },
+      "delete": {
+        "sha256": "fe67970b93a209fd75b175cc1dedee14c2ad01e84d66fc17170b1f433e8018b6",
+        "slides": 1
+      }
+    }
+  },
+  "pdf": {
+    "file": "order-form.pdf",
+    "input_sha256": "615c181fca8b60e759eda7eac69e322e8affb3d357e390090fcf3484030bc45b",
+    "wps_output_sha256": "7a01bc7fad0f53c13d831c724c61d1dbdbb0a3446572fc9442d404fa77ebdea1",
+    "field": "Contact",
+    "value": "TaOffice PDF review",
+    "screens": [
+      "pdf/context-field.webp",
+      "pdf/context-page.webp",
+      "pdf/context-text.webp",
+      "pdf/context-thumbnail.webp",
+      "pdf/file.webp",
+      "pdf/form-saved.webp",
+      "pdf/tab-annotate.webp",
+      "pdf/tab-convert.webp",
+      "pdf/tab-edit.webp",
+      "pdf/tab-home.webp",
+      "pdf/tab-insert.webp",
+      "pdf/tab-page.webp",
+      "pdf/tab-protect.webp",
+      "pdf/tab-tools.webp",
+      "pdf/window.webp"
+    ]
+  }
+}
