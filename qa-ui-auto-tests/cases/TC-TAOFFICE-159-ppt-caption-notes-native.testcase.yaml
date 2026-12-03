@@ -277,7 +277,7 @@ steps:
       hidden: false
       notes: [Explain the crop during review]
       xml:
-      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Canvas menu note]}
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption, Canvas menu note]}
     preserve_parts: [ppt/media/image1.png]
 - assert_no_runtime_errors: null
 verification:

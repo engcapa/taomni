@@ -139,7 +139,8 @@ steps:
     file: project-costs.docx
     xml:
     - {part: word/document.xml, xpath: './/w:tc/w:p/w:r[w:rPr/w:b]/w:t[.="Scope review"]', values: [Scope review]}
-    preserve_parts: [word/footer1.xml, word/numbering.xml, word/comments.xml]
+    - {part: word/comments.xml, xpath: './/w:comment[@w:author="Budget reviewer"]/w:p/w:r/w:t', values: [Verify revised estimate]}
+    preserve_parts: [word/footer1.xml, word/numbering.xml]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

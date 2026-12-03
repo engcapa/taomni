@@ -187,9 +187,10 @@ steps:
 - wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
 - assert_office_package:
     file: SalesTemplate.xlsx
+    attributes:
+    - {part: xl/workbook.xml, xpath: './/x:sheet[@name="Summary"]', name: name, value: Summary}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:row[@r="5"]', name: ht, value: '28'}
     xml:
-    - {part: xl/workbook.xml, xpath: './/x:sheet[@name="Summary"]/@name', values: [Summary]}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:row[@r="5"]/@ht', values: ['28']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5100']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D5"]/x:v', values: ['7200']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C11"]/x:v', values: ['5100']}

@@ -457,7 +457,7 @@ export default function PdfViewer({ document: source, active, api }) {
           const writer = globalThis.navigator?.clipboard?.writeText;
           if (typeof writer === "function") void Promise.resolve(writer.call(globalThis.navigator.clipboard, text)).catch(() => {});
         },
-        mark: (kind) => { markSelectedText(kind, highlightColor); },
+        mark: (kind) => { markSelectedText(kind, kind === "highlight" ? highlightColor : undefined); },
         rotateView: (delta) => setRotation((value) => (value + delta) % 360),
         selectReadingTool,
         setFitWidth: () => setZoom(null),
