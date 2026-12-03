@@ -1113,6 +1113,8 @@
 - `[data-testid="explorer-tab-new-notepad"]` — interactive — F-NOTEPAD-1.explorer-tab-new-notepad
 - `[data-testid="notepad-tool-wrap"]` — interactive — F-NOTEPAD-1.notepad-tool-wrap
 - `[data-testid="notepad-tool-symbols"]` — interactive — F-NOTEPAD-1.notepad-tool-symbols
+- `[data-testid="notepad-main-menu"]` — interactive — F-NOTEPAD-1.notepad-main-menu
+- `[data-testid="notepad-main-menu-popup"]` — display — F-NOTEPAD-1.notepad-main-menu-popup
 - `[data-testid="notepad-menu-file"]` — interactive — F-NOTEPAD-1.notepad-menu-file
 - `[data-testid="notepad-menu-help"]` — display [optional] — F-NOTEPAD-1.notepad-menu-help
 - `[data-testid="notepad-menu-item-file.new"]` — display — F-NOTEPAD-1.notepad-menu-item-file-new
@@ -1715,6 +1717,15 @@
 - `[data-testid="sidebar-tool-taoffice-video"]` — interactive — F-FILEOPEN-1.sidebar-tool-taoffice-video
 - `[data-testid="document-workspace"]` — display — F-FILEOPEN-1.document-workspace
 - `[data-testid="taoffice-open-file"]` — interactive — F-FILEOPEN-1.taoffice-open-file
+- `[data-testid="taoffice-main-menu"]` — interactive — F-FILEOPEN-1.taoffice-main-menu
+- `[data-testid="taoffice-main-menu-popup"]` — display — F-FILEOPEN-1.taoffice-main-menu-popup
+- `[data-testid="taoffice-menu-file"]` — interactive — F-FILEOPEN-1.taoffice-menu-file
+- `[data-testid="taoffice-menu-close"]` — interactive — F-FILEOPEN-1.taoffice-menu-close
+- `[data-testid="taoffice-menu-window"]` — interactive — F-FILEOPEN-1.taoffice-menu-window
+- `[data-testid="taoffice-menu-open"]` — interactive — F-FILEOPEN-1.taoffice-menu-open
+- `[data-testid="taoffice-menu-edit"]` — interactive — F-FILEOPEN-1.taoffice-menu-edit
+- `[data-testid="taoffice-menu-view"]` — interactive — F-FILEOPEN-1.taoffice-menu-view
+- `[data-testid="taoffice-menu-reading"]` — interactive — F-FILEOPEN-1.taoffice-menu-reading
 - `[data-testid="taoffice-workspace-toolbar"]` — display — F-FILEOPEN-1.taoffice-workspace-toolbar
 - `[data-testid="taoffice-drawio-editor"]` — display — F-FILEOPEN-1.taoffice-drawio-editor
 - `[data-testid="taoffice-drawio-canvas"]` — display — F-FILEOPEN-1.taoffice-drawio-canvas

@@ -94,6 +94,14 @@ export default function MediaPlayer({ document: source, active, api }) {
       || label("当前设备无法解码此媒体。", "The device could not decode this media."));
   }
 
+  function togglePlayback(player) {
+    if (!player) return;
+    if (player.paused) {
+      setPlayError("");
+      void player.play().catch((error) => setPlayError(String(error)));
+    } else player.pause();
+  }
+
   function handlePlayerKey(event) {
     if (!active || !ready || event.nativeEvent.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey
       || event.shiftKey || event.altKey) return;
@@ -108,11 +116,7 @@ export default function MediaPlayer({ document: source, active, api }) {
       player.currentTime = seek;
     }
     // Native controls can also toggle playback when Space is released.
-    if (!space || event.type !== "keyup") return;
-    if (player.paused) {
-      setPlayError("");
-      void player.play().catch((error) => setPlayError(String(error)));
-    } else player.pause();
+    if (space && event.type === "keyup") togglePlayback(player);
   }
 
   function readMetadata(event) {
@@ -123,7 +127,17 @@ export default function MediaPlayer({ document: source, active, api }) {
 
   return h("section", { ref: diagnostics.section, "data-testid": "taoffice-media", "aria-label": source.name, className: "taoffice-media" },
     h("style", null, styles),
-    h("div", { className: "taoffice-media-mode" }, h(WorkspaceFileSlot), h("h2", null, source.name)),
+    h("div", { className: "taoffice-media-mode" }, h(WorkspaceFileSlot, {
+      groups: [{ label: label("播放", "Playback"), children: [
+        { label: label("播放 / 暂停", "Play / Pause"), disabled: !ready, onClick: () => togglePlayback(media.current) },
+        { label: label("从头播放", "Play from start"), disabled: !ready, onClick: () => {
+          const player = media.current;
+          if (!player) return;
+          player.currentTime = 0;
+          if (player.paused) togglePlayback(player);
+        } },
+      ] }],
+    }), h("h2", null, source.name)),
     source.extension === "mkv" && h("label", { className: "taoffice-media-mode" },
       label("播放方式", "Playback mode"),
       h("select", { className: "taomni-input", "data-testid": "taoffice-media-playback-mode",

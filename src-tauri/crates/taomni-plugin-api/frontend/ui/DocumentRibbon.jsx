@@ -10,7 +10,7 @@ import tabStyles from "./documentRibbonTabs.css?inline";
 const { React } = globalThis.__taomniHost;
 const focusableCommand = 'button:enabled, input:enabled, select:enabled, textarea:enabled, [tabindex="0"]';
 
-export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, saveLabel, groupsByTab, saveTestId, copy, testId }) {
+export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, saveLabel, groupsByTab, saveTestId, copy, testId, menuGroups = [] }) {
   const id = React.useId();
   const [tab, setTab] = React.useState(groupsByTab[0].id);
   const [expanded, setExpanded] = React.useState(true);
@@ -116,7 +116,17 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
     <style>{styles + tabStyles}</style>
     <div className="taoffice-ribbon-header">
       <div className="taoffice-ribbon-quick" role="group" aria-label={label("快速访问工具栏", "Quick Access Toolbar")} aria-describedby={`${id}-availability`}>
-        <WorkspaceFileSlot />
+        <WorkspaceFileSlot fileItems={saveTestId ? [{ label: saveLabel, shortcut: command + "S", disabled: !canSave || draft.saving, onClick: onSave }] : []}
+          groups={[{ label: label("编辑", "Edit"), testId: "taoffice-menu-edit", children: [
+            { label: undo, shortcut: command + "Z", disabled: !draft.canUndo, onClick: draft.undo },
+            { label: redo, shortcut: redoChord, disabled: !draft.canRedo, onClick: draft.redo },
+          ] }, ...menuGroups, { label: label("功能区", "Ribbon"), children: [
+            ...groupsByTab.map((entry) => ({ label: entry.label, checked: expanded && selected.id === entry.id,
+              role: "menuitemradio", onClick: () => showTab(entry.id) })),
+            { label: "", separator: true },
+            { label: label("折叠功能区", "Collapse ribbon"), checked: !expanded,
+              onClick: () => { setExpanded(!expanded); setMoreOpen(false); } },
+          ] }]} />
         {saveTestId && <IconButton className="taoffice-ribbon-icon" label={saveLabel} hint={`${saveLabel} (${command}S)`}
           disabled={!canSave || draft.saving} aria-busy={draft.saving} aria-describedby={`${id}-state`} onClick={onSave}>
           {draft.saving ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : <Save size={14} aria-hidden="true" />}

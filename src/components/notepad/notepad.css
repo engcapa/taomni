@@ -30,19 +30,14 @@
   flex-shrink: 0;
 }
 
-.np-menu-trigger {
-  padding: 3px 8px;
-  border-radius: 4px;
-  border: none;
-  background: transparent;
-  color: var(--taomni-text);
-  font-size: 12px;
-  cursor: pointer;
+.np-command-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
 }
-
-.np-menu-trigger:hover,
-.np-menu-trigger[aria-expanded="true"] {
-  background: var(--taomni-hover, rgba(128, 128, 128, 0.14));
+.np-workbench .np-command-row .np-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* Toolbar */

@@ -32,6 +32,7 @@ steps:
     selector: '[data-testid="file-viewer"]'
     name: data-dirty
     equals: 'true'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - wait_for: '[data-testid="notepad-menu-item-file.save"]'
 - click: '[data-testid="notepad-menu-item-file.save"]'
@@ -78,6 +79,7 @@ steps:
     selector: '[data-testid="file-viewer"]'
     name: data-dirty
     equals: 'false'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - wait_for: '[data-testid="notepad-menu-item-file.saveAs"]'
 - click: '[data-testid="notepad-menu-item-file.saveAs"]'
@@ -93,6 +95,7 @@ steps:
     selector: '[data-testid="file-viewer"]'
     name: data-path
     equals: ${fixture.file_open_root}/np-case.txt
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - wait_for: '[data-testid="notepad-menu-item-file.saveCopy"]'
 - click: '[data-testid="notepad-menu-item-file.saveCopy"]'
@@ -114,6 +117,7 @@ steps:
     selector: '[data-testid="file-viewer"]'
     name: data-path
     equals: ${fixture.file_open_root}/np-case.txt
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - wait_for: '[data-testid="notepad-menu-item-file.close"]'
 - click: '[data-testid="notepad-menu-item-file.close"]'
@@ -137,102 +141,102 @@ verification:
     - 5
     - 7
     - 8
-    - 10
-    - 12
-    - 15
+    - 11
+    - 13
     - 16
+    - 17
     checkpoints:
     - step: 6
       expectation: The untitled Notepad workbench is mounted.
     - step: 9
       expectation: Typing marks the document dirty before saving.
-    - step: 13
-      expectation: The real Save As dialog is shown for the untitled document.
     - step: 14
+      expectation: The real Save As dialog is shown for the untitled document.
+    - step: 15
       expectation: The path field is prefilled with a default name ending in .txt.
-    - step: 17
-      expectation: Confirming Save closes the dialog.
     - step: 18
-      expectation: The open document now points at the requested VFS path.
+      expectation: Confirming Save closes the dialog.
     - step: 19
-      expectation: Dirty state cleared after the write.
+      expectation: The open document now points at the requested VFS path.
     - step: 20
-      expectation: The Explorer tab title follows the saved file name.
+      expectation: Dirty state cleared after the write.
     - step: 21
-      expectation: Independent VFS byte read matches the typed text exactly.
+      expectation: The Explorer tab title follows the saved file name.
     - step: 22
+      expectation: Independent VFS byte read matches the typed text exactly.
+    - step: 23
       expectation: The shared dirty tab indicator is gone.
     results:
-    - 14
-    - 18
-    - 21
+    - 15
+    - 19
     - 22
+    - 23
   - id: R2
     requirement: Editing a saved document and pressing the platform save chord writes the updated bytes directly without reopening
       Save As.
     actions:
-    - 23
     - 24
     - 25
-    - 27
+    - 26
+    - 28
     checkpoints:
-    - step: 26
+    - step: 27
       expectation: The appended text marks the document dirty again.
-    - step: 28
-      expectation: The VFS file contains the appended text after the save chord.
     - step: 29
+      expectation: The VFS file contains the appended text after the save chord.
+    - step: 30
       expectation: Dirty state clears after the direct save.
     results:
-    - 28
     - 29
+    - 30
   - id: R3
     requirement: Save As can be cancelled while keeping the open document, Save a Copy writes a second file without changing the
       open document path, and File > Close removes the clean document; no uncaught runtime errors occur.
     actions:
-    - 30
     - 32
-    - 35
-    - 38
-    - 40
-    - 43
-    - 44
-    - 48
-    - 50
-    checkpoints:
-    - step: 31
-      expectation: Save As is reachable from the File menu for a saved document.
-    - step: 33
-      expectation: The Save As dialog opens again.
-    - step: 34
-      expectation: The reopened Save As dialog prefills the current document path.
-    - step: 36
-      expectation: Escape closes Save As without replacing the open document.
-    - step: 37
-      expectation: The document path is unchanged after cancelling Save As.
-    - step: 39
-      expectation: Save a Copy is reachable from the File menu.
-    - step: 41
-      expectation: The Save a Copy variant dialog is shown.
-    - step: 42
-      expectation: The dialog identifies the copy workflow.
-    - step: 45
-      expectation: Confirming the copy closes the dialog.
-    - step: 46
-      expectation: Independent VFS byte read proves the copied file was written.
-    - step: 47
-      expectation: The open document still points at its original file.
-    - step: 51
-      expectation: Closing the clean document removes the workbench.
-    - step: 52
-      expectation: No file-viewer tab remains in the Explorer tab strip.
-    - step: 53
-      expectation: The whole lifecycle raises no uncaught runtime errors.
-    results:
     - 34
     - 37
-    - 42
+    - 41
+    - 43
     - 46
-    - 53
+    - 47
+    - 52
+    - 54
+    checkpoints:
+    - step: 33
+      expectation: Save As is reachable from the File menu for a saved document.
+    - step: 35
+      expectation: The Save As dialog opens again.
+    - step: 36
+      expectation: The reopened Save As dialog prefills the current document path.
+    - step: 38
+      expectation: Escape closes Save As without replacing the open document.
+    - step: 39
+      expectation: The document path is unchanged after cancelling Save As.
+    - step: 42
+      expectation: Save a Copy is reachable from the File menu.
+    - step: 44
+      expectation: The Save a Copy variant dialog is shown.
+    - step: 45
+      expectation: The dialog identifies the copy workflow.
+    - step: 48
+      expectation: Confirming the copy closes the dialog.
+    - step: 49
+      expectation: Independent VFS byte read proves the copied file was written.
+    - step: 50
+      expectation: The open document still points at its original file.
+    - step: 55
+      expectation: Closing the clean document removes the workbench.
+    - step: 56
+      expectation: No file-viewer tab remains in the Explorer tab strip.
+    - step: 57
+      expectation: The whole lifecycle raises no uncaught runtime errors.
+    results:
+    - 36
+    - 39
+    - 45
+    - 49
+    - 57
   visual:
   - check: Save As / Save a Copy dialog layout and dirty marker rendering
     method: manual

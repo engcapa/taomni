@@ -475,6 +475,17 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       saveTestId={editor.permitted ? source.saveOriginal ? "taoffice-document-save" : "taoffice-excel-save-copy" : undefined}
       copy={editor.permitted && source.saveOriginal && <Button data-testid="taoffice-excel-save-copy"
         disabled={!editor.dirty || editor.busy || editor.saving} onClick={copy}>{copyLabel}</Button>}
+      menuGroups={[{ label: label("格式", "Format"), children: [
+        { label: selectionMerged(visible?.window.merges, start, end) ? label("取消合并单元格", "Unmerge cells") : label("合并单元格", "Merge cells"),
+          disabled: !!formatUnavailable, onClick: () => { clearCutState(); void editor.mergeCells(sheet.sheetId, start, end); } },
+        { label: label("增加小数位数", "Increase decimal places"), disabled: !!formatUnavailable,
+          onClick: () => void editor.format(sheet.sheetId, start, end, "increaseDecimal") },
+        { label: label("减少小数位数", "Decrease decimal places"), disabled: !!formatUnavailable,
+          onClick: () => void editor.format(sheet.sheetId, start, end, "decreaseDecimal") },
+      ] }, { label: label("视图", "View"), children: [
+        { label: label("冻结首行和首列", "Freeze first row and column"), checked: frozen, disabled: groupDisabled,
+          onClick: () => void editor.freeze(sheet.sheetId, !frozen) },
+      ] }]}
       groupsByTab={groups} testId="taoffice-excel-ribbon" />
     {!permitted && <p className="taoffice-excel-feedback" role="status" data-testid="taoffice-excel-readonly">
       {label("此工作表只读。", "This worksheet is read only.")}

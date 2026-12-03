@@ -29,8 +29,9 @@ steps:
 - assert_visible: '[data-testid="notepad-menubar"]'
 - assert_visible: '[data-testid="notepad-status-bar"]'
 - assert_visible: '[data-testid="viewer-editor"]'
+- click: '[data-testid="notepad-main-menu"]'
 - assert_items:
-    selector: '[data-testid="notepad-menubar"] > button'
+    selector: '[data-testid="notepad-main-menu-popup"] > div > button'
     attribute: data-testid
     equals:
     - notepad-menu-file
@@ -42,6 +43,7 @@ steps:
     - notepad-menu-macro
     - notepad-menu-compare
     - notepad-menu-window
+- press: Escape
 - assert_count:
     selector: '[data-testid="notepad-toolbar"] button'
     equal: 21
@@ -132,6 +134,7 @@ steps:
     selector: '[data-testid="notepad-tool-symbols"]'
     name: aria-pressed
     equals: 'true'
+- click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
 - wait_for: '[data-testid="notepad-menu-item-file.saveAs"]'
 - assert_visible: '[data-testid="notepad-menu-item-file.new"]'
@@ -141,8 +144,9 @@ steps:
     selector: '[data-testid="notepad-menu-help"]'
     equal: 0
 - press: Escape
+- press: Escape
 - wait_for:
-    selector: '[data-testid="context-menu"]'
+    selector: '[data-testid="notepad-main-menu-popup"]'
     state: detached
 - assert_no_runtime_errors: null
 - screenshot: np-001-workbench-shell.png
@@ -165,93 +169,93 @@ verification:
       expectation: Creating the untitled document mounts the Notepad workbench.
     - step: 7
       expectation: The workbench toolbar, menu bar and status bar render.
-    - step: 11
+    - step: 12
       expectation: 'Exactly nine top-level menus in prototype order: File, Edit, Search, View, Encoding, Tools, Macro, Compare, Window.'
-    - step: 13
+    - step: 15
       expectation: The toolbar renders the ordered 21 prototype buttons, including the shared viewer Save control.
-    - step: 14
+    - step: 16
       expectation: A fresh document reports one empty line and zero characters.
-    - step: 18
+    - step: 20
       expectation: Default EOL/encoding/insert mode/zoom cells are LF, UTF-8, INS and 100%.
-    - step: 19
+    - step: 21
       expectation: The cursor field starts at line 1 column 1.
     results:
-    - 11
-    - 13
-    - 14
-    - 18
-    - 19
+    - 12
+    - 15
+    - 16
+    - 20
+    - 21
   - id: R2
     requirement: Typing into the real editor marks the shared document dirty and updates the live cursor and line/char counts.
     actions:
-    - 20
-    - 21
+    - 22
+    - 23
     checkpoints:
-    - step: 22
-      expectation: The Explorer tab shows the shared dirty indicator.
-    - step: 23
-      expectation: The mounted document reports data-dirty=true.
     - step: 24
-      expectation: The status bar reports the typed three lines and 35 characters.
+      expectation: The Explorer tab shows the shared dirty indicator.
     - step: 25
+      expectation: The mounted document reports data-dirty=true.
+    - step: 26
+      expectation: The status bar reports the typed three lines and 35 characters.
+    - step: 27
       expectation: The cursor moved to line 3 column 1 after the trailing newline.
     results:
-    - 23
-    - 24
     - 25
+    - 26
+    - 27
   - id: R3
     requirement: The OVR chip toggles insert/overwrite and the wrap/symbols toolbar toggles expose their pressed state; wrap is
       persisted to the Notepad preference store.
     actions:
-    - 26
     - 28
-    - 31
-    - 35
+    - 30
+    - 33
+    - 37
     checkpoints:
-    - step: 27
-      expectation: Clicking the chip switches to OVR.
     - step: 29
+      expectation: Clicking the chip switches to OVR.
+    - step: 31
       expectation: Clicking again returns to INS.
-    - step: 30
-      expectation: Word wrap starts enabled from the shared file-open preference default.
     - step: 32
-      expectation: The wrap toolbar toggle reports aria-pressed=false after one click.
-    - step: 33
-      expectation: The changed wrap preference is persisted under taomni.notepad.preferences.v1.
+      expectation: Word wrap starts enabled from the shared file-open preference default.
     - step: 34
-      expectation: Show-all-symbols starts disabled.
+      expectation: The wrap toolbar toggle reports aria-pressed=false after one click.
+    - step: 35
+      expectation: The changed wrap preference is persisted under taomni.notepad.preferences.v1.
     - step: 36
+      expectation: Show-all-symbols starts disabled.
+    - step: 38
       expectation: The symbols toolbar toggle reports aria-pressed=true after one click.
     results:
-    - 29
-    - 32
-    - 33
-    - 36
+    - 31
+    - 34
+    - 35
+    - 38
   - id: R4
     requirement: The File menu exposes real lifecycle actions and the workbench intentionally has no Help menu.
     actions:
-    - 37
-    - 43
+    - 40
+    - 47
     checkpoints:
-    - step: 38
-      expectation: The File menu opens and renders the Save As lifecycle item.
-    - step: 39
-      expectation: New is present in the File menu.
-    - step: 40
-      expectation: Close is present in the File menu.
     - step: 41
-      expectation: Save a Copy is present in the File menu.
+      expectation: The File menu opens and renders the Save As lifecycle item.
     - step: 42
-      expectation: No Help top-level menu or item is rendered.
+      expectation: New is present in the File menu.
+    - step: 43
+      expectation: Close is present in the File menu.
     - step: 44
-      expectation: Escape closes the real context menu.
+      expectation: Save a Copy is present in the File menu.
     - step: 45
+      expectation: No Help top-level menu or item is rendered.
+    - step: 48
+      expectation: Escape closes the real context menu.
+    - step: 49
       expectation: The workbench shell flow raises no uncaught runtime errors.
     results:
-    - 41
-    - 42
     - 44
     - 45
+    - 48
+    - 49
   visual:
   - check: Workbench layout, toolbar grouping, menu bar and status bar fidelity against the prototype
     method: manual

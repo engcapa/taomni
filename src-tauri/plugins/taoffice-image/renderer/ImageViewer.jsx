@@ -86,7 +86,10 @@ function ThumbnailViewer({ source, label, locale }) {
   });
   return <section className="taoffice-image" data-testid="taoffice-image-viewer" aria-label={source.name} aria-busy={loading}>
     <div className="taoffice-image-tools">
-      <WorkspaceFileSlot />
+      <WorkspaceFileSlot groups={[{ label: label("视图", "View"), children: ["fit", "100", "200"].map((value) => ({
+        label: value === "fit" ? label("适应窗口", "Fit to window") : value + "%",
+        role: "menuitemradio", checked: zoom === value, disabled: loading || !state.url, onClick: () => setZoom(value),
+      })) }]} />
       <span>{label("只读预览", "Read-only preview")}</span>
       {!loading && state.url && <>
         <span data-testid="taoffice-image-preview-source">{origins[state.origin]}</span>
