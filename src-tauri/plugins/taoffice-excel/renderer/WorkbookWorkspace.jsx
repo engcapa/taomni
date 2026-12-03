@@ -46,6 +46,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [styleRequest, setStyleRequest] = React.useState(null);
   const [styleActions, setStyleActions] = React.useState(defaultWorkbookStyleActions);
   const [borderLine, setBorderLine] = React.useState(defaultWorkbookBorderLine);
+  const [cutRange, setCutRange] = React.useState(null);
   const editor = useWorkbookSession(session, source);
   const sheet = session.sheets[sheetIndex];
   const pointing = referenceViewport !== null;
@@ -268,8 +269,57 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     },
   ];
 
+  function captureSelection(sheetId, text, cells, first, last, isCut) {
+    const firstRow = Math.min(first.row, last.row);
+    const firstCol = Math.min(first.column, last.column);
+    const rows = Math.abs(first.row - last.row) + 1;
+    const columns = Math.abs(first.column - last.column) + 1;
+    const inputs = Array.from({ length: rows }, (_, vertical) => Array.from({ length: columns }, (_, horizontal) => {
+      const cell = cells.get(cellKey(firstRow + vertical, firstCol + horizontal));
+      return { value: cell?.typedValue ?? { kind: "empty" }, formula: cell?.formula };
+    }));
+    const clipId = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    const cut = isCut ? {
+      sheetId,
+      start: { row: firstRow, column: firstCol },
+      end: { row: firstRow + rows - 1, column: firstCol + columns - 1 },
+    } : null;
+    const entry = { id: clipId, text, origin: { row: firstRow, column: firstCol }, inputs, cut, synced: false };
+    clipboard.current = entry;
+    setCutRange(cut);
+    return entry;
+  }
+
+  function clearCutState() {
+    setCutRange(null);
+    if (clipboard.current?.cut) clipboard.current = { ...clipboard.current, cut: null };
+  }
+
+  async function pasteSelectionEntry(sheetId, target, copy) {
+    const applied = await editor.pasteSelection(sheetId, target, copy);
+    if (applied && copy.cut) clearCutState();
+    return applied;
+  }
+
+  async function pasteFromMenu(sheetId, target) {
+    const copy = clipboard.current;
+    if (copy && !copy.synced) return pasteSelectionEntry(sheetId, target, copy);
+    let text = "";
+    try {
+      if (navigator.clipboard?.readText) text = await navigator.clipboard.readText();
+    } catch {
+      text = "";
+    }
+    if (copy && (!text || copy.text === text)) return pasteSelectionEntry(sheetId, target, copy);
+    if (text) {
+      clearCutState();
+      return editor.apply(sheetId, target, fromTsv(text));
+    }
+    return false;
+  }
+
   const gridEditor = {
-    ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true,
+    ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true, cutRange, cancelCut: clearCutState,
     onSelect: (first) => { setSelection(first); setStyleRequest(null); },
     filter: {
       request: filterRequest, disabled: !permitted || editor.busy || editor.saving || pending,
@@ -280,31 +330,63 @@ export function WorkbookWorkspace({ session, source, active, label }) {
           revision: editor.revision, panelId: id + "-column-filter" });
       },
     },
-    apply: (sheetId, _address, _original, input, point) => editor.apply(sheetId, point, [[input]]),
+    apply: (sheetId, _address, _original, input, point) => {
+      clearCutState();
+      return editor.apply(sheetId, point, [[input]]);
+    },
+    clear: (sheetId, first, last) => {
+      clearCutState();
+      return editor.clear(sheetId, first, last);
+    },
     copy: (event, text, cells, first, last) => {
       event.preventDefault();
+      const entry = captureSelection(sheet.sheetId, text, cells, first, last, false);
+      entry.synced = true;
       event.clipboardData.setData("text/plain", text);
-      const row = Math.min(first.row, last.row);
-      const column = Math.min(first.column, last.column);
-      const rows = Math.abs(first.row - last.row) + 1;
-      const columns = Math.abs(first.column - last.column) + 1;
-      const inputs = Array.from({ length: rows }, (_, vertical) => Array.from({ length: columns }, (_, horizontal) => {
-        const cell = cells.get(cellKey(row + vertical, column + horizontal));
-        return { value: cell?.typedValue ?? { kind: "empty" }, formula: cell?.formula };
-      }));
-      const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
-      clipboard.current = { id, text, origin: { row, column }, inputs };
-      event.clipboardData.setData("application/x-taomni-workbook-selection", id);
+      event.clipboardData.setData("application/x-taomni-workbook-selection", entry.id);
+    },
+    cut: (event, text, cells, first, last) => {
+      if (groupDisabled || editor.saving) return;
+      event.preventDefault();
+      const entry = captureSelection(sheet.sheetId, text, cells, first, last, true);
+      entry.synced = true;
+      event.clipboardData.setData("text/plain", text);
+      event.clipboardData.setData("application/x-taomni-workbook-selection", entry.id);
     },
     paste: (sheetId, start, event) => {
       const text = event.clipboardData.getData("text/plain");
-      const id = event.clipboardData.getData("application/x-taomni-workbook-selection");
+      const clipId = event.clipboardData.getData("application/x-taomni-workbook-selection");
       const copy = clipboard.current;
-      if (id && copy?.id === id && copy.text === text) {
-        void editor.pasteSelection(sheetId, start, copy);
+      if (clipId && copy?.id === clipId && copy.text === text) {
+        void pasteSelectionEntry(sheetId, start, copy);
         return;
       }
-      if (text) void editor.apply(sheetId, start, fromTsv(text));
+      if (text) {
+        clearCutState();
+        void editor.apply(sheetId, start, fromTsv(text));
+      }
+    },
+    contextMenu: {
+      canEdit: !groupDisabled && !editor.saving,
+      canFilter: !groupDisabled && !editor.saving && Boolean(autoFilter?.editable),
+      filtered: Boolean(autoFilter?.range),
+      copy: (text, cells, first, last) => {
+        const entry = captureSelection(sheet.sheetId, text, cells, first, last, false);
+        void navigator.clipboard?.writeText?.(text)?.then(() => { entry.synced = true; }, () => {});
+      },
+      cut: (text, cells, first, last) => {
+        if (groupDisabled || editor.saving) return;
+        const entry = captureSelection(sheet.sheetId, text, cells, first, last, true);
+        void navigator.clipboard?.writeText?.(text)?.then(() => { entry.synced = true; }, () => {});
+      },
+      paste: (sheetId, target) => pasteFromMenu(sheetId, target),
+      toggleFilter: () => void editor.toggleFilter(sheet.sheetId, start, end),
+      openSort: (opener) => {
+        if (groupDisabled || editor.saving) return;
+        closeFilter(false);
+        setSortRequest({ opener, panelId: id + "-sort",
+          command: { sheetId: sheet.sheetId, start, end, cursor, revision: editor.revision } });
+      },
     },
   };
   return <div className="taoffice-excel taoffice-excel-enhanced" data-testid="taoffice-excel"

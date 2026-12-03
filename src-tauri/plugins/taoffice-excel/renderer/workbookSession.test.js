@@ -400,6 +400,24 @@ describe("BetterOffice workbook session", () => {
     expect(cell(2, 6).value).toBe("");
   });
 
+  it("moves cut values and verbatim formulas in one undoable edit while clearing non-overlapping source cells", () => {
+    const formula = "B2+C2";
+    session.apply({ revision: 0, sheetId, start: { row: 1, column: 4 }, inputs: [["10", "=" + formula]] });
+    const cutCopy = {
+      origin: { row: 1, column: 4 },
+      inputs: [[{ value: { kind: "number", value: 10 } }, { formula }]],
+      cut: { sheetId, start: { row: 1, column: 4 }, end: { row: 1, column: 5 } },
+    };
+    session.pasteSelection({ revision: 1, sheetId, start: { row: 1, column: 5 }, copy: cutCopy });
+    expect(cell(1, 4).value).toBe("");
+    expect(cell(1, 5).value).toBe("10");
+    expect(cell(1, 6).input).toBe("=" + formula);
+    session.move({ revision: 2, direction: "undo" });
+    expect(cell(1, 4).value).toBe("10");
+    expect(cell(1, 5).input).toBe("=" + formula);
+    expect(cell(1, 6).input).toBe("");
+  });
+
   it("reopens formatted, resized and frozen output while preserving workbook objects", () => {
     session.apply({ revision: 0, sheetId, start: { row: 1, column: 1 }, inputs: [["0.25"]] });
     session.format({ revision: 1, sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 1 }, format: "percent" });

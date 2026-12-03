@@ -18132,6 +18132,27 @@ controls:
   - id: taoffice-excel-cell
     selector: '[data-testid="taoffice-excel-cell"]'
     kind: interactive
+  - id: taoffice-excel-cell-menu
+    selector: '[data-testid="taoffice-excel-cell-menu"]'
+    kind: display
+  - id: taoffice-excel-context-copy
+    selector: '[data-testid="taoffice-excel-context-copy"]'
+    kind: interactive
+  - id: taoffice-excel-context-cut
+    selector: '[data-testid="taoffice-excel-context-cut"]'
+    kind: interactive
+  - id: taoffice-excel-context-paste
+    selector: '[data-testid="taoffice-excel-context-paste"]'
+    kind: interactive
+  - id: taoffice-excel-context-clear
+    selector: '[data-testid="taoffice-excel-context-clear"]'
+    kind: interactive
+  - id: taoffice-excel-context-filter
+    selector: '[data-testid="taoffice-excel-context-filter"]'
+    kind: interactive
+  - id: taoffice-excel-context-sort
+    selector: '[data-testid="taoffice-excel-context-sort"]'
+    kind: interactive
   - id: taoffice-excel-cell-address
     selector: '[data-testid="taoffice-excel-cell-address"]'
     kind: display

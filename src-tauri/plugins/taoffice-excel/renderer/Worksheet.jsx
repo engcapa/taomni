@@ -10,6 +10,7 @@ import { a1Cell } from "./workbookSortReferences.js";
 import { workbookBorderStyles } from "./workbookStyles.js";
 import { referenceSpan } from "./workbookFormulaPoint.js";
 import { useWorkbookFormulaPoint } from "./useWorkbookFormulaPoint.js";
+import { WorksheetCellMenu, worksheetMenuAvailable } from "./WorksheetCellMenu.jsx";
 
 const { React } = globalThis.__taomniHost;
 const { useLayoutEffect, useMemo, useRef, useState } = React;
@@ -26,6 +27,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   const [clipboardError, setClipboardError] = useState(false);
   const [draft, setDraft] = useState(null);
   const [nameInput, setNameInput] = useState(null);
+  const [cellMenu, setCellMenu] = useState(null);
   const editing = draft !== null;
   const cells = useMemo(() => new Map(window.cells.map((cell) => {
     const address = columnName(cell.column) + (cell.row + 1);
@@ -57,6 +59,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   useLayoutEffect(() => {
     setAnchor(null);
     setNameInput(null);
+    setCellMenu(null);
   }, [range.sheet]);
 
   useLayoutEffect(() => {
@@ -106,6 +109,16 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   function onGridKey(event) {
     if (editing || !active || pending || event.nativeEvent.isComposing || event.keyCode === 229
       || event.altKey || event.target.closest("button")) return;
+    if ((event.key === "ContextMenu" || event.shiftKey && event.key === "F10") && !event.ctrlKey && !event.metaKey) {
+      openCellMenu(event, false);
+      return;
+    }
+    if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.shiftKey && editor.cutRange) {
+      event.preventDefault();
+      event.stopPropagation();
+      editor.cancelCut?.();
+      return;
+    }
     const mod = platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (editable && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === "F2") {
       event.preventDefault();
@@ -151,6 +164,35 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     && row <= Math.max(cursor.row, anchor?.row ?? cursor.row)
     && column >= Math.min(cursor.column, anchor?.column ?? cursor.column)
     && column <= Math.max(cursor.column, anchor?.column ?? cursor.column);
+  const cut = editor.cutRange?.sheetId === range.sheet ? editor.cutRange : null;
+  const inCutRange = (row, column) => Boolean(cut && row >= cut.start.row && row <= cut.end.row
+    && column >= cut.start.column && column <= cut.end.column);
+  const cellMenuAvailable = active && worksheetMenuAvailable && !editing && !pending && Boolean(editor.contextMenu);
+  const menuOpen = cellMenuAvailable && cellMenu && cellMenu.sheet === range.sheet
+    && inRange(cellMenu.target.row, cellMenu.target.column);
+  useLayoutEffect(() => {
+    if (cellMenu && !menuOpen) setCellMenu(null);
+  }, [cellMenu, menuOpen]);
+
+  function openCellMenu(event, pointer) {
+    if (!cellMenuAvailable) return;
+    const cellEl = event.target.closest("td[data-address]");
+    if (!cellEl || !grid.current?.contains(cellEl)) return;
+    const raw = a1Cell(cellEl.dataset.address);
+    if (!raw) return;
+    const target = mergedOrigin(window.merges, raw);
+    event.preventDefault();
+    event.stopPropagation();
+    const inside = inRange(target.row, target.column);
+    if (!inside) select(target, false, true);
+    else current.current?.focus({ preventScroll: true });
+    setCellMenu({
+      sheet: range.sheet,
+      target,
+      trigger: inside ? (current.current ?? cellEl) : cellEl,
+      point: pointer && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null,
+    });
+  }
 
   function endEdit(event = null, focusCell = true) {
     if (!draft) {
@@ -287,9 +329,13 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
         {...formulaPoint.pointerEvents}
         aria-rowcount={window.rows + 1} aria-colcount={window.columns + 1} aria-readonly={!editor.permitted} aria-multiselectable="true"
         style={window.columnWidths && { width: `calc(var(--taoffice-excel-row-gutter) + ${window.columnWidths.reduce((total, width) => total + width, 0)}px)` }}
-        tabIndex={-1} onKeyDown={onGridKey} onCopy={(event) => {
+        tabIndex={-1} onKeyDown={onGridKey} onContextMenu={(event) => openCellMenu(event, true)} onCopy={(event) => {
           if (!editing && active && !pending && editor.copy) {
             editor.copy(event, tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor);
+          }
+        }} onCut={(event) => {
+          if (!editing && active && !pending && editor.cut) {
+            editor.cut(event, tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor);
           }
         }} onPaste={(event) => {
           if (editing || !active || pending || !editor.paste) return;
@@ -365,6 +411,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                 data-strikethrough={format?.strikethrough || undefined}
                 data-wrap={format?.textWrapping === "wrap" || undefined}
                 data-border-edges={borderEdges}
+                data-cut-cell={inCutRange(row, column) || undefined}
                 title={cell?.value}
                 onClick={(event) => {
                   if (editing) {
@@ -386,6 +433,20 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       {!!window.pictures?.length && <WorksheetPictures pictures={window.pictures} />}
       {!!window.charts?.length && <WorkbookChartLayer charts={window.charts} label={label} />}
     </div>
+    {menuOpen && <WorksheetCellMenu request={cellMenu} close={() => setCellMenu(null)} label={label} platform={platform}
+      commands={{
+        pending,
+        canEdit: editor.contextMenu.canEdit,
+        canFilter: editor.contextMenu.canFilter,
+        filtered: editor.contextMenu.filtered,
+        focusActiveCell: () => current.current?.focus({ preventScroll: true }),
+        copy: () => editor.contextMenu.copy(tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor),
+        cut: () => editor.contextMenu.cut(tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor),
+        paste: () => { void editor.contextMenu.paste(range.sheet, cursor); },
+        clear: () => { void editor.clear?.(range.sheet, anchor ?? cursor, cursor); },
+        toggleFilter: editor.contextMenu.toggleFilter,
+        openSort: editor.contextMenu.openSort,
+      }} />}
     <footer className="taoffice-excel-pages" hidden={loadingSheet} aria-label={label("工作表页面", "Worksheet pages")}>
       <button className="taomni-btn" type="button" disabled={pending || !!referenceViewport || start.row === 0}
         onClick={() => move({ row: Math.max(0, start.row - ROWS), column: cursor.column })}>{label("上一组行", "Previous rows")}</button>

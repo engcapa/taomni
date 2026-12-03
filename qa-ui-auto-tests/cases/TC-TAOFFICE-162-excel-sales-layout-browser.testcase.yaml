@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-excel]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-KEY-04, UI-FOC-02]
+ui_standard: [UI-KEY-04, UI-FOC-02, UI-POP-01]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -55,6 +55,51 @@ steps:
 - assert_focus_on: '[data-testid="taoffice-excel-cell-address"]'
 - press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Escape}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Shift+ArrowRight}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
+- wait_for: '[data-testid="taoffice-excel-cell-menu"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', name: aria-selected, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', name: aria-selected, equals: 'true'}
+- screenshot: excel-cell-context.png
+- press: {selector: '[data-testid="taoffice-excel-cell-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', key: Shift+F10}
+- click: '[data-testid="taoffice-excel-context-copy"]'
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', name: aria-selected, equals: 'true'}
+- click: '[data-testid="taoffice-excel-context-paste"]'
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5000'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D11"]', equals: '7000'}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
+- click: '[data-testid="taoffice-excel-context-cut"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', name: data-cut-cell, equals: 'true'}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C12"]'
+- click: '[data-testid="taoffice-excel-context-paste"]'
+- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C12"]', equals: '5000'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: ''}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C12"]', key: Mod+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5000'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C12"]', equals: ''}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', key: Shift+ArrowRight}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D11"]', key: Shift+ArrowDown}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
+- click: '[data-testid="taoffice-excel-context-filter"]'
+- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="C"]:not([data-table])'
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-context-filter"]', name: aria-checked, equals: 'true'}
+- click: '[data-testid="taoffice-excel-context-filter"]'
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
+- click: '[data-testid="taoffice-excel-context-clear"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: ''}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- click: '[data-testid="taoffice-excel-context-sort"]'
+- wait_for: '[data-testid="taoffice-excel-sort-popover"]'
+- press: {selector: '[data-testid="taoffice-excel-sort-popover"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -86,6 +131,29 @@ verification:
     - {step: 38, expectation: F6 leaves the grid for the name box.}
     - {step: 40, expectation: Escape returns to the selected merged heading.}
     results: [29, 31, 34, 36, 38, 40]
+  - id: cell-context-menu
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Operate the cell and range context menu via pointer and keyboard while preserving range selection, restoring focus on Escape, and executing copy, cut, paste, filter, clear and sort.
+    actions: [41, 42, 43, 48, 50, 51, 52, 54, 58, 59, 61, 62, 66, 69, 70, 71, 72, 73, 75, 77, 78, 79, 81, 82, 84]
+    checkpoints:
+    - {step: 44, expectation: "Right-clicking inside C5:D5 opens the cell context menu."}
+    - {step: 45, expectation: "C5 remains selected when right-clicking inside the range."}
+    - {step: 46, expectation: "D5 remains selected when right-clicking inside the range."}
+    - {step: 49, expectation: "Escape dismisses the menu and returns focus to D5."}
+    - {step: 53, expectation: "Right-clicking outside the range moves selection to C11."}
+    - {step: 56, expectation: "Paste via context menu writes the copied first cell to C11."}
+    - {step: 57, expectation: "Paste via context menu writes the copied second cell to D11."}
+    - {step: 60, expectation: "Cut marks C11 as the pending cut range."}
+    - {step: 64, expectation: "Pasting the cut cell writes 5000 into C12."}
+    - {step: 65, expectation: "Pasting the cut cell clears the source cell C11."}
+    - {step: 67, expectation: "Single undo restores the cut source cell C11."}
+    - {step: 68, expectation: "Single undo clears the pasted cell C12."}
+    - {step: 74, expectation: "AutoFilter from the context menu adds a header filter button on column C."}
+    - {step: 76, expectation: "AutoFilter reports checked state in the context menu while enabled."}
+    - {step: 80, expectation: "Clear contents clears C11."}
+    - {step: 83, expectation: "Sort from the context menu opens the sort popover."}
+    - {step: 85, expectation: "Escape closes the sort popover and returns focus to C5."}
+    results: [44, 45, 46, 49, 53, 56, 57, 60, 64, 65, 67, 68, 74, 76, 80, 83, 85]
   visual:
   - {check: Sales report layout, method: automated, reason: Measure the merged title and the graphic and compare the painted header to the actual workbook.}
   native:

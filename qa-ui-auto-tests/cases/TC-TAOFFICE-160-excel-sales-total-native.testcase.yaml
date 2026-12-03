@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
 timeout_sec: 420
 steps:
 - open: '${cfg.app.base_url}'
@@ -102,6 +102,64 @@ steps:
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D6"]/x:v', values: ['330']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
     preserve_parts: [xl/worksheets/sheet1.xml, xl/tables/table1.xml, xl/tables/table2.xml]
+- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Shift+ArrowRight}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
+- wait_for: '[data-testid="taoffice-excel-cell-menu"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', name: aria-selected, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', name: aria-selected, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-excel-cell-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', key: Shift+F10}
+- click: '[data-testid="taoffice-excel-context-copy"]'
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
+- click: '[data-testid="taoffice-excel-context-paste"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5100'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D11"]', equals: '7200'}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
+- click: '[data-testid="taoffice-excel-context-cut"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', name: data-cut-cell, equals: 'true'}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="E11"]'
+- click: '[data-testid="taoffice-excel-context-paste"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E11"]', equals: '5100'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: ''}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E11"]', key: Mod+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5100'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E11"]', equals: ''}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- click: '[data-testid="taoffice-excel-context-clear"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: ''}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '7200'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Mod+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', equals: '5100'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '12300'}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="D11"]'
+- click: '[data-testid="taoffice-excel-context-clear"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D11"]', equals: ''}
+- right_click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- click: '[data-testid="taoffice-excel-context-sort"]'
+- wait_for: '[data-testid="taoffice-excel-sort-popover"]'
+- press: {selector: '[data-testid="taoffice-excel-sort-popover"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: SalesTemplate.xlsx
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5100']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D5"]/x:v', values: ['7200']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C11"]/x:v', values: ['5100']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
+    preserve_parts: [xl/worksheets/sheet1.xml, xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/SalesTemplate.xlsx', title: Open file}
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="C5"]', timeout_sec: 55}
+- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
+- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="C11"]', timeout_sec: 55}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5100'}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G5"]', equals: '12300'}
+- screenshot: excel-context-reopened.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -134,6 +192,31 @@ verification:
     - {step: 65, expectation: "Redo restores the pasted block and recalculated total."}
     - {step: 68, expectation: "All four pasted numbers and the existing SUM are in the output worksheet."}
     results: [59, 60, 62, 63, 65, 68]
+  - id: cell-context-menu
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Use the cell and range context menu to copy, cut, paste, clear and open sort while preserving selection, recalculating SUM, saving the original XLSX and reopening it.
+    actions: [69, 70, 71, 75, 77, 78, 79, 80, 83, 84, 86, 87, 90, 93, 94, 97, 100, 101, 103, 104, 106, 108, 111, 113, 115]
+    checkpoints:
+    - {step: 72, expectation: "Right-clicking inside C5:D5 opens the cell context menu."}
+    - {step: 73, expectation: "C5 stays selected when right-clicking inside the range."}
+    - {step: 74, expectation: "D5 stays selected when right-clicking inside the range."}
+    - {step: 76, expectation: "Escape restores focus to D5."}
+    - {step: 81, expectation: "Context-menu paste writes 5100 to C11."}
+    - {step: 82, expectation: "Context-menu paste writes 7200 to D11."}
+    - {step: 85, expectation: "Cut marks C11 as the active cut range."}
+    - {step: 88, expectation: "Pasting the cut cell writes 5100 to E11."}
+    - {step: 89, expectation: "Pasting the cut cell clears C11."}
+    - {step: 91, expectation: "Single undo restores C11 to 5100."}
+    - {step: 92, expectation: "Single undo clears E11."}
+    - {step: 96, expectation: "Clearing C5 recalculates G5 SUM(C5:D5) to 7200."}
+    - {step: 99, expectation: "Undo restores C5 and G5 back to 12300."}
+    - {step: 102, expectation: "Clear contents empties D11."}
+    - {step: 105, expectation: "Sort from the context menu opens the sort popover."}
+    - {step: 107, expectation: "Escape closes the sort popover and returns focus to C5."}
+    - {step: 110, expectation: "Saved original workbook contains C11=5100, intact SUM(C5:D5), tables and images."}
+    - {step: 117, expectation: "Reopened Output worksheet shows C11=5100."}
+    - {step: 118, expectation: "Reopened Output worksheet retains G5=12300."}
+    results: [72, 73, 74, 76, 81, 82, 85, 88, 89, 91, 92, 96, 99, 102, 105, 107, 110, 117, 118]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

@@ -1784,6 +1784,13 @@
 - `[data-testid="taoffice-excel-grid"]` — display — F-FILEOPEN-1.taoffice-excel-grid
 - `[data-testid="taoffice-excel-calculation"]` — display — F-FILEOPEN-1.taoffice-excel-calculation
 - `[data-testid="taoffice-excel-cell"]` — interactive — F-FILEOPEN-1.taoffice-excel-cell
+- `[data-testid="taoffice-excel-cell-menu"]` — display — F-FILEOPEN-1.taoffice-excel-cell-menu
+- `[data-testid="taoffice-excel-context-copy"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-copy
+- `[data-testid="taoffice-excel-context-cut"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-cut
+- `[data-testid="taoffice-excel-context-paste"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-paste
+- `[data-testid="taoffice-excel-context-clear"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-clear
+- `[data-testid="taoffice-excel-context-filter"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-filter
+- `[data-testid="taoffice-excel-context-sort"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-sort
 - `[data-testid="taoffice-excel-cell-address"]` — display — F-FILEOPEN-1.taoffice-excel-cell-address
 - `[data-testid="taoffice-excel-formula"]` — interactive — F-FILEOPEN-1.taoffice-excel-formula
 - `[data-testid="taoffice-excel-formula-cancel"]` — interactive — F-FILEOPEN-1.taoffice-excel-formula-cancel

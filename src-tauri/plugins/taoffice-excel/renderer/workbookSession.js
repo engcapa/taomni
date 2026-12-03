@@ -230,13 +230,32 @@ export class WorkbookSession {
   pasteSelection({ revision, sheetId, start, copy }) {
     this.checkRevision(revision);
     this.sheetIndex(sheetId);
-    const { origin, inputs } = copy;
+    const { origin, inputs, cut } = copy;
     const width = inputs[0]?.length ?? 0;
     rectangle(origin, inputs.length, width);
     rectangle(start, inputs.length, width);
+    if (cut && cut.sheetId === sheetId && cut.start.row === start.row && cut.start.column === start.column) {
+      return this.state();
+    }
     const formulas = [];
     const steps = [];
     const targets = [];
+    if (cut) {
+      this.sheetIndex(cut.sheetId);
+      const destEnd = { row: start.row + inputs.length - 1, column: start.column + width - 1 };
+      for (let row = cut.start.row; row <= cut.end.row; row++) {
+        for (let column = cut.start.column; column <= cut.end.column; column++) {
+          if (this.restrictedTableCell(cut.sheetId, row, column)) {
+            throw new Error("The range contains a table heading or total.");
+          }
+          const overlaps = cut.sheetId === sheetId && row >= start.row && row <= destEnd.row
+            && column >= start.column && column <= destEnd.column;
+          if (!overlaps) {
+            steps.push({ op: "setCellInputs", target: rangeTarget(cut.sheetId, { row, column }, { row, column }), inputs: [[""]] });
+          }
+        }
+      }
+    }
     inputs.forEach((line, row) => {
       if (line.length !== width) throw new Error("Enter a rectangular cell range.");
       line.forEach(({ value, formula }, column) => {
@@ -246,19 +265,25 @@ export class WorkbookSession {
         }
         const target = rangeTarget(sheetId, point, point);
         if (formula) {
-          targets.push(target);
-          formulas.push({ formula,
-            from: { row: origin.row + row, col: origin.column + column },
-            to: { row: point.row, col: point.column } });
+          if (cut) {
+            steps.push({ op: "setFormulas", target, formulas: [[formula]] });
+          } else {
+            targets.push(target);
+            formulas.push({ formula,
+              from: { row: origin.row + row, col: origin.column + column },
+              to: { row: point.row, col: point.column } });
+          }
         } else {
           steps.push({ op: "setCellValues", target, values: [[value]] });
         }
       });
     });
-    translateFormulasOn(this.handle, formulas).forEach((result, index) => {
-      if (!result.ok) throw new Error("Cannot translate a copied formula: " + result.error);
-      steps.push({ op: "setFormulas", target: targets[index], formulas: [[result.formula]] });
-    });
+    if (formulas.length) {
+      translateFormulasOn(this.handle, formulas).forEach((result, index) => {
+        if (!result.ok) throw new Error("Cannot translate a copied formula: " + result.error);
+        steps.push({ op: "setFormulas", target: targets[index], formulas: [[result.formula]] });
+      });
+    }
     return this.applyBatch(steps);
   }
 
