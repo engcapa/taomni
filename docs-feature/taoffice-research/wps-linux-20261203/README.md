@@ -15,6 +15,8 @@
 
 Writer 的 context-page-margin 仍命中表格，未计入页边距入口。PPT 的 context-picture-group 命中组内图片，独立组合对象还需核对。截图文件名以本次采集目标命名，逐项表按实际命中对象登记。
 
+在已另存的 SalesTemplate.xlsx 的 Summary 页选中相邻单元格，展开「开始 → 合并」右侧箭头。WPS 显示合并居中（Ctrl+M）、合并单元格、合并内容、按行合并、跨列居中、取消合并单元格、拆分并填充内容。TaOffice 的本轮 Native 覆盖普通合并与取消合并；其余命令保留为 TASK-19 待实现项。[WPS 合并菜单实机截图](sheets/merge-options.webp)
+
 ## WPS 执行及磁盘回读
 
 | 样本 | 操作及可观察结果 |
