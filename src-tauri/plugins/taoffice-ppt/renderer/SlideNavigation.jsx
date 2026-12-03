@@ -1,4 +1,5 @@
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button.tsx";
+import { SlideThumbnailMenu, thumbnailMenuAvailable } from "./SlideThumbnailMenu.jsx";
 import { Check } from "lucide-react";
 
 const { React } = globalThis.__taomniHost;
@@ -13,7 +14,7 @@ function SlideThumbnail({ url, title }) {
 }
 
 export function SlideNavigation({ titles, slideIds, selected, thumbnails, width, height, active, select, reorder, observe, label,
-  platform, changeStructure, sorter }) {
+  platform, changeStructure, thumbnailActions, sorter }) {
   const pane = useRef(null);
   const prefix = useRef({ text: "", time: 0 });
   const dragged = useRef(null);
@@ -42,9 +43,32 @@ export function SlideNavigation({ titles, slideIds, selected, thumbnails, width,
     if (dragged.current && (!active || !reorder || dragged.current.slideIds !== slideIds)) finishDrag();
   }, [active, Boolean(reorder), slideIds]);
 
+  const [menu, setMenu] = useState(null);
+  const contextAvailable = active && thumbnailMenuAvailable && !!slideIds && !!thumbnailActions;
+  const menuOpen = contextAvailable && menu && slideIds[selected] === menu.path;
+  useLayoutEffect(() => {
+    if (menu && !menuOpen) setMenu(null);
+  }, [menu, menuOpen]);
+
+  function openMenu(event, pointer) {
+    const trigger = event.target.closest("[data-slide]");
+    if (!contextAvailable || !trigger) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const index = Number(trigger.dataset.slide) - 1;
+    trigger.focus({ preventScroll: true });
+    select(index);
+    setMenu({ path: slideIds[index], trigger,
+      point: pointer && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null });
+  }
+
   function keyDown(event) {
-    if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
-      || event.altKey || event.shiftKey) return;
+    if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey) return;
+    if ((event.key === "ContextMenu" || event.shiftKey && event.key === "F10") && !event.ctrlKey && !event.metaKey) {
+      openMenu(event, false);
+      return;
+    }
+    if (event.shiftKey) return;
     const current = Number(event.target.closest("[data-slide]")?.dataset.slide) - 1;
     if (!Number.isInteger(current)) return;
     const mac = platform === "macos";
@@ -108,11 +132,11 @@ export function SlideNavigation({ titles, slideIds, selected, thumbnails, width,
     return { from, target, to, position };
   }
 
-  return <div ref={pane} className={sorter ? "taoffice-ppt-sorter-grid" : "taoffice-ppt-thumbnails"} role="listbox"
+  return <><div ref={pane} className={sorter ? "taoffice-ppt-sorter-grid" : "taoffice-ppt-thumbnails"} role="listbox"
     aria-orientation={sorter ? undefined : "vertical"}
     aria-label={sorter ? label("幻灯片浏览", "Slide Sorter") : label("幻灯片缩略图", "Slide thumbnails")}
     data-testid={sorter ? "taoffice-ppt-slide-sorter" : "taoffice-ppt-thumbnails"}
-    data-reordering={dragged.current != null} onKeyDown={keyDown}>
+    data-reordering={dragged.current != null} onKeyDown={keyDown} onContextMenu={(event) => openMenu(event, true)}>
     {titles.map((title, index) => {
       const number = index + 1;
       const hidden = sorter?.hidden?.[index];
@@ -121,7 +145,9 @@ export function SlideNavigation({ titles, slideIds, selected, thumbnails, width,
         + (hidden ? " · " + hiddenLabel : "");
       const url = thumbnails.get(index);
       return <Button key={slideIds?.[index] ?? index} role="option" tabIndex={index === selected ? 0 : -1}
-        aria-selected={index === selected} aria-label={name} data-taomni-tooltip={dragged.current == null ? name : undefined}
+        aria-selected={index === selected} aria-haspopup={contextAvailable ? "menu" : undefined}
+        aria-expanded={contextAvailable ? Boolean(menuOpen && menu.path === slideIds[index]) : undefined}
+        aria-label={name} data-taomni-tooltip={dragged.current == null ? name : undefined}
         draggable={active && !!reorder && titles.length > 1}
         data-drop-position={dropPosition?.target === index ? dropPosition.position : undefined}
         onDragStart={(event) => {
@@ -172,5 +198,9 @@ export function SlideNavigation({ titles, slideIds, selected, thumbnails, width,
         </span>}
       </Button>;
     })}
-  </div>;
+  </div>
+    {menuOpen && <SlideThumbnailMenu request={menu} close={() => setMenu(null)}
+      commands={{ ...thumbnailActions, change: changeStructure }} count={titles.length}
+      limit={thumbnailActions.limit} platform={platform} label={label} />}
+  </>;
 }

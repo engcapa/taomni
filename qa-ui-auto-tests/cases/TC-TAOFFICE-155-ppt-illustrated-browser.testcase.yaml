@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-ppt]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -42,6 +42,28 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
 - assert_illustrated_picture: groups
 - screenshot: public-office-picture.png
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_disabled: '[data-testid="taoffice-ppt-context-delete"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Shift+F10}
+- click: '[data-testid="taoffice-ppt-context-new"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_visible: '[data-testid="taoffice-ppt-thumbnail-menu"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- click: '[data-testid="taoffice-ppt-context-duplicate"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-context-delete"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]', state: detached, timeout_sec: 55}
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -66,6 +88,24 @@ verification:
     checkpoints:
     - {step: 33, expectation: The actual rendered picture pixels match the published sample.}
     results: [33]
+  - id: slide-context-actions
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Operate the thumbnail under the pointer and restore focus after a keyboard dismissal or a structural change.
+    actions: [35, 37, 39, 40, 43, 46, 49, 50, 53, 55]
+    checkpoints:
+    - {step: 36, expectation: "Deletion is unavailable on the only slide."}
+    - {step: 38, expectation: "Escape returns to the opener."}
+    - {step: 41, expectation: "Slide 2 is selected after the operation."}
+    - {step: 42, expectation: "Focus follows the inserted slide."}
+    - {step: 44, expectation: "The menu is anchored to the previously unselected thumbnail."}
+    - {step: 45, expectation: "Slide 1 is selected after the operation."}
+    - {step: 47, expectation: "Slide 2 is selected after the operation."}
+    - {step: 48, expectation: "The presentation has 3 slides."}
+    - {step: 51, expectation: "The presentation has 2 slides."}
+    - {step: 52, expectation: "Slide 1 is selected after the operation."}
+    - {step: 54, expectation: "The presentation has 3 slides."}
+    - {step: 56, expectation: "The presentation has 2 slides."}
+    results: [36, 38, 41, 42, 44, 45, 47, 48, 51, 52, 54, 56]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

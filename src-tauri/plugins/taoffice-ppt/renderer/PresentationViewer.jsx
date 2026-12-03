@@ -479,6 +479,8 @@ function Presentation({ source, presentation: base, active, label, legacy }) {
           requested: requestedBox?.path === page.path ? requestedBox : null } : undefined}
         sidePanel={animationEditor.panel}
         transition={active && canvasView && transitionPreview?.path === page.path ? transitionPreview : null}
+        thumbnailActions={{ layout: layouts.find(({ id }) => id === currentLayout)?.id ?? layouts[0]?.id,
+          limit: MAX_SLIDES, busy: structure.pending || draft.saving || !!connector.choosing }}
         changeStructure={permitted && structureView ? structure.change : undefined}
         reorder={canReorder && !structure.pending ? reorder : undefined}>
         {master ? (content) => <SlideMasterLayout layouts={layoutOptions} current={currentLayout ?? ""} choice={masterChoice ?? ""}

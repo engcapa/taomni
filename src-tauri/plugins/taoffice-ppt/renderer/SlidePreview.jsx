@@ -29,7 +29,7 @@ function isSameSlide(previous, next) {
 }
 
 export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder,
-  platform, changeStructure, canvas, transition, onImageReady, sidePanel, view, notes, workspace, children }) {
+  platform, changeStructure, thumbnailActions, canvas, transition, onImageReady, sidePanel, view, notes, workspace, children }) {
   const frame = useRef(null);
   const previewImage = useRef(null);
   const [previewedTransition, setPreviewedTransition] = useState(null);
@@ -202,7 +202,7 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
   const navigation = (sorter) => <SlideNavigation key={sorter ? "sorter" : "normal"}
       titles={titles} slideIds={slideIds} selected={slide} active={active} thumbnails={thumbnails}
       width={width} height={height} select={select} reorder={reorder} observe={setVisible} label={label}
-      platform={platform} changeStructure={changeStructure} sorter={sorter} />;
+      platform={platform} changeStructure={changeStructure} thumbnailActions={thumbnailActions} sorter={sorter} />;
   const normal = <>
     {titles && navigation()}
     {view ? <div className="taoffice-ppt-center">{alternate || page}{notes}</div>

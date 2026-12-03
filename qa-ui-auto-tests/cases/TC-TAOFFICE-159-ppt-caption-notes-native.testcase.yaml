@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-FOC-02, UI-KEY-04, UI-LST-05]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-LST-05, UI-POP-01]
 timeout_sec: 420
 steps:
 - open: '${cfg.app.base_url}'
@@ -87,6 +87,45 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
 - click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- screenshot: thumbnail-context.png
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Shift+F10}
+- click: '[data-testid="taoffice-ppt-context-duplicate"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"][aria-selected="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- click: '[data-testid="taoffice-ppt-context-new"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="4"][aria-selected="true"]'
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 4}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="4"]'
+- click: '[data-testid="taoffice-ppt-context-delete"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="4"]', state: detached, timeout_sec: 55}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 4}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    xml:
+    - {part: ppt/notesSlides/notesSlide1.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Explain the crop during review]}
+    - {part: ppt/notesSlides/notesSlide3.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Open with the duplicated slide]}
+    preserve_parts: [ppt/media/image1.png]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- assert_illustrated_picture: groups
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -115,6 +154,30 @@ verification:
     - {step: 54, expectation: "The reopened deck starts on the reordered slide."}
     - {step: 56, expectation: "The source slide in second position retains its own notes."}
     results: [42, 46, 49, 53, 54, 56]
+  - id: slide-context-actions
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Use the thumbnail menu on an unselected page and persist the duplicate with its own speaker notes and grouped picture.
+    actions: [57, 61, 63, 64, 68, 71, 74, 75, 77, 79, 81, 84, 85, 86, 88]
+    checkpoints:
+    - {step: 58, expectation: "Slide 1 is selected after the operation."}
+    - {step: 59, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 62, expectation: "Closing the menu returns focus to the clicked slide."}
+    - {step: 65, expectation: "Slide 2 is selected after the operation."}
+    - {step: 66, expectation: "The presentation has 3 slides."}
+    - {step: 67, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 69, expectation: "Slide 3 is selected after the operation."}
+    - {step: 70, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 72, expectation: "Slide 4 is selected after the operation."}
+    - {step: 73, expectation: "The presentation has 4 slides."}
+    - {step: 76, expectation: "The presentation has 3 slides."}
+    - {step: 78, expectation: "The presentation has 4 slides."}
+    - {step: 80, expectation: "The presentation has 3 slides."}
+    - {step: 82, expectation: "Save finishes on the current original file."}
+    - {step: 83, expectation: "The duplicate and source have separate persisted notes and the original embedded PNG is intact."}
+    - {step: 87, expectation: "The presentation has 3 slides."}
+    - {step: 89, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 90, expectation: "The reopened duplicate retains the grouped and cropped artwork."}
+    results: [58, 59, 62, 65, 66, 67, 69, 70, 72, 73, 76, 78, 80, 82, 83, 87, 89, 90]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

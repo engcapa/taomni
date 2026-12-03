@@ -17684,6 +17684,18 @@ controls:
   - id: taoffice-ppt-slide-layout
     selector: '[data-testid="taoffice-ppt-slide-layout"]'
     kind: interactive
+  - id: taoffice-ppt-thumbnail-menu
+    selector: '[data-testid="taoffice-ppt-thumbnail-menu"]'
+    kind: display
+  - id: taoffice-ppt-context-new
+    selector: '[data-testid="taoffice-ppt-context-new"]'
+    kind: interactive
+  - id: taoffice-ppt-context-duplicate
+    selector: '[data-testid="taoffice-ppt-context-duplicate"]'
+    kind: interactive
+  - id: taoffice-ppt-context-delete
+    selector: '[data-testid="taoffice-ppt-context-delete"]'
+    kind: interactive
   - id: taoffice-ppt-duplicate-slide
     selector: '[data-testid="taoffice-ppt-duplicate-slide"]'
     kind: interactive
