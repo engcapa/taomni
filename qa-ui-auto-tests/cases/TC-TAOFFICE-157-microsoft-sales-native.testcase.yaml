@@ -65,6 +65,20 @@ steps:
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="G2"]', key: ArrowLeft}
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - screenshot: microsoft-sales-reopened.png
+- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Tab}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', key: Shift+Tab}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Tab}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="G2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="G2"]', key: Shift+Tab}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F6}
+- assert_focus_on: '[data-testid="taoffice-excel-cell-address"]'
+- press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -95,6 +109,18 @@ verification:
     - {step: 47, expectation: "Right Arrow skips the cells covered by the merged title."}
     - {step: 49, expectation: "Left Arrow returns to the editable title."}
     results: [38, 39, 40, 41, 42, 43, 44, 47, 49]
+  - id: grid-tab
+    ui_standard: [UI-KEY-04, UI-FOC-02]
+    requirement: Follow WPS horizontal keyboard travel in a sales row and across its merged report heading.
+    actions: [51, 52, 54, 56, 57, 59, 61, 63]
+    checkpoints:
+    - {step: 53, expectation: "Tab moves horizontally from C5 to D5."}
+    - {step: 55, expectation: "Shift+Tab returns the active cell to C5."}
+    - {step: 58, expectation: "Tab skips the interior of the merged heading."}
+    - {step: 60, expectation: "Reverse Tab returns to the merged origin."}
+    - {step: 62, expectation: F6 leaves the grid for the name box.}
+    - {step: 64, expectation: Escape returns to the selected merged heading.}
+    results: [53, 55, 58, 60, 62, 64]
   visual:
   - {check: Sales table values, method: automated, reason: The reopened grid shows the edited quarterly value alongside its product name.}
   native:

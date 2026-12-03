@@ -17108,7 +17108,7 @@ TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪�
 TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开、键盘浏览与源文件摘要。
 TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
 TC-TAOFFICE-113/114 验证 Word 的选区格式、内置段落样式、独立撤销、签名 BetterOffice 资源和原路径读回。
-TC-TAOFFICE-153 至 156 从 Explorer 打开图文 DOCX/PPTX，验证页面或画布就地编辑、图片像素、撤销重做、保存和重开。
+TC-TAOFFICE-153 至 156 从 Explorer 打开图文 DOCX/PPTX，验证页面或画布就地编辑、图片像素、撤销重做、保存和重开。153/154 在含五张图的原件内拆段，核对新段焦点、图片与题注，154 另从磁盘核对原始绘图、关系和媒体。
 
 TC-TAOFFICE-149/150 验证 Word 阅读视图的长段落换页、连续节、手动分页符、奇偶补页、页眉页脚域、键盘缩放、查找焦点与源文件摘要。
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
@@ -17684,6 +17684,69 @@ controls:
   - id: taoffice-ppt-slide-layout
     selector: '[data-testid="taoffice-ppt-slide-layout"]'
     kind: interactive
+  - id: taoffice-ppt-thumbnail-menu
+    selector: '[data-testid="taoffice-ppt-thumbnail-menu"]'
+    kind: display
+  - id: taoffice-ppt-context-new
+    selector: '[data-testid="taoffice-ppt-context-new"]'
+    kind: interactive
+  - id: taoffice-ppt-context-duplicate
+    selector: '[data-testid="taoffice-ppt-context-duplicate"]'
+    kind: interactive
+  - id: taoffice-ppt-context-delete
+    selector: '[data-testid="taoffice-ppt-context-delete"]'
+    kind: interactive
+  - id: taoffice-ppt-context-hide
+    selector: '[data-testid="taoffice-ppt-context-hide"]'
+    kind: interactive
+  - id: taoffice-ppt-context-layout
+    selector: '[data-testid="taoffice-ppt-context-layout"]'
+    kind: interactive
+  - id: taoffice-ppt-canvas-menu
+    selector: '[data-testid="taoffice-ppt-canvas-menu"]'
+    kind: display
+  - id: taoffice-ppt-context-bring-forward
+    selector: '[data-testid="taoffice-ppt-context-bring-forward"]'
+    kind: interactive
+  - id: taoffice-ppt-context-send-backward
+    selector: '[data-testid="taoffice-ppt-context-send-backward"]'
+    kind: interactive
+  - id: taoffice-ppt-context-bring-front
+    selector: '[data-testid="taoffice-ppt-context-bring-front"]'
+    kind: interactive
+  - id: taoffice-ppt-context-send-back
+    selector: '[data-testid="taoffice-ppt-context-send-back"]'
+    kind: interactive
+  - id: taoffice-ppt-context-animate
+    selector: '[data-testid="taoffice-ppt-context-animate"]'
+    kind: interactive
+  - id: taoffice-ppt-context-edit-text
+    selector: '[data-testid="taoffice-ppt-context-edit-text"]'
+    kind: interactive
+  - id: taoffice-ppt-context-copy-text
+    selector: '[data-testid="taoffice-ppt-context-copy-text"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-layout
+    selector: '[data-testid="taoffice-ppt-context-slide-layout"]'
+    kind: interactive
+  - id: taoffice-ppt-context-insert-textbox
+    selector: '[data-testid="taoffice-ppt-context-insert-textbox"]'
+    kind: interactive
+  - id: taoffice-ppt-context-insert-rectangle
+    selector: '[data-testid="taoffice-ppt-context-insert-rectangle"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-new
+    selector: '[data-testid="taoffice-ppt-context-slide-new"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-hide
+    selector: '[data-testid="taoffice-ppt-context-slide-hide"]'
+    kind: interactive
+  - id: taoffice-ppt-context-slide-show
+    selector: '[data-testid="taoffice-ppt-context-slide-show"]'
+    kind: interactive
+  - id: taoffice-ppt-hide-slide
+    selector: '[data-testid="taoffice-ppt-hide-slide"]'
+    kind: interactive
   - id: taoffice-ppt-duplicate-slide
     selector: '[data-testid="taoffice-ppt-duplicate-slide"]'
     kind: interactive
@@ -17865,9 +17928,6 @@ controls:
   - id: taoffice-workspace-toolbar
     selector: '[data-testid="taoffice-workspace-toolbar"]'
     kind: display
-  - id: document-workspace-open
-    selector: '[data-testid="document-workspace-open"]'
-    kind: interactive
   - id: taoffice-drawio-editor
     selector: '[data-testid="taoffice-drawio-editor"]'
     kind: display
@@ -18117,6 +18177,138 @@ controls:
   - id: taoffice-excel-cell
     selector: '[data-testid="taoffice-excel-cell"]'
     kind: interactive
+  - id: taoffice-excel-cell-menu
+    selector: '[data-testid="taoffice-excel-cell-menu"]'
+    kind: display
+  - id: taoffice-excel-context-copy
+    selector: '[data-testid="taoffice-excel-context-copy"]'
+    kind: interactive
+  - id: taoffice-excel-context-cut
+    selector: '[data-testid="taoffice-excel-context-cut"]'
+    kind: interactive
+  - id: taoffice-excel-context-paste
+    selector: '[data-testid="taoffice-excel-context-paste"]'
+    kind: interactive
+  - id: taoffice-excel-context-clear
+    selector: '[data-testid="taoffice-excel-context-clear"]'
+    kind: interactive
+  - id: taoffice-excel-context-filter
+    selector: '[data-testid="taoffice-excel-context-filter"]'
+    kind: interactive
+  - id: taoffice-excel-context-sort
+    selector: '[data-testid="taoffice-excel-context-sort"]'
+    kind: interactive
+  - id: taoffice-excel-row-header
+    selector: '[data-testid="taoffice-excel-row-header"]'
+    kind: interactive
+  - id: taoffice-excel-column-header
+    selector: '[data-testid="taoffice-excel-column-header"]'
+    kind: interactive
+  - id: taoffice-excel-header-menu
+    selector: '[data-testid="taoffice-excel-header-menu"]'
+    kind: display
+  - id: taoffice-excel-row-copy
+    selector: '[data-testid="taoffice-excel-row-copy"]'
+    kind: interactive
+  - id: taoffice-excel-row-cut
+    selector: '[data-testid="taoffice-excel-row-cut"]'
+    kind: interactive
+  - id: taoffice-excel-row-paste
+    selector: '[data-testid="taoffice-excel-row-paste"]'
+    kind: interactive
+  - id: taoffice-excel-row-insert-above
+    selector: '[data-testid="taoffice-excel-row-insert-above"]'
+    kind: interactive
+  - id: taoffice-excel-row-insert-below
+    selector: '[data-testid="taoffice-excel-row-insert-below"]'
+    kind: interactive
+  - id: taoffice-excel-row-delete
+    selector: '[data-testid="taoffice-excel-row-delete"]'
+    kind: interactive
+  - id: taoffice-excel-row-hide
+    selector: '[data-testid="taoffice-excel-row-hide"]'
+    kind: interactive
+  - id: taoffice-excel-row-unhide
+    selector: '[data-testid="taoffice-excel-row-unhide"]'
+    kind: interactive
+  - id: taoffice-excel-row-height
+    selector: '[data-testid="taoffice-excel-row-height"]'
+    kind: interactive
+  - id: taoffice-excel-row-clear
+    selector: '[data-testid="taoffice-excel-row-clear"]'
+    kind: interactive
+  - id: taoffice-excel-col-copy
+    selector: '[data-testid="taoffice-excel-col-copy"]'
+    kind: interactive
+  - id: taoffice-excel-col-cut
+    selector: '[data-testid="taoffice-excel-col-cut"]'
+    kind: interactive
+  - id: taoffice-excel-col-paste
+    selector: '[data-testid="taoffice-excel-col-paste"]'
+    kind: interactive
+  - id: taoffice-excel-col-insert-left
+    selector: '[data-testid="taoffice-excel-col-insert-left"]'
+    kind: interactive
+  - id: taoffice-excel-col-insert-right
+    selector: '[data-testid="taoffice-excel-col-insert-right"]'
+    kind: interactive
+  - id: taoffice-excel-col-delete
+    selector: '[data-testid="taoffice-excel-col-delete"]'
+    kind: interactive
+  - id: taoffice-excel-col-hide
+    selector: '[data-testid="taoffice-excel-col-hide"]'
+    kind: interactive
+  - id: taoffice-excel-col-unhide
+    selector: '[data-testid="taoffice-excel-col-unhide"]'
+    kind: interactive
+  - id: taoffice-excel-col-width
+    selector: '[data-testid="taoffice-excel-col-width"]'
+    kind: interactive
+  - id: taoffice-excel-col-clear
+    selector: '[data-testid="taoffice-excel-col-clear"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-menu
+    selector: '[data-testid="taoffice-excel-sheet-menu"]'
+    kind: display
+  - id: taoffice-excel-sheet-insert
+    selector: '[data-testid="taoffice-excel-sheet-insert"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename
+    selector: '[data-testid="taoffice-excel-sheet-rename"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-delete
+    selector: '[data-testid="taoffice-excel-sheet-delete"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-move-left
+    selector: '[data-testid="taoffice-excel-sheet-move-left"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-move-right
+    selector: '[data-testid="taoffice-excel-sheet-move-right"]'
+    kind: interactive
+  - id: taoffice-excel-dimension-dialog
+    selector: '[data-testid="taoffice-excel-dimension-dialog"]'
+    kind: display
+  - id: taoffice-excel-dimension-input
+    selector: '[data-testid="taoffice-excel-dimension-input"]'
+    kind: interactive
+  - id: taoffice-excel-dimension-apply
+    selector: '[data-testid="taoffice-excel-dimension-apply"]'
+    kind: interactive
+  - id: taoffice-excel-dimension-cancel
+    selector: '[data-testid="taoffice-excel-dimension-cancel"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename-dialog
+    selector: '[data-testid="taoffice-excel-sheet-rename-dialog"]'
+    kind: display
+  - id: taoffice-excel-sheet-rename-input
+    selector: '[data-testid="taoffice-excel-sheet-rename-input"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename-apply
+    selector: '[data-testid="taoffice-excel-sheet-rename-apply"]'
+    kind: interactive
+  - id: taoffice-excel-sheet-rename-cancel
+    selector: '[data-testid="taoffice-excel-sheet-rename-cancel"]'
+    kind: interactive
   - id: taoffice-excel-cell-address
     selector: '[data-testid="taoffice-excel-cell-address"]'
     kind: display
@@ -18185,6 +18377,15 @@ controls:
     selector: '[data-testid="taoffice-excel-align-right"]'
     kind: interactive
     optional: true
+  - id: taoffice-excel-merge
+    selector: '[data-testid="taoffice-excel-merge"]'
+    kind: interactive
+  - id: taoffice-excel-decimal-increase
+    selector: '[data-testid="taoffice-excel-decimal-increase"]'
+    kind: interactive
+  - id: taoffice-excel-decimal-decrease
+    selector: '[data-testid="taoffice-excel-decimal-decrease"]'
+    kind: interactive
   - id: taoffice-excel-wrap-text
     selector: '[data-testid="taoffice-excel-wrap-text"]'
     kind: interactive
@@ -18837,6 +19038,63 @@ controls:
   - id: taoffice-word-output
     selector: '[data-testid="taoffice-word-output"]'
     kind: display
+  - id: taoffice-word-context-menu
+    selector: '[data-testid="taoffice-word-context-menu"]'
+    kind: display
+  - id: taoffice-word-context-copy
+    selector: '[data-testid="taoffice-word-context-copy"]'
+    kind: interactive
+  - id: taoffice-word-context-cut
+    selector: '[data-testid="taoffice-word-context-cut"]'
+    kind: interactive
+  - id: taoffice-word-context-paste
+    selector: '[data-testid="taoffice-word-context-paste"]'
+    kind: interactive
+  - id: taoffice-word-context-select-all
+    selector: '[data-testid="taoffice-word-context-select-all"]'
+    kind: interactive
+  - id: taoffice-word-context-bold
+    selector: '[data-testid="taoffice-word-context-bold"]'
+    kind: interactive
+  - id: taoffice-word-context-italic
+    selector: '[data-testid="taoffice-word-context-italic"]'
+    kind: interactive
+  - id: taoffice-word-context-underline
+    selector: '[data-testid="taoffice-word-context-underline"]'
+    kind: interactive
+  - id: taoffice-word-context-align
+    selector: '[data-testid="taoffice-word-context-align"]'
+    kind: interactive
+  - id: taoffice-word-context-align-left
+    selector: '[data-testid="taoffice-word-context-align-left"]'
+    kind: interactive
+  - id: taoffice-word-context-align-center
+    selector: '[data-testid="taoffice-word-context-align-center"]'
+    kind: interactive
+  - id: taoffice-word-context-align-right
+    selector: '[data-testid="taoffice-word-context-align-right"]'
+    kind: interactive
+  - id: taoffice-word-context-align-both
+    selector: '[data-testid="taoffice-word-context-align-both"]'
+    kind: interactive
+  - id: taoffice-word-context-indent-increase
+    selector: '[data-testid="taoffice-word-context-indent-increase"]'
+    kind: interactive
+  - id: taoffice-word-context-indent-decrease
+    selector: '[data-testid="taoffice-word-context-indent-decrease"]'
+    kind: interactive
+  - id: taoffice-word-context-comment
+    selector: '[data-testid="taoffice-word-context-comment"]'
+    kind: interactive
+  - id: taoffice-word-context-track-change
+    selector: '[data-testid="taoffice-word-context-track-change"]'
+    kind: interactive
+  - id: taoffice-word-context-caption
+    selector: '[data-testid="taoffice-word-context-caption"]'
+    kind: interactive
+  - id: taoffice-word-context-save-picture
+    selector: '[data-testid="taoffice-word-context-save-picture"]'
+    kind: interactive
   - id: taoffice-project-schedule
     selector: '[data-testid="taoffice-project-schedule"]'
     kind: display
@@ -19218,6 +19476,57 @@ controls:
     kind: interactive
   - id: taoffice-pdf-rotate
     selector: '[data-testid="taoffice-pdf-rotate"]'
+    kind: interactive
+  - id: taoffice-pdf-context-menu
+    selector: '[data-testid="taoffice-pdf-context-menu"]'
+    kind: display
+  - id: taoffice-pdf-context-copy
+    selector: '[data-testid="taoffice-pdf-context-copy"]'
+    kind: interactive
+  - id: taoffice-pdf-context-highlight
+    selector: '[data-testid="taoffice-pdf-context-highlight"]'
+    kind: interactive
+  - id: taoffice-pdf-context-underline
+    selector: '[data-testid="taoffice-pdf-context-underline"]'
+    kind: interactive
+  - id: taoffice-pdf-context-strikeout
+    selector: '[data-testid="taoffice-pdf-context-strikeout"]'
+    kind: interactive
+  - id: taoffice-pdf-context-rotate-right
+    selector: '[data-testid="taoffice-pdf-context-rotate-right"]'
+    kind: interactive
+  - id: taoffice-pdf-context-rotate-left
+    selector: '[data-testid="taoffice-pdf-context-rotate-left"]'
+    kind: interactive
+  - id: taoffice-pdf-context-select-tool
+    selector: '[data-testid="taoffice-pdf-context-select-tool"]'
+    kind: interactive
+  - id: taoffice-pdf-context-hand-tool
+    selector: '[data-testid="taoffice-pdf-context-hand-tool"]'
+    kind: interactive
+  - id: taoffice-pdf-context-fit
+    selector: '[data-testid="taoffice-pdf-context-fit"]'
+    kind: interactive
+  - id: taoffice-pdf-context-find
+    selector: '[data-testid="taoffice-pdf-context-find"]'
+    kind: interactive
+  - id: taoffice-pdf-context-toggle-nav
+    selector: '[data-testid="taoffice-pdf-context-toggle-nav"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-rotate-right
+    selector: '[data-testid="taoffice-pdf-thumb-rotate-right"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-rotate-left
+    selector: '[data-testid="taoffice-pdf-thumb-rotate-left"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-move-earlier
+    selector: '[data-testid="taoffice-pdf-thumb-move-earlier"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-move-later
+    selector: '[data-testid="taoffice-pdf-thumb-move-later"]'
+    kind: interactive
+  - id: taoffice-pdf-thumb-delete
+    selector: '[data-testid="taoffice-pdf-thumb-delete"]'
     kind: interactive
   - id: taoffice-pdf-page-error
     selector: '[data-testid="taoffice-pdf-page-error"]'
@@ -20197,6 +20506,9 @@ controls:
     kind: interactive
   - id: notepad-status-readonly
     selector: '[data-testid="notepad-status-readonly"]'
+    kind: interactive
+  - id: notepad-menu-item-file-open
+    selector: '[data-testid="notepad-menu-item-file.open"]'
     kind: interactive
   - id: notepad-menu-item-file-open-with
     selector: '[data-testid="notepad-menu-item-file.openWith"]'

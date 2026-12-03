@@ -38,6 +38,7 @@ export function usePdfTextSelection(viewport, ribbon, enabled) {
 
     function inRibbon(target) {
       if (ribbon.current?.contains(target)) return true;
+      if (target?.closest?.('[data-testid="taoffice-pdf-context-menu"]')) return true;
       const menu = target?.closest?.('[role="menu"][id]');
       const triggers = ribbon.current?.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"][aria-controls]');
       return Boolean(menu && triggers && Array.from(triggers).some((trigger) => trigger.getAttribute("aria-controls") === menu.id));
@@ -63,6 +64,7 @@ export function usePdfTextSelection(viewport, ribbon, enabled) {
     }
 
     function onPointerDown(event) {
+      if (event.button === 2) return;
       if (!inRibbon(event.target)) clear();
     }
 

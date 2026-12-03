@@ -670,11 +670,27 @@
         },
         "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
         "assert_office_package": {
-          "type": "object", "additionalProperties": false, "required": ["file", "xml"],
+          "type": "object", "additionalProperties": false, "required": ["file"],
+          "anyOf": [{"required": ["xml"]}, {"required": ["slides"]}],
           "properties": {
             "file": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
             "preserve_parts": {"type": "array", "items": {"type": "string"}},
             "preserve_xml": {"type": "array", "items": {"type":"object","required":["part","xpath"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"}}}},
+            "attributes": {"type": "array", "items": {"type":"object","required":["part","xpath","name","value"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"name":{"type":"string"},"value":{"type":["string","null"]}}}},
+            "slide_count": {"type": "integer", "minimum": 1},
+            "slides": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object", "required": ["index"], "additionalProperties": false,
+                "properties": {
+                  "index": {"type": "integer", "minimum": 1},
+                  "hidden": {"type": "boolean"},
+                  "notes": {"type": "array", "items": {"type": "string"}},
+                  "xml": {"type": "array", "minItems": 1, "items": {"type":"object","required":["xpath","values"],"additionalProperties":false,"properties":{"xpath":{"type":"string"},"values":{"type":"array","items":{"type":"string"}}}}},
+                  "node_counts": {"type": "array", "minItems": 1, "items": {"type":"object","required":["xpath","count"],"additionalProperties":false,"properties":{"xpath":{"type":"string"},"count":{"type":"integer","minimum":0}}}}
+                }
+              }
+            },
             "xml": {"type": "array", "minItems": 1, "items": {"type":"object","required":["part","xpath","values"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"values":{"type":"array","items":{"type":"string"}}}}}
           }
         },

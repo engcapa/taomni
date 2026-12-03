@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-03, UI-PAT-15, UI-ZOOM-02]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-FOC-03, UI-PAT-15, UI-POP-01, UI-ZOOM-02]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -54,6 +54,44 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="underline"] line', equal: 2}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - screenshot: pdf-reading-tools.png
+- press: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', key: Enter}
+- click: '[data-testid="taoffice-pdf-hand-tool"]'
+- right_click: '[data-testid="taoffice-pdf-viewport"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-context-hand-tool"]', name: aria-checked, equals: 'true'}
+- screenshot: pdf-page-context.png
+- click: '[data-testid="taoffice-pdf-context-rotate-right"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-rotation="90"][data-ready="true"]'
+- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- click: '[data-testid="taoffice-pdf-context-rotate-left"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-rotation="0"][data-ready="true"]'
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- click: '[data-testid="taoffice-pdf-context-select-tool"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-select-tool"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- click: '[data-testid="taoffice-pdf-context-hand-tool"]'
+- assert_attribute: {selector: '[data-testid="taoffice-pdf-hand-tool"]', name: aria-pressed, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- click: '[data-testid="taoffice-pdf-context-toggle-nav"]'
+- wait_for: {selector: '[data-testid="taoffice-pdf-thumbnails"]', state: detached}
+- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
+- click: '[data-testid="taoffice-pdf-context-toggle-nav"]'
+- wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]'
+- right_click: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]'
+- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
+- assert_visible: '[data-testid="taoffice-pdf-thumb-move-earlier"]'
+- screenshot: pdf-thumb-context.png
+- press: {selector: '[data-testid="taoffice-pdf-context-menu"]', key: Escape}
+- wait_for: {selector: '[data-testid="taoffice-pdf-context-menu"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]'
+- press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="2"]', key: Shift+F10}
+- click: '[data-testid="taoffice-pdf-thumb-move-earlier"]'
+- wait_for: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"][data-source-page="2"]'
+- press: {selector: '[data-testid="taoffice-pdf-thumbnail"][data-page="1"]', key: Shift+F10}
+- click: '[data-testid="taoffice-pdf-thumb-rotate-right"]'
+- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-source-page="2"][data-rotation="90"][data-ready="true"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -84,6 +122,26 @@ verification:
     - {step: 35, expectation: Activating underline adds marks to both selected lines.}
     - {step: 36, expectation: The source PDF matches its original file digest before saving.}
     results: [28, 29, 31, 33, 35, 36]
+  - id: page-and-thumbnail-context-menus
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Page surface and thumbnail context menus support right-click and Shift+F10 to rotate views, switch tools, toggle navigation, reorder pages, and restore focus on Escape without modifying the file on disk.
+    actions: [40, 44, 47, 48, 50, 51, 53, 54, 56, 57, 59, 60, 62, 66, 69, 70, 72, 73]
+    checkpoints:
+    - {step: 41, expectation: Right-clicking the PDF page surface opens the page context menu.}
+    - {step: 42, expectation: The page context menu marks Hand tool as checked.}
+    - {step: 45, expectation: Rotate right turns the current page view to 90 degrees.}
+    - {step: 46, expectation: Focus returns to the PDF viewport after page rotation.}
+    - {step: 49, expectation: Rotate left returns the current page view to 0 degrees.}
+    - {step: 52, expectation: Selecting Select text from the page menu updates the Home ribbon toggle.}
+    - {step: 55, expectation: Selecting Hand tool from the page menu updates the Home ribbon toggle.}
+    - {step: 58, expectation: Hide navigation pane closes the page thumbnails rail.}
+    - {step: 61, expectation: Show navigation pane reopens the page thumbnails rail.}
+    - {step: 63, expectation: Right-clicking thumbnail 2 opens the thumbnail context menu.}
+    - {step: 68, expectation: Escape closes the thumbnail menu and restores focus to thumbnail 2.}
+    - {step: 71, expectation: Move page earlier reorders source page 2 into position 1.}
+    - {step: 74, expectation: Rotate page right rotates source page 2 to 90 degrees.}
+    - {step: 75, expectation: Unsaved page and thumbnail context actions keep the disk PDF unchanged.}
+    results: [41, 42, 45, 46, 49, 52, 55, 58, 61, 63, 68, 71, 74, 75]
   visual:
   - {check: PDF text selection and annotation view, method: automated, reason: The screenshot captures the marks after a reading-tool switch.}
   native:

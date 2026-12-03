@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
 timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
@@ -78,6 +78,87 @@ steps:
       document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().right <
       document.querySelector('.taoffice-word-bullet [data-word-paragraph]').getBoundingClientRect().left
 - assert_no_runtime_errors: null
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- assert_illustrated_picture: metafiles
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"]', key: Control+End, macos_key: Meta+ArrowDown}
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Illustrated appendix}
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: ''}
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
+- press: {selector: '[data-testid="taoffice-document-save"]:enabled', key: Enter}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
+- assert_illustrated_picture: metafiles
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: End}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- press: {key: x}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendixx}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Shift+F10}
+- wait_for: '[data-testid="taoffice-word-context-menu"]'
+- press: {selector: '[data-testid="taoffice-word-context-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- click: '[data-testid="taoffice-word-context-select-all"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- click: '[data-testid="taoffice-word-context-bold"]'
+- wait_for: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"] [data-word-bold]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-context-bold"]', name: aria-checked, equals: 'true'}
+- click: '[data-testid="taoffice-word-context-align"]'
+- wait_for: '[data-testid="taoffice-word-context-align-center"]'
+- click: '[data-testid="taoffice-word-context-align-center"]'
+- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', property: text-align, equals: center}
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- click: '[data-testid="taoffice-word-context-cut"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: ''}
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- click: '[data-testid="taoffice-word-context-paste"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendixx}
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img:first-of-type'
+- wait_for: '[data-testid="taoffice-word-context-menu"]'
+- screenshot: word-picture-context.png
+- click: '[data-testid="taoffice-word-context-caption"]'
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Picture menu caption}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="project-costs.docx"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- wait_for: '[data-testid="taoffice-word-context-menu"]'
+- screenshot: word-table-context.png
+- click: '[data-testid="taoffice-word-context-select-all"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- click: '[data-testid="taoffice-word-context-bold"]'
+- wait_for: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] [data-word-bold]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- click: '[data-testid="taoffice-word-context-comment"]'
+- wait_for: '[data-testid="taoffice-word-comment-dialog"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: 'Visión 2026'}
+- press: {selector: '[data-testid="taoffice-word-comment-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"][contenteditable="true"]'
+- click: '[data-testid="taoffice-word-context-indent-increase"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"][contenteditable="true"]'
+- click: '[data-testid="taoffice-word-context-indent-decrease"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -127,6 +208,47 @@ verification:
     - {step: 61, expectation: All fourteen list paragraphs display a marker.}
     - {step: 62, expectation: The first visible marker sits before its editable text.}
     results: [61, 62]
+  - id: split-picture-paragraph
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Create a caption after the original pictures with Enter, edit it, use the ribbon and reopen the saved document.
+    actions: [66, 68, 69, 72, 73, 75, 77, 79, 80, 81]
+    checkpoints:
+    - {step: 70, expectation: "Enter focuses the new paragraph following the drawings."}
+    - {step: 71, expectation: "Five pictures remain together in their original paragraph."}
+    - {step: 74, expectation: "Undo removes the caption."}
+    - {step: 76, expectation: "Redo restores the caption."}
+    - {step: 82, expectation: "The caption is editable after saving and reopening."}
+    - {step: 83, expectation: "All public picture formats render again after reopening."}
+    results: [70, 71, 74, 76, 82, 83]
+  - id: escape-continues-editing
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Escape in an ordinary DOCX keeps the insertion point in its paragraph and accepts the next character.
+    actions: [84, 85, 87, 89]
+    checkpoints:
+    - {step: 86, expectation: The caption keeps keyboard focus.}
+    - {step: 88, expectation: The character was appended at the caret.}
+    - {step: 90, expectation: Save clears the dirty flag.}
+    results: [86, 88, 90]
+  - id: word-context-menus
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Body, inline picture, and table cell context menus open from pointer or Shift+F10, execute formatting/clipboard/caption/comment/indent commands, and return focus on Escape.
+    actions: [92, 94, 96, 97, 98, 99, 101, 103, 105, 107, 108, 110, 111, 113, 116, 119, 120, 125, 128, 129, 130, 132, 133, 136, 138, 139, 140, 141, 142]
+    checkpoints:
+    - {step: 93, expectation: Shift+F10 opens the body paragraph context menu.}
+    - {step: 95, expectation: Escape closes the menu and restores focus to the body paragraph.}
+    - {step: 100, expectation: Bold from the context menu marks the selected paragraph text.}
+    - {step: 102, expectation: Reopening the menu shows Bold checked.}
+    - {step: 106, expectation: Center alignment from the context submenu aligns the paragraph.}
+    - {step: 109, expectation: Cut clears the selected text.}
+    - {step: 112, expectation: Paste restores the cut text into the paragraph.}
+    - {step: 117, expectation: Picture Insert caption focuses the new paragraph following the five drawings.}
+    - {step: 118, expectation: All five drawings remain intact in the original paragraph.}
+    - {step: 121, expectation: Saving the picture menu caption clears the dirty state.}
+    - {step: 131, expectation: Table cell Select cell and Bold mark the table cell text.}
+    - {step: 135, expectation: Table cell Insert comment opens the comment modal anchored to the selected cell text.}
+    - {step: 137, expectation: Escape closes the comment modal and returns focus to the table cell.}
+    - {step: 143, expectation: Saving the table cell formatting clears the dirty state.}
+    results: [93, 95, 100, 102, 106, 109, 112, 117, 118, 121, 131, 135, 137, 143]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

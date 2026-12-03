@@ -109,8 +109,11 @@ export function wordBodyPictures(model, parts, part = "word/document.xml", urls)
     let spans = 0;
     let offset = 0;
     const pictures = [];
+    let objectIndex = -1;
     const selectedBranches = new Map();
     for (const node of paragraph.getElementsByTagName("*")) {
+      if (node.namespaceURI === model.ns && ["drawing", "pict"].includes(node.localName)
+        && node.parentElement?.localName === "r" && node.parentElement.parentElement === paragraph) objectIndex++;
       if (node.localName === "t" && node.namespaceURI === model.ns) {
         spans++;
         offset += node.textContent.length;
@@ -134,7 +137,7 @@ export function wordBodyPictures(model, parts, part = "word/document.xml", urls)
       if (!src) continue;
       if (alternate) selectedBranches.set(alternate, branch);
       const properties = frame && Array.from(frame.children).find(child => child.localName === "docPr");
-      pictures.push({ path, src, offset, spans, width, height, style: anchoredStyle(frame),
+      pictures.push({ path, src, objectIndex, offset, spans, width, height, style: anchoredStyle(frame),
         alt: properties?.getAttribute("descr") || properties?.getAttribute("name") || path.split("/").at(-1) });
     }
     if (pictures.length) byParagraph.set(index, pictures);
@@ -165,6 +168,8 @@ export function insertWordPictures(editor, pictures) {
   for (const picture of [...pictures].reverse()) {
     const img = owner.createElement("img");
     img.src = picture.src;
+    img.dataset.wordObject = String(picture.objectIndex);
+    img.dataset.wordPicturePath = picture.path;
     img.alt = picture.alt;
     img.draggable = false;
     img.className = "taoffice-word-picture";

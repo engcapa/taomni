@@ -396,6 +396,11 @@
   box-shadow: inset 0 0 0 2px var(--taomni-accent);
 }
 
+.taoffice-excel-grid td[data-cut-cell="true"] {
+  outline: 1.5px dashed var(--taomni-accent);
+  outline-offset: -2px;
+}
+
 .taoffice-excel-grid th[data-active-header="true"] {
   background: var(--taomni-selected);
   box-shadow: inset 0 -1px var(--taomni-accent);
@@ -517,4 +522,19 @@
 .taoffice-excel-grid table[data-gridlines="false"] td {
   border-right-color: transparent;
   border-bottom-color: transparent;
+}
+
+.taoffice-excel-grid th[data-row-index],
+.taoffice-excel-grid th[data-col-index] {
+  cursor: pointer;
+}
+
+.taoffice-excel-dialog-field {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px;
+}
+
+.taoffice-excel-dialog-field .taomni-input {
+  width: 100%;
 }

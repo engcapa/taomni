@@ -1,7 +1,7 @@
 import {
   AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChevronDown, Grid3x3, Italic, List, PaintBucket, PanelBottom, Pipette, Square, SquareDashed,
-  Strikethrough, Underline, WrapText,
+  Baseline, Bold, ChevronDown, DecimalsArrowLeft, DecimalsArrowRight, Grid3x3, Italic, List, PaintBucket, PanelBottom, Pipette,
+  Square, SquareDashed, Strikethrough, TableCellsMerge, Underline, WrapText,
 } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
@@ -142,9 +142,10 @@ function AlignmentAxis({ label, title, field, choices, testId, state, unavailabl
   </div>;
 }
 
-export function WorkbookAlignment({ label, state, unavailable, apply }) {
+export function WorkbookAlignment({ label, state, unavailable, apply, merged, onMerge }) {
   const wrapped = state.textWrapping.mixed ? "mixed" : state.textWrapping.value === "wrap";
   const wrapTitle = label("自动换行", "Wrap text");
+  const mergeTitle = merged ? label("取消合并单元格", "Unmerge cells") : label("合并单元格", "Merge cells");
   return <div className="taoffice-excel-ribbon-stack">
     <div className="taoffice-excel-format-group">
       <AlignmentAxis label={label} title={label("垂直对齐", "Vertical alignment")} field="verticalAlignment"
@@ -156,10 +157,29 @@ export function WorkbookAlignment({ label, state, unavailable, apply }) {
         onClick={() => { if (!unavailable) void apply("textWrapping", state.textWrapping.value === "wrap" ? "overflow" : "wrap"); }}>
         <WrapText size={15} aria-hidden="true" />
       </IconButton>
+      <IconButton className="taoffice-ribbon-icon" label={mergeTitle} hint={unavailable || mergeTitle}
+        aria-disabled={!!unavailable || undefined} aria-pressed={merged}
+        data-testid="taoffice-excel-merge"
+        onClick={() => { if (!unavailable) onMerge(); }}>
+        <TableCellsMerge size={15} aria-hidden="true" />
+      </IconButton>
     </div>
     <AlignmentAxis label={label} title={label("水平对齐", "Horizontal alignment")} field="horizontalAlignment"
       choices={horizontalAlignments} testId="taoffice-excel-alignment" fallback="left"
       state={state.horizontalAlignment} unavailable={unavailable} apply={apply} />
+  </div>;
+}
+
+export function WorkbookDecimalButtons({ label, unavailable, onChange }) {
+  return <div className="taoffice-excel-format-group" role="group" aria-label={label("小数位数", "Decimal places")}>
+    {[["increase", "increaseDecimal", "增加小数位数", "Increase decimal places", DecimalsArrowRight],
+      ["decrease", "decreaseDecimal", "减少小数位数", "Decrease decimal places", DecimalsArrowLeft]].map(([id, format, zh, en, Icon]) => (
+      <IconButton key={format} className="taoffice-ribbon-icon" label={label(zh, en)} hint={unavailable || label(zh, en)}
+        aria-disabled={!!unavailable || undefined}
+        data-testid={`taoffice-excel-decimal-${id}`}
+        onClick={() => { if (!unavailable) onChange(format); }}>
+        <Icon size={15} aria-hidden="true" />
+      </IconButton>))}
   </div>;
 }
 

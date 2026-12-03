@@ -7,7 +7,7 @@ import { PdfThumbnails } from "./PdfThumbnails.jsx";
 const { React } = globalThis.__taomniHost;
 
 export function PdfNavigationRail({ pdf, layout, page, active, formRevision, mode, focusPanel,
-  onSelectPage, onGoSource, onClose, onMode, label }) {
+  onSelectPage, onGoSource, onClose, onMode, onThumbnailContextMenu, label }) {
   const id = React.useId();
   const tabs = [
     { mode: "thumbnails", label: label("缩略图", "Thumbnails"), testId: "taoffice-pdf-rail-thumbnails" },
@@ -37,7 +37,7 @@ export function PdfNavigationRail({ pdf, layout, page, active, formRevision, mod
       aria-labelledby={`${id}-${tab.mode}`} className="taoffice-pdf-rail-panel" hidden={mode !== tab.mode}>
       {tab.mode === mode && (mode === "thumbnails"
         ? <PdfThumbnails pdf={pdf} layout={layout} page={page} active={active} initialFocus={focusPanel}
-          formRevision={formRevision} onSelect={onSelectPage} label={label} />
+          formRevision={formRevision} onSelect={onSelectPage} onContextMenu={onThumbnailContextMenu} label={label} />
         : <PdfOutline pdf={pdf} initialFocus={focusPanel} onGo={onGoSource} label={label} />)}
     </div>)}
   </aside>;

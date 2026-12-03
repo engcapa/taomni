@@ -17,6 +17,8 @@ import { includesWorkbookPoint, pivotDestination, pivotHeaders, pivotWriteValues
 import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } from "./workbookStyles.js";
 import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
 import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
+import { applyStagingStructure, buildSheetMutationOp } from "./workbookStructure.js";
+import { planCellMerge } from "./workbookMerge.js";
 
 export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
 export const MAX_BATCH_CELLS = 4096;
@@ -155,6 +157,7 @@ export class WorkbookSession {
 
   state() {
     return { revision: this.revision, identity: this.states[this.position].identity,
+      sheets: this.sheets,
       canUndo: this.position > 0, canRedo: this.position + 1 < this.states.length };
   }
 
@@ -167,8 +170,13 @@ export class WorkbookSession {
     const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
     const styles = projectWorkbookStyles(this.handle, index, { row, column }, end, this.context.normalFont);
     const { frozenRows, frozenCols } = this.handle.sheetInfoFor(index);
-    const columnWidths = Array.from({ length: end.column - column + 1 }, (_, offset) =>
-      Math.max(24, Math.ceil(this.handle.cellRect(index, 0, column + offset).w)));
+    const hiddenColumns = [];
+    const columnWidths = [];
+    for (let offset = 0; offset <= end.column - column; offset++) {
+      const width = this.handle.cellRect(index, 0, column + offset).w;
+      if (width === 0) hiddenColumns.push(column + offset);
+      columnWidths.push(Math.max(24, Math.ceil(width)));
+    }
     const hiddenRows = [];
     const rowHeights = [];
     for (let current = row; current <= end.row; current++) {
@@ -201,7 +209,7 @@ export class WorkbookSession {
       return this.readBlock(sheetId, rule.start, rule.end).flatMap((line) =>
         line.flatMap(({ value }) => value.kind === "number" ? [value.value] : []));
     });
-    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenRows, rowHeights, charts, pivots,
+    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenColumns, hiddenRows, rowHeights, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
@@ -230,13 +238,32 @@ export class WorkbookSession {
   pasteSelection({ revision, sheetId, start, copy }) {
     this.checkRevision(revision);
     this.sheetIndex(sheetId);
-    const { origin, inputs } = copy;
+    const { origin, inputs, cut } = copy;
     const width = inputs[0]?.length ?? 0;
     rectangle(origin, inputs.length, width);
     rectangle(start, inputs.length, width);
+    if (cut && cut.sheetId === sheetId && cut.start.row === start.row && cut.start.column === start.column) {
+      return this.state();
+    }
     const formulas = [];
     const steps = [];
     const targets = [];
+    if (cut) {
+      this.sheetIndex(cut.sheetId);
+      const destEnd = { row: start.row + inputs.length - 1, column: start.column + width - 1 };
+      for (let row = cut.start.row; row <= cut.end.row; row++) {
+        for (let column = cut.start.column; column <= cut.end.column; column++) {
+          if (this.restrictedTableCell(cut.sheetId, row, column)) {
+            throw new Error("The range contains a table heading or total.");
+          }
+          const overlaps = cut.sheetId === sheetId && row >= start.row && row <= destEnd.row
+            && column >= start.column && column <= destEnd.column;
+          if (!overlaps) {
+            steps.push({ op: "setCellInputs", target: rangeTarget(cut.sheetId, { row, column }, { row, column }), inputs: [[""]] });
+          }
+        }
+      }
+    }
     inputs.forEach((line, row) => {
       if (line.length !== width) throw new Error("Enter a rectangular cell range.");
       line.forEach(({ value, formula }, column) => {
@@ -246,19 +273,25 @@ export class WorkbookSession {
         }
         const target = rangeTarget(sheetId, point, point);
         if (formula) {
-          targets.push(target);
-          formulas.push({ formula,
-            from: { row: origin.row + row, col: origin.column + column },
-            to: { row: point.row, col: point.column } });
+          if (cut) {
+            steps.push({ op: "setFormulas", target, formulas: [[formula]] });
+          } else {
+            targets.push(target);
+            formulas.push({ formula,
+              from: { row: origin.row + row, col: origin.column + column },
+              to: { row: point.row, col: point.column } });
+          }
         } else {
           steps.push({ op: "setCellValues", target, values: [[value]] });
         }
       });
     });
-    translateFormulasOn(this.handle, formulas).forEach((result, index) => {
-      if (!result.ok) throw new Error("Cannot translate a copied formula: " + result.error);
-      steps.push({ op: "setFormulas", target: targets[index], formulas: [[result.formula]] });
-    });
+    if (formulas.length) {
+      translateFormulasOn(this.handle, formulas).forEach((result, index) => {
+        if (!result.ok) throw new Error("Cannot translate a copied formula: " + result.error);
+        steps.push({ op: "setFormulas", target: targets[index], formulas: [[result.formula]] });
+      });
+    }
     return this.applyBatch(steps);
   }
 
@@ -309,10 +342,11 @@ export class WorkbookSession {
   }
 
   format({ revision, sheetId, start, end, format }) {
-    this.checkRevision(revision);
-    this.sheetIndex(sheetId);
+    this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
-    if (!["automatic", "currency", "percent"].includes(format)) throw new Error("Choose a supported number format.");
+    if (!["automatic", "currency", "percent", "increaseDecimal", "decreaseDecimal"].includes(format)) {
+      throw new Error("Choose a supported number format.");
+    }
     const style = format === "percent" ? { type: "custom", pattern: "0%" } : format;
     return this.applyBatch([{ op: "setNumberFormat", target: rangeTarget(sheetId, start, end), format: style }], true);
   }
@@ -348,6 +382,21 @@ export class WorkbookSession {
     return this.applyBatch(steps, true);
   }
 
+  mergeCells({ revision, sheetId, start, end }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
+    const merges = this.handle.mergedRanges(index, workbookRangeAddress(start, end));
+    if (!merges.length && start.row === end.row && start.column === end.column) return this.state();
+    const selection = { start, end };
+    const blocked = this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, selection))
+      || this.context.pivots.some((pivot) => pivot.sheetId === sheetId && rectanglesOverlap(pivot.bounds, selection));
+    const ops = planCellMerge({ index, start, end, merges, blocked,
+      values: merges.length || blocked ? [] : this.readBlock(sheetId, start, end) });
+    if (!this.handle.applyOps(ops).applied) throw new Error("The workbook could not change the merged range.");
+    this.advance();
+    return this.state();
+  }
+
   freeze({ revision, sheetId, frozen }) {
     this.checkRevision(revision);
     const index = this.sheetIndex(sheetId);
@@ -366,6 +415,76 @@ export class WorkbookSession {
       { type: "setColWidth", sheet: index, col: first + offset, width }
     ));
     if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  setRowHeight({ revision, sheetId, first, last, height }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!Number.isFinite(height) || height < 6 || height > 409) throw new Error("Enter a row height between 6 and 409.");
+    rectangle({ row: first, column: 0 }, last - first + 1, 1);
+    const operations = Array.from({ length: last - first + 1 }, (_, offset) => (
+      { type: "setRowHeight", sheet: index, row: first + offset, height }
+    ));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  setRowsHidden({ revision, sheetId, rows, hidden }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!Array.isArray(rows) || !rows.length) return this.state();
+    const operations = rows.map((row) => ({ type: "setRowVisibility", sheet: index, row, hidden: Boolean(hidden) }));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  setColumnsHidden({ revision, sheetId, columns, hidden }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!Array.isArray(columns) || !columns.length) return this.state();
+    const operations = columns.map((col) => ({ type: "setColVisibility", sheet: index, col, hidden: Boolean(hidden) }));
+    if (this.handle.applyOps(operations).applied) this.advance();
+    return this.state();
+  }
+
+  mutateRowsOrColumns({ revision, sheetId, op, at, count = 1 }) {
+    const index = this.checkWritableSheet(revision, sheetId);
+    if (!["insertRows", "deleteRows", "insertCols", "deleteCols"].includes(op)
+      || !Number.isInteger(at) || at < 0 || !Number.isInteger(count) || count < 1 || count > 64) {
+      throw new Error("Invalid row or column operation.");
+    }
+    return this.adoptStructure([{ type: op, sheet: index, at, count }], { allowSheetChange: false });
+  }
+
+  mutateSheet({ revision, action, index, to, name }) {
+    this.checkRevision(revision);
+    const ops = buildSheetMutationOp({
+      action, index, to, name, sheets: this.sheets,
+      allNames: this.handle.sheetInfo().sheetNames,
+      resolveIndex: (visibleIndex) => {
+        const target = this.sheets[visibleIndex];
+        if (!target) throw new Error("The worksheet is unavailable.");
+        return this.sheetIndex(target.sheetId);
+      },
+    });
+    return ops ? this.adoptStructure(ops, { allowSheetChange: true }) : this.state();
+  }
+
+  adoptStructure(ops, { allowSheetChange = false } = {}) {
+    const bytes = applyStagingStructure({
+      currentBytes: this.save({ revision: this.revision }),
+      ops, openWorkbook, packageParts, samePart, samePackageMetadata,
+    });
+    const context = workbookContext(bytes);
+    try {
+      if (!allowSheetChange) {
+        const sameSheets = this.sheets.length === context.sheets.length && this.sheets.every(({ sheetId, name }, idx) =>
+          sheetId === context.sheets[idx].sheetId && name === context.sheets[idx].name);
+        if (!sameSheets) throw new Error("The workbook operation did not preserve the worksheet list.");
+      }
+      this.advance({ context, filters: new Map(), charts: [], engineChanged: false });
+    } catch (error) {
+      context.handle.dispose();
+      throw error;
+    }
     return this.state();
   }
 

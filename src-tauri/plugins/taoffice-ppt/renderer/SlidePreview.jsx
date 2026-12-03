@@ -29,7 +29,7 @@ function isSameSlide(previous, next) {
 }
 
 export function SlidePreview({ bytes, slide, width, height, description, label, titles, slideIds, active, select, reorder,
-  platform, changeStructure, canvas, transition, onImageReady, sidePanel, view, notes, workspace, children }) {
+  platform, changeStructure, thumbnailActions, canvas, transition, onImageReady, sidePanel, view, notes, workspace, children }) {
   const frame = useRef(null);
   const previewImage = useRef(null);
   const [previewedTransition, setPreviewedTransition] = useState(null);
@@ -195,14 +195,14 @@ export function SlidePreview({ bytes, slide, width, height, description, label, 
     description={description} busy={busy}>
     {(extent) => canvas ? <SlideCanvas key={slideId} extent={extent} active={active}
       onEditing={setEditor} boxes={canvas.boxes} draft={canvas.draft} requested={canvas.requested}
-      connector={canvas.connector} connections={canvas.connections}
+      connector={canvas.connector} connections={canvas.connections} actions={canvas.actions}
       onSelect={canvas.onSelect} textCommands={canvas.textCommands} dimensions={canvas.dimensions} path={slideId} busy={canvas.busy}
       platform={platform} label={label}>{content}</SlideCanvas> : content}
   </SlideViewport> : null;
   const navigation = (sorter) => <SlideNavigation key={sorter ? "sorter" : "normal"}
       titles={titles} slideIds={slideIds} selected={slide} active={active} thumbnails={thumbnails}
       width={width} height={height} select={select} reorder={reorder} observe={setVisible} label={label}
-      platform={platform} changeStructure={changeStructure} sorter={sorter} />;
+      hiddenSlides={workspace?.hiddenSlides} platform={platform} changeStructure={changeStructure} thumbnailActions={thumbnailActions} sorter={sorter} />;
   const normal = <>
     {titles && navigation()}
     {view ? <div className="taoffice-ppt-center">{alternate || page}{notes}</div>

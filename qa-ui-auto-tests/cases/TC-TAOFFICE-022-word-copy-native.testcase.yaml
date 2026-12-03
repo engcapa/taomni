@@ -83,7 +83,7 @@ steps:
 - assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] .taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]', equals: 'Waiting for approval'}
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:first-child [data-word-paragraph]', key: Tab}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]', key: Escape}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]'
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', key: Enter}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-zoom-reset"]', contains: '100%'}
@@ -124,7 +124,7 @@ verification:
     - {step: 50, expectation: The continuation paragraph remains on the second page.}
     - {step: 51, expectation: The second row preserves the edited cell value.}
     - {step: 53, expectation: Tab moves from the first table cell to the next cell in the same row.}
-    - {step: 55, expectation: Escape returns to the editing mode button.}
+    - {step: 55, expectation: Choosing Reading view focuses the view switch.}
     - {step: 57, expectation: Reset returns the page to its original scale.}
     - {step: 59, expectation: Zoom out changes the status bar to ninety percent.}
     results: [47, 49, 50, 51, 53, 55, 57, 59]

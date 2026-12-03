@@ -1,6 +1,7 @@
 """Read an Office original from the native QA fixture after a real UI save."""
 import hashlib
 import json
+import posixpath
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -16,11 +17,117 @@ NS = {
     "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
     "rel": "http://schemas.openxmlformats.org/package/2006/relationships",
 }
+STRICT_R = "http://purl.oclc.org/ooxml/officeDocument/relationships"
 
 
 def structure(node):
     return (node.tag, sorted(node.attrib.items()), (node.text or "").strip(),
             tuple(structure(child) for child in node))
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def _resolve_target(owner, target):
+    if target.startswith("/"):
+        return target.lstrip("/")
+    return posixpath.normpath(posixpath.join(posixpath.dirname(owner), target))
+
+
+def _relationships(archive, owner):
+    parent, name = posixpath.split(owner)
+    rel_part = posixpath.join(parent, "_rels", f"{name}.rels") if owner else "_rels/.rels"
+    if rel_part not in archive.namelist():
+        return []
+    root = ET.fromstring(archive.read(rel_part))
+    return [node for node in root if _local(node.tag) == "Relationship" and node.get("TargetMode") != "External"]
+
+
+def _presentation_slides(archive):
+    office_doc = next(
+        (_resolve_target("", rel.get("Target", "")) for rel in _relationships(archive, "")
+         if (rel.get("Type") or "").endswith("/officeDocument") and rel.get("Target")),
+        None,
+    )
+    if not office_doc or office_doc not in archive.namelist():
+        raise StepError("Presentation package is missing an officeDocument relationship")
+    pres_root = ET.fromstring(archive.read(office_doc))
+    rel_map = {
+        rel.get("Id"): _resolve_target(office_doc, rel.get("Target", ""))
+        for rel in _relationships(archive, office_doc)
+        if rel.get("Id") and rel.get("Target")
+    }
+    sld_id_lst = next((child for child in pres_root if _local(child.tag) == "sldIdLst"), None)
+    if sld_id_lst is None:
+        raise StepError(f"{office_doc} is missing p:sldIdLst")
+    slides = []
+    for index, node in enumerate((child for child in sld_id_lst if _local(child.tag) == "sldId"), 1):
+        rid = node.get(f"{{{NS['r']}}}id") or node.get(f"{{{STRICT_R}}}id")
+        part = rel_map.get(rid)
+        if not rid or not part or part not in archive.namelist():
+            raise StepError(f"Slide {index} references missing relationship {rid!r}")
+        notes_part = next(
+            (_resolve_target(part, rel.get("Target", "")) for rel in _relationships(archive, part)
+             if (rel.get("Type") or "").endswith("/notesSlide") and rel.get("Target")),
+            None,
+        )
+        slides.append({"index": index, "relationship_id": rid, "part": part, "notes_part": notes_part})
+    return slides
+
+
+def _check_slides(out, args, observed):
+    if "slide_count" not in args and "slides" not in args:
+        return
+    ordered = _presentation_slides(out)
+    if "slide_count" in args:
+        expected_count = args["slide_count"]
+        if len(ordered) != expected_count:
+            raise StepError(f"Presentation slide count: expected {expected_count}, found {len(ordered)}")
+        observed.append({"slide_count": len(ordered), "order": [item["part"] for item in ordered]})
+    for check in args.get("slides", []):
+        index = check["index"]
+        if index < 1 or index > len(ordered):
+            raise StepError(f"Slide {index} out of range (presentation has {len(ordered)} slides)")
+        entry = ordered[index - 1]
+        part = entry["part"]
+        root = ET.fromstring(out.read(part))
+        detail = {"slide": index, "part": part}
+        if "hidden" in check:
+            show = root.get("show")
+            is_hidden = show in ("0", "false")
+            expected_hidden = check["hidden"]
+            if expected_hidden:
+                if show != "0":
+                    raise StepError(f"Slide {index} ({part}) @show: expected '0', found {show!r}")
+            elif is_hidden or show not in (None, "1", "true"):
+                raise StepError(f"Slide {index} ({part}) @show: expected visible, found {show!r}")
+            detail["show"] = show
+            detail["hidden"] = is_hidden
+        if "notes" in check:
+            notes_part = entry["notes_part"]
+            if notes_part is None:
+                values = []
+            else:
+                notes_root = ET.fromstring(out.read(notes_part))
+                values = ["".join(node.itertext()) for node in notes_root.findall(".//p:sp[p:txBody]/p:txBody/a:p/a:r/a:t", NS)]
+            if values != check["notes"]:
+                raise StepError(f"Slide {index} ({part}) notes ({notes_part}): expected {check['notes']!r}, found {values!r}")
+            detail["notes_part"] = notes_part
+            detail["notes"] = values
+        for xml_check in check.get("xml", []):
+            query = xml_check["xpath"]
+            values = ["".join(node.itertext()) for node in root.findall(query, NS)]
+            if values != xml_check["values"]:
+                raise StepError(f"Slide {index} ({part}) {query}: expected {xml_check['values']!r}, found {values!r}")
+            detail.setdefault("xml", []).append({"xpath": query, "values": values})
+        for count_check in check.get("node_counts", []):
+            query = count_check["xpath"]
+            actual = len(root.findall(query, NS))
+            if actual != count_check["count"]:
+                raise StepError(f"Slide {index} ({part}) {query}: expected {count_check['count']} nodes, found {actual}")
+            detail.setdefault("node_counts", []).append({"xpath": query, "count": actual})
+        observed.append(detail)
 
 
 def check_package(saved, reference, args):
@@ -39,7 +146,15 @@ def check_package(saved, reference, args):
             if not before or list(map(structure, before)) != list(map(structure, after)):
                 raise StepError(f"Changed or missing original nodes in {part}: {query}")
             observed.append({"part": part, "xpath": query, "preserved": len(after)})
-        for check in args["xml"]:
+        for check in args.get("attributes", []):
+            part, query, name, expected = (check["part"], check["xpath"], check["name"], check["value"])
+            nodes = ET.fromstring(out.read(part)).findall(query, NS)
+            values = [node.get(name) for node in nodes]
+            if values != [expected] * len(nodes) or not nodes:
+                raise StepError(f"{part} {query} @{name}: expected {expected!r}, found {values!r}")
+            observed.append({"part": part, "xpath": query, "name": name, "value": expected})
+        _check_slides(out, args, observed)
+        for check in args.get("xml", []):
             part, query = check["part"], check["xpath"]
             nodes = ET.fromstring(out.read(part)).findall(query, NS)
             values = ["".join(node.itertext()) for node in nodes]

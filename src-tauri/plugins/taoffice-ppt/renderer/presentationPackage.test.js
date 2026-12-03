@@ -6,6 +6,7 @@ import { createPresentation } from "./createPresentation.js";
 import { openPresentation, presentationPreviewBytes, savePresentationCopy } from "./presentationPackage.js";
 import { moveSlide, SLIDE_ORDER_EDIT } from "./presentationOrder.js";
 import { slideTransitionKey } from "./presentationTransitions.js";
+import { changeSlideVisibility, slideHiddenKey } from "./presentationVisibility.js";
 import { canvasTextBoxes } from "./presentationTextBoxes.js";
 import { shapeFrameKey } from "./presentationTransforms.js";
 import { availableSlideLayouts, currentSlideLayout, slideLayoutKey, slideLayouts } from "./presentationLayouts.js";
@@ -17,6 +18,38 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 function xml(data) { return decoder.decode(data); }
+
+it("persists hidden slides as the native show attribute and restores them", () => {
+  const original = openPresentation(bytes);
+  const slide = original.slides[1];
+  const hiddenEdit = new Map([[slideHiddenKey(slide.path), true]]);
+  const hidden = openPresentation(savePresentationCopy(original, hiddenEdit));
+  expect(hidden.slides[1].hidden).toBe(true);
+  expect(hidden.slides[1].xml).toMatch(/show="0"/u);
+  expect(hidden.parts[original.slides[0].path]).toEqual(original.parts[original.slides[0].path]);
+  const shown = openPresentation(savePresentationCopy(hidden,
+    new Map([[slideHiddenKey(slide.path), false]])));
+  expect(shown.slides[1].hidden).toBe(false);
+  expect(shown.slides[1].xml).not.toMatch(/show="0"/u);
+  expect(changeSlideVisibility(slide.xml, true)).toMatch(/show="0"/u);
+});
+
+it("persists hidden state on the relationship-ordered first slide after reordering", () => {
+  const original = openPresentation(bytes);
+  const reordered = moveSlide(original.slides, 0, 1);
+  const first = reordered[0];
+  const edits = new Map([
+    [SLIDE_ORDER_EDIT, JSON.stringify(reordered.map(({ path }) => path))],
+    [slideHiddenKey(first.path), true],
+  ]);
+  const saved = openPresentation(savePresentationCopy(original, edits));
+  expect(saved.slides.map(({ path }) => path)).toEqual(reordered.map(({ path }) => path));
+  expect(saved.slides[0].hidden).toBe(true);
+  expect(saved.slides[1].hidden).toBe(false);
+  expect(saved.slides[0].xml).toMatch(/show="0"/u);
+  expect(saved.slides[1].xml).not.toMatch(/show="0"/u);
+  expect(saved.parts[reordered[1].path]).toEqual(original.parts[reordered[1].path]);
+});
 
 describe("PPTX presentation packages", () => {
   it("saves an attached connector only in the selected slide and preserves both shape references", () => {

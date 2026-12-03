@@ -22,7 +22,13 @@ self.onmessage = async ({ data }) => {
       case "format": output = session.format(input); break;
       case "style": output = session.style(input); break;
       case "freeze": output = session.freeze(input); break;
+      case "mergeCells": output = session.mergeCells(input); break;
       case "resize": output = session.resize(input); break;
+      case "setRowHeight": output = session.setRowHeight(input); break;
+      case "setRowsHidden": output = session.setRowsHidden(input); break;
+      case "setColumnsHidden": output = session.setColumnsHidden(input); break;
+      case "mutateRowsOrColumns": output = session.mutateRowsOrColumns(input); break;
+      case "mutateSheet": output = session.mutateSheet(input); break;
       case "toggleFilter": output = session.toggleFilter(input); break;
       case "filterValues": output = session.filterValues(input); break;
       case "applyColumnFilter": output = session.applyColumnFilter(input); break;

@@ -98,3 +98,13 @@ Linux Browser 全选集（含 crash-regression、ui-contract）155/155 通过；
 同一真实 128 MiB VariousPictures DOCX 在 0.6.15 签名模块及匹配 Linux QA 核心下连续五次通过 TC-TAOFFICE-161。每次均验证 127 MiB 拒绝、128 MiB 打开、可编辑正文、五个媒体部件、保存、关闭和重开。五次原始 performance.json 位于 geometry-perf-1 至 geometry-perf-5，汇总在 geometry-perf-summary.json。按 nearest rank，首次打开 p50/p95 为 5891/6083 ms，重开为 5776/6385 ms，保存为 6232/6276 ms。200 ms 采样的最高 RSS 为核心 1.21 GiB、WebKitWebProcess 1.75 GiB、WebKitNetworkProcess 0.92 GiB。此前未做媒体测量替换的五次样本渲染进程峰值为 3.33 GiB，不能把两批样本的时延混为同一候选指标。新的测量输入只优化超大图片分页内存，完整 V-05 仍需按设计补齐按键首帧、连续标签切换、跨表公式和四平台包体。
 
 本次新增源码和 0.6.15 签名包已在本地生产构建。当前提交绑定的 0.6.15 签名包又通过了 TC-TAOFFICE-158 成本表完整原生流程，回执在 geometry-word-cost-current/run-*/。Microsoft 365 本体、Windows/macOS 合批回执、G1-G11 和完整 V-06 仍未完成。
+
+### 十、2026-12-03 交接增量：工作区回归与 PPT 隐藏幻灯片
+
+本轮先按用户要求完成 Linux 本机验证。`TC-TAOFFICE-124` Browser 通过，新增了 Tao Notepad 文件菜单真实打开 `notes.txt` 的读回操作。签名 Native 重新生成当前源码 QA release 后，`TC-FILE-OPEN-051`、`TC-TAOFFICE-022`、`TC-TAOFFICE-125`、`TC-TAOFFICE-154` 4/4 通过。回执目录为 `/tmp/taoffice-open-workspaces.ci91tzk7/native-toolbar-2/run-20261203-105722-872422256/`，Browser 回执位于 `/data-raw-hdd/taoffice-linux-evidence-20261203/notepad-menu-browser/run-20261203-105131-305541370/`。控件目录门禁通过，当前 orphan 维持 10，新增 Notepad File Open 已登记。
+
+WPS 采集的隐藏幻灯片入口已经落实到 PPT 0.3.27。功能区「幻灯片放映」页、缩略图右键和排序视图共用 `slideHiddenKey(path)`，缩略图无障碍名称标出 Hidden，放映从头和从当前页都过滤隐藏页。保存时 `presentationPackage.js` 对目标 `ppt/slides/*.xml` 写入或移除 `show="0"`。QA 独立包断言扩展为 `assert_office_package.attributes`，可在 Native 读取 XML 属性。
+
+本轮新增或调整 `TC-TAOFFICE-155` Browser 和 `TC-TAOFFICE-159` Native 的隐藏页步骤，PPT 单元测试 20/20 通过，`pnpm check:refactor` 通过，QA audit gate 通过。PPT 生产构建首次执行因当前工作区缺少离线 `legacy-ppt-wasm` 生成物而中断，不能把该次失败当作产品代码失败。需要使用 `/tmp/taoffice-open-workspaces.ci91tzk7/ppt-wasm` 绑定物料后重跑 Vite build，并以新源码重新打包 0.3.27 签名模块，再执行 155/159 的 Browser、Native 和磁盘读回。
+
+下一步按设计 v2.24 §6.2 TASK-17 先完成 PPT 0.3.27 Linux 签名包与 155/159 复跑，再继续 Word 表格/图片右键、Excel 行列与筛选右键、PDF 页面/标注右键。Windows/macOS 仍按多项 Linux 功能收敛后合批。

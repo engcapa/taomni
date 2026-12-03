@@ -1,0 +1,85 @@
+TaOffice 开发交接｜2026-12-03
+
+一、从这里接手
+
+核心目标｜让 TaOffice 系列的主要功能、界面和操作与 WPS 桌面版高保真对齐，达到生产可用。以本机 WPS 为实机原型，逐项采集功能区的每个按钮、下拉菜单和各类对象的右键菜单，记录可用条件、执行效果和截图。对照时用同一份真实 Office 文件、相同窗口尺寸、字体和缩放。可写 Word、PPT 打开即能所见即所得地编辑，图片、表格和版式在编辑、保存和重开后均应正确呈现。开发者用 Linux Native 用例覆盖常用操作，并将 TaOffice 保存的文件交回 WPS 继续编辑、保存和独立读回。设计中指定的 Microsoft 365 互操作项在对应原应用验收。
+
+本机环境｜Linux Mint 22.3 x86_64，Bash，工作目录 /data-raw-ssd/code-src/person/taomni。开发和测试使用 Node.js 22、pnpm 10。已安装中文 WPS Office 12.1.2.29183，可分别用 wps、et、wpp 打开文字、表格和演示文件。已有参照截图采自 1440×900 X11 桌面。本机先跑 Browser 和匹配源码的签名 Native，Native 使用独立 Xvfb、D-Bus 和 com.taomni.app.qa 配置。Windows、macOS 待多项功能在 Linux 通过后，通过 GitHub Actions 合批验证。
+
+网络代理｜本机访问外网使用 HTTP 代理 http://10.1.0.80:3228 。在需要代理的终端执行以下设置，保留已有绕过项，让 Browser、WebDriver 和 Native 回环服务直连。
+
+  export HTTP_PROXY=http://10.1.0.80:3228 HTTPS_PROXY=http://10.1.0.80:3228
+  export NO_PROXY="localhost,127.0.0.1,::1${NO_PROXY:+,$NO_PROXY}${no_proxy:+,$no_proxy}"
+  export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY"
+
+GitHub｜仓库为 https://github.com/engcapa/taomni ，开发分支为 feat/taoffice-document-modules。本工作站已登录 GitHub CLI，直接复用现有 gh 会话，可用 gh auth status --hostname github.com 核对。换机时用 gh auth login --hostname github.com --web 登录。合批使用 .github/workflows/qa-ui-auto-platforms.yml，传入完整候选提交 SHA。取得运行 ID 后，用 .agents/skills/qa-ui-auto/scripts/ci_live_monitor.py 收集已完成分片和原始回执。
+
+分支 feat/taoffice-document-modules，产品源码 aa34a865d67d3db1912e2502e8ca677023c8eeb3。交接时已核对 GitHub 同名分支指向该 SHA。当前处于开发和验证阶段，尚未达到生产发布条件。
+
+首要事项是修正 PPT 用例 TC-TAOFFICE-159 的首页定位，随后在当前候选上验证隐藏与取消隐藏的完整往返。上一轮真实文件已证明重排后的首页正确写入隐藏属性。当前候选仍需验证取消隐藏、撤销、保存并重开。详见第三节。
+
+总设计以 docs-feature/taoffice-redesign-v2.md v2.24 为准，涉及 TASK-01～21、AC-01～19、V-01～07。逐控件工作包在 §6.2，发布与性能验收在 §8。原交接 docs-feature/taoffice-redesign-v2-handoff-2026-12-02.txt 保留各轮详细记录。
+
+二、各模块已交付到分支的内容
+
+工作区｜Tao Notepad 已移除左上角独立打开按钮，编辑器的「文件 → 打开」可读取所选文件。Word、Excel、PPT、PDF、Project、Visio、Image、Video 八个独立视图打开时就显示顶部工具栏，打开入口为有悬停提示和无障碍名称的文件夹图标。已移除空视图下方多余的功能区页签行。Browser 124 走完八个入口，并验证空 Word 与打开 DOCX 后各只有一个打开图标。Native 125 覆盖系统选择器、取消回焦和直接编辑。相关提交 e2e346e1a。
+
+Word 0.6.17｜可写 DOCX 打开即进入纸面编辑。普通正文按 Esc 后能在原插入点继续输入。已修复带图段落拆段时图片丢失。真实五图 VariousPictures.docx 经 Native 编辑、保存，再用 WPS 打开并继续输入，独立读回保留题注和五个 drawing。微软项目成本表已覆盖金额、列表、批注和表格读回。后续重点是跨段选区、复杂环绕及跨页表格、中文 IME 和正文／表格／图片右键。相关提交 7ba7d2440、fd97d5bc4。
+
+Excel 0.4.23｜在微软 SalesTemplate.xlsx 的 Output 工作表，Tab 与 Shift+Tab 在相邻单元格间移动，F6 可移至名称框。此前已覆盖合并标题、网格图像、色阶、公式、系统剪贴板区域粘贴、撤销重做及保存重开。WPS 继续编辑后读到 C5=5200，G5 保留 SUM(C5:D5)。下一批核对单元格、选区、行列标题和工作表标签右键，以及菜单操作后的选区、公式和表结构。相关提交 464fb7f57。
+
+PPT 0.3.27｜可写 PPTX 打开后可直接在普通画布编辑。缩略图右键可新建、复制、删除。早一版已用实际裁剪图片稿验证重排、独立演讲者备注、图片及保存重开。0.3.27 新增功能区「幻灯片放映 → 隐藏幻灯片」和缩略图右键入口。普通视图、幻灯片浏览和放映读取隐藏状态。当前优先验证第三节场景，再补文字、图片、形状和页背景菜单。相关提交 a8f8caa18、9903fd4c6、aa34a865d。
+
+PDF 0.3.17｜已有手形拖阅、文字选择、标注、表单和页面操作。WPS 实际保存 order-form.pdf 后独立读到 Contact 域为「TaOffice PDF review」。产品侧历史签名专项 146、148 已通过。待在候选上复验跨页表单、标注选区、涂黑后保存重开和恢复，并补页面／选区／缩略图右键。优先用例 018、080、146、148。
+
+其余模块｜Project 0.6.2 已支持 XLSX 交换、工作日历重算和甘特图，AC-13 待用 Microsoft Excel 验证改表后导回，并用已激活的 Windows Project 写出、重开 MPP。Visio 0.4.1 已接入 diagrams.net 编辑器，AC-14/17 待补原应用继续编辑及 Microsoft Visio 读回。Image 0.2.2、Video 0.3.3、Calculator 0.1.1 和核心归档需进入后续集成回归。Image 覆盖原图裁剪、另存和重开，旧 Office 格式及带宏文档覆盖导入、原件保护和恢复。版本取自各模块 module.json。
+
+三、PPT 隐藏页的失败现场和验收条件
+
+Linux 签名用例 TC-TAOFFICE-159 在 9903fd4c6 上使用 Apache POI 的 54542_cropped_bitmap.pptx。用例复制、重排幻灯片，右击当前首页并隐藏，保存原件。第 83 步读到缩略图的 Hidden，第 85 步确认保存完成。第 86 步固定读取 ppt/slides/slide1.xml 的 show，实际为空，用例在这里失败，后续重开步骤未执行。
+
+本次交接独立解包该次 Native 保存的原件。依次读取 ppt/presentation.xml 的 p:sldIdLst 和 ppt/_rels/presentation.xml.rels，得到以下编辑页序。
+
+  第 1 页    rId8    ppt/slides/slide2.xml    show="0"
+  第 2 页    rId9    ppt/slides/slide3.xml    无 show 属性
+  第 3 页    rId2    ppt/slides/slide1.xml    无 show 属性
+
+旧记录中“隐藏仅存在于内存”的判断应纠正。第 86 步检查到了第 3 页。修订 TC-159 和独立读回工具时应通过关系解析第一张幻灯片，同时检查其它页、原图和独立备注。更换成另一个固定文件名仍会在下次重排时误判。
+
+aa34a865d 随后调整了草稿与序列化逻辑。复验时关注 useSlideStructure.js 的 draftPresentation 如何合并 hidden 编辑，以及 PresentationViewer.jsx 的 toggleHidden 传给 draft.edit 的原值。documentDraft.js 依靠原值判定是否移除改动。用干净文件测试「隐藏 → 取消隐藏」后脏标记能否复原，再测试撤销、重做、保存、关闭重开、从头和从当前页放映。用 WPS 重开 Native 写出的同一路径，核对页序、跳过的页和可继续编辑的内容。
+
+aa34a865d 的 PPT 生产 Vite 构建已产出。当前可找到的 0.3.27 签名包来源仍为 9903fd4c6。最后一次核心构建日志未记录成功结束，交接时缺少 release/taomni.qa-identity.json。下一轮用同一候选重新生成 QA release 和签名插件，核对包的 provenance.json 和二进制身份后执行 155/159。
+
+四、WPS 参照与文件大小
+
+本机基准为中文 Linux WPS Office 12.1.2.29183、1440×900 隔离桌面。仓库保留 38 个页签、4 个文件菜单和 17 个对象右键入口的实机记录。可见控件转录共 861 条，文字 249、表格 255、演示 193、PDF 164，同一命令经不同入口出现时分别计数。安装资源另索引了 241 份 .kuip。继续采集二级菜单、对象工具页、悬停名称、只读及选区条件，每项关联截图、实际执行结果、TaOffice 实现和 Native 用例。资料位于 docs-feature/taoffice-research/wps-linux-20261203/README.md、visible-commands.csv、desktop.json。真实样本及许可位于 qa-ui-auto-tests/fixtures/taoffice/README.md。
+
+「设置 → 文件与打开」中的 Office 打开上限默认 128 MiB，可配置 1～512 MiB。Word 0.6.15 在 2c0d6ba0b 用恰好 134217728 字节的五图 VariousPictures 衍生 DOCX 连续五次通过签名 Native 161，覆盖 127 MiB 拒绝、128 MiB 成功打开、编辑、保存、重开和媒体读回。首次打开 p50/p95 为 5891/6083 ms，重开为 5776/6385 ms，保存为 6232/6276 ms。200 ms 采样的核心、WebKit 渲染进程、网络进程峰值分别为 1.21、1.75、0.92 GiB。这批数据对应单个 Word 样本。其它格式、输入到首帧、跨表计算及连续开关标签仍属 V-05。
+
+五、Linux 回执和原始证据
+
+本机 Native 证据根目录为 /tmp/taoffice-open-workspaces.ci91tzk7/，亦可读取 /tmp/taoffice-current-lab 定位。以下路径相对于该根目录。每个 run 目录含 summary.json 和 runner_receipt.json。
+
+  context-native/run-20261203-100519-168676858/         a8f8caa18，Native 154、157、159 全过。此版 159 涵盖缩略图新建、复制、删除。
+  native-toolbar-2/run-20261203-105722-872422256/       69ac13e2f，Native FILE-OPEN-051、TAOFFICE-022、125、154 全过。
+  ppt-hide-native/run-20261203-115934-310159939/         9903fd4c6，Native 159 第 86 步失败。TC-TAOFFICE-159/file-open-fixture.json 的 root 指向保存后原件。
+  geometry-perf-summary.json                            128 MiB 五次测量、源码、模块及各原始样本。
+  wps-reviewed-originals/readback.json                  WPS 继续编辑 DOCX、XLSX 和 PPTX 的读回。
+
+Browser 证据根目录为 /data-raw-hdd/taoffice-linux-evidence-20261203/。
+
+  toolbar-escape-browser3/run-20261203-103849-253940300/    FILE-OPEN-050、TAOFFICE-021、124、153 全过，含工作区截图。
+  notepad-menu-browser/run-20261203-105131-305541370/      124 通过，实际从 Notepad 文件菜单打开 notes.txt 并读到正文。
+  ppt-hide-browser/run-20261203-113910-884305798/           155 通过，右键及功能区操作后，从头放映跳到第 2 页。
+
+原交接第八节记录了较早候选的回归规模。Linux Browser 155/155。Linux Native 多次运行合并为 164/165，其中 TaOffice 87/87、crash-regression 43/43、ui-contract 85/86。TC-EXPLORER-010 在旧基线也停在回收站撤销步骤。最新产品 SHA 尚需取得自己的完整回执。
+
+六、接手顺序与生产门槛
+
+1. 先完成第三节。运行环境用 Node 22、pnpm 10，PPT 模块生产构建需带离线 legacy-ppt-wasm 生成物。本机证据根目录内有 ppt-wasm/、build-native.sh 和 stage.py。沿用本机 QA 信任配置、独立 Xvfb/D-Bus 和 com.taomni.app.qa 数据目录，给新候选使用独立签名产物目录，避免混用同版本旧包。
+
+2. 按设计 §6.2 TASK-16～21 推进。Word 优先正文、表格和图片，Excel 优先单元格、行列和工作表，PPT 优先对象与页背景，PDF 优先页面和标注。每次选同一真实文件、窗口尺寸和缩放，依次采 WPS 的按钮／右键、在 TaOffice 执行、核对选区和焦点、撤销重做、保存原件、独立解析、重开继续编辑。同步更新命令清单、设计任务和规则映射用例。
+
+3. Linux 先运行受影响的单测、模块生产构建、pnpm check:refactor 及 QA 目录门禁，再跑受影响的 Browser、匹配签名 Native、ui-contract 和完整 crash-regression。保留源码、模块与核心构建身份、选集和用例摘要、截图、原件及 runner_receipt.json。静态门禁命令为 PYTHONPATH=.agents/skills/qa-ui-auto/scripts python -m qa_ui_auto audit --gate。
+
+4. 多项 Linux 功能通过后，按原交接约定通过 qa-ui-auto-platforms.yml 合批验证 Windows 和 macOS，并收集发布所需 Linux 托管证据。GitHub 运行 47003668827 对应旧 SHA 0c2b049f9，终态为失败。交接时按 aa34a865d 查询未返回 Actions 运行。平台实测、Microsoft 365 原应用继续编辑、V-05 性能、V-06 四目标包和 G1～G11 匹配源码发布回执仍待补齐。工作流记录见 https://github.com/engcapa/taomni/actions/runs/47003668827 。

@@ -6,16 +6,17 @@ import { wordParagraphStyle } from "./wordPageLayout.js";
 import { WordFindText } from "./WordFind.jsx";
 import { WordPageFields } from "./WordPageFields.jsx";
 import { WordParagraphEditor } from "./WordParagraphEditor.jsx";
-import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection } from "./wordParagraphSelection.js";
+import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection, wordSelectedPictureSides } from "./wordParagraphSelection.js";
 import { wordParagraphAlignment, wordParagraphStyleId } from "./wordParagraphMarks.js";
 import { wordBodyPictures } from "./wordPictures.js";
 import { WordTextBox } from "./WordTextBox.jsx";
+import { useWordContextMenu } from "./useWordContextMenu.jsx";
 import { ordinaryWordParagraph } from "./wordParagraphStructure.js";
 
 const { React } = globalThis.__taomniHost;
 
-export function WordEditingPage({ document, model, layout, draft, editor, label, zoom,
-  selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform }) {
+export function WordEditingPage({ document, model, layout, draft, editor, label, zoom, active = true,
+  selectParagraph, onSelectRange, onStructure, matches, activeMatch, styleCatalog, formatEngine, platform, format, review }) {
   const { pages, sections, sectionStyles, formatting, textBoxes, parityFillers, decorations, pageNumbers } = layout;
   const bullets = React.useMemo(() => wordBulletLayout(document.parts, model, styleCatalog), [document.parts, model, styleCatalog]);
   const [pictures, setPictures] = React.useState(() => new Map());
@@ -35,6 +36,10 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
   const [selectedBox, setSelectedBox] = React.useState(null);
   const [structureNotice, setStructureNotice] = React.useState("");
   const firstBoxPage = document.paragraphs.length ? -1 : textBoxes.findIndex((boxes) => boxes.length);
+  const contextMenu = useWordContextMenu({
+    document, model, draft, surface, bullets, format, review, active, focusRequest,
+    selectParagraph, onSelectRange, onStructure, setSelectedBox, setStructureNotice, label, platform,
+  });
 
   React.useLayoutEffect(() => {
     const focus = focusRequest.current;
@@ -73,7 +78,8 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
       : event.key === "Backspace" && start === 0 && end === 0 ? "merge" : null;
     if (!kind) return;
     try {
-      const focus = onStructure({ kind, index: paragraph.index, start, end });
+      const pictureSides = kind === "split" ? wordSelectedPictureSides(event.currentTarget) : undefined;
+      const focus = onStructure({ kind, index: paragraph.index, start, end, pictureSides });
       if (!focus) {
         setStructureNotice(kind === "split"
           ? label("此段落无法拆分。", "This paragraph cannot be split.")
@@ -116,7 +122,8 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
         const before = block.text.slice(offset, picture.offset);
         offset = picture.offset;
         return <React.Fragment key={index}>{before}<img className="taoffice-word-picture" src={picture.src}
-          alt={picture.alt} style={{ ...picture.style, width: picture.width, height: picture.height }} /></React.Fragment>;
+          data-word-picture-path={picture.path} alt={picture.alt}
+          style={{ ...picture.style, width: picture.width, height: picture.height }} /></React.Fragment>;
       })}{block.text.slice(offset)}</p>;
     }
     if (!paragraph) return <p key={key} style={{ textAlign: align }}>
@@ -142,7 +149,8 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
       paragraph={paragraph} pictures={blockPictures} styleId={styleId} value={value} paragraphStyle={paragraphStyle} heading={heading}
       matches={highlights} activeMatch={matches ? activeMatch : undefined} platform={platform} inputRef={inputRef}
       name={fieldLabel} onFocus={focusParagraph} onSelect={(range, text) => rememberSelection(paragraph, range, text)}
-      onStructure={(event, range) => handleParagraphKey(event, paragraph, range)} onEdit={editParagraph} />;
+      onStructure={(event, range) => handleParagraphKey(event, paragraph, range)} onEdit={editParagraph}
+      onClipboardText={contextMenu.recordClipboardText} />;
     return <div key={key} className="taoffice-word-line" data-heading={heading} data-word-style={styleId} style={paragraphStyle}>
       <span aria-hidden="true"><WordFindText text={value} matches={highlights} selected={activeMatch} />{"\u200b"}</span>
       <DocumentTextInput as="textarea" data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
@@ -157,7 +165,8 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     </div>;
   }
   return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor"
-    data-format-engine={formatEngine} data-pagination={layout.measured ? "betteroffice" : "compatibility"}>
+    data-format-engine={formatEngine} data-pagination={layout.measured ? "betteroffice" : "compatibility"}
+    onContextMenu={contextMenu.onContextMenu} onKeyDown={contextMenu.onKeyDown}>
     {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}
     {pages.map((blocks, index) => {
       const section = sections[index];
@@ -178,5 +187,6 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
         })}
       </article>;
     })}
+    {contextMenu.menu}
   </div>;
 }

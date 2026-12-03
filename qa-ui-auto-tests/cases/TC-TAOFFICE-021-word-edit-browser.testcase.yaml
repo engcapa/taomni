@@ -34,7 +34,7 @@ steps:
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Pilot moves to Tuesday & Wednesday}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', value: Manager approval is required.}
 - fill: {selector: '[data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Waiting for approval}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Escape}
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-word-edit"]'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -74,7 +74,7 @@ steps:
     expect_truthy: true
 - press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:first-child [data-word-paragraph]', key: Tab}
 - assert_focus_on: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]'
-- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]', key: Escape}
+- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
 - assert_focus_on: '[data-testid="taoffice-word-edit"]'
 - press: {selector: '[data-testid="taoffice-word-zoom-reset"]', key: Enter}
 - assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '100%'}
@@ -130,7 +130,7 @@ verification:
     results: [27, 28, 29, 30]
   - id: R3
     ui_standard: [UI-FOC-02]
-    requirement: Keyboard entry focuses the first paragraph, and leaving the editor with Escape returns focus to Edit paragraphs.
+    requirement: Keyboard entry focuses the first paragraph, and choosing Reading view focuses the view switch.
     actions: [15, 21]
     checkpoints:
     - {step: 16, expectation: The first body paragraph owns focus.}
@@ -144,7 +144,7 @@ verification:
     - {step: 36, expectation: The rendered document page is enlarged by ten percent.}
     - {step: 38, expectation: Zoom is retained and the table and follow-up text remain on their respective pages.}
     - {step: 40, expectation: Tab moves from the first table cell to the next cell in the same row.}
-    - {step: 42, expectation: Escape returns to the editing mode button.}
+    - {step: 42, expectation: Choosing Reading view focuses the view switch.}
     - {step: 44, expectation: Reset returns the page to its original scale.}
     - {step: 46, expectation: Zoom out changes the status bar to ninety percent.}
     results: [36, 38, 40, 42, 44, 46]

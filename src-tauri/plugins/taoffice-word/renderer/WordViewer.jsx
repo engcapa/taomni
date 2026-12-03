@@ -155,7 +155,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
     if (finder.keyboard(event)) return;
     if (format.keyboard(event)) return;
     if (canEdit && !finder.contains(event.target) && documentHistoryShortcut(event, source.platform, draft)) return;
-    if (editMode && event.key === "Escape") {
+    if (editMode && event.key === "Escape" && legacy) {
       event.preventDefault();
       event.stopPropagation();
       showPreview();
@@ -223,6 +223,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
       onCompositionStartCapture={() => setComposing(true)} onCompositionEndCapture={() => setComposing(false)}>
       {finder.open && <WordFind finder={finder} editing={editMode} label={label} />}
       {layout ? <WordEditingPage document={document} model={model} layout={layout} draft={draft} editor={editor} label={label}
+        active={active} format={format} review={review}
         matches={finder.highlights} activeMatch={finder.index} styleCatalog={format.catalog} formatEngine={formatEngine.kind}
         zoom={zoom / 100} platform={source.platform} selectParagraph={setSelectedParagraph} onSelectRange={(range) => {
           review.select(range);

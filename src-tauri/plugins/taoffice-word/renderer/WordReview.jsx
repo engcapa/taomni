@@ -20,9 +20,11 @@ export function useWordReview({ document, draft, editing, active, workspace, lab
   const revisionsToggle = React.useRef(null);
   const { available, items, error } = React.useMemo(() => readWordComments(document), [document]);
   const revisions = React.useMemo(() => readWordRevisions(document.xml), [document]);
-  const canAdd = editing && available && !draft.saving && selection?.document === document
-    && !selection.revisions && selection.start < selection.end;
-  const canTrack = editing && !draft.saving && selection?.document === document && selection.trackable;
+  const canCommentRange = (range) => editing && available && !draft.saving && !!range
+    && !range.revisions && range.start < range.end;
+  const canTrackRange = (range) => editing && !draft.saving && !!range && !!range.trackable;
+  const canAdd = selection?.document === document && canCommentRange(selection);
+  const canTrack = selection?.document === document && canTrackRange(selection);
 
   React.useEffect(() => {
     if (!active) setRequest(null);
@@ -121,6 +123,14 @@ export function useWordReview({ document, draft, editing, active, workspace, lab
   return {
     groups,
     select(range) { setSelection(range ? { ...range, document } : null); },
+    canComment: canCommentRange,
+    canTrackChange: canTrackRange,
+    openComment(range, opener) {
+      if (canCommentRange(range)) setRequest({ ...range, document, kind: "comment", opener });
+    },
+    openTrackChange(range, opener) {
+      if (canTrackRange(range)) setRequest({ ...range, document, kind: "revision", opener });
+    },
     dialog: active && request && <ReviewDialog returnFocus={request.opener} selected={request.selectedText}
       comment={isComment} saving={draft.saving} add={isComment ? addComment : addChange} cancel={() => setRequest(null)} label={label} />,
     pane: <aside id={panel} className="taoffice-word-review-pane" data-testid={showChanges ? "taoffice-word-revisions" : "taoffice-word-comments"}

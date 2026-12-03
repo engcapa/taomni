@@ -168,8 +168,20 @@ export function useWordFormattingRibbon({ document, model, draft, engine, editin
     return true;
   }
 
+  function markState(mark, range = target) {
+    if (!editing || !range) return null;
+    return wordSelectedMark(document, model, catalog, draft.edits, range, mark);
+  }
+
+  function paragraphAlignment(index) {
+    if (index == null) return undefined;
+    const baseline = wordParagraphAlignment(model, catalog, index);
+    return draft.edits.get(alignmentKey(index)) ?? baseline;
+  }
+
   return {
     catalog, groups: [fontGroup, paragraphGroup, styleGroup], keyboard, failure,
+    toggle, align, markState, paragraphAlignment,
     select(range) {
       setSelection(range);
       setFailure(false);

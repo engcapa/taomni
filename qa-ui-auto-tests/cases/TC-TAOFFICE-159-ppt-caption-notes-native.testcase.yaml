@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-FOC-02, UI-KEY-04, UI-LST-05]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-LST-05, UI-POP-01]
 timeout_sec: 420
 steps:
 - open: '${cfg.app.base_url}'
@@ -75,10 +75,19 @@ steps:
 - wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
 - assert_office_package:
     file: 54542_cropped_bitmap.pptx
-    xml:
-    - {part: ppt/slides/slide2.xml, xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
-    - {part: ppt/notesSlides/notesSlide1.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Explain the crop during review]}
-    - {part: ppt/notesSlides/notesSlide2.xml, xpath: './/p:sp[p:txBody]/p:txBody/a:p/a:r/a:t', values: [Open with the duplicated slide]}
+    slide_count: 2
+    slides:
+    - index: 1
+      hidden: false
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Explain the crop during review]
     preserve_parts: [ppt/media/image1.png]
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
@@ -87,6 +96,189 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
 - click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- screenshot: thumbnail-context.png
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Shift+F10}
+- click: '[data-testid="taoffice-ppt-context-duplicate"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"][aria-selected="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- click: '[data-testid="taoffice-ppt-context-new"]'
+- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="4"][aria-selected="true"]'
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 4}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="4"]'
+- click: '[data-testid="taoffice-ppt-context-delete"]'
+- wait_for: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="4"]', state: detached, timeout_sec: 55}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 4}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- click: '[data-testid="taoffice-ppt-context-hide"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-label, matches: '.*Hidden.*'}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: true
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
+    preserve_parts: [ppt/media/image1.png]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-label, matches: '.*Hidden.*'}
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Open with the duplicated slide}
+- assert_illustrated_picture: groups
+- click: '[data-testid="taoffice-ppt-ribbon-tab-show"]'
+- click: '[data-testid="taoffice-ppt-show-first"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="2"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-notes-input"]', name: value, equals: Explain the crop during review}
+- click: '[data-testid="taoffice-ppt-show-current"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="3"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: false
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
+    preserve_parts: [ppt/media/image1.png]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', title: Open file}
+- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
+- click: '[data-testid="taoffice-ppt-ribbon-tab-show"]'
+- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="taoffice-ppt-show-first"]'
+- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"]'
+- click: '[data-testid="taoffice-ppt-show-close"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- click: '[data-testid="taoffice-ppt-hide-slide"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: true
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
+    preserve_parts: [ppt/media/image1.png]
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- right_click: '[data-testid="taoffice-ppt-preview"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas"]'
+- right_click: '[data-testid="taoffice-ppt-preview"]'
+- click: '[data-testid="taoffice-ppt-context-insert-textbox"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
+- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: Canvas menu note, method: paste}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- click: '[data-testid="taoffice-ppt-context-animate"]'
+- wait_for: '[data-testid="taoffice-ppt-animation-pane"]'
+- click: '[data-testid="taoffice-ppt-animation-close"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
+- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- click: '[data-testid="taoffice-ppt-context-layout"]'
+- wait_for: '[data-testid="taoffice-ppt-master-view"]'
+- click: '[data-testid="taoffice-ppt-master-exit"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
+- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - index: 1
+      hidden: true
+      notes: [Open with the duplicated slide]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption]}
+      node_counts:
+      - {xpath: './/p:pic', count: 6}
+      - {xpath: './/p:grpSp', count: 3}
+    - index: 2
+      hidden: false
+      notes: [Open with the duplicated slide]
+    - index: 3
+      hidden: false
+      notes: [Explain the crop during review]
+      xml:
+      - {xpath: './/p:sp/p:txBody/a:p/a:r/a:t', values: [Review caption, Canvas menu note]}
+    preserve_parts: [ppt/media/image1.png]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -115,6 +307,66 @@ verification:
     - {step: 54, expectation: "The reopened deck starts on the reordered slide."}
     - {step: 56, expectation: "The source slide in second position retains its own notes."}
     results: [42, 46, 49, 53, 54, 56]
+  - id: slide-context-actions
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Use the thumbnail menu on an unselected page and persist the duplicate with its own speaker notes and grouped picture.
+    actions: [57, 59, 61, 62, 64, 66, 67, 68, 70, 72, 73, 74, 76, 78, 80, 81, 83, 84, 86, 88]
+    checkpoints:
+    - {step: 58, expectation: "Slide 1 is selected after the operation."}
+    - {step: 59, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 62, expectation: "Closing the menu returns focus to the clicked slide."}
+    - {step: 65, expectation: "Slide 2 is selected after the operation."}
+    - {step: 66, expectation: "The presentation has 3 slides."}
+    - {step: 67, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 69, expectation: "Slide 3 is selected after the operation."}
+    - {step: 70, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 72, expectation: "Slide 4 is selected after the operation."}
+    - {step: 73, expectation: "The presentation has 4 slides."}
+    - {step: 76, expectation: "The presentation has 3 slides."}
+    - {step: 78, expectation: "The presentation has 4 slides."}
+    - {step: 80, expectation: "The presentation has 3 slides."}
+    - {step: 85, expectation: "Save finishes on the current original file."}
+    - {step: 86, expectation: "The duplicate and source have separate persisted notes and the original embedded PNG is intact."}
+    - {step: 90, expectation: "The presentation has 3 slides."}
+    - {step: 93, expectation: "Speaker notes identify the targeted slide."}
+    - {step: 94, expectation: "The reopened duplicate retains the grouped and cropped artwork."}
+    results: [58, 59, 62, 65, 66, 67, 69, 70, 72, 73, 76, 78, 80, 85, 86, 90, 93, 94]
+  - id: slide-visibility
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Hide and unhide the first slide across context menu, ribbon, undo/redo, slide show and original PPTX saves resolved by OPC slide order.
+    actions: [81, 82, 84, 87, 89, 95, 96, 98, 99, 101, 103, 104, 106, 109, 111, 114, 116, 117, 120, 122, 124, 126, 128, 129, 131, 133, 134]
+    checkpoints:
+    - {step: 83, expectation: "The first thumbnail reports Hidden after the context-menu command."}
+    - {step: 86, expectation: "The relationship-ordered first slide contains show=0 while sibling slides stay visible with intact notes and embedded PNG."}
+    - {step: 91, expectation: "The reopened presentation still reports the first slide as hidden."}
+    - {step: 97, expectation: "Slide show from beginning skips the hidden first slide and starts on slide 2."}
+    - {step: 102, expectation: "Slide show from current starts on slide 3."}
+    - {step: 110, expectation: "Re-hiding a reopened hidden slide restores clean status."}
+    - {step: 113, expectation: "Undo restores the unhidden state."}
+    - {step: 115, expectation: "Redo restores the clean hidden state."}
+    - {step: 119, expectation: "Saving the unhidden deck removes show=0 on the relationship-ordered first slide."}
+    - {step: 127, expectation: "After reopening, slide show from beginning starts on the unhidden first slide."}
+    - {step: 132, expectation: "Hiding and unhiding a clean visible slide restores clean status."}
+    - {step: 136, expectation: "Re-saving the hidden first slide writes show=0 on the relationship-ordered first slide with all notes and media preserved."}
+    results: [83, 86, 91, 97, 102, 110, 113, 115, 119, 127, 132, 136]
+  - id: canvas-and-layout-context-menus
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Picture, slide background, text box, and thumbnail Layout context menus operate on the clicked target, restore focus cleanly, and save the inserted text box to disk while retaining hidden slides, notes, drawings, and groups.
+    actions: [137, 139, 141, 143, 145, 147, 148, 150, 151, 153, 154, 156, 158, 159, 161, 163]
+    checkpoints:
+    - {step: 138, expectation: "Right-clicking Picture 4 opens the canvas context menu."}
+    - {step: 140, expectation: "Escape restores focus to Picture 4."}
+    - {step: 144, expectation: "Right-clicking the blank Slide 3 background opens the slide menu."}
+    - {step: 146, expectation: "Escape restores focus to the slide canvas."}
+    - {step: 149, expectation: "Insert text box from the slide menu opens inline editing."}
+    - {step: 152, expectation: "Escape focuses the created Canvas menu note box."}
+    - {step: 155, expectation: "Animation Pane opens from the object context menu."}
+    - {step: 157, expectation: "Closing Animation Pane returns focus to Canvas menu note."}
+    - {step: 160, expectation: "Thumbnail Layout opens Slide Master view."}
+    - {step: 162, expectation: "Exiting Slide Master restores focus to Slide 3 thumbnail."}
+    - {step: 164, expectation: "Save clears the dirty flag."}
+    - {step: 165, expectation: "The saved PPTX persists Canvas menu note on Slide 3 while retaining hidden Slide 1, notes, pictures, and groups."}
+    results: [138, 140, 144, 146, 149, 152, 155, 157, 160, 162, 164, 165]
   visual:
   - {check: Reopened document, method: automated, reason: Verify the reopened editable content and retain its screenshot.}
   native:

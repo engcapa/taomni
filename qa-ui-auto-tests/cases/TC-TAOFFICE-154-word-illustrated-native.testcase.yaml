@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
 timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
@@ -79,6 +79,66 @@ steps:
 - assert_computed_style: {selector: '.taoffice-word-sheet table tr:first-child td:first-child', property: background-color, equals: 'rgb(252, 219, 219)'}
 - screenshot: project-costs-reopened.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- assert_illustrated_picture: metafiles
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"]', key: Control+End, macos_key: Meta+ArrowDown}
+- press: Enter
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Illustrated appendix, method: paste}
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: ''}
+- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
+- press: {selector: '[data-testid="taoffice-document-save"]:enabled', key: Enter}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
+- assert_illustrated_picture: metafiles
+- assert_office_package:
+    file: VariousPictures.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[7]/w:r/w:t', values: [Illustrated appendix]}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[6]/w:r/w:drawing'}
+    preserve_parts: [word/_rels/document.xml.rels, word/media/image1.wmf, word/media/image5.jpeg, word/media/image4.emf, word/media/image3.emf, word/media/image2.png]
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: End}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- press: {key: x}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendixx}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: VariousPictures.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[7]', values: [Illustrated appendixx]}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[6]/w:r/w:drawing'}
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img:first-of-type'
+- wait_for: '[data-testid="taoffice-word-context-menu"]'
+- press: {selector: '[data-testid="taoffice-word-context-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"]'
+- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img:first-of-type'
+- click: '[data-testid="taoffice-word-context-caption"]'
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
+- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
+- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Picture menu caption, method: paste}
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: VariousPictures.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[7]', values: [Picture menu caption]}
+    - {part: word/document.xml, xpath: './/w:body/w:p[8]', values: [Illustrated appendixx]}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[6]/w:r/w:drawing'}
+    preserve_parts: [word/_rels/document.xml.rels, word/media/image1.wmf, word/media/image5.jpeg, word/media/image4.emf, word/media/image3.emf, word/media/image2.png]
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -120,6 +180,41 @@ verification:
     - {step: 65, expectation: The deliverable column retains the width ratio from the original table grid.}
     - {step: 66, expectation: The heading row has its original pink band fill.}
     results: [57, 64, 65, 66]
+  - id: split-picture-paragraph
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Create a caption after the original pictures with Enter, edit it, use the ribbon and reopen the saved document.
+    actions: [71, 73, 74, 77, 78, 80, 82, 84, 85, 86]
+    checkpoints:
+    - {step: 75, expectation: "Enter focuses the new paragraph following the drawings."}
+    - {step: 76, expectation: "Five pictures remain together in their original paragraph."}
+    - {step: 79, expectation: "Undo removes the caption."}
+    - {step: 81, expectation: "Redo restores the caption."}
+    - {step: 87, expectation: "The caption is editable after saving and reopening."}
+    - {step: 88, expectation: "All public picture formats render again after reopening."}
+    - {step: 89, expectation: "The original drawing XML, media and relationships are intact on disk."}
+    results: [75, 76, 79, 81, 87, 88, 89]
+  - id: escape-continues-editing
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Escape in an ordinary DOCX keeps the insertion point in its paragraph and accepts the next character.
+    actions: [90, 91, 93, 95]
+    checkpoints:
+    - {step: 92, expectation: The caption keeps keyboard focus.}
+    - {step: 94, expectation: The character was appended at the caret.}
+    - {step: 96, expectation: Save clears the dirty flag.}
+    - {step: 97, expectation: The saved DOCX contains the extended caption and five source drawings.}
+    results: [92, 94, 96, 97]
+  - id: picture-context-caption
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
+    requirement: Right-clicking an inline picture opens the picture context menu, Escape returns focus, and Insert caption creates a new editable caption while preserving all five source drawings and media parts.
+    actions: [98, 100, 102, 103, 106, 107]
+    checkpoints:
+    - {step: 99, expectation: Right-clicking the picture opens the Word context menu.}
+    - {step: 101, expectation: Escape closes the menu and restores focus to the picture paragraph.}
+    - {step: 104, expectation: Insert caption focuses the newly inserted caption paragraph.}
+    - {step: 105, expectation: All five pictures stay intact in their original paragraph.}
+    - {step: 108, expectation: Save clears the dirty flag.}
+    - {step: 109, expectation: The saved DOCX contains both captions and all five drawings and media parts intact.}
+    results: [99, 101, 104, 105, 108, 109]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

@@ -180,7 +180,7 @@ export function useWorkbookSession(session, source) {
   }, [dirty, state.revision, saving, permitted, source]);
 
   return {
-    revision: state.revision, canUndo: state.canUndo && !busy, canRedo: state.canRedo && !busy,
+    revision: state.revision, sheets: state.sheets ?? session.sheets, canUndo: state.canUndo && !busy, canRedo: state.canRedo && !busy,
     busy, saving, dirty, error, output, draftError, permitted, apply, clear, save, saveFocus: saveOpener.current,
     pasteSelection: (sheetId, start, copy) => applyOperation("pasteSelection", { sheetId, start, copy }),
     findNext: (sheetId, query, cursor) =>
@@ -191,7 +191,13 @@ export function useWorkbookSession(session, source) {
     style: ({ sheetId, start, end, revision }, field, value) => revision === current.current.revision
       ? applyOperation("style", { sheetId, start, end, field, value }) : Promise.resolve(false),
     freeze: (sheetId, frozen) => applyOperation("freeze", { sheetId, frozen }),
+    mergeCells: (sheetId, start, end) => applyOperation("mergeCells", { sheetId, start, end }),
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
+    setRowHeight: (sheetId, first, last, height) => applyOperation("setRowHeight", { sheetId, first, last, height }),
+    setRowsHidden: (sheetId, rows, hidden) => applyOperation("setRowsHidden", { sheetId, rows, hidden }),
+    setColumnsHidden: (sheetId, columns, hidden) => applyOperation("setColumnsHidden", { sheetId, columns, hidden }),
+    mutateRowsOrColumns: (sheetId, op, at, count = 1) => applyOperation("mutateRowsOrColumns", { sheetId, op, at, count }),
+    mutateSheet: (params, propagateError = false) => applyOperation("mutateSheet", params, propagateError),
     toggleFilter: (sheetId, start, end) => applyOperation("toggleFilter", { sheetId, start, end }),
     insertColumnChart: (sheetId, start, end) => applyOperation("insertColumnChart", { sheetId, start, end }),
     createTable: ({ sheetId, start, end, revision }, name) => revision === current.current.revision

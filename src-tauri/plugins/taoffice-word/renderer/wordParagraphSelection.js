@@ -19,6 +19,21 @@ export function wordParagraphSelection(editor) {
     direction: selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset ? "forward" : "backward" };
 }
 
+export function wordSelectedPictureSides(editor) {
+  const selection = editor.ownerDocument.getSelection();
+  if (!selection?.rangeCount) return undefined;
+  const range = selection.getRangeAt(0);
+  const sides = new Map();
+  for (const img of editor.querySelectorAll("img[data-word-object]")) {
+    const index = Number(img.dataset.wordObject);
+    const side = range.comparePoint(img, 0);
+    // A grouped drawing is indivisible. A partial selection keeps it intact.
+    if (!sides.has(index) || sides.get(index) === side) sides.set(index, side);
+    else sides.set(index, 1);
+  }
+  return sides;
+}
+
 function textPoint(editor, offset) {
   const walker = editor.ownerDocument.createTreeWalker(editor, editor.ownerDocument.defaultView.NodeFilter.SHOW_TEXT);
   let last;
