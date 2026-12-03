@@ -91,3 +91,16 @@ Browser 证据根目录为 /data-raw-hdd/taoffice-linux-evidence-20261203/。
 3. Linux 先运行受影响的单测、模块生产构建、pnpm check:refactor 及 QA 目录门禁，再跑受影响的 Browser、匹配签名 Native、ui-contract 和完整 crash-regression。保留源码、模块与核心构建身份、选集和用例摘要、截图、原件及 runner_receipt.json。静态门禁命令为 PYTHONPATH=.agents/skills/qa-ui-auto/scripts python -m qa_ui_auto audit --gate。
 
 4. 多项 Linux 功能通过后，按原交接约定通过 qa-ui-auto-platforms.yml 合批验证 Windows 和 macOS，并收集发布所需 Linux 托管证据。GitHub 运行 47003668827 对应旧 SHA 0c2b049f9，终态为失败。交接时按 aa34a865d 查询未返回 Actions 运行。平台实测、Microsoft 365 原应用继续编辑、V-05 性能、V-06 四目标包和 G1～G11 匹配源码发布回执仍待补齐。工作流记录见 https://github.com/engcapa/taomni/actions/runs/47003668827 。
+
+七、06102ec5e 当前候选复验
+
+当前源码候选为 `06102ec5e`。已使用离线 `ppt-wasm` 生成物完成 Word、Excel、PPT、PDF、Project、Image、Video、Visio 八个模块的生产前端构建，并通过 stage.py 重新生成八个 Linux x86_64 签名包。八个 `provenance.json` 的 `sourceSha` 均为 `06102ec5e0ed852345cf947d8d5a4057caa3ecb7`。核心 QA release 在与 Native 测试相同的本地信任配置 mount 下重建，身份记录位于 `src-tauri/target/qa-ui-auto/release/taomni.qa-identity.json`。
+
+当前本地证据位于 `/tmp/taoffice-open-workspaces.ci91tzk7/`。
+
+  `focused-current/run-20261203-194806-392717620/`　菜单、Excel、Notepad 和 PPT 组合专项。5/6 通过，NP-102、NP-105、TAOFFICE-125、TAOFFICE-160、UIC-011 通过。TAOFFICE-159 在组合运行第 90 步出现一次缩略图计数时序失败，失败截图实际显示三张缩略图。
+  `ppt-159-current/run-20261203-195716-284825075/`　使用同一当前源码、核心身份和八个当前签名包单独重跑 TAOFFICE-159，1/1 通过。覆盖 PPT 说明文字、演讲者备注、复制和重排、缩略图与画布右键、新建和删除、隐藏与取消隐藏、撤销和重做、从头及当前页放映、保存重开、图片和分组保留。
+
+`pnpm check:refactor` 通过，QA `audit --gate` 通过，PPT 可见性和包读写单测 2 个文件共 19 项通过。本轮仅做本地 Native 验证，未上传 GitHub。组合运行中的 TAOFFICE-159 时序失败保留在原始回执中，单独重跑通过后按可复现性区分为环境时序问题，后续若再次出现需继续保留并诊断。
+
+下一批按 §6.2 进入 Word 正文、表格和图片右键及跨段选区，随后补 Excel 选区、行列和工作表标签的 WPS 对照。每个阶段完成后继续提交本地 checkpoint。
