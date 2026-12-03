@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { renderWordParagraph, wordParagraphPaste } from "./wordParagraphDom.js";
-import { setWordParagraphSelection, wordParagraphSelection } from "./wordParagraphSelection.js";
+import { setWordParagraphSelection, wordDocumentSelection, wordParagraphSelection } from "./wordParagraphSelection.js";
 import { MAX_PARAGRAPH_LENGTH } from "./wordXml.js";
 
 afterEach(() => {
@@ -56,5 +56,19 @@ describe("Word paragraph rendering and selection", () => {
     const full = "A".repeat(MAX_PARAGRAPH_LENGTH - 1);
     expect(wordParagraphPaste(full, { start: 1, end: 1 }, "😀X"))
       .toEqual({ next: full, caret: 1 });
+  });
+
+  it("orders native endpoints across paragraph fields", () => {
+    const surface = document.createElement("div");
+    surface.innerHTML = '<div contenteditable="true" data-word-paragraph="0">Alpha</div><div contenteditable="true" data-word-paragraph="1">Beta</div>';
+    document.body.append(surface);
+    const first = surface.children[0].firstChild;
+    const second = surface.children[1].firstChild;
+    document.getSelection().setBaseAndExtent(first, 2, second, 2);
+    expect(wordDocumentSelection(surface)).toMatchObject({
+      index: 0, endIndex: 1, start: 2, end: 2,
+    });
+    document.getSelection().setBaseAndExtent(second, 2, first, 2);
+    expect(wordDocumentSelection(surface)).toEqual({ index: 0, endIndex: 1, start: 2, end: 2 });
   });
 });

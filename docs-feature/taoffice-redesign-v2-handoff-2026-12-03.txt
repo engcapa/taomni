@@ -104,3 +104,7 @@ Browser 证据根目录为 /data-raw-hdd/taoffice-linux-evidence-20261203/。
 `pnpm check:refactor` 通过，QA `audit --gate` 通过，PPT 可见性和包读写单测 2 个文件共 19 项通过。本轮仅做本地 Native 验证，未上传 GitHub。组合运行中的 TAOFFICE-159 时序失败保留在原始回执中，单独重跑通过后按可复现性区分为环境时序问题，后续若再次出现需继续保留并诊断。
 
 下一批按 §6.2 进入 Word 正文、表格和图片右键及跨段选区，随后补 Excel 选区、行列和工作表标签的 WPS 对照。每个阶段完成后继续提交本地 checkpoint。
+
+八、后续执行口径与上一轮回归
+
+按本轮用户要求，后续 UI 验证只在本机运行 Native，按阶段本地提交 checkpoint。第七节候选的 127 项 Linux 回归在执行期间源码发生变化，报告为 73 通过、54 失败。其中 51 项签名夹具因源码身份不匹配在初始化阶段退出，两项缺少 Calculator 签名目录。TC-EXPLORER-010 在回收站撤销入口等待超时，旧基线有同一失败。原始报告为 regression-current/run-20261203-201132-976681771，source stable 为 False。

@@ -1,0 +1,63 @@
+id: TC-TAOFFICE-163
+title: Replace a cross-paragraph selection in Word (browser)
+description: Select across two formatted body paragraphs and replace the selected text as one undoable edit.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FOC-02, UI-KEY-04]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage:
+    key: taomni.preview.modules.taoffice-word.v1
+    value: '{"lifecycle":"enabled","values":[]}'
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
+- click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
+- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: End, macos_key: Meta+ArrowRight}
+- press: ArrowLeft
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- eval_readonly:
+    expression: >-
+      document.getSelection().anchorNode.parentElement.closest('[data-word-paragraph]').dataset.wordParagraph === '1' &&
+      document.getSelection().focusNode.parentElement.closest('[data-word-paragraph]').dataset.wordParagraph === '2' &&
+      document.getSelection().getRangeAt(0).toString() === 'sO'
+    expect_truthy: true
+- press: x
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Baseline plan & ownerxwner approval is required.'}
+- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
+- press: Mod+z
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Baseline plan & owners'}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="2"]', equals: 'Owner approval is required.'}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Baseline plan & ownerxwner approval is required.'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: word-cross-paragraph-replace
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Extend the selection across a paragraph break, replace it, and undo and redo the entire operation.
+    actions: [18, 20, 23, 26]
+    checkpoints:
+    - {step: 19, expectation: "The range starts in the baseline paragraph and includes the first character of the approval paragraph."}
+    - {step: 21, expectation: "The two paragraphs merge with both text fragments intact."}
+    - {step: 22, expectation: "The caret returns to the merged paragraph."}
+    - {step: 25, expectation: "One Undo restores both original paragraphs."}
+    - {step: 27, expectation: "One Redo reapplies the merge."}
+    results: [19, 21, 22, 25, 27]
+  visual:
+  - {check: Editing focus, method: automated, reason: Inspect the focused paragraph after replacement.}
+  native:
+  - {check: Original file, method: external, reason: TC-TAOFFICE-164 installs the signed module and reopens the saved original.}

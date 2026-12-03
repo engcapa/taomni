@@ -8,7 +8,7 @@ import { validWordText } from "./wordXml.js";
 const { React } = globalThis.__taomniHost;
 
 export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styleId, value, paragraphStyle, heading,
-  matches, activeMatch, pictures, platform, inputRef, name, onFocus, onSelect, onStructure, onEdit, onClipboardText }) {
+  matches, activeMatch, pictures, platform, inputRef, name, onFocus, onSelect, onStructure, onEdit, onClipboardText, onRangeComposition }) {
   const field = React.useRef(null);
   const composition = React.useRef(null);
   const lastRange = React.useRef(null);
@@ -107,7 +107,7 @@ export function WordParagraphEditor({ docx, model, styleCatalog, paragraph, styl
     if (!pending) return;
     const control = event.currentTarget;
     const range = wordParagraphSelection(control);
-    if (pending.value !== value) {
+    if (pending.value !== value || onRangeComposition?.(event.data)) {
       paint(control, value, runs, range);
       selected();
       return;

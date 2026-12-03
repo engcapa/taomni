@@ -7,6 +7,7 @@ import { WordFindText } from "./WordFind.jsx";
 import { WordPageFields } from "./WordPageFields.jsx";
 import { WordParagraphEditor } from "./WordParagraphEditor.jsx";
 import { setWordParagraphSelection, wordParagraphEditor, wordParagraphSelection, wordSelectedPictureSides } from "./wordParagraphSelection.js";
+import { useWordRangeEditing } from "./useWordRangeEditing.js";
 import { wordParagraphAlignment, wordParagraphStyleId } from "./wordParagraphMarks.js";
 import { wordBodyPictures } from "./wordPictures.js";
 import { WordTextBox } from "./WordTextBox.jsx";
@@ -94,6 +95,9 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
     }
   }
 
+  const rangeEditing = useWordRangeEditing({ surface, active, docx: document, onStructure, focusRequest,
+    setNotice: setStructureNotice, onSelectRange, label });
+
   function renderBlock(block) {
     const key = `${block.kind}-${block.index ?? ""}-${block.order}`;
     if (block.kind === "table") return <table key={key} style={{ width: block.width }}>
@@ -150,7 +154,7 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
       matches={highlights} activeMatch={matches ? activeMatch : undefined} platform={platform} inputRef={inputRef}
       name={fieldLabel} onFocus={focusParagraph} onSelect={(range, text) => rememberSelection(paragraph, range, text)}
       onStructure={(event, range) => handleParagraphKey(event, paragraph, range)} onEdit={editParagraph}
-      onClipboardText={contextMenu.recordClipboardText} />;
+      onClipboardText={contextMenu.recordClipboardText} onRangeComposition={rangeEditing.finishComposition} />;
     return <div key={key} className="taoffice-word-line" data-heading={heading} data-word-style={styleId} style={paragraphStyle}>
       <span aria-hidden="true"><WordFindText text={value} matches={highlights} selected={activeMatch} />{"\u200b"}</span>
       <DocumentTextInput as="textarea" data-testid="taoffice-word-paragraph" data-index={paragraph.id} rows={1}
@@ -166,7 +170,7 @@ export function WordEditingPage({ document, model, layout, draft, editor, label,
   }
   return <div ref={surface} className="taoffice-word-edit-surface" data-testid="taoffice-word-editor"
     data-format-engine={formatEngine} data-pagination={layout.measured ? "betteroffice" : "compatibility"}
-    onContextMenu={contextMenu.onContextMenu} onKeyDown={contextMenu.onKeyDown}>
+    {...rangeEditing.handlers} onContextMenu={contextMenu.onContextMenu} onKeyDown={contextMenu.onKeyDown}>
     {structureNotice && <p role="status" className="taoffice-word-feedback" data-testid="taoffice-word-structure-status">{structureNotice}</p>}
     {pages.map((blocks, index) => {
       const section = sections[index];
