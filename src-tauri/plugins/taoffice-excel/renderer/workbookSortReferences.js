@@ -38,6 +38,22 @@ export function formulaReferenceAt(formula, start, end) {
   return null;
 }
 
+// A cut column can have dependents below its last stored cell (and vice versa for rows).
+export function referencedBandExtent(formula, owner, sheetName, { kind, first, last }) {
+  let extent = -1;
+  for (const { groups } of formula.matchAll(tokens)) {
+    if (!groups.col) continue;
+    const qualifier = groups.sheet?.replace(/^'|'$/g, "").replaceAll("''", "'");
+    if ((qualifier ?? owner)?.toUpperCase() !== sheetName.toUpperCase()) continue;
+    const start = a1Cell(groups.col + groups.row);
+    const end = groups.endCol ? a1Cell(groups.endCol + groups.endRow) : start;
+    if (!start || !end || Math.max(start[kind], end[kind]) < first || Math.min(start[kind], end[kind]) > last) continue;
+    const axis = kind === "row" ? "column" : "row";
+    extent = Math.max(extent, start[axis], end[axis]);
+  }
+  return extent;
+}
+
 function mapArea(startRow, endRow, startCol, endCol, permutation) {
   const { start, end, rows } = permutation;
   if (endCol < start.column || startCol > end.column || endRow < start.row || startRow > end.row) {

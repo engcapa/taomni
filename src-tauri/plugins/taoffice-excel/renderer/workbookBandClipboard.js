@@ -1,7 +1,7 @@
 import { translateFormulasOn } from "@betteroffice/xlsx";
 import { cellKey, columnName, tsv, XLSX_COLUMNS, XLSX_ROWS } from "./workbook.js";
 import { bandCells } from "./workbookBand.js";
-import { a1Cell } from "./workbookSortReferences.js";
+import { a1Cell, referencedBandExtent } from "./workbookSortReferences.js";
 import { workbookRangeAddress } from "./workbookTables.js";
 
 const address = (point) => columnName(point.column) + (point.row + 1);
@@ -39,6 +39,25 @@ function checkWritableBand(session, band) {
   }
 }
 
+function movedBandExtent(session, band, minimum) {
+  const result = session.handle.exportStructured({
+    includeHiddenSheets: true, includeHiddenRows: true, includeHiddenColumns: true,
+    includeDefinedNames: true, includeHiddenNames: true, maxCells: 100000, maxBytes: 16 << 20,
+  });
+  if (!result.ok || result.content.truncated) throw new Error("The workbook exceeds the formula reference scan limit.");
+  const name = session.sheets.find((sheet) => sheet.sheetId === band.sheetId).name;
+  let extent = minimum;
+  for (const sheet of result.content.sheets) {
+    for (const cell of sheet.cells) {
+      if (cell.formula) extent = Math.max(extent, referencedBandExtent(cell.formula, sheet.anchor.sheet.name, name, band));
+    }
+  }
+  for (const entry of result.content.definedNames) {
+    extent = Math.max(extent, referencedBandExtent(entry.formula, entry.localSheet?.name, name, band));
+  }
+  return extent;
+}
+
 export function pasteWorkbookBand(session, { revision, sheetId, start, copy }, limit) {
   const index = session.checkWritableSheet(revision, sheetId);
   const { band, cells, cut } = copy;
@@ -53,9 +72,9 @@ export function pasteWorkbookBand(session, { revision, sheetId, start, copy }, l
     if (sheetId === band.sheetId) {
       if (!offset) return session.state();
       const other = kind === "row" ? "column" : "row";
-      const extent = Math.max(0, ...cells.map((point) => point[other]),
+      const occupied = Math.max(0, ...cells.map((point) => point[other]),
         ...existing.map((cell) => a1Cell(cell.anchor.a1)[other]));
-      const source = workbookRangeAddress(copy.origin, axisPoint(kind, last, extent));
+      const source = workbookRangeAddress(copy.origin, axisPoint(kind, last, movedBandExtent(session, band, occupied)));
       const moved = session.handle.moveRange(index, source, address(axisPoint(kind, destination.first, 0)));
       if (moved.applied) session.advance({ styles: true });
       return session.state();

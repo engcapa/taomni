@@ -27,10 +27,10 @@ const input = (row, column) => session.handle.cell(0, row, column).input;
 const edit = (row, column, inputs) => session.apply({ revision: session.revision, sheetId, start: { row, column }, inputs });
 
 it("copies offscreen inputs and a translated formula, then moves their column and dependent formulas like WPS", () => {
-  edit(34, 13, [["=LEN(M35)"]]);
+  edit(34, 13, [["=LEN(M35)", "", "=LEN(M99)"]]);
   edit(35, 18, [["replace"]]);
   const row = capture("row", 34);
-  expect(row.text.split("\t").slice(12)).toEqual(["Beyond L", "8"]);
+  expect(row.text.split("\t").slice(12)).toEqual(["Beyond L", "8", "", "0"]);
   paste(row, 35, 12);
   expect([input(35, 1), input(35, 12), input(35, 13), input(35, 18)])
     .toEqual(["Next page", "Beyond L", "=LEN(M36)", ""]);
@@ -39,7 +39,9 @@ it("copies offscreen inputs and a translated formula, then moves their column an
   paste(cut, 32, 14);
   expect([input(34, 12), input(35, 12), input(34, 13), input(35, 13), input(35, 14)])
     .toEqual(["", "", "=LEN(O35)", "=LEN(O36)", "Beyond L"]);
+  expect([input(34, 15), input(35, 15)]).toEqual(["=LEN(O99)", "=LEN(O100)"]);
   session.move({ revision: session.revision, direction: "undo" });
+  expect(input(35, 15)).toBe("=LEN(M100)");
   expect([input(34, 12), input(35, 13), input(35, 14)]).toEqual(["Beyond L", "=LEN(M36)", ""]);
   session.move({ revision: session.revision, direction: "redo" });
   const reopened = new WorkbookSession(session.save({ revision: session.revision }));

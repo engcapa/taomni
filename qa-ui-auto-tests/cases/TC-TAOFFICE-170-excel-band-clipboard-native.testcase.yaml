@@ -33,6 +33,11 @@ steps:
 - fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=LEN(M35)'}
 - press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
 - assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="N35"]', equals: '8'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="P35"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="P35"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=LEN(M99)'}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="P35"]', equals: '0'}
 - fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: B35}
 - press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
 - right_click: '[data-testid="taoffice-excel-row-header"][data-row="35"]'
@@ -78,6 +83,8 @@ steps:
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="N36"]/x:f', values: [LEN(O36)]}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="M35"]/*', values: []}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="M36"]/*', values: []}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="P35"]/x:f', values: [LEN(O99)]}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="P36"]/x:f', values: [LEN(O100)]}
     preserve_xml:
     - {part: xl/tables/table1.xml, xpath: './x:tableColumns'}
     - {part: xl/worksheets/sheet2.xml, xpath: './x:sheetData'}
@@ -101,27 +108,28 @@ verification:
   - id: copy-row-and-move-column
     ui_standard: [UI-POP-01, UI-KEY-04]
     requirement: Copy a row and cut a column from their headers across viewport boundaries. Verify formula translation, dependent cells, undo and redo, and the reopened original.
-    actions: [20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 33, 34, 36, 38, 39, 40, 41, 42, 43, 44, 45, 50, 52, 54, 57, 59, 62, 65, 67, 68, 70, 71, 73, 74, 76]
+    actions: [20, 21, 22, 23, 24, 26, 27, 28, 29, 31, 32, 33, 34, 35, 36, 38, 39, 41, 43, 44, 45, 46, 47, 48, 49, 50, 55, 57, 59, 62, 64, 67, 70, 72, 73, 75, 76, 78, 79, 81]
     checkpoints:
+    - {step: 30, expectation: A dependent formula addresses a blank cell below the source column data.}
     - {step: 25, expectation: "The original formula reads M35."}
-    - {step: 32, expectation: "The left-hand sentinel is copied."}
-    - {step: 35, expectation: "The source row includes the horizontally offscreen cell."}
-    - {step: 37, expectation: "The copied relative formula shifts down one row."}
-    - {step: 46, expectation: "The cut clears M35 outside the starting viewport."}
-    - {step: 47, expectation: "The second row in the source column also clears."}
-    - {step: 48, expectation: "The cut column lands on O35."}
-    - {step: 49, expectation: "The copied row moves with the cut column."}
-    - {step: 51, expectation: "The first dependent formula follows the cut."}
-    - {step: 53, expectation: "The second dependent formula follows the cut."}
-    - {step: 55, expectation: "One undo restores the entire column."}
-    - {step: 56, expectation: "Undo clears the destination."}
-    - {step: 58, expectation: "Undo restores the original dependency."}
-    - {step: 60, expectation: "Redo restores the moved column."}
-    - {step: 64, expectation: "The original XLSX stores both updated formulas and both cleared source cells, preserving the original table and second sheet."}
-    - {step: 72, expectation: "The copied left-hand value survives closing and reopening."}
-    - {step: 75, expectation: "The moved right-hand value survives closing and reopening."}
-    - {step: 77, expectation: "The reopened formula still points to the new column."}
-    results: [25, 32, 35, 37, 46, 47, 48, 49, 51, 53, 55, 56, 58, 60, 64, 72, 75, 77]
+    - {step: 37, expectation: "The left-hand sentinel is copied."}
+    - {step: 40, expectation: "The source row includes the horizontally offscreen cell."}
+    - {step: 42, expectation: "The copied relative formula shifts down one row."}
+    - {step: 51, expectation: "The cut clears M35 outside the starting viewport."}
+    - {step: 52, expectation: "The second row in the source column also clears."}
+    - {step: 53, expectation: "The cut column lands on O35."}
+    - {step: 54, expectation: "The copied row moves with the cut column."}
+    - {step: 56, expectation: "The first dependent formula follows the cut."}
+    - {step: 58, expectation: "The second dependent formula follows the cut."}
+    - {step: 60, expectation: "One undo restores the entire column."}
+    - {step: 61, expectation: "Undo clears the destination."}
+    - {step: 63, expectation: "Undo restores the original dependency."}
+    - {step: 65, expectation: "Redo restores the moved column."}
+    - {step: 69, expectation: "The original XLSX stores both updated formulas and both cleared source cells, preserving the original table and second sheet."}
+    - {step: 77, expectation: "The copied left-hand value survives closing and reopening."}
+    - {step: 80, expectation: "The moved right-hand value survives closing and reopening."}
+    - {step: 82, expectation: "The reopened formula still points to the new column."}
+    results: [25, 30, 37, 40, 42, 51, 52, 53, 54, 56, 58, 60, 61, 63, 65, 69, 77, 80, 82]
   native:
   - {check: Saved XLSX, method: automated, reason: A signed module writes the original file and an independent OOXML reader verifies the references.}
   visual:
