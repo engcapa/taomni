@@ -18268,6 +18268,9 @@ controls:
   - id: taoffice-excel-row-height
     selector: '[data-testid="taoffice-excel-row-height"]'
     kind: interactive
+  - id: taoffice-excel-copy-error
+    selector: '[data-testid="taoffice-excel-copy-error"]'
+    kind: display
   - id: taoffice-excel-row-clear
     selector: '[data-testid="taoffice-excel-row-clear"]'
     kind: interactive

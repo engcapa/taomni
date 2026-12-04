@@ -1833,6 +1833,7 @@
 - `[data-testid="taoffice-excel-row-hide"]` — interactive — F-FILEOPEN-1.taoffice-excel-row-hide
 - `[data-testid="taoffice-excel-row-unhide"]` — interactive — F-FILEOPEN-1.taoffice-excel-row-unhide
 - `[data-testid="taoffice-excel-row-height"]` — interactive — F-FILEOPEN-1.taoffice-excel-row-height
+- `[data-testid="taoffice-excel-copy-error"]` — display — F-FILEOPEN-1.taoffice-excel-copy-error
 - `[data-testid="taoffice-excel-row-clear"]` — interactive — F-FILEOPEN-1.taoffice-excel-row-clear
 - `[data-testid="taoffice-excel-col-copy"]` — interactive — F-FILEOPEN-1.taoffice-excel-col-copy
 - `[data-testid="taoffice-excel-col-cut"]` — interactive — F-FILEOPEN-1.taoffice-excel-col-cut
