@@ -442,11 +442,11 @@ sheets,右键/范围,13,设置单元格格式,已见,sheets/context-range.webp,,
 sheets,右键/行标题,1,复制,已执行并读回,sheets/context-row-header.webp,,行标题右击选中整行并共享选区复制,,TASK-19
 sheets,右键/行标题,2,剪切,已执行并读回,sheets/context-row-header.webp,,行标题右击共享原子剪切事务,,TASK-19
 sheets,右键/行标题,3,粘贴,已执行并读回,sheets/context-row-header.webp,,行标题右击按行首锚点粘贴,,TASK-19
-sheets,右键/行标题,4,删除,已执行并读回,sheets/context-row-header.webp,,行标题右击删除行并单次撤销,,TASK-19
+sheets,右键/行标题,4,删除,已执行并读回,sheets/context-row-header.webp,,行标题右击删除行并单次撤销,TC-TAOFFICE-165,TASK-19
 sheets,右键/行标题,5,隐藏,已执行并读回,sheets/context-row-header.webp,,行标题右击隐藏行并写回工作表行属性,TC-TAOFFICE-157,TASK-19
 sheets,右键/行标题,6,取消隐藏,已执行并读回,sheets/context-row-header.webp,,存在隐藏行时启用取消隐藏并恢复行显示,TC-TAOFFICE-157,TASK-19
-sheets,右键/行标题,7,在上方插入行,已执行并读回,sheets/context-row-header.webp,,行标题右击在上方插入行并校验包保真,,TASK-19
-sheets,右键/行标题,8,在下方插入行,已执行并读回,sheets/context-row-header.webp,,行标题右击在下方插入行并校验包保真,,TASK-19
+sheets,右键/行标题,7,在上方插入行,已执行并读回,sheets/context-row-header.webp,,行标题右击在上方插入行并校验包保真,TC-TAOFFICE-165,TASK-19
+sheets,右键/行标题,8,在下方插入行,已执行并读回,sheets/context-row-header.webp,,行标题右击在下方插入行并校验包保真,TC-TAOFFICE-165,TASK-19
 sheets,右键/行标题,9,行高,已执行并读回,sheets/context-row-header.webp,,行标题右击打开行高弹窗写入ht属性并单次撤销,TC-TAOFFICE-160,TASK-19
 sheets,右键/行标题,10,最适合的行高,已见,sheets/context-row-header.webp,,待逐项核对,,TASK-19
 sheets,右键/行标题,11,清除内容,已执行并读回,sheets/context-row-header.webp,,行标题右击清空整行内容,,TASK-19
@@ -455,11 +455,11 @@ sheets,右键/行标题,13,设置单元格格式,已见,sheets/context-row-heade
 sheets,右键/列标题,1,复制,已执行并读回,sheets/context-column-header.webp,,列标题右击选中整列并共享选区复制,,TASK-19
 sheets,右键/列标题,2,剪切,已执行并读回,sheets/context-column-header.webp,,列标题右击共享原子剪切事务,,TASK-19
 sheets,右键/列标题,3,粘贴,已执行并读回,sheets/context-column-header.webp,,列标题右击按列首锚点粘贴,,TASK-19
-sheets,右键/列标题,4,删除,已执行并读回,sheets/context-column-header.webp,,列标题右击删除列并在影响绘图时拒绝保护原件,,TASK-19
+sheets,右键/列标题,4,删除,已执行并读回,sheets/context-column-header.webp,,列标题右击删除列并在影响绘图时拒绝保护原件,TC-TAOFFICE-165,TASK-19
 sheets,右键/列标题,5,隐藏,已执行并读回,sheets/context-column-header.webp,,列标题右击隐藏列并从网格视图折叠,TC-TAOFFICE-160,TASK-19
 sheets,右键/列标题,6,取消隐藏,已执行并读回,sheets/context-column-header.webp,,存在隐藏列时启用取消隐藏并恢复列显示,TC-TAOFFICE-160,TASK-19
-sheets,右键/列标题,7,在左侧插入列,已执行并读回,sheets/context-column-header.webp,,列标题右击在左侧插入列并校验包保真,,TASK-19
-sheets,右键/列标题,8,在右侧插入列,已执行并读回,sheets/context-column-header.webp,,列标题右击在右侧插入列并校验包保真,,TASK-19
+sheets,右键/列标题,7,在左侧插入列,已执行并读回,sheets/context-column-header.webp,,列标题右击在左侧插入列并校验包保真,TC-TAOFFICE-165,TASK-19
+sheets,右键/列标题,8,在右侧插入列,已执行并读回,sheets/context-column-header.webp,,列标题右击在右侧插入列并校验包保真,TC-TAOFFICE-165,TASK-19
 sheets,右键/列标题,9,列宽,已执行并读回,sheets/context-column-header.webp,,列宽弹窗支持 Esc 取消，回焦原列，独立读回原列定义,TC-TAOFFICE-157,TASK-19
 sheets,右键/列标题,10,最适合的列宽,已见,sheets/context-column-header.webp,,待逐项核对,,TASK-19
 sheets,右键/列标题,11,清除内容,已执行并读回,sheets/context-column-header.webp,,列标题右击清空整列内容,,TASK-19
