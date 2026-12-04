@@ -20291,6 +20291,9 @@ controls:
   - id: file-open-html-scripts
     selector: '[data-testid="file-open-html-scripts"]'
     kind: interactive
+  - id: file-open-with-notepad
+    selector: '[data-testid="file-open-with-notepad"]'
+    kind: interactive
   - id: file-open-with-taomni
     selector: '[data-testid="file-open-with-taomni"]'
     kind: interactive
@@ -20751,6 +20754,9 @@ controls:
   - id: notepad-editor-secondary
     selector: '[data-testid="notepad-editor-secondary"]'
     kind: display
+  - id: notepad-menu-item-view.toggleSplit
+    selector: '[data-testid="notepad-menu-item-view.toggleSplit"]'
+    kind: interactive
   - id: notepad-menu-syntax
     selector: '[data-testid="notepad-menu-syntax"]'
     kind: interactive

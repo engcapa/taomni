@@ -1237,6 +1237,7 @@
 - `[data-testid="notepad-tool-split"]` — interactive — F-NOTEPAD-3.notepad-tool-split
 - `[data-testid="notepad-tool-docmap"]` — interactive — F-NOTEPAD-3.notepad-tool-docmap
 - `[data-testid="notepad-editor-secondary"]` — display — F-NOTEPAD-3.notepad-editor-secondary
+- `[data-testid="notepad-menu-item-view.toggleSplit"]` — interactive — F-NOTEPAD-3.notepad-menu-item-view.toggleSplit
 - `[data-testid="notepad-menu-syntax"]` — interactive — F-NOTEPAD-3.notepad-menu-syntax
 - `[data-testid="notepad-syntax-auto"]` — interactive — F-NOTEPAD-3.notepad-syntax-auto
 - `[data-testid="notepad-syntax-plain"]` — interactive — F-NOTEPAD-3.notepad-syntax-plain
@@ -2522,6 +2523,7 @@
 - `[data-testid="html-preview-custom-proxy-panel"]` — display — F-FILEOPEN-1.html-preview-custom-proxy-panel
 - `[data-testid="file-open-html-network"]` — interactive — F-FILEOPEN-1.file-open-html-network
 - `[data-testid="file-open-html-scripts"]` — interactive — F-FILEOPEN-1.file-open-html-scripts
+- `[data-testid="file-open-with-notepad"]` — interactive — F-FILEOPEN-1.file-open-with-notepad
 - `[data-testid="file-open-with-taomni"]` — interactive — F-FILEOPEN-1.file-open-with-taomni
 - `[data-testid="file-open-with-workspace"]` — interactive — F-FILEOPEN-1.file-open-with-workspace
 - `[data-testid="file-open-with-source"]` — interactive — F-FILEOPEN-1.file-open-with-source

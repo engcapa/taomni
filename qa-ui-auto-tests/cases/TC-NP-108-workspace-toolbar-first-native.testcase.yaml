@@ -13,15 +13,15 @@ steps:
 - wait_for: '[data-testid="document-workspace"][data-workspace="notepad"]'
 - eval_readonly:
     expression: >-
-      document.querySelector('[data-workspace="notepad"]').innerText.trim() === '' &&
-      document.querySelector('[data-workspace="notepad"]').getAttribute('aria-label') === 'Tao Notepad'
+      document.querySelector('section[data-workspace]').innerText.trim() === '' &&
+      document.querySelector('section[data-workspace]').getAttribute('aria-label') === 'Tao Notepad'
 - click: '[data-testid="explorer-tab-new-notepad"]'
-- wait_for: '[data-workspace="notepad"] [data-testid="notepad-main-menu"]'
+- wait_for: '[data-testid="notepad-main-menu"]'
 - eval_readonly:
     expression: >-
-      Math.abs(document.querySelector('[data-workspace="notepad"]').getBoundingClientRect().top -
-      document.querySelector('[data-workspace="notepad"] [data-testid="notepad-workbench"]').getBoundingClientRect().top) <= 2 &&
-      document.querySelector('[data-workspace="notepad"] [data-testid="notepad-workbench"] button')?.dataset.testid === 'notepad-main-menu'
+      Math.abs(document.querySelector('section[data-workspace]').getBoundingClientRect().top -
+      document.querySelector('section[data-workspace] .np-workbench').getBoundingClientRect().top) <= 2 &&
+      document.querySelector('section[data-workspace] .np-workbench button')?.dataset.testid === 'notepad-main-menu'
 - screenshot: notepad-workspace-toolbar-first.png
 - press: {selector: '[data-testid="notepad-main-menu"]', key: ArrowDown}
 - wait_for: '[data-testid="notepad-menu-file"]'
