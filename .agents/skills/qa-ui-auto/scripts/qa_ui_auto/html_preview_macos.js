@@ -72,7 +72,10 @@ if (action === "hover") {
   if (action === "word-text" || action === "sheet-text") {
     $.NSThread.sleepForTimeInterval(0.15);
     if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
-    if (action === "word-text") events.keyCode(119);
+    if (action === "word-text") {
+      events.keyCode(119); // End of the current line.
+      events.keyCode(36); // Put the marker in a separate paragraph.
+    }
     events.keystroke("q");
     if (action === "sheet-text") events.keyCode(36);
   }
