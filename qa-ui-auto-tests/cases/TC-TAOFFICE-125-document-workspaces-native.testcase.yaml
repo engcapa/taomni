@@ -132,6 +132,13 @@ steps:
 - native_file_dialog: {kind: open, title: Open file, action: cancel, trigger: '[data-testid="taoffice-menu-open"]'}
 - assert_focus_on: '[data-testid="taoffice-main-menu"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-window"]'
+- assert_text_equals: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', equals: planning-notes.docx}
+- click: '[role="menu"] [role="menuitemradio"][aria-checked="true"]'
+- assert_visible: '[data-testid="taoffice-word-ribbon"]'
+- assert_not_visible: '[data-testid="taoffice-main-menu-popup"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -166,6 +173,15 @@ verification:
     - {step: 104, expectation: Escape restores focus to Main menu.}
     - {step: 109, expectation: View → Reading view switches the current document out of editing mode.}
     results: [101, 104, 109]
+  - id: open-document-window
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: Select the checked open Word document in the Window submenu and return to its ribbon.
+    actions: [115, 116, 118]
+    checkpoints:
+    - {step: 117, expectation: The Window submenu marks planning-notes.docx as active.}
+    - {step: 119, expectation: The Word ribbon belongs to the selected document.}
+    - {step: 120, expectation: Selecting the current document dismisses the competing menu.}
+    results: [117, 119, 120]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:

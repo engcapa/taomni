@@ -344,6 +344,7 @@ cases:
 - TC-TAOFFICE-164
 - TC-TAOFFICE-165
 - TC-TAOFFICE-166
+- TC-TAOFFICE-167
 - TC-UIC-DLG-taoffice-image-crop-browser
 - TC-UIC-DLG-taoffice-image-crop-native
 - TC-UIC-DLG-project-excel-export-native

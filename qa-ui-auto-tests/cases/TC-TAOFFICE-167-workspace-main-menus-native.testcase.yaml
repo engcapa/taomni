@@ -1,0 +1,204 @@
+id: TC-TAOFFICE-167
+title: Open the leftmost Office menus and the unified Tao Notepad menu in the native workspace
+description: Check the eight workspace entry points and invoke the Notepad View and Zoom commands on a real text file.
+modes: [native]
+covers: [F-FILEOPEN-1, F-NOTEPAD-5]
+tags: [file-open, taoffice, notepad, native-boundary]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-POP-01, UI-FOC-02, UI-PAT-15]
+timeout_sec: 230
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: document-main-menus
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-word"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-word' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-excel"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-excel' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-ppt"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-ppt' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-pdf"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-pdf' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-visio"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-visio' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-project"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-project' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-image"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-image' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-taoffice-video"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]')?.dataset.workspace === 'taoffice-video' &&
+      document.querySelector('section[data-workspace] > [role] button')?.dataset.testid === 'taoffice-main-menu' &&
+      document.querySelector('section[data-workspace] > [role] button').getBoundingClientRect().width > 0
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- assert_attribute: {selector: '[data-testid="taoffice-menu-window"]', name: aria-disabled, equals: 'true'}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-open"]'
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
+- assert_count: {selector: '[data-testid="notepad-menubar"] button', equal: 1}
+- press: {selector: '[data-testid="notepad-main-menu"]', key: ArrowDown}
+- assert_items:
+    selector: '[data-testid="notepad-main-menu-popup"] > div > button'
+    attribute: data-testid
+    equals: [notepad-menu-file, notepad-menu-edit, notepad-menu-search, notepad-menu-view, notepad-menu-encoding, notepad-menu-tools, notepad-menu-macro, notepad-menu-compare, notepad-menu-window]
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-group-zoom"]'
+- screenshot: notepad-nested-zoom.png
+- click: '[data-testid="notepad-menu-item-view.zoomIn"]'
+- assert_text_equals: {selector: '[data-testid="notepad-status-zoom"]', equals: '108%'}
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-group-zoom"]'
+- click: '[data-testid="notepad-menu-item-view.zoomReset"]'
+- assert_text_equals: {selector: '[data-testid="notepad-status-zoom"]', equals: '100%'}
+- assert_text: {selector: '[data-testid="viewer-editor"] .cm-content', contains: File open original}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: office-menus
+    ui_standard: [UI-POP-01, UI-FOC-02, UI-PAT-15]
+    requirement: Open and dismiss the file submenu in each empty Office workspace and return to the leftmost trigger.
+    actions: [3, 4, 6, 8, 10, 11, 13, 14, 16, 18, 20, 21, 23, 24, 26, 28, 30, 31, 33, 34, 36, 38, 40, 41, 43, 44, 46, 48, 50, 51, 53, 54, 56, 58, 60, 61, 63, 64, 66, 68, 70, 71, 73, 74, 76, 78, 80, 81]
+    checkpoints:
+    - {step: 5, expectation: "Word shows the application menu as its first toolbar button."}
+    - {step: 7, expectation: "Word has no document window to switch to yet."}
+    - {step: 9, expectation: "Word exposes an enabled File → Open command."}
+    - {step: 12, expectation: "Closing both menu levels restores the Word trigger."}
+    - {step: 15, expectation: "Excel shows the application menu as its first toolbar button."}
+    - {step: 17, expectation: "Excel has no document window to switch to yet."}
+    - {step: 19, expectation: "Excel exposes an enabled File → Open command."}
+    - {step: 22, expectation: "Closing both menu levels restores the Excel trigger."}
+    - {step: 25, expectation: "Ppt shows the application menu as its first toolbar button."}
+    - {step: 27, expectation: "Ppt has no document window to switch to yet."}
+    - {step: 29, expectation: "Ppt exposes an enabled File → Open command."}
+    - {step: 32, expectation: "Closing both menu levels restores the Ppt trigger."}
+    - {step: 35, expectation: "Pdf shows the application menu as its first toolbar button."}
+    - {step: 37, expectation: "Pdf has no document window to switch to yet."}
+    - {step: 39, expectation: "Pdf exposes an enabled File → Open command."}
+    - {step: 42, expectation: "Closing both menu levels restores the Pdf trigger."}
+    - {step: 45, expectation: "Visio shows the application menu as its first toolbar button."}
+    - {step: 47, expectation: "Visio has no document window to switch to yet."}
+    - {step: 49, expectation: "Visio exposes an enabled File → Open command."}
+    - {step: 52, expectation: "Closing both menu levels restores the Visio trigger."}
+    - {step: 55, expectation: "Project shows the application menu as its first toolbar button."}
+    - {step: 57, expectation: "Project has no document window to switch to yet."}
+    - {step: 59, expectation: "Project exposes an enabled File → Open command."}
+    - {step: 62, expectation: "Closing both menu levels restores the Project trigger."}
+    - {step: 65, expectation: "Image shows the application menu as its first toolbar button."}
+    - {step: 67, expectation: "Image has no document window to switch to yet."}
+    - {step: 69, expectation: "Image exposes an enabled File → Open command."}
+    - {step: 72, expectation: "Closing both menu levels restores the Image trigger."}
+    - {step: 75, expectation: "Video shows the application menu as its first toolbar button."}
+    - {step: 77, expectation: "Video has no document window to switch to yet."}
+    - {step: 79, expectation: "Video exposes an enabled File → Open command."}
+    - {step: 82, expectation: "Closing both menu levels restores the Video trigger."}
+    results: [5, 7, 9, 12, 15, 17, 19, 22, 25, 27, 29, 32, 35, 37, 39, 42, 45, 47, 49, 52, 55, 57, 59, 62, 65, 67, 69, 72, 75, 77, 79, 82]
+  - id: notepad-categories
+    ui_standard: [UI-POP-01, UI-PAT-15]
+    requirement: Use the single Notepad button and its View and Zoom submenus to change and restore the real text document.
+    actions: [83, 85, 86, 87, 88, 90, 92, 93, 95, 97, 98, 99, 100]
+    checkpoints:
+    - {step: 89, expectation: "The document header has one Notepad menu button."}
+    - {step: 91, expectation: "The dropdown contains all nine Notepad command categories in menu order."}
+    - {step: 96, expectation: "Zoom In changes the live document zoom."}
+    - {step: 101, expectation: "Reset from the nested View menu restores the original zoom."}
+    - {step: 102, expectation: "The same text document remains active after both commands."}
+    results: [89, 91, 96, 101, 102]
+  visual:
+  - {check: Workspace menu placement, method: automated, reason: Each workspace presents the menu first in its quick access toolbar.}
+  native:
+  - {check: Notepad menu on a local file, method: automated, reason: Nested menu actions change the zoom of the original text document in its desktop WebView.}

@@ -1241,6 +1241,7 @@
 - `[data-testid="notepad-menu-item-view.rotateSplit"]` — interactive — F-NOTEPAD-3.notepad-menu-item-view-rotate-split
 - `[data-testid="notepad-menu-item-view.toggleCharPanel"]` — interactive — F-NOTEPAD-3.notepad-menu-item-view-toggle-char-panel
 - `[data-testid="notepad-menu-group-zoom"]` — interactive — F-NOTEPAD-3.notepad-menu-group-zoom
+- `[data-testid="notepad-menu-item-view.zoomReset"]` — interactive — F-NOTEPAD-3.notepad-menu-item-view-zoom-reset
 - `[data-testid="notepad-menu-item-view.zoomIn"]` — interactive — F-NOTEPAD-3.notepad-menu-item-view-zoom-in
 - `[data-testid="notepad-panel-minimap"]` — display — F-NOTEPAD-3.notepad-panel-minimap
 - `[data-testid="notepad-panel-chars"]` — display — F-NOTEPAD-3.notepad-panel-chars
@@ -1724,6 +1725,7 @@
 - `[data-testid="taoffice-menu-file"]` — interactive — F-FILEOPEN-1.taoffice-menu-file
 - `[data-testid="taoffice-menu-close"]` — interactive — F-FILEOPEN-1.taoffice-menu-close
 - `[data-testid="taoffice-menu-window"]` — interactive — F-FILEOPEN-1.taoffice-menu-window
+- `[role="menu"] [role="menuitemradio"][aria-checked="true"]` — interactive — F-FILEOPEN-1.taoffice-menu-active-window
 - `[data-testid="taoffice-menu-open"]` — interactive — F-FILEOPEN-1.taoffice-menu-open
 - `[data-testid="taoffice-menu-edit"]` — interactive — F-FILEOPEN-1.taoffice-menu-edit
 - `[data-testid="taoffice-menu-view"]` — interactive — F-FILEOPEN-1.taoffice-menu-view

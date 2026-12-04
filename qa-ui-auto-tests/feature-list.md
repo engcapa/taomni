@@ -17943,6 +17943,9 @@ controls:
   - id: taoffice-menu-window
     selector: '[data-testid="taoffice-menu-window"]'
     kind: interactive
+  - id: taoffice-menu-active-window
+    selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]'
+    kind: interactive
   - id: taoffice-menu-open
     selector: '[data-testid="taoffice-menu-open"]'
     kind: interactive
@@ -20730,6 +20733,9 @@ controls:
     kind: interactive
   - id: notepad-menu-group-zoom
     selector: '[data-testid="notepad-menu-group-zoom"]'
+    kind: interactive
+  - id: notepad-menu-item-view-zoom-reset
+    selector: '[data-testid="notepad-menu-item-view.zoomReset"]'
     kind: interactive
   - id: notepad-menu-item-view-zoom-in
     selector: '[data-testid="notepad-menu-item-view.zoomIn"]'
