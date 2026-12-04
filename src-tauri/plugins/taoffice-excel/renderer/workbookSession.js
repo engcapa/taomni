@@ -19,10 +19,12 @@ import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from
 import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
 import { applyStagingStructure, buildSheetMutationOp } from "./workbookStructure.js";
 import { clearWorkbookBand } from "./workbookBand.js";
-import { applyCellMerges, planCellMerge } from "./workbookMerge.js";
+import { applyCellMerges, planCellMerge, planMergeContent } from "./workbookMerge.js";
+
+import { rangeTarget, rectangle, MAX_BATCH_CELLS } from "./workbookRange.js";
 
 export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
-export const MAX_BATCH_CELLS = 4096;
+export { MAX_BATCH_CELLS } from "./workbookRange.js";
 const LAST_ROW = XLSX_ROWS - 1;
 const LAST_COLUMN = XLSX_COLUMNS - 1;
 const MAX_CONTEXT_BYTES = 192 << 20;
@@ -70,20 +72,6 @@ function applyWorkbookEdits(handle, request) {
 
 function address(row, column) {
   return columnName(column) + (row + 1);
-}
-
-function rangeTarget(sheetId, start, end) {
-  return { sheetId, range: { kind: "rowCol", start: { row: start.row, col: start.column }, end: { row: end.row, col: end.column } } };
-}
-
-function rectangle(topLeft, rows, columns) {
-  const { row, column } = topLeft;
-  if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0
-    || rows < 1 || columns < 1 || rows * columns > MAX_BATCH_CELLS
-    || row + rows > LAST_ROW + 1 || column + columns > LAST_COLUMN + 1) {
-    throw new Error("The range exceeds the workbook editing limit.");
-  }
-  return { row: row + rows - 1, column: column + columns - 1 };
 }
 
 function workbookContext(bytes) {
@@ -379,26 +367,38 @@ export class WorkbookSession {
     return this.applyBatch(steps, true);
   }
 
-  mergeCells({ revision, sheetId, start, end, mode = "toggle" }) {
+  mergeCells({ revision, sheetId, start, end, mode = "toggle", confirmedRevision }) {
     const index = this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
     const merges = this.handle.mergedRanges(index, workbookRangeAddress(start, end));
     const selection = { start, end };
     const blocked = this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, selection))
       || this.context.pivots.some((pivot) => pivot.sheetId === sheetId && rectanglesOverlap(pivot.bounds, selection));
-    const ops = planCellMerge({ index, start, end, merges, blocked, mode,
-      values: merges.length || blocked || mode === "unmerge" ? [] : this.readBlock(sheetId, start, end) });
-    if (!ops.length) return this.state();
-    if (mode === "center") {
+    const content = mode === "content" || mode === "fill";
+    const values = mode === "unmerge" || merges.length || blocked ? [] : this.readBlock(sheetId, start, end);
+    const input = { index, sheetId, start, end, merges, blocked, mode, values };
+    const plan = content ? planMergeContent(this, input, confirmedRevision) : { ops: planCellMerge(input) };
+    if (plan.confirmation) return { state: this.state(), confirmation: plan.confirmation };
+    if (!plan.ops.length) return this.state();
+    if (mode === "center" || content) {
       const parts = packageParts(this.save({ revision }));
-      ensureWorkbookStyles(parts, this.autoFilters.parts.get(sheetId));
-      this.adoptPackage(parts, ({ handle, version }) => {
-        applyWorkbookEdits(handle, { expectVersion: version, steps: [{ op: "patchStyle",
-          target: rangeTarget(sheetId, start, start), patch: { horizontalAlignment: "center" } }] });
-        applyCellMerges(handle, ops);
-      }, { styles: true });
+      const centered = mode === "center";
+      const styles = centered || plan.wrap;
+      if (styles) ensureWorkbookStyles(parts, this.autoFilters.parts.get(sheetId));
+      this.adoptPackage(parts, ({ handle }) => {
+        const change = (steps) => {
+          if (steps?.length) applyWorkbookEdits(handle, {
+            expectVersion: checkedResult(handle.readCells({ ranges: [] })).version, steps,
+          });
+        };
+        change(plan.before);
+        if (styles) change([{ op: "patchStyle", target: rangeTarget(sheetId, start, start),
+          patch: centered ? { horizontalAlignment: "center" } : { textWrapping: "wrap" } }]);
+        applyCellMerges(handle, plan.ops);
+        change(plan.after);
+      }, { styles });
     } else {
-      applyCellMerges(this.handle, ops);
+      applyCellMerges(this.handle, plan.ops);
       this.advance();
     }
     return this.state();

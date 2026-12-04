@@ -18472,6 +18472,18 @@ controls:
   - id: taoffice-excel-menu-merge
     selector: '[data-testid="taoffice-excel-menu-merge"]'
     kind: interactive
+  - id: taoffice-excel-merge-content
+    selector: '[data-testid="taoffice-excel-merge-content"]'
+    kind: interactive
+  - id: taoffice-excel-merge-fill
+    selector: '[data-testid="taoffice-excel-merge-fill"]'
+    kind: interactive
+  - id: taoffice-excel-merge-cancel
+    selector: '[data-testid="taoffice-excel-merge-cancel"]'
+    kind: interactive
+  - id: taoffice-excel-merge-continue
+    selector: '[data-testid="taoffice-excel-merge-continue"]'
+    kind: interactive
   - id: taoffice-excel-decimal-increase
     selector: '[data-testid="taoffice-excel-decimal-increase"]'
     kind: interactive

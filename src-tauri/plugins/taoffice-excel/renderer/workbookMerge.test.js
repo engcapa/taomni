@@ -110,6 +110,54 @@ describe("workbook cell merge and decimal places", () => {
     expect(read(session).style.horizontalAlignment).toBe("center");
   });
 
+  it("combines displayed values in row order and fills a split with the complete text", () => {
+    const target = { sheetId, start: blank.start, end: { row: 21, column: 1 } };
+    session.apply({ revision: 0, sheetId, start: target.start, inputs: [["North", ""], ["47", "Last"]] });
+    session.mergeCells({ revision: 1, ...target, mode: "content" });
+    const values = (book) => book.readBlock(sheetId, target.start, target.end).map((line) => line.map((cell) => cell.value));
+    const text = { kind: "text", value: "North\n47\nLast" };
+    expect(values(session)[0][0]).toEqual(text);
+    session.mergeCells({ revision: 2, sheetId, start: target.start, end: target.start, mode: "fill" });
+    const reopened = new WorkbookSession(session.save({ revision: 3 }));
+    try {
+      expect(values(reopened)).toEqual([[text, text], [text, text]]);
+    } finally {
+      reopened.dispose();
+    }
+    session.move({ revision: 3, direction: "undo" });
+    expect(merges()).toContainEqual({ start: { row: 20, col: 0 }, end: { row: 21, col: 1 } });
+    session.move({ revision: 4, direction: "undo" });
+    expect(values(session)[1][0]).toEqual({ kind: "number", value: 47 });
+  });
+
+  it("protects formulas until confirmation and clears only the selected cells on regular merge", () => {
+    const target = { sheetId, start: blank.start, end: { row: 20, column: 1 } };
+    session.apply({ revision: 0, sheetId, start: target.start, inputs: [["=B2", "West"]] });
+    const merge = (mode, confirmedRevision) => session.mergeCells({ revision: session.revision, ...target, mode, confirmedRevision });
+    expect(merge("content")).toMatchObject({ state: { revision: 1 }, confirmation: "merge" });
+    expect(() => merge("content", 0)).toThrow(/changed/);
+    merge("content", 1);
+    expect(merge("fill")).toMatchObject({ state: { revision: 2 }, confirmation: "unmerge" });
+    merge("fill", 2);
+    const [[origin, other]] = session.readBlock(sheetId, target.start, target.end);
+    expect(origin.formula).toMatch(/B2/);
+    expect(other.value.kind).toBe("empty");
+    session.move({ revision: 3, direction: "undo" });
+    session.move({ revision: 4, direction: "undo" });
+    expect(session.readBlock(sheetId, target.start, target.end)[0][1].value.value).toBe("West");
+  });
+
+  it("keeps a lone numeric value numeric and refuses oversized combined text without editing", () => {
+    const target = { sheetId, ...blank };
+    session.apply({ revision: 0, sheetId, start: target.start, inputs: [["", "47"]] });
+    session.mergeCells({ revision: 1, ...target, mode: "content" });
+    expect(session.readBlock(sheetId, target.start, target.end)[0][0].value).toEqual({ kind: "number", value: 47 });
+    session.move({ revision: 2, direction: "undo" });
+    session.apply({ revision: 3, sheetId, start: target.start, inputs: [["a".repeat(17000), "b".repeat(17000)]] });
+    expect(() => session.mergeCells({ revision: 4, ...target, mode: "content" })).toThrow(/32,767/);
+    expect(session.revision).toBe(4);
+  });
+
   it("adds and removes decimal places in one undoable format step", () => {
     const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 1 } };
     const text = () => session.view({ sheetId, row: 0, column: 0 }).cells.find((c) => c.row === 1 && c.column === 1).value;

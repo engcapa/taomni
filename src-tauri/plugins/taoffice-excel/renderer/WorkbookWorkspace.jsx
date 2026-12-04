@@ -10,6 +10,7 @@ import { cellKey, COLUMNS, ROWS, tsv } from "./workbook.js";
 import { useWorkbookSession } from "./useWorkbookSession.js";
 import { WorkbookClipboardControls, workbookClipboardCommands } from "./WorkbookClipboardControls.jsx";
 import { WorkbookSelectionStatus } from "./WorkbookSelectionStatus.jsx";
+import { WorkbookMergeConfirmation } from "./WorkbookMergeConfirmation.jsx";
 import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
 import { WorkbookColumnFilter } from "./WorkbookColumnFilter.jsx";
 import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
@@ -41,6 +42,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [columnWidth, setColumnWidth] = React.useState("12");
   const [range, setRange] = React.useState(null);
   const [projectionError, setProjectionError] = React.useState("");
+  const [mergeRequest, setMergeRequest] = React.useState(null);
   const [find, setFind] = React.useState(null);
   const [filterRequest, setFilterRequest] = React.useState(null);
   const [sortRequest, setSortRequest] = React.useState(null);
@@ -84,6 +86,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     if (!point) sheetNavigation.current?.switchSheet();
     if (index !== activeSheetIndex) cursors.current.set(activeSheetIndex, cursor);
     setReferenceViewport(null);
+    setMergeRequest(null);
     setSheetIndex(index);
     setCursor(point ?? cursors.current.get(index) ?? ORIGIN);
     setSelection(null);
@@ -98,6 +101,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
 
   React.useEffect(() => {
     if (!active) {
+      setMergeRequest(null);
       setFilterRequest(null);
       setSortRequest(null);
       setTableRequest(null);
@@ -141,18 +145,22 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     && ["start", "end"].every((endpoint) => styleRequest.target[endpoint].row === styleTarget[endpoint].row
       && styleRequest.target[endpoint].column === styleTarget[endpoint].column);
   const merged = selectionMerged(visible?.window.merges, start, end);
-  function mergeCells(mode) {
+  async function mergeCells(mode) {
     clearCutState();
-    void editor.mergeCells(sheet.sheetId, start, end, mode);
+    const request = { ...styleTarget, mode, opener: document.activeElement };
+    const result = await editor.mergeCells(request.sheetId, start, end, mode);
+    if (result?.confirmation) setMergeRequest({ ...request, confirmation: result.confirmation });
   }
   const mergeItems = [
     ["center", "合并居中", "Merge and center"],
     ["cells", "合并单元格", "Merge cells"],
+    ["content", "合并内容", "Merge content"],
     ["across", "按行合并", "Merge across"],
     ["unmerge", "取消合并单元格", "Unmerge cells"],
+    ["fill", "拆分并填充内容", "Unmerge and fill cells"],
   ].map(([mode, zh, en]) => ({
     label: label(zh, en), testId: "taoffice-excel-merge-" + mode,
-    disabled: !!formatUnavailable || (mode === "unmerge" ? !merged :
+    disabled: !!formatUnavailable || (mode === "unmerge" || mode === "fill" ? !merged :
       merged || (start.column === end.column && (mode === "across" || start.row === end.row))),
     onClick: () => mergeCells(mode),
   }));
@@ -387,6 +395,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     setReferenceViewport(null);
     setCursor(ORIGIN);
     setSelection(null);
+    setMergeRequest(null);
     setSheetIndex(index);
     if (opener) focusNewSheet.current = { index, opener };
   }
@@ -595,6 +604,13 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         setCursor(point);
         setLocated(point);
       }} />}
+    {active && mergeRequest?.sheetId === sheet.sheetId && mergeRequest.revision === editor.revision &&
+      <WorkbookMergeConfirmation label={label} request={mergeRequest} onClose={() => setMergeRequest(null)}
+        onConfirm={() => {
+          const { sheetId, start, end, mode, revision } = mergeRequest;
+          setMergeRequest(null);
+          void editor.mergeCells(sheetId, start, end, mode, revision);
+        }} />}
     {editor.error && !showConflict && <p role="alert" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-error">{editor.error}</p>}
     {editor.draftError && <p role="status" className="taoffice-excel-feedback">
       {label("当前草稿尚未落盘。", "The current draft has not been stored.")} {editor.draftError}
