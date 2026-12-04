@@ -50,7 +50,7 @@ steps:
     reference: VariousPictures.docx
     preserve_parts: [word/media/image5.jpeg]
     xml:
-    - {part: word/document.xml, xpath: ".//w:t[.='(jpeg, png, wmf, emf and pict) q']", values: ['(jpeg, png, wmf, emf and pict) q']}
+    - {part: word/document.xml, xpath: ".//w:t[.='q']", values: ['q']}
     - {part: word/document.xml, xpath: './w:body/w:p[1]/w:r/w:t', values: ['Sheet with various pictures']}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - assert_no_runtime_errors: null

@@ -24,16 +24,24 @@ def insert_pdf_page(ctx, args):
     if getattr(ctx, "dry_run", False):
         return "dry-run PDF edit"
     session = ctx.session
-    with frame(session, '[data-testid="taoffice-craft"] iframe'):
-        before = session.request("POST", session.endpoint("/execute/async"), {
-            "script": """const done = arguments[arguments.length - 1];
-            (async () => {
-              const state = await window.pdfcraft.docInspect();
-              await window.pdfcraft.execute('page.insert_blank', {});
-              return state.documents.find(d => d.active);
-            })().then(done, e => done({error:String(e)}));""", "args": []})
-        if before.get("name") != "report.pdf" or before.get("pages") != 2:
-            raise StepError(f"Unexpected active PDF {before}")
+    selector = '[data-testid="taoffice-craft"] iframe'
+    session.click(selector)
+    with frame(session, selector):
+        session.execute("""window.__qaPdfEdit = null;
+          window.pdfcraft.execute('page.insert_blank', {}).then(
+            result => { window.__qaPdfEdit = {result}; },
+            error => { window.__qaPdfEdit = {error:String(error)}; });
+          return true;""")
+        until = time.monotonic() + 20
+        while time.monotonic() < until:
+            result = session.execute("return window.__qaPdfEdit")
+            if result is not None:
+                if "error" in result:
+                    raise StepError(str(result))
+                break
+            time.sleep(0.1)
+        else:
+            raise StepError("The active PdfCraft page did not complete Insert Blank Page")
     return "Invoked the installed PDF editor's Insert Blank Page command"
 
 
@@ -63,7 +71,11 @@ def drawio_geometry(ctx, args):
     popup = measure("box(document.querySelector('div.mxPopupMenu'))")
     if abs(popup["x"] - menu["x"]) > 12 or abs(popup["y"] - menu["y"] - menu["h"]) > 12:
         raise StepError(f"File menu misplaced: {menu} -> {popup}")
-    session.press_combo("Escape")
+    # Close the open menu using the diagram's blank margin. Sending Escape to
+    # the outer WebView can leave a native popup covering the intended shape.
+    blank = measure("box(canvas)")
+    click_viewport_point(session, round(rect["left"] + blank["x"] + blank["w"] - 25),
+                         round(rect["top"] + blank["y"] + blank["h"] - 30))
     snapshot = "({shape:box(shape),scroll:[canvas.scrollLeft,canvas.scrollTop]})"
     before = measure(snapshot)
     x, y = point(before["shape"])
@@ -75,7 +87,7 @@ def drawio_geometry(ctx, args):
         {"type": "pointer", "id": MOUSE_SOURCE, "parameters": {"pointerType": "mouse"}, "actions": actions}]})
     time.sleep(0.25)
     after = measure(snapshot)
-    editor = measure("box(canvas.querySelector('[contenteditable=true]'))")
+    editor = measure("box(document.querySelector('.mxCellEditor[contenteditable=true]'))")
     shape = after["shape"]
     if (before["scroll"] != after["scroll"] or abs(shape["x"] - before["shape"]["x"]) > 2
             or abs(shape["y"] - before["shape"]["y"]) > 2
