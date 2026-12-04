@@ -49,7 +49,9 @@ export function craftConfig(app, moduleUrl) {
           const usesFonts = ["wordcraft", "deckcraft"].includes(app);
           const fontImports = usesFonts ? ", { hasDocumentFont, addDocumentFont }" : "";
           const fonts = usesFonts ? "{ hasDocumentFont, addDocumentFont }" : "null";
-          writeFileSync(main, `import init${fontImports} from "./${glue}";\n${adapter}\nconnectCraft("${app}", init, ${fonts});`);
+          const workspace = app === "pdfcraft" ? readFileSync(join(shared, "pdfWorkspaceFrame.js"), "utf8") : "";
+          const start = app === "pdfcraft" ? 'if (location.hash === "#workspace") connectPdfWorkspace(init); else ' : "";
+          writeFileSync(main, `import init${fontImports} from "./${glue}";\n${adapter}\n${workspace}\n${start}connectCraft("${app}", init, ${fonts});`);
           const compiled = await build({
             configFile: false, publicDir: false, logLevel: "warn",
             build: { target: ["safari16", "chrome105"], write: false,

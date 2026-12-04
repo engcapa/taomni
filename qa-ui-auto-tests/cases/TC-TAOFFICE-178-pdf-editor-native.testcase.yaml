@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-178
-title: Insert a page in the signed PdfCraft editor and read the PDF copy
-description: Install the signed module, operate its editor in the desktop WebView and read back the saved document.
+title: Switch between two same-named PDFs in one editor and save the edited copy
+description: Open same-named files in separate tabs, keep the first edit, and close both documents after verifying their bytes.
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
@@ -31,10 +31,22 @@ steps:
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - pdfcraft_insert_page: null
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="second"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 1}
+- click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/pdfcraft-edited.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/pdfcraft-edited.pdf', kind: pdfcraft-inserted-page}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/second/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -42,11 +54,16 @@ verification:
   - id: editor-save
     ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
     requirement: The installed editor retains edits when writing through the native picker.
-    actions: [21, 23]
-    results: [22, 25]
+    actions: [21, 25, 28, 30, 35, 37]
+    results: [22, 27, 29, 32, 34, 36, 38]
     checkpoints:
     - {step: 22, expectation: Choosing Edit → Pages → Insert blank page marks the document dirty.}
-    - {step: 25, expectation: The saved file contains the edit.}
+    - {step: 27, expectation: Both open PDFs share the same editor frame.}
+    - {step: 29, expectation: Selecting the first same-named tab restores its unsaved page edit.}
+    - {step: 32, expectation: The saved copy contains the inserted page.}
+    - {step: 34, expectation: The other same-named original retains its initial bytes.}
+    - {step: 36, expectation: Closing the edited tab leaves the second document ready in the same editor.}
+    - {step: 38, expectation: Closing the last PDF releases the shared editor.}
   native:
   - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}
   visual:

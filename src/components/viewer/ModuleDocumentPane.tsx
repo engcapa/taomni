@@ -26,6 +26,7 @@ import "./moduleDocument.css";
 
 /** The renderer receives operations bound to this document, never a general path reader. */
 export interface ModuleDocumentInput {
+  pdfSurface?: HTMLDivElement | null;
   document: {
     name: string;
     extension: string;
@@ -50,7 +51,7 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabInfo; active: boolean }) {
+export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: FileViewerTabInfo; active: boolean; pdfSurface?: HTMLDivElement | null }) {
   const label = useViewerLabels();
   const id = useId();
   useModuleMarketplaceStore((store) => store.catalog);
@@ -251,7 +252,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
         setRecovery(undefined);
       }} />}
     {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
-      active={active} componentProps={input} unavailableActions={systemAction}
+      active={active} componentProps={pdfSurface && slug === "taoffice-pdf" ? { ...input, pdfSurface } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
       : loading || enabled ? <span role="status">{label("正在打开文档…", "Opening document…")}</span>
       : <div className="module-document-empty" data-testid="document-module-state">

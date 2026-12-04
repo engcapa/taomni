@@ -25,6 +25,7 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
     generation.current++;
   }
   const [toolbarSlot, setToolbarSlot] = useState<HTMLSpanElement | null>(null);
+  const [pdfSurface, setPdfSurface] = useState<HTMLDivElement | null>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ workspace: DocumentWorkspace; message: string }>();
@@ -84,14 +85,17 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
       <WorkspaceMenu key={workspace} actions={actions} />{openButton}
     </WorkspaceToolbar>}
     {failure?.workspace === workspace && failure && <p role="alert" className="px-2 py-1">{failure.message}</p>}
-    <div className="relative min-w-0 min-h-0 flex-1">
+    <div className="relative flex min-w-0 min-h-0 flex-1 flex-col">
       {tabs.map(({ id, fileViewer, fileWorkspace }) => fileViewer && <div key={id} className="file-workspace-pane absolute inset-0"
         hidden={fileWorkspace !== workspace || id !== active}>
         <WorkspaceToolbarContext.Provider value={workspace !== "notepad" && fileWorkspace === workspace && id === active ? actions : null}>
           <ViewerShell viewer={fileViewer} active={fileWorkspace === workspace && id === active}
-          host={fileWorkspace === "notepad" ? "notepad" : undefined} />
+            pdfSurface={fileWorkspace === "taoffice-pdf" ? pdfSurface : null}
+            host={fileWorkspace === "notepad" ? "notepad" : undefined} />
         </WorkspaceToolbarContext.Provider>
       </div>)}
+      <div ref={setPdfSurface} hidden={workspace !== "taoffice-pdf"}
+        className="pdf-workspace-surface pointer-events-none relative min-h-0 flex-1 empty:hidden" />
     </div>
   </section>;
 }
