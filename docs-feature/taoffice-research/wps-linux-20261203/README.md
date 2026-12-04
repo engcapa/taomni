@@ -2,6 +2,10 @@
 
 2026-12-03 在隔离的 1440×900 X11 桌面上运行中文 WPS Office 12.1.2.29183。文字打开 Microsoft 项目成本表和 Apache POI 五图文档，表格打开 Microsoft 销售模板，演示打开 Apache POI 裁剪图片稿，PDF 打开两页采购表单。样本来源和再分发条件见夹具目录。[原件](../../../qa-ui-auto-tests/fixtures/taoffice/README.md)
 
+TC-TAOFFICE-114 在 Word 0.6.21 的签名 Linux 回执中，从开始页对同一个正文选区设置字体、字号、加粗、删除线和字体颜色。重开后逐项读取选中文字与相邻文字的样式。对应本地回执 `receipt-run-20261203-233725-376419049`，其用例摘要与当前 YAML 一致。[开始页原型](writer/tab-home.webp)
+
+WPS 在 `quarterly.xlsx` 的名称框选择第 35 行并按 Delete，保存后 B35、M35 均为空。撤销后选择 M 列再按 Delete，保存后 B35 为 Next page，M35 为空。两份保存件均保留 C2 的公式 B2*2 及原表格范围 A1:C3。原件、选择截图及独立读回位于本机 `/data-raw-hdd/taoffice-linux-evidence-20261204/wps-clear/`。
+
 ## 按操作查证
 
 用表格程序打开 UTF-8 的 visible-commands.csv，按应用、入口、对象或命令筛选。每行包含命令名、在该次转录中的次序、截图、对应开发任务，以及已有的执行或文件读回证据。Word、表格、演示和 PDF 分别有 249、255、193 和 164 条。同一命令在多个入口出现时保留多行。实机确认了 38 个页签、4 个文件菜单和 17 个对象右键入口。图标转录沿用通常名称，图集保留实际布局、禁用状态和中国版名称；展开项、图标悬停名称、许可和对象条件继续按 TASK-16 核对。[逐项清单](visible-commands.csv) · [设计及开发顺序](../../taoffice-redesign-v2.md)

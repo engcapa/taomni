@@ -3,19 +3,19 @@ writer,开始,1,格式刷,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,2,粘贴,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,3,剪切,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,4,复制,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
-writer,开始,5,字体,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
-writer,开始,6,字号,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
+writer,开始,5,字体,已见,writer/tab-home.webp,,选区使用 Times New Roman，重开后相邻文字仍为 Cambria,TC-TAOFFICE-114,TASK-18
+writer,开始,6,字号,已见,writer/tab-home.webp,,选区改为 18 磅，重开后检查计算字号,TC-TAOFFICE-114,TASK-18
 writer,开始,7,增大字号,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,8,减小字号,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,9,清除格式,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
-writer,开始,10,加粗,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
+writer,开始,10,加粗,已见,writer/tab-home.webp,,键盘启用加粗，重开后检查选中文字与同段其他文字,TC-TAOFFICE-114,TASK-18
 writer,开始,11,斜体,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,12,下划线,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
-writer,开始,13,删除线,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
+writer,开始,13,删除线,已见,writer/tab-home.webp,,点击删除线，重开后检查选中文字的 line-through,TC-TAOFFICE-114,TASK-18
 writer,开始,14,上标,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,15,下标,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,16,文本突出显示,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
-writer,开始,17,字体颜色,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
+writer,开始,17,字体颜色,已见,writer/tab-home.webp,,选择字体颜色，重开后检查选中文字 RGB 217/54/62,TC-TAOFFICE-114,TASK-18
 writer,开始,18,项目符号,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,19,编号,已见,writer/tab-home.webp,,待逐项核对,,TASK-18
 writer,开始,20,减少缩进,已见,writer/tab-home.webp,,待逐项核对,,TASK-18

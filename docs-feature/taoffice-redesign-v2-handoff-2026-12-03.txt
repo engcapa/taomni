@@ -135,3 +135,11 @@ WPS 表格复存后读回四张表、Summary!B3:C3、Output!C5 的 5100 和 G5 �
 产品候选 f65cff7ff，将 Excel 工作表标签条最右侧新增加号入口，对齐 WPS 与 Microsoft Excel 的 New Sheet 操作。键盘从当前标签按 Tab 到加号并按 Enter，新工作表追加在最后、选择 Sheet2、焦点落到 A1。TC-TAOFFICE-166 覆盖撤销、重做、编辑、原路径保存、独立 OOXML 读回和原有表格媒体保留。TC-TAOFFICE-162 的 Browser 路径同步更新为 SalesTemplate 的五张表顺序，但本轮 UI 验证仍只认 Native。
 
 TC-TAOFFICE-165 新增 WPS 实机核对的行列标题操作。它在 quarterly.xlsx 的表格外输入 D5=7、E5=公式 D5*2，执行行上方/下方插入、删除，以及列左侧/右侧插入、删除，核对 F6 公式与 14 的缓存结果、撤销重做、B36/N36 首屏外单元格和源表 A1:C3。WPS 截图及读回在 docs-feature/taoffice-research/wps-linux-20261203/sheets/header-structure.png 与 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-header/readback.json。Microsoft Excel 官方说明确认底部 New Sheet 加号入口，链接和 WPS 对照已写入研究 README。生产前端构建、12 项相关单测、refactor、UI lint、QA audit 均通过。签名 Excel 0.4.29 已由本机候选构建，TC-165/166 Native 排在全量本机回归之后，尚未取得最终执行回执。
+
+十三、工作区主菜单、整行整列清除及本地回归（2026-12-04）
+
+Linux 签名候选 f65cff7ff 通过 TC-125 和 TC-167，回执 receipt-run-20261204-095847-825345820，2/2 通过、源码身份稳定。在八个空工作区检查工具栏首按钮、「文件 → 打开」、空的窗口菜单和逐级 Esc 回焦。打开实际 Word 文档后核对窗口菜单的已选文件名并切回。Notepad 打开 notes.txt 后仅有一个主菜单按钮，九个分类按序排列，通过「视图 → 缩放」将文本从 100% 放大到 108% 后恢复。首次运行 receipt-run-20261204-095232-020112286 的两个失败已保留，分别是精确文件名断言包含勾选标记、Notepad 编辑器挂载之前过早统计按钮。最新用例提交 f41f258a2。
+
+Excel 0.4.30 的标题清除调整提交 1028dd21b。行列右键清除以及选择标题后按 Delete 都从工作簿读取整条选区中已存储的内容，包括隐藏与远端单元格，按一次撤销事务执行。含受保护的表头或超出编辑限额时不提交部分更改。WPS 还原并读回季度工作簿，整行清除移除 B35/M35，撤销后改为清除 M 列只移除 M35。证据在 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-clear/。整行／整列复制、剪切、粘贴仍需补齐跨视口语义。TC-165/166 的首次实测未打开目标文件，因对应样本缺少用例登记，已在 0e055dab5 修复夹具。
+
+较早产品候选 650597385 的 129 项 Linux Native 回归源码稳定，回执 receipt-run-20261204-073307-252641554。114 通过、15 失败、0 跳过。crash-regression 32/43 通过，ui-contract 82/86 通过。四项在操作期间失败，涉及归档恢复、Word 安装验签、Project 导入和 Visio 另存。其余十一项在 WebDriver 初始化时断连。各例首次失败与桌面快照保存在 /data-raw-hdd/taoffice-linux-evidence-20261204/contracts-and-crashes/。
