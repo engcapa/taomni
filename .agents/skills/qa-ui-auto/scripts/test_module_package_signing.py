@@ -27,9 +27,10 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         manifest = json.loads((trusted / "module.json").read_text())
         payload = root / "candidate" / folder
         payload.mkdir(parents=True)
-        if platform.startswith("windows"):
-            manifest["entry"]["host"] += ".exe"
-        (payload / manifest["entry"]["host"]).write_bytes(b"inert unit host; never executed")
+        if manifest["entry"].get("host"):
+            if platform.startswith("windows"):
+                manifest["entry"]["host"] += ".exe"
+            (payload / manifest["entry"]["host"]).write_bytes(b"inert unit host; never executed")
         if module == "vnc-client" and platform == "windows-x86_64":
             (payload / "taomni-vnc-key-helper.exe").write_bytes(b"inert unit helper")
         if module == "sockscap":
@@ -108,22 +109,14 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         target.write_bytes(archive)
         return target, archive
 
-    def test_pdf_requires_the_generated_dependency_notices(self):
+    def test_pdf_rejects_retired_native_host_files(self):
         for platform in PLATFORMS:
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 payload = self.seed(root, "taoffice-pdf", platform)
-                notices = payload / "PdfCraft-NOTICES.txt"
-                with self.assertRaises(FileNotFoundError):
-                    self.guard(root, "taoffice-pdf", platform)
-                notices.write_bytes(b"TaOffice PDF native host dependency licenses\n\nfixture license\n")
                 self.guard(root, "taoffice-pdf", platform)
-                (payload / "other.txt").write_bytes(b"unexpected")
+                (payload / "PdfCraft-NOTICES.txt").write_text("retired native host")
                 with self.assertRaisesRegex(AssertionError, "Unexpected files in official QA payload"):
-                    self.guard(root, "taoffice-pdf", platform)
-                (payload / "other.txt").unlink()
-                notices.write_bytes(b"MZ\0")
-                with self.assertRaisesRegex(AssertionError, "Invalid PdfCraft dependency notices"):
                     self.guard(root, "taoffice-pdf", platform)
 
     def test_macos_sockscap_requires_the_exact_pinned_installer(self):

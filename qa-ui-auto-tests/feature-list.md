@@ -16846,8 +16846,35 @@ controls:
   - id: explorer-new-typed-file
     selector: '[data-testid="explorer-new-typed-file"]'
     kind: interactive
-  - id: explorer-new-taoffice-file
-    selector: '[data-testid="explorer-new-taoffice-file"]'
+  - id: explorer-new-taoffice-types
+    selector: '[data-testid="explorer-new-taoffice-types"]'
+    kind: interactive
+  - id: explorer-new-office-docx
+    selector: '[data-testid="explorer-new-office-docx"]'
+    kind: interactive
+  - id: explorer-new-office-xlsx
+    selector: '[data-testid="explorer-new-office-xlsx"]'
+    kind: interactive
+  - id: explorer-new-office-pptx
+    selector: '[data-testid="explorer-new-office-pptx"]'
+    kind: interactive
+  - id: explorer-new-office-pdf
+    selector: '[data-testid="explorer-new-office-pdf"]'
+    kind: interactive
+  - id: explorer-new-office-vsdx
+    selector: '[data-testid="explorer-new-office-vsdx"]'
+    kind: interactive
+  - id: explorer-new-office-drawio
+    selector: '[data-testid="explorer-new-office-drawio"]'
+    kind: interactive
+  - id: explorer-new-office-mppx
+    selector: '[data-testid="explorer-new-office-mppx"]'
+    kind: interactive
+  - id: explorer-new-office-png
+    selector: '[data-testid="explorer-new-office-png"]'
+    kind: interactive
+  - id: explorer-new-office-jpg
+    selector: '[data-testid="explorer-new-office-jpg"]'
     kind: interactive
   - id: explorer-context-new-taoffice-file
     selector: '[data-testid="explorer-context-new-taoffice-file"]'
@@ -18858,6 +18885,12 @@ controls:
   - id: taoffice-word-preview
     selector: '[data-testid="taoffice-word-preview"]'
     kind: display
+  - id: taoffice-craft
+    selector: '[data-testid="taoffice-craft"]'
+    kind: display
+  - id: taoffice-craft-copy
+    selector: '[data-testid="taoffice-craft-copy"]'
+    kind: interactive
   - id: taoffice-document-save
     selector: '[data-testid="taoffice-document-save"]'
     kind: interactive

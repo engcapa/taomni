@@ -19,7 +19,7 @@ SCRIPTS = (
     "js/app.min.js", "js/extensions.min.js", "js/shapes-14-6-5.min.js",
     "js/stencils.min.js",
 )
-ASSET_FOLDERS = ("images/", "img/", "mxgraph/images/", "styles/", "resources/", "shapes/", "stencils/", "templates/")
+ASSET_FOLDERS = ("images/", "img/", "mxgraph/images/", "mxgraph/css/", "styles/", "resources/", "shapes/", "stencils/", "templates/")
 ASSET_EXTENSIONS = {".css", ".gif", ".jpeg", ".jpg", ".png", ".svg", ".ttf", ".woff", ".woff2", ".xml", ".txt"}
 
 

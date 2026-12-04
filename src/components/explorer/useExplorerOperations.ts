@@ -37,7 +37,7 @@ export function useExplorerOperations(tabId: string, workspaceId?: string) {
   const [properties, setProperties] = useState<FileEntry[] | null>(null);
   const [progress, setProgress] = useState<ExplorerProgress | null>(null);
   const [busy, setBusy] = useState(false);
-  const [newFile, setNewFile] = useState<"text" | "taoffice" | null>(null);
+  const [newFile, setNewFile] = useState<"text" | "taoffice" | OfficeCreateExtension | null>(null);
   const operation = useRef<string | null>(null);
   const mounted = useRef(true);
   const lock = useRef(false);
@@ -269,7 +269,7 @@ export function useExplorerOperations(tabId: string, workspaceId?: string) {
     }, setNewFileError);
     return created;
   }, [createEntry, label, notify, refreshAll, run, tabId, workspaceId]);
-  const startNewFile = useCallback((mode: "text" | "taoffice" = "text") => {
+  const startNewFile = useCallback((mode: "text" | "taoffice" | OfficeCreateExtension = "text") => {
     setNewFileError("");
     setNewFile(mode);
   }, []);

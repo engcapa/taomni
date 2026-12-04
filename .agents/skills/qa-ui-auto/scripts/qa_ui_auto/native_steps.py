@@ -1437,14 +1437,8 @@ def _do_screenshot(ctx: NativeStepContext, args: Any) -> str:
 
 @_verb("click")
 def _do_click(ctx: NativeStepContext, args: Any) -> str:
-    from .steps.mouse import _resolve_click
-
-    selector, options = _resolve_click(args)
-    if set(options) - {"modifiers"}:
-        raise StepError("native click supports selector and modifiers; position/force are browser-only")
-    if options.get("modifiers"):
-        return ctx.session.pointer_button_click(selector, 0, options["modifiers"])
-    return ctx.session.click(selector)
+    from .native_click import native_click
+    return native_click(ctx, args)
 
 
 @_verb("dblclick")

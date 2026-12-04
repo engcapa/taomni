@@ -1427,7 +1427,16 @@
 - `[data-testid="explorer-nav-shortcut"]` — interactive — F-EXPLORER-1.explorer-nav-shortcut
 - `[data-testid="explorer-nav-tree"]` — display — F-EXPLORER-1.explorer-nav-tree
 - `[data-testid="explorer-new-typed-file"]` — interactive — F-EXPLORER-1.explorer-new-typed-file
-- `[data-testid="explorer-new-taoffice-file"]` — interactive — F-EXPLORER-1.explorer-new-taoffice-file
+- `[data-testid="explorer-new-taoffice-types"]` — interactive — F-EXPLORER-1.explorer-new-taoffice-types
+- `[data-testid="explorer-new-office-docx"]` — interactive — F-EXPLORER-1.explorer-new-office-docx
+- `[data-testid="explorer-new-office-xlsx"]` — interactive — F-EXPLORER-1.explorer-new-office-xlsx
+- `[data-testid="explorer-new-office-pptx"]` — interactive — F-EXPLORER-1.explorer-new-office-pptx
+- `[data-testid="explorer-new-office-pdf"]` — interactive — F-EXPLORER-1.explorer-new-office-pdf
+- `[data-testid="explorer-new-office-vsdx"]` — interactive — F-EXPLORER-1.explorer-new-office-vsdx
+- `[data-testid="explorer-new-office-drawio"]` — interactive — F-EXPLORER-1.explorer-new-office-drawio
+- `[data-testid="explorer-new-office-mppx"]` — interactive — F-EXPLORER-1.explorer-new-office-mppx
+- `[data-testid="explorer-new-office-png"]` — interactive — F-EXPLORER-1.explorer-new-office-png
+- `[data-testid="explorer-new-office-jpg"]` — interactive — F-EXPLORER-1.explorer-new-office-jpg
 - `[data-testid="explorer-context-new-taoffice-file"]` — interactive [optional] — F-EXPLORER-1.explorer-context-new-taoffice-file
 - `[data-testid="explorer-context-new-typed-file"]` — interactive — F-EXPLORER-1.explorer-context-new-typed-file
 - `[data-testid="explorer-new-file-dialog"]` — display — F-EXPLORER-1.explorer-new-file-dialog
@@ -2046,6 +2055,8 @@
 - `[data-testid="taoffice-word-error"]` — display — F-FILEOPEN-1.taoffice-word-error
 - `[data-testid="taoffice-word-retry"]` — interactive — F-FILEOPEN-1.taoffice-word-retry
 - `[data-testid="taoffice-word-preview"]` — display — F-FILEOPEN-1.taoffice-word-preview
+- `[data-testid="taoffice-craft"]` — display — F-FILEOPEN-1.taoffice-craft
+- `[data-testid="taoffice-craft-copy"]` — interactive — F-FILEOPEN-1.taoffice-craft-copy
 - `[data-testid="taoffice-document-save"]` — interactive — F-FILEOPEN-1.taoffice-document-save
 - `[data-testid="taoffice-document-save-conflict"]` — display — F-FILEOPEN-1.taoffice-document-save-conflict
 - `[data-testid="taoffice-document-conflict-view"]` — interactive — F-FILEOPEN-1.taoffice-document-conflict-view

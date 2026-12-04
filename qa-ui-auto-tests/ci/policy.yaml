@@ -189,6 +189,11 @@ requires_plugin:
   TC-TAOFFICE-171: taoffice-excel
   TC-TAOFFICE-172: taoffice-excel
   TC-TAOFFICE-173: taoffice-excel
+  TC-TAOFFICE-175: taoffice-word
+  TC-TAOFFICE-176: taoffice-excel
+  TC-TAOFFICE-177: taoffice-ppt
+  TC-TAOFFICE-178: taoffice-pdf
+  TC-TAOFFICE-179: taoffice-visio
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
   TC-UIC-DLG-taoffice-image-crop-native: taoffice-image
   TC-TAOFFICE-043: taoffice-video
@@ -207,6 +212,9 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  taoffice_craft:
+    env: [TAOFFICE_CRAFT_ARCHIVES]
+    reason: The signed module must be built with the pinned local Craft web release.
   tao_real_provider:
     env:
     - TAOMNI_QA_OPENCODE_KEY
@@ -357,6 +365,11 @@ cases:
 - TC-TAOFFICE-171
 - TC-TAOFFICE-172
 - TC-TAOFFICE-173
+- TC-TAOFFICE-175
+- TC-TAOFFICE-176
+- TC-TAOFFICE-177
+- TC-TAOFFICE-178
+- TC-TAOFFICE-179
 - TC-UIC-DLG-taoffice-image-crop-browser
 - TC-UIC-DLG-taoffice-image-crop-native
 - TC-UIC-DLG-project-excel-export-native

@@ -67,6 +67,12 @@ def setup(ctx: Any) -> None:
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    craft_samples = {"TC-TAOFFICE-175": "VariousPictures.docx", "TC-TAOFFICE-176": "SalesTemplate.xlsx",
+                     "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx"}
+    if ctx.case_id in craft_samples:
+        name = craft_samples[ctx.case_id]
+        files[name] = (TAOFFICE_ASSETS / name).read_bytes()
+        ctx.values["craft_source_sha"] = hashlib.sha256(files[name]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154", "TC-TAOFFICE-155", "TC-TAOFFICE-156"}:
         name = "illustrated-review.docx" if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154"} else "illustrated-review.pptx"
         public = "VariousPictures.docx" if name.endswith(".docx") else "54542_cropped_bitmap.pptx"
@@ -143,7 +149,7 @@ def setup(ctx: Any) -> None:
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
         files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {
-        "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
+        "TC-TAOFFICE-178", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
         "TC-TAOFFICE-145", "TC-TAOFFICE-146", "TC-TAOFFICE-147", "TC-TAOFFICE-148",
     }:
         files["report.pdf"] = pdf_fixture()
@@ -302,7 +308,7 @@ def setup(ctx: Any) -> None:
             files[name] = data
             ctx.values[f"taoffice_visio_{key}_sha"] = hashlib.sha256(data).hexdigest()
         files["visio-damaged.vsdx"] = b"This is not a Visio document."
-    if ctx.case_id in {"TC-TAOFFICE-122", "TC-TAOFFICE-123", "TC-UIC-DLG-taoffice-drawio-save-as-browser",
+    if ctx.case_id in {"TC-TAOFFICE-179", "TC-TAOFFICE-122", "TC-TAOFFICE-123", "TC-UIC-DLG-taoffice-drawio-save-as-browser",
                        "TC-UIC-DLG-taoffice-drawio-save-as-native"}:
         data = (TAOFFICE_ASSETS / "visio-editable.drawio").read_bytes()
         files["visio-editable.drawio"] = data

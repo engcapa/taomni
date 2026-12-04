@@ -1,7 +1,6 @@
 """Add a verified module renderer to a validated signing payload."""
 import hashlib
 import json
-import re
 from pathlib import Path
 import sys
 
@@ -27,25 +26,16 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
         directories.add("screenshot-ocr")
         expected.add("recorder.js")
         expected.update(f"screenshot-ocr/{name}" for name in SCREENSHOT_ASSETS)
+    if slug in {"taoffice-word", "taoffice-excel", "taoffice-ppt", "taoffice-pdf"}:
+        expected.update({"craft-editor.sandbox.html", "craft-editor.wasm", "Craft-NOTICES.txt"})
     if slug == "taoffice-pdf":
-        directories.update({"pdfjs", "pdfjs/cmaps", "pdfjs/iccs", "pdfjs/standard_fonts", "pdfjs/wasm"})
-        expected.update({"pdfjs/LICENSE", "pdfjs/pdf.worker.mjs", "pdf-lib-LICENSE.md"})
-    if slug in {"taoffice-excel", "taoffice-ppt", "taoffice-word"}:
-        directories.add("BetterOffice-LICENSES")
-        expected.update({
-            "BetterOffice-LICENSE",
-            "BetterOffice-LICENSES/MIT-ruzstd.txt", "BetterOffice-LICENSES/MIT-twox-hash.txt",
-            "BetterOffice-LICENSES/MIT-wuff.txt",
-        })
-    if slug == "taoffice-excel":
-        expected.update({"workbook.worker.txt", "xlsx-wasm.wasm"})
+        expected.update({"text-detection.onnx", "text-recognition.onnx"})
+    if slug == "taoffice-word":
+        expected.update({"legacy-doc.worker.txt", "legacy-office.worker.txt", "doc-converter_bg.wasm", "doc-converter-NOTICES.txt"})
+    if slug == "taoffice-ppt":
+        expected.update({"legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt"})
     if slug == "taoffice-video":
         expected.add("mediabunny-LICENSE.txt")
-    if slug == "taoffice-ppt":
-        expected.update({"slide-engine.js", "slide-engine.sandbox.html", "PPTXViewJS-LICENSE.txt", "Chart.js-LICENSE.txt",
-                         "JSZip-LICENSE.txt", "PptxGenJS-LICENSE.txt", "OfficeParser-LICENSE.txt",
-                         "legacy-ppt.worker.txt", "legacy-odp.worker.txt", "ppt-converter_bg.wasm", "ppt-converter-NOTICES.txt",
-                         "slide-structure.worker.txt", "presentation-wasm.wasm"})
     if slug == "taoffice-visio":
         expected.update({
             "visio.wasm", "visio-icu.dat", "visio-third-party-notices.txt",
@@ -53,11 +43,6 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
         })
     if slug == "taoffice-image":
         expected.update({"heif.wasm", "heif-third-party-notices.txt"})
-    if slug == "taoffice-word":
-        expected.update({"legacy-doc.worker.txt", "legacy-office.worker.txt", "doc-converter_bg.wasm",
-                         "doc-converter-NOTICES.txt", "OfficeParser-LICENSE.txt", "JSZip-LICENSE.txt", "RTF.js-LICENSE.txt", "wordEngine.worker.txt", "word-edit.wasm",
-                         "BetterOffice-fonts-NOTICES.txt", "Word-NotoCJK-LICENSE.txt", "word-font-cjk.otf",
-                         *(f"word-font-{style}.ttf" for style in ("normal", "bold", "italic", "bold-italic"))})
     if with_receipt:
         expected.add("receipt.json")
     files = {}
@@ -70,14 +55,7 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
         if not path.is_file():
             raise ValueError("Unexpected file in module frontend artifact")
         files[name] = path
-    pdf_asset = re.compile(
-        r"pdfjs/(cmaps|iccs|standard_fonts|wasm)/(?:LICENSE[\w.-]*|[\w.-]+\.(?:bcmap|icc|pfb|ttf|wasm|js))",
-        re.ASCII,
-    )
-    extra = set(files) - expected
-    if not expected <= set(files) or (
-        extra and (slug != "taoffice-pdf" or any(not pdf_asset.fullmatch(name) for name in extra))
-    ):
+    if expected != set(files):
         raise ValueError("Unexpected files in module frontend artifact")
     return files
 

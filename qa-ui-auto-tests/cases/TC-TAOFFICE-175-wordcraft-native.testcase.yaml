@@ -1,0 +1,78 @@
+id: TC-TAOFFICE-175
+title: Open VariousPictures.docx with the signed WordCraft editor and save an independent copy
+description: Install the offline editor, open a real Office file, cancel the file chooser, retry and read the saved package from disk.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [taoffice, taoffice-word, craft, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-BTN-03, UI-DLG-04]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_attribute: {selector: '[data-testid="taoffice-craft"] iframe', name: sandbox, equals: allow-scripts}
+- screenshot: WordCraft-installed.png
+- click: '[data-testid="taoffice-craft"] iframe'
+- native_keys: {selector: '[data-testid="taoffice-craft"] iframe', keys: [End, q]}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-craft-copy"]'}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/craft-copy.docx
+    trigger: '[data-testid="taoffice-craft-copy"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/VariousPictures.docx', sha256: '${fixture.craft_source_sha}'}
+- assert_office_package:
+    file: craft-copy.docx
+    reference: VariousPictures.docx
+    preserve_parts: [word/media/image5.jpeg]
+    xml:
+    - {part: word/document.xml, xpath: ".//w:t[.='(jpeg, png, wmf, emf and pict) q']", values: ['(jpeg, png, wmf, emf and pict) q']}
+    - {part: word/document.xml, xpath: './w:body/w:p[1]/w:r/w:t', values: ['Sheet with various pictures']}
+- assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: signed-craft-copy
+    ui_standard: [UI-BTN-03, UI-DLG-04]
+    requirement: Open the document, retain the pending copy on cancellation and write to a separate native destination.
+    actions: [18, 22, 23, 25, 27, 29, 31]
+    results: [19, 20, 24, 26, 28, 30, 32, 33, 34]
+    checkpoints:
+    - {step: 19, expectation: "The Craft document reports ready."}
+    - {step: 20, expectation: "The frame has only script permission."}
+    - {step: 24, expectation: "An OS keyboard edit marks the host tab dirty."}
+    - {step: 26, expectation: "Cancellation leaves the editor available for retry."}
+    - {step: 28, expectation: "Closing asks about the unsaved copy."}
+    - {step: 30, expectation: "Escape returns to the editor."}
+    - {step: 32, expectation: "The operating system accepted the destination."}
+    - {step: 33, expectation: "The original file hash is unchanged."}
+    - {step: 34, expectation: "The saved Office archive contains the original image bytes."}
+  native:
+  - {check: Saved copy, method: automated, reason: The real chooser creates a second file and its embedded image is compared with the source fixture.}
+  visual:
+  - {check: Embedded editor, method: manual, reason: Inspect the installed editor ribbon and document surface in the native window.}

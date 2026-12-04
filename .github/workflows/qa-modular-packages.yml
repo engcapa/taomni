@@ -77,7 +77,7 @@ jobs:
             taoffice-word|taoffice-ppt|taoffice-visio|taoffice-image) echo 'host_package=' >> "$GITHUB_OUTPUT" ;;
             mfa) echo 'host_package=taomni-plugin-mfa' >> "$GITHUB_OUTPUT" ;;
             mail) echo 'host_package=taomni-plugin-mail' >> "$GITHUB_OUTPUT" ;;
-            calculator|vnc-client|vnc-server|rdp-client|rdp-server|screenshot|servers|ai-voice-local|sockscap|taoffice-pdf|taoffice-excel|taoffice-project|taoffice-video) echo "host_package=taomni-plugin-$QA_MODULE" >> "$GITHUB_OUTPUT" ;;
+            calculator|vnc-client|vnc-server|rdp-client|rdp-server|screenshot|servers|ai-voice-local|sockscap|taoffice-excel|taoffice-project|taoffice-video) echo "host_package=taomni-plugin-$QA_MODULE" >> "$GITHUB_OUTPUT" ;;
             *) echo 'Unknown official QA module.' >&2; exit 1 ;;
           esac
           test -n "$(git for-each-ref --format='%(refname)' --contains HEAD refs/remotes/origin/)" || {
@@ -190,11 +190,9 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
-        if: env.QA_MODULE != 'taoffice-pdf'
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-        if: env.QA_MODULE != 'taoffice-pdf'
         with:
           workspaces: src-tauri -> target
           shared-key: modular-official-${{ inputs.module || 'hello-plugin' }}-${{ matrix.target }}-${{ matrix.os }}
@@ -223,16 +221,11 @@ jobs:
         uses: ./.github/actions/taoffice-media-runtime
         with:
           platform: ${{ matrix.platform }}
-      - name: Build the standalone TaOffice PDF host
-        if: env.QA_MODULE == 'taoffice-pdf'
-        uses: ./.github/actions/taoffice-pdf-host
-        with:
-          target: ${{ matrix.target }}
       # Candidate code, Cargo build scripts and host binaries never share a
       # runner/job with signing secrets. Nothing from this job is executed by
       # the signing job; it receives only an inert payload directory.
       - name: Build candidate without signing credentials
-        if: needs.source.outputs.host_package != '' && env.QA_MODULE != 'taoffice-pdf'
+        if: needs.source.outputs.host_package != ''
         env:
           MODULE_PACKAGE: ${{ needs.source.outputs.host_package }}
         run: cargo build --manifest-path src-tauri/Cargo.toml -p "$MODULE_PACKAGE" --bin "$MODULE_PACKAGE" --release --target '${{ matrix.target }}' --locked
@@ -270,12 +263,10 @@ jobs:
                   host += '.exe'
                   manifest['entry']['host'] = host
               (output / 'module.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-              target_dir = source / 'host/target' if slug == 'taoffice-pdf' else pathlib.Path('src-tauri/target')
+              target_dir = pathlib.Path('src-tauri/target')
               binaries = target_dir / os.environ['MODULE_TARGET'] / 'release'
               if host:
                   shutil.copyfile(binaries / host, output / host)
-              if slug == 'taoffice-pdf':
-                  shutil.copyfile(binaries / 'PdfCraft-NOTICES.txt', output / 'PdfCraft-NOTICES.txt')
               stage_runtime(slug, os.environ['MODULE_PLATFORM'], binaries, output)
               redirector.stage(slug, os.environ['MODULE_PLATFORM'], source, output)
               if slug == 'vnc-client' and os.environ['MODULE_PLATFORM'] == 'windows-x86_64':
@@ -437,11 +428,6 @@ jobs:
                   binaries.add('taomni-vnc-key-helper.exe')
               payload = root / folder
               resources = set(redirector.files(slug, platform))
-              if slug == 'taoffice-pdf':
-                  name = 'PdfCraft-NOTICES.txt'
-                  notices = (payload / name).read_text(encoding='utf-8')
-                  assert notices.startswith('TaOffice PDF native host dependency licenses\n\n') and '\0' not in notices, 'Invalid PdfCraft dependency notices'
-                  resources.add(name)
               if slug == 'taoffice-project':
                   sys.path.insert(0, str(trusted_source / 'packaging'))
                   from project_source import verify as verify_project_source

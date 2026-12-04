@@ -12,7 +12,7 @@ EXPORT_KINDS = {"pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf",
 
 VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy"}
 EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
-    "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
+    "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
 }
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
 EXPORT_KINDS |= RASTER_EDIT_KINDS
@@ -99,6 +99,19 @@ def raster_grid_pixels(image):
 
 
 def inspect_quality(path, kind):
+    if kind == "drawio-edited-label":
+        from .visio_drawio_quality import edited_pages
+        pages = edited_pages(path)
+        intake = pages[0].find(".//*[@id='intake']")
+        if intake is None or intake.get("label") != "q":
+            raise StepError("Saved diagram is missing the new intake label")
+        return {"label": intake.get("label")}
+    if kind == "pdfcraft-inserted-page":
+        from pypdf import PdfReader
+        pages = [page.extract_text().strip() for page in PdfReader(path).pages]
+        if len(pages) != 3 or "Quarterly report" not in pages[0] or pages[1] or "Revenue by region" not in pages[2]:
+            raise StepError(f"Unexpected PDF pages after insertion: {pages}")
+        return {"pages": pages}
     if kind in RASTER_EDIT_KINDS:
         return inspect_raster_copy(path, kind)
     if kind == "project-schedule-xlsx":

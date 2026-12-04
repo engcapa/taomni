@@ -23,7 +23,7 @@ export function WorkspaceToolbar({ workspace, children }: {
   workspace: Exclude<DocumentWorkspace, "notepad">; children: ReactNode;
 }) {
   const label = useViewerLabels();
-  return <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--taomni-divider)] px-2 py-1"
+  return <div className="workspace-fallback-toolbar flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--taomni-divider)] px-2 py-1"
     role="group" aria-label={label("快速访问工具栏", "Quick Access Toolbar")} data-testid="taoffice-workspace-toolbar">
     {children}
     {commands[workspace].map(([Icon, zh, en]) => <Button key={en} variant="ghost" disabled
