@@ -1,0 +1,197 @@
+id: TC-NP-110
+title: Every language offered by Tao Notepad paints source tokens in the packaged editor
+modes: [native]
+covers: [F-NOTEPAD-3]
+tags: [notepad, native, regression]
+fixtures: [reset_db]
+ui_standard: [UI-POP-01, UI-KEY-04]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-notepad-grammars
+- click: '[data-testid="side-tab-notepad"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- wait_for: '[data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-cpp"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'return 7;'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"return")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"return")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-css"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '/* stylesheet */'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"stylesheet")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"stylesheet")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-go"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'package main'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"package")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"package")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-html"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '<main>content</main>'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"main")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"main")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-java"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'class Sample {}'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"class")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"class")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-js"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'export const enabled = true;'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"const")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"const")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-json"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '[12345]'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"12345")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"12345")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-md"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '# Sample heading'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"Sample heading")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"Sample heading")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-php"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '<?php echo 12345;'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"12345")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"12345")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-py"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'def sample(): pass'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"def")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"def")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-rs"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'fn main() {}'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"fn")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"fn")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-sql"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'SELECT 12345;'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"SELECT")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"SELECT")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-ts"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'export const enabled: boolean = true;'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"const")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"const")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-tsx"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'const badge = <span />;'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"const")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"const")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-xml"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '<report/>'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"report")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"report")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-yaml"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '# configuration note'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"configuration note")]',document,null,9,null).singleNodeValue &&
+      getComputedStyle(document.evaluate('//div[contains(@class,"cm-line")]/span[contains(text(),"configuration note")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.np-workbench .cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-plain"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('.np-workbench .cm-line')?.textContent.includes('configuration note') &&
+      document.querySelector('.np-workbench .cm-line span') === null
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: packaged-languages
+    ui_standard: [UI-POP-01, UI-KEY-04]
+    requirement: Each language offered in View paints a token of a source sample after a keyboard edit to the untitled document.
+    actions: [9, 10, 15, 16, 21, 22, 27, 28, 33, 34, 39, 40, 45, 46, 51, 52, 57, 58, 63, 64, 69, 70, 75, 76, 81, 82, 87, 88, 93, 94, 99, 100, 105]
+    checkpoints:
+    - {step: 11, expectation: "The cpp sample colors its return token."}
+    - {step: 17, expectation: "The css sample colors its stylesheet token."}
+    - {step: 23, expectation: "The go sample colors its package token."}
+    - {step: 29, expectation: "The html sample colors its main token."}
+    - {step: 35, expectation: "The java sample colors its class token."}
+    - {step: 41, expectation: "The js sample colors its const token."}
+    - {step: 47, expectation: "The json sample colors its 12345 token."}
+    - {step: 53, expectation: "The md sample colors its Sample heading token."}
+    - {step: 59, expectation: "The php sample colors its 12345 token."}
+    - {step: 65, expectation: "The py sample colors its def token."}
+    - {step: 71, expectation: "The rs sample colors its fn token."}
+    - {step: 77, expectation: "The sql sample colors its SELECT token."}
+    - {step: 83, expectation: "The ts sample colors its const token."}
+    - {step: 89, expectation: "The tsx sample colors its const token."}
+    - {step: 95, expectation: "The xml sample colors its report token."}
+    - {step: 101, expectation: "The yaml sample colors its configuration note token."}
+    - {step: 106, expectation: "Plain text preserves the YAML sample and removes its syntax color spans."}
+    results: [11, 17, 23, 29, 35, 41, 47, 53, 59, 65, 71, 77, 83, 89, 95, 101, 106]
+  native:
+  - {check: All packaged grammar chunks, method: automated, reason: Each language is chosen in the desktop menu and must load its parser and paint the edited document.}
+  visual:
+  - {check: Per-language token colors, method: automated, reason: Computed colors of token spans are compared with the text body for each sample.}

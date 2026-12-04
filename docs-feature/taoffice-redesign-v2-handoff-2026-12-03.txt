@@ -159,3 +159,5 @@ Excel 0.4.30 的标题清除调整提交 1028dd21b。行列右键清除以及选
 Notepad 独立工作区删除了独占一行的 Tao Notepad 文字，保留工作区的无障碍名称。TC-NP-108 核对空工作区、文档顶部坐标、文件标签下的第一个菜单按钮、Esc 回焦和编辑。Notepad 复用 Code Workspace 的按需语言解析器和主题色，提供 16 种语言模式，自动按文件名识别。通过「三 → 视图 → 语法高亮」切换当前文档，两个分屏同步。TC-NP-109 打开真实 sample.ts，检查关键字的实际颜色，按方向键选纯文本，再将 Python 应用于两个分屏。Excel 0.4.34 在「开始」页最左侧和「三 → 编辑」提供复制、剪切和粘贴。
 
 本机签名候选 89663a7fa 的回执 receipt-run-20261204-124800-182728739 包含 TC-NP-108、TC-167、170、171 四项通过。TC-NP-109 首轮以 Enter 激活了子菜单当前选中的「自动识别」。修正用例为向下选中「纯文本」后按 Enter，同一桌面二进制重跑通过，回执 receipt-run-20261204-125648-476217896。两份回执 identity_stable=true。原始截图及失败保存在 /data-raw-hdd/taoffice-linux-evidence-20261204/highlight-native/ 与 highlight-language-retry/。Notepad 相关 135 项和 Excel 69 项单测通过。
+
+TC-NP-110 在同一 Linux Native 桌面候选 89663a7fa 逐一选择 16 种语言，每次输入对应样本并断言语法标记与正文的实际颜色有别，最后切换纯文本并核对源码。回执 receipt-run-20261204-133427-872150813，1 项通过，identity_stable=true。独立证据在 /data-raw-hdd/taoffice-linux-evidence-20261204/language-plain。
