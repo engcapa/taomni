@@ -117,6 +117,7 @@
           "taoffice_signed_pdf",
           "taoffice_signed_excel",
           "taoffice_signed_word",
+          "taoffice_craft",
           "taoffice_signed_project",
           "taoffice_signed_ppt",
           "taoffice_signed_visio",
@@ -674,6 +675,7 @@
           "anyOf": [{"required": ["xml"]}, {"required": ["slides"]}],
           "properties": {
             "file": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+            "reference": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
             "preserve_parts": {"type": "array", "items": {"type": "string"}},
             "preserve_xml": {"type": "array", "items": {"type":"object","required":["part","xpath"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"}}}},
             "attributes": {"type": "array", "items": {"type":"object","required":["part","xpath","name","value"],"additionalProperties":false,"properties":{"part":{"type":"string"},"xpath":{"type":"string"},"name":{"type":"string"},"value":{"type":["string","null"]}}}},

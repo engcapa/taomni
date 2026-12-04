@@ -213,10 +213,6 @@ opt_in:
   taoffice_craft:
     env: [TAOFFICE_CRAFT_ARCHIVES]
     reason: The signed module must be built with the pinned local Craft web release.
-    cases:
-      TC-TAOFFICE-175: {}
-      TC-TAOFFICE-176: {}
-      TC-TAOFFICE-177: {}
   tao_real_provider:
     env:
     - TAOMNI_QA_OPENCODE_KEY

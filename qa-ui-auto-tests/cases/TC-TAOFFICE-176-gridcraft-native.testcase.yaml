@@ -4,7 +4,7 @@ description: Install the offline candidate, open a real Office file, cancel the 
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-excel, craft-candidate, native-boundary]
-fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+fixtures: [taoffice_craft, reset_db, file_open_files, taoffice_signed_excel]
 ui_standard: [UI-BTN-03, UI-DLG-04]
 timeout_sec: 240
 steps:
@@ -29,6 +29,9 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - assert_attribute: {selector: '[data-testid="taoffice-craft"] iframe', name: sandbox, equals: allow-scripts}
 - screenshot: GridCraft-installed.png
+- click: '[data-testid="taoffice-craft"] iframe'
+- native_keys: {selector: '[data-testid="taoffice-craft"] iframe', keys: [q, Enter]}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-craft-copy"]'}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -46,6 +49,10 @@ steps:
     file: craft-copy.xlsx
     reference: SalesTemplate.xlsx
     preserve_parts: [xl/media/image1.png]
+    attributes:
+    - {part: xl/workbook.xml, xpath: './/x:sheet[2]', name: name, value: Output}
+    xml:
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:mergeCell[@ref="B2:F2"]', values: ['']}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -53,16 +60,19 @@ verification:
   - id: signed-craft-copy
     ui_standard: [UI-BTN-03, UI-DLG-04]
     requirement: Open the document, retain the pending copy on cancellation and write to a separate native destination.
-    actions: [18, 22, 24, 26, 28]
-    results: [19, 20, 23, 25, 27, 29, 30, 31]
+    actions: [18, 22, 23, 25, 27, 29, 31]
+    results: [19, 20, 24, 26, 28, 30, 32, 33, 34]
     checkpoints:
     - {step: 19, expectation: "The Craft document reports ready."}
     - {step: 20, expectation: "The frame has only script permission."}
-    - {step: 23, expectation: "Cancellation leaves the candidate available for retry."}
-    - {step: 25, expectation: "Closing asks about the unsaved copy."}
-    - {step: 27, expectation: "Escape returns to the candidate."}
-    - {step: 29, expectation: "The operating system accepted the destination."}
-    - {step: 30, expectation: "The original file hash is unchanged."}
-    - {step: 31, expectation: "The saved Office archive contains the original image bytes."}
+    - {step: 24, expectation: "An OS keyboard edit marks the host tab dirty."}
+    - {step: 26, expectation: "Cancellation leaves the candidate available for retry."}
+    - {step: 28, expectation: "Closing asks about the unsaved copy."}
+    - {step: 30, expectation: "Escape returns to the candidate."}
+    - {step: 32, expectation: "The operating system accepted the destination."}
+    - {step: 33, expectation: "The original file hash is unchanged."}
+    - {step: 34, expectation: "The saved Office archive contains the original image bytes."}
   native:
   - {check: Saved copy, method: automated, reason: The real chooser creates a second file and its embedded image is compared with the source fixture.}
+  visual:
+  - {check: Embedded editor, method: manual, reason: Inspect the installed editor ribbon and document surface in the native window.}
