@@ -159,7 +159,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-137", "TC-TAOFFICE-138",
         "TC-TAOFFICE-143", "TC-TAOFFICE-144",
         "TC-TAOFFICE-151", "TC-TAOFFICE-152",
-        "TC-TAOFFICE-165", "TC-TAOFFICE-168", "TC-TAOFFICE-169", "TC-TAOFFICE-170", "TC-TAOFFICE-171", "TC-TAOFFICE-172",
+        "TC-TAOFFICE-165", "TC-TAOFFICE-168", "TC-TAOFFICE-169", "TC-TAOFFICE-170", "TC-TAOFFICE-171", "TC-TAOFFICE-172", "TC-TAOFFICE-173",
         "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))

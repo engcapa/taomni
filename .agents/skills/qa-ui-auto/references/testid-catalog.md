@@ -1919,6 +1919,10 @@
 - `[data-testid="taoffice-excel-merge-unmerge"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-unmerge
 - `[data-testid="taoffice-excel-menu-format"]` — interactive — F-FILEOPEN-1.taoffice-excel-menu-format
 - `[data-testid="taoffice-excel-menu-merge"]` — interactive — F-FILEOPEN-1.taoffice-excel-menu-merge
+- `[data-testid="taoffice-excel-merge-content"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-content
+- `[data-testid="taoffice-excel-merge-fill"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-fill
+- `[data-testid="taoffice-excel-merge-cancel"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-cancel
+- `[data-testid="taoffice-excel-merge-continue"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-continue
 - `[data-testid="taoffice-excel-decimal-increase"]` — interactive — F-FILEOPEN-1.taoffice-excel-decimal-increase
 - `[data-testid="taoffice-excel-decimal-decrease"]` — interactive — F-FILEOPEN-1.taoffice-excel-decimal-decrease
 - `[data-testid="taoffice-excel-wrap-text"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-wrap-text

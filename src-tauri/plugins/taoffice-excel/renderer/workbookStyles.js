@@ -1,6 +1,6 @@
 import { workbookRangeAddress } from "./workbookTables.js";
 
-const horizontal = Object.freeze({ Left: "left", Center: "center", Right: "right" });
+const horizontal = Object.freeze({ Left: "left", Center: "center", Right: "right", CenterContinuous: "centerContinuous" });
 const vertical = new Map([["Top", "top"], ["Center", "middle"], ["Bottom", "bottom"],
   ["Justify", "justify"], ["Distributed", "distributed"]]);
 export const workbookStyleFields = [
@@ -68,7 +68,7 @@ export function workbookAppearanceTargets(handle, sheet, start, end, field, valu
   const targets = new Map();
   formats.forEach(({ font, alignment }, offset) => {
     const matches = field === "underline" ? (value ? font.underline && !font.underline_style : !font.underline)
-      : verticalValue(alignment) === value;
+      : field === "horizontalAlignment" ? horizontal[alignment.h] === value : verticalValue(alignment) === value;
     if (matches) return;
     const row = start.row + Math.floor(offset / columns);
     const column = start.column + offset % columns;

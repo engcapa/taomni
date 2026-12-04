@@ -1,0 +1,140 @@
+id: TC-TAOFFICE-173
+title: Excel combines content and fills unmerged cells
+description: Check WPS multiline merge and split-fill behavior on a real workbook, including formula consent and on-disk values.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-excel, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-POP-01, UI-KEY-04, UI-DLG-04]
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
+- click: '[data-testid="taoffice-excel-cell"][data-address="E4"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E4"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: "North"}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- click: '[data-testid="taoffice-excel-cell"][data-address="F4"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F4"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: "West"}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- click: '[data-testid="taoffice-excel-cell"][data-address="E5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E5"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: "47"}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- click: '[data-testid="taoffice-excel-cell"][data-address="F5"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F5"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: "Last"}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- click: '[data-testid="taoffice-excel-cell"][data-address="H4"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="H4"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: "=B2*3"}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- click: '[data-testid="taoffice-excel-cell"][data-address="I4"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="I4"]', key: F2}
+- fill: {selector: '[data-testid="taoffice-excel-input"]', value: "West"}
+- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
+- click: '[data-testid="taoffice-excel-cell"][data-address="E4"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E4"]', key: Shift+ArrowRight}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F4"]', key: Shift+ArrowDown}
+- click: '[data-testid="taoffice-excel-merge-options"]'
+- click: '[data-testid="taoffice-excel-merge-content"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="E4"][rowspan="2"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="E4"][data-wrap="true"]'
+- eval_readonly:
+    expression: >-
+      document.evaluate('//td[starts-with(@data-address,"E4") and string-length(@data-address)<3]',document,null,9,null).singleNodeValue?.textContent === "North\nWest\n47\nLast"
+- click: '[data-testid="taoffice-excel-ribbon-undo"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E5"]', equals: "47"}
+- click: '[data-testid="taoffice-excel-ribbon-redo"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="E4"][colspan="2"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="E4"]'
+- click: '[data-testid="taoffice-excel-merge-options"]'
+- click: '[data-testid="taoffice-excel-merge-fill"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="F4"]'
+- eval_readonly:
+    expression: >-
+      document.evaluate('//td[starts-with(@data-address,"E4") and string-length(@data-address)<3]',document,null,9,null).singleNodeValue?.textContent === "North\nWest\n47\nLast"
+- eval_readonly:
+    expression: >-
+      document.evaluate('//td[starts-with(@data-address,"F4") and string-length(@data-address)<3]',document,null,9,null).singleNodeValue?.textContent === "North\nWest\n47\nLast"
+- eval_readonly:
+    expression: >-
+      document.evaluate('//td[starts-with(@data-address,"E5") and string-length(@data-address)<3]',document,null,9,null).singleNodeValue?.textContent === "North\nWest\n47\nLast"
+- eval_readonly:
+    expression: >-
+      document.evaluate('//td[starts-with(@data-address,"F5") and string-length(@data-address)<3]',document,null,9,null).singleNodeValue?.textContent === "North\nWest\n47\nLast"
+- click: '[data-testid="taoffice-excel-cell"][data-address="H4"]'
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="H4"]', key: Shift+ArrowRight}
+- click: '[data-testid="taoffice-excel-merge-options"]'
+- click: '[data-testid="taoffice-excel-merge-content"]'
+- assert_focus_on: '[data-testid="taoffice-excel-merge-cancel"]'
+- screenshot: merge-formula-confirmation.png
+- press: {selector: '[data-testid="taoffice-excel-merge-cancel"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="I4"]', equals: "West"}
+- click: '[data-testid="taoffice-excel-merge-options"]'
+- click: '[data-testid="taoffice-excel-merge-content"]'
+- click: '[data-testid="taoffice-excel-merge-continue"]'
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="H4"][colspan="2"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="H4"]', equals: "36"}
+- click: '[data-testid="taoffice-excel-merge-options"]'
+- click: '[data-testid="taoffice-excel-merge-fill"]'
+- click: '[data-testid="taoffice-excel-merge-continue"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="I4"]', equals: ""}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="H4"]', equals: "36"}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="H4"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]'
+- assert_office_package:
+    file: quarterly.xlsx
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="H4"]/x:f', values: ['B2*3']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="I4"]/x:v', values: []}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:mergeCell', values: []}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: content-and-fill
+    ui_standard: [UI-POP-01, UI-KEY-04, UI-DLG-04]
+    requirement: Join four values in reading order, fill each split cell and obtain explicit consent before regular merge or unmerge of formulas.
+    actions: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 52, 54, 56, 57, 58, 64, 65, 66, 67, 70, 72, 73, 74, 77, 78, 79, 82]
+    checkpoints:
+    - {step: 49, expectation: "E4 has rowspan 2."}
+    - {step: 50, expectation: "E4 has data-wrap true."}
+    - {step: 51, expectation: "E4 preserves four distinct lines in row order."}
+    - {step: 53, expectation: "E5 displays the expected value."}
+    - {step: 55, expectation: "E4 has colspan 2."}
+    - {step: 60, expectation: "E4 preserves four distinct lines in row order."}
+    - {step: 61, expectation: "F4 preserves four distinct lines in row order."}
+    - {step: 62, expectation: "E5 preserves four distinct lines in row order."}
+    - {step: 63, expectation: "F5 preserves four distinct lines in row order."}
+    - {step: 68, expectation: "Cancel initially owns keyboard focus for the formula decision."}
+    - {step: 71, expectation: "I4 displays the expected value."}
+    - {step: 75, expectation: "H4 has colspan 2."}
+    - {step: 76, expectation: "H4 displays the expected value."}
+    - {step: 80, expectation: "I4 displays the expected value."}
+    - {step: 81, expectation: "H4 displays the expected value."}
+    - {step: 84, expectation: "Saved worksheet retains the original formula and edited H4 formula, with the discarded cell empty and all merges removed."}
+    results: [49, 50, 51, 53, 55, 60, 61, 62, 63, 68, 71, 75, 76, 80, 81, 84]
+  native:
+  - {check: Original workbook, method: automated, reason: The installed Excel module changes and saves the XLSX and an independent reader verifies the formulas and ranges.}
+  visual:
+  - {check: Multiline contents, method: automated, reason: Grid cells display the same four lines before and after splitting.}
