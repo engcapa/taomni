@@ -143,3 +143,9 @@ Linux 签名候选 f65cff7ff 通过 TC-125 和 TC-167，回执 receipt-run-20261
 Excel 0.4.30 的标题清除调整提交 1028dd21b。行列右键清除以及选择标题后按 Delete 都从工作簿读取整条选区中已存储的内容，包括隐藏与远端单元格，按一次撤销事务执行。含受保护的表头或超出编辑限额时不提交部分更改。WPS 还原并读回季度工作簿，整行清除移除 B35/M35，撤销后改为清除 M 列只移除 M35。证据在 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-clear/。整行／整列复制、剪切、粘贴仍需补齐跨视口语义。TC-165/166 的首次实测未打开目标文件，因对应样本缺少用例登记，已在 0e055dab5 修复夹具。
 
 较早产品候选 650597385 的 129 项 Linux Native 回归源码稳定，回执 receipt-run-20261204-073307-252641554。114 通过、15 失败、0 跳过。crash-regression 32/43 通过，ui-contract 82/86 通过。四项在操作期间失败，涉及归档恢复、Word 安装验签、Project 导入和 Visio 另存。其余十一项在 WebDriver 初始化时断连。各例首次失败与桌面快照保存在 /data-raw-hdd/taoffice-linux-evidence-20261204/contracts-and-crashes/。
+
+十四、Excel 选区统计与菜单专项回执（2026-12-04）
+
+候选 0ccfb9823 的 Excel 0.4.31 在 Linux Native 通过 TC-016/165/166/168，回执 receipt-run-20261204-103241-590834494。候选 f60aebb2f 的 Excel 0.4.32 通过 TC-125/165/166/167/168/169，6 通过、0 失败、0 跳过，回执 receipt-run-20261204-110014-841586771。两次回执源码身份均稳定。TC-169 在相同季度工作簿核对 A1:C3 和完整 B 列，包括当前视口外 B35 的文本。WPS 与 TaOffice 对照截图在 docs-feature/taoffice-research/wps-linux-20261203/sheets/ 的 selection-statistics.png 和 taoffice-selection-statistics.png。原始全屏截图在 /data-raw-hdd/taoffice-linux-evidence-20261204/selection-stable/。
+
+第十三节旧候选 650597385 首轮失败的 15 项在同一候选重跑均通过，源码身份稳定。归档恢复改用本机 SSD 后通过（101416-272389972）。Word 安装、Project 导入、Visio 另存分别见 101513-800346260、101800-931882670、102003-595169958。11 项 WebDriver 会话重跑见 102135-533881454。原始失败及重跑回执保留在同一证据根的 contracts-and-crashes、recheck-* 目录。

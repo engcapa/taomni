@@ -48,3 +48,5 @@ Microsoft 365 Excel 的官方说明也把 New Sheet 加号放在工作簿底部�
 ## 已安装命令资源
 
 在安装目录运行 `python collect_commands.py --output <目录>` 可重建四份压缩 CSV。每行包含资源路径、父菜单、同级顺序、元素类型、命令、资源标签、Office ID、快捷键和条件。241 份资源含经典与功能区布局、组、引用和对象条件。Word / Excel / PPT / PDF 分别有 153 / 116 / 130 / 99 个资源菜单根。尚未在桌面触发的入口保留资源级证据，下一批优先采子菜单、选区变化、只读和权限差异后再挂相应 Native 断言。[资源及哈希](resources.json) · [采集脚本](collect_commands.py)
+
+同一 B 列在 TaOffice 0.4.32 的本机 Native 截图显示平均值 10、计数 4、求和 20，含屏外 B35 的文本。见 [TaOffice 状态栏](sheets/taoffice-selection-statistics.png) 与 [WPS 状态栏](sheets/selection-statistics.png)。
