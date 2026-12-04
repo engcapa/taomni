@@ -79,13 +79,13 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
     openButton,
   } : null;
   return <section data-testid="document-workspace" data-workspace={workspace} aria-label={name}
-    hidden={!workspace} className="min-w-0 min-h-0 flex-1 flex-col" style={{ display: workspace ? "flex" : "none" }}>
+    hidden={!workspace} className="document-workspaces min-w-0 min-h-0 flex-1 flex-col" style={{ display: workspace ? "flex" : "none" }}>
     {workspace && workspace !== "notepad" && !toolbarSlot && <WorkspaceToolbar workspace={workspace}>
       <WorkspaceMenu key={workspace} actions={actions} />{openButton}
     </WorkspaceToolbar>}
     {failure?.workspace === workspace && failure && <p role="alert" className="px-2 py-1">{failure.message}</p>}
     <div className="relative min-w-0 min-h-0 flex-1">
-      {tabs.map(({ id, fileViewer, fileWorkspace }) => fileViewer && <div key={id} className="absolute inset-0"
+      {tabs.map(({ id, fileViewer, fileWorkspace }) => fileViewer && <div key={id} className="file-workspace-pane absolute inset-0"
         hidden={fileWorkspace !== workspace || id !== active}>
         <WorkspaceToolbarContext.Provider value={workspace !== "notepad" && fileWorkspace === workspace && id === active ? actions : null}>
           <ViewerShell viewer={fileViewer} active={fileWorkspace === workspace && id === active}

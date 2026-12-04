@@ -1,3 +1,7 @@
+.document-workspaces:has(.file-workspace-pane:not([hidden]) .craft-document) > .workspace-fallback-toolbar {
+  display: none;
+}
+
 .module-document {
   min-width: 0;
   min-height: 0;

@@ -10,13 +10,14 @@ import type { ExplorerOperations } from "./useExplorerOperations";
 
 export function ExplorerNewFileDialog({ operations }: { operations: ExplorerOperations }) {
   const label = useExplorerLabels();
-  const office = operations.newFile === "taoffice";
+  const preset = officeFileTypes.find(({ extension }) => extension === operations.newFile);
+  const office = Boolean(preset) || operations.newFile === "taoffice";
   const registry = usePluginFrontendRegistry();
   const types = useMemo(() => office ? officeFileTypes.map(({ extension, zh, en }) => ({
     id: extension, title: `${label(zh, en)} (.${extension})`,
     name: `${label("新建", "New")} ${label(zh, en)}.${extension}`, group: "",
   })) : explorerFileTypes(label), [label, office]);
-  const [type, setType] = useState(office ? "docx" : "md");
+  const [type, setType] = useState<string>(preset?.extension ?? (office ? "docx" : "md"));
   const [name, setName] = useState(() => operations.suggestFileName(types.find((item) => item.id === type)!.name));
   const [attempted, setAttempted] = useState(false);
   const composing = useRef(false);
@@ -43,7 +44,7 @@ export function ExplorerNewFileDialog({ operations }: { operations: ExplorerOper
       className="ex-dialog taomni-modal"
       data-testid="explorer-new-file-dialog"
       aria-labelledby={titleId}
-      initialFocus='[data-testid="explorer-new-file-type"]'
+      initialFocus={preset ? '[data-testid="explorer-new-file-name"]' : '[data-testid="explorer-new-file-type"]'}
       returnFocus={opener}
       onCancel={close}
     >
