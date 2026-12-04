@@ -1,0 +1,83 @@
+diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
+index 90a3869..0cfbfa0 100644
+--- a/crates/ui-egui/src/ribbon.rs
++++ b/crates/ui-egui/src/ribbon.rs
+@@ -133,64 +133,34 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+     if !TABS.contains(&app.ui.tab.as_str()) && !ctx_tabs.contains(&app.ui.tab.as_str()) {
+         app.ui.tab = "Home".into();
+     }
+-    let h = 28.0 + if app.ui.ribbon_collapsed { 4.0 } else { RIBBON_H + 20.0 };
++    let h = if app.ui.ribbon_collapsed { 32.0 } else { RIBBON_H + 20.0 };
+     egui::Panel::top("ribbon").exact_size(h).frame(egui::Frame::NONE.fill(t.chrome)).show(ui, |ui| {
+         let rect = ui.max_rect();
+-        // Tabs. File comes first and opens the File tab's full-window view (Backstage), as in
+-        // PowerPoint.
+-        let mut x = rect.min.x + 12.0;
+-        let y = rect.min.y + 2.0;
+-        {
+-            let w = ui.fonts_mut(|f| f.layout_no_wrap("File".to_string(), theme::font(13.0), t.text).size().x) + 18.0;
+-            let r = Rect::from_min_size(pos2(x, y), vec2(w, 24.0));
+-            let resp = ui.interact(r, ui.scope_id().with("tab_file"), Sense::click());
+-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "File"));
+-            if resp.hovered() {
+-                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), t.hover);
+-            }
+-            ui.painter().text(r.center(), Align2::CENTER_CENTER, "File", theme::font(13.0), t.text);
+-            if resp.on_hover_text("File (Alt+F)").clicked() {
++        let opener_rect = Rect::from_min_size(rect.min + vec2(8.0, 5.0), vec2(36.0, 30.0));
++        let mut opener = ui.new_child(egui::UiBuilder::new().max_rect(opener_rect));
++        opener.menu_button("☰", |ui| {
++            if ui.button("File").clicked() {
+                 app.open_backstage(crate::backstage::Page::Home);
++                ui.close();
+             }
+-            x += w + 2.0;
+-        }
+-        let all: Vec<(&str, bool)> = TABS.iter().map(|s| (*s, false)).chain(ctx_tabs.iter().map(|s| (*s, true))).collect();
+-        for (name, contextual) in all {
+-            let label = tab_label(name);
+-            let font = theme::font(13.0);
+-            let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), t.text).size().x) + 18.0;
+-            let r = Rect::from_min_size(pos2(x, y), vec2(w, 24.0));
+-            let resp = ui.interact(r, ui.scope_id().with(("tab", name)), Sense::click());
+-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+-            let active = app.ui.tab == name;
+-            if resp.hovered() && !active {
+-                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), t.hover);
+-            }
+-            let col = if contextual { t.contextual } else { t.text };
+-            let f = if active { theme::bold(13.0) } else { font };
+-            ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, col);
+-            if active {
+-                let uw = (w - 20.0).max(16.0);
+-                ui.painter().rect_filled(Rect::from_center_size(pos2(r.center().x, r.max.y - 1.0), vec2(uw, 3.0)), CornerRadius::same(1), t.accent);
+-            }
+-            if resp.clicked() {
+-                if active {
+-                    app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
+-                } else {
++            for name in TABS.iter().chain(ctx_tabs.iter()) {
++                if ui.selectable_label(app.ui.tab == *name, tab_label(name)).clicked() {
+                     app.ui.tab = name.to_string();
+                     app.ui.ribbon_collapsed = false;
++                    ui.close();
+                 }
+             }
+-            if resp.double_clicked() {
++            ui.separator();
++            if ui.selectable_label(app.ui.ribbon_collapsed, "Collapse Ribbon").clicked() {
+                 app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
++                ui.close();
+             }
+-            x += w + 2.0;
+-        }
++        }).response.on_hover_text("Menu");
+         if app.ui.ribbon_collapsed {
+             return;
+         }
+         // The white card.
+-        let card = Rect::from_min_max(pos2(rect.min.x + 8.0, rect.min.y + 30.0), pos2(rect.max.x - 8.0, rect.min.y + 30.0 + RIBBON_H + 10.0));
++        let card = Rect::from_min_max(pos2(rect.min.x + 46.0, rect.min.y + 2.0), pos2(rect.max.x - 8.0, rect.min.y + 2.0 + RIBBON_H + 10.0));
+         ui.painter().rect_filled(card.translate(vec2(0.0, 1.0)), CornerRadius::same(10), t.card_border);
+         ui.painter().rect_filled(card, CornerRadius::same(10), t.card);
+         let inner = Rect::from_min_size(pos2(card.min.x + 10.0, card.min.y + 5.0), vec2(card.width() - 20.0, RIBBON_H));

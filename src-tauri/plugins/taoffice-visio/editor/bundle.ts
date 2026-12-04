@@ -20,6 +20,7 @@ export function writeDrawioEditor(outDir: string) {
       ...["app.min.js", "shapes-14-6-5.min.js", "stencils.min.js", "extensions.min.js"]
         .map((file) => join(stage, file)),
       join(here, "assets.js"),
+      join(here, "menu.js"),
       join(here, "frame.js"),
     ];
     const scripts = sources.map((file) => readFileSync(file, "utf8").replace(/\r\n?/g, "\n")

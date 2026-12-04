@@ -1,3 +1,4 @@
+import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
 import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
 
@@ -148,6 +149,7 @@ function CraftDocument({ source, editor }) {
     style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
     <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
       style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    <WorkspaceFileSlot openOnly />
     {phase !== "ready" && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {["dirty", "error"].includes(phase) && source.saveCopy && <Button data-testid="taoffice-craft-copy"
         onClick={() => { void session.current?.save(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}

@@ -1,0 +1,131 @@
+diff --git a/apps/pdfcraft-web/src/api.rs b/apps/pdfcraft-web/src/api.rs
+index 32d5875..56a7967 100644
+--- a/apps/pdfcraft-web/src/api.rs
++++ b/apps/pdfcraft-web/src/api.rs
+@@ -62,7 +62,7 @@ mod web {
+     /// Put `window.pdfcraft` on the page, sending its calls to the app on `requests` (the app
+     /// holds the other end, `attach_control`). An existing `window.pdfcraft` keeps the functions
+     /// it already has.
+-    pub fn install(requests: Sender<ControlRequest>) {
++    pub fn install(requests: Sender<ControlRequest>, ctx: egui::Context) {
+         let request: Request = Rc::new(move |method, params| {
+             let params = if method == "ui.command" { command_params(params) } else { params };
+             let (control, replies) = ControlRequest::new(method, params);
+@@ -71,6 +71,7 @@ mod web {
+             // A send that fails drops the request with its reply sender, so `wait` ends at once
+             // with "the app dropped the request".
+             let _ = requests.send(control);
++            ctx.request_repaint();
+             Box::pin(wait(replies, dispatch))
+         });
+         if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
+diff --git a/apps/pdfcraft-web/src/main.rs b/apps/pdfcraft-web/src/main.rs
+index a1fe76c..f92b980 100644
+--- a/apps/pdfcraft-web/src/main.rs
++++ b/apps/pdfcraft-web/src/main.rs
+@@ -93,10 +93,10 @@ fn main() {
+                     }
+                     // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
+                     // channel keeps the accessibility tree of every frame.
+-                    if query_param("control").is_some() {
++                    if app.host_save.is_some() || query_param("control").is_some() {
+                         let (requests, receiver) = std::sync::mpsc::channel();
+                         app.attach_control(craft::automation::ControlChannel::new(receiver));
+-                        api::install(requests);
++                        api::install(requests, cc.egui_ctx.clone());
+                     }
+                     Ok(Box::new(app))
+                 }),
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index babb1ef..8bdb20e 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -40,7 +40,6 @@ pub(crate) fn shell(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+         // macOS with a right-to-left system language puts the traffic lights at the right: the title bar mirrors
+         // with them, Home beside the lights and the tabs reading from the right (production 4448ee940).
+         .title_follows_lights(true)
+-        .title_bar(|ui, _, app: &mut PdfCraftApp| title_bar(app, ui))
+         .top(Slot::new("modes").visible(modes_visible), |ui, _, app: &mut PdfCraftApp| mode_bar::show(app, ui))
+         .start(
+             Slot::new("view-rail-start").visible(fallback_rail && app.rail_side == craft::behavior::DockSide::Start),
+@@ -86,43 +85,6 @@ fn window_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+     }
+ }
+ 
+-/// The title bar: Home, the document tabs and Open, then the community, shortcuts, theme and
+-/// Preferences buttons. The window's caption buttons are the bar's own.
+-fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+-    let ctx = ui.ctx().clone();
+-    let (theme_icon, theme_label) = match app.theme_preference {
+-        ModeChoice::System => ("monitor", tl!("Use system setting")),
+-        ModeChoice::Light => ("sun", tl!("Light gray")),
+-        ModeChoice::Dark => ("moon", tl!("Dark gray")),
+-    };
+-    // The button names the choice it shows; a click steps to the next one.
+-    let theme_label = format!("{}: {theme_label}", tl!("Display theme"));
+-    let out = TitleBar::new()
+-        .trailing(|ui, _| {
+-            Button::command("help.discord").label("Discord").icon(IconId::new("messages-square")).tooltip(tl!("Join the ArtCraft Discord")).show(ui);
+-            IconButton::command(IconId::new("circle-help"), "help.shortcuts").show(ui);
+-            let theme_button = IconButton::command(IconId::new(theme_icon), ThemeChoice::NextMode.command()).label(theme_label.clone()).show(ui);
+-            let opener = theme_button.response().clone();
+-            Menu::context(tl!("Appearance"), &opener).show(ui, |ui, _| {
+-                let appearance = CommandRef::with_params("app.preferences", serde_json::json!({ "tab": "appearance" }));
+-                MenuItem::command(appearance).label(tl!("Appearance settings…")).show(ui);
+-            });
+-            IconButton::command(IconId::new("settings"), "app.preferences").show(ui);
+-        })
+-        .show(ui, |ui, _| {
+-            let home = app.active.is_none() && !app.combine_showing();
+-            if IconButton::new(IconId::new(HOME_ICON)).label(tl!("Home")).selected(home).show(ui).clicked() {
+-                app.active = None;
+-                app.combine_tab.focused = false;
+-            }
+-            doc_tabs::strip(app, ui, Place::Main);
+-        })
+-        .output;
+-    if out.close_requested {
+-        app.request_quit(&ctx);
+-    }
+-}
+-
+ /// What the rail shows under the page box: the page count, or, when the current page's label is
+ /// not its physical number (front matter numbered i, ii, …), its position as "3/180" (#2834).
+ fn page_position(current: usize, count: usize, label: &str) -> String {
+diff --git a/crates/ui-egui/src/chrome/mode_bar.rs b/crates/ui-egui/src/chrome/mode_bar.rs
+index c22a375..1fa5e7d 100644
+--- a/crates/ui-egui/src/chrome/mode_bar.rs
++++ b/crates/ui-egui/src/chrome/mode_bar.rs
+@@ -51,6 +51,17 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+             // The mode bar insets its controls by the control pad. Give the menu titles the same inset.
+             Row::new().pad(Pad::Control).show(ui, |ui, _| app.menu_bar_ui(ui));
+         }
++        if !hidden.toolbar {
++            let home = app.active.is_none() && !app.combine_showing();
++            if IconButton::new(IconId::new(super::HOME_ICON)).label(tl!("Home")).selected(home).show(ui).clicked() {
++                app.active = None;
++                app.combine_tab.focused = false;
++            }
++            ui.menu_button(tl!("Documents"), |ui| {
++                ui.set_min_width(230.0);
++                super::doc_tabs::strip(app, ui, crate::panes::Place::Main);
++            });
++        }
+         // Production replaces the search field with its icon when the field cannot keep its minimum width.
+         let compact_search = ui.available_width() < 140.0 + 116.0;
+         // Below room for the current mode, the search icon and the three document buttons, the buttons give way
+diff --git a/crates/ui-egui/src/menus.rs b/crates/ui-egui/src/menus.rs
+index 45b2f02..ebd727e 100644
+--- a/crates/ui-egui/src/menus.rs
++++ b/crates/ui-egui/src/menus.rs
+@@ -529,7 +529,9 @@ impl PdfCraftApp {
+     pub(crate) fn menu_bar_ui(&mut self, ui: &mut egui::Ui) {
+         let ctx = ui.ctx().clone();
+         let target = shell_target(&ctx);
+-        let bar = craft::menu::layout(&self.menu_bar(&ctx), target, &layout_options()).bar;
++        let mut bar = craft::menu::layout(&self.menu_bar(&ctx), target, &layout_options()).bar;
++        let groups = bar.menus.drain(..).map(|menu| Node::submenu(menu.title, menu.children)).collect();
++        bar.menus.push(Menu::new("☰", groups));
+         let modal = gated(self);
+         if *self.window_menu_bar != bar {
+             *self.window_menu_bar = bar;

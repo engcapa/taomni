@@ -17990,6 +17990,9 @@ controls:
   - id: taoffice-workspace-toolbar
     selector: '[data-testid="taoffice-workspace-toolbar"]'
     kind: display
+  - id: taoffice-diagram-menu
+    selector: 'button.taoffice-diagram-menu'
+    kind: interactive
   - id: taoffice-drawio-editor
     selector: '[data-testid="taoffice-drawio-editor"]'
     kind: display
@@ -18887,6 +18890,7 @@ controls:
     kind: display
   - id: taoffice-craft
     selector: '[data-testid="taoffice-craft"]'
+    description: Hosts the signed Craft canvas with the category menu at the start of the toolbar.
     kind: display
   - id: taoffice-craft-copy
     selector: '[data-testid="taoffice-craft-copy"]'

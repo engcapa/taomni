@@ -1,0 +1,105 @@
+diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
+index d42f912..3251d61 100644
+--- a/crates/ui-egui/src/ribbon.rs
++++ b/crates/ui-egui/src/ribbon.rs
+@@ -50,7 +50,7 @@ const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a
+ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
+     let t = Tokens::get(ui.ctx());
+     let collapsed = app.ui.ribbon_collapsed;
+-    let h = if collapsed { 34.0 } else { 34.0 + 92.0 };
++    let h = if collapsed { 34.0 } else { 92.0 };
+     // A contextual tab exists only while its object is selected (Excel hides Table Design once the
+     // cell leaves the table); a remembered one that is gone would draw an empty ribbon.
+     if CONTEXTUAL_TABS.contains(&app.ui.ribbon_tab.as_str()) && !contextual_tabs(app).contains(&app.ui.ribbon_tab.as_str()) {
+@@ -60,69 +60,29 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
+         .exact_size(h)
+         .frame(egui::Frame::NONE.fill(t.window).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 6 }))
+         .show(ui, |ui| {
+-            // Tabs row.
+-            let tabs_rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 32.0));
+-            ui.scope_builder(egui::UiBuilder::new().max_rect(tabs_rect), |ui| {
+-                ui.horizontal(|ui| {
+-                    ui.spacing_mut().item_spacing.x = 2.0;
+-                    ui.add_space(8.0);
+-                    if app.chrome.file_tab {
+-                        file_menu(app, ui);
+-                    }
+-                    let mut tabs: Vec<&str> = TABS.to_vec();
+-                    let ctx_tabs = contextual_tabs(app);
+-                    tabs.extend(ctx_tabs.iter());
+-                    for tab in tabs {
+-                        let active = app.ui.ribbon_tab == tab;
+-                        let contextual = ctx_tabs.contains(&tab);
+-                        let font = theme::ui_font(13.5);
+-                        let label = app.ui.language.tr_tab(tab);
+-                        let tw = ui.painter().layout_no_wrap(label.to_string(), font.clone(), t.text).size().x;
+-                        let (r, resp) = ui.allocate_exact_size(vec2(tw + 22.0, 30.0), Sense::click());
+-                        if resp.hovered() && !active {
+-                            ui.painter().rect_filled(r.shrink2(vec2(2.0, 4.0)), 5.0, t.hover);
+-                        }
+-                        let color = if contextual {
+-                            t.accent
+-                        } else if active {
+-                            t.text
+-                        } else {
+-                            t.text_dim
+-                        };
+-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, label, if active { theme::ui_bold(13.5) } else { font }, color);
+-                        if active {
+-                            let ul = Rect::from_center_size(pos2(r.center().x, r.bottom() - 3.0), vec2(tw.clamp(20.0, 40.0), 3.0));
+-                            ui.painter().rect_filled(ul, 1.5, t.accent);
+-                        }
+-                        if resp.clicked() {
+-                            if active && !collapsed {
+-                                app.ui.ribbon_collapsed = true;
+-                            } else {
+-                                app.ui.ribbon_tab = tab.to_string();
+-                                app.ui.ribbon_collapsed = false;
+-                            }
+-                        }
+-                        if resp.double_clicked() {
+-                            app.ui.ribbon_collapsed = !collapsed;
+-                        }
+-                        if app.keytips.prefix() == Some("")
+-                            && let Some(sequence) = keytip_table::tab_sequence(tab)
+-                        {
+-                            keytip(app, ui, sequence, pos2(r.center().x, r.bottom() - 1.0));
+-                        }
++            let origin = ui.cursor().min;
++            let mut opener = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(origin + vec2(0.0, 5.0), vec2(36.0, 30.0))));
++            opener.menu_button("☰", |ui| {
++                if app.chrome.file_tab && ui.button(app.ui.language.tr("File")).clicked() {
++                    app.open_backstage(crate::backstage::Page::Home);
++                    ui.close();
++                }
++                for tab in TABS.iter().copied().chain(contextual_tabs(app)) {
++                    let response = ui.selectable_label(app.ui.ribbon_tab == tab, app.ui.language.tr_tab(tab));
++                    if response.clicked() {
++                        app.ui.ribbon_tab = tab.to_string();
++                        app.ui.ribbon_collapsed = false;
++                        ui.close();
+                     }
+-                });
+-            });
+-            if collapsed {
+-                return;
+-            }
+-            // Ribbon card. The row above it can be wider than a narrow window, so the card is kept
+-            // within the window (with the margin it has on the left), or its right scroll arrow
+-            // would be drawn off screen.
+-            let left = ui.cursor().min.x;
+-            let screen = ui.ctx().content_rect();
+-            let fits = (screen.right() - left - (left - screen.left()).max(0.0)).max(0.0);
+-            let card = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width().min(fits), 88.0));
++                }
++                ui.separator();
++                if ui.selectable_label(collapsed, app.ui.language.tr("Collapse Ribbon")).clicked() {
++                    app.ui.ribbon_collapsed = !collapsed;
++                    ui.close();
++                }
++            }).response.on_hover_text(app.ui.language.tr("Menu"));
++            if collapsed { return; }
++            let card = Rect::from_min_size(origin + vec2(38.0, 0.0), vec2((ui.available_width() - 38.0).max(0.0), 88.0));
+             ui.painter().rect_filled(card, 10.0, t.ribbon);
+             ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
+             let inner = card.shrink2(vec2(10.0, 6.0));

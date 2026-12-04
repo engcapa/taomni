@@ -47,6 +47,15 @@ def add_rectangle(ctx, args):
     else:
         from native_pointer import click_viewport_point
 
+        from .office_frame_input import frame
+        selector = '[data-testid="taoffice-drawio-editor"][data-ready="true"] iframe'
+        origin = ctx.session.execute(f"return document.querySelector('{selector}').getBoundingClientRect().toJSON()")
+        with frame(ctx.session, selector):
+            blank = ctx.session.execute("""
+              const r = document.querySelector('.geDiagramContainer').getBoundingClientRect();
+              return {x:r.right - 24, y:r.bottom - 32};
+            """)
+        point.update(x=origin["x"] + blank["x"], y=origin["y"] + blank["y"])
         click_viewport_point(ctx.session, round(point["x"]), round(point["y"]))
         ctx.session.press_combo("d")
         point["transport"] = "WebDriver viewport input"

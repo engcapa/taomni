@@ -141,8 +141,9 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.jpg"]'
-- right_click: '[data-testid="explorer-file-list"]'
-- click: '[data-testid="explorer-context-new-taoffice-file"]'
+- click: '[data-testid="explorer-cmd-new"]'
+- click: '[data-testid="explorer-new-taoffice-types"]'
+- click: '[data-testid="explorer-new-office-docx"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.docx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
 - assert_text: {selector: '[data-testid="explorer-new-file-error"]', contains: already exists}
@@ -179,11 +180,11 @@ verification:
   - id: preserve-name
     ui_standard: [UI-INP-02, UI-INP-07]
     requirement: An exact-name conflict stays visible and does not create a numbered substitute.
-    actions: [137]
+    actions: [138]
     checkpoints:
-    - {step: 138, expectation: 'The name conflict appears beside the filename.'}
-    - {step: 140, expectation: 'No numbered variant was written.'}
-    results: [138, 140]
+    - {step: 139, expectation: 'The name conflict appears beside the filename.'}
+    - {step: 141, expectation: 'No numbered variant was written.'}
+    results: [139, 141]
   visual:
   - {check: Signed renderer for each format, method: automated, reason: Waits for the actual document surface in the owning workspace.}
   native:

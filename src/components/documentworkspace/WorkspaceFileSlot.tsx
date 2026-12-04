@@ -39,11 +39,11 @@ export function WorkspaceMenu({ actions, fileItems = [], groups = [] }: MenuComm
     }} />;
 }
 
-export function WorkspaceFileSlot({ fileItems, groups }: MenuCommands = {}) {
+export function WorkspaceFileSlot({ fileItems, groups, openOnly }: MenuCommands & { openOnly?: boolean } = {}) {
   const actions = useContext(WorkspaceToolbarContext);
   if (!actions && !fileItems?.length && !groups?.length) return null;
   return <span ref={actions?.attach} className="inline-flex shrink-0 items-center gap-1">
-    <WorkspaceMenu actions={actions} fileItems={fileItems} groups={groups} />
+    {!openOnly && <WorkspaceMenu actions={actions} fileItems={fileItems} groups={groups} />}
     {actions?.openButton}
   </span>;
 }

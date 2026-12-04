@@ -98,6 +98,17 @@ jobs:
             taoffice-word) bash src-tauri/plugins/taoffice-word/legacy-doc-wasm/build.sh ;;
             taoffice-ppt) bash src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm/build.sh ;;
           esac
+      - name: Prepare the Craft source build toolchain
+        if: contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rustup target add wasm32-unknown-unknown
+          archive=wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz
+          gh release download 0.2.129 --repo wasm-bindgen/wasm-bindgen --pattern "$archive" --dir "$RUNNER_TEMP"
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${archive%.tar.gz}" >> "$GITHUB_PATH"
       - name: Build the pinned Image WebAssembly engine
         if: inputs.module == 'taoffice-image'
         run: |

@@ -96,6 +96,7 @@
     for (const name of ["new", "open", "openRecent", "rename", "move", "publish", "share", "synchronize", "plugins", "autosave"]) {
       ui.actions.get(name)?.setEnabled(false);
     }
+    installDiagramMenu(ui, data.locale);
     const editor = ui.editor;
     graph.model.addListener(mxEvent.CHANGE, changed);
     for (const kind of [mxEvent.ADD, mxEvent.UNDO, mxEvent.REDO]) editor.undoManager.addListener(kind, changed);

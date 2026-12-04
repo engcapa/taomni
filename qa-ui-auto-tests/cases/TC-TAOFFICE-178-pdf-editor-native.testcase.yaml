@@ -6,7 +6,7 @@ native_platforms: [Linux, Windows]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-pdf, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
-ui_standard: [UI-OTH-03, UI-DLG-04]
+ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -39,11 +39,12 @@ verification:
   review: reviewed
   requirements:
   - id: editor-save
-    ui_standard: [UI-OTH-03, UI-DLG-04]
+    ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
     requirement: The installed editor retains edits when writing through the native picker.
-    actions: [23]
-    results: [24]
+    actions: [21, 23]
+    results: [22, 24]
     checkpoints:
+    - {step: 22, expectation: Choosing Edit → Pages → Insert blank page marks the document dirty.}
     - {step: 24, expectation: The saved file contains the edit.}
   native:
   - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}

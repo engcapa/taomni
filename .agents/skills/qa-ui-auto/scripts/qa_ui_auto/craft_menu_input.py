@@ -1,0 +1,62 @@
+"""Operate the installed Canvas ribbon through the native WebView pointer."""
+
+from pathlib import Path
+import json
+import time
+
+from .office_frame_input import frame
+from .steps import StepError
+
+SELECTOR = '[data-testid="taoffice-craft"] iframe'
+
+
+def ribbon_menu(ctx, app):
+    if app not in ("wordcraft", "gridcraft", "deckcraft"):
+        raise StepError("Expected a Craft ribbon editor")
+    if getattr(ctx, "dry_run", False):
+        return "dry-run ribbon menu"
+    from native_pointer import click_viewport_point
+    session = ctx.session
+    rect = session.execute(f"return document.querySelector('{SELECTOR}').getBoundingClientRect().toJSON()")
+
+    def inspect():
+        with frame(session, SELECTOR):
+            session.execute(f"""window.__qaRibbon = null;
+                window.{app}.uiInspect().then(info => window.__qaRibbon = {{
+                    window: info.window, backstage: info.backstage || info.ui.backstage || false,
+                    tab: info.ui.tab || info.ui.ribbonTab || info.ui.ribbon_tab
+                }}, error => window.__qaRibbon = {{error:String(error)}}); return true;""")
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
+                value = session.execute("return window.__qaRibbon")
+                if value:
+                    return value
+                time.sleep(0.08)
+            raise StepError("The installed editor did not expose its active ribbon state")
+
+    if session.execute(f"return document.querySelector('{SELECTOR}').getAttribute('sandbox')") != "allow-scripts":
+        raise StepError("Expected the isolated signed Craft frame")
+    before = inspect()
+    scale = rect["width"] / before["window"][0]
+
+    def click(x, y):
+        click_viewport_point(session, round(rect["left"] + x * scale), round(rect["top"] + y * scale))
+        time.sleep(0.25)
+
+    # Fixed UI points are relative to the editor, scaled with its observed viewport.
+    # The title/quick-access strip is 38 points; the hamburger occupies the first
+    # control of the next row. File is the first entry in all three menus.
+    click(20, 51)
+    session.screenshot(Path(ctx.case_dir) / (app + "-menu.png"))
+    click(32, 75)
+    opened = inspect()
+    if not opened["backstage"]:
+        raise StepError(f"The first toolbar's menu did not open File: {before}, {opened}")
+    session.press_combo("Escape")
+    time.sleep(0.25)
+    closed = inspect()
+    if closed["backstage"]:
+        raise StepError("Escape did not return to the document from File")
+    (Path(ctx.case_dir) / (app + "-menu.json")).write_text(json.dumps(
+        dict(before=before, file=opened, document=closed, scale=scale), indent=2))
+    return "Opened File through the compact toolbar menu and returned to the document"
