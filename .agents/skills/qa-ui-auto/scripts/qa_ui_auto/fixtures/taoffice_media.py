@@ -7,12 +7,6 @@ import subprocess
 from .module_signed_archive import load_artifact, platform_key
 
 
-def setup_craft(ctx):
-    if not os.environ.get("TAOFFICE_CRAFT_ARCHIVES"):
-        from . import FixtureSkip
-        raise FixtureSkip("Select the signed local Craft candidate to run this case")
-
-
 def setup(ctx):
     _setup(ctx, "taoffice-video", "media")
 

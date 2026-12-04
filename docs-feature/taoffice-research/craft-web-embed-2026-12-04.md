@@ -34,13 +34,13 @@ TaOffice 用 `.sandbox.html` 在无同源权限的帧内执行 draw.io，宿主�
 
 三者项目代码均为 **MIT OR Apache-2.0**。分发时随包保留许可和 NOTICE，字体、图标、品牌使用按各自的归属清单处理。Word Web 包另带多份 OFL 字体许可。Deck 发布包有 NOTICE，完整归属清单位于源码仓。[Word 归属](https://github.com/storytold/wordcraft/blob/2d9790c3743bd565f8708f85b448b69c93a739bd/ATTRIBUTION.md) · [Grid 归属](https://github.com/storytold/gridcraft/blob/0f2589bfef85b5a6abb4feef6ec3ce2831215e40/ATTRIBUTION.md) · [Deck 归属](https://github.com/storytold/deckcraft/blob/052435f0d2fdb4822fb697efc6bb1ca1a9673b6e/ATTRIBUTION.md)
 
-## 在本地构建候选模块
+## 首轮候选构建方式（历史）
 
 将上表三个稳定版的 `*-web-<version>.zip` 按发布文件的原名放入同一目录。设置 `TAOFFICE_CRAFT_ARCHIVES` 指向该目录，通过各模块现有的生产 Vite 配置构建。构建器先验证 ZIP 摘要，再将 wasm-bindgen 胶水及内嵌脚本合成沙盒启动页，单独打包 WASM、NOTICE 和许可证。使用现有签名工具生成模块，安装到本机 QA 配置。运行时使用 `sandbox="allow-scripts"` 和每个文档专属的 MessagePort，不依赖 HTTP 服务。可写的 DOCX、XLSX、PPTX 自动打开 Craft，旧格式、只读视图和恢复文档使用原有处理路径。通过原工程的生产 Vite 配置且不设置该环境变量，可构建常规模块。
 
 本机签名候选验证选择 `TC-TAOFFICE-175,TC-TAOFFICE-176,TC-TAOFFICE-177`。用例通过系统保存对话框写入新文件，核对原件 SHA-256 并独立读回副本里的嵌入图片。候选尚未提供 Craft 崩溃后的自动草稿恢复，关闭保护针对仍在运行的文档。
 
-## 已安装签名模块的 Linux Native 结果
+## 首轮候选签名模块的 Linux Native 结果
 
 产品候选 `b5cd3e04c`，本地 QA 核心、Linux x86_64、WebKitGTK。模块版本为 Word 0.6.22、Excel 0.4.39、PPT 0.3.30。从模块商店安装并启用，经过文件浏览器打开原件。最终回执 `receipt-run-20261204-180351-471254164`，源身份稳定，3 项通过、0 项失败、0 项跳过。原始报告在 `/data-raw-hdd/taoffice-linux-evidence-20261204/craft-ribbon/run-20261204-180351-471254164/`。本机 QA 签名包和对应的 .minisig 在同一证据盘的 `craft-web/signed/`。
 
@@ -49,3 +49,11 @@ TaOffice 用 `.sandbox.html` 在无同源权限的帧内执行 draw.io，宿主�
 - TC-177 用实际指针点击 Deck 的 Home → New Slide。保存副本后独立读取幻灯片顺序、页数从 1 到 2、原页的 6 个图片对象及原 PNG。首轮在单击画布后注入 Ctrl+M，10 秒内未观察到新增幻灯片产生的修改状态。该快捷键仍是单独的兼容差异，见 `receipt-run-20261204-175624-858917371`。[安装后的 PPT 编辑器](craft-web/deckcraft-installed.webp)
 
 三个用例均验证了编辑后取消系统文件选择、关闭时的未保存提示、Esc 返回、重试成功及原件 SHA-256。最初一次 QA 核心编译中断，缺少构建身份文件，当次没有执行用例。上述两份回执来自重新完成编译的候选。
+
+## 四个独立插件的生产构建
+
+Word 0.6.23 使用 WordCraft 0.19.1，Excel 0.4.40 使用 GridCraft 0.20.0，PowerPoint 0.3.31 使用 DeckCraft 0.20.0，PDF 0.3.20 使用 PdfCraft 0.23.2。打开文档后由 Craft 绘制工具栏。文件管理器“新建 → TaOffice”列出九种模板，选中后可以直接输入文件名。主格式的编辑结果通过系统选择器保存副本，原件保留。历史实现可以从提交 `e6fd643dd` 取回。
+
+各插件继续使用自己的生产 Vite 配置。构建脚本从 `scripts/taoffice-craft/unpack.py` 读取版本和 SHA-256。默认在构建时下载并缓存通过校验的上游 Web ZIP。离线构建可用 `TAOFFICE_CRAFT_ARCHIVES` 指定预先下载的 ZIP 目录。Word 和 PPT 的旧格式导入器仍需先构建。更新上游时修改对应版本和摘要，检查 canvas、打开确认、保存事件和再分发许可，递增受影响的插件版本，重建签名包并在本机回归。安装后的编辑器使用包内资源，PDF 的文字识别模型也在签名包内。
+
+旧 DOC、RTF、ODT、PPT、ODP 经过已有转换器后交给 Craft，Excel 的旧格式继续使用兼容阅读器。原有 Vault 备份和草稿目录继续由宿主管理。新编辑会话保留关闭保护，目前未实现 Craft 的自动崩溃草稿。PDF 的 OCR 使用上游支持的主线程路径。PDF 构建期在固定发布件的 Location.search 绑定上启用上游 control 接口，签名资源协议仍只接受固定路径。

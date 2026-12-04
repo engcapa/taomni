@@ -1,8 +1,5 @@
 {
   "name": "@taomni/taoffice-excel-renderer",
   "private": true,
-  "type": "module",
-  "dependencies": {
-    "@betteroffice/xlsx": "0.6.1"
-  }
+  "type": "module"
 }

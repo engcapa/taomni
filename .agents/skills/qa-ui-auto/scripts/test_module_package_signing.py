@@ -27,9 +27,10 @@ class OfficialPackageSigningGuardTests(unittest.TestCase):
         manifest = json.loads((trusted / "module.json").read_text())
         payload = root / "candidate" / folder
         payload.mkdir(parents=True)
-        if platform.startswith("windows"):
-            manifest["entry"]["host"] += ".exe"
-        (payload / manifest["entry"]["host"]).write_bytes(b"inert unit host; never executed")
+        if manifest["entry"].get("host"):
+            if platform.startswith("windows"):
+                manifest["entry"]["host"] += ".exe"
+            (payload / manifest["entry"]["host"]).write_bytes(b"inert unit host; never executed")
         if module == "vnc-client" and platform == "windows-x86_64":
             (payload / "taomni-vnc-key-helper.exe").write_bytes(b"inert unit helper")
         if module == "sockscap":

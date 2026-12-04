@@ -11,9 +11,6 @@ patchedDependencies:
   '@xterm/addon-webgl@0.19.0':
     hash: f768c6600806f5251d2978cb719f4df218c680407baf5a6b605fe737f4ddb212
     path: patches/@xterm__addon-webgl@0.19.0.patch
-  pptxviewjs@1.1.9:
-    hash: 012c9e18a411e6ebf8e81937562f0dbcbfa4d3a8e40991d0c7b0f2c0a3bf7f6d
-    path: patches/pptxviewjs@1.1.9.patch
   react-resizable-panels@4.12.4:
     hash: 664507cc555c742e48b1d623bcc705c19964ce13ccea02998b12ae10104df8fe
     path: patches/react-resizable-panels@4.12.4.patch
@@ -145,9 +142,6 @@ importers:
       '@xterm/xterm':
         specifier: ^6.0.0
         version: 6.0.0
-      chart.js:
-        specifier: 4.5.1
-        version: 4.5.1
       docx:
         specifier: ^9.15.3
         version: 9.15.3
@@ -193,9 +187,6 @@ importers:
       pptxgenjs:
         specifier: 4.0.1
         version: 4.0.1
-      pptxviewjs:
-        specifier: 1.1.9
-        version: 1.1.9(patch_hash=012c9e18a411e6ebf8e81937562f0dbcbfa4d3a8e40991d0c7b0f2c0a3bf7f6d)(chart.js@4.5.1)(jszip@3.10.1)
       qr:
         specifier: 0.7.2
         version: 0.7.2
@@ -272,15 +263,9 @@ importers:
       autoprefixer:
         specifier: ^10.6.0
         version: 10.6.0(postcss@8.5.28)
-      docx-preview:
-        specifier: 0.4.1
-        version: 0.4.1
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1
-      pdfjs-dist:
-        specifier: 6.5.438
-        version: 6.5.438
       postcss:
         specifier: ^8.5.28
         version: 8.5.28
@@ -315,32 +300,15 @@ importers:
         specifier: 10.6.0
         version: 10.6.0
 
-  src-tauri/plugins/taoffice-excel:
-    dependencies:
-      '@betteroffice/xlsx':
-        specifier: 0.6.1
-        version: 0.6.1(@betteroffice/fonts-cjk@0.5.0)
+  src-tauri/plugins/taoffice-excel: {}
 
-  src-tauri/plugins/taoffice-ppt:
-    dependencies:
-      '@betteroffice/pptx':
-        specifier: 0.6.1
-        version: 0.6.1(@betteroffice/fonts-cjk@0.5.0)
+  src-tauri/plugins/taoffice-ppt: {}
 
   src-tauri/plugins/taoffice-word:
     dependencies:
-      '@betteroffice/docx':
-        specifier: 0.6.1
-        version: 0.6.1(@betteroffice/fonts-cjk@0.5.0)
-      '@betteroffice/fonts-latin':
-        specifier: 0.5.0
-        version: 0.5.0
       rtf.js:
         specifier: 3.0.9
         version: 3.0.9
-      taoffice-word-cjk-fonts:
-        specifier: npm:@betteroffice/fonts-cjk@0.5.0
-        version: '@betteroffice/fonts-cjk@0.5.0'
 
 packages:
 
@@ -376,32 +344,6 @@ packages:
   '@babel/runtime@7.29.7':
     resolution: {integrity: sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==}
     engines: {node: '>=6.9.0'}
-
-  '@betteroffice/docx@0.6.1':
-    resolution: {integrity: sha512-CXOiqGF20cloKkw+ej3qktFB8Hl+vsBOZIEGrkdMF3aLcURtBhslhcNBiC32vvwFWsX2DQm/F9PxL000ite6qA==}
-
-  '@betteroffice/fonts-cjk@0.5.0':
-    resolution: {integrity: sha512-8Om42yT5vpWqEgjhLkTrmuRkZKsys4grolwYOhCpOj9Mj/rM6KCOMdPwuaoOGPRSq6xP1Fsk0z5ZVtDoLRjhfg==}
-
-  '@betteroffice/fonts-latin@0.5.0':
-    resolution: {integrity: sha512-5UJ1dXI16BP6CpyX+JDJgLb4zrKLIkjts6GUj+mGiSTHMJ2yv4EYn/Ln3zRkOVrJD/I9365+5ORJtwwqi/3U2Q==}
-
-  '@betteroffice/fonts@0.5.0':
-    resolution: {integrity: sha512-Oa4J36vIht33HG9FMZ+JYpxeE7mqUc9osCCdQSBBoYe1+LuD0K6loT5FZ0AF+i/YamA1D8M/6sXnzcZOBzGUaQ==}
-    peerDependencies:
-      '@betteroffice/fonts-cjk': ^0
-      '@betteroffice/fonts-intl': ^0
-    peerDependenciesMeta:
-      '@betteroffice/fonts-cjk':
-        optional: true
-      '@betteroffice/fonts-intl':
-        optional: true
-
-  '@betteroffice/pptx@0.6.1':
-    resolution: {integrity: sha512-bq8Js9wCIezSRKXf95/yBlT2Wn7oOiZLqIVFXLPfv7S6uVVwwGXYI2ELNMbCreHmagYfJXHduL7wp7zDfH9nbw==}
-
-  '@betteroffice/xlsx@0.6.1':
-    resolution: {integrity: sha512-KxN1EA/QuBd8pQgxyNUS7ASqicUOREp/MV5lkLOYzzFD8RsxsPymI5RAJ+xnFFNlbLYUzjYqzy+tUQPJxafpJQ==}
 
   '@borewit/text-codec@0.2.3':
     resolution: {integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==}
@@ -559,9 +501,6 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
-
-  '@kurkle/color@0.3.4':
-    resolution: {integrity: sha512-M5UknZPHRu3DEDWoipU6sE8PdkZ6Z/S+v4dD+Ke8IaNlpdSQah50lz1KtcFBa2vsdOnwbbnxJwVM4wty6udA5w==}
 
   '@lezer/common@1.5.2':
     resolution: {integrity: sha512-sxQE460fPZyU3sdc8lafxiPwJHBzZRy/udNFynGQky1SePYBdhkBl1kOagA9uT3pxR8K09bOrmTUqA9wb/PjSQ==}
@@ -1340,10 +1279,6 @@ packages:
     resolution: {integrity: sha512-NUPRluOfOiTKBKvWPtSD4PhFvWCqOi0BGStNWs57X9js7XGTprSmFoz5F0tWhR4WPjNeR9jXqdC7/UpSJTnlRg==}
     engines: {node: '>=18'}
 
-  chart.js@4.5.1:
-    resolution: {integrity: sha512-GIjfiT9dbmHRiYi6Nl2yFCq7kkwdkp1W/lp2J99rX0yo9tgJGn3lKQATztIjb5tVtevcBtIdICNWqlq5+E8/Pw==}
-    engines: {pnpm: '>=8'}
-
   codepage@1.15.0:
     resolution: {integrity: sha512-3g6NUTPd/YtuuGrhMnOMRjFc+LJw/bnMp3+0r/Wcz3IXUuCosKRJvMphm5+Q+bvTVGcJJuRvVLuYba+WojaFaA==}
     engines: {node: '>=0.8'}
@@ -1591,9 +1526,6 @@ packages:
 
   discontinuous-range@1.0.0:
     resolution: {integrity: sha512-c68LpLbO+7kP/b1Hr1qs8/BJ09F5khZGTxqxZuhzxpmwJKOgRFHJWIb9/KmqnqHhLdO55aOxFH/EGBvUQbL/RQ==}
-
-  docx-preview@0.4.1:
-    resolution: {integrity: sha512-Dv4g+LeE0swHpPvNC0lAT0YsR5Zq5pAxw7d3vHQ8EChBLgIrqqe9VPL5nVt2HBJap8bEZbXUI0TJob7kBeNU9w==}
 
   docx@9.15.3:
     resolution: {integrity: sha512-3FnU6K5cuvGXEAn24yhvP3mfrZ1G8k9+hH8pSVDYsMR+mGmfK/t0NR5AwoMQodnaaxiRt2e+SvckffcJe/NvTQ==}
@@ -2102,18 +2034,6 @@ packages:
   pptxgenjs@4.0.1:
     resolution: {integrity: sha512-TeJISr8wouAuXw4C1F/mC33xbZs/FuEG6nH9FG1Zj+nuPcGMP5YRHl6X+j3HSUnS1f3at6k75ZZXPMZlA5Lj9A==}
 
-  pptxviewjs@1.1.9:
-    resolution: {integrity: sha512-mHkSfwFOjExQpMPT9aNdahANwA5ONvsUpvneZXlBaQh3Lo/cq9g8K9qWAHlmJ66vqDRclWckZrQb7rw1jzjjqQ==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      chart.js: '>=4.4.1'
-      jszip: '>=3.10.1'
-    peerDependenciesMeta:
-      chart.js:
-        optional: true
-      jszip:
-        optional: true
-
   pretty-format@27.5.1:
     resolution: {integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==}
     engines: {node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0}
@@ -2607,37 +2527,6 @@ snapshots:
 
   '@babel/runtime@7.29.7': {}
 
-  '@betteroffice/docx@0.6.1(@betteroffice/fonts-cjk@0.5.0)':
-    dependencies:
-      '@betteroffice/fonts': 0.5.0(@betteroffice/fonts-cjk@0.5.0)
-    transitivePeerDependencies:
-      - '@betteroffice/fonts-cjk'
-      - '@betteroffice/fonts-intl'
-
-  '@betteroffice/fonts-cjk@0.5.0': {}
-
-  '@betteroffice/fonts-latin@0.5.0': {}
-
-  '@betteroffice/fonts@0.5.0(@betteroffice/fonts-cjk@0.5.0)':
-    dependencies:
-      '@betteroffice/fonts-latin': 0.5.0
-    optionalDependencies:
-      '@betteroffice/fonts-cjk': 0.5.0
-
-  '@betteroffice/pptx@0.6.1(@betteroffice/fonts-cjk@0.5.0)':
-    dependencies:
-      '@betteroffice/fonts': 0.5.0(@betteroffice/fonts-cjk@0.5.0)
-    transitivePeerDependencies:
-      - '@betteroffice/fonts-cjk'
-      - '@betteroffice/fonts-intl'
-
-  '@betteroffice/xlsx@0.6.1(@betteroffice/fonts-cjk@0.5.0)':
-    dependencies:
-      '@betteroffice/fonts': 0.5.0(@betteroffice/fonts-cjk@0.5.0)
-    transitivePeerDependencies:
-      - '@betteroffice/fonts-cjk'
-      - '@betteroffice/fonts-intl'
-
   '@borewit/text-codec@0.2.3': {}
 
   '@braintree/sanitize-url@7.1.2': {}
@@ -2878,8 +2767,6 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
-
-  '@kurkle/color@0.3.4': {}
 
   '@lezer/common@1.5.2': {}
 
@@ -3585,10 +3472,6 @@ snapshots:
 
   chai@6.2.2: {}
 
-  chart.js@4.5.1:
-    dependencies:
-      '@kurkle/color': 0.3.4
-
   codepage@1.15.0: {}
 
   commander@2.20.3: {}
@@ -3846,10 +3729,6 @@ snapshots:
   detect-libc@2.1.2: {}
 
   discontinuous-range@1.0.0: {}
-
-  docx-preview@0.4.1:
-    dependencies:
-      jszip: 3.10.1
 
   docx@9.15.3:
     dependencies:
@@ -4287,11 +4166,6 @@ snapshots:
       '@types/node': 22.20.2
       https: 1.0.0
       image-size: 1.2.1
-      jszip: 3.10.1
-
-  pptxviewjs@1.1.9(patch_hash=012c9e18a411e6ebf8e81937562f0dbcbfa4d3a8e40991d0c7b0f2c0a3bf7f6d)(chart.js@4.5.1)(jszip@3.10.1):
-    optionalDependencies:
-      chart.js: 4.5.1
       jszip: 3.10.1
 
   pretty-format@27.5.1:

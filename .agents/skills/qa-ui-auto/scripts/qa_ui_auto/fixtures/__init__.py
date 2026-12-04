@@ -165,7 +165,6 @@ REGISTRY: dict[str, Fixture] = {
     "taoffice_signed_media": Fixture("taoffice_signed_media", taoffice_media.setup),
     "taoffice_signed_pdf": Fixture("taoffice_signed_pdf", taoffice_media.setup_pdf),
     "taoffice_signed_excel": Fixture("taoffice_signed_excel", taoffice_media.setup_excel),
-    "taoffice_craft": Fixture("taoffice_craft", taoffice_media.setup_craft),
     "taoffice_signed_word": Fixture("taoffice_signed_word", taoffice_media.setup_word),
     "taoffice_signed_project": Fixture("taoffice_signed_project", taoffice_media.setup_project),
     "taoffice_signed_ppt": Fixture("taoffice_signed_ppt", taoffice_media.setup_ppt),

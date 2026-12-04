@@ -1,0 +1,49 @@
+id: TC-TAOFFICE-179
+title: Open the draw.io File menu and edit a shape label without moving the canvas
+description: Install the signed module, operate its editor in the desktop WebView and read back the saved document.
+modes: [native]
+native_platforms: [Linux, Windows]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [taoffice, taoffice-visio, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_visio]
+ui_standard: [UI-OTH-03, UI-DLG-04]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.visio_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.visio_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- press: {selector: '[data-testid="module-action-enable-taoffice-visio"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-visio"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-editable.drawio"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
+- drawio_geometry: null
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-drawio-save-as"]', key: Enter}
+- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="taoffice-drawio-save-confirm"]', path: '${fixture.file_open_root}/geometry.drawio'}
+- assert_export_quality: {path: '${fixture.file_open_root}/geometry.drawio', kind: drawio-edited-label}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: editor-save
+    ui_standard: [UI-OTH-03, UI-DLG-04]
+    requirement: The installed editor retains edits when writing through the native picker.
+    actions: [21]
+    results: [23]
+    checkpoints:
+    - {step: 23, expectation: The saved file contains the edit.}
+  native:
+  - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}
+  visual:
+  - {check: Embedded editor, method: automated, reason: Confirm editor state in the installed WebView.}
