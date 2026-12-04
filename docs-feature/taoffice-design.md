@@ -426,6 +426,8 @@
 
 1. **格式层（`craft-libs`）——直接依赖，按 crate 取用，不照搬整个 monorepo。** 2026-11-15 经 GitHub API 核实：`craft-libs` 共 135 个 crate，工作区 license 是 `MIT OR Apache-2.0`，rust-version 1.95，协同发布 v0.1.0。消费方式是 Cargo git 依赖 pin tag `v0.1.0`（`version = "=0.1.0"` + rev）；pin 的是整个仓的 rev，但 Cargo 只编译实际依赖的 crate 及其传递依赖，不会把 135 个 crate 都编进包。Taomni 每个插件只取自己需要的几个 crate。
 2. **引擎层（各 Craft 应用仓）——适配依赖，不是拿来即用。** 应用仓的 crate 是 in-app 的普通 lib crate（不是发布到 crates.io 的库），复用 = git 依赖 pin rev，必要时 vendor/fork 做适配：去掉与 egui 前端绑定的部分、去掉 `[patch.crates-io]` 的 fork 影响、抽出只算不画的部分。复用程度分三档：Word 高、Excel/PDF 中、PPT/视频 低–中（见下表）。**上游 rev 本身不统一**：WordCraft 自己的 `Cargo.toml` 里不同 craft-libs crate pin 的是不同 rev（如 `craft-proof` rev `01315d9c`、`craft-docx`/`craft-wordmodel`/`craft-zip` rev `41fb2275`、`craft-pdf` rev `6e03f65b`），taoffice 必须自己选一组能一起编译的 rev，在 S8 里验证。
+> 2026-12-04 更新。下项为 11 月的架构选择。三个 Craft 稳定版的完整 UI 已在 Linux WebView 中完成打开、修改和保存，详见[实测与引入评估](taoffice-research/craft-web-embed-2026-12-04.md)。
+
 3. **UI 层——全部重开发，不复用任何 Craft 应用的 UI。** 全部 Craft 应用的 UI 都是 egui（immediate-mode、原生 GPU 绘制，没有 DOM、没有 React 绑定、没有可嵌入 WebView 的组件）；`wordcraft-web` 也是 WASM + egui 整页画布，不是可嵌入的组件。Taomni 前端是 React 19 + WebView，UI 只能自研。复用的是“算出来的东西”（解析后的文档模型、排版后的页面、光栅后的位图、解码后的视频帧），不是“画出来的界面”。分工是：Rust 宿主算，React 画，中间用 Tauri 命令传结构化结果（模型 JSON、页图 PNG、文本层坐标）。
 
 | 插件 | 格式层 crate（直接依赖） | 引擎 crate（适配依赖） | Taomni 自研 | UI |

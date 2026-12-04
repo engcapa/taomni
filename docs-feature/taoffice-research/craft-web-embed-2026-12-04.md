@@ -1,0 +1,35 @@
+# 在 TaOffice 中嵌入 WordCraft、GridCraft 和 DeckCraft
+
+2026-12-04 在 Linux x86_64 的 WebKitGTK 2.52.6 中，三个上游稳定版均能离线运行完整编辑界面。宿主可以交给编辑器一份 Office 文件，再接收保存后的文件字节。2026-11-15 设计中关于只能自研 UI 的判断已过时。上游 WASM 自带 egui、文档模型、排版或计算及序列化。引入这套 UI 会同时引入它的读写行为。
+
+| 编辑器 | 发布版 | ZIP / 展开大小（MiB） | 在桌面 WebView 中编辑并独立读回 |
+| --- | --- | --- | --- |
+| [WordCraft](https://github.com/storytold/wordcraft/releases/tag/v0.19.1) | 0.19.1 | 23.7 / 68.1 | 插入正文，表格和中文页眉保留。18 个原始部件中 6 个字节相同。 |
+| [GridCraft](https://github.com/storytold/gridcraft/releases/tag/v0.20.0) | 0.20.0 | 13.8 / 37.3 | 在 D4 输入 `=A1*3`，保存后公式缓存为 21。原有公式和中文文本保留。9 个原始部件均改写，新增 sharedStrings。 |
+| [DeckCraft](https://github.com/storytold/deckcraft/releases/tag/v0.20.0) | 0.20.0 | 13.5 / 37.1 | 添加可编辑圆角矩形，原有中文文本框保留。38 个原始部件中保留 36 个，删除缩略图和打印设置。 |
+
+发布 ZIP 的 SHA-256 均与 GitHub 该发布资产登记的摘要一致，依次为 `4124c4979e85619f00c12129b87164c841befeffafd752ab07cfe6ddc02a051a`、`0ae1cc078775c692fcdb1f034367024d56f41cd143d9e47086f1b63796f07e4e`、`43df09982a8472b7abf3519b9018c049f3b5024e77f7983ed7fd9644860e0551`。测试使用发布件。下列源码说明取自当天逐个固定的上游修订。[Word Web 接口](https://github.com/storytold/wordcraft/blob/2d9790c3743bd565f8708f85b448b69c93a739bd/packaging/web/README.md) · [Grid Web 接口](https://github.com/storytold/gridcraft/blob/0f2589bfef85b5a6abb4feef6ec3ce2831215e40/packaging/web/README.md) · [Deck Web 接口](https://github.com/storytold/deckcraft/blob/052435f0d2fdb4822fb697efc6bb1ca1a9673b6e/packaging/web/README.md)
+
+## 文件保真与界面
+
+用仓库里的三份真实样本重复了修改、保存、解析 ZIP/XML 和部件比对。
+
+- Word 的 `VariousPictures.docx` 保留全部 16 个部件，5 个图形和对应 PNG、JPEG、EMF、WMF 媒体仍可读取，正文包含新文本。7 个部件字节相同。此项没有证明 EMF、WMF 在画布上的像素效果。
+- Excel 的 `SalesTemplate.xlsx` 保留三个工作表和 PNG，丢失 `docMetadata/LabelInfo.xml` 及 `xl/media/image2.svg`。在活动表的表头格 D4 输入公式，保存后该格读回 `Column3`。因此简单表格的公式用例不能代表带表头、矢量图和标签元数据的工作簿。
+- PPT 的 `54542_cropped_bitmap.pptx` 保留 6 个图片对象，5 组裁剪参数在零值归一化后相同，新形状文本可读。原有 PNG 保留，文件缩略图消失。
+
+三套界面都带多标签 Ribbon。Word 有标尺、分页纸面、页眉和表格，Grid 有单元格地址栏、公式栏和工作表标签，Deck 有缩略图、形状控制柄和备注区。在 Xvfb 的截图中 Deck 报告缺少 Calibri，简体中文字体替代和实际 IME 输入需单独验收。TaOffice 的“三”菜单、主题、窗口快捷键与触屏操作也需要逐项对照。[Word 实机截图](craft-web/wordcraft.webp) · [Excel 实机截图](craft-web/gridcraft.webp) · [PPT 实机截图](craft-web/deckcraft.webp)
+
+## 宿主协议与写盘失败
+
+实验先以同源 iframe 的 `?host=parent` 打开文档，再以两个不同的本地回环 origin、隔离 iframe 和每文档一个 MessagePort 重复验证。第二种方式在 iframe 自己的 canvas 上设置 `data-host="page"`，以 CustomEvent 收发文件。JS/WASM 均取自本地包，文件由父页交给编辑器。由公开的 `execute` 触发实际编辑，`file.save` 走编辑器自身序列化。使用 python-docx、openpyxl、python-pptx 和 ZIP/XML 独立检查结果。本机原始证据目录为 `/data-raw-hdd/taoffice-linux-evidence-20261204/craft-web`。
+
+刻意让宿主第一次写盘返回 HTTP 507，三个版本都在宿主确认落盘之前发出 `dirty=false`。第二次请求保存均能重新取得完整文件。宿主应保留未落盘状态、待写字节和文档身份，收到真实写盘结果后再解除关闭保护。Grid 的 `export` 可区分导出副本，`saveAs` 值不能用来区分它的所有操作。更换文件类型、清洁状态、正在写盘时继续输入和切换多个文档都要分别验证。[Word 文件桥](https://github.com/storytold/wordcraft/blob/2d9790c3743bd565f8708f85b448b69c93a739bd/apps/wordcraft-web/src/host.rs) · [Grid 文件桥](https://github.com/storytold/gridcraft/blob/0f2589bfef85b5a6abb4feef6ec3ce2831215e40/apps/gridcraft-web/src/host.rs) · [Deck 文件桥](https://github.com/storytold/deckcraft/blob/052435f0d2fdb4822fb697efc6bb1ca1a9673b6e/apps/deckcraft-web/src/host.rs)
+
+TaOffice 用 `.sandbox.html` 在无同源权限的帧内执行 draw.io，宿主从签名模块读取资源。Craft 的原样 `?host=parent` 要求父子同源。接入可复用受限 iframe 和 MessagePort，把 WASM 字节交给帧内的 page 模式。保留模块版本校验、宿主文件选择、独立文档生命周期和租约。普通 `.html` 在模块协议中是二进制 MIME，WASM 和 JS 已有对应 MIME。不要把完整编辑器脚本加载到持有 Tauri 接口的主页面。[资源协议](../../src-tauri/src/plugin/protocol.rs) · [draw.io 连接方式](../../src-tauri/plugins/taoffice-visio/renderer/useDrawioCanvas.js)
+
+## 引入范围与许可
+
+首轮适合打开 DOCX、XLSX、PPTX 并保存副本。Word 的两个样本保留了较多原始内容，适合先验证编辑、分页和中文输入。Deck 的画布收益直接，需核对母版、字体和演示行为。Grid 已出现真实工作簿部件丢失，原件写回需用公式、图表、透视、宏和标签文件单独验证。以 Linux 实测为起点，Windows WebView2、macOS WKWebView、手机触屏与中文 IME 均需相应环境的结果。现有无障碍和菜单自动化面向 DOM，Craft 画布还需配合系统按键、鼠标、可访问性树、真实截图及保存件读回。
+
+三者项目代码均为 **MIT OR Apache-2.0**。分发时随包保留许可和 NOTICE，字体、图标、品牌使用按各自的归属清单处理。Word Web 包另带多份 OFL 字体许可。Deck 发布包有 NOTICE，完整归属清单位于源码仓。[Word 归属](https://github.com/storytold/wordcraft/blob/2d9790c3743bd565f8708f85b448b69c93a739bd/ATTRIBUTION.md) · [Grid 归属](https://github.com/storytold/gridcraft/blob/0f2589bfef85b5a6abb4feef6ec3ce2831215e40/ATTRIBUTION.md) · [Deck 归属](https://github.com/storytold/deckcraft/blob/052435f0d2fdb4822fb697efc6bb1ca1a9673b6e/ATTRIBUTION.md)
