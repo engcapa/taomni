@@ -1,0 +1,93 @@
+id: TC-TAOFFICE-171
+title: Excel Home and Edit menu clipboard commands
+description: Use all three commands through the Home ribbon and the leftmost menu on a real workbook.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-excel, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-POP-01, UI-ICO-05, UI-TIP-02]
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
+- assert_attribute: {selector: '[data-testid="taoffice-excel-home-copy"]', name: aria-label, equals: Copy}
+- eval_readonly:
+    expression: >-
+      document.querySelector('.taoffice-excel .taoffice-ribbon-panel:not([hidden]) .taoffice-ribbon-group')?.getAttribute('aria-label') === 'Clipboard'
+- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- click: '[data-testid="taoffice-excel-home-copy"]'
+- host_clipboard: {action: assert, kind: text, contains: '12'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="E4"]'
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-edit"]'
+- click: '[data-testid="taoffice-excel-menu-paste"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E4"]', equals: '12'}
+- click: '[data-testid="taoffice-excel-home-cut"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="F4"]'
+- press: {selector: '[data-testid="taoffice-excel-home-paste"]', key: Enter}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E4"]', equals: ''}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F4"]', equals: '12'}
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-edit"]'
+- click: '[data-testid="taoffice-excel-menu-copy"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="G4"]'
+- click: '[data-testid="taoffice-excel-home-paste"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G4"]', equals: '12'}
+- click: '[data-testid="taoffice-main-menu"]'
+- click: '[data-testid="taoffice-menu-edit"]'
+- screenshot: excel-edit-clipboard-menu.png
+- click: '[data-testid="taoffice-excel-menu-cut"]'
+- click: '[data-testid="taoffice-excel-cell"][data-address="H4"]'
+- click: '[data-testid="taoffice-excel-home-paste"]'
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G4"]', equals: ''}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="H4"]', equals: '12'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="H4"]', key: Mod+s}
+- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
+- assert_office_package:
+    file: quarterly.xlsx
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="F4"]/x:v', values: ['12']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="H4"]/x:v', values: ['12']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
+- screenshot: excel-home-clipboard.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: clipboard-entry-points
+    ui_standard: [UI-POP-01, UI-ICO-05, UI-TIP-02]
+    requirement: Use Paste, Cut and Copy through the Home ribbon and the Edit submenu, with accessible labels, keyboard activation, OS clipboard and original workbook readback.
+    actions: [22, 23, 25, 26, 27, 28, 30, 31, 32, 35, 36, 37, 38, 39, 41, 42, 44, 45, 46, 49]
+    checkpoints:
+    - {step: 20, expectation: "The Copy icon exposes its name."}
+    - {step: 21, expectation: "Clipboard is the first Home group."}
+    - {step: 24, expectation: "The OS clipboard receives the copied cell."}
+    - {step: 29, expectation: "Edit menu paste writes the selected cell."}
+    - {step: 33, expectation: "Home cut clears the source."}
+    - {step: 34, expectation: "Keyboard paste writes the destination."}
+    - {step: 40, expectation: "Home paste accepts the menu copy."}
+    - {step: 47, expectation: "Menu cut clears the second source."}
+    - {step: 48, expectation: "Home paste writes the last destination."}
+    - {step: 51, expectation: "The saved XLSX contains both values and the original table formula."}
+    results: [20, 21, 24, 29, 33, 34, 40, 47, 48, 51]
+  native:
+  - {check: OS clipboard and original workbook, method: automated, reason: An independent OS reader checks the copied value and the XLSX is read back from disk.}
+  visual:
+  - {check: WPS Home layout, method: automated, reason: The clipboard group leads Home and both entry points are captured.}

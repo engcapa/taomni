@@ -1842,6 +1842,12 @@
 - `[data-testid="taoffice-excel-context-clear"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-clear
 - `[data-testid="taoffice-excel-context-filter"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-filter
 - `[data-testid="taoffice-excel-context-sort"]` — interactive — F-FILEOPEN-1.taoffice-excel-context-sort
+- `[data-testid="taoffice-excel-home-copy"]` — interactive — F-FILEOPEN-1.taoffice-excel-home-copy
+- `[data-testid="taoffice-excel-home-cut"]` — interactive — F-FILEOPEN-1.taoffice-excel-home-cut
+- `[data-testid="taoffice-excel-home-paste"]` — interactive — F-FILEOPEN-1.taoffice-excel-home-paste
+- `[data-testid="taoffice-excel-menu-copy"]` — interactive — F-FILEOPEN-1.taoffice-excel-menu-copy
+- `[data-testid="taoffice-excel-menu-cut"]` — interactive — F-FILEOPEN-1.taoffice-excel-menu-cut
+- `[data-testid="taoffice-excel-menu-paste"]` — interactive — F-FILEOPEN-1.taoffice-excel-menu-paste
 - `[data-testid="taoffice-excel-row-header"]` — interactive — F-FILEOPEN-1.taoffice-excel-row-header
 - `[data-testid="taoffice-excel-column-header"]` — interactive — F-FILEOPEN-1.taoffice-excel-column-header
 - `[data-testid="taoffice-excel-header-menu"]` — display — F-FILEOPEN-1.taoffice-excel-header-menu

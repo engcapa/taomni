@@ -10,7 +10,7 @@ import tabStyles from "./documentRibbonTabs.css?inline";
 const { React } = globalThis.__taomniHost;
 const focusableCommand = 'button:enabled, input:enabled, select:enabled, textarea:enabled, [tabindex="0"]';
 
-export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, saveLabel, groupsByTab, saveTestId, copy, testId, menuGroups = [] }) {
+export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, saveLabel, groupsByTab, saveTestId, copy, testId, menuGroups = [], editMenuItems = [] }) {
   const id = React.useId();
   const [tab, setTab] = React.useState(groupsByTab[0].id);
   const [expanded, setExpanded] = React.useState(true);
@@ -120,6 +120,7 @@ export function DocumentRibbon({ name, platform, label, draft, canSave, onSave, 
           groups={[{ label: label("编辑", "Edit"), testId: "taoffice-menu-edit", children: [
             { label: undo, shortcut: command + "Z", disabled: !draft.canUndo, onClick: draft.undo },
             { label: redo, shortcut: redoChord, disabled: !draft.canRedo, onClick: draft.redo },
+            ...(editMenuItems.length ? [{ label: "", separator: true }, ...editMenuItems] : []),
           ] }, ...menuGroups, { label: label("功能区", "Ribbon"), children: [
             ...groupsByTab.map((entry) => ({ label: entry.label, checked: expanded && selected.id === entry.id,
               role: "menuitemradio", onClick: () => showTab(entry.id) })),

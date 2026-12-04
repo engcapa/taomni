@@ -149,3 +149,7 @@ Excel 0.4.30 的标题清除调整提交 1028dd21b。行列右键清除以及选
 候选 0ccfb9823 的 Excel 0.4.31 在 Linux Native 通过 TC-016/165/166/168，回执 receipt-run-20261204-103241-590834494。候选 f60aebb2f 的 Excel 0.4.32 通过 TC-125/165/166/167/168/169，6 通过、0 失败、0 跳过，回执 receipt-run-20261204-110014-841586771。两次回执源码身份均稳定。TC-169 在相同季度工作簿核对 A1:C3 和完整 B 列，包括当前视口外 B35 的文本。WPS 与 TaOffice 对照截图在 docs-feature/taoffice-research/wps-linux-20261203/sheets/ 的 selection-statistics.png 和 taoffice-selection-statistics.png。原始全屏截图在 /data-raw-hdd/taoffice-linux-evidence-20261204/selection-stable/。
 
 第十三节旧候选 650597385 首轮失败的 15 项在同一候选重跑均通过，源码身份稳定。归档恢复改用本机 SSD 后通过（101416-272389972）。Word 安装、Project 导入、Visio 另存分别见 101513-800346260、101800-931882670、102003-595169958。11 项 WebDriver 会话重跑见 102135-533881454。原始失败及重跑回执保留在同一证据根的 contracts-and-crashes、recheck-* 目录。
+
+十五、整行复制与整列剪切专项（2026-12-04）
+
+候选 8c2c8240b、签名 Excel 0.4.33 在本机 Linux Native 通过 TC-160/168/169/170，4 通过、0 失败、0 跳过，源码身份稳定。回执 receipt-run-20261204-114747-578556476。TC-170 对同一 quarterly.xlsx 复制第 35 行到第 36 行，核对 B36、M36 和 N36；再剪切 M 列到 O 列，核对源列清空、两行公式跟随、撤销、重做、原路径保存与重开。WPS 对照原件见 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-band-clipboard/row-copy.xlsx 和 column-cut.xlsx。两端都得到 N36=LEN(O36)、O36=Beyond L。跨工作表剪切的外部依赖重写、格式和超大稀疏选区尚待单独验收。

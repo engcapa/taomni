@@ -116,3 +116,20 @@
   border-bottom: var(--taoffice-excel-border-bottom, 1px solid var(--taomni-card-border));
   border-left: var(--taoffice-excel-border-left, 0);
 }
+
+.taoffice-excel-clipboard {
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+.taoffice-excel-clipboard .taoffice-excel-paste {
+  grid-row: span 2;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 2px;
+  padding-inline: 5px;
+  font-size: var(--taomni-fs-small);
+}

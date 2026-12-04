@@ -18239,6 +18239,24 @@ controls:
   - id: taoffice-excel-context-sort
     selector: '[data-testid="taoffice-excel-context-sort"]'
     kind: interactive
+  - id: taoffice-excel-home-copy
+    selector: '[data-testid="taoffice-excel-home-copy"]'
+    kind: interactive
+  - id: taoffice-excel-home-cut
+    selector: '[data-testid="taoffice-excel-home-cut"]'
+    kind: interactive
+  - id: taoffice-excel-home-paste
+    selector: '[data-testid="taoffice-excel-home-paste"]'
+    kind: interactive
+  - id: taoffice-excel-menu-copy
+    selector: '[data-testid="taoffice-excel-menu-copy"]'
+    kind: interactive
+  - id: taoffice-excel-menu-cut
+    selector: '[data-testid="taoffice-excel-menu-cut"]'
+    kind: interactive
+  - id: taoffice-excel-menu-paste
+    selector: '[data-testid="taoffice-excel-menu-paste"]'
+    kind: interactive
   - id: taoffice-excel-row-header
     selector: '[data-testid="taoffice-excel-row-header"]'
     kind: interactive

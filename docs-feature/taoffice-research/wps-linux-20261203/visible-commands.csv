@@ -439,9 +439,9 @@ sheets,右键/范围,10,插入批注,已见,sheets/context-range.webp,,待逐项
 sheets,右键/范围,11,超链接,已见,sheets/context-range.webp,,待逐项核对,,TASK-19
 sheets,右键/范围,12,格式刷,已见,sheets/context-range.webp,,待逐项核对,,TASK-19
 sheets,右键/范围,13,设置单元格格式,已见,sheets/context-range.webp,,待逐项核对,,TASK-19
-sheets,右键/行标题,1,复制,已执行并读回,sheets/context-row-header.webp,,行标题右击选中整行并共享选区复制,,TASK-19
+sheets,右键/行标题,1,复制,已执行并读回,sheets/context-row-header.webp,,行标题右击选中整行并共享选区复制,TC-TAOFFICE-170,TASK-19
 sheets,右键/行标题,2,剪切,已执行并读回,sheets/context-row-header.webp,,行标题右击共享原子剪切事务,,TASK-19
-sheets,右键/行标题,3,粘贴,已执行并读回,sheets/context-row-header.webp,,行标题右击按行首锚点粘贴,,TASK-19
+sheets,右键/行标题,3,粘贴,已执行并读回,sheets/context-row-header.webp,,行标题右击按行首锚点粘贴,TC-TAOFFICE-170,TASK-19
 sheets,右键/行标题,4,删除,已执行并读回,sheets/context-row-header.webp,,行标题右击删除行并单次撤销,TC-TAOFFICE-165,TASK-19
 sheets,右键/行标题,5,隐藏,已执行并读回,sheets/context-row-header.webp,,行标题右击隐藏行并写回工作表行属性,TC-TAOFFICE-157,TASK-19
 sheets,右键/行标题,6,取消隐藏,已执行并读回,sheets/context-row-header.webp,,存在隐藏行时启用取消隐藏并恢复行显示,TC-TAOFFICE-157,TASK-19
@@ -453,8 +453,8 @@ sheets,右键/行标题,11,清除内容,已执行并读回,sheets/context-row-he
 sheets,右键/行标题,12,格式刷,已见,sheets/context-row-header.webp,,待逐项核对,,TASK-19
 sheets,右键/行标题,13,设置单元格格式,已见,sheets/context-row-header.webp,,待逐项核对,,TASK-19
 sheets,右键/列标题,1,复制,已执行并读回,sheets/context-column-header.webp,,列标题右击选中整列并共享选区复制,,TASK-19
-sheets,右键/列标题,2,剪切,已执行并读回,sheets/context-column-header.webp,,列标题右击共享原子剪切事务,,TASK-19
-sheets,右键/列标题,3,粘贴,已执行并读回,sheets/context-column-header.webp,,列标题右击按列首锚点粘贴,,TASK-19
+sheets,右键/列标题,2,剪切,已执行并读回,sheets/context-column-header.webp,,列标题右击共享原子剪切事务,TC-TAOFFICE-170,TASK-19
+sheets,右键/列标题,3,粘贴,已执行并读回,sheets/context-column-header.webp,,列标题右击按列首锚点粘贴,TC-TAOFFICE-170,TASK-19
 sheets,右键/列标题,4,删除,已执行并读回,sheets/context-column-header.webp,,列标题右击删除列并在影响绘图时拒绝保护原件,TC-TAOFFICE-165,TASK-19
 sheets,右键/列标题,5,隐藏,已执行并读回,sheets/context-column-header.webp,,列标题右击隐藏列并从网格视图折叠,TC-TAOFFICE-160,TASK-19
 sheets,右键/列标题,6,取消隐藏,已执行并读回,sheets/context-column-header.webp,,存在隐藏列时启用取消隐藏并恢复列显示,TC-TAOFFICE-160,TASK-19

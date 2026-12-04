@@ -6,8 +6,9 @@ import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/front
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { Worksheet } from "./Worksheet.jsx";
-import { COLUMNS, ROWS } from "./workbook.js";
+import { cellKey, COLUMNS, ROWS, tsv } from "./workbook.js";
 import { useWorkbookSession } from "./useWorkbookSession.js";
+import { WorkbookClipboardControls, workbookClipboardCommands } from "./WorkbookClipboardControls.jsx";
 import { WorkbookSelectionStatus } from "./WorkbookSelectionStatus.jsx";
 import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
 import { WorkbookColumnFilter } from "./WorkbookColumnFilter.jsx";
@@ -170,8 +171,20 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const replaceLabel = label("替换", "Replace");
   const findChord = source.platform === "macos" ? "⌘F" : "Ctrl+F";
   const replaceChord = source.platform === "macos" ? "⇧⌘H" : "Ctrl+H";
+  function captureFromCommand(isCut) {
+    const cells = new Map(visible.window.cells.map((cell) => [cellKey(cell.row, cell.column), cell]));
+    capture(isCut, null, tsv(cells, start, end), cells, anchor, cursor);
+  }
+  const clipboardCommands = workbookClipboardCommands(label, source.platform, {
+    copy: () => captureFromCommand(false), cut: () => captureFromCommand(true),
+    paste: () => { void paste(sheet.sheetId, start); },
+    canCopy: active && !pending, canEdit: active && !groupDisabled && !editor.saving,
+  });
   const groups = [
-    { id: "home", label: label("开始", "Home"), groups: [{
+    { id: "home", label: label("开始", "Home"), fileGroupLast: true, groups: [{
+      label: label("剪贴板", "Clipboard"),
+      content: <WorkbookClipboardControls commands={clipboardCommands} />,
+    }, {
       label: label("字体", "Font"),
       content: <WorkbookFontControls label={label} platform={source.platform} state={cellStyle}
         unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}>
@@ -429,6 +442,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       saveTestId={editor.permitted ? source.saveOriginal ? "taoffice-document-save" : "taoffice-excel-save-copy" : undefined}
       copy={editor.permitted && source.saveOriginal && <Button data-testid="taoffice-excel-save-copy"
         disabled={!editor.dirty || editor.busy || editor.saving} onClick={copy}>{copyLabel}</Button>}
+      editMenuItems={clipboardCommands.map(({ id, ...item }) => ({ ...item, testId: "taoffice-excel-menu-" + id }))}
       menuGroups={[{ label: label("格式", "Format"), children: [
         { label: selectionMerged(visible?.window.merges, start, end) ? label("取消合并单元格", "Unmerge cells") : label("合并单元格", "Merge cells"),
           disabled: !!formatUnavailable, onClick: () => { clearCutState(); void editor.mergeCells(sheet.sheetId, start, end); } },
