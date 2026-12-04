@@ -21,3 +21,36 @@ body.geEditor .geDiagramContainer:focus-visible {
   outline: 2px solid Highlight;
   outline-offset: -2px;
 }
+
+body.geEditor.taoffice-diagram {
+  grid-template-rows: 0 min-content 1fr min-content;
+}
+
+body.taoffice-diagram > .geMenubarContainer[hidden] {
+  display: none;
+}
+
+body.taoffice-diagram .taoffice-diagram-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  vertical-align: middle;
+  cursor: pointer;
+  width: 32px;
+  height: 28px;
+  margin-inline-end: 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+}
+
+body.taoffice-diagram .taoffice-diagram-menu:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+body.taoffice-diagram .taoffice-diagram-menu:focus-visible {
+  outline: 2px solid Highlight;
+}

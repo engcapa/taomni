@@ -57,7 +57,7 @@ def drawio_geometry(ctx, args):
     coords = """const box = el => {const r=el.getBoundingClientRect();
       return {x:r.x,y:r.y,w:r.width,h:r.height};};
       const canvas=document.querySelector('.geDiagramContainer');
-      const menu=[...document.querySelectorAll('.geMenubar a')].find(e=>e.textContent.trim()==='File');
+      const menu=document.querySelector('.geToolbar .taoffice-diagram-menu');
       const shape=canvas.querySelector('path[fill="#dae8fc"], rect[fill="#dae8fc"]');
     """
     def measure(expr):
@@ -67,10 +67,19 @@ def drawio_geometry(ctx, args):
         return (round(rect["left"] + r["x"] + r["w"] / 2),
                 round(rect["top"] + r["y"] + r["h"] / 2))
     menu = measure("box(menu)")
+    toolbar = measure("box(menu.closest('.geToolbarContainer'))")
+    if toolbar["y"] > 2 or not 0 <= menu["x"] < 35 or menu["y"] > toolbar["h"]:
+        raise StepError(f"Toolbar or opener misplaced: {toolbar}, {menu}")
     click_viewport_point(session, *point(menu))
     popup = measure("box(document.querySelector('div.mxPopupMenu'))")
     if abs(popup["x"] - menu["x"]) > 12 or abs(popup["y"] - menu["y"] - menu["h"]) > 12:
-        raise StepError(f"File menu misplaced: {menu} -> {popup}")
+        raise StepError(f"Main menu misplaced: {menu} -> {popup}")
+    file_item = measure("box([...document.querySelectorAll('div.mxPopupMenu tr')].find(r=>r.innerText.trim()==='File'))")
+    click_viewport_point(session, *point(file_item))
+    child = measure("box([...document.querySelectorAll('div.mxPopupMenu')].find(p=>p!==document.querySelector('div.mxPopupMenu') && p.innerText.includes('Save')))")
+    if child["x"] < popup["x"] + popup["w"] - 12 or abs(child["y"] - file_item["y"]) > 16:
+        raise StepError(f"File submenu misplaced: {file_item} -> {child}")
+    session.screenshot(Path(ctx.case_dir) / "drawio-file-submenu.png")
     # Close the open menu using the diagram's blank margin. Sending Escape to
     # the outer WebView can leave a native popup covering the intended shape.
     blank = measure("box(canvas)")
@@ -98,5 +107,5 @@ def drawio_geometry(ctx, args):
     session.press_combo("q")
     session.press_combo("F2")
     (Path(ctx.case_dir) / "drawio-geometry.json").write_text(json.dumps(
-        dict(menu=menu, popup=popup, before=before, after=after, editor=editor), indent=2))
+        dict(toolbar=toolbar, menu=menu, popup=popup, submenu=child, before=before, after=after, editor=editor), indent=2))
     return "Measured the File popup and edited the shape label in place"

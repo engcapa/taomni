@@ -3,7 +3,7 @@
   "slug": "taoffice-excel",
   "name": "TaOffice Excel",
   "description": "Open XLSX files offline in GridCraft and save edited copies.",
-  "version": "0.4.40",
+  "version": "0.4.41",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

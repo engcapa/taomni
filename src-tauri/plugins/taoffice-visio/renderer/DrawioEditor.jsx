@@ -101,7 +101,7 @@ function DrawioWorkspace({ xml, source, label, locale }) {
   }
 
   return <>
-    {canWrite && <div className="taoffice-drawio-toolbar" role="group" aria-label={label("图形文件操作", "Diagram file actions")}
+    {canWrite && <div className="taoffice-drawio-toolbar taoffice-drawio-file-actions" role="group" aria-label={label("图形文件操作", "Diagram file actions")}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.key.toLowerCase() !== "s" || event.altKey
           || !(source.platform === "macos" ? event.metaKey : event.ctrlKey)) return;
@@ -110,12 +110,7 @@ function DrawioWorkspace({ xml, source, label, locale }) {
         if (event.shiftKey) showCopy("drawio", event.target);
         else void save();
       }}>
-      <WorkspaceFileSlot fileItems={[
-        { label: source.saveOriginal ? label("保存", "Save") : label("保存副本…", "Save copy…"),
-          disabled: !loaded || draft.saving, onClick: () => void save() },
-        ...(source.openRecovery ? [{ label: label("版本历史…", "Version history…"), disabled: draft.saving, onClick: source.openRecovery }] : []),
-        ...(source.openDrafts ? [{ label: label("草稿…", "Drafts…"), disabled: draft.saving, onClick: source.openDrafts }] : []),
-      ]} />
+      <WorkspaceFileSlot openOnly />
       <Button variant="primary" busy={draft.saving} disabled={!loaded} data-testid="taoffice-drawio-save"
         onClick={() => void save()}>{source.saveOriginal ? label("保存", "Save") : label("保存副本…", "Save copy…")}</Button>
       <Button disabled={!loaded || draft.saving} data-testid="taoffice-drawio-save-as"

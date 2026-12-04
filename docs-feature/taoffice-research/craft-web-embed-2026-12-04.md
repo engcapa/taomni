@@ -56,4 +56,10 @@ Word 0.6.23 使用 WordCraft 0.19.1，Excel 0.4.40 使用 GridCraft 0.20.0，Pow
 
 各插件继续使用自己的生产 Vite 配置。构建脚本从 `scripts/taoffice-craft/unpack.py` 读取版本和 SHA-256。默认在构建时下载并缓存通过校验的上游 Web ZIP。离线构建可用 `TAOFFICE_CRAFT_ARCHIVES` 指定预先下载的 ZIP 目录。Word 和 PPT 的旧格式导入器仍需先构建。更新上游时修改对应版本和摘要，检查 canvas、打开确认、保存事件和再分发许可，递增受影响的插件版本，重建签名包并在本机回归。安装后的编辑器使用包内资源，PDF 的文字识别模型也在签名包内。
 
-旧 DOC、RTF、ODT、PPT、ODP 经过已有转换器后交给 Craft，Excel 的旧格式继续使用兼容阅读器。原有 Vault 备份和草稿目录继续由宿主管理。新编辑会话保留关闭保护，目前未实现 Craft 的自动崩溃草稿。PDF 的 OCR 使用上游支持的主线程路径。PDF 构建期在固定发布件的 Location.search 绑定上启用上游 control 接口，签名资源协议仍只接受固定路径。
+旧 DOC、RTF、ODT、PPT、ODP 经过已有转换器后交给 Craft，Excel 的旧格式继续使用兼容阅读器。原有 Vault 备份和草稿目录继续由宿主管理。新编辑会话保留关闭保护，目前未实现 Craft 的自动崩溃草稿。PDF 的 OCR 使用上游支持的主线程路径。PDF 的源码补丁在已连接的宿主上启用 control 接口，签名资源协议使用固定路径。
+
+## 单行工具栏的构建与升级
+
+Word、Grid 和 Deck 在功能区左端使用「☰」选择分类。File 打开原有文件视图，选择编辑分类会展开相应工具，上下文分类跟随选区。PdfCraft 将原有命令树放入「☰」，保留命令快捷键和启用状态。draw.io 使用当前编辑器的菜单注册表生成分类及子菜单，原菜单所在的 CSS Grid 行高度为零。宿主文件操作放在编辑区下方。
+
+发布 ZIP 继续提供第三方许可和 PDF OCR 模型。编辑器本体从固定 Git 提交及仓库内的源码补丁构建。构建机需安装 `wasm32-unknown-unknown` target 及与四个 Cargo.lock 匹配的 `wasm-bindgen-cli 0.2.129`。各模块的 Vite 构建调用 `scripts/taoffice-craft/compile.py`，使用同一次编译生成的 WASM 与 JS。升级时同步修改 `unpack.py` 的发布版本和摘要、`compile.py` 的源码提交，将对应的 `patches/*.patch` 重放到新源码并检查分类和宿主协议，再递增受影响的模块版本。Linux 原生用例 TC-175 至 TC-179 覆盖编辑、保存和菜单。

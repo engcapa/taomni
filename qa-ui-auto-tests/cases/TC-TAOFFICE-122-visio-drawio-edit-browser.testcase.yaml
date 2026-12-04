@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-122
 title: Edit and save styled draw.io objects in TaOffice Visio (browser)
-description: Edit the actual diagrams.net canvas, keep both pages, and verify default draw.io and explicit Visio output.
+description: The editor toolbar starts with the compact diagram menu. Edit the actual diagrams.net canvas, keep both pages, and verify default draw.io and explicit Visio output.
 modes: [browser]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]

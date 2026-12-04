@@ -34,20 +34,11 @@ export function craftConfig(app, moduleUrl) {
         const temp = mkdtempSync(join(tmpdir(), app + "-"));
         try {
           const dir = execFileSync("python3", [join(here, "unpack.py"), app, temp], { encoding: "utf8" }).trim();
-          const files = readdirSync(dir);
-          const glue = files.find((file) => file.startsWith(app + "-web-") && file.endsWith(".js"));
-          const wasm = files.find((file) => file.startsWith(app + "-web-") && file.endsWith(".wasm"));
+          execFileSync("python3", [join(here, "compile.py"), app, temp], { stdio: "inherit" });
+          const bindings = join(temp, "bindings");
+          const glue = "editor.js";
           const adapter = readFileSync(join(shared, "craftFrame.js"), "utf8");
-          if (app === "pdfcraft") {
-            // The signed asset protocol accepts immutable paths. Enable the documented
-            // page control channel in the isolated distribution's Location.search binding.
-            const path = join(dir, glue);
-            const js = readFileSync(path, "utf8");
-            const getter = "const ret = arg1.search;";
-            if (js.split(getter).length !== 2) throw new Error("Review PdfCraft's Location.search binding.");
-            writeFileSync(path, js.replace(getter, 'const ret = arg1 === window.location ? "?control" : arg1.search;'));
-          }
-          const main = join(dir, "frame.js");
+          const main = join(bindings, "frame.js");
           writeFileSync(main, `import init from "./${glue}";\n${adapter}\nconnectCraft("${app}", init);`);
           const compiled = await build({
             configFile: false, publicDir: false, logLevel: "warn",
@@ -62,7 +53,7 @@ export function craftConfig(app, moduleUrl) {
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden}</style>
 <canvas id="${app === "pdfcraft" ? app : app + "_canvas"}" data-host="page"></canvas><script>${code}</script>`);
-          cpSync(join(dir, wasm), join(output, "craft-editor.wasm"));
+          cpSync(join(bindings, "editor_bg.wasm"), join(output, "craft-editor.wasm"));
           const notices = [];
           function collect(folder, relative = "") {
             for (const entry of readdirSync(folder, { withFileTypes: true })) {
