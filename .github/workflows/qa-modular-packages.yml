@@ -177,7 +177,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.source.outputs.build_matrix) }}
-    runs-on: ${{ startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || matrix.os }}
+    runs-on: ${{ needs.source.outputs.host_package == '' && 'ubuntu-24.04' || startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -190,9 +190,11 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
+        if: needs.source.outputs.host_package != ''
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+        if: needs.source.outputs.host_package != ''
         with:
           workspaces: src-tauri -> target
           shared-key: modular-official-${{ inputs.module || 'hello-plugin' }}-${{ matrix.target }}-${{ matrix.os }}
@@ -362,7 +364,7 @@ jobs:
     # Fork pull requests cannot request a production signature. A manual or
     # reusable invocation runs the workflow revision trusted by its operator.
     if: ${{ !cancelled() && github.event_name != 'pull_request' && github.repository == 'engcapa/taomni' && needs.build.result == 'success' && (needs.desktop-frontend.result == 'success' || (needs.source.outputs.frontend_artifact == '' && needs.desktop-frontend.result == 'skipped')) && (needs.roster-mfa-frontend.result == 'success' || (needs.source.outputs.roster_mfa_frontend_artifact == '' && needs.roster-mfa-frontend.result == 'skipped')) }}
-    runs-on: ${{ inputs.native_macos_signing && startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -522,11 +524,11 @@ jobs:
           name: qa-module-linux-abi-${{ env.QA_MODULE }}-${{ inputs.artifact_key || github.run_id }}
           path: linux-abi.json
       - uses: actions/setup-node@v4
-        if: inputs.native_macos_signing && startsWith(matrix.platform, 'darwin-')
+        if: inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-')
         with:
           node-version: '22'
       - name: Import the fixed macOS signing identity
-        if: inputs.native_macos_signing && startsWith(matrix.platform, 'darwin-')
+        if: inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-')
         env:
           RELEASE_PLATFORM: macOS
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -535,7 +537,7 @@ jobs:
           MACOS_SIGNING_CERT_SHA1: ${{ vars.MACOS_SIGNING_CERT_SHA1 }}
         run: node scripts/configure-release-signing.mjs
       - name: Sign and verify the macOS host
-        if: inputs.native_macos_signing && startsWith(matrix.platform, 'darwin-')
+        if: inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-')
         env:
           MODULE_PLATFORM: ${{ matrix.platform }}
           MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
@@ -608,7 +610,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: inputs.native_macos_signing && startsWith(matrix.platform, 'darwin-')
+        if: inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-')
         with:
           name: qa-module-macos-signature-${{ matrix.platform }}-${{ inputs.artifact_key || github.run_id }}
           path: macos-signing/

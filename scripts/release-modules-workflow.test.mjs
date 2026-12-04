@@ -95,9 +95,13 @@ test("reusable packaging keeps independent artifact names and skips standalone p
 test("QA and release build Linux modules on the core glibc baseline and check the staged binaries", () => {
   const qa = readFileSync(new URL("../.github/workflows/qa-modular-packages.yml", import.meta.url), "utf8");
   for (const source of [qa, workflow]) {
+    const hostPackage = source === qa ? "host_package" : "package";
+    const builder = source.split("\n  build:\n")[1].split("\n  sign:\n")[0];
+    assert(builder.includes(`runs-on: \${{ needs.source.outputs.${hostPackage} == '' && 'ubuntu-24.04' ||`));
     assert.match(source, /'os': 'ubuntu-22\.04', 'target': 'x86_64-unknown-linux-gnu', 'platform': 'linux-x86_64'/);
     assert.match(source, /bash scripts\/install-release-pipewire\.sh/);
     const signer = source.split("\n  sign:\n")[1];
+    assert(signer.split("    steps:\n")[0].includes(`needs.source.outputs.${hostPackage} != '' && startsWith(matrix.platform, 'darwin-')`));
     const baseline = signer.indexOf("python scripts/check_linux_module_abi.py");
     const key = signer.indexOf("TAURI_SIGNING_PRIVATE_KEY:");
     assert(baseline > 0 && baseline < key);

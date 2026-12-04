@@ -223,7 +223,7 @@ class OfficialModuleArtifactTests(unittest.TestCase):
         checkouts = [step for step in signing if step.get("uses", "").startswith("actions/checkout@")]
         self.assertEqual([step["with"]["ref"] for step in checkouts], ["${{ github.workflow_sha }}"])
         secret_steps = [step for step in signing if "secrets." in json.dumps(step)]
-        macos_condition = "inputs.native_macos_signing && startsWith(matrix.platform, 'darwin-')"
+        macos_condition = "inputs.native_macos_signing && needs.source.outputs.host_package != '' && startsWith(matrix.platform, 'darwin-')"
         self.assertEqual([step["if"] for step in secret_steps], [
             macos_condition,
             "env.QA_MODULE == 'hello-plugin' || env.QA_MODULE == 'mfa'",
