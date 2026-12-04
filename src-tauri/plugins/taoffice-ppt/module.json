@@ -3,7 +3,7 @@
   "slug": "taoffice-ppt",
   "name": "TaOffice PowerPoint",
   "description": "Click text on a slide to edit it in place. Format selected slide text, align paragraphs, and apply bulleted or numbered lists. Edit speaker notes, use thumbnail, object, and slide background context menus to insert, duplicate, delete, hide, layer, or change slide layouts, add shapes and connectors, set transitions and animations, and present. Import PPT and ODP offline.",
-  "version": "0.3.29",
+  "version": "0.3.30",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

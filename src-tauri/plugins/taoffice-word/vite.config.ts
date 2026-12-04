@@ -1,3 +1,4 @@
+import { craftCandidate } from "../../../scripts/taoffice-craft/build.mjs";
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -13,10 +14,12 @@ const cjkFonts = dirname(require.resolve("taoffice-word-cjk-fonts/package.json")
 const outDir = fileURLToPath(new URL("./dist/frontend", import.meta.url));
 const converter = fileURLToPath(new URL("./legacy-doc-wasm/target/frontend", import.meta.url));
 
+const craft = craftCandidate("wordcraft", fileURLToPath(new URL("./renderer/WordViewer.jsx", import.meta.url)), outDir);
+
 export default defineConfig({
   base: "./",
   publicDir: false,
-  plugins: [{
+  plugins: [...craft.plugins, {
     name: "taoffice-word-host",
     enforce: "pre",
     resolveId(id) {
@@ -67,7 +70,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: ["chrome105", "safari16"],
     lib: {
-      entry: fileURLToPath(new URL("./renderer/WordViewer.jsx", import.meta.url)),
+      entry: craft.entry,
       formats: ["es"],
       fileName: () => "index.js",
     },

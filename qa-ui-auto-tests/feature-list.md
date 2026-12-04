@@ -18858,6 +18858,12 @@ controls:
   - id: taoffice-word-preview
     selector: '[data-testid="taoffice-word-preview"]'
     kind: display
+  - id: taoffice-craft
+    selector: '[data-testid="taoffice-craft"]'
+    kind: display
+  - id: taoffice-craft-copy
+    selector: '[data-testid="taoffice-craft-copy"]'
+    kind: interactive
   - id: taoffice-document-save
     selector: '[data-testid="taoffice-document-save"]'
     kind: interactive

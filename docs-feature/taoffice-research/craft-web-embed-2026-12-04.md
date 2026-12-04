@@ -33,3 +33,9 @@ TaOffice 用 `.sandbox.html` 在无同源权限的帧内执行 draw.io，宿主�
 首轮适合打开 DOCX、XLSX、PPTX 并保存副本。Word 的两个样本保留了较多原始内容，适合先验证编辑、分页和中文输入。Deck 的画布收益直接，需核对母版、字体和演示行为。Grid 已出现真实工作簿部件丢失，原件写回需用公式、图表、透视、宏和标签文件单独验证。以 Linux 实测为起点，Windows WebView2、macOS WKWebView、手机触屏与中文 IME 均需相应环境的结果。现有无障碍和菜单自动化面向 DOM，Craft 画布还需配合系统按键、鼠标、可访问性树、真实截图及保存件读回。
 
 三者项目代码均为 **MIT OR Apache-2.0**。分发时随包保留许可和 NOTICE，字体、图标、品牌使用按各自的归属清单处理。Word Web 包另带多份 OFL 字体许可。Deck 发布包有 NOTICE，完整归属清单位于源码仓。[Word 归属](https://github.com/storytold/wordcraft/blob/2d9790c3743bd565f8708f85b448b69c93a739bd/ATTRIBUTION.md) · [Grid 归属](https://github.com/storytold/gridcraft/blob/0f2589bfef85b5a6abb4feef6ec3ce2831215e40/ATTRIBUTION.md) · [Deck 归属](https://github.com/storytold/deckcraft/blob/052435f0d2fdb4822fb697efc6bb1ca1a9673b6e/ATTRIBUTION.md)
+
+## 在本地构建候选模块
+
+将上表三个稳定版的 `*-web-<version>.zip` 按发布文件的原名放入同一目录。设置 `TAOFFICE_CRAFT_ARCHIVES` 指向该目录，通过各模块现有的生产 Vite 配置构建。构建器先验证 ZIP 摘要，再将 wasm-bindgen 胶水及内嵌脚本合成沙盒启动页，单独打包 WASM、NOTICE 和许可证。使用现有签名工具生成模块，安装到本机 QA 配置。运行时使用 `sandbox="allow-scripts"` 和每个文档专属的 MessagePort，不依赖 HTTP 服务。可写的 DOCX、XLSX、PPTX 自动打开 Craft，旧格式、只读视图和恢复文档使用原有处理路径。通过原工程的生产 Vite 配置且不设置该环境变量，可构建常规模块。
+
+本机签名候选验证选择 `TC-TAOFFICE-175,TC-TAOFFICE-176,TC-TAOFFICE-177`。用例通过系统保存对话框写入新文件，核对原件 SHA-256 并独立读回副本里的嵌入图片。候选尚未提供 Craft 崩溃后的自动草稿恢复，关闭保护针对仍在运行的文档。

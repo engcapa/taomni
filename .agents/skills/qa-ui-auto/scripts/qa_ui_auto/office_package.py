@@ -186,8 +186,11 @@ def native(ctx, args):
     path = root / filename
     if manifest.get("mode") != "native" or path.resolve().parent != root or path.is_symlink():
         raise StepError("Office package assertions require the native fixture's original path")
-    reference = (ctx.case_dir / "large-original.docx" if filename == "128MiB.docx"
-                 else TAOFFICE_ASSETS / filename)
+    reference_name = args.get("reference", filename)
+    if Path(reference_name).name != reference_name:
+        raise StepError("Office reference must be a fixture file name")
+    reference = (ctx.case_dir / "large-original.docx" if reference_name == "128MiB.docx"
+                 else TAOFFICE_ASSETS / reference_name)
     observed = check_package(path, reference, args)
     with (ctx.case_dir / "office-package-readback.jsonl").open("a", encoding="utf-8") as report:
         report.write(json.dumps({"file": filename, "size": path.stat().st_size, "observed": observed}) + "\n")

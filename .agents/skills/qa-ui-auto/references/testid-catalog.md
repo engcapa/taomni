@@ -2046,6 +2046,8 @@
 - `[data-testid="taoffice-word-error"]` — display — F-FILEOPEN-1.taoffice-word-error
 - `[data-testid="taoffice-word-retry"]` — interactive — F-FILEOPEN-1.taoffice-word-retry
 - `[data-testid="taoffice-word-preview"]` — display — F-FILEOPEN-1.taoffice-word-preview
+- `[data-testid="taoffice-craft"]` — display — F-FILEOPEN-1.taoffice-craft
+- `[data-testid="taoffice-craft-copy"]` — interactive — F-FILEOPEN-1.taoffice-craft-copy
 - `[data-testid="taoffice-document-save"]` — interactive — F-FILEOPEN-1.taoffice-document-save
 - `[data-testid="taoffice-document-save-conflict"]` — display — F-FILEOPEN-1.taoffice-document-save-conflict
 - `[data-testid="taoffice-document-conflict-view"]` — interactive — F-FILEOPEN-1.taoffice-document-conflict-view

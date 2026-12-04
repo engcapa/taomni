@@ -32,6 +32,10 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
         expected.update({"pdfjs/LICENSE", "pdfjs/pdf.worker.mjs", "pdf-lib-LICENSE.md"})
     if slug in {"taoffice-excel", "taoffice-ppt", "taoffice-word"}:
         directories.add("BetterOffice-LICENSES")
+        # Local Craft candidates carry the complete pinned editor and redistribution notices.
+        craft = {"craft-editor.sandbox.html", "craft-editor.wasm", "Craft-NOTICES.txt"}
+        if any((built / name).exists() for name in craft):
+            expected.update(craft)
         expected.update({
             "BetterOffice-LICENSE",
             "BetterOffice-LICENSES/MIT-ruzstd.txt", "BetterOffice-LICENSES/MIT-twox-hash.txt",

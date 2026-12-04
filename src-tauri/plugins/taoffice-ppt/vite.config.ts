@@ -1,3 +1,4 @@
+import { craftCandidate } from "../../../scripts/taoffice-craft/build.mjs";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,10 +31,12 @@ function writeSandboxDocument() {
 <script>${script}</script>`);
 }
 
+const craft = craftCandidate("deckcraft", rendererEntry, outDir);
+
 export default defineConfig({
   base: "./",
   publicDir: false,
-  plugins: [{
+  plugins: [...craft.plugins, {
     name: "taoffice-ppt-preview-bundle",
     enforce: "pre",
     resolveId(id) {
@@ -79,7 +82,7 @@ export default defineConfig({
     outDir,
     emptyOutDir: true,
     target: ["chrome105", "safari16"],
-    lib: { entry: rendererEntry, formats: ["es"], fileName: () => "index.js" },
+    lib: { entry: craft.entry, formats: ["es"], fileName: () => "index.js" },
     rolldownOptions: { platform: "browser", output: { codeSplitting: false } },
   },
   worker: {
