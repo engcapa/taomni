@@ -76,6 +76,10 @@ test("module-only release builds every declared target and never invokes the cor
 });
 
 test("reusable packaging keeps independent artifact names and skips standalone publication", () => {
+  const core = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const plan = core.split("\n  plan:\n")[1].split("\n  build:\n")[0];
+  const afterSelection = plan.split("run: node scripts/resolve-release-build.mjs\n")[1];
+  assert.match(afterSelection, /if: steps\.plan\.outputs\.modules != '\[\]'\s+run: node --test scripts\/release-modules-workflow\.test\.mjs/);
   const reusable = workflow.split("  workflow_call:\n")[1];
   const moduleBlock = reusable.split("      module:\n")[1].split("      head:\n")[0];
   assert.match(moduleBlock, /^        type: string$/m);
