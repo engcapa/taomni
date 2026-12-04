@@ -27,7 +27,9 @@ steps:
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
 - assert_attribute: {selector: '[data-testid="notepad-syntax-auto"]', name: aria-checked, equals: 'true'}
-- press: {selector: '[data-testid="notepad-syntax-plain"]', key: Enter}
+- press: ArrowDown
+- assert_attribute: {selector: '[data-testid="notepad-syntax-plain"]', name: data-active, equals: 'true'}
+- press: Enter
 - eval_readonly:
     expression: >-
       document.querySelector('.np-workbench .cm-line')?.textContent.startsWith('export const fileOpenSource') &&
@@ -63,15 +65,15 @@ verification:
   - id: automatic-and-explicit-language
     ui_standard: [UI-POP-01, UI-KEY-04]
     requirement: Open a real TypeScript file, return to plain text, and apply Python highlighting to both split panes.
-    actions: [8, 9, 10, 14, 15, 16, 18, 20, 21, 22, 23, 24, 26, 27, 28, 30, 31, 32, 33]
+    actions: [8, 9, 10, 14, 15, 16, 20, 22, 23, 24, 25, 26, 28, 29, 30, 32, 33, 34, 35]
     checkpoints:
     - {step: 12, expectation: A TypeScript keyword has a distinct computed color in the real document.}
     - {step: 17, expectation: The automatic language radio item is checked.}
-    - {step: 19, expectation: The complete source line remains and its keyword decoration disappears.}
-    - {step: 25, expectation: The manual Python grammar colors the def keyword.}
-    - {step: 29, expectation: The second pane displays the same highlighted Python keyword.}
-    - {step: 34, expectation: Both panes keep the edited document when automatic mode is restored.}
-    results: [12, 17, 19, 25, 29, 34]
+    - {step: 21, expectation: The complete source line remains and its keyword decoration disappears.}
+    - {step: 27, expectation: The manual Python grammar colors the def keyword.}
+    - {step: 31, expectation: The second pane displays the same highlighted Python keyword.}
+    - {step: 36, expectation: Both panes keep the edited document when automatic mode is restored.}
+    results: [12, 17, 21, 27, 31, 36]
   native:
   - {check: Packaged grammars, method: automated, reason: The desktop opens the local source file and loads the syntax chunks in its WebView.}
   visual:

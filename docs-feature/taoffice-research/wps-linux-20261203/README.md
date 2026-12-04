@@ -50,3 +50,5 @@ Microsoft 365 Excel 的官方说明也把 New Sheet 加号放在工作簿底部�
 在安装目录运行 `python collect_commands.py --output <目录>` 可重建四份压缩 CSV。每行包含资源路径、父菜单、同级顺序、元素类型、命令、资源标签、Office ID、快捷键和条件。241 份资源含经典与功能区布局、组、引用和对象条件。Word / Excel / PPT / PDF 分别有 153 / 116 / 130 / 99 个资源菜单根。尚未在桌面触发的入口保留资源级证据，下一批优先采子菜单、选区变化、只读和权限差异后再挂相应 Native 断言。[资源及哈希](resources.json) · [采集脚本](collect_commands.py)
 
 同一 B 列在 TaOffice 0.4.32 的本机 Native 截图显示平均值 10、计数 4、求和 20，含屏外 B35 的文本。见 [TaOffice 状态栏](sheets/taoffice-selection-statistics.png) 与 [WPS 状态栏](sheets/selection-statistics.png)。
+
+Excel 开始页将剪贴板放在字体组左侧。左侧粘贴按钮带文字，剪切和复制按钮纵向排列。三横线的「编辑」菜单提供相同三项操作和平台快捷键。TC-171 在本机读取系统剪贴板，再独立读取原件中 F4、H4 的数值 12。[WPS 开始页](sheets/tab-home.webp) · [TaOffice 开始页](sheets/taoffice-home-clipboard.webp) · [TaOffice 编辑菜单](sheets/taoffice-menu-clipboard.webp)

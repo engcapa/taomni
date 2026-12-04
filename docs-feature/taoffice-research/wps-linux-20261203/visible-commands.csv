@@ -235,9 +235,9 @@ writer,右键/正文文字,7,格式刷,已见,writer/context-body.webp,,待逐�
 writer,右键/正文文字,8,超链接,已见,writer/context-body.webp,,待逐项核对,,TASK-18
 writer,右键/正文文字,9,插入批注,已执行并读回,writer/context-body.webp,,正文选区右键打开批注与记录修订弹窗且Esc回焦,,TASK-18
 sheets,开始,1,格式刷,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
-sheets,开始,2,粘贴,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
-sheets,开始,3,剪切,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
-sheets,开始,4,复制,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
+sheets,开始,2,粘贴,已见,sheets/tab-home.webp,,开始页剪贴板组与三横线编辑菜单共用选区，已核对系统剪贴板与保存后数值,TC-TAOFFICE-171,TASK-19
+sheets,开始,3,剪切,已见,sheets/tab-home.webp,,开始页剪贴板组与三横线编辑菜单共用选区，已核对系统剪贴板与保存后数值,TC-TAOFFICE-171,TASK-19
+sheets,开始,4,复制,已见,sheets/tab-home.webp,,开始页剪贴板组与三横线编辑菜单共用选区，已核对系统剪贴板与保存后数值,TC-TAOFFICE-171,TASK-19
 sheets,开始,5,字体,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
 sheets,开始,6,字号,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
 sheets,开始,7,增大字号,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
