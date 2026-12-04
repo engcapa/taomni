@@ -30,7 +30,7 @@ steps:
 - craft_ribbon_menu: wordcraft
 - screenshot: WordCraft-installed.png
 - click: '[data-testid="taoffice-craft"] iframe'
-- native_keys: {selector: '[data-testid="taoffice-craft"] iframe', keys: [End, q]}
+- craft_edit: wordcraft
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-craft-copy"]'}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'

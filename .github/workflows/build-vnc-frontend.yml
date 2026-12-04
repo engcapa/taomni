@@ -19,7 +19,7 @@ permissions:
 jobs:
   frontend:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.module == 'taoffice-visio' && 30 || 10 }}
+    timeout-minutes: ${{ contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module) && 120 || inputs.module == 'taoffice-visio' && 30 || 10 }}
     steps:
       - uses: actions/checkout@v4
         with:
