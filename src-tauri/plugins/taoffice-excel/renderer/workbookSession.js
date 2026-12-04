@@ -6,6 +6,7 @@ import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
 import { unzipSync } from "fflate";
 import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS, columnName, decodeAddress } from "./workbook.js";
 import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
+import { projectCenterAcross } from "./workbookCenterAcross.js";
 import { WorkbookCharts } from "./workbookCharts.js";
 import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
 import { sortedWorkbookParts, workbookSortScope } from "./workbookSort.js";
@@ -174,6 +175,7 @@ export class WorkbookSession {
         formula: cell.formula, typedValue: cell.value, tableMetadata, editType: !this.readOnly && !tableMetadata && this.sheets.some(
           (sheet) => sheet.sheetId === sheetId && sheet.editable) ? "input" : undefined };
     }));
+    projectCenterAcross(this.handle, index, sheetId, cells, columnWidths.length);
     const sheet = this.sheets.find((entry) => entry.sheetId === sheetId);
     const charts = this.charts.view(this.states[this.position].charts, sheet, index, { row, column }, end);
     const pivots = this.context.pivots.filter((pivot) => pivot.sheetId === sheetId);
@@ -340,7 +342,7 @@ export class WorkbookSession {
     const index = this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
     const patch = workbookStylePatch(field, value);
-    if (field === "underline" || field === "verticalAlignment") {
+    if (field === "underline" || field === "verticalAlignment" || (field === "horizontalAlignment" && value === "centerContinuous")) {
       const targets = workbookAppearanceTargets(this.handle, index, start, end, field, value);
       if (!targets.size) return this.state();
       const parts = packageParts(this.save({ revision }));

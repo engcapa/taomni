@@ -156,13 +156,14 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     ["cells", "合并单元格", "Merge cells"],
     ["content", "合并内容", "Merge content"],
     ["across", "按行合并", "Merge across"],
+    ["center-across", "跨列居中", "Center across selection"],
     ["unmerge", "取消合并单元格", "Unmerge cells"],
     ["fill", "拆分并填充内容", "Unmerge and fill cells"],
   ].map(([mode, zh, en]) => ({
     label: label(zh, en), testId: "taoffice-excel-merge-" + mode,
     disabled: !!formatUnavailable || (mode === "unmerge" || mode === "fill" ? !merged :
-      merged || (start.column === end.column && (mode === "across" || start.row === end.row))),
-    onClick: () => mergeCells(mode),
+      merged || (start.column === end.column && (mode === "across" || mode === "center-across" || start.row === end.row))),
+    onClick: () => mode === "center-across" ? editor.style(styleTarget, "horizontalAlignment", "centerContinuous") : mergeCells(mode),
   }));
   const activeStyleRequest = active && !formatUnavailable && sameStyleTarget ? styleRequest : null;
   const closeStyleMenu = React.useCallback((returnFocus) => {

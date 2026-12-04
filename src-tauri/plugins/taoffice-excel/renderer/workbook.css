@@ -571,3 +571,7 @@
   color: var(--taomni-text);
   font-variant-numeric: tabular-nums;
 }
+
+.taoffice-excel-grid td[data-horizontal-alignment="centerContinuous"] { padding-inline: 0; }
+.taoffice-excel-center-clip { display: block; overflow: hidden; pointer-events: none; }
+.taoffice-excel-center-label { display: block; text-align: center; white-space: pre; overflow: hidden; }

@@ -158,6 +158,33 @@ describe("workbook cell merge and decimal places", () => {
     expect(session.revision).toBe(4);
   });
 
+  it("centers across a page boundary while preserving cell addresses, style and formula", () => {
+    const target = { sheetId, start: { row: 5, column: 10 }, end: { row: 6, column: 14 } };
+    session.apply({ revision: 0, sheetId, start: target.start,
+      inputs: [["First", "", "", "=B2", ""], ["Next row", "", "", "", ""]] });
+    session.style({ revision: 1, ...target, field: "bold", value: true });
+    session.style({ revision: 2, ...target, field: "horizontalAlignment", value: "centerContinuous" });
+    const check = (book) => {
+      const left = book.view({ sheetId, row: 0, column: 0 });
+      const right = book.view({ sheetId, row: 0, column: 12 });
+      const at = (page, row, column) => page.cells.find((cell) => cell.row === row && cell.column === column);
+      expect(at(left, 5, 10)).toMatchObject({ value: "First", style: { bold: true, horizontalAlignment: "centerContinuous" } });
+      expect(at(right, 5, 12)).toMatchObject({ value: "", centerAcross: { text: "First", origin: 10 } });
+      expect(at(right, 5, 13).centerAcross).toMatchObject({ text: "12", origin: 13 });
+      expect(at(right, 6, 14).centerAcross).toMatchObject({ text: "Next row", origin: 10 });
+      expect(at(left, 5, 10).centerAcross.width).toBe(left.columnWidths[10] + left.columnWidths[11] + right.columnWidths[0]);
+    };
+    check(session);
+    const bytes = session.save({ revision: 3 });
+    const xml = new TextDecoder().decode(unzipSync(bytes)["xl/worksheets/sheet1.xml"]);
+    expect(xml).not.toContain("<mergeCell");
+    expect(xml).toContain("<f>B2</f>");
+    const reopened = new WorkbookSession(bytes);
+    try { check(reopened); } finally { reopened.dispose(); }
+    session.move({ revision: 3, direction: "undo" });
+    expect(session.view({ sheetId, row: 0, column: 0 }).cells.some((cell) => cell.centerAcross)).toBe(false);
+  });
+
   it("adds and removes decimal places in one undoable format step", () => {
     const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 1 } };
     const text = () => session.view({ sheetId, row: 0, column: 0 }).cells.find((c) => c.row === 1 && c.column === 1).value;

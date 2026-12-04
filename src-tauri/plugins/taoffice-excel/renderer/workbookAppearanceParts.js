@@ -115,11 +115,11 @@ function cloneFont(part, font, value) {
   return replaceRanges(part.xml, underlines, font.start, font.end);
 }
 
-function cloneAlignment(part, xf, value) {
+function cloneAlignment(part, xf, axis, value) {
   const [alignment] = elements(part, xf, "alignment");
   const opening = changeOpening(part, xf, { applyAlignment: 1 });
-  if (alignment) return replaceRanges(part.xml, [opening, changeOpening(part, alignment, { vertical: value })], xf.start, xf.end);
-  const child = `<${qualified(xf, "alignment")} vertical="${value}"/>`;
+  if (alignment) return replaceRanges(part.xml, [opening, changeOpening(part, alignment, { [axis]: value })], xf.start, xf.end);
+  const child = `<${qualified(xf, "alignment")} ${axis}="${value}"/>`;
   if (xf.tag.isSelfClosing) return opening.text.slice(0, -2) + ">" + child + `</${xf.tag.name}>`;
   // XF alignment precedes protection and extensions.
   return opening.text + child + part.xml.slice(xf.openingEnd, xf.end);
@@ -148,7 +148,8 @@ function planStyles(parts, namespace, field, value) {
       const opening = changeOpening(part, xf, { fontId, applyFont: 1 });
       xml = opening.text + part.xml.slice(xf.openingEnd, xf.end);
     } else {
-      xml = cloneAlignment(part, xf, alignmentValues[value]);
+      xml = field === "horizontalAlignment" ? cloneAlignment(part, xf, "horizontal", value)
+        : cloneAlignment(part, xf, "vertical", alignmentValues[value]);
     }
     const next = formats.add(xml);
     mapped.set(id, next);

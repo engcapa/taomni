@@ -486,6 +486,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                 && column >= bounds.start.column && column <= bounds.end.column;
               const table = window.tableFilters?.find(({ region }) => region
                 && row === region.start.row && column >= region.start.column && column <= region.end.column);
+              const centered = !merge && !table && !editTarget && cell?.centerAcross;
               return <td key={key} role="gridcell" aria-colindex={column + 2} colSpan={span > 1 ? span : undefined}
                 rowSpan={rowSpan > 1 ? rowSpan : undefined}
                 style={format ? {
@@ -533,7 +534,10 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
                   if (!editing && focused && editable) startEdit();
                 }}>
                 {table ? <div className="taoffice-excel-column-title">{cell?.value}{columnFilter(column, table)}</div>
-                  : editTarget ? input || draft.value : cell?.value}
+                  : editTarget ? input || draft.value : centered
+                    ? <span className="taoffice-excel-center-clip"><span aria-hidden={centered.origin !== column || undefined}
+                      className="taoffice-excel-center-label" style={{ width: centered.width, marginInlineStart: -centered.offset }}>
+                      {centered.text}</span></span> : cell?.value}
               </td>;
             })}
           </tr>;
