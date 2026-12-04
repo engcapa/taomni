@@ -18,6 +18,7 @@ import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } 
 import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
 import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
 import { applyStagingStructure, buildSheetMutationOp } from "./workbookStructure.js";
+import { clearWorkbookBand } from "./workbookBand.js";
 import { planCellMerge } from "./workbookMerge.js";
 
 export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
@@ -214,6 +215,10 @@ export class WorkbookSession {
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
       ...this.state() };
+  }
+
+  clearBand(input) {
+    return clearWorkbookBand(this, input, MAX_BATCH_CELLS);
   }
 
   apply({ revision, sheetId, start, inputs }) {

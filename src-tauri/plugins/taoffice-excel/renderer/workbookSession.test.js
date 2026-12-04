@@ -37,6 +37,25 @@ describe("BetterOffice workbook session", () => {
     expect(session.describe().revision).toBe(0);
   });
 
+  it("clears offscreen cells as one undoable row or column and rejects a protected band atomically", () => {
+    const value = (row, col) => session.handle.cell(0, row, col).input;
+    const clear = (kind, index) => session.clearBand({ revision: session.revision, sheetId, kind, first: index, last: index });
+    expect(() => clear("column", 1)).toThrow(/table heading/);
+    expect(session.revision).toBe(0);
+    expect(value(34, 1)).toBe("Next page");
+    expect(value(34, 12)).toBe("Beyond L");
+    clear("row", 34);
+    expect(value(34, 1)).toBe("");
+    expect(value(34, 12)).toBe("");
+    session.move({ revision: 1, direction: "undo" });
+    expect(value(34, 1)).toBe("Next page");
+    expect(value(34, 12)).toBe("Beyond L");
+    clear("column", 12);
+    expect(value(34, 1)).toBe("Next page");
+    expect(value(34, 12)).toBe("");
+    expect(clear("column", 12).revision).toBe(3);
+  });
+
   it("formats a whole selection in one history step and preserves formula and workbook parts", () => {
     const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 2 } };
     const patch = (revision, field, value) => session.style({ ...target, revision, field, value });

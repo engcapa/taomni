@@ -182,6 +182,7 @@ export function useWorkbookSession(session, source) {
   return {
     revision: state.revision, sheets: state.sheets ?? session.sheets, canUndo: state.canUndo && !busy, canRedo: state.canRedo && !busy,
     busy, saving, dirty, error, output, draftError, permitted, apply, clear, save, saveFocus: saveOpener.current,
+    clearBand: (sheetId, kind, first, last) => applyOperation("clearBand", { sheetId, kind, first, last }),
     pasteSelection: (sheetId, start, copy) => applyOperation("pasteSelection", { sheetId, start, copy }),
     findNext: (sheetId, query, cursor) =>
       session.call("findNext", { sheetId, query, cursor, revision: current.current.revision }),

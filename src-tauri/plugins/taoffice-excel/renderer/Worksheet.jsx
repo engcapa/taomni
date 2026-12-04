@@ -105,7 +105,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     const next = mergedOrigin(window.merges, point);
     const inWindow = next.row >= start.row && next.row < start.row + rowCount
       && next.column >= start.column && next.column < start.column + columnCount;
-    setAnchor(extend && inWindow ? (anchor ?? cursor) : null);
+    const from = anchor ?? cursor;
+    setAnchor(extend && inWindow ? { row: from.row, column: from.column } : null);
     restoreFocus.current = focus ? { sheet: range.sheet, opener: grid.current?.ownerDocument.activeElement } : null;
     if (focus && !inWindow) grid.current?.focus();
     editor.onSelect?.(extend && inWindow ? (anchor ?? cursor) : next, next);
@@ -136,12 +137,23 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
       nextCursor = { row: firstRow, column: fromCol };
       nextAnchor = { row: lastRow, column: toCol };
     }
-    setAnchor(nextAnchor);
+    setAnchor({ ...nextAnchor, bandKind: kind });
     restoreFocus.current = focusHeader ? null : { sheet: range.sheet, opener: grid.current?.ownerDocument.activeElement };
     editor.onSelect?.(nextAnchor, nextCursor);
     move(nextCursor);
     focusHeader?.focus({ preventScroll: true });
     return { start: nextCursor, end: nextAnchor };
+  }
+
+  function clearSelection() {
+    const kind = anchor?.bandKind;
+    if (kind && editor.headerMenu) {
+      const first = Math.min(cursor[kind], anchor[kind]);
+      const last = Math.max(cursor[kind], anchor[kind]);
+      void editor.headerMenu.clear(kind, first, last);
+    } else {
+      void editor.clear?.(range.sheet, anchor ?? cursor, cursor);
+    }
   }
 
   function onGridKey(event) {
@@ -182,7 +194,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     if (editor.clear && (event.key === "Delete" || event.key === "Backspace") && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
-      void editor.clear(range.sheet, anchor ?? cursor, cursor);
+      clearSelection();
       return;
     }
     if ((event.key === "Tab" || event.key === "Enter") && (event.ctrlKey || event.metaKey)) return;
@@ -230,13 +242,9 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     const maxRow = Math.max(cursor.row, anchor?.row ?? cursor.row);
     const minCol = Math.min(cursor.column, anchor?.column ?? cursor.column);
     const maxCol = Math.max(cursor.column, anchor?.column ?? cursor.column);
-    const firstRow = displayRows[0] ?? start.row;
-    const lastRow = displayRows.at(-1) ?? (start.row + rowCount - 1);
-    const firstCol = displayColumns[0] ?? start.column;
-    const lastCol = displayColumns.at(-1) ?? (start.column + columnCount - 1);
     const keepBand = isRow
-      ? (index >= minRow && index <= maxRow && minCol === firstCol && maxCol === lastCol)
-      : (index >= minCol && index <= maxCol && minRow === firstRow && maxRow === lastRow);
+      ? anchor?.bandKind === "row" && index >= minRow && index <= maxRow
+      : anchor?.bandKind === "column" && index >= minCol && index <= maxCol;
     const band = keepBand
       ? { start: { row: minRow, column: minCol }, end: { row: maxRow, column: maxCol } }
       : selectBand(isRow ? "row" : "column", index, false, headerEl);
@@ -544,7 +552,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
         copy: () => editor.contextMenu.copy(tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor),
         cut: () => editor.contextMenu.cut(tsv(cells, anchor ?? cursor, cursor), cells, anchor ?? cursor, cursor),
         paste: () => { void editor.contextMenu.paste(range.sheet, cursor); },
-        clear: () => { void editor.clear?.(range.sheet, anchor ?? cursor, cursor); },
+        clear: clearSelection,
         toggleFilter: editor.contextMenu.toggleFilter,
         openSort: editor.contextMenu.openSort,
       }} />}
@@ -557,7 +565,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
         copy: () => editor.contextMenu.copy(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end),
         cut: () => editor.contextMenu.cut(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end),
         paste: () => { void editor.contextMenu.paste(range.sheet, headerMenu.band.start); },
-        clear: () => { void editor.clear?.(range.sheet, headerMenu.band.start, headerMenu.band.end); },
+        clear: () => { void editor.headerMenu.clear(headerMenu.kind, headerMenu.first, headerMenu.last); },
         insertBefore: () => editor.headerMenu.mutate(
           headerMenu.kind === "row" ? "insertRows" : "insertCols", headerMenu.first, headerMenu.last - headerMenu.first + 1),
         insertAfter: () => editor.headerMenu.mutate(

@@ -410,6 +410,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     },
     headerMenu: {
       canEdit: !groupDisabled && !editor.saving,
+      clear: (kind, first, last) => { clearCutState(); return editor.clearBand(sheet.sheetId, kind, first, last); },
       mutate: (op, at, count) => { clearCutState(); void editor.mutateRowsOrColumns(sheet.sheetId, op, at, count); },
       hideRows: (rows, hidden) => { void editor.setRowsHidden(sheet.sheetId, rows, hidden); },
       hideColumns: (columns, hidden) => { void editor.setColumnsHidden(sheet.sheetId, columns, hidden); },
