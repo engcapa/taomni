@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import json
+import platform
 import time
 
 from .office_frame_input import frame
@@ -15,6 +16,9 @@ def ribbon_menu(ctx, app):
         raise StepError("Expected a Craft ribbon editor")
     if getattr(ctx, "dry_run", False):
         return "dry-run ribbon menu"
+    if platform.system() == "Darwin":
+        from . import office_macos
+        return office_macos.ribbon_menu(ctx, app)
     from native_pointer import click_viewport_point
     session = ctx.session
     rect = session.execute(f"return document.querySelector('{SELECTOR}').getBoundingClientRect().toJSON()")
@@ -60,3 +64,21 @@ def ribbon_menu(ctx, app):
     (Path(ctx.case_dir) / (app + "-menu.json")).write_text(json.dumps(
         dict(before=before, file=opened, document=closed, scale=scale), indent=2))
     return "Opened File through the compact toolbar menu and returned to the document"
+
+
+def edit(ctx, app):
+    if app not in ("wordcraft", "gridcraft", "deckcraft"):
+        raise StepError("Expected a Craft ribbon editor")
+    if getattr(ctx, "dry_run", False):
+        return "dry-run Office input"
+    if platform.system() == "Darwin":
+        from . import office_macos
+        return office_macos.edit(ctx, app)
+    if app == "deckcraft":
+        from .native_click import native_click
+        return native_click(ctx, {"selector": SELECTOR, "position": {"x": 226, "y": 64}})
+    from .native_steps import _do_native_keys
+    options = {"selector": SELECTOR, "keys": ["End", "q"] if app == "wordcraft" else ["q", "Enter"]}
+    if platform.system() == "Windows":
+        options["transport"] = "webdriver"
+    return _do_native_keys(ctx, options)

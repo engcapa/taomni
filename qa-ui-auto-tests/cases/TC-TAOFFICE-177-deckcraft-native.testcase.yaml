@@ -31,7 +31,7 @@ steps:
 - screenshot: DeckCraft-installed.png
 - click: '[data-testid="taoffice-craft"] iframe'
 # First ribbon row, Home > New Slide icon, in the 1280x800 native reference capture.
-- click: {selector: '[data-testid="taoffice-craft"] iframe', position: {x: 226, y: 64}}
+- craft_edit: deckcraft
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-craft-copy"]'}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'

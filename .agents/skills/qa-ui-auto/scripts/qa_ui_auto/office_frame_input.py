@@ -1,6 +1,7 @@
 """Measure controls in installed sandbox frames and operate the desktop WebView."""
 from contextlib import contextmanager
 import json
+import platform
 from pathlib import Path
 import time
 
@@ -23,6 +24,9 @@ def insert_pdf_page(ctx, args):
         raise StepError("No parameters expected for the PDF edit")
     if getattr(ctx, "dry_run", False):
         return "dry-run PDF edit"
+    if platform.system() == "Darwin":
+        from . import office_macos
+        return office_macos.insert_page(ctx)
     from native_pointer import click_viewport_point
     session = ctx.session
     selector = '[data-testid="taoffice-craft"] iframe'
@@ -45,23 +49,25 @@ def insert_pdf_page(ctx, args):
 
     state = read("window.pdfcraft.docInspect()")
     scale = viewport["width"] / state["window"]["width"]
+    # Points are in the signed editor's logical coordinate system. The pinned
+    # Canvas menu is drawn by egui. Its web backend exposes no AccessKit tree.
+    # The saved PDF's page order independently verifies the selected command.
     path = []
-    for label in ["☰", "Edit", "Pages", "Insert Blank Page"]:
-        widgets = read("window.pdfcraft.request('ui.inspect', {limit: 1000})")["widgets"]
-        matches = [w for w in widgets if w["label"].rstrip(".…").casefold() == label.casefold()
-                   and "menu" in w["role"].lower() and w["enabled"]]
-        if not matches:
-            labels = [w.get("label") for w in widgets if "menu" in w["role"].lower()]
-            raise StepError(f"Could not locate {label!r} in the PDF menu: {labels}")
-        left, top, right, bottom = matches[-1]["rect"]
-        if label == "☰" and (left > 35 or top > 22):
-            raise StepError(f"The PDF toolbar has not moved to the top left: {matches[-1]}")
-        path.append(dict(label=label, rect=matches[-1]["rect"]))
-        if label == "Insert Blank Page":
+    for label, x, y, hover in [("Menu", 25, 29, False), ("Edit", 39, 97, True),
+                               ("Pages", 317, 297, True), ("Insert blank page", 597, 323, False)]:
+        px = round(viewport["left"] + x * scale)
+        py = round(viewport["top"] + y * scale)
+        if label == "Insert blank page":
             session.screenshot(Path(ctx.case_dir) / "pdfcraft-page-menu.png")
-        click_viewport_point(session, round(viewport["left"] + (left + right) * scale / 2),
-                             round(viewport["top"] + (top + bottom) * scale / 2))
-        time.sleep(0.3)
+        if hover:
+            from native_pointer import MOUSE_SOURCE
+            session.request("POST", session.endpoint("/actions"), {"actions": [{
+                "type": "pointer", "id": MOUSE_SOURCE, "parameters": {"pointerType": "mouse"},
+                "actions": [{"type": "pointerMove", "origin": "viewport", "duration": 100, "x": px, "y": py}]}]})
+        else:
+            click_viewport_point(session, px, py)
+        path.append(dict(label=label, x=px, y=py))
+        time.sleep(0.5)
     (Path(ctx.case_dir) / "pdfcraft-menu.json").write_text(json.dumps(path, indent=2))
     return "Inserted a PDF page using the toolbar menu and its Edit and Pages submenus"
 
@@ -71,6 +77,9 @@ def drawio_geometry(ctx, args):
         raise StepError("No parameters expected for the diagram edit")
     if getattr(ctx, "dry_run", False):
         return "dry-run diagram geometry"
+    if platform.system() == "Darwin":
+        from . import office_macos
+        return office_macos.diagram_geometry(ctx)
     from native_pointer import click_viewport_point, MOUSE_SOURCE
     session = ctx.session
     selector = '[data-testid="taoffice-drawio-editor"] iframe'

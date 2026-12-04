@@ -48,12 +48,34 @@ if (action === "hover") {
   const move = $.CGEventCreateMouseEvent(null, 5, point, 0);
   if (!move) throw new Error("CoreGraphics mouse move unavailable");
   $.CGEventPost(0, move);
+} else if (action === "escape" || action === "replace-label") {
+  if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
+  if (action === "escape") events.keyCode(53);
+  else {
+    events.keystroke("a", {using: "command down"});
+    events.keystroke("q");
+    events.keyCode(120); // F2 commits the draw.io label.
+  }
 } else {
   const down=$.CGEventCreateMouseEvent(null,1,point,0);
   const up=$.CGEventCreateMouseEvent(null,2,point,0);
   if(!down||!up)throw new Error("CoreGraphics mouse event unavailable; Accessibility/input permission required");
   $.CGEventPost(0,down);
   $.CGEventPost(0,up);
+  if (action === "double") {
+    $.NSThread.sleepForTimeInterval(0.04);
+    $.CGEventSetIntegerValueField(down, 1, 2);
+    $.CGEventSetIntegerValueField(up, 1, 2);
+    $.CGEventPost(0,down);
+    $.CGEventPost(0,up);
+  }
+  if (action === "word-text" || action === "sheet-text") {
+    $.NSThread.sleepForTimeInterval(0.15);
+    if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
+    if (action === "word-text") events.keyCode(119);
+    events.keystroke("q");
+    if (action === "sheet-text") events.keyCode(36);
+  }
   if (action === "insert-rectangle") {
     $.NSThread.sleepForTimeInterval(0.15);
     if (!process.frontmost()) throw new Error("QA window lost focus before Insert Rectangle");

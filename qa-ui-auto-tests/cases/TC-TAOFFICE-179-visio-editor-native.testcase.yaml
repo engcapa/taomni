@@ -2,7 +2,7 @@ id: TC-TAOFFICE-179
 title: Open the toolbar’s ☰ → File menu and edit a shape label without moving the canvas
 description: Install the signed module, operate its editor in the desktop WebView and read back the saved document.
 modes: [native]
-native_platforms: [Linux, Windows]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_visio]

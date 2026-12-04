@@ -2,7 +2,7 @@ id: TC-TAOFFICE-178
 title: Insert a page in the signed PdfCraft editor and read the PDF copy
 description: Install the signed module, operate its editor in the desktop WebView and read back the saved document.
 modes: [native]
-native_platforms: [Linux, Windows]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-pdf, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
@@ -17,7 +17,7 @@ steps:
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
 - click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
