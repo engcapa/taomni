@@ -34,8 +34,8 @@ export function PluginTabPane<Props extends object = Record<never, never>>({ tab
   className?: string;
 }) {
   const t = useT();
-  const state = usePluginFrontendStore();
   const slug = tab.plugin?.slug ?? "";
+  const state = usePluginFrontendStore();
   const kind = tab.plugin?.kind ?? "";
   const record = state.records[slug];
   const epoch = state.epochs[slug] ?? 0;

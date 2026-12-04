@@ -11,7 +11,6 @@ import { PluginTabPane } from "./PluginTabPane";
 
 export function PluginDetachedWindow({ id }: { id: string }) {
   const t = useT();
-  usePluginFrontendRegistry();
   const [error, setError] = useState<string | null>(null);
   const [returned, setReturned] = useState(false);
   const [tab] = useState(() => {
@@ -24,6 +23,7 @@ export function PluginDetachedWindow({ id }: { id: string }) {
       return saved;
     } catch { return null; }
   });
+  usePluginFrontendRegistry(tab?.plugin?.slug ?? "");
   const reattaching = useRef(false);
   const closing = useRef(false);
   useEffect(() => {

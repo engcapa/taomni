@@ -12,11 +12,11 @@ export interface PluginFrontendState {
   status: "idle" | "loading" | "ready" | "failed";
   error: string | null;
   refresh: (slug?: string) => Promise<void>;
-  attach: () => () => void;
+  attach: (slug?: string) => () => void;
 }
 
 export interface PluginFrontendServices {
-  list: () => Promise<PluginRecord[]>;
+  list: (slugs?: string[]) => Promise<PluginRecord[]>;
   subscribe: (invalidate: (slug?: string) => void) => Promise<() => void>;
 }
 
@@ -34,6 +34,8 @@ function validateRecord(record: PluginRecord): PluginRecord {
 export function createPluginFrontendStore(services: PluginFrontendServices) {
   let sequence = 0;
   let attachments = 0;
+  const interested = new Map<string, number>();
+  const observed = new Set<string>();
   let subscriptionEpoch = 0;
   let unlisten: (() => void) | undefined;
   return create<PluginFrontendState>((set, get) => ({
@@ -51,7 +53,10 @@ export function createPluginFrontendStore(services: PluginFrontendServices) {
         return { epochs, pending, error: null, status: state.status === "ready" ? "ready" : "loading" };
       });
       try {
-        const records = await services.list();
+        if (slug) observed.add(slug);
+        const scoped = interested.size > 0 && !interested.has("*");
+        const owners = scoped ? [...new Set([...observed, ...interested.keys()])] : undefined;
+        const records = await services.list(owners);
         if (request !== sequence) return;
         const next: Record<string, PluginRecord> = {};
         for (const input of records) {
@@ -69,7 +74,9 @@ export function createPluginFrontendStore(services: PluginFrontendServices) {
         set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
       }
     },
-    attach: () => {
+    attach: (slug = "*") => {
+      const first = !interested.has(slug);
+      interested.set(slug, (interested.get(slug) ?? 0) + 1);
       attachments += 1;
       if (attachments === 1) {
         const owner = ++subscriptionEpoch;
@@ -85,14 +92,22 @@ export function createPluginFrontendStore(services: PluginFrontendServices) {
           }
         });
       }
+      if (first && attachments > 1 && unlisten && (slug === "*" || !observed.has(slug))) {
+        void get().refresh(slug === "*" ? undefined : slug);
+      }
+      if (slug !== "*") observed.add(slug);
       let detached = false;
       return () => {
         if (detached) return;
         detached = true;
+        const count = interested.get(slug)!;
+        if (count === 1) interested.delete(slug);
+        else interested.set(slug, count - 1);
         attachments -= 1;
         if (attachments > 0) return;
         subscriptionEpoch += 1;
         sequence += 1;
+        observed.clear();
         unlisten?.();
         unlisten = undefined;
       };

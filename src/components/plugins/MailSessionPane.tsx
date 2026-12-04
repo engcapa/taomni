@@ -12,7 +12,7 @@ const SLUG = "mail";
 
 export default function MailSessionPane({ tabId, active, ...input }: MailRendererProps) {
   const t = useT();
-  const state = usePluginFrontendRegistry();
+  const state = usePluginFrontendRegistry(SLUG);
   const record = state.records[SLUG];
   if (LegacyMail && state.status === "ready" && !state.pending.has(SLUG)
     && (record?.lifecycle !== "uninstalled" && !record?.manifest?.entry.frontend)) {

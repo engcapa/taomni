@@ -67,18 +67,45 @@ def ribbon_menu(ctx, app):
 
 
 def edit(ctx, app):
+    second = app.endswith("-second")
+    app = app.removesuffix("-second")
     if app not in ("wordcraft", "gridcraft", "deckcraft"):
         raise StepError("Expected a Craft ribbon editor")
     if getattr(ctx, "dry_run", False):
         return "dry-run Office input"
     if platform.system() == "Darwin":
         from . import office_macos
-        return office_macos.edit(ctx, app)
+        return office_macos.edit(ctx, app, second)
     if app == "deckcraft":
         from .native_click import native_click
         return native_click(ctx, {"selector": SELECTOR, "position": {"x": 226, "y": 64}})
     from .native_steps import _do_native_keys
-    options = {"selector": SELECTOR, "keys": ["End", "q"] if app == "wordcraft" else ["q", "Enter"]}
+    marker = "z" if second else "q"
+    keys = (["End", "Enter", marker] if second else ["End", marker]) if app == "wordcraft" else [marker, "Enter"]
+    options = {"selector": SELECTOR, "keys": keys}
     if platform.system() == "Windows":
         options["transport"] = "webdriver"
     return _do_native_keys(ctx, options)
+
+
+def save(ctx, action):
+    """Use the quick-access button or OS shortcuts in the focused editor."""
+    locations = {"wordcraft": 115, "gridcraft": 153, "deckcraft": 48}
+    if action not in {*locations, "shortcut", "copy"}:
+        raise StepError("Unknown Office save action")
+    if getattr(ctx, "dry_run", False):
+        return "dry-run Office save"
+    if platform.system() == "Darwin":
+        from .office_macos import OfficeWindow
+        window = OfficeWindow(ctx, SELECTOR)
+        window.input(locations.get(action, 32), 18, "click" if action in locations else action)
+    elif action in locations:
+        from .native_click import native_click
+        native_click(ctx, {"selector": SELECTOR, "position": {"x": locations[action], "y": 18}})
+    else:
+        from .native_steps import _do_native_keys
+        options = {"selector": SELECTOR, "keys": ["Control+Shift+s" if action == "copy" else "Control+s"]}
+        if platform.system() == "Windows":
+            options["transport"] = "webdriver"
+        _do_native_keys(ctx, options)
+    return "Activated the Office save command"

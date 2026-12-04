@@ -2,11 +2,11 @@ import { useState } from "react";
 import { useT } from "../../lib/i18n";
 import { openPluginTab } from "../../lib/pluginTabs";
 import { openCalculatorTab } from "../../lib/calculatorTab";
-import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
+import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
 
 export function ModuleTabActions({ slug, disabled }: { slug: string; disabled: boolean }) {
   const t = useT();
-  const runtime = usePluginFrontendStore();
+  const runtime = usePluginFrontendRegistry(slug);
   const record = runtime.records[slug];
   const [error, setError] = useState<string | null>(null);
   if (record?.lifecycle !== "enabled" || !record.manifest?.entry.frontend) return null;

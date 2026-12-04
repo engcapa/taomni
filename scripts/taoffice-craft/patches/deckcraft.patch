@@ -1,8 +1,86 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 14a2dd6..ce8d8b5 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2033,6 +2033,7 @@ dependencies = [
+  "craft-web-api",
+  "craft-web-host",
+  "deckcraft-engine",
++ "deckcraft-fonts",
+  "deckcraft-ui-egui",
+  "eframe",
+  "egui",
+diff --git a/apps/deckcraft-web/Cargo.toml b/apps/deckcraft-web/Cargo.toml
+index e8b6b39..3ad4315 100644
+--- a/apps/deckcraft-web/Cargo.toml
++++ b/apps/deckcraft-web/Cargo.toml
+@@ -15,6 +15,7 @@ path = "src/main.rs"
+ 
+ [dependencies]
+ deckcraft-engine = { workspace = true }
++deckcraft-fonts = { workspace = true }
+ deckcraft-ui-egui = { workspace = true }
+ # The page command API (storytold/craft-libs#413): window.deckcraft over the control channel.
+ craft-web-api = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21", version = "0.1.0" }
+diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
+index 86e5e65..4b2c191 100644
+--- a/apps/deckcraft-web/src/web.rs
++++ b/apps/deckcraft-web/src/web.rs
+@@ -265,3 +265,15 @@ fn mime_for(name: &str) -> &'static str {
+         _ => "application/octet-stream",
+     }
+ }
++
++/// Font access stays in the embedding host. The sandbox only receives the faces
++/// requested by this document and missing from its own font database.
++#[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
++pub fn has_document_font(family: &str) -> bool {
++    deckcraft_fonts::FontDb::global().has_family(family)
++}
++
++#[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]
++pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++    deckcraft_fonts::FontDb::global().add_named_font(bytes, family)
++}
+diff --git a/crates/fonts/src/fontdb.rs b/crates/fonts/src/fontdb.rs
+index e542c8d..159482d 100644
+--- a/crates/fonts/src/fontdb.rs
++++ b/crates/fonts/src/fontdb.rs
+@@ -1038,12 +1038,20 @@ impl FontDb {
+     /// Add a user font (TTF/OTF/TTC bytes). Returns the number of faces added (0 if unparseable or
+     /// every face was already present).
+     pub fn add_font(&self, bytes: Vec<u8>) -> usize {
+-        self.add_fonts(vec![bytes])
++        self.add_named_font(bytes, "")
++    }
++
++    pub fn add_named_font(&self, bytes: Vec<u8>, requested: &str) -> usize {
++        self.add_fonts_named(vec![bytes], requested)
+     }
+ 
+     /// Add font files together: lookups see all of their faces or none, never part of a family.
+     /// Returns the number of faces added.
+     fn add_fonts(&self, files: Vec<Vec<u8>>) -> usize {
++        self.add_fonts_named(files, "")
++    }
++
++    fn add_fonts_named(&self, files: Vec<Vec<u8>>, requested: &str) -> usize {
+         let present = |faces: &[Arc<FontFace>], family: &str, style: &str| {
+             faces.iter().any(|f| f.family.eq_ignore_ascii_case(family) && f.style.eq_ignore_ascii_case(style))
+         };
+@@ -1051,6 +1059,7 @@ impl FontDb {
+         for bytes in files {
+             let data = Arc::new(bytes);
+             for (i, family, style, coords) in enumerate_faces(&data) {
++                let family = if requested.is_empty() { family } else { requested.to_owned() };
+                 if present(&self.read_faces(), &family, &style) {
+                     continue;
+                 }
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 90a3869..0cfbfa0 100644
+index 90a3869..c0b01a5 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -133,64 +133,34 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+@@ -133,64 +133,39 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
      if !TABS.contains(&app.ui.tab.as_str()) && !ctx_tabs.contains(&app.ui.tab.as_str()) {
          app.ui.tab = "Home".into();
      }
@@ -66,18 +144,23 @@ index 90a3869..0cfbfa0 100644
 -            if resp.double_clicked() {
 +            ui.separator();
 +            if ui.selectable_label(app.ui.ribbon_collapsed, "Collapse Ribbon").clicked() {
-                 app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
++                app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
 +                ui.close();
++            }
++        }).response.on_hover_text("Menu");
++            let bounds = ui.max_rect();
++            let toggle = egui::Rect::from_min_size(egui::pos2(bounds.right() - 26.0, bounds.top() + 2.0), egui::vec2(24.0, 24.0));
++            if ui.put(toggle, egui::Button::new(if app.ui.ribbon_collapsed { "⌄" } else { "⌃" })).on_hover_text("Collapse Ribbon").clicked() {
+                 app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
              }
 -            x += w + 2.0;
 -        }
-+        }).response.on_hover_text("Menu");
          if app.ui.ribbon_collapsed {
              return;
          }
          // The white card.
 -        let card = Rect::from_min_max(pos2(rect.min.x + 8.0, rect.min.y + 30.0), pos2(rect.max.x - 8.0, rect.min.y + 30.0 + RIBBON_H + 10.0));
-+        let card = Rect::from_min_max(pos2(rect.min.x + 46.0, rect.min.y + 2.0), pos2(rect.max.x - 8.0, rect.min.y + 2.0 + RIBBON_H + 10.0));
++        let card = Rect::from_min_max(pos2(rect.min.x + 46.0, rect.min.y + 2.0), pos2(rect.max.x - 30.0, rect.min.y + 2.0 + RIBBON_H + 10.0));
          ui.painter().rect_filled(card.translate(vec2(0.0, 1.0)), CornerRadius::same(10), t.card_border);
          ui.painter().rect_filled(card, CornerRadius::same(10), t.card);
          let inner = Rect::from_min_size(pos2(card.min.x + 10.0, card.min.y + 5.0), vec2(card.width() - 20.0, RIBBON_H));

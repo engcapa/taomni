@@ -36,10 +36,27 @@ def compile_editor(app, work):
     if subprocess.check_output(["wasm-bindgen", "--version"]).strip() != b"wasm-bindgen 0.2.129":
         raise RuntimeError("Install wasm-bindgen-cli 0.2.129 to match the Craft Cargo.lock")
 
+    environment = os.environ.copy()
+    locale_pin = source / "craft-i18n.rev"
+    if locale_pin.exists():
+        revision = locale_pin.read_text().strip()
+        dictionaries = Path(local) / ("i18n-" + app) if local else work / "craft-i18n"
+        if not dictionaries.exists():
+            dictionaries.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=dictionaries, check=True)
+            subprocess.run(["git", "fetch", "--depth=1", "https://github.com/storytold/craft-i18n.git", revision], cwd=dictionaries, check=True)
+            subprocess.run(["git", "checkout", "-q", "--detach", revision], cwd=dictionaries, check=True)
+        current = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dictionaries, text=True).strip()
+        changes = subprocess.check_output(["git", "status", "--porcelain"], cwd=dictionaries)
+        if current != revision or changes:
+            raise RuntimeError(f"{app} requires the unmodified craft-i18n dictionary {revision}")
+        environment["CRAFT_I18N_DIR"] = str(dictionaries.resolve())
+        notices = [dictionaries / name for name in ("LICENSE-APACHE", "LICENSE-MIT", "ATTRIBUTION.md")]
+        (work / "i18n-notices.txt").write_text("\n".join(path.read_text() for path in notices))
     target = Path(os.environ.get("CARGO_TARGET_DIR", work / "target")).resolve()
     binary = app + "-web"
     subprocess.run(["cargo", "build", "--locked", "--release", "--target", "wasm32-unknown-unknown",
-                    "-p", binary, "--target-dir", str(target)], cwd=source, check=True)
+                    "-p", binary, "--target-dir", str(target)], cwd=source, env=environment, check=True)
     bindings = work / "bindings"
     subprocess.run(["wasm-bindgen", "--target", "web", "--out-name", "editor", "--out-dir", str(bindings),
                     str(target / "wasm32-unknown-unknown" / "release" / (binary + ".wasm"))], check=True)

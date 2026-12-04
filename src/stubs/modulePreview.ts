@@ -102,7 +102,7 @@ export function invokeModulePreview(command: string, args?: Record<string, unkno
         const state = readPreview(key);
         return state ? [previewModuleRecord(state, manifest)] : [];
       }),
-    ];
+    ].filter((record) => !Array.isArray(args?.slugs) || args.slugs.includes(record.slug));
   }
   const { manifest, key } = previewModules.find(({ manifest }) => manifest.slug === args?.slug)
     ?? { manifest: previewHelloManifest, key: MODULE_PREVIEW_KEY };

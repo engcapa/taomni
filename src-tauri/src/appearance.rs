@@ -24,6 +24,38 @@ pub async fn list_system_fonts() -> Result<Vec<String>, String> {
     Ok(unique.into_values().collect())
 }
 
+/// Resolve a family through the OS font collection. The renderer supplies a
+/// family name, never a filesystem path. Collections retain all their faces.
+#[tauri::command]
+pub async fn read_system_font(family: String) -> Result<tauri::ipc::Response, String> {
+    if family.is_empty()
+        || family.len() > 256
+        || family
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+    {
+        return Err("Invalid font family".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        use font_kit::{family_name::FamilyName, properties::Properties};
+        let source = SystemSource::new();
+        let Ok(handle) = source.select_best_match(&[FamilyName::Title(family)], &Properties::new())
+        else {
+            return Ok(tauri::ipc::Response::new(Vec::new()));
+        };
+        let font = handle.load().map_err(|error| error.to_string())?;
+        let data = font
+            .copy_font_data()
+            .ok_or("The system font has no readable data")?;
+        if data.len() > 96 * 1024 * 1024 {
+            return Err("The system font exceeds 96 MiB".into());
+        }
+        Ok(tauri::ipc::Response::new(data.as_ref().clone()))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::list_system_fonts;

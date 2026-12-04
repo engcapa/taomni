@@ -1,5 +1,98 @@
+diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
+index a59e39a..9ccd8f3 100644
+--- a/apps/gridcraft-web/src/host.rs
++++ b/apps/gridcraft-web/src/host.rs
+@@ -15,7 +15,7 @@
+ //! - `gridcraft:save` (to the host): `{ name, saveAs, bytes, export }` for every file GridCraft
+ //!   would otherwise download. With `export: false`, the host stores the XLSX workbook; with
+ //!   `export: true`, it stores a separate file (such as a PDF) without replacing the workbook.
+-//!   `saveAs` remains `false`; it does not distinguish Save from Save As here.
++//!   `saveAs` distinguishes an explicit Save As from a save of the active workbook.
+ //! - `gridcraft:dirty` whenever unsaved changes appear or go away, `gridcraft:failed` when the
+ //!   app couldn't start.
+ //!
+@@ -76,8 +76,10 @@ impl Bridge {
+     pub fn connect(&self, services: &mut Services, inbox: Inbox, ctx: egui::Context) {
+         self.listen(inbox, ctx);
+         let bridge = self.clone();
++        services.host_save = Some(Box::new(move |name, bytes, save_as| bridge.post_save(name, bytes, save_as)));
++        let bridge = self.clone();
+         services.download = Some(Box::new(move |name: &str, bytes: &[u8]| {
+-            if let Err(e) = bridge.post_save(name, bytes) {
++            if let Err(e) = bridge.post_save(name, bytes, true) {
+                 log::error!("couldn't hand {name} to the page: {e}");
+             }
+         }));
+@@ -108,9 +110,9 @@ impl Bridge {
+         self.host.post_dirty(app.session.documents().iter().any(|d| d.is_dirty()));
+     }
+ 
+-    fn post_save(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
++    fn post_save(&self, path: &str, bytes: &[u8], save_as: bool) -> Result<(), String> {
+         let name = file_name(Some(path), "document");
+-        self.save_target.post(SaveMessage::new(&name, bytes)).map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
++        self.save_target.post(SaveMessage::new(&name, bytes), save_as).map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
+         self.saved.borrow_mut().push(name);
+         Ok(())
+     }
+@@ -132,14 +134,14 @@ enum SaveTarget {
+ }
+ 
+ impl SaveTarget {
+-    fn post(&self, save: SaveMessage<'_>) -> Result<(), JsValue> {
++    fn post(&self, save: SaveMessage<'_>, save_as: bool) -> Result<(), JsValue> {
+         let buffer = js_sys::Uint8Array::from(save.bytes).buffer();
+         let kind = message_type(APP, Outgoing::Save.kind());
+         let payload = js_sys::Object::new();
+         let set = |key, value: JsValue| js_sys::Reflect::set(&payload, &JsValue::from_str(key), &value);
+         set("name", save.name.into())?;
+         set("bytes", buffer.clone().into())?;
+-        set("saveAs", JsValue::FALSE)?;
++        set("saveAs", JsValue::from_bool(save_as))?;
+         set("export", JsValue::from_bool(save.export))?;
+         match self {
+             Self::Parent { parent, origin } => {
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index 68694b0..5d3f7fd 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -46,6 +46,13 @@ impl SheetApp {
+         ) {
+             self.commit_text_box_edit()?;
+         }
++        if self.services.host_save.is_some() && matches!(id, "file.save" | "file.saveAs") && params.get("path").is_none() {
++            let result = self.session.run("file.saveBytes", json!({"format": "xlsx"})).map_err(|error| error.to_string())?;
++            let bytes = result["base64"].as_str().and_then(gridcraft_engine::io::base64_decode).ok_or("Invalid workbook bytes")?;
++            let name = result["name"].as_str().ok_or("Workbook has no name")?;
++            self.services.host_save.as_ref().unwrap()(name, &bytes, id == "file.saveAs")?;
++            return Ok(json!({}));
++        }
+         if let Some(r) = self.run_ui_command(id, &params) {
+             return r;
+         }
+@@ -458,6 +465,7 @@ impl SheetApp {
+                     self.open_path(&path);
+                 }
+             }
++            "saveAs" if self.services.host_save.is_some() => self.run_or_alert("file.saveAs", json!({})),
+             "saveAs" => {
+                 let suggested = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
+                 if let Some(pick) = &self.services.pick_save {
+diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
+index 0148442..9ab44a3 100644
+--- a/crates/ui-egui/src/backstage.rs
++++ b/crates/ui-egui/src/backstage.rs
+@@ -278,7 +278,7 @@ fn save(app: &mut SheetApp, out: &mut Outcome) {
+     if !app.commit_edit(0, 0, false, false) {
+         return;
+     }
+-    if app.session.active().is_some_and(|d| d.path.is_some()) {
++    if app.services.host_save.is_some() || app.session.active().is_some_and(|d| d.path.is_some()) {
+         app.run_or_alert("file.save", json!({}));
+         out.close = true;
+     } else {
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index d42f912..3251d61 100644
+index d42f912..5eef813 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
 @@ -50,7 +50,7 @@ const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a
@@ -11,7 +104,7 @@ index d42f912..3251d61 100644
      // A contextual tab exists only while its object is selected (Excel hides Table Design once the
      // cell leaves the table); a remembered one that is gone would draw an empty ribbon.
      if CONTEXTUAL_TABS.contains(&app.ui.ribbon_tab.as_str()) && !contextual_tabs(app).contains(&app.ui.ribbon_tab.as_str()) {
-@@ -60,69 +60,29 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
+@@ -60,69 +60,34 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
          .exact_size(h)
          .frame(egui::Frame::NONE.fill(t.window).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 6 }))
          .show(ui, |ui| {
@@ -83,14 +176,6 @@ index d42f912..3251d61 100644
 -            });
 -            if collapsed {
 -                return;
--            }
--            // Ribbon card. The row above it can be wider than a narrow window, so the card is kept
--            // within the window (with the margin it has on the left), or its right scroll arrow
--            // would be drawn off screen.
--            let left = ui.cursor().min.x;
--            let screen = ui.ctx().content_rect();
--            let fits = (screen.right() - left - (left - screen.left()).max(0.0)).max(0.0);
--            let card = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width().min(fits), 88.0));
 +                }
 +                ui.separator();
 +                if ui.selectable_label(collapsed, app.ui.language.tr("Collapse Ribbon")).clicked() {
@@ -98,8 +183,41 @@ index d42f912..3251d61 100644
 +                    ui.close();
 +                }
 +            }).response.on_hover_text(app.ui.language.tr("Menu"));
++            let bounds = ui.max_rect();
++            let toggle = egui::Rect::from_min_size(egui::pos2(bounds.right() - 26.0, bounds.top() + 2.0), egui::vec2(24.0, 24.0));
++            if ui.put(toggle, egui::Button::new(if app.ui.ribbon_collapsed { "⌄" } else { "⌃" })).on_hover_text(app.ui.language.tr("Collapse Ribbon")).clicked() {
++                app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
+             }
+-            // Ribbon card. The row above it can be wider than a narrow window, so the card is kept
+-            // within the window (with the margin it has on the left), or its right scroll arrow
+-            // would be drawn off screen.
+-            let left = ui.cursor().min.x;
+-            let screen = ui.ctx().content_rect();
+-            let fits = (screen.right() - left - (left - screen.left()).max(0.0)).max(0.0);
+-            let card = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width().min(fits), 88.0));
 +            if collapsed { return; }
-+            let card = Rect::from_min_size(origin + vec2(38.0, 0.0), vec2((ui.available_width() - 38.0).max(0.0), 88.0));
++            let card = Rect::from_min_size(origin + vec2(38.0, 0.0), vec2((bounds.width() - 66.0).max(0.0), 88.0));
              ui.painter().rect_filled(card, 10.0, t.ribbon);
              ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
              let inner = card.shrink2(vec2(10.0, 6.0));
+diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
+index 20b8da8..b4796ff 100644
+--- a/crates/ui-egui/src/services.rs
++++ b/crates/ui-egui/src/services.rs
+@@ -3,6 +3,7 @@ use super::printing;
+ type PickSave = Box<dyn Fn(&str) -> Option<String>>;
+ type OpenUrl = Box<dyn Fn(&str)>;
+ type CopyHtml = Box<dyn FnMut(&str, &str) -> Result<(), String>>;
++type HostSave = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
+ type Download = Box<dyn Fn(&str, &[u8])>;
+ type PrintPdf = Box<dyn Fn(&[u8])>;
+ 
+@@ -37,6 +38,8 @@ pub struct Services {
+     pub paste_image: Option<Box<dyn FnMut() -> Option<image::RgbaImage>>>,
+     /// Web: deliver a file to the user (name, bytes).
+     pub download: Option<Download>,
++    /// Embedded workbook saves carry the user's Save As choice to the document owner.
++    pub host_save: Option<HostSave>,
+     /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
+     pub open_async: Option<Box<dyn Fn()>>,
+     /// Files delivered asynchronously (name, bytes), opened on the next frame.

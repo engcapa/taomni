@@ -1,8 +1,28 @@
+diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
+index b6f765d..3c8deeb 100644
+--- a/apps/wordcraft-web/src/web.rs
++++ b/apps/wordcraft-web/src/web.rs
+@@ -671,3 +671,15 @@ fn mime_for(name: &str) -> &'static str {
+         _ => "application/octet-stream",
+     }
+ }
++
++/// Font access stays in the embedding host. The sandbox only receives the faces
++/// requested by this document and missing from its own font database.
++#[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
++pub fn has_document_font(family: &str) -> bool {
++    wordcraft_fonts::FontDb::global().has_family(family)
++}
++
++#[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]
++pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++    wordcraft_fonts::FontDb::global().add_document_fonts(vec![(bytes, family.to_owned())])
++}
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 813d239..600d9d8 100644
+index 813d239..271f606 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -135,266 +135,58 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -135,266 +135,63 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
          }
      }
      let (now, animate) = (ui.input(|i| i.time), app.animations_on());
@@ -301,8 +321,13 @@ index 813d239..600d9d8 100644
 +                    ui.close();
 +                }
 +            }).response.on_hover_text(tl!("Menu"));
++            let bounds = ui.max_rect();
++            let toggle = egui::Rect::from_min_size(egui::pos2(bounds.right() - 26.0, bounds.top() + 2.0), egui::vec2(24.0, 24.0));
++            if ui.put(toggle, egui::Button::new(if app.ui.ribbon_collapsed { "⌄" } else { "⌃" })).on_hover_text(tl!("Collapse Ribbon")).clicked() {
++                app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
++            }
 +            if app.ui.ribbon_collapsed { return; }
-+            let content = Rect::from_min_max(pos2((rect.left() + 38.0).min(rect.right()), rect.top()), rect.max);
++            let content = Rect::from_min_max(pos2((rect.left() + 38.0).min(rect.right()), rect.top()), pos2((rect.right() - 28.0).max(rect.left() + 38.0), rect.bottom()));
              // Bring newly selected ribbon content in from the side of its tab.
              let index = tabs.iter().position(|(name, _)| name == &app.ui.tab).unwrap_or(0);
              let (settled, direction) = tab_content_entry(ui.ctx(), &app.ui.tab, index, now, animate);

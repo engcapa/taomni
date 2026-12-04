@@ -14,7 +14,7 @@ const locator = { slug: SLUG, kind: "viewer" };
 /** Keeps the saved tab while the registry revokes or replaces its session owner. */
 export default function VncSessionPane(props: VncPanelProps) {
   const t = useT();
-  const { status, records, pending } = usePluginFrontendRegistry();
+  const { status, records, pending } = usePluginFrontendRegistry(SLUG);
   if (LegacyViewer && status === "ready" && !records[SLUG] && !pending.has(SLUG)) {
     return <LegacyViewer {...props} />;
   }

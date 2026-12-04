@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
 import type { FileViewerTabInfo } from "../../types";
+import { readSystemFont } from "../../lib/ipc/application";
+import { usesOriginalSave } from "../../lib/openFile/moduleOriginalSave";
 import { fileExtension } from "../../lib/openFile/classifyFile";
 import { documentProvider } from "../../lib/openFile/documentProvider";
 import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
@@ -31,6 +33,7 @@ export interface ModuleDocumentInput {
     readOnly: boolean;
     maxOpenBytes?: number;
     read: () => Promise<Blob>;
+    readSystemFont?: (family: string) => Promise<ArrayBuffer>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     choosePicture?: () => Promise<File | null>;
     chooseProjectWorkbook?: () => Promise<File | null>;
@@ -50,11 +53,11 @@ export interface ModuleDocumentInput {
 export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabInfo; active: boolean }) {
   const label = useViewerLabels();
   const id = useId();
-  const state = usePluginFrontendRegistry();
   useModuleMarketplaceStore((store) => store.catalog);
   const isDocument = viewer.kind === "document";
   const provider = documentProvider(viewer.path, isDocument, isDocument);
   const slug = provider?.slug ?? "";
+  const state = usePluginFrontendRegistry(slug || undefined);
   const extension = fileExtension(viewer.path);
   const name = basename(viewer.path);
   const record = state.records[slug];
@@ -109,7 +112,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       return () => { if (drafts.delete(release)) release(); };
     };
     const initialize = async () => {
-      if (!readOnly && declaredWrite && ["docx", "xlsx", "pptx", "pdf", "drawio"].includes(extension)) {
+      if (!readOnly && declaredWrite && usesOriginalSave(slug, version, extension)) {
         try {
           editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts, maxBytes);
           if (!alive) { editLease.close(); return; }
@@ -125,6 +128,13 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       setInput({
         document: {
           name, extension, platform: getAppPlatform(), readOnly, maxOpenBytes: maxBytes, trackDraft,
+          readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
+            ? async (family) => {
+              ensureCurrent();
+              const bytes = await readSystemFont(family);
+              ensureCurrent();
+              return bytes;
+            } : undefined,
           saveOriginal: nativeEdit && ((request) => {
             ensureCurrent();
             return nativeEdit.commit(request);

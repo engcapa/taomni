@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,9 +37,19 @@ export function craftConfig(app, moduleUrl) {
           execFileSync("python3", [join(here, "compile.py"), app, temp], { stdio: "inherit" });
           const bindings = join(temp, "bindings");
           const glue = "editor.js";
+          // Vite library mode otherwise embeds another base64 copy of the WASM
+          // in the sandbox HTML. The host always supplies the signed module bytes.
+          const bindingPath = join(bindings, glue);
+          const bindingsSource = readFileSync(bindingPath, "utf8");
+          const external = bindingsSource.replace(/new URL\(['"]editor_bg\.wasm['"], import\.meta\.url\)/g, '"editor_bg.wasm"');
+          if (external === bindingsSource) throw new Error("Could not identify the wasm-bindgen fallback URL");
+          writeFileSync(bindingPath, external);
           const adapter = readFileSync(join(shared, "craftFrame.js"), "utf8");
           const main = join(bindings, "frame.js");
-          writeFileSync(main, `import init from "./${glue}";\n${adapter}\nconnectCraft("${app}", init);`);
+          const usesFonts = ["wordcraft", "deckcraft"].includes(app);
+          const fontImports = usesFonts ? ", { hasDocumentFont, addDocumentFont }" : "";
+          const fonts = usesFonts ? "{ hasDocumentFont, addDocumentFont }" : "null";
+          writeFileSync(main, `import init${fontImports} from "./${glue}";\n${adapter}\nconnectCraft("${app}", init, ${fonts});`);
           const compiled = await build({
             configFile: false, publicDir: false, logLevel: "warn",
             build: { target: ["safari16", "chrome105"], write: false,
@@ -55,6 +65,8 @@ export function craftConfig(app, moduleUrl) {
 <canvas id="${app === "pdfcraft" ? app : app + "_canvas"}" data-host="page"></canvas><script>${code}</script>`);
           cpSync(join(bindings, "editor_bg.wasm"), join(output, "craft-editor.wasm"));
           const notices = [];
+          const localeNotice = join(temp, "i18n-notices.txt");
+          if (existsSync(localeNotice)) notices.push("craft-i18n\n" + readFileSync(localeNotice, "utf8"));
           function collect(folder, relative = "") {
             for (const entry of readdirSync(folder, { withFileTypes: true })) {
               const name = relative + entry.name;

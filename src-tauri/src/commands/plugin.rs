@@ -38,8 +38,20 @@ pub(super) fn publish_registry_change(app: &AppHandle, result: &Result<PluginRec
 }
 
 #[tauri::command]
-pub fn plugin_list(state: State<'_, AppState>) -> Result<Vec<PluginRecord>, String> {
-    Ok(state.plugins.list())
+pub async fn plugin_list(
+    state: State<'_, AppState>,
+    slugs: Option<Vec<String>>,
+) -> Result<Vec<PluginRecord>, String> {
+    let registry = state.plugins.clone();
+    tauri::async_runtime::spawn_blocking(move || match slugs {
+        Some(slugs) => slugs
+            .into_iter()
+            .filter_map(|slug| registry.get(&slug))
+            .collect(),
+        None => registry.list(),
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

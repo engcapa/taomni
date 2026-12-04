@@ -35,6 +35,7 @@ pub(crate) mod services;
 pub use quiescence::QuiescenceGuard;
 mod core_access;
 pub(crate) mod data_contract;
+mod discovery;
 mod document_access;
 pub(crate) mod rates_download;
 pub(crate) mod retained_data;
@@ -206,6 +207,7 @@ pub struct PluginRegistry {
     root: PathBuf,
     core_api_version: String,
     records: Arc<RwLock<HashMap<String, PluginRecord>>>,
+    undiscovered: Arc<Mutex<BTreeSet<String>>>,
     hosts: Arc<Mutex<HashMap<String, Arc<runtime::RuntimeHost>>>>,
     lifecycle: Arc<Mutex<()>>,
     monitor_started: Arc<AtomicBool>,
@@ -223,6 +225,7 @@ impl PluginRegistry {
             root: root.into(),
             core_api_version: CORE_API_VERSION.to_owned(),
             records: Arc::new(RwLock::new(HashMap::new())),
+            undiscovered: Arc::default(),
             hosts: Arc::new(Mutex::new(HashMap::new())),
             lifecycle: Arc::new(Mutex::new(())),
             monitor_started: Arc::new(AtomicBool::new(false)),
@@ -272,28 +275,7 @@ impl PluginRegistry {
                 continue;
             }
             let slug = entry.file_name().to_string_lossy().into_owned();
-            let data_retained = fs::symlink_metadata(path.join("data"))
-                .is_ok_and(|metadata| metadata.is_dir() && !data_contract::is_link(&metadata));
-            let record = match self.read_manifest(&path, &slug) {
-                Ok((manifest, state, pointer)) => PluginRecord {
-                    manifest,
-                    state,
-                    reason: None,
-                    data_retained,
-                    previous_version: pointer
-                        .previous_version
-                        .filter(|_| pointer.active_version.is_some()),
-                    rollback_until: pointer.rollback_until,
-                },
-                Err(error) => PluginRecord {
-                    manifest: placeholder_manifest(&slug),
-                    state: LifecycleState::Disabled,
-                    reason: Some(error.to_string()),
-                    data_retained,
-                    previous_version: None,
-                    rollback_until: None,
-                },
-            };
+            let record = self.read_record(&path, &slug);
             records.insert(slug, record);
         }
         self.load_enabled_state(&mut records)?;
@@ -315,7 +297,12 @@ impl PluginRegistry {
         for slug in stale {
             self.stop_host(&slug)?;
         }
+        let mut pending = self
+            .undiscovered
+            .lock()
+            .expect("plugin discovery lock poisoned");
         *self.records.write().expect("plugin registry lock poisoned") = records;
+        pending.clear();
         self.frontend_trust
             .write()
             .expect("plugin asset lock poisoned")
@@ -324,6 +311,7 @@ impl PluginRegistry {
     }
 
     pub fn list(&self) -> Vec<PluginRecord> {
+        self.resolve_pending(None);
         let mut values = self
             .records
             .read()
@@ -337,6 +325,7 @@ impl PluginRegistry {
     }
 
     pub fn get(&self, slug: &str) -> Option<PluginRecord> {
+        self.resolve_pending(Some(slug));
         self.records
             .read()
             .expect("plugin registry lock poisoned")

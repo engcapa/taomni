@@ -18890,7 +18890,7 @@ controls:
     kind: display
   - id: taoffice-craft
     selector: '[data-testid="taoffice-craft"]'
-    description: Hosts the signed Craft canvas with the category menu at the start of the toolbar.
+    description: Hosts the signed Craft canvas. Word, Excel and PowerPoint save writable native documents at their opened paths from the toolbar and system shortcut.
     kind: display
   - id: taoffice-craft-copy
     selector: '[data-testid="taoffice-craft-copy"]'

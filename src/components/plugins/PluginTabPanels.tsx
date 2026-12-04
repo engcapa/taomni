@@ -2,6 +2,7 @@ import { PageZoomPanel } from "../ui/PageZoomPanel";
 import type { Tab } from "../../types";
 import { useEffect } from "react";
 import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
+import { OnFirstVisit } from "./OnFirstVisit";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { PluginTabPane } from "./PluginTabPane";
 import { attachPluginTabPersistence } from "../../lib/pluginTabPersistence";
@@ -28,7 +29,6 @@ export function PluginTabPanels({ tabs, activeTabId, onOpenSettings, onClose, on
   onOpenMailAccount: (sessionId: string) => void;
   onEditMailSession: (sessionId: string) => void;
 }) {
-  usePluginFrontendRegistry();
   const t = useT();
   useEffect(() => attachPluginTabPersistence(), []);
   return tabs.filter((tab) => tab.type === "plugin" || isLegacyPluginTab(tab)).map((tab) => (
@@ -38,7 +38,7 @@ export function PluginTabPanels({ tabs, activeTabId, onOpenSettings, onClose, on
       className="absolute inset-0"
       style={{ display: tab.id === activeTabId ? "block" : "none" }}
     >
-      {tab.type !== "plugin" ? <LegacyPluginTabPane
+      <OnFirstVisit active={tab.id === activeTabId}>{tab.type !== "plugin" ? <LegacyPluginTabPane
         tab={tab}
         active={tab.id === activeTabId}
         onOpenSettings={onOpenSettings}
@@ -51,7 +51,7 @@ export function PluginTabPanels({ tabs, activeTabId, onOpenSettings, onClose, on
         unifiedMailAccounts={unifiedMailAccounts}
         onOpenMailAccount={onOpenMailAccount}
         onEditMailSession={onEditMailSession}
-      /> : <div className="flex h-full min-h-0 flex-col">
+      /> : <GenericPluginPanel slug={tab.plugin?.slug ?? ""}>
         <div className="flex shrink-0 justify-end border-b border-[var(--taomni-divider)] p-1">
           <button type="button" data-testid="plugin-tab-detach" className="taomni-btn px-2 py-1 text-ui-body" onClick={() => {
             void detachPluginTab(tab).catch((error) => useAppStore.getState().setStatusMessage(String(error)));
@@ -61,7 +61,13 @@ export function PluginTabPanels({ tabs, activeTabId, onOpenSettings, onClose, on
           openSettingsSection("module-store");
           onOpenSettings();
         }} /></div>
-      </div>}
+      </GenericPluginPanel>}</OnFirstVisit>
     </PageZoomPanel>
   ));
+}
+
+
+function GenericPluginPanel({ slug, children }: { slug: string; children: React.ReactNode }) {
+  usePluginFrontendRegistry(slug);
+  return <div className="flex h-full min-h-0 flex-col">{children}</div>;
 }
