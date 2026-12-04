@@ -1760,6 +1760,7 @@
 - `[data-testid="taoffice-menu-view"]` — interactive — F-FILEOPEN-1.taoffice-menu-view
 - `[data-testid="taoffice-menu-reading"]` — interactive — F-FILEOPEN-1.taoffice-menu-reading
 - `[data-testid="taoffice-workspace-toolbar"]` — display — F-FILEOPEN-1.taoffice-workspace-toolbar
+- `button.taoffice-diagram-menu` — interactive — F-FILEOPEN-1.taoffice-diagram-menu
 - `[data-testid="taoffice-drawio-editor"]` — display — F-FILEOPEN-1.taoffice-drawio-editor
 - `[data-testid="taoffice-drawio-canvas"]` — display — F-FILEOPEN-1.taoffice-drawio-canvas
 - `[data-testid="taoffice-drawio-save"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save
