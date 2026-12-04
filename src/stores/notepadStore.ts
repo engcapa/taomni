@@ -1,3 +1,4 @@
+import type { NotepadSyntaxMode } from "../lib/notepad/syntaxMode";
 import { create } from "zustand";
 import { documentPathKey } from "../lib/openFile/pathIdentity";
 import type { NotepadSearchMode } from "../lib/notepad/transforms/escape";
@@ -101,6 +102,7 @@ export interface NotepadCompareState {
 }
 
 export interface NotepadDocState {
+  syntaxMode?: NotepadSyntaxMode;
   docId: string;
   titleHint?: string;
   split: boolean;

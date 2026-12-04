@@ -158,7 +158,7 @@ describe("NotepadEditor UI workbench", () => {
   it("allows Save As / Save Copy / Reload / Print in read-only menu bar, fires single CharPanel insert, and updates DocumentListPanel reactively", () => {
     const onCmd = vi.fn();
     render(
-      <NotepadMenuBar
+      <NotepadMenuBar docKey="readonly-test"
         dirty={true}
         readOnly={true}
         recordingMacro={false}

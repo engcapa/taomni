@@ -16,6 +16,7 @@ export interface NotepadCompartments {
   lineNumbers: Compartment;
   tabSize: Compartment;
   theme: Compartment;
+  syntax: Compartment;
 }
 
 export function createNotepadCompartments(): NotepadCompartments {
@@ -26,6 +27,7 @@ export function createNotepadCompartments(): NotepadCompartments {
     lineNumbers: new Compartment(),
     tabSize: new Compartment(),
     theme: new Compartment(),
+    syntax: new Compartment(),
   };
 }
 
@@ -105,10 +107,6 @@ function createSelectionActiveExtension(): Extension {
   });
 }
 
-/**
- * Assemble DEC-16 compliant CM6 extensions (no syntax highlighting, no folding,
- * no autocomplete, no bracket matching, no comment toggle).
- */
 export function buildNotepadExtensions(options: {
   compartments: NotepadCompartments;
   readOnly: boolean;
@@ -130,6 +128,7 @@ export function buildNotepadExtensions(options: {
 
   return [
     EditorState.allowMultipleSelections.of(true),
+    compartments.syntax.of([]),
     compartments.lineNumbers.of(options.showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []),
     highlightActiveLine(),
     drawSelection(),

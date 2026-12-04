@@ -20733,6 +20733,63 @@ controls:
   - id: notepad-editor-secondary
     selector: '[data-testid="notepad-editor-secondary"]'
     kind: display
+  - id: notepad-menu-syntax
+    selector: '[data-testid="notepad-menu-syntax"]'
+    kind: interactive
+  - id: notepad-syntax-auto
+    selector: '[data-testid="notepad-syntax-auto"]'
+    kind: interactive
+  - id: notepad-syntax-plain
+    selector: '[data-testid="notepad-syntax-plain"]'
+    kind: interactive
+  - id: notepad-syntax-cpp
+    selector: '[data-testid="notepad-syntax-cpp"]'
+    kind: interactive
+  - id: notepad-syntax-css
+    selector: '[data-testid="notepad-syntax-css"]'
+    kind: interactive
+  - id: notepad-syntax-go
+    selector: '[data-testid="notepad-syntax-go"]'
+    kind: interactive
+  - id: notepad-syntax-html
+    selector: '[data-testid="notepad-syntax-html"]'
+    kind: interactive
+  - id: notepad-syntax-java
+    selector: '[data-testid="notepad-syntax-java"]'
+    kind: interactive
+  - id: notepad-syntax-js
+    selector: '[data-testid="notepad-syntax-js"]'
+    kind: interactive
+  - id: notepad-syntax-json
+    selector: '[data-testid="notepad-syntax-json"]'
+    kind: interactive
+  - id: notepad-syntax-md
+    selector: '[data-testid="notepad-syntax-md"]'
+    kind: interactive
+  - id: notepad-syntax-php
+    selector: '[data-testid="notepad-syntax-php"]'
+    kind: interactive
+  - id: notepad-syntax-py
+    selector: '[data-testid="notepad-syntax-py"]'
+    kind: interactive
+  - id: notepad-syntax-rs
+    selector: '[data-testid="notepad-syntax-rs"]'
+    kind: interactive
+  - id: notepad-syntax-sql
+    selector: '[data-testid="notepad-syntax-sql"]'
+    kind: interactive
+  - id: notepad-syntax-ts
+    selector: '[data-testid="notepad-syntax-ts"]'
+    kind: interactive
+  - id: notepad-syntax-tsx
+    selector: '[data-testid="notepad-syntax-tsx"]'
+    kind: interactive
+  - id: notepad-syntax-xml
+    selector: '[data-testid="notepad-syntax-xml"]'
+    kind: interactive
+  - id: notepad-syntax-yaml
+    selector: '[data-testid="notepad-syntax-yaml"]'
+    kind: interactive
   - id: notepad-menu-view
     selector: '[data-testid="notepad-menu-view"]'
     kind: interactive

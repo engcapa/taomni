@@ -12,6 +12,7 @@ import { documentPathKey, isUntitledKey } from "../../lib/openFile/pathIdentity"
 import { writeText } from "../../lib/clipboard";
 import { VIEWER_TEXT_HARD_LIMIT, type ViewerDocument } from "../../lib/viewer";
 import { useRecentFilesStore } from "../../stores/app/recentFiles";
+import { syntaxPath } from "../../lib/notepad/syntaxMode";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useNotepadPreferences } from "../../stores/notepadPreferences";
 import { createDefaultDocState, useNotepadStore, type NotepadSearchResultHit } from "../../stores/notepadStore";
@@ -455,7 +456,7 @@ export function NotepadEditor({
       />
       <div className="np-command-row">
         {store.ui.menubar && (
-          <NotepadMenuBar
+          <NotepadMenuBar docKey={docKey}
             dirty={document.dirty}
             readOnly={effectiveReadOnly}
             recordingMacro={store.macro.recording}
@@ -592,7 +593,7 @@ export function NotepadEditor({
 
       <div className="np-main-area">
         <div className="np-editor-column">
-          <NotepadSplitPanes
+          <NotepadSplitPanes syntaxPath={syntaxPath(document.path, docState.syntaxMode)}
             split={docState.split}
             orient={docState.orient}
             syncScroll={docState.syncScrollV || docState.syncScrollH}
