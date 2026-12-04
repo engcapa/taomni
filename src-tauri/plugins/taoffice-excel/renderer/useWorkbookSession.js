@@ -182,7 +182,8 @@ export function useWorkbookSession(session, source) {
   return {
     revision: state.revision, sheets: state.sheets ?? session.sheets, canUndo: state.canUndo && !busy, canRedo: state.canRedo && !busy,
     busy, saving, dirty, error, output, draftError, permitted, apply, clear, save, saveFocus: saveOpener.current,
-    pasteSelection: (sheetId, start, copy) => applyOperation("pasteSelection", { sheetId, start, copy }),
+    clearBand: (sheetId, kind, first, last) => applyOperation("clearBand", { sheetId, kind, first, last }),
+    pasteSelection: (sheetId, start, copy) => applyOperation(copy.band ? "pasteBand" : "pasteSelection", { sheetId, start, copy }),
     findNext: (sheetId, query, cursor) =>
       session.call("findNext", { sheetId, query, cursor, revision: current.current.revision }),
     replaceText: (sheetId, query, replacement) =>
@@ -191,7 +192,7 @@ export function useWorkbookSession(session, source) {
     style: ({ sheetId, start, end, revision }, field, value) => revision === current.current.revision
       ? applyOperation("style", { sheetId, start, end, field, value }) : Promise.resolve(false),
     freeze: (sheetId, frozen) => applyOperation("freeze", { sheetId, frozen }),
-    mergeCells: (sheetId, start, end) => applyOperation("mergeCells", { sheetId, start, end }),
+    mergeCells: (sheetId, start, end, mode) => applyOperation("mergeCells", { sheetId, start, end, mode }),
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
     setRowHeight: (sheetId, first, last, height) => applyOperation("setRowHeight", { sheetId, first, last, height }),
     setRowsHidden: (sheetId, rows, hidden) => applyOperation("setRowsHidden", { sheetId, rows, hidden }),
@@ -215,6 +216,7 @@ export function useWorkbookSession(session, source) {
       ? applyOperation("applyColumnFilter", { sheetId, column, tableKey, selected }) : Promise.resolve(false),
     undo: () => void applyOperation("history", { direction: "undo" }),
     redo: () => void applyOperation("history", { direction: "redo" }),
+    reportError: setError,
     clearError: () => setError(""),
   };
 }

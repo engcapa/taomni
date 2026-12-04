@@ -1,5 +1,7 @@
 import { ApplicationMenuButton } from "../ui/ApplicationMenuButton";
 import type { MenuItem } from "../ContextMenu";
+import { useNotepadStore } from "../../stores/notepadStore";
+import { syntaxModes } from "../../lib/notepad/syntaxMode";
 import { NOTEPAD_COMMAND_BY_ID, commandLabel } from "../../lib/notepad/commands/catalog";
 import { NOTEPAD_MENUS, type NotepadMenuNode } from "../../lib/notepad/commands/menus";
 import { formatShortcutDisplay, useNotepadKeymap } from "../../lib/notepad/commands/keymap";
@@ -13,6 +15,7 @@ export interface NotepadMenuDocumentList {
 }
 
 export interface NotepadMenuBarProps {
+  docKey: string;
   dirty: boolean;
   readOnly: boolean;
   recordingMacro: boolean;
@@ -111,6 +114,7 @@ function macroBlocked(commandId: string, hasRecordedBuffer: boolean, recordingMa
 }
 
 export function NotepadMenuBar({
+  docKey,
   dirty,
   readOnly,
   recordingMacro,
@@ -130,6 +134,7 @@ export function NotepadMenuBar({
   onActivateDocument,
 }: NotepadMenuBarProps) {
   const label = useViewerLabels();
+  const syntaxMode = useNotepadStore((state) => state.docs[docKey]?.syntaxMode ?? "auto");
   const { locale } = useLocale();
   const resolveShortcut = useNotepadKeymap((s) => s.resolveShortcut);
   useNotepadKeymap((s) => s.overrides);
@@ -207,6 +212,16 @@ export function NotepadMenuBar({
         }
         items.push({ label: "", separator: true });
         items.push({ label: label("校验宏文件", "Validate Macro File"), testId: "notepad-menu-macro-validate", onClick: onValidateMacros });
+        continue;
+      }
+      if (node.type === "syntaxModes") {
+        items.push({
+          label: label("语法高亮", "Syntax highlighting"), testId: "notepad-menu-syntax",
+          children: syntaxModes.map(([mode, zh, en]) => ({
+            label: label(zh, en), testId: "notepad-syntax-" + mode, role: "menuitemradio", checked: syntaxMode === mode,
+            onClick: () => useNotepadStore.getState().patchDoc(docKey, { syntaxMode: mode }),
+          })),
+        });
         continue;
       }
       if (node.type === "documents") {

@@ -1,8 +1,10 @@
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Italic, Strikethrough, Underline } from "lucide-react";
+import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { wordCharacterStyle } from "./wordTypography.js";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { editWordParagraphMarks } from "./docxPackage.js";
 import { alignmentKey } from "./wordFormatting.js";
-import { wordParagraphAlignment, wordParagraphStyleId, wordSelectedMark, wordStyleCatalog } from "./wordParagraphMarks.js";
+import { wordParagraphAlignment, wordParagraphStyleId, wordSelectedMark, wordStyleCatalog, wordStylePreview } from "./wordParagraphMarks.js";
 import { WORD_PARAGRAPH_EDITOR, wordParagraphSelection } from "./wordParagraphSelection.js";
 
 const { React } = globalThis.__taomniHost;
@@ -49,6 +51,9 @@ export function useWordFormattingRibbon({ document, model, draft, engine, editin
     ["Heading2", label("标题 2", "Heading 2")],
     ["Quote", label("引用", "Quote")],
   ].filter(([id], index) => index === 0 || catalog.paragraphStyles.includes(id));
+  const galleryStyles = styleOptions.slice(0, 3);
+  const knownStyles = new Map(styleOptions);
+  const allStyles = [...new Set([catalog.normal, ...catalog.paragraphStyles])];
   const commandPrefix = platform === "macos" ? "⌘" : "Ctrl+";
 
   function apply(operation) {
@@ -140,13 +145,22 @@ export function useWordFormattingRibbon({ document, model, draft, engine, editin
   };
   const styleGroup = {
     label: label("样式", "Styles"),
-    content: <select className="taomni-input taoffice-word-paragraph-style" data-testid="taoffice-word-paragraph-style"
-      aria-label={label("段落样式", "Paragraph style")} aria-describedby={paragraphExplanation} disabled={!target}
-      value={style == null ? catalog.normal : style}
-      onChange={(event) => apply({ index: target.index, styleId: event.target.value })}>
-      {style && !styleOptions.some(([id]) => id === style) && <option value={style} disabled>{style}</option>}
-      {styleOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select>,
+    content: <div className="taoffice-word-style-gallery" role="group" aria-label={label("样式库", "Style gallery")}
+      data-testid="taoffice-word-style-gallery">
+      {galleryStyles.map(([id, name]) => {
+        const preview = wordCharacterStyle(wordStylePreview(model, catalog, id, name));
+        return <Button key={id} variant="ghost" disabled={!target} aria-pressed={style === id}
+          data-word-style-choice={id} onClick={() => { if (style !== id) apply({ index: target.index, styleId: id }); }}>
+          <span style={preview}>{name}</span>
+        </Button>;
+      })}
+      <select className="taomni-input taoffice-word-paragraph-style" data-testid="taoffice-word-paragraph-style"
+        aria-label={label("全部段落样式", "All paragraph styles")} aria-describedby={paragraphExplanation} disabled={!target}
+        value={style ?? catalog.normal} onChange={(event) => apply({ index: target.index, styleId: event.target.value })}>
+        {style && !allStyles.includes(style) && <option value={style} disabled>{style}</option>}
+        {allStyles.map(id => <option key={id} value={id}>{knownStyles.get(id) ?? catalog.styleNames.get(id)}</option>)}
+      </select>
+    </div>,
   };
 
   function keyboard(event) {

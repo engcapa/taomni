@@ -52,7 +52,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
 - press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+Home, macos_key: Meta+ArrowLeft}
-- select_option: {selector: '[data-testid="taoffice-word-paragraph-style"]', value: Heading2}
+- press: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading2"]', key: Enter}
 - assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
 - screenshot: word-formatting.png
 - press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
@@ -143,9 +143,37 @@ steps:
 - wait_for: '[data-testid="taoffice-word-replace-input"]'
 - press: {selector: '[data-testid="taoffice-word-find-input"]', key: Escape}
 - assert_not_visible: '[data-testid="taoffice-word-find"]'
+- click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
+- assert_count: {selector: '[data-testid="taoffice-word-style-gallery"] button', equal: 3}
+- eval_readonly:
+    expression: >-
+      getComputedStyle(document.querySelector('.taoffice-word-style-gallery')).display.includes('flex') &&
+      parseFloat(getComputedStyle(document.querySelector('[data-word-style-choice]:nth-child(2) span')).fontSize) >
+      parseFloat(getComputedStyle(document.querySelector('[data-word-style-choice] span')).fontSize)
+- press: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading1"]', key: Space}
+- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Heading1"]'
+- assert_attribute: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading1"]', name: aria-pressed, equals: 'true'}
+- select_option: {selector: '[data-testid="taoffice-word-paragraph-style"]', value: Title}
+- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Title"]'
+- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
+- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Heading1"]'
+- screenshot: word-home-style-gallery.png
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: home-style-gallery
+    ui_standard: [UI-BTN-03, UI-FOC-02]
+    requirement: Home shows document style previews and applies the chosen paragraph style as one undoable edit.
+    actions: [119, 122, 125, 127]
+    checkpoints:
+    - {step: 120, expectation: Three quick styles are visible in the gallery.}
+    - {step: 121, expectation: The normal and heading tiles sit side by side with distinct font sizes.}
+    - {step: 123, expectation: Space applies Heading 1 to the active paragraph.}
+    - {step: 124, expectation: The gallery marks Heading 1 as current.}
+    - {step: 126, expectation: The complete list applies the document Title style.}
+    - {step: 128, expectation: Undo restores Heading 1.}
+    results: [120, 121, 123, 124, 126, 128]
   - id: word-character-range
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-KEY-06, UI-TIP-02, UI-PAT-15]
     requirement: The Font group applies formatting to the selected Word text and preserves the original range for another command.

@@ -79,7 +79,7 @@ def setup(ctx: Any) -> None:
     if ctx.case_id == "TC-TAOFFICE-161":
         from .large_office import create
         create(TAOFFICE_ASSETS / "VariousPictures.docx", ctx.case_dir / "large-original.docx", Path(root) / "128MiB.docx")
-    if ctx.case_id in {"TC-TAOFFICE-157", "TC-TAOFFICE-160", "TC-TAOFFICE-162"}:
+    if ctx.case_id in {"TC-TAOFFICE-157", "TC-TAOFFICE-160", "TC-TAOFFICE-162", "TC-TAOFFICE-166"}:
         files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
     if ctx.case_id == "TC-TAOFFICE-002":
         files["records.tsv"] = 'City\tNote\r\nTokyo\t"Metro, East"\r\nParis\t"Line 1\nLine 2"\r\n'.encode()
@@ -159,6 +159,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-137", "TC-TAOFFICE-138",
         "TC-TAOFFICE-143", "TC-TAOFFICE-144",
         "TC-TAOFFICE-151", "TC-TAOFFICE-152",
+        "TC-TAOFFICE-165", "TC-TAOFFICE-168", "TC-TAOFFICE-169", "TC-TAOFFICE-170", "TC-TAOFFICE-171", "TC-TAOFFICE-172",
         "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
@@ -194,7 +195,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-021", "TC-TAOFFICE-022", "TC-TAOFFICE-061", "TC-TAOFFICE-062", "TC-TAOFFICE-066",
         "TC-TAOFFICE-067", "TC-TAOFFICE-101", "TC-TAOFFICE-102", "TC-TAOFFICE-103", "TC-TAOFFICE-104",
         "TC-TAOFFICE-111", "TC-TAOFFICE-112", "TC-TAOFFICE-113", "TC-TAOFFICE-114",
-        "TC-TAOFFICE-124", "TC-TAOFFICE-125",
+        "TC-TAOFFICE-124", "TC-TAOFFICE-125", "TC-TAOFFICE-163", "TC-TAOFFICE-164",
     }:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."

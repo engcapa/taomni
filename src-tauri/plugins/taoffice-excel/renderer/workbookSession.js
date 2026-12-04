@@ -4,7 +4,7 @@ import { zipOfficeParts } from "../../../crates/taomni-plugin-api/frontend/offic
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { openWorkbook, translateFormulasOn } from "@betteroffice/xlsx";
 import { unzipSync } from "fflate";
-import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS, columnName } from "./workbook.js";
+import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS, columnName, decodeAddress } from "./workbook.js";
 import { WorkbookAutoFilters } from "./workbookAutoFilters.js";
 import { WorkbookCharts } from "./workbookCharts.js";
 import { workbookWithoutChangedFilterNames } from "./workbookFilterXml.js";
@@ -18,7 +18,8 @@ import { projectWorkbookStyles, workbookAppearanceTargets, workbookStylePatch } 
 import { ensureWorkbookStyles, stageWorkbookAppearance, workbookStylePart } from "./workbookAppearanceParts.js";
 import { samePackageMetadata, workbookCalculationRefresh, workbookWithoutStaleChain } from "./workbookPackageParts.js";
 import { applyStagingStructure, buildSheetMutationOp } from "./workbookStructure.js";
-import { planCellMerge } from "./workbookMerge.js";
+import { clearWorkbookBand } from "./workbookBand.js";
+import { applyCellMerges, planCellMerge } from "./workbookMerge.js";
 
 export const MAX_WORKBOOK_BYTES = MAX_OFFICE_BYTES;
 export const MAX_BATCH_CELLS = 4096;
@@ -83,15 +84,6 @@ function rectangle(topLeft, rows, columns) {
     throw new Error("The range exceeds the workbook editing limit.");
   }
   return { row: row + rows - 1, column: column + columns - 1 };
-}
-
-function decodeAddress(value) {
-  const match = /^([A-Z]+)(\d+)$/.exec(value);
-  if (!match) throw new Error("Invalid workbook range address.");
-  return {
-    row: Number(match[2]) - 1,
-    column: Array.from(match[1]).reduce((index, char) => index * 26 + char.charCodeAt(0) - 64, 0) - 1,
-  };
 }
 
 function workbookContext(bytes) {
@@ -164,8 +156,9 @@ export class WorkbookSession {
   view({ sheetId, row, column, pointing = false }) {
     const index = this.sheetIndex(sheetId);
     const { usedRange } = this.handle.selectionData(index, 0, 0, "usedRange");
-    const rows = pointing ? XLSX_ROWS : Math.max(ROWS, (usedRange?.bottom ?? 0) + 1, row + 1);
-    const columns = pointing ? XLSX_COLUMNS : Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
+    const rows = XLSX_ROWS;
+    const columns = XLSX_COLUMNS;
+    const usedEnd = pointing ? undefined : { row: usedRange?.bottom ?? 0, column: usedRange?.right ?? 0 };
     const end = rectangle({ row, column }, Math.min(ROWS, rows - row), Math.min(COLUMNS, columns - column));
     const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
     const styles = projectWorkbookStyles(this.handle, index, { row, column }, end, this.context.normalFont);
@@ -209,11 +202,15 @@ export class WorkbookSession {
       return this.readBlock(sheetId, rule.start, rule.end).flatMap((line) =>
         line.flatMap(({ value }) => value.kind === "number" ? [value.value] : []));
     });
-    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenColumns, hiddenRows, rowHeights, charts, pivots,
+    return { ...visuals, gridlines, rows, columns, usedEnd, cells, frozenRows, frozenCols, columnWidths, hiddenColumns, hiddenRows, rowHeights, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,
       ...this.state() };
+  }
+
+  clearBand(input) {
+    return clearWorkbookBand(this, input, MAX_BATCH_CELLS);
   }
 
   apply({ revision, sheetId, start, inputs }) {
@@ -382,18 +379,28 @@ export class WorkbookSession {
     return this.applyBatch(steps, true);
   }
 
-  mergeCells({ revision, sheetId, start, end }) {
+  mergeCells({ revision, sheetId, start, end, mode = "toggle" }) {
     const index = this.checkWritableSheet(revision, sheetId);
     rectangle(start, end.row - start.row + 1, end.column - start.column + 1);
     const merges = this.handle.mergedRanges(index, workbookRangeAddress(start, end));
-    if (!merges.length && start.row === end.row && start.column === end.column) return this.state();
     const selection = { start, end };
     const blocked = this.context.tableHeaders.some((table) => table.sheetId === sheetId && rectanglesOverlap(table, selection))
       || this.context.pivots.some((pivot) => pivot.sheetId === sheetId && rectanglesOverlap(pivot.bounds, selection));
-    const ops = planCellMerge({ index, start, end, merges, blocked,
-      values: merges.length || blocked ? [] : this.readBlock(sheetId, start, end) });
-    if (!this.handle.applyOps(ops).applied) throw new Error("The workbook could not change the merged range.");
-    this.advance();
+    const ops = planCellMerge({ index, start, end, merges, blocked, mode,
+      values: merges.length || blocked || mode === "unmerge" ? [] : this.readBlock(sheetId, start, end) });
+    if (!ops.length) return this.state();
+    if (mode === "center") {
+      const parts = packageParts(this.save({ revision }));
+      ensureWorkbookStyles(parts, this.autoFilters.parts.get(sheetId));
+      this.adoptPackage(parts, ({ handle, version }) => {
+        applyWorkbookEdits(handle, { expectVersion: version, steps: [{ op: "patchStyle",
+          target: rangeTarget(sheetId, start, start), patch: { horizontalAlignment: "center" } }] });
+        applyCellMerges(handle, ops);
+      }, { styles: true });
+    } else {
+      applyCellMerges(this.handle, ops);
+      this.advance();
+    }
     return this.state();
   }
 

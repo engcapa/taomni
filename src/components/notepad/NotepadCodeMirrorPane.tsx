@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { EditorState } from "@codemirror/state";
 import { EditorView, highlightActiveLineGutter, lineNumbers } from "@codemirror/view";
+import { languageForPath } from "../../lib/editor/languageForPath";
+import { codeSyntaxHighlighting } from "../../lib/codeViewTheme";
 import { indentUnit } from "@codemirror/language";
 import {
   buildNotepadExtensions,
@@ -35,6 +37,7 @@ export interface CursorMetrics {
 export function NotepadCodeMirrorPane({
   paneIndex,
   testId,
+  syntaxPath,
   content,
   savedLines,
   readOnly,
@@ -64,6 +67,7 @@ export function NotepadCodeMirrorPane({
 }: {
   paneIndex: 0 | 1;
   testId: string;
+  syntaxPath?: string | null;
   content: string;
   savedLines: string[];
   readOnly: boolean;
@@ -224,6 +228,20 @@ export function NotepadCodeMirrorPane({
     // Mount per pane lifecycle; configuration updates flow through Effects/Compartments below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paneIndex, compartments]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    let active = true;
+    const setSyntax = (extensions: import("@codemirror/state").Extension) => {
+      if (active && viewRef.current === view) view.dispatch({ effects: compartments.syntax.reconfigure(extensions) });
+    };
+    setSyntax([]);
+    if (syntaxPath) void languageForPath(syntaxPath).then((support) => {
+      if (support) setSyntax([support.language, codeSyntaxHighlighting]);
+    }, () => { /* Keep the editable plain-text view if the grammar cannot load. */ });
+    return () => { active = false; };
+  }, [syntaxPath, compartments, paneIndex]);
 
   useEffect(() => {
     // Fast native/WebDriver key streams can update CodeMirror between React

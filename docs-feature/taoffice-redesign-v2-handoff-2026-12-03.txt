@@ -91,3 +91,81 @@ Browser 证据根目录为 /data-raw-hdd/taoffice-linux-evidence-20261203/。
 3. Linux 先运行受影响的单测、模块生产构建、pnpm check:refactor 及 QA 目录门禁，再跑受影响的 Browser、匹配签名 Native、ui-contract 和完整 crash-regression。保留源码、模块与核心构建身份、选集和用例摘要、截图、原件及 runner_receipt.json。静态门禁命令为 PYTHONPATH=.agents/skills/qa-ui-auto/scripts python -m qa_ui_auto audit --gate。
 
 4. 多项 Linux 功能通过后，按原交接约定通过 qa-ui-auto-platforms.yml 合批验证 Windows 和 macOS，并收集发布所需 Linux 托管证据。GitHub 运行 47003668827 对应旧 SHA 0c2b049f9，终态为失败。交接时按 aa34a865d 查询未返回 Actions 运行。平台实测、Microsoft 365 原应用继续编辑、V-05 性能、V-06 四目标包和 G1～G11 匹配源码发布回执仍待补齐。工作流记录见 https://github.com/engcapa/taomni/actions/runs/47003668827 。
+
+七、06102ec5e 当前候选复验
+
+当前源码候选为 `06102ec5e`。已使用离线 `ppt-wasm` 生成物完成 Word、Excel、PPT、PDF、Project、Image、Video、Visio 八个模块的生产前端构建，并通过 stage.py 重新生成八个 Linux x86_64 签名包。八个 `provenance.json` 的 `sourceSha` 均为 `06102ec5e0ed852345cf947d8d5a4057caa3ecb7`。核心 QA release 在与 Native 测试相同的本地信任配置 mount 下重建，身份记录位于 `src-tauri/target/qa-ui-auto/release/taomni.qa-identity.json`。
+
+当前本地证据位于 `/tmp/taoffice-open-workspaces.ci91tzk7/`。
+
+  `focused-current/run-20261203-194806-392717620/`　菜单、Excel、Notepad 和 PPT 组合专项。5/6 通过，NP-102、NP-105、TAOFFICE-125、TAOFFICE-160、UIC-011 通过。TAOFFICE-159 在组合运行第 90 步出现一次缩略图计数时序失败，失败截图实际显示三张缩略图。
+  `ppt-159-current/run-20261203-195716-284825075/`　使用同一当前源码、核心身份和八个当前签名包单独重跑 TAOFFICE-159，1/1 通过。覆盖 PPT 说明文字、演讲者备注、复制和重排、缩略图与画布右键、新建和删除、隐藏与取消隐藏、撤销和重做、从头及当前页放映、保存重开、图片和分组保留。
+
+`pnpm check:refactor` 通过，QA `audit --gate` 通过，PPT 可见性和包读写单测 2 个文件共 19 项通过。本轮仅做本地 Native 验证，未上传 GitHub。组合运行中的 TAOFFICE-159 时序失败保留在原始回执中，单独重跑通过后按可复现性区分为环境时序问题，后续若再次出现需继续保留并诊断。
+
+下一批按 §6.2 进入 Word 正文、表格和图片右键及跨段选区，随后补 Excel 选区、行列和工作表标签的 WPS 对照。每个阶段完成后继续提交本地 checkpoint。
+
+八、后续执行口径与上一轮回归
+
+按本轮用户要求，后续 UI 验证只在本机运行 Native，按阶段本地提交 checkpoint。第七节候选的 127 项 Linux 回归在执行期间源码发生变化，报告为 73 通过、54 失败。其中 51 项签名夹具因源码身份不匹配在初始化阶段退出，两项缺少 Calculator 签名目录。TC-EXPLORER-010 在回收站撤销入口等待超时，旧基线有同一失败。原始报告为 regression-current/run-20261203-201132-976681771，source stable 为 False。
+
+九、Word 样式库与跨段选择 Native checkpoint
+
+本轮候选提交为 351400a7c。Word 开始页沿 WPS Writer 的横向样式库和 Microsoft Word 样式库原型，显示当前 DOCX 的正文、标题 1、标题 2 快速样式，并保留完整样式下拉列表。文件组移到功能区命令末端，避免遮挡字体、段落和样式命令。TC-TAOFFICE-114 在签名 taoffice-word 0.6.21 上执行样式预览、键盘应用、撤销、原路径保存、重开和字体/段落读回。TC-TAOFFICE-164 在同一签名候选上执行跨段原生选区、一次替换、撤销重做、保存和 OOXML 读回。两项 Native 均通过，回执和截图在 /data-raw-hdd/taoffice-linux-evidence-20261203/word-home-351400a7c/，运行 run-20261203-233725-376419049，源码稳定为 true。
+
+WPS 对照使用同一 planning-notes.docx。跨段替换后独立读回仍有 5 个正文段落，表格四个单元格文字不变，末段的粗体和斜体 run 保留。WPS 继续编辑后读回记录在 word-home-351400a7c/wps-readback.json。Microsoft 样式库原型截图和拼接对照图保存在该证据目录。
+
+当前阶段只做本地 Native 验证，没有启动 GitHub workflow。此前 127 项回归的 source stable: False 记录仍只作为历史失败证据，本轮未将其改写为通过。已清理 /tmp/taoffice-open-workspaces.ci91tzk7 中旧的大型回归和签名包，仅保留本轮小型运行日志、离线 PPT 构建输入和必要脚本。生成的 QA Rust 目标目录仍约 5.5 GiB，后续构建前继续复用或转移到空间更宽裕的挂载点，避免重复下载与积累。
+
+十、Excel 标题菜单及 PPT 图片层级 Native checkpoint（2026-12-04）
+
+产品候选 3185f04a7，本机签名 Excel 0.4.27、PPT 0.3.29。三个专项在同一 Linux Native 会话序列通过，0 失败、0 跳过、identity_stable=true。回执 receipt-run-20261204-065734-783161060，归档 /data-raw-hdd/taoffice-linux-evidence-20261204/final/run-20261204-065734-783161060/。TC-157 覆盖区域筛选、隐藏与恢复行、取消列宽及焦点。TC-160 核对移动、删除、撤销后表序、合并、公式及原始表和媒体。TC-156 对照 WPS 图片菜单，按显示页顺序解析第 1 页，读回九个顶层对象先置顶再置底的完整顺序，并核对组合对象和 PNG。置底后目标被矩形遮挡，用保留焦点上的 Shift+F10 继续操作。
+
+WPS 用 TC-160 的保存件继续编辑。双击第一个表签后表名在原位全选，键入 WPS Renamed，Enter 后保存。独立解析 workbook.xml 得到 WPS Renamed、Output、Summary、Sheet1。原型截图在 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-tabs/。visible-commands.csv 已清除三条 Browser 专项在 Linux Native 列的误登记。861 行仍需按命令补齐。
+
+十一、表签原位编辑与 WPS 复存（2026-12-04）
+
+产品候选 650597385，签名 Excel 0.4.28。在 Linux Native 双击表签后核对全名选中、Esc 取消和回焦，输入重名后原位纠正，再用 Enter 提交。TC-157 直接读回新表名后关闭并重开同一路径。证据目录 /data-raw-hdd/taoffice-linux-evidence-20261204/，其中 tab-retry/run-20261204-073041-179975510 为 1/1 通过，identity_stable=true。组合轮 tab-native/run-20261204-072414-111908548 为 2/4，Notepad 102、105 通过，157 等待保存完成超时，160 的 WebDriver 启动超时。本轮将 TC-157 的原路径保存等待期限统一为 55 秒，继续要求已保存状态及 OOXML 内容均正确。
+
+WPS 表格复存后读回四张表、Summary!B3:C3、Output!C5 的 5100 和 G5 公式，见 wps-tabs/readback.json。WPS 演示打开 TC-156 保存的置底演示稿，插入一页并复存，首页九个顶层对象的 ID 顺序为 5、6、7、8、9、10、11、12、4，嵌入 PNG 摘要与原图一致，见 wps-ppt/readback.json。表签的 WPS 与 TaOffice 实机截图以及 Microsoft 365 Excel 官方操作说明链接位于 docs-feature/taoffice-research/wps-linux-20261203/README.md。
+
+
+十二、Excel 表签加号与行列标题菜单对齐（2026-12-04）
+
+产品候选 f65cff7ff，将 Excel 工作表标签条最右侧新增加号入口，对齐 WPS 与 Microsoft Excel 的 New Sheet 操作。键盘从当前标签按 Tab 到加号并按 Enter，新工作表追加在最后、选择 Sheet2、焦点落到 A1。TC-TAOFFICE-166 覆盖撤销、重做、编辑、原路径保存、独立 OOXML 读回和原有表格媒体保留。TC-TAOFFICE-162 的 Browser 路径同步更新为 SalesTemplate 的五张表顺序，但本轮 UI 验证仍只认 Native。
+
+TC-TAOFFICE-165 新增 WPS 实机核对的行列标题操作。它在 quarterly.xlsx 的表格外输入 D5=7、E5=公式 D5*2，执行行上方/下方插入、删除，以及列左侧/右侧插入、删除，核对 F6 公式与 14 的缓存结果、撤销重做、B36/N36 首屏外单元格和源表 A1:C3。WPS 截图及读回在 docs-feature/taoffice-research/wps-linux-20261203/sheets/header-structure.png 与 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-header/readback.json。Microsoft Excel 官方说明确认底部 New Sheet 加号入口，链接和 WPS 对照已写入研究 README。生产前端构建、12 项相关单测、refactor、UI lint、QA audit 均通过。签名 Excel 0.4.29 已由本机候选构建，TC-165/166 Native 排在全量本机回归之后，尚未取得最终执行回执。
+
+十三、工作区主菜单、整行整列清除及本地回归（2026-12-04）
+
+Linux 签名候选 f65cff7ff 通过 TC-125 和 TC-167，回执 receipt-run-20261204-095847-825345820，2/2 通过、源码身份稳定。在八个空工作区检查工具栏首按钮、「文件 → 打开」、空的窗口菜单和逐级 Esc 回焦。打开实际 Word 文档后核对窗口菜单的已选文件名并切回。Notepad 打开 notes.txt 后仅有一个主菜单按钮，九个分类按序排列，通过「视图 → 缩放」将文本从 100% 放大到 108% 后恢复。首次运行 receipt-run-20261204-095232-020112286 的两个失败已保留，分别是精确文件名断言包含勾选标记、Notepad 编辑器挂载之前过早统计按钮。最新用例提交 f41f258a2。
+
+Excel 0.4.30 的标题清除调整提交 1028dd21b。行列右键清除以及选择标题后按 Delete 都从工作簿读取整条选区中已存储的内容，包括隐藏与远端单元格，按一次撤销事务执行。含受保护的表头或超出编辑限额时不提交部分更改。WPS 还原并读回季度工作簿，整行清除移除 B35/M35，撤销后改为清除 M 列只移除 M35。证据在 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-clear/。整行／整列复制、剪切、粘贴仍需补齐跨视口语义。TC-165/166 的首次实测未打开目标文件，因对应样本缺少用例登记，已在 0e055dab5 修复夹具。
+
+较早产品候选 650597385 的 129 项 Linux Native 回归源码稳定，回执 receipt-run-20261204-073307-252641554。114 通过、15 失败、0 跳过。crash-regression 32/43 通过，ui-contract 82/86 通过。四项在操作期间失败，涉及归档恢复、Word 安装验签、Project 导入和 Visio 另存。其余十一项在 WebDriver 初始化时断连。各例首次失败与桌面快照保存在 /data-raw-hdd/taoffice-linux-evidence-20261204/contracts-and-crashes/。
+
+十四、Excel 选区统计与菜单专项回执（2026-12-04）
+
+候选 0ccfb9823 的 Excel 0.4.31 在 Linux Native 通过 TC-016/165/166/168，回执 receipt-run-20261204-103241-590834494。候选 f60aebb2f 的 Excel 0.4.32 通过 TC-125/165/166/167/168/169，6 通过、0 失败、0 跳过，回执 receipt-run-20261204-110014-841586771。两次回执源码身份均稳定。TC-169 在相同季度工作簿核对 A1:C3 和完整 B 列，包括当前视口外 B35 的文本。WPS 与 TaOffice 对照截图在 docs-feature/taoffice-research/wps-linux-20261203/sheets/ 的 selection-statistics.png 和 taoffice-selection-statistics.png。原始全屏截图在 /data-raw-hdd/taoffice-linux-evidence-20261204/selection-stable/。
+
+第十三节旧候选 650597385 首轮失败的 15 项在同一候选重跑均通过，源码身份稳定。归档恢复改用本机 SSD 后通过（101416-272389972）。Word 安装、Project 导入、Visio 另存分别见 101513-800346260、101800-931882670、102003-595169958。11 项 WebDriver 会话重跑见 102135-533881454。原始失败及重跑回执保留在同一证据根的 contracts-and-crashes、recheck-* 目录。
+
+十五、整行复制与整列剪切专项（2026-12-04）
+
+候选 8c2c8240b、签名 Excel 0.4.33 在本机 Linux Native 通过 TC-160/168/169/170，4 通过、0 失败、0 跳过，源码身份稳定。回执 receipt-run-20261204-114747-578556476。TC-170 对同一 quarterly.xlsx 复制第 35 行到第 36 行，核对 B36、M36 和 N36；再剪切 M 列到 O 列，核对源列清空、两行公式跟随、撤销、重做、原路径保存与重开。WPS 对照原件见 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-band-clipboard/row-copy.xlsx 和 column-cut.xlsx。两端都得到 N36=LEN(O36)、O36=Beyond L。跨工作表剪切的外部依赖重写、格式和超大稀疏选区尚待单独验收。
+
+十六、Notepad 标题、高亮和 Excel 剪贴板（2026-12-04）
+
+Notepad 独立工作区删除了独占一行的 Tao Notepad 文字，保留工作区的无障碍名称。TC-NP-108 核对空工作区、文档顶部坐标、文件标签下的第一个菜单按钮、Esc 回焦和编辑。Notepad 复用 Code Workspace 的按需语言解析器和主题色，提供 16 种语言模式，自动按文件名识别。通过「三 → 视图 → 语法高亮」切换当前文档，两个分屏同步。TC-NP-109 打开真实 sample.ts，检查关键字的实际颜色，按方向键选纯文本，再将 Python 应用于两个分屏。Excel 0.4.34 在「开始」页最左侧和「三 → 编辑」提供复制、剪切和粘贴。
+
+本机签名候选 89663a7fa 的回执 receipt-run-20261204-124800-182728739 包含 TC-NP-108、TC-167、170、171 四项通过。TC-NP-109 首轮以 Enter 激活了子菜单当前选中的「自动识别」。修正用例为向下选中「纯文本」后按 Enter，同一桌面二进制重跑通过，回执 receipt-run-20261204-125648-476217896。两份回执 identity_stable=true。原始截图及失败保存在 /data-raw-hdd/taoffice-linux-evidence-20261204/highlight-native/ 与 highlight-language-retry/。Notepad 相关 135 项和 Excel 69 项单测通过。
+
+TC-NP-110 在同一 Linux Native 桌面候选 89663a7fa 逐一选择 16 种语言，每次输入对应样本并断言语法标记与正文的实际颜色有别，最后切换纯文本并核对源码。回执 receipt-run-20261204-133427-872150813，1 项通过，identity_stable=true。独立证据在 /data-raw-hdd/taoffice-linux-evidence-20261204/language-plain。
+
+Excel 0.4.35 候选 7e0fad423 在 Linux Native 通过 TC-170/171，回执 receipt-run-20261204-133614-601891171，源码身份稳定。TC-170 另核对指向空白 M99/M100 的两条公式在剪切 M 列到 O 列后改指 O99/O100，保存后从原始 quarterly.xlsx 读取两条公式。WPS 对照保存件位于 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-empty-reference/。
+
+十七、工作表合并菜单与本机回执（2026-12-04）
+
+候选 dbd87766e，签名 Excel 0.4.36，TC-160/170/171/172 全部通过，回执 receipt-run-20261204-140037-686700303，identity_stable=true。TC-172 核对两个入口、Esc 回焦、按行保留 North/South、普通合并与居中的实际差异、Ctrl+M、撤销重做和季度原件 XML。71 项 Excel 单测通过。WPS 和 TaOffice 的菜单截图见研究目录 sheets/merge-options.webp 与 sheets/taoffice-merge-options.webp。
+
+旧候选 f60aebb2f 的 129 项 crash-regression 和 ui-contract Linux Native 用例全部取得同候选通过回执。13 份首轮报告见 stable-regression-1 至 -13。第九分片的一项焦点重跑见 stats-menu-focus-retry，第十二分片的 15 项重跑见 stable-dlg-retry-1 至 -4 及 stable-ssd-dlg-1 至 -3。三项对话框重跑使用本机 SSD，保留原有断言。所有报告均在 /data-raw-hdd/taoffice-linux-evidence-20261204。

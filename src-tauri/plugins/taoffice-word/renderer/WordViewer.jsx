@@ -180,7 +180,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
         { label: label("实际大小 (100%)", "Actual size (100%)"), onClick: () => setZoom(100) },
       ] }]}
       groupsByTab={[
-        { id: "home", label: label("开始", "Home"), groups: [...(canEdit ? [{
+        { id: "home", label: label("开始", "Home"), fileGroupLast: true, groups: [...(canEdit ? [...format.groups, {
           label: label("编辑", "Editing"),
           content: <div className="taoffice-word-edit-tools">
             <Button ref={toggle} data-testid="taoffice-word-edit" aria-pressed={editMode}
@@ -196,7 +196,7 @@ function LoadedWord({ source, document: originalDocument, preview: initialPrevie
               {label("恢复草稿…", "Recover draft…")}
             </Button>}
           </div>,
-        }, ...format.groups] : []), wordFindGroup({ finder, platform: source.platform, canEdit, enterEdit: () => setEditMode(true), label })] },
+        }] : []), wordFindGroup({ finder, platform: source.platform, canEdit, enterEdit: () => setEditMode(true), label })] },
         wordLayoutTab({ model, paragraph: selectedParagraph, draft, canEdit, label }),
         { id: "review", label: label("审阅", "Review"), groups: review.groups },
         { id: "view", label: label("视图", "View"), groups: [{

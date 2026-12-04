@@ -14,6 +14,7 @@ export function NotepadSplitPanes({
   syncScrollH,
   activePane,
   content,
+  syntaxPath,
   savedLines,
   readOnly,
   wrap,
@@ -47,6 +48,7 @@ export function NotepadSplitPanes({
   syncScrollH?: boolean;
   activePane: 0 | 1;
   content: string;
+  syntaxPath?: string | null;
   savedLines: string[];
   readOnly: boolean;
   wrap: boolean;
@@ -106,7 +108,7 @@ export function NotepadSplitPanes({
           paneIndex={0}
           testId="viewer-editor"
           content={content}
-          savedLines={savedLines}
+          syntaxPath={syntaxPath} savedLines={savedLines}
           readOnly={readOnly}
           wrap={wrap}
           showLineNumbers={showLineNumbers}
@@ -141,7 +143,7 @@ export function NotepadSplitPanes({
               paneIndex={1}
               testId="notepad-editor-secondary"
               content={content}
-              savedLines={savedLines}
+              syntaxPath={syntaxPath} savedLines={savedLines}
               readOnly={readOnly}
               wrap={wrap}
               showLineNumbers={showLineNumbers}

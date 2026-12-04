@@ -1,5 +1,10 @@
 export const WORD_PARAGRAPH_EDITOR = "[data-word-paragraph]";
 
+function paragraphField(node) {
+  const element = node?.nodeType === 1 ? node : node?.parentElement;
+  return element?.closest?.(WORD_PARAGRAPH_EDITOR) ?? null;
+}
+
 export function wordParagraphEditor(surface, index) {
   return surface?.querySelector(`[data-word-paragraph="${index}"]`);
 }
@@ -19,6 +24,50 @@ export function wordParagraphSelection(editor) {
     direction: selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset ? "forward" : "backward" };
 }
 
+function localOffset(field, node, offset) {
+  const range = field.ownerDocument.createRange();
+  range.selectNodeContents(field);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+
+export function wordDocumentSelection(surface) {
+  const selection = surface?.ownerDocument.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  const first = paragraphField(range.startContainer);
+  const last = paragraphField(range.endContainer);
+  if (!first || !last || first === last || !surface.contains(first) || !surface.contains(last)) return null;
+  const start = localOffset(first, range.startContainer, range.startOffset);
+  const end = localOffset(last, range.endContainer, range.endOffset);
+  return { index: Number(first.dataset.wordParagraph), endIndex: Number(last.dataset.wordParagraph), start, end };
+}
+
+// WebKit clamps Selection.modify and setBaseAndExtent to one editing host.
+// Share the host only while moving the selection. Text and IME events then
+// continue to belong to the focused paragraph.
+export function moveWordSelection(surface, move) {
+  const selection = surface.ownerDocument.getSelection();
+  const anchor = [selection.anchorNode, selection.anchorOffset];
+  const focus = [selection.focusNode, selection.focusOffset];
+  surface.contentEditable = "true";
+  try {
+    move(selection);
+    if (![selection.anchorNode, selection.focusNode].every(node => {
+      const field = paragraphField(node);
+      return field?.getAttribute("contenteditable") === "true" && surface.contains(field);
+    })) selection.setBaseAndExtent(...anchor, ...focus);
+  } finally {
+    surface.removeAttribute("contenteditable");
+  }
+  const field = paragraphField(selection.anchorNode);
+  if (field && field === paragraphField(selection.focusNode) && field !== surface.ownerDocument.activeElement) {
+    const endpoints = [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset];
+    field.focus({ preventScroll: true });
+    selection.setBaseAndExtent(...endpoints);
+  }
+}
+
 export function wordSelectedPictureSides(editor) {
   const selection = editor.ownerDocument.getSelection();
   if (!selection?.rangeCount) return undefined;
@@ -34,7 +83,7 @@ export function wordSelectedPictureSides(editor) {
   return sides;
 }
 
-function textPoint(editor, offset) {
+export function wordParagraphPoint(editor, offset) {
   const walker = editor.ownerDocument.createTreeWalker(editor, editor.ownerDocument.defaultView.NodeFilter.SHOW_TEXT);
   let last;
   while (walker.nextNode()) {
@@ -51,7 +100,7 @@ export function setWordParagraphSelection(editor, start, end = start, direction 
     editor.setSelectionRange(start, end, direction);
     return;
   }
-  const anchor = textPoint(editor, direction === "backward" ? end : start);
-  const focus = textPoint(editor, direction === "backward" ? start : end);
+  const anchor = wordParagraphPoint(editor, direction === "backward" ? end : start);
+  const focus = wordParagraphPoint(editor, direction === "backward" ? start : end);
   editor.ownerDocument.getSelection()?.setBaseAndExtent(...anchor, ...focus);
 }

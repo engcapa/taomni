@@ -17097,6 +17097,8 @@ TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、
 TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径，并检查另存和原文件。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
+TC-TAOFFICE-168 覆盖整行和整列清除内容、跨视口单元格、撤销及原件读回。
+TC-TAOFFICE-170 核对行列标题菜单的整行复制和整列剪切、屏外单元格、相对公式和跟随移动的依赖公式、撤销重做及原路径重开。
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、工作表和结构化表的列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
 TC-TAOFFICE-074 覆盖加密 PDF 表单原路径保存、密码拒绝、权限保留和同路径读回。
 TC-TAOFFICE-079/080 覆盖 PDF 涂黑与清理的权限提示、键盘标记、原件备份确认、完整重写后的页序和表单值，以及恢复上一版本。
@@ -17573,6 +17575,9 @@ controls:
   - id: taoffice-ppt-canvas-box
     selector: '[data-testid="taoffice-ppt-canvas-box"]'
     kind: interactive
+    aliases:
+    - '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:first-child > [data-testid="taoffice-ppt-canvas-box"]'
+    - '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:last-child > [data-testid="taoffice-ppt-canvas-box"]'
   - id: taoffice-ppt-canvas-resize
     selector: '[data-testid="taoffice-ppt-canvas-resize"]'
     kind: interactive
@@ -17940,6 +17945,9 @@ controls:
   - id: taoffice-menu-window
     selector: '[data-testid="taoffice-menu-window"]'
     kind: interactive
+  - id: taoffice-menu-active-window
+    selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]'
+    kind: interactive
   - id: taoffice-menu-open
     selector: '[data-testid="taoffice-menu-open"]'
     kind: interactive
@@ -18198,6 +18206,12 @@ controls:
   - id: taoffice-excel-grid
     selector: '[data-testid="taoffice-excel-grid"]'
     kind: display
+  - id: taoffice-excel-clear-selection
+    selector: '[data-testid="taoffice-excel-clear-selection"]'
+    kind: interactive
+  - id: taoffice-excel-selection-status
+    selector: '[data-testid="taoffice-excel-selection-status"]'
+    kind: display
   - id: taoffice-excel-calculation
     selector: '[data-testid="taoffice-excel-calculation"]'
     kind: display
@@ -18224,6 +18238,24 @@ controls:
     kind: interactive
   - id: taoffice-excel-context-sort
     selector: '[data-testid="taoffice-excel-context-sort"]'
+    kind: interactive
+  - id: taoffice-excel-home-copy
+    selector: '[data-testid="taoffice-excel-home-copy"]'
+    kind: interactive
+  - id: taoffice-excel-home-cut
+    selector: '[data-testid="taoffice-excel-home-cut"]'
+    kind: interactive
+  - id: taoffice-excel-home-paste
+    selector: '[data-testid="taoffice-excel-home-paste"]'
+    kind: interactive
+  - id: taoffice-excel-menu-copy
+    selector: '[data-testid="taoffice-excel-menu-copy"]'
+    kind: interactive
+  - id: taoffice-excel-menu-cut
+    selector: '[data-testid="taoffice-excel-menu-cut"]'
+    kind: interactive
+  - id: taoffice-excel-menu-paste
+    selector: '[data-testid="taoffice-excel-menu-paste"]'
     kind: interactive
   - id: taoffice-excel-row-header
     selector: '[data-testid="taoffice-excel-row-header"]'
@@ -18261,6 +18293,9 @@ controls:
   - id: taoffice-excel-row-height
     selector: '[data-testid="taoffice-excel-row-height"]'
     kind: interactive
+  - id: taoffice-excel-copy-error
+    selector: '[data-testid="taoffice-excel-copy-error"]'
+    kind: display
   - id: taoffice-excel-row-clear
     selector: '[data-testid="taoffice-excel-row-clear"]'
     kind: interactive
@@ -18327,6 +18362,12 @@ controls:
   - id: taoffice-excel-sheet-rename-dialog
     selector: '[data-testid="taoffice-excel-sheet-rename-dialog"]'
     kind: display
+  - id: taoffice-excel-sheet-add
+    selector: '[data-testid="taoffice-excel-sheet-add"]'
+    kind: interactive
+  - id: taoffice-excel-tab-name
+    selector: '[data-testid="taoffice-excel-tab-name"]'
+    kind: interactive
   - id: taoffice-excel-sheet-rename-input
     selector: '[data-testid="taoffice-excel-sheet-rename-input"]'
     kind: interactive
@@ -18406,6 +18447,30 @@ controls:
     optional: true
   - id: taoffice-excel-merge
     selector: '[data-testid="taoffice-excel-merge"]'
+    kind: interactive
+  - id: taoffice-excel-merge-options-menu
+    selector: '[data-testid="taoffice-excel-merge-options-menu"]'
+    kind: display
+  - id: taoffice-excel-merge-options
+    selector: '[data-testid="taoffice-excel-merge-options"]'
+    kind: interactive
+  - id: taoffice-excel-merge-center
+    selector: '[data-testid="taoffice-excel-merge-center"]'
+    kind: interactive
+  - id: taoffice-excel-merge-cells
+    selector: '[data-testid="taoffice-excel-merge-cells"]'
+    kind: interactive
+  - id: taoffice-excel-merge-across
+    selector: '[data-testid="taoffice-excel-merge-across"]'
+    kind: interactive
+  - id: taoffice-excel-merge-unmerge
+    selector: '[data-testid="taoffice-excel-merge-unmerge"]'
+    kind: interactive
+  - id: taoffice-excel-menu-format
+    selector: '[data-testid="taoffice-excel-menu-format"]'
+    kind: interactive
+  - id: taoffice-excel-menu-merge
+    selector: '[data-testid="taoffice-excel-menu-merge"]'
     kind: interactive
   - id: taoffice-excel-decimal-increase
     selector: '[data-testid="taoffice-excel-decimal-increase"]'
@@ -18895,6 +18960,9 @@ controls:
   - id: taoffice-word-align-both
     selector: '[data-testid="taoffice-word-align-both"]'
     kind: interactive
+  - id: taoffice-word-style-gallery
+    selector: '[data-testid="taoffice-word-style-gallery"]'
+    kind: display
   - id: taoffice-word-paragraph-style
     selector: '[data-testid="taoffice-word-paragraph-style"]'
     kind: interactive
@@ -20247,6 +20315,9 @@ controls:
   - id: file-open-html-scripts
     selector: '[data-testid="file-open-html-scripts"]'
     kind: interactive
+  - id: file-open-with-notepad
+    selector: '[data-testid="file-open-with-notepad"]'
+    kind: interactive
   - id: file-open-with-taomni
     selector: '[data-testid="file-open-with-taomni"]'
     kind: interactive
@@ -20707,6 +20778,66 @@ controls:
   - id: notepad-editor-secondary
     selector: '[data-testid="notepad-editor-secondary"]'
     kind: display
+  - id: notepad-menu-item-view.toggleSplit
+    selector: '[data-testid="notepad-menu-item-view.toggleSplit"]'
+    kind: interactive
+  - id: notepad-menu-syntax
+    selector: '[data-testid="notepad-menu-syntax"]'
+    kind: interactive
+  - id: notepad-syntax-auto
+    selector: '[data-testid="notepad-syntax-auto"]'
+    kind: interactive
+  - id: notepad-syntax-plain
+    selector: '[data-testid="notepad-syntax-plain"]'
+    kind: interactive
+  - id: notepad-syntax-cpp
+    selector: '[data-testid="notepad-syntax-cpp"]'
+    kind: interactive
+  - id: notepad-syntax-css
+    selector: '[data-testid="notepad-syntax-css"]'
+    kind: interactive
+  - id: notepad-syntax-go
+    selector: '[data-testid="notepad-syntax-go"]'
+    kind: interactive
+  - id: notepad-syntax-html
+    selector: '[data-testid="notepad-syntax-html"]'
+    kind: interactive
+  - id: notepad-syntax-java
+    selector: '[data-testid="notepad-syntax-java"]'
+    kind: interactive
+  - id: notepad-syntax-js
+    selector: '[data-testid="notepad-syntax-js"]'
+    kind: interactive
+  - id: notepad-syntax-json
+    selector: '[data-testid="notepad-syntax-json"]'
+    kind: interactive
+  - id: notepad-syntax-md
+    selector: '[data-testid="notepad-syntax-md"]'
+    kind: interactive
+  - id: notepad-syntax-php
+    selector: '[data-testid="notepad-syntax-php"]'
+    kind: interactive
+  - id: notepad-syntax-py
+    selector: '[data-testid="notepad-syntax-py"]'
+    kind: interactive
+  - id: notepad-syntax-rs
+    selector: '[data-testid="notepad-syntax-rs"]'
+    kind: interactive
+  - id: notepad-syntax-sql
+    selector: '[data-testid="notepad-syntax-sql"]'
+    kind: interactive
+  - id: notepad-syntax-ts
+    selector: '[data-testid="notepad-syntax-ts"]'
+    kind: interactive
+  - id: notepad-syntax-tsx
+    selector: '[data-testid="notepad-syntax-tsx"]'
+    kind: interactive
+  - id: notepad-syntax-xml
+    selector: '[data-testid="notepad-syntax-xml"]'
+    kind: interactive
+  - id: notepad-syntax-yaml
+    selector: '[data-testid="notepad-syntax-yaml"]'
+    kind: interactive
   - id: notepad-menu-view
     selector: '[data-testid="notepad-menu-view"]'
     kind: interactive
@@ -20718,6 +20849,9 @@ controls:
     kind: interactive
   - id: notepad-menu-group-zoom
     selector: '[data-testid="notepad-menu-group-zoom"]'
+    kind: interactive
+  - id: notepad-menu-item-view-zoom-reset
+    selector: '[data-testid="notepad-menu-item-view.zoomReset"]'
     kind: interactive
   - id: notepad-menu-item-view-zoom-in
     selector: '[data-testid="notepad-menu-item-view.zoomIn"]'
@@ -20926,3 +21060,7 @@ TC-TAOFFICE-157 和 162 核对微软销售模板的五列合并标题、跨合�
 TC-TAOFFICE-158 至 161 从独立工作区的系统选择器打开真实文件。Word 用微软成本表执行查找替换、居中、改价和撤销重做；PPT 在 POI 裁剪图片上加入文本框与演讲者备注；Excel 在微软销售表改销量、计算合计并设置粗体。独立解包核对修改、图像、表格与版式，随后重开原件。三组用例还覆盖表格金额的选区批注、带图幻灯片的复制和重排、系统剪贴板四格批量粘贴与整次撤销，以及已有合计公式的重算。边界用例在 127 MiB 设置下验证拒绝，将上限调回 128 MiB 后编辑同一份恰好 128 MiB 的带图 DOCX 并核对五个媒体部件、纸面上的实际图像像素及原图在文档内的宽高。
 
 TC-TAOFFICE-153、158 核对 Word 编辑页的悬挂项目符号。158 在微软成本表内用 Enter 续写交付项，保存重开后核对新增行、15 个圆点和原始编号定义。
+
+TC-TAOFFICE-163/164 覆盖 Word 跨段选择、替换、撤销和重做。164 通过签名桌面模块保存原件，独立核对段落数量、保留文字的字形和原表格，再重开同一路径。
+
+TC-TAOFFICE-114 核对「开始 → 样式」的正文、标题 1、标题 2 预览，以及文档的其他段落样式、撤销和原路径重开。

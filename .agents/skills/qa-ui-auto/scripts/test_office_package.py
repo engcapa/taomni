@@ -115,3 +115,17 @@ def test_check_package_rejects_wrong_slide_visibility_or_notes(tmp_path):
 
     with pytest.raises(StepError, match=r"Slide 1 \(ppt/slides/slide2\.xml\) notes"):
         check_package(saved, reference, {"file": "saved.pptx", "slides": [{"index": 1, "notes": ["Original note"]}]})
+
+
+def test_top_level_picture_order_includes_groups_and_ignores_metadata():
+    from qa_ui_auto.fixtures.file_open_files import TAOFFICE_ASSETS
+
+    source = TAOFFICE_ASSETS / "54542_cropped_bitmap.pptx"
+    order = ["6", "5", "7", "8", "9", "10", "11", "12", "4"]
+    args = {"slides": [{"index": 1, "object_order": order}]}
+    assert check_package(source, source, args)[0]["object_order"] == order
+
+    # Keep the picture order the same while moving the last picture above the group.
+    args["slides"][0]["object_order"] = [*order[:-2], "4", "12"]
+    with pytest.raises(StepError, match="object order"):
+        check_package(source, source, args)

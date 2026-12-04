@@ -57,7 +57,10 @@ export function moveInSheet(event, current, dimensions) {
     case "PageUp": nextRow -= ROWS; break;
     case "PageDown": nextRow += ROWS; break;
     case "Home": nextColumn = 0; if (event.ctrlKey || event.metaKey) nextRow = 0; break;
-    case "End": nextColumn = columns - 1; if (event.ctrlKey || event.metaKey) nextRow = rows - 1; break;
+    case "End":
+      nextColumn = dimensions.usedEnd?.column ?? columns - 1;
+      if (event.ctrlKey || event.metaKey) nextRow = dimensions.usedEnd?.row ?? rows - 1;
+      break;
     default: return null;
   }
   const direction = Math.sign(nextRow - row);
@@ -84,4 +87,13 @@ export function tsv(cells, start, end) {
     rows.push(values.join("\t"));
   }
   return rows.join("\n");
+}
+
+export function decodeAddress(value) {
+  const match = /^([A-Z]+)(\d+)$/.exec(value);
+  if (!match) throw new Error("Invalid workbook range address.");
+  return {
+    row: Number(match[2]) - 1,
+    column: Array.from(match[1]).reduce((index, char) => index * 26 + char.charCodeAt(0) - 64, 0) - 1,
+  };
 }

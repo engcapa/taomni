@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { NOTEPAD_COMMAND_CATALOG } from "../../../lib/notepad/commands/catalog";
 
 const FORBIDDEN_LABELS = [
-  "Language",
   "User Defined Language",
   "UDL",
   "Plugins",
@@ -16,7 +15,6 @@ const FORBIDDEN_LABELS = [
   "Context Menu Config",
   "Code Folding",
   "Auto-Completion",
-  "Syntax Highlight",
   "Brace Matching",
   "Comment Line",
   "Auto-Indent",

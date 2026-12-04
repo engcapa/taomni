@@ -80,9 +80,6 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
   } : null;
   return <section data-testid="document-workspace" data-workspace={workspace} aria-label={name}
     hidden={!workspace} className="min-w-0 min-h-0 flex-1 flex-col" style={{ display: workspace ? "flex" : "none" }}>
-    {workspace === "notepad" && <div className="flex items-center gap-2 px-2 py-1 border-b border-[var(--taomni-divider)]">
-      <span className="text-ui-body font-semibold">{name}</span>
-    </div>}
     {workspace && workspace !== "notepad" && !toolbarSlot && <WorkspaceToolbar workspace={workspace}>
       <WorkspaceMenu key={workspace} actions={actions} />{openButton}
     </WorkspaceToolbar>}

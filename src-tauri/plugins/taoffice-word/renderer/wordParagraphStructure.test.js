@@ -72,6 +72,36 @@ describe("Word paragraph structure", () => {
     expect(changeWordParagraph(source, { kind: "split", index: 2, start: 0, end: 0 })).toBeNull();
   });
 
+  it("replaces consecutive paragraphs in one rewrite, retaining both end formats and pending edits", () => {
+    const file = openDocx(originalBytes);
+    const result = editWordStructure(file, new Map([[1, "New & plan"]]), {
+      kind: "replaceRange", index: 1, endIndex: 2, start: 6, end: 6, text: "<ok>",
+    });
+    expect(result.focus).toEqual({ index: 1, caret: 10 });
+    const saved = openDocx(saveDocxCopy(file, result.edits));
+    expect(saved.paragraphs).toHaveLength(file.paragraphs.length - 1);
+    expect(saved.paragraphs[1].text).toBe("New & <ok>approval is required.");
+    const model = wordFormatting(saved.xml);
+    const runs = model.children(model.nodes[1]).filter(node => node.localName === "r");
+    expect(runs.map(run => run.textContent)).toEqual(["New & <ok>", "approval is ", "required."]);
+    expect(model.child(model.child(runs[1], "rPr"), "i")).toBeTruthy();
+    expect(model.child(model.child(runs[2], "rPr"), "b")).toBeTruthy();
+  });
+
+  it("only merges sibling text paragraphs in the same story and preserves anchored content", () => {
+    const para = text => "<w:p><w:r><w:t>" + text + "</w:t></w:r></w:p>";
+    const cell = text => "<w:tc>" + para(text) + "</w:tc>";
+    const op = { kind: "replaceRange", index: 0, endIndex: 1, start: 1, end: 1, text: "" };
+    const same = wrap("<w:tbl><w:tr><w:tc>" + para("AA") + para("BB") + "</w:tc></w:tr></w:tbl>");
+    expect(editableParagraphs(changeWordParagraph(same, op).xml)[0].text).toBe("AB");
+    expect(changeWordParagraph(wrap("<w:tbl><w:tr>" + cell("AA") + cell("BB") + "</w:tr></w:tbl>"), op)).toBeNull();
+    for (const marker of ["<w:pPr><w:sectPr/></w:pPr>", '<w:commentRangeStart w:id="0"/>',
+      "<w:r><w:drawing/></w:r>", '<w:ins w:id="0"><w:r><w:t>review</w:t></w:r></w:ins>']) {
+      expect(changeWordParagraph(wrap(para("AA") + "<w:p>" + marker + "</w:p>" + para("BB")),
+        { ...op, endIndex: 2 })).toBeNull();
+    }
+  });
+
   it("folds current text and layout into the body and writes later edits against the new paragraphs", () => {
     const document = openDocx(originalBytes);
     const edits = new Map([[1, "Approval & terms"], [spacingKey(1), "360"]]);

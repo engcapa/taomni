@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-FOC-02, UI-KEY-04]
+ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -50,6 +50,74 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
 - assert_illustrated_picture: groups
 - screenshot: public-office-picture.png
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- assert_enabled: '[data-testid="taoffice-ppt-context-bring-front"]'
+- assert_enabled: '[data-testid="taoffice-ppt-context-send-back"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]', key: Shift+F10}
+- click: '[data-testid="taoffice-ppt-context-bring-front"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:last-child > [data-testid="taoffice-ppt-canvas-box"]', name: aria-label, matches: '.*Picture 4.*'}
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- assert_disabled: '[data-testid="taoffice-ppt-context-bring-front"]'
+- assert_enabled: '[data-testid="taoffice-ppt-context-send-backward"]'
+- assert_enabled: '[data-testid="taoffice-ppt-context-send-back"]'
+- click: '[data-testid="taoffice-ppt-context-send-backward"]'
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    preserve_parts: [ppt/media/image1.png]
+    preserve_xml:
+    - {part: ppt/slides/slide1.xml, xpath: .//p:grpSp}
+    slides:
+    - {index: 1, object_order: ['6', '7', '8', '9', '10', '11', '12', '4', '5']}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- assert_attribute: {selector: '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:last-child > [data-testid="taoffice-ppt-canvas-box"]', name: aria-label, matches: '.*Picture 4.*'}
+- right_click: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- assert_disabled: '[data-testid="taoffice-ppt-context-bring-front"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]', key: Shift+F10}
+- click: '[data-testid="taoffice-ppt-context-send-back"]'
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- assert_attribute: {selector: '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:first-child > [data-testid="taoffice-ppt-canvas-box"]', name: aria-label, matches: '.*Picture 4.*'}
+# The rectangle now covers the picture. Its retained keyboard focus opens the object menu.
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]', key: Shift+F10}
+- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- assert_disabled: '[data-testid="taoffice-ppt-context-send-back"]'
+- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
+- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_attribute: {selector: '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:last-child > [data-testid="taoffice-ppt-canvas-box"]', name: aria-label, matches: '.*Picture 4.*'}
+- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
+- assert_attribute: {selector: '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:first-child > [data-testid="taoffice-ppt-canvas-box"]', name: aria-label, matches: '.*Picture 4.*'}
+- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- assert_office_package:
+    file: 54542_cropped_bitmap.pptx
+    preserve_parts: [ppt/media/image1.png]
+    preserve_xml:
+    - {part: ppt/slides/slide1.xml, xpath: .//p:grpSp}
+    slides:
+    - {index: 1, object_order: ['5', '6', '7', '8', '9', '10', '11', '12', '4']}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
+- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- assert_attribute: {selector: '.taoffice-ppt-canvas-objects > .taoffice-ppt-canvas-box:first-child > [data-testid="taoffice-ppt-canvas-box"]', name: aria-label, matches: '.*Picture 4.*'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -74,6 +142,31 @@ verification:
     checkpoints:
     - {step: 41, expectation: The actual rendered picture pixels match the published sample.}
     results: [41]
+  - id: picture-layer-order
+    ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
+    requirement: Picture context-menu layer commands update the selected picture's visual order, expose disabled edge commands, restore focus, survive an original-path save and reopen, and participate in undo and redo.
+    actions: [43, 47, 49, 50, 53, 58, 60, 62, 65, 67, 70, 73, 75, 76, 79, 82, 84, 87, 90, 93, 95]
+    checkpoints:
+    - {step: 48, expectation: Escape returns focus to Picture 4.}
+    - {step: 51, expectation: Bring to Front marks the original presentation dirty.}
+    - {step: 52, expectation: Picture 4 is the last rendered canvas object after Bring to Front.}
+    - {step: 55, expectation: Bring to Front is disabled at the front edge.}
+    - {step: 56, expectation: Send Backward remains enabled while other drawable objects precede the picture.}
+    - {step: 61, expectation: Undo restores the unsaved front order.}
+    - {step: 64, expectation: "The original stores all nine objects in the expected order, with the picture bytes and group content intact."}
+    - {step: 69, expectation: Reopening retains Picture 4 at the last canvas position.}
+    - {step: 72, expectation: Bring to Front remains disabled after reopening.}
+    - {step: 77, expectation: Sending to back returns focus to the covered picture.}
+    - {step: 78, expectation: Picture 4 is the first rendered canvas object after Send to Back.}
+    - {step: 81, expectation: Send to Back is disabled at the back edge.}
+    - {step: 85, expectation: Undo restores the saved front order and clears the dirty state.}
+    - {step: 86, expectation: Picture 4 returns to the last canvas position after undo.}
+    - {step: 88, expectation: Redo reapplies the bottom order and marks the presentation dirty.}
+    - {step: 89, expectation: Picture 4 remains first after redo.}
+    - {step: 91, expectation: Saving the bottom order clears the dirty state.}
+    - {step: 92, expectation: "The original stores all nine objects in the expected order, with the picture bytes and group content intact."}
+    - {step: 97, expectation: Reopening the final package retains Picture 4 as the first canvas object.}
+    results: [48, 51, 52, 55, 56, 61, 64, 69, 72, 77, 78, 81, 85, 86, 88, 89, 91, 92, 97]
   visual:
   - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
   native:

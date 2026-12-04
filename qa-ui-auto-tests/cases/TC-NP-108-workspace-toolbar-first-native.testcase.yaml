@@ -1,0 +1,49 @@
+id: TC-NP-108
+title: Tao Notepad starts the document at the top of its workspace
+modes: [native]
+covers: [F-NOTEPAD-1, F-NOTEPAD-5]
+tags: [notepad, native, regression]
+fixtures: [reset_db]
+ui_standard: [UI-PAT-15, UI-POP-01]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-notepad-workspace-layout
+- click: '[data-testid="side-tab-notepad"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector('section[data-workspace]').innerText.trim() === '' &&
+      document.querySelector('section[data-workspace]').getAttribute('aria-label') === 'Tao Notepad'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- wait_for: '[data-testid="notepad-main-menu"]'
+- eval_readonly:
+    expression: >-
+      Math.abs(document.querySelector('section[data-workspace]').getBoundingClientRect().top -
+      document.querySelector('section[data-workspace] .np-workbench').getBoundingClientRect().top) <= 2 &&
+      document.querySelector('section[data-workspace] .np-workbench button')?.dataset.testid === 'notepad-main-menu'
+- screenshot: notepad-workspace-toolbar-first.png
+- press: {selector: '[data-testid="notepad-main-menu"]', key: ArrowDown}
+- wait_for: '[data-testid="notepad-menu-file"]'
+- press: Escape
+- assert_focus_on: '[data-testid="notepad-main-menu"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: First line}
+- assert_text_equals: {selector: '[data-testid="viewer-editor"] .cm-line', equals: First line}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: workspace-content-at-top
+    ui_standard: [UI-PAT-15, UI-POP-01]
+    requirement: Open the empty workspace, create a document and use the toolbar and editor directly below its tab.
+    actions: [3, 6, 10, 12, 14]
+    checkpoints:
+    - {step: 5, expectation: The empty named workspace has no standalone visible title.}
+    - {step: 8, expectation: The editor begins at the workspace top with its main menu as the first button.}
+    - {step: 13, expectation: Escape returns keyboard focus to the menu button.}
+    - {step: 15, expectation: The new document accepts typed text.}
+    results: [5, 8, 13, 15]
+  visual:
+  - {check: Document workspace top edge, method: automated, reason: Layout coordinates and the screenshot identify any extra row above the toolbar.}
+  native:
+  - {check: Desktop Notepad entry, method: automated, reason: Open the real rail entry and create an untitled file in the installed desktop shell.}

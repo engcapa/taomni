@@ -40,7 +40,8 @@ export function wordStyleCatalog(bytes, model, parts) {
     }
     return properties;
   }
-  return { defaults, normal, paragraphStyles, styleProperties, theme: wordThemeFonts(parts),
+  const styleNames = new Map(paragraphStyles.map(id => [id, attr(child(styles.get(id), "name"), "val") ?? id]));
+  return { defaults, normal, paragraphStyles, styleNames, styleProperties, theme: wordThemeFonts(parts),
     paragraphDefaults: child(child(child(root, "docDefaults"), "pPrDefault"), "pPr") };
 }
 
@@ -85,6 +86,10 @@ function marksForRun(model, catalog, paragraphStyle, run, text) {
   }));
   const typography = wordRunTypography(model, catalog.theme, [catalog.defaults, ...chain, properties], text);
   return { ...flags, ...typography };
+}
+
+export function wordStylePreview(model, catalog, styleId, name) {
+  return marksForRun(model, catalog, styleId, null, name);
 }
 
 function paragraphRuns(model, index) {

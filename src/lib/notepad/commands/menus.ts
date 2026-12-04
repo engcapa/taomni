@@ -18,6 +18,7 @@ export type NotepadMenuNode =
   | { type: "command"; id: string; shortcut?: boolean }
   | { type: "separator" }
   | { type: "submenu"; key: string; zhLabel: string; enLabel: string; items: NotepadMenuNode[] }
+  | { type: "syntaxModes" }
   | { type: "recentFiles" }
   | { type: "savedMacros" }
   | { type: "documents" };
@@ -258,6 +259,7 @@ export const NOTEPAD_MENUS: readonly NotepadTopMenu[] = [
       ]),
       command("view.toggleLineNumbers"),
       command("view.toggleRuler"),
+      { type: "syntaxModes" },
       submenu("zoom", "缩放", "Zoom", [
         command("view.zoomIn"),
         command("view.zoomOut"),

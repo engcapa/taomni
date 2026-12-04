@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WorkbookSession } from "./workbookSession.js";
 import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS } from "./workbook.js";
+import { workbookBandStats } from "./workbookBand.js";
 import { createDocument } from "./createDocument.js";
 
 const require = createRequire(import.meta.url);
@@ -35,6 +36,39 @@ describe("BetterOffice workbook session", () => {
     expect(corner.cells).toHaveLength(1);
     expect(corner.cells[0]).toMatchObject({ row: XLSX_ROWS - 1, column: XLSX_COLUMNS - 1, value: "" });
     expect(session.describe().revision).toBe(0);
+  });
+
+  it("counts text and formula results across a complete header selection", () => {
+    const stats = (kind, index) => workbookBandStats(session, {
+      revision: session.revision, sheetId, kind, first: index, last: index,
+    });
+    expect(stats("column", 1)).toEqual({ count: 4, numbers: 2, sum: 20 });
+    expect(stats("row", 1)).toEqual({ count: 3, numbers: 2, sum: 36 });
+    expect(stats("row", 34)).toEqual({ count: 2, numbers: 0, sum: 0 });
+    expect(stats("column", 13)).toEqual({ count: 0, numbers: 0, sum: 0 });
+  });
+
+  it("clears offscreen cells as one undoable row or column and rejects a protected band atomically", () => {
+    const value = (row, col) => session.handle.cell(0, row, col).input;
+    const clear = (kind, index) => session.clearBand({ revision: session.revision, sheetId, kind, first: index, last: index });
+    expect(() => clear("column", 1)).toThrow(/table heading/);
+    expect(session.revision).toBe(0);
+    expect(value(34, 1)).toBe("Next page");
+    expect(value(34, 12)).toBe("Beyond L");
+    clear("row", 34);
+    expect(value(34, 1)).toBe("");
+    expect(value(34, 12)).toBe("");
+    const page = session.view({ sheetId, row: 32, column: 12 });
+    expect(page.cells).toHaveLength(ROWS * COLUMNS);
+    expect(page.cells.find((entry) => entry.row === 34 && entry.column === 12)?.value).toBe("");
+    session.move({ revision: 1, direction: "undo" });
+    expect(value(34, 1)).toBe("Next page");
+    expect(value(34, 12)).toBe("Beyond L");
+    clear("column", 12);
+    expect(value(34, 1)).toBe("Next page");
+    expect(value(34, 12)).toBe("");
+    expect(clear("column", 12).revision).toBe(3);
+    expect(session.view({ sheetId, row: 0, column: 12 }).usedEnd).toEqual({ row: 34, column: 2 });
   });
 
   it("formats a whole selection in one history step and preserves formula and workbook parts", () => {

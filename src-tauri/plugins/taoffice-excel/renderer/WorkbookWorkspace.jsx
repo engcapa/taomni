@@ -1,13 +1,15 @@
-import { fromTsv } from "@betteroffice/xlsx/headless";
-import { ArrowDownUp, ChartColumn, ListFilter, RefreshCw, Replace, Search, Table2, TableProperties } from "lucide-react";
+import { useWorkbookClipboard } from "./useWorkbookClipboard.js";
+import { ArrowDownUp, ChartColumn, ListFilter, Plus, RefreshCw, Replace, Search, Table2, TableProperties } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
 import { DocumentRibbon, documentHistoryShortcut } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentRibbon.jsx";
 import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { Worksheet } from "./Worksheet.jsx";
-import { cellKey, COLUMNS, ROWS } from "./workbook.js";
+import { cellKey, COLUMNS, ROWS, tsv } from "./workbook.js";
 import { useWorkbookSession } from "./useWorkbookSession.js";
+import { WorkbookClipboardControls, workbookClipboardCommands } from "./WorkbookClipboardControls.jsx";
+import { WorkbookSelectionStatus } from "./WorkbookSelectionStatus.jsx";
 import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
 import { WorkbookColumnFilter } from "./WorkbookColumnFilter.jsx";
 import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
@@ -18,6 +20,7 @@ import { defaultWorkbookStyleActions, WorkbookAlignment, WorkbookDecimalButtons,
   WorkbookStyleButtons, WorkbookStyleMenu } from "./WorkbookFormatRibbon.jsx";
 import { selectionMerged } from "./workbookMerge.js";
 import { defaultWorkbookBorderLine, workbookSelectionStyle } from "./workbookStyles.js";
+import { WorksheetTabName } from "./WorksheetTabName.jsx";
 import { WorksheetTabMenu, worksheetTabMenuAvailable } from "./WorksheetTabMenu.jsx";
 import { WorksheetDimensionDialog, WorksheetRenameDialog } from "./WorksheetDialogs.jsx";
 
@@ -29,8 +32,8 @@ const fontShortcuts = new Map([["b", "bold"], ["i", "italic"], ["u", "underline"
 export function WorkbookWorkspace({ session, source, active, label }) {
   const id = React.useId();
   const cursors = React.useRef(new Map());
-  const clipboard = React.useRef(null);
   const sheetNavigation = React.useRef(null);
+  const focusNewSheet = React.useRef(null);
   const [sheetIndex, setSheetIndex] = React.useState(0);
   const [cursor, setCursor] = React.useState(ORIGIN);
   const [referenceViewport, setReferenceViewport] = React.useState(null);
@@ -49,9 +52,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const [styleRequest, setStyleRequest] = React.useState(null);
   const [styleActions, setStyleActions] = React.useState(defaultWorkbookStyleActions);
   const [borderLine, setBorderLine] = React.useState(defaultWorkbookBorderLine);
-  const [cutRange, setCutRange] = React.useState(null);
   const [sheetMenu, setSheetMenu] = React.useState(null);
   const [dimensionRequest, setDimensionRequest] = React.useState(null);
+  const [inlineName, setInlineName] = React.useState(null);
   const [renameRequest, setRenameRequest] = React.useState(null);
   const editor = useWorkbookSession(session, source);
   const sheets = editor.sheets ?? session.sheets;
@@ -103,6 +106,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       setSheetMenu(null);
       setDimensionRequest(null);
       setRenameRequest(null);
+      setInlineName(null);
     }
   }, [active]);
 
@@ -125,6 +129,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const save = () => { void editor.save().catch(() => {}); };
   const groupDisabled = !permitted || editor.busy || pending;
   const anchor = selection ?? cursor;
+  const { cutRange, clearCutState, capture, paste } = useWorkbookClipboard(session, editor, sheet.sheetId, anchor, cursor);
   const start = { row: Math.min(anchor.row, cursor.row), column: Math.min(anchor.column, cursor.column) };
   const end = { row: Math.max(anchor.row, cursor.row), column: Math.max(anchor.column, cursor.column) };
   const styleTarget = { sheetId: sheet.sheetId, start, end, revision: editor.revision };
@@ -135,6 +140,22 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     && styleRequest.target.revision === styleTarget.revision
     && ["start", "end"].every((endpoint) => styleRequest.target[endpoint].row === styleTarget[endpoint].row
       && styleRequest.target[endpoint].column === styleTarget[endpoint].column);
+  const merged = selectionMerged(visible?.window.merges, start, end);
+  function mergeCells(mode) {
+    clearCutState();
+    void editor.mergeCells(sheet.sheetId, start, end, mode);
+  }
+  const mergeItems = [
+    ["center", "合并居中", "Merge and center"],
+    ["cells", "合并单元格", "Merge cells"],
+    ["across", "按行合并", "Merge across"],
+    ["unmerge", "取消合并单元格", "Unmerge cells"],
+  ].map(([mode, zh, en]) => ({
+    label: label(zh, en), testId: "taoffice-excel-merge-" + mode,
+    disabled: !!formatUnavailable || (mode === "unmerge" ? !merged :
+      merged || (start.column === end.column && (mode === "across" || start.row === end.row))),
+    onClick: () => mergeCells(mode),
+  }));
   const activeStyleRequest = active && !formatUnavailable && sameStyleTarget ? styleRequest : null;
   const closeStyleMenu = React.useCallback((returnFocus) => {
     setStyleRequest(null);
@@ -166,8 +187,20 @@ export function WorkbookWorkspace({ session, source, active, label }) {
   const replaceLabel = label("替换", "Replace");
   const findChord = source.platform === "macos" ? "⌘F" : "Ctrl+F";
   const replaceChord = source.platform === "macos" ? "⇧⌘H" : "Ctrl+H";
+  function captureFromCommand(isCut) {
+    const cells = new Map(visible.window.cells.map((cell) => [cellKey(cell.row, cell.column), cell]));
+    capture(isCut, null, tsv(cells, start, end), cells, anchor, cursor);
+  }
+  const clipboardCommands = workbookClipboardCommands(label, source.platform, {
+    copy: () => captureFromCommand(false), cut: () => captureFromCommand(true),
+    paste: () => { void paste(sheet.sheetId, start); },
+    canCopy: active && !pending, canEdit: active && !groupDisabled && !editor.saving,
+  });
   const groups = [
-    { id: "home", label: label("开始", "Home"), groups: [{
+    { id: "home", label: label("开始", "Home"), fileGroupLast: true, groups: [{
+      label: label("剪贴板", "Clipboard"),
+      content: <WorkbookClipboardControls commands={clipboardCommands} />,
+    }, {
       label: label("字体", "Font"),
       content: <WorkbookFontControls label={label} platform={source.platform} state={cellStyle}
         unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}>
@@ -177,8 +210,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       label: label("对齐方式", "Alignment"),
       content: <WorkbookAlignment label={label} state={cellStyle}
         unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}
-        merged={selectionMerged(visible?.window.merges, start, end)}
-        onMerge={() => { clearCutState(); void editor.mergeCells(sheet.sheetId, start, end); }} />,
+        merged={merged} mergeItems={mergeItems}
+        onMerge={() => mergeCells(merged ? "unmerge" : "center")} />,
     }, {
       label: label("数字", "Number"),
       content: <div className="taoffice-excel-ribbon-stack">
@@ -205,8 +238,12 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       </form>,
     }, {
       label: label("编辑", "Editing"), content: <div className="taoffice-excel-ribbon-stack">
-        <Button disabled={groupDisabled}
-          onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>
+        <Button disabled={groupDisabled || editor.saving} data-testid="taoffice-excel-clear-selection"
+          onClick={() => {
+            clearCutState();
+            if (anchor.bandKind) void editor.clearBand(sheet.sheetId, anchor.bandKind, start[anchor.bandKind], end[anchor.bandKind]);
+            else void editor.clear(sheet.sheetId, start, end);
+          }}>{label("清空选区", "Clear selection")}</Button>
         <div className="taoffice-excel-ribbon-row">
           <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
             onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
@@ -285,55 +322,6 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     },
   ];
 
-  function captureSelection(sheetId, text, cells, first, last, isCut) {
-    const firstRow = Math.min(first.row, last.row);
-    const firstCol = Math.min(first.column, last.column);
-    const rows = Math.abs(first.row - last.row) + 1;
-    const columns = Math.abs(first.column - last.column) + 1;
-    const inputs = Array.from({ length: rows }, (_, vertical) => Array.from({ length: columns }, (_, horizontal) => {
-      const cell = cells.get(cellKey(firstRow + vertical, firstCol + horizontal));
-      return { value: cell?.typedValue ?? { kind: "empty" }, formula: cell?.formula };
-    }));
-    const clipId = crypto.getRandomValues(new Uint32Array(4)).join("-");
-    const cut = isCut ? {
-      sheetId,
-      start: { row: firstRow, column: firstCol },
-      end: { row: firstRow + rows - 1, column: firstCol + columns - 1 },
-    } : null;
-    const entry = { id: clipId, text, origin: { row: firstRow, column: firstCol }, inputs, cut, synced: false };
-    clipboard.current = entry;
-    setCutRange(cut);
-    return entry;
-  }
-
-  function clearCutState() {
-    setCutRange(null);
-    if (clipboard.current?.cut) clipboard.current = { ...clipboard.current, cut: null };
-  }
-
-  async function pasteSelectionEntry(sheetId, target, copy) {
-    const applied = await editor.pasteSelection(sheetId, target, copy);
-    if (applied && copy.cut) clearCutState();
-    return applied;
-  }
-
-  async function pasteFromMenu(sheetId, target) {
-    const copy = clipboard.current;
-    if (copy && !copy.synced) return pasteSelectionEntry(sheetId, target, copy);
-    let text = "";
-    try {
-      if (navigator.clipboard?.readText) text = await navigator.clipboard.readText();
-    } catch {
-      text = "";
-    }
-    if (copy && (!text || copy.text === text)) return pasteSelectionEntry(sheetId, target, copy);
-    if (text) {
-      clearCutState();
-      return editor.apply(sheetId, target, fromTsv(text));
-    }
-    return false;
-  }
-
   const gridEditor = {
     ...editor, permitted, edits: EMPTY_EDITS, formulaBar: true, cutRange, cancelCut: clearCutState,
     onSelect: (first) => { setSelection(first); setStyleRequest(null); },
@@ -354,48 +342,20 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       clearCutState();
       return editor.clear(sheetId, first, last);
     },
-    copy: (event, text, cells, first, last) => {
-      event.preventDefault();
-      const entry = captureSelection(sheet.sheetId, text, cells, first, last, false);
-      entry.synced = true;
-      event.clipboardData.setData("text/plain", text);
-      event.clipboardData.setData("application/x-taomni-workbook-selection", entry.id);
+    copy: (event, ...args) => capture(false, event, ...args),
+    cut: (event, ...args) => {
+      if (!groupDisabled && !editor.saving) capture(true, event, ...args);
     },
-    cut: (event, text, cells, first, last) => {
-      if (groupDisabled || editor.saving) return;
-      event.preventDefault();
-      const entry = captureSelection(sheet.sheetId, text, cells, first, last, true);
-      entry.synced = true;
-      event.clipboardData.setData("text/plain", text);
-      event.clipboardData.setData("application/x-taomni-workbook-selection", entry.id);
-    },
-    paste: (sheetId, start, event) => {
-      const text = event.clipboardData.getData("text/plain");
-      const clipId = event.clipboardData.getData("application/x-taomni-workbook-selection");
-      const copy = clipboard.current;
-      if (clipId && copy?.id === clipId && copy.text === text) {
-        void pasteSelectionEntry(sheetId, start, copy);
-        return;
-      }
-      if (text) {
-        clearCutState();
-        void editor.apply(sheetId, start, fromTsv(text));
-      }
-    },
+    paste,
     contextMenu: {
       canEdit: !groupDisabled && !editor.saving,
       canFilter: !groupDisabled && !editor.saving && Boolean(autoFilter?.editable),
       filtered: Boolean(autoFilter?.range),
-      copy: (text, cells, first, last) => {
-        const entry = captureSelection(sheet.sheetId, text, cells, first, last, false);
-        void navigator.clipboard?.writeText?.(text)?.then(() => { entry.synced = true; }, () => {});
+      copy: (...args) => capture(false, null, ...args),
+      cut: (...args) => {
+        if (!groupDisabled && !editor.saving) capture(true, null, ...args);
       },
-      cut: (text, cells, first, last) => {
-        if (groupDisabled || editor.saving) return;
-        const entry = captureSelection(sheet.sheetId, text, cells, first, last, true);
-        void navigator.clipboard?.writeText?.(text)?.then(() => { entry.synced = true; }, () => {});
-      },
-      paste: (sheetId, target) => pasteFromMenu(sheetId, target),
+      paste,
       toggleFilter: () => void editor.toggleFilter(sheet.sheetId, start, end),
       openSort: (opener) => {
         if (groupDisabled || editor.saving) return;
@@ -406,6 +366,7 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     },
     headerMenu: {
       canEdit: !groupDisabled && !editor.saving,
+      clear: (kind, first, last) => { clearCutState(); return editor.clearBand(sheet.sheetId, kind, first, last); },
       mutate: (op, at, count) => { clearCutState(); void editor.mutateRowsOrColumns(sheet.sheetId, op, at, count); },
       hideRows: (rows, hidden) => { void editor.setRowsHidden(sheet.sheetId, rows, hidden); },
       hideColumns: (columns, hidden) => { void editor.setColumnsHidden(sheet.sheetId, columns, hidden); },
@@ -418,6 +379,28 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       },
     },
   };
+
+  async function insertWorksheet(index, opener) {
+    clearCutState();
+    if (!await editor.mutateSheet({ action: "add", index })) return;
+    sheetNavigation.current?.switchSheet();
+    setReferenceViewport(null);
+    setCursor(ORIGIN);
+    setSelection(null);
+    setSheetIndex(index);
+    if (opener) focusNewSheet.current = { index, opener };
+  }
+
+  React.useLayoutEffect(() => {
+    const request = focusNewSheet.current;
+    if (!request) return;
+    if (active && pending) return;
+    focusNewSheet.current = null;
+    if (active && activeSheetIndex === request.index
+      && (document.activeElement === request.opener || document.activeElement === document.body)) {
+      document.getElementById(`${id}-worksheet`)?.querySelector('[role="gridcell"][data-address="A1"]')?.focus();
+    }
+  }, [active, activeSheetIndex, pending, id]);
 
   function openSheetMenu(event, index, pointer) {
     if (!active || !worksheetTabMenuAvailable() || editor.saving) return;
@@ -460,6 +443,13 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         setFind({ opener: document.activeElement });
         return;
       }
+      if (key === "m" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+        && !formatUnavailable && event.target.closest('[role="gridcell"]')) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) mergeCells(merged ? "unmerge" : "center");
+        return;
+      }
       const field = fontShortcuts.get(key);
       if (!formatUnavailable && modifier && !event.altKey && !event.shiftKey && field
         && (field !== "underline" || event.target.closest('[role="gridcell"]'))) {
@@ -475,9 +465,9 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       saveTestId={editor.permitted ? source.saveOriginal ? "taoffice-document-save" : "taoffice-excel-save-copy" : undefined}
       copy={editor.permitted && source.saveOriginal && <Button data-testid="taoffice-excel-save-copy"
         disabled={!editor.dirty || editor.busy || editor.saving} onClick={copy}>{copyLabel}</Button>}
-      menuGroups={[{ label: label("格式", "Format"), children: [
-        { label: selectionMerged(visible?.window.merges, start, end) ? label("取消合并单元格", "Unmerge cells") : label("合并单元格", "Merge cells"),
-          disabled: !!formatUnavailable, onClick: () => { clearCutState(); void editor.mergeCells(sheet.sheetId, start, end); } },
+      editMenuItems={clipboardCommands.map(({ id, ...item }) => ({ ...item, testId: "taoffice-excel-menu-" + id }))}
+      menuGroups={[{ label: label("格式", "Format"), testId: "taoffice-excel-menu-format", children: [
+        { label: label("合并", "Merge"), testId: "taoffice-excel-menu-merge", children: mergeItems },
         { label: label("增加小数位数", "Increase decimal places"), disabled: !!formatUnavailable,
           onClick: () => void editor.format(sheet.sheetId, start, end, "increaseDecimal") },
         { label: label("减少小数位数", "Decrease decimal places"), disabled: !!formatUnavailable,
@@ -505,28 +495,49 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         onBrowseSheet={(delta) => chooseSheet(activeSheetIndex + delta)}
         onReturnToSheet={(sheetId, point) => chooseSheet(sheets.findIndex((entry) => entry.sheetId === sheetId), point)} />}
     </section>
-    <SectionTabs className="taoffice-excel-sheets" aria-label={label("工作表", "Worksheets")}>
-      {sheets.map((entry, index) => <button key={entry.sheetId} id={`${id}-sheet-${index}`}
-        type="button" className="taomni-section-tab" {...sectionTab(activeSheetIndex === index)}
-        aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet" data-sheet-name={entry.name}
-        onPointerDown={(event) => { if (index !== activeSheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
-        onContextMenu={(event) => openSheetMenu(event, index, true)}
-        onKeyDown={(event) => {
-          if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229
-            && !event.ctrlKey && !event.metaKey && !event.altKey
-            && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
-            openSheetMenu(event, index, false);
-          }
-        }}
-        onClick={() => chooseSheet(index)}>{entry.name}</button>)}
-    </SectionTabs>
+    <div className="taoffice-excel-sheets">
+      <SectionTabs className="taoffice-excel-sheet-list" aria-label={label("工作表", "Worksheets")}>
+        {sheets.map((entry, index) => <React.Fragment key={entry.sheetId}><button id={`${id}-sheet-${index}`}
+          type="button" className="taomni-section-tab" {...sectionTab(activeSheetIndex === index)}
+          aria-controls={`${id}-worksheet`} data-testid="taoffice-excel-sheet" data-sheet-name={entry.name}
+          onPointerDown={(event) => { if (index !== activeSheetIndex && sheetNavigation.current?.beforeSwitch()) event.preventDefault(); }}
+          onContextMenu={(event) => openSheetMenu(event, index, true)}
+          onKeyDown={(event) => {
+            if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229
+              && !event.ctrlKey && !event.metaKey && !event.altKey
+              && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+              openSheetMenu(event, index, false);
+            }
+          }}
+          hidden={inlineName === entry.sheetId} onDoubleClick={() => {
+            if (active && editor.permitted && !editor.busy && !editor.saving && entry.editable) {
+              setInlineName(entry.sheetId);
+            }
+          }}
+          onClick={() => chooseSheet(index)}>{entry.name}</button>
+          {active && inlineName === entry.sheetId && <WorksheetTabName name={entry.name} label={label}
+            rename={(name) => editor.mutateSheet({ action: "rename", index, name }, true)}
+            close={(restore) => {
+              setInlineName(null);
+              if (restore) requestAnimationFrame(() => {
+                const tab = document.getElementById(`${id}-sheet-${index}`);
+                if (document.activeElement === document.body && tab?.getAttribute("aria-selected") === "true") {
+                  tab.focus({ preventScroll: true });
+                }
+              });
+            }} />}
+        </React.Fragment>)}
+      </SectionTabs>
+      <IconButton className="taoffice-ribbon-icon taoffice-excel-sheet-add" data-testid="taoffice-excel-sheet-add"
+        label={label("新建工作表", "New worksheet")} disabled={!active || !editor.permitted || editor.busy || editor.saving || pending || pointing || !!inlineName}
+        onClick={(event) => { void insertWorksheet(sheets.length, event.currentTarget); }}>
+        <Plus size={16} aria-hidden="true" />
+      </IconButton>
+    </div>
     {active && sheetMenu && <WorksheetTabMenu request={sheetMenu} close={() => setSheetMenu(null)} label={label}
       commands={{
         canEdit: editor.permitted && !editor.busy && !editor.saving && !pending,
-        insert: async (atIndex) => {
-          clearCutState();
-          if (await editor.mutateSheet({ action: "add", index: atIndex })) setSheetIndex(atIndex);
-        },
+        insert: (index) => { void insertWorksheet(index); },
         openRename: (index, opener) => {
           setRenameRequest({ index, currentName: sheets[index]?.name ?? "", opener });
         },
@@ -591,6 +602,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     {editor.output && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-output">
       {label("已保存副本", "Saved copy")} {editor.output}
     </p>}
+    {active && visible && !pending && <WorkbookSelectionStatus session={session} sheetId={sheet.sheetId}
+      revision={editor.revision} cells={visible.window.cells} kind={anchor.bandKind} start={start} end={end} label={label} />}
     {editor.revision > 0 && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-calculation">
       {pending ? label("正在计算公式…", "Calculating formulas…") : visible?.window.recalculated
         ? label("公式已重算。", "Formulas recalculated.")

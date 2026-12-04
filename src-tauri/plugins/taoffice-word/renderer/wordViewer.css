@@ -63,6 +63,35 @@
 .taoffice-word-font [data-testid="taoffice-word-font-size"] { inline-size: 4em; }
 .taoffice-word-font [data-testid="taoffice-word-font-color"] { inline-size: 5.5em; }
 
+.taoffice-word-style-gallery {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 24em;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: 4px;
+  background: var(--taomni-card-bg);
+}
+.taoffice-word-style-gallery > .taomni-btn {
+  width: 6em;
+  height: 3.1em;
+  padding-inline: 4px;
+  overflow: hidden;
+}
+.taoffice-word-style-gallery > .taomni-btn span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.taoffice-word-style-gallery > .taomni-btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--taomni-selected-border);
+}
+.taoffice-word-style-gallery > select {
+  width: 6em;
+  padding-inline-start: 4px;
+  cursor: pointer;
+}
+.taoffice-word-style-gallery > select option { color: var(--taomni-text); }
 .taoffice-word-review-pane {
   flex: 0 0 min(320px, 42%);
   min-width: 0;

@@ -1,0 +1,80 @@
+id: TC-NP-109
+title: Tao Notepad highlights source files with the Code Workspace grammars
+modes: [browser, native]
+covers: [F-NOTEPAD-3, F-FILEOPEN-1]
+tags: [file-open, notepad, regression]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-POP-01, UI-KEY-04]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-notepad-source
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}/src'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- right_click: '[data-testid="explorer-file-row"][data-name="sample.ts"]'
+- click: '[data-testid="explorer-context-open-with"]'
+- click: '[data-testid="file-open-with-notepad"]'
+- wait_for: '[data-testid="notepad-main-menu"]'
+- eval_readonly:
+    expression: >-
+      document.evaluate('(//div[contains(@class,"cm-content")])[1]//span[contains(text(),"const")]',document,null,9,null).singleNodeValue?.textContent === 'const' &&
+      getComputedStyle(document.evaluate('(//div[contains(@class,"cm-content")])[1]//span[contains(text(),"const")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.cm-content')).color
+- screenshot: notepad-typescript-highlighting.png
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- assert_attribute: {selector: '[data-testid="notepad-syntax-auto"]', name: aria-checked, equals: 'true'}
+- press: ArrowDown
+- assert_attribute: {selector: '[data-testid="notepad-syntax-plain"]', name: data-active, equals: 'true'}
+- press: Enter
+- eval_readonly:
+    expression: >-
+      document.querySelector('.np-workbench .cm-line')?.textContent.startsWith('export const fileOpenSource') &&
+      document.querySelector('.np-workbench .cm-line span') === null
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-py"]'
+- fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'def example(): return "hello"'}
+- eval_readonly:
+    expression: >-
+      document.evaluate('(//div[contains(@class,"cm-content")])[1]//span[contains(text(),"def")]',document,null,9,null).singleNodeValue?.textContent === 'def' &&
+      getComputedStyle(document.evaluate('(//div[contains(@class,"cm-content")])[1]//span[contains(text(),"def")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-item-view.toggleSplit"]'
+- eval_readonly:
+    expression: >-
+      document.evaluate('(//div[contains(@class,"cm-content")])[last()]//span[contains(text(),"def")]',document,null,9,null).singleNodeValue?.textContent === 'def' &&
+      getComputedStyle(document.evaluate('(//div[contains(@class,"cm-content")])[last()]//span[contains(text(),"def")]',document,null,9,null).singleNodeValue).color !== getComputedStyle(document.querySelector('.cm-content')).color
+- click: '[data-testid="notepad-main-menu"]'
+- click: '[data-testid="notepad-menu-view"]'
+- click: '[data-testid="notepad-menu-syntax"]'
+- click: '[data-testid="notepad-syntax-auto"]'
+- eval_readonly:
+    expression: >-
+      document.querySelectorAll('.np-workbench .cm-content').length === 2 &&
+      document.querySelector('.np-workbench .cm-line')?.textContent.includes('example')
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: automatic-and-explicit-language
+    ui_standard: [UI-POP-01, UI-KEY-04]
+    requirement: Open a real TypeScript file, return to plain text, and apply Python highlighting to both split panes.
+    actions: [8, 9, 10, 14, 15, 16, 20, 22, 23, 24, 25, 26, 28, 29, 30, 32, 33, 34, 35]
+    checkpoints:
+    - {step: 12, expectation: A TypeScript keyword has a distinct computed color in the real document.}
+    - {step: 17, expectation: The automatic language radio item is checked.}
+    - {step: 21, expectation: The complete source line remains and its keyword decoration disappears.}
+    - {step: 27, expectation: The manual Python grammar colors the def keyword.}
+    - {step: 31, expectation: The second pane displays the same highlighted Python keyword.}
+    - {step: 36, expectation: Both panes keep the edited document when automatic mode is restored.}
+    results: [12, 17, 21, 27, 31, 36]
+  native:
+  - {check: Packaged grammars, method: automated, reason: The desktop opens the local source file and loads the syntax chunks in its WebView.}
+  visual:
+  - {check: Syntax colors, method: automated, reason: Computed token and body colors differ in both panes.}

@@ -21,8 +21,31 @@
   border-bottom: 1px solid var(--taomni-card-border);
 }
 
+.taoffice-excel-sheet-list {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.taoffice-excel-sheet-add,
 .taoffice-excel-sheets [role="tab"] {
   flex-shrink: 0;
+}
+
+.taoffice-excel-sheets button[hidden] {
+  display: none;
+}
+
+.taoffice-excel-sheets .taoffice-excel-tab-name {
+  width: auto;
+  min-width: 6ch;
+  max-width: 34ch;
+  text-align: center;
+  font: inherit;
+}
+
+.taoffice-excel-tab-error {
+  color: var(--taomni-danger);
 }
 
 .taoffice-excel-formula input {
@@ -537,4 +560,14 @@
 
 .taoffice-excel-dialog-field .taomni-input {
   width: 100%;
+}
+
+.taoffice-excel-selection-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 1em;
+  align-items: center;
+  padding: 0.25em 0.75em;
+  color: var(--taomni-text);
+  font-variant-numeric: tabular-nums;
 }
