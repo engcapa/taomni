@@ -57,7 +57,10 @@ export function moveInSheet(event, current, dimensions) {
     case "PageUp": nextRow -= ROWS; break;
     case "PageDown": nextRow += ROWS; break;
     case "Home": nextColumn = 0; if (event.ctrlKey || event.metaKey) nextRow = 0; break;
-    case "End": nextColumn = columns - 1; if (event.ctrlKey || event.metaKey) nextRow = rows - 1; break;
+    case "End":
+      nextColumn = dimensions.usedEnd?.column ?? columns - 1;
+      if (event.ctrlKey || event.metaKey) nextRow = dimensions.usedEnd?.row ?? rows - 1;
+      break;
     default: return null;
   }
   const direction = Math.sign(nextRow - row);

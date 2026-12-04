@@ -116,7 +116,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
   function startEdit(place = "cell", value = editInput) {
     setDraft({ place, value, point: cursor, address, original: selected.original ?? selected.value,
       initialValue: editInput, type: selected.editType, sheet: range.sheet,
-      dimensions: { rows: window.rows, columns: window.columns, hiddenRows: window.hiddenRows, merges: window.merges } });
+      dimensions: { rows: window.rows, columns: window.columns, usedEnd: window.usedEnd, hiddenRows: window.hiddenRows, merges: window.merges } });
   }
 
   function selectBand(kind, index, extend = false, focusHeader = null) {

@@ -165,8 +165,9 @@ export class WorkbookSession {
   view({ sheetId, row, column, pointing = false }) {
     const index = this.sheetIndex(sheetId);
     const { usedRange } = this.handle.selectionData(index, 0, 0, "usedRange");
-    const rows = pointing ? XLSX_ROWS : Math.max(ROWS, (usedRange?.bottom ?? 0) + 1, row + 1);
-    const columns = pointing ? XLSX_COLUMNS : Math.max(COLUMNS, (usedRange?.right ?? 0) + 1, column + 1);
+    const rows = XLSX_ROWS;
+    const columns = XLSX_COLUMNS;
+    const usedEnd = pointing ? undefined : { row: usedRange?.bottom ?? 0, column: usedRange?.right ?? 0 };
     const end = rectangle({ row, column }, Math.min(ROWS, rows - row), Math.min(COLUMNS, columns - column));
     const { ranges, calculation } = checkedResult(this.handle.readCells({ ranges: [rangeTarget(sheetId, { row, column }, end)] }));
     const styles = projectWorkbookStyles(this.handle, index, { row, column }, end, this.context.normalFont);
@@ -210,7 +211,7 @@ export class WorkbookSession {
       return this.readBlock(sheetId, rule.start, rule.end).flatMap((line) =>
         line.flatMap(({ value }) => value.kind === "number" ? [value.value] : []));
     });
-    return { ...visuals, gridlines, rows, columns, cells, frozenRows, frozenCols, columnWidths, hiddenColumns, hiddenRows, rowHeights, charts, pivots,
+    return { ...visuals, gridlines, rows, columns, usedEnd, cells, frozenRows, frozenCols, columnWidths, hiddenColumns, hiddenRows, rowHeights, charts, pivots,
       autoFilter: this.autoFilters.project(this.states[this.position].filters, sheetId, index),
       tableFilters: this.autoFilters.projectTables(this.states[this.position].filters, sheetId, index),
       recalculated: !calculation.limitedCells.length && !calculation.unevaluatedCells?.length && !calculation.truncated,

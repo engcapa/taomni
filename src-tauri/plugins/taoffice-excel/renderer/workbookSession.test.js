@@ -47,6 +47,9 @@ describe("BetterOffice workbook session", () => {
     clear("row", 34);
     expect(value(34, 1)).toBe("");
     expect(value(34, 12)).toBe("");
+    const page = session.view({ sheetId, row: 32, column: 12 });
+    expect(page.cells).toHaveLength(ROWS * COLUMNS);
+    expect(page.cells.find((entry) => entry.row === 34 && entry.column === 12)?.value).toBe("");
     session.move({ revision: 1, direction: "undo" });
     expect(value(34, 1)).toBe("Next page");
     expect(value(34, 12)).toBe("Beyond L");
@@ -54,6 +57,7 @@ describe("BetterOffice workbook session", () => {
     expect(value(34, 1)).toBe("Next page");
     expect(value(34, 12)).toBe("");
     expect(clear("column", 12).revision).toBe(3);
+    expect(session.view({ sheetId, row: 0, column: 12 }).usedEnd).toEqual({ row: 34, column: 2 });
   });
 
   it("formats a whole selection in one history step and preserves formula and workbook parts", () => {

@@ -60,6 +60,8 @@ steps:
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B35"]'}
     - {part: xl/worksheets/sheet2.xml, xpath: './x:sheetData'}
     - {part: xl/tables/table1.xml, xpath: './x:tableColumns'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="M1"]', key: Control+End, macos_key: Meta+End}
+- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C35"]:focus'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -67,7 +69,7 @@ verification:
   - id: clear-full-band
     ui_standard: [UI-POP-01, UI-KEY-04]
     requirement: The header command clears the selected row across viewport boundaries. Delete on a column clears its distant cells. One undo restores the row and protected headers reject the entire change.
-    actions: [20, 21, 23, 24, 26, 27, 29, 31, 32, 35, 36, 37, 38, 40]
+    actions: [20, 21, 23, 24, 26, 27, 29, 31, 32, 35, 36, 37, 38, 40, 43]
     checkpoints:
     - {step: 22, expectation: The original last column contains its sentinel.}
     - {step: 25, expectation: The visible part of the selected row is cleared.}
@@ -75,7 +77,8 @@ verification:
     - {step: 30, expectation: One undo restored the distant cell.}
     - {step: 34, expectation: The rejected protected column retains its distant data.}
     - {step: 42, expectation: The saved workbook has an empty M35 and retains B35 and the table.}
-    results: [22, 25, 28, 30, 34, 42]
+    - {step: 44, expectation: Ctrl+End selects the bottom-right corner of the remaining data.}
+    results: [22, 25, 28, 30, 34, 42, 44]
   native:
   - {check: Sparse original XLSX, method: automated, reason: A signed module writes the original and an independent ZIP reader verifies both sides of the viewport boundary.}
   visual:
