@@ -169,3 +169,9 @@ Excel 0.4.35 候选 7e0fad423 在 Linux Native 通过 TC-170/171，回执 receip
 候选 dbd87766e，签名 Excel 0.4.36，TC-160/170/171/172 全部通过，回执 receipt-run-20261204-140037-686700303，identity_stable=true。TC-172 核对两个入口、Esc 回焦、按行保留 North/South、普通合并与居中的实际差异、Ctrl+M、撤销重做和季度原件 XML。71 项 Excel 单测通过。WPS 和 TaOffice 的菜单截图见研究目录 sheets/merge-options.webp 与 sheets/taoffice-merge-options.webp。
 
 旧候选 f60aebb2f 的 129 项 crash-regression 和 ui-contract Linux Native 用例全部取得同候选通过回执。13 份首轮报告见 stable-regression-1 至 -13。第九分片的一项焦点重跑见 stats-menu-focus-retry，第十二分片的 15 项重跑见 stable-dlg-retry-1 至 -4 及 stable-ssd-dlg-1 至 -3。三项对话框重跑使用本机 SSD，保留原有断言。所有报告均在 /data-raw-hdd/taoffice-linux-evidence-20261204。
+
+十八、合并内容与拆分填充（2026-12-04）
+
+WPS 实机保存件在 wps-text-merge 和 wps-content-types，逐格读回验证空白跳过、行优先的换行文本、单独数值的类型、拆分时复制完整多行文本及公式确认。Excel 0.4.37 候选 e7b84b707 在 Linux Native 通过 TC-172、TC-173。TC-172 见 receipt-run-20261204-152906-321986406，TC-173 见 receipt-run-20261204-154638-715280047。两者源码身份稳定。前两次 TC-173 在网格异步刷新前读取了旧跨度或未出现的 F4，快照已保留在 content-native、content-valid-173。当前用例等待真实跨度或拆出的单元格后再比较值。74 项 Excel 单测通过。
+
+候选 89663a7fa 的 129 项 Native crash-regression 和 ui-contract 均取得同候选通过回执。13 份首轮报告在 highlight-regression-1 至 -13，Word 安装和幻灯片重跑见 highlight-word-install 与 highlight-slides-069。e7b84b707 的完整回归另行执行。
