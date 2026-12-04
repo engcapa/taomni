@@ -23,6 +23,10 @@ TaOffice Excel 0.4.28 的 TC-157 在相同模板上双击 Template，截图可�
 
 在同一销售模板上，从首张 WPS Renamed 单击最后一个表签右侧的加号。WPS 在末尾追加并选中 Sheet2。保存后解析 workbook.xml，五张表顺序为 WPS Renamed、Output、Summary、Sheet1、Sheet2，工作簿的 activeTab 为 4。[WPS 新建工作表，操作前后](sheets/add-worksheet.png)
 
+Microsoft 365 Excel 的官方说明也把 New Sheet 加号放在工作簿底部。[Microsoft Excel 新建工作表](https://support.microsoft.com/en-us/excel/get-started/insert-or-delete-a-worksheet)
+
+在 quarterly.xlsx 的表格右侧输入 D5 的 7 和 E5 的公式 `=D5*2`。WPS 依次从行标题在第 5 行上方、第 4 行下方插入，再删除第 5 行。从列标题在 D 左侧、D 右侧插入，再删除 E。保存后 E6 为 7，F6 为 `=E6*2`，缓存结果为 14。首屏以外的两项原文移至 B36 与 N36，源表范围仍为 A1:C3。TC-165 按相同步骤核对 TaOffice。[WPS 插删前后](sheets/header-structure.png)
+
 ## WPS 执行及磁盘回读
 
 | 样本 | 操作及可观察结果 |

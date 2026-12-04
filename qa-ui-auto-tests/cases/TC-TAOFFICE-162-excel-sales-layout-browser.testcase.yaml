@@ -195,14 +195,14 @@ steps:
 - assert_items:
     selector: '[data-testid="taoffice-excel-sheet"]'
     attribute: data-sheet-name
-    equals: ['Sales Plan', 'Output', 'Sheet1', 'Sheet2']
+    equals: ['Sales Plan', 'Output', 'Summary', 'Sheet1', 'Sheet2']
 - assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
 - screenshot: new-worksheet-from-tab-strip.png
 - press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Mod+z}
 - assert_items:
     selector: '[data-testid="taoffice-excel-sheet"]'
     attribute: data-sheet-name
-    equals: ['Sales Plan', 'Output', 'Sheet1']
+    equals: ['Sales Plan', 'Output', 'Summary', 'Sheet1']
 - press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Control+y, macos_key: Meta+Shift+z}
 - wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
 - assert_no_runtime_errors: null
