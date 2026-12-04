@@ -23,26 +23,47 @@ def insert_pdf_page(ctx, args):
         raise StepError("No parameters expected for the PDF edit")
     if getattr(ctx, "dry_run", False):
         return "dry-run PDF edit"
+    from native_pointer import click_viewport_point
     session = ctx.session
     selector = '[data-testid="taoffice-craft"] iframe'
-    session.click(selector)
-    with frame(session, selector):
-        session.execute("""window.__qaPdfEdit = null;
-          window.pdfcraft.execute('page.insert_blank', {}).then(
-            result => { window.__qaPdfEdit = {result}; },
-            error => { window.__qaPdfEdit = {error:String(error)}; });
-          return true;""")
-        until = time.monotonic() + 20
-        while time.monotonic() < until:
-            result = session.execute("return window.__qaPdfEdit")
-            if result is not None:
-                if "error" in result:
-                    raise StepError(str(result))
-                break
-            time.sleep(0.1)
-        else:
-            raise StepError("The active PdfCraft page did not complete Insert Blank Page")
-    return "Invoked the installed PDF editor's Insert Blank Page command"
+    viewport = session.execute(f"return document.querySelector('{selector}').getBoundingClientRect().toJSON()")
+
+    def read(expression):
+        with frame(session, selector):
+            session.execute(f"""window.__qaPdf = null;
+              ({expression}).then(result => window.__qaPdf = {{result}},
+                err => window.__qaPdf = {{error: String(err)}}); return true;""")
+            until = time.monotonic() + 12
+            while time.monotonic() < until:
+                value = session.execute("return window.__qaPdf")
+                if value:
+                    if "error" in value:
+                        raise StepError(str(value))
+                    return value["result"]
+                time.sleep(0.05)
+        raise StepError("No response from the installed PDF editor")
+
+    state = read("window.pdfcraft.docInspect()")
+    scale = viewport["width"] / state["window"]["width"]
+    path = []
+    for label in ["☰", "Edit", "Pages", "Insert Blank Page"]:
+        widgets = read("window.pdfcraft.request('ui.inspect', {limit: 1000})")["widgets"]
+        matches = [w for w in widgets if w["label"].rstrip(".…").casefold() == label.casefold()
+                   and "menu" in w["role"].lower() and w["enabled"]]
+        if not matches:
+            labels = [w.get("label") for w in widgets if "menu" in w["role"].lower()]
+            raise StepError(f"Could not locate {label!r} in the PDF menu: {labels}")
+        left, top, right, bottom = matches[-1]["rect"]
+        if label == "☰" and (left > 35 or top > 22):
+            raise StepError(f"The PDF toolbar has not moved to the top left: {matches[-1]}")
+        path.append(dict(label=label, rect=matches[-1]["rect"]))
+        if label == "Insert Blank Page":
+            session.screenshot(Path(ctx.case_dir) / "pdfcraft-page-menu.png")
+        click_viewport_point(session, round(viewport["left"] + (left + right) * scale / 2),
+                             round(viewport["top"] + (top + bottom) * scale / 2))
+        time.sleep(0.3)
+    (Path(ctx.case_dir) / "pdfcraft-menu.json").write_text(json.dumps(path, indent=2))
+    return "Inserted a PDF page using the toolbar menu and its Edit and Pages submenus"
 
 
 def drawio_geometry(ctx, args):
@@ -57,7 +78,7 @@ def drawio_geometry(ctx, args):
     coords = """const box = el => {const r=el.getBoundingClientRect();
       return {x:r.x,y:r.y,w:r.width,h:r.height};};
       const canvas=document.querySelector('.geDiagramContainer');
-      const menu=document.querySelector('.geToolbar .taoffice-diagram-menu');
+      const menu=document.querySelector('.geToolbarContainer > .taoffice-diagram-menu');
       const shape=canvas.querySelector('path[fill="#dae8fc"], rect[fill="#dae8fc"]');
     """
     def measure(expr):
@@ -97,6 +118,9 @@ def drawio_geometry(ctx, args):
     time.sleep(0.25)
     after = measure(snapshot)
     editor = measure("box(document.querySelector('.mxCellEditor[contenteditable=true]'))")
+    during_edit = measure("box(menu)")
+    if not during_edit["w"] or abs(during_edit["y"] - menu["y"]) > 2:
+        raise StepError(f"Main menu moved during text editing: {menu}, {during_edit}")
     shape = after["shape"]
     if (before["scroll"] != after["scroll"] or abs(shape["x"] - before["shape"]["x"]) > 2
             or abs(shape["y"] - before["shape"]["y"]) > 2

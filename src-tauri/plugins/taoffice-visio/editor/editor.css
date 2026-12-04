@@ -30,7 +30,17 @@ body.taoffice-diagram > .geMenubarContainer[hidden] {
   display: none;
 }
 
+body.geEditor.taoffice-diagram > .geToolbarContainer:not(.geVerticalToolbar) {
+  position: relative;
+  box-sizing: border-box;
+  padding-inline-start: 46px;
+}
+
 body.taoffice-diagram .taoffice-diagram-menu {
+  position: absolute;
+  inset-inline-start: 7px;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
