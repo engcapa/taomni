@@ -21,19 +21,23 @@ test("release planning accepts a renderer without Cargo and builds a declared ho
     description: "Document reader", platforms: ["windows-x86_64"], entry: { frontend: "frontend/index.js" } };
   const output = join(root, "outputs");
   const gitDir = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { encoding: "utf8" }).stdout.trim();
-  const plan = () => {
+  const plan = (rehearsalRun = "") => {
     writeFileSync(join(directory, "module.json"), JSON.stringify(manifest));
     writeFileSync(output, "");
     return spawnSync(process.platform === "win32" ? "python" : "python3", ["-"], {
       input: source, encoding: "utf8", cwd: root, env: { ...process.env, GIT_DIR: gitDir,
         GITHUB_OUTPUT: output, MODULE_SLUG: "reader", RELEASE_TAG: "v1.0.0", PACKAGE_ONLY: "false",
-        MACOS_RUNNER: "macos-15", REHEARSAL_BASELINE_RUN: "", BASELINE_TAG: "v0.6.0" },
+        MACOS_RUNNER: "macos-15", REHEARSAL_BASELINE_RUN: rehearsalRun, BASELINE_TAG: "v0.6.0" },
     });
   };
   const renderer = plan();
   assert.equal(renderer.status, 0, renderer.stderr);
   assert.match(readFileSync(output, "utf8"), /^package=$/m);
   assert.match(workflow, /Build the module host without signing credentials\n\s+if: needs.source.outputs.package != ''/);
+  manifest.status = "provisional";
+  assert.match(plan().stderr, /only stable modules can enter a production catalog/);
+  assert.equal(plan("123").status, 0);
+  manifest.status = "stable";
   manifest.entry = {};
   assert.match(plan().stderr, /host or frontend entry/);
   manifest.entry = { host: "reader" };
@@ -44,12 +48,19 @@ test("release planning accepts a renderer without Cargo and builds a declared ho
   assert.match(readFileSync(output, "utf8"), /^package=reader$/m);
 });
 
-test("workflow_dispatch module input offers a dropdown matching every stable module", () => {
+test("manual release lists stable modules and the modules available for catalog rehearsal", () => {
   const dispatchSection = workflow.split("  workflow_call:\n")[0];
   const moduleBlock = dispatchSection.split("      module:\n")[1].split("      head:\n")[0];
   assert.match(moduleBlock, /^        type: choice$/m);
   const options = [...moduleBlock.matchAll(/^          - (.+)$/gm)].map((match) => match[1]);
-  assert.deepEqual(options, listStableModules(repoRoot).map((mod) => mod.slug));
+  const stable = listStableModules(repoRoot).map((mod) => mod.slug);
+  const rehearsal = ["calculator", "taoffice-excel", "taoffice-image", "taoffice-pdf", "taoffice-ppt",
+    "taoffice-project", "taoffice-video", "taoffice-visio", "taoffice-word"];
+  assert.deepEqual(options, [...new Set([...stable, ...rehearsal])].sort());
+  for (const slug of rehearsal) {
+    const manifest = JSON.parse(readFileSync(join(repoRoot, "src-tauri/plugins", slug, "module.json"), "utf8"));
+    assert.ok(["stable", "provisional"].includes(manifest.status), slug);
+  }
 });
 
 test("module-only release builds every declared target and never invokes the core release workflow", () => {
