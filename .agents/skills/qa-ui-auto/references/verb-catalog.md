@@ -130,7 +130,7 @@ activation is still sent exactly once and all original frame budgets apply.
 
 | Verb | Args | Notes |
 |------|------|-------|
-| `click` | selector string **or** `{selector, modifiers?, position?, force?}` | Browser/native modifiers: `Alt/Control/Meta/Shift/Mod`; `Mod` chooses Meta on macOS and Control elsewhere. Native sends synchronized W3C keys and pointer input; position/force are browser-only and fail explicitly in native. |
+| `click` | selector string **or** `{selector, modifiers?, position?, force?}` | Browser/native modifiers: `Alt/Control/Meta/Shift/Mod`; `Mod` chooses Meta on macOS and Control elsewhere. Native sends synchronized W3C keys and pointer input. A native position uses a hit-tested CSS-pixel offset from the padding edge and supports an unmodified click. Force is browser-only. |
 | `dblclick` | same as click | |
 | `middle_click` | selector string | Browser/native: real middle-button input; verifies tab auxiliary-click routing when paired with a close result assertion. |
 | `right_click` | same as click | Native supports selector only; rich click options are browser-only and fail explicitly. Windows/macOS use W3C right-button input. Linux X11 uses one balanced OS click on the executable/profile/title-verified QA window to avoid WebKitGTK's W3C non-left release bug; stable hit-testing still applies, no click is replayed, and `native-pointer-clicks.jsonl` records session/selector/transport/outcome. This Linux path explicitly rejects unsupported Wayland rather than falling back to leaking button state. Use before `assert_menu_items`; `click_menu` supports an exact visible label in native mode. |

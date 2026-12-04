@@ -52,6 +52,7 @@ steps:
     attributes:
     - {part: xl/workbook.xml, xpath: './/x:sheet[2]', name: name, value: Output}
     xml:
+    - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='q']", values: ['q']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:mergeCell[@ref="B2:F2"]', values: ['']}
 - assert_no_runtime_errors: null
 verification:

@@ -39,3 +39,13 @@ TaOffice 用 `.sandbox.html` 在无同源权限的帧内执行 draw.io，宿主�
 将上表三个稳定版的 `*-web-<version>.zip` 按发布文件的原名放入同一目录。设置 `TAOFFICE_CRAFT_ARCHIVES` 指向该目录，通过各模块现有的生产 Vite 配置构建。构建器先验证 ZIP 摘要，再将 wasm-bindgen 胶水及内嵌脚本合成沙盒启动页，单独打包 WASM、NOTICE 和许可证。使用现有签名工具生成模块，安装到本机 QA 配置。运行时使用 `sandbox="allow-scripts"` 和每个文档专属的 MessagePort，不依赖 HTTP 服务。可写的 DOCX、XLSX、PPTX 自动打开 Craft，旧格式、只读视图和恢复文档使用原有处理路径。通过原工程的生产 Vite 配置且不设置该环境变量，可构建常规模块。
 
 本机签名候选验证选择 `TC-TAOFFICE-175,TC-TAOFFICE-176,TC-TAOFFICE-177`。用例通过系统保存对话框写入新文件，核对原件 SHA-256 并独立读回副本里的嵌入图片。候选尚未提供 Craft 崩溃后的自动草稿恢复，关闭保护针对仍在运行的文档。
+
+## 已安装签名模块的 Linux Native 结果
+
+产品候选 `b5cd3e04c`，本地 QA 核心、Linux x86_64、WebKitGTK。模块版本为 Word 0.6.22、Excel 0.4.39、PPT 0.3.30。从模块商店安装并启用，经过文件浏览器打开原件。最终回执 `receipt-run-20261204-180351-471254164`，源身份稳定，3 项通过、0 项失败、0 项跳过。原始报告在 `/data-raw-hdd/taoffice-linux-evidence-20261204/craft-ribbon/run-20261204-180351-471254164/`。本机 QA 签名包和对应的 .minisig 在同一证据盘的 `craft-web/signed/`。
+
+- TC-175 在 Word 图片文档输入字符，独立读回副本中的正文变化和原 JPEG。[安装后的 Word 编辑器](craft-web/wordcraft-installed.webp)
+- TC-176 在 Grid 工作簿以系统键盘输入 q 并回车，独立读回共享字符串、原 PNG、Output 工作表与 B2:F2 合并范围。[安装后的 Excel 编辑器](craft-web/gridcraft-installed.webp)
+- TC-177 用实际指针点击 Deck 的 Home → New Slide。保存副本后独立读取幻灯片顺序、页数从 1 到 2、原页的 6 个图片对象及原 PNG。首轮在单击画布后注入 Ctrl+M，10 秒内未观察到新增幻灯片产生的修改状态。该快捷键仍是单独的兼容差异，见 `receipt-run-20261204-175624-858917371`。[安装后的 PPT 编辑器](craft-web/deckcraft-installed.webp)
+
+三个用例均验证了编辑后取消系统文件选择、关闭时的未保存提示、Esc 返回、重试成功及原件 SHA-256。最初一次 QA 核心编译中断，缺少构建身份文件，当次没有执行用例。上述两份回执来自重新完成编译的候选。
