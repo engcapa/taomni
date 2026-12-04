@@ -251,7 +251,7 @@ sheets,开始,14,字体颜色,已见,sheets/tab-home.webp,,待逐项核对,,TASK
 sheets,开始,15,对齐,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
 sheets,开始,16,缩进,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
 sheets,开始,17,换行,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
-sheets,开始,18,合并,已见,sheets/tab-home.webp,sheets/merge-options.webp,合并及取消合并、撤销、保存并重开已验证，WPS 可继续编辑合并区域,TC-TAOFFICE-160,TASK-19
+sheets,开始,18,合并,已见,sheets/tab-home.webp,sheets/merge-options.webp,合并居中、普通合并、按行合并、取消合并、撤销重做及保存已验证,TC-TAOFFICE-160 / TC-TAOFFICE-172,TASK-19
 sheets,开始,19,数字格式,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
 sheets,开始,20,百分比,已见,sheets/tab-home.webp,,待逐项核对,,TASK-19
 sheets,开始,21,增减小数位,已见,sheets/tab-home.webp,,增减一位和保存后 0.0 显示已验证，WPS 再保存保留格式,TC-TAOFFICE-160,TASK-19

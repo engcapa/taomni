@@ -163,3 +163,9 @@ Notepad 独立工作区删除了独占一行的 Tao Notepad 文字，保留工�
 TC-NP-110 在同一 Linux Native 桌面候选 89663a7fa 逐一选择 16 种语言，每次输入对应样本并断言语法标记与正文的实际颜色有别，最后切换纯文本并核对源码。回执 receipt-run-20261204-133427-872150813，1 项通过，identity_stable=true。独立证据在 /data-raw-hdd/taoffice-linux-evidence-20261204/language-plain。
 
 Excel 0.4.35 候选 7e0fad423 在 Linux Native 通过 TC-170/171，回执 receipt-run-20261204-133614-601891171，源码身份稳定。TC-170 另核对指向空白 M99/M100 的两条公式在剪切 M 列到 O 列后改指 O99/O100，保存后从原始 quarterly.xlsx 读取两条公式。WPS 对照保存件位于 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-empty-reference/。
+
+十七、工作表合并菜单与本机回执（2026-12-04）
+
+候选 dbd87766e，签名 Excel 0.4.36，TC-160/170/171/172 全部通过，回执 receipt-run-20261204-140037-686700303，identity_stable=true。TC-172 核对两个入口、Esc 回焦、按行保留 North/South、普通合并与居中的实际差异、Ctrl+M、撤销重做和季度原件 XML。71 项 Excel 单测通过。WPS 和 TaOffice 的菜单截图见研究目录 sheets/merge-options.webp 与 sheets/taoffice-merge-options.webp。
+
+旧候选 f60aebb2f 的 129 项 crash-regression 和 ui-contract Linux Native 用例全部取得同候选通过回执。13 份首轮报告见 stable-regression-1 至 -13。第九分片的一项焦点重跑见 stats-menu-focus-retry，第十二分片的 15 项重跑见 stable-dlg-retry-1 至 -4 及 stable-ssd-dlg-1 至 -3。三项对话框重跑使用本机 SSD，保留原有断言。所有报告均在 /data-raw-hdd/taoffice-linux-evidence-20261204。
