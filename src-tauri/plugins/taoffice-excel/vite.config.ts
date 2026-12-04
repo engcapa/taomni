@@ -25,7 +25,7 @@ export default defineConfig({
         return "export const { createPortal } = globalThis.__taomniHost.ReactDOM;";
       }
       if (id === "\0taoffice-excel:react") {
-        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef } = globalThis.__taomniHost.React;";
+        return "export default globalThis.__taomniHost.React; export const { createContext, createElement, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } = globalThis.__taomniHost.React;";
       }
     },
     writeBundle() {

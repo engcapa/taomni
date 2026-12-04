@@ -88,3 +88,12 @@ export function tsv(cells, start, end) {
   }
   return rows.join("\n");
 }
+
+export function decodeAddress(value) {
+  const match = /^([A-Z]+)(\d+)$/.exec(value);
+  if (!match) throw new Error("Invalid workbook range address.");
+  return {
+    row: Number(match[2]) - 1,
+    column: Array.from(match[1]).reduce((index, char) => index * 26 + char.charCodeAt(0) - 64, 0) - 1,
+  };
+}

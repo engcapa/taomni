@@ -140,6 +140,22 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     && styleRequest.target.revision === styleTarget.revision
     && ["start", "end"].every((endpoint) => styleRequest.target[endpoint].row === styleTarget[endpoint].row
       && styleRequest.target[endpoint].column === styleTarget[endpoint].column);
+  const merged = selectionMerged(visible?.window.merges, start, end);
+  function mergeCells(mode) {
+    clearCutState();
+    void editor.mergeCells(sheet.sheetId, start, end, mode);
+  }
+  const mergeItems = [
+    ["center", "合并居中", "Merge and center"],
+    ["cells", "合并单元格", "Merge cells"],
+    ["across", "按行合并", "Merge across"],
+    ["unmerge", "取消合并单元格", "Unmerge cells"],
+  ].map(([mode, zh, en]) => ({
+    label: label(zh, en), testId: "taoffice-excel-merge-" + mode,
+    disabled: !!formatUnavailable || (mode === "unmerge" ? !merged :
+      merged || (start.column === end.column && (mode === "across" || start.row === end.row))),
+    onClick: () => mergeCells(mode),
+  }));
   const activeStyleRequest = active && !formatUnavailable && sameStyleTarget ? styleRequest : null;
   const closeStyleMenu = React.useCallback((returnFocus) => {
     setStyleRequest(null);
@@ -194,8 +210,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       label: label("对齐方式", "Alignment"),
       content: <WorkbookAlignment label={label} state={cellStyle}
         unavailable={formatUnavailable} apply={(field, value) => editor.style(styleTarget, field, value)}
-        merged={selectionMerged(visible?.window.merges, start, end)}
-        onMerge={() => { clearCutState(); void editor.mergeCells(sheet.sheetId, start, end); }} />,
+        merged={merged} mergeItems={mergeItems}
+        onMerge={() => mergeCells(merged ? "unmerge" : "center")} />,
     }, {
       label: label("数字", "Number"),
       content: <div className="taoffice-excel-ribbon-stack">
@@ -427,6 +443,13 @@ export function WorkbookWorkspace({ session, source, active, label }) {
         setFind({ opener: document.activeElement });
         return;
       }
+      if (key === "m" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+        && !formatUnavailable && event.target.closest('[role="gridcell"]')) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) mergeCells(merged ? "unmerge" : "center");
+        return;
+      }
       const field = fontShortcuts.get(key);
       if (!formatUnavailable && modifier && !event.altKey && !event.shiftKey && field
         && (field !== "underline" || event.target.closest('[role="gridcell"]'))) {
@@ -443,9 +466,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       copy={editor.permitted && source.saveOriginal && <Button data-testid="taoffice-excel-save-copy"
         disabled={!editor.dirty || editor.busy || editor.saving} onClick={copy}>{copyLabel}</Button>}
       editMenuItems={clipboardCommands.map(({ id, ...item }) => ({ ...item, testId: "taoffice-excel-menu-" + id }))}
-      menuGroups={[{ label: label("格式", "Format"), children: [
-        { label: selectionMerged(visible?.window.merges, start, end) ? label("取消合并单元格", "Unmerge cells") : label("合并单元格", "Merge cells"),
-          disabled: !!formatUnavailable, onClick: () => { clearCutState(); void editor.mergeCells(sheet.sheetId, start, end); } },
+      menuGroups={[{ label: label("格式", "Format"), testId: "taoffice-excel-menu-format", children: [
+        { label: label("合并", "Merge"), testId: "taoffice-excel-menu-merge", children: mergeItems },
         { label: label("增加小数位数", "Increase decimal places"), disabled: !!formatUnavailable,
           onClick: () => void editor.format(sheet.sheetId, start, end, "increaseDecimal") },
         { label: label("减少小数位数", "Decrease decimal places"), disabled: !!formatUnavailable,

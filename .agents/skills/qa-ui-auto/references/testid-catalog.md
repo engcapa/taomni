@@ -1911,6 +1911,14 @@
 - `[data-testid="taoffice-excel-align-center"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-center
 - `[data-testid="taoffice-excel-align-right"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-align-right
 - `[data-testid="taoffice-excel-merge"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge
+- `[data-testid="taoffice-excel-merge-options-menu"]` — display — F-FILEOPEN-1.taoffice-excel-merge-options-menu
+- `[data-testid="taoffice-excel-merge-options"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-options
+- `[data-testid="taoffice-excel-merge-center"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-center
+- `[data-testid="taoffice-excel-merge-cells"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-cells
+- `[data-testid="taoffice-excel-merge-across"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-across
+- `[data-testid="taoffice-excel-merge-unmerge"]` — interactive — F-FILEOPEN-1.taoffice-excel-merge-unmerge
+- `[data-testid="taoffice-excel-menu-format"]` — interactive — F-FILEOPEN-1.taoffice-excel-menu-format
+- `[data-testid="taoffice-excel-menu-merge"]` — interactive — F-FILEOPEN-1.taoffice-excel-menu-merge
 - `[data-testid="taoffice-excel-decimal-increase"]` — interactive — F-FILEOPEN-1.taoffice-excel-decimal-increase
 - `[data-testid="taoffice-excel-decimal-decrease"]` — interactive — F-FILEOPEN-1.taoffice-excel-decimal-decrease
 - `[data-testid="taoffice-excel-wrap-text"]` — interactive [optional] — F-FILEOPEN-1.taoffice-excel-wrap-text

@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
+import { ModuleActionMenu } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
 import { workbookBorderLineStrokes } from "./workbookStyles.js";
 
@@ -142,10 +143,10 @@ function AlignmentAxis({ label, title, field, choices, testId, state, unavailabl
   </div>;
 }
 
-export function WorkbookAlignment({ label, state, unavailable, apply, merged, onMerge }) {
+export function WorkbookAlignment({ label, state, unavailable, apply, merged, onMerge, mergeItems }) {
   const wrapped = state.textWrapping.mixed ? "mixed" : state.textWrapping.value === "wrap";
   const wrapTitle = label("自动换行", "Wrap text");
-  const mergeTitle = merged ? label("取消合并单元格", "Unmerge cells") : label("合并单元格", "Merge cells");
+  const mergeTitle = merged ? label("取消合并单元格", "Unmerge cells") : label("合并居中", "Merge and center");
   return <div className="taoffice-excel-ribbon-stack">
     <div className="taoffice-excel-format-group">
       <AlignmentAxis label={label} title={label("垂直对齐", "Vertical alignment")} field="verticalAlignment"
@@ -157,12 +158,17 @@ export function WorkbookAlignment({ label, state, unavailable, apply, merged, on
         onClick={() => { if (!unavailable) void apply("textWrapping", state.textWrapping.value === "wrap" ? "overflow" : "wrap"); }}>
         <WrapText size={15} aria-hidden="true" />
       </IconButton>
-      <IconButton className="taoffice-ribbon-icon" label={mergeTitle} hint={unavailable || mergeTitle}
-        aria-disabled={!!unavailable || undefined} aria-pressed={merged}
-        data-testid="taoffice-excel-merge"
-        onClick={() => { if (!unavailable) onMerge(); }}>
-        <TableCellsMerge size={15} aria-hidden="true" />
-      </IconButton>
+      <div className="taoffice-excel-style-buttons" role="group" aria-label={label("合并", "Merge")}>
+        <IconButton className="taoffice-ribbon-icon" label={mergeTitle} hint={unavailable || mergeTitle}
+          aria-disabled={!!unavailable || undefined} aria-pressed={merged}
+          data-testid="taoffice-excel-merge" onClick={() => { if (!unavailable) onMerge(); }}>
+          <TableCellsMerge size={15} aria-hidden="true" />
+        </IconButton>
+        <ModuleActionMenu label={label("合并选项", "Merge options")} closeLabel={label("关闭", "Close")}
+          testId="taoffice-excel-merge-options" items={mergeItems}>
+          <ChevronDown size={12} aria-hidden="true" />
+        </ModuleActionMenu>
+      </div>
     </div>
     <AlignmentAxis label={label} title={label("水平对齐", "Horizontal alignment")} field="horizontalAlignment"
       choices={horizontalAlignments} testId="taoffice-excel-alignment" fallback="left"

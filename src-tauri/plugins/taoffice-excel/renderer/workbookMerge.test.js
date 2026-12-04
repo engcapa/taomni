@@ -70,6 +70,46 @@ describe("workbook cell merge and decimal places", () => {
     expect(session.describe().revision).toBe(0);
   });
 
+  it("merges across rows in one undo step and preserves each row's leading formula or text", () => {
+    session.apply({ revision: 0, sheetId, start: blank.start, inputs: [["First"], ["=B2"]] });
+    session.mergeCells({ revision: 1, sheetId, ...blank, mode: "across" });
+    const xml = () => new TextDecoder().decode(unzipSync(session.save({ revision: session.revision }))["xl/worksheets/sheet1.xml"]);
+    expect(xml()).toContain('<mergeCell ref="A21:C21"');
+    expect(xml()).toContain('<mergeCell ref="A22:C22"');
+    expect(xml()).toContain("<f>B2</f>");
+    session.move({ revision: 2, direction: "undo" });
+    expect(xml()).not.toMatch(/mergeCell ref="A2[12]:/);
+    session.move({ revision: 3, direction: "redo" });
+    expect(() => session.mergeCells({ revision: 4, sheetId, ...blank, mode: "cells" })).toThrow(/Unmerge/);
+    session.mergeCells({ revision: 4, sheetId, ...blank, mode: "unmerge" });
+    expect(xml()).not.toMatch(/mergeCell ref="A2[12]:/);
+    expect(session.mergeCells({ revision: 5, sheetId, ...blank, mode: "unmerge" }).revision).toBe(5);
+    session.apply({ revision: 5, sheetId, start: { row: 21, column: 1 }, inputs: [["Keep this"]] });
+    expect(() => session.mergeCells({ revision: 6, sheetId, ...blank, mode: "across" })).toThrow(/first value/);
+    expect(xml()).not.toMatch(/mergeCell ref="A2[12]:/);
+  });
+
+  it("saves, undoes and redoes centering together with the merge", () => {
+    const target = { sheetId, start: { row: 5, column: 4 }, end: { row: 6, column: 6 } };
+    session.apply({ revision: 0, sheetId, start: target.start, inputs: [["Heading"]] });
+    session.mergeCells({ revision: 1, ...target, mode: "center" });
+    const read = (book) => book.view({ sheetId, row: 0, column: 0 }).cells.find((c) => c.row === 5 && c.column === 4);
+    expect(read(session).style.horizontalAlignment).toBe("center");
+    const reopened = new WorkbookSession(session.save({ revision: 2 }));
+    try {
+      expect(read(reopened)).toMatchObject({ value: "Heading", style: { horizontalAlignment: "center" } });
+      expect(reopened.view({ sheetId, row: 0, column: 0 }).merges).toContainEqual({
+        start: { row: 5, col: 4 }, end: { row: 6, col: 6 },
+      });
+    } finally {
+      reopened.dispose();
+    }
+    session.move({ revision: 2, direction: "undo" });
+    expect(read(session).style?.horizontalAlignment).not.toBe("center");
+    session.move({ revision: 3, direction: "redo" });
+    expect(read(session).style.horizontalAlignment).toBe("center");
+  });
+
   it("adds and removes decimal places in one undoable format step", () => {
     const target = { sheetId, start: { row: 1, column: 1 }, end: { row: 1, column: 1 } };
     const text = () => session.view({ sheetId, row: 0, column: 0 }).cells.find((c) => c.row === 1 && c.column === 1).value;

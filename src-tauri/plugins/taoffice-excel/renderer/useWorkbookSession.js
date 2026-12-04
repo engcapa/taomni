@@ -192,7 +192,7 @@ export function useWorkbookSession(session, source) {
     style: ({ sheetId, start, end, revision }, field, value) => revision === current.current.revision
       ? applyOperation("style", { sheetId, start, end, field, value }) : Promise.resolve(false),
     freeze: (sheetId, frozen) => applyOperation("freeze", { sheetId, frozen }),
-    mergeCells: (sheetId, start, end) => applyOperation("mergeCells", { sheetId, start, end }),
+    mergeCells: (sheetId, start, end, mode) => applyOperation("mergeCells", { sheetId, start, end, mode }),
     resize: (sheetId, first, last, width) => applyOperation("resize", { sheetId, first, last, width }),
     setRowHeight: (sheetId, first, last, height) => applyOperation("setRowHeight", { sheetId, first, last, height }),
     setRowsHidden: (sheetId, rows, hidden) => applyOperation("setRowsHidden", { sheetId, rows, hidden }),
