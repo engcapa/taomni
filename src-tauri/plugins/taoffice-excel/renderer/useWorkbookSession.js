@@ -183,7 +183,7 @@ export function useWorkbookSession(session, source) {
     revision: state.revision, sheets: state.sheets ?? session.sheets, canUndo: state.canUndo && !busy, canRedo: state.canRedo && !busy,
     busy, saving, dirty, error, output, draftError, permitted, apply, clear, save, saveFocus: saveOpener.current,
     clearBand: (sheetId, kind, first, last) => applyOperation("clearBand", { sheetId, kind, first, last }),
-    pasteSelection: (sheetId, start, copy) => applyOperation("pasteSelection", { sheetId, start, copy }),
+    pasteSelection: (sheetId, start, copy) => applyOperation(copy.band ? "pasteBand" : "pasteSelection", { sheetId, start, copy }),
     findNext: (sheetId, query, cursor) =>
       session.call("findNext", { sheetId, query, cursor, revision: current.current.revision }),
     replaceText: (sheetId, query, replacement) =>
@@ -216,6 +216,7 @@ export function useWorkbookSession(session, source) {
       ? applyOperation("applyColumnFilter", { sheetId, column, tableKey, selected }) : Promise.resolve(false),
     undo: () => void applyOperation("history", { direction: "undo" }),
     redo: () => void applyOperation("history", { direction: "redo" }),
+    reportError: setError,
     clearError: () => setError(""),
   };
 }

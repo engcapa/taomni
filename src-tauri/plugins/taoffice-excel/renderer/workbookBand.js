@@ -1,7 +1,7 @@
 import { XLSX_COLUMNS, XLSX_ROWS, columnName } from "./workbook.js";
 import { a1Cell } from "./workbookSortReferences.js";
 
-function bandCells(session, { sheetId, kind, first, last }, limit) {
+export function bandCells(session, { sheetId, kind, first, last }, limit) {
   const sheet = session.sheetIndex(sheetId);
   const isRow = kind === "row";
   if ((!isRow && kind !== "column") || !Number.isSafeInteger(first) || !Number.isSafeInteger(last)

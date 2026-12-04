@@ -1,6 +1,7 @@
 import { initWasm } from "@betteroffice/xlsx";
 import { workbookBandStats } from "./workbookBand.js";
-import { WorkbookSession } from "./workbookSession.js";
+import { captureWorkbookBand, pasteWorkbookBand } from "./workbookBandClipboard.js";
+import { MAX_BATCH_CELLS, WorkbookSession } from "./workbookSession.js";
 
 let session;
 
@@ -17,6 +18,8 @@ self.onmessage = async ({ data }) => {
         break;
       case "view": output = session.view(input); break;
       case "bandStats": output = workbookBandStats(session, input); break;
+      case "captureBand": output = captureWorkbookBand(session, input, MAX_BATCH_CELLS); break;
+      case "pasteBand": output = pasteWorkbookBand(session, input, MAX_BATCH_CELLS); break;
       case "clearBand": output = session.clearBand(input); break;
       case "apply": output = session.apply(input); break;
       case "pasteSelection": output = session.pasteSelection(input); break;

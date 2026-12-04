@@ -720,3 +720,5 @@ Microsoft 365 原应用、复杂环绕及跨页表格、跨段选择、系统输
 WPS Linux 采集确认「幻灯片放映 → 隐藏幻灯片」和缩略图右键是同一状态入口。TaOffice PPT 0.3.27 以 slide path 保存状态，功能区按钮和缩略图菜单共享事务，缩略图和排序视图显示 Hidden，放映从头或当前页都跳过隐藏页。保存时只修改目标 slide XML 的 `show` 属性，取消隐藏会移除该属性。
 
 验收入口为 Browser `TC-TAOFFICE-155` 和 Native `TC-TAOFFICE-159`。前者检查右键、功能区、放映跳过、保存状态，后者在原始 PPTX 上用独立解析器读取 `ppt/slides/slide1.xml` 的 `show=0` 并重开确认。单元测试覆盖隐藏、取消隐藏及原始 DrawingML 保持。模块生产构建需使用隔离的离线 PPT WASM 物料，之后再提交匹配签名包和 Linux 回执。
+
+Excel 在行列标题菜单和网格复制快捷键上读取所选行列的工作簿数据。粘贴时按对应行号或列号对齐，空白覆盖目标中的旧值，复制平移相对公式，同表剪切将引用一起移动并支持一次撤销。TC-TAOFFICE-170 对照 WPS 的 quarterly.xlsx，覆盖屏外内容、依赖公式、保存和重开，映射 UI-POP-01、UI-KEY-04。

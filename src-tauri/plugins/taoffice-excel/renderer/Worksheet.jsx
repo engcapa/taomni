@@ -562,8 +562,8 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
         canEdit: editor.headerMenu.canEdit,
         canUnhide: headerMenu.kind === "row" ? window.hiddenRows?.length > 0 : window.hiddenColumns?.length > 0,
         focusActiveCell: () => current.current?.focus({ preventScroll: true }),
-        copy: () => editor.contextMenu.copy(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end),
-        cut: () => editor.contextMenu.cut(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end),
+        copy: () => editor.contextMenu.copy(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end, headerMenu.kind),
+        cut: () => editor.contextMenu.cut(tsv(cells, headerMenu.band.start, headerMenu.band.end), cells, headerMenu.band.start, headerMenu.band.end, headerMenu.kind),
         paste: () => { void editor.contextMenu.paste(range.sheet, headerMenu.band.start); },
         clear: () => { void editor.headerMenu.clear(headerMenu.kind, headerMenu.first, headerMenu.last); },
         insertBefore: () => editor.headerMenu.mutate(
