@@ -134,7 +134,7 @@ steps:
 - assert_no_runtime_errors: null
 - click: '[data-testid="taoffice-main-menu"]'
 - click: '[data-testid="taoffice-menu-window"]'
-- assert_text_equals: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', equals: planning-notes.docx}
+- assert_text_equals: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"] > .truncate', equals: planning-notes.docx}
 - click: '[role="menu"] [role="menuitemradio"][aria-checked="true"]'
 - assert_visible: '[data-testid="taoffice-word-ribbon"]'
 - assert_not_visible: '[data-testid="taoffice-main-menu-popup"]'
