@@ -8,19 +8,27 @@ on:
         required: true
         type: string
       module:
-        description: Stable module slug to release
+        description: Stable module to release, or provisional module to rehearse
         required: true
         type: choice
         options:
           - ai-voice-local
+          - calculator
           - mail
           - mfa
-          - calculator
           - rdp-client
           - rdp-server
           - screenshot
           - servers
           - sockscap
+          - taoffice-excel
+          - taoffice-image
+          - taoffice-pdf
+          - taoffice-ppt
+          - taoffice-project
+          - taoffice-video
+          - taoffice-visio
+          - taoffice-word
           - vnc-client
           - vnc-server
       head:

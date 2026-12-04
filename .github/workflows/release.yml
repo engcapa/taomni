@@ -101,6 +101,14 @@ jobs:
           INPUT_CANDIDATE_RUN: ${{ inputs.candidate_run }}
           INPUT_MODULE_REHEARSAL_BASELINE_RUN: ${{ inputs.module_rehearsal_baseline_run }}
         run: node scripts/resolve-release-build.mjs
+      - name: Set up Python for the module packaging contracts
+        if: steps.plan.outputs.modules != '[]'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check module packaging when the core release includes plugins
+        if: steps.plan.outputs.modules != '[]'
+        run: node --test scripts/release-modules-workflow.test.mjs
 
   # ---------------------------------------------------------------------------
   # Linux / Windows matrix build

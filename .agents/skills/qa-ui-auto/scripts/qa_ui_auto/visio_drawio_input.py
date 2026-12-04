@@ -19,10 +19,10 @@ def add_rectangle(ctx, args):
       if (candidates.length !== 1) return null;
       const frame = candidates[0];
       const rect = frame.getBoundingClientRect();
-      // Focus the canvas just below the classic editor toolbar. The center
-      // lies between the two side panels even when both are expanded.
+      // The fixture shapes occupy the top of the first page. Focus the blank
+      // lower part of that page so D inserts a rectangle on the Mac canvas.
       const x = rect.left + rect.width / 2;
-      const y = rect.top + 132 * rect.height / frame.offsetHeight;
+      const y = rect.top + rect.height * 0.75;
       return {x, y, width: innerWidth, height: innerHeight,
         hit: document.elementFromPoint(x, y) === frame,
         sandbox: frame.getAttribute('sandbox')};
