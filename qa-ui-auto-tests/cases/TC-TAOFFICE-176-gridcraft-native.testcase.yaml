@@ -47,6 +47,7 @@ steps:
     - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='q']", values: ['q']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:mergeCell[@ref="B2:F2"]', values: ['']}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - click: '[data-testid="taoffice-craft"] iframe'
@@ -70,13 +71,13 @@ verification:
   - id: save-original
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
     requirement: Cancel Save As, then save the active file by button and system shortcut.
-    actions: [18, 23, 25, 29, 32, 33, 36, 38]
-    results: [20, 28, 31, 40]
+    actions: [18, 23, 25, 29, 32, 33, 34, 37, 39]
+    results: [20, 28, 31, 41]
     checkpoints:
     - {step: 20, expectation: File opens from the hamburger menu and Escape returns to the editor.}
     - {step: 28, expectation: The cancelled chooser leaves the original bytes intact.}
     - {step: 31, expectation: The original Office archive contains the toolbar edit.}
-    - {step: 40, expectation: The shortcut writes the reopened Office archive at its original path.}
+    - {step: 41, expectation: The shortcut writes the reopened Office archive at its original path.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:
