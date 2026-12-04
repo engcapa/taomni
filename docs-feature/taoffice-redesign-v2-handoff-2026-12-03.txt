@@ -128,3 +128,10 @@ WPS 用 TC-160 的保存件继续编辑。双击第一个表签后表名在原�
 产品候选 650597385，签名 Excel 0.4.28。在 Linux Native 双击表签后核对全名选中、Esc 取消和回焦，输入重名后原位纠正，再用 Enter 提交。TC-157 直接读回新表名后关闭并重开同一路径。证据目录 /data-raw-hdd/taoffice-linux-evidence-20261204/，其中 tab-retry/run-20261204-073041-179975510 为 1/1 通过，identity_stable=true。组合轮 tab-native/run-20261204-072414-111908548 为 2/4，Notepad 102、105 通过，157 等待保存完成超时，160 的 WebDriver 启动超时。本轮将 TC-157 的原路径保存等待期限统一为 55 秒，继续要求已保存状态及 OOXML 内容均正确。
 
 WPS 表格复存后读回四张表、Summary!B3:C3、Output!C5 的 5100 和 G5 公式，见 wps-tabs/readback.json。WPS 演示打开 TC-156 保存的置底演示稿，插入一页并复存，首页九个顶层对象的 ID 顺序为 5、6、7、8、9、10、11、12、4，嵌入 PNG 摘要与原图一致，见 wps-ppt/readback.json。表签的 WPS 与 TaOffice 实机截图以及 Microsoft 365 Excel 官方操作说明链接位于 docs-feature/taoffice-research/wps-linux-20261203/README.md。
+
+
+十二、Excel 表签加号与行列标题菜单对齐（2026-12-04）
+
+产品候选 f65cff7ff，将 Excel 工作表标签条最右侧新增加号入口，对齐 WPS 与 Microsoft Excel 的 New Sheet 操作。键盘从当前标签按 Tab 到加号并按 Enter，新工作表追加在最后、选择 Sheet2、焦点落到 A1。TC-TAOFFICE-166 覆盖撤销、重做、编辑、原路径保存、独立 OOXML 读回和原有表格媒体保留。TC-TAOFFICE-162 的 Browser 路径同步更新为 SalesTemplate 的五张表顺序，但本轮 UI 验证仍只认 Native。
+
+TC-TAOFFICE-165 新增 WPS 实机核对的行列标题操作。它在 quarterly.xlsx 的表格外输入 D5=7、E5=公式 D5*2，执行行上方/下方插入、删除，以及列左侧/右侧插入、删除，核对 F6 公式与 14 的缓存结果、撤销重做、B36/N36 首屏外单元格和源表 A1:C3。WPS 截图及读回在 docs-feature/taoffice-research/wps-linux-20261203/sheets/header-structure.png 与 /data-raw-hdd/taoffice-linux-evidence-20261204/wps-header/readback.json。Microsoft Excel 官方说明确认底部 New Sheet 加号入口，链接和 WPS 对照已写入研究 README。生产前端构建、12 项相关单测、refactor、UI lint、QA audit 均通过。签名 Excel 0.4.29 已由本机候选构建，TC-165/166 Native 排在全量本机回归之后，尚未取得最终执行回执。
