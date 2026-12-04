@@ -109,7 +109,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     setAnchor(extend && inWindow ? { row: from.row, column: from.column } : null);
     restoreFocus.current = focus ? { sheet: range.sheet, opener: grid.current?.ownerDocument.activeElement } : null;
     if (focus && !inWindow) grid.current?.focus();
-    editor.onSelect?.(extend && inWindow ? (anchor ?? cursor) : next, next);
+    editor.onSelect?.(extend && inWindow ? { row: from.row, column: from.column } : next, next);
     move(next);
   }
 
@@ -139,7 +139,7 @@ export function Worksheet({ range, cursor, move, active, pending, label, platfor
     }
     setAnchor({ ...nextAnchor, bandKind: kind });
     restoreFocus.current = focusHeader ? null : { sheet: range.sheet, opener: grid.current?.ownerDocument.activeElement };
-    editor.onSelect?.(nextAnchor, nextCursor);
+    editor.onSelect?.({ ...nextAnchor, bandKind: kind }, nextCursor);
     move(nextCursor);
     focusHeader?.focus({ preventScroll: true });
     return { start: nextCursor, end: nextAnchor };

@@ -18205,6 +18205,12 @@ controls:
   - id: taoffice-excel-grid
     selector: '[data-testid="taoffice-excel-grid"]'
     kind: display
+  - id: taoffice-excel-clear-selection
+    selector: '[data-testid="taoffice-excel-clear-selection"]'
+    kind: interactive
+  - id: taoffice-excel-selection-status
+    selector: '[data-testid="taoffice-excel-selection-status"]'
+    kind: display
   - id: taoffice-excel-calculation
     selector: '[data-testid="taoffice-excel-calculation"]'
     kind: display

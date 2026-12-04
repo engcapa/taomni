@@ -1,4 +1,5 @@
 import { initWasm } from "@betteroffice/xlsx";
+import { workbookBandStats } from "./workbookBand.js";
 import { WorkbookSession } from "./workbookSession.js";
 
 let session;
@@ -15,6 +16,7 @@ self.onmessage = async ({ data }) => {
         output = session.describe();
         break;
       case "view": output = session.view(input); break;
+      case "bandStats": output = workbookBandStats(session, input); break;
       case "clearBand": output = session.clearBand(input); break;
       case "apply": output = session.apply(input); break;
       case "pasteSelection": output = session.pasteSelection(input); break;

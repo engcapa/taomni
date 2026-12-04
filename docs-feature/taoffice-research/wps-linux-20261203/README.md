@@ -6,6 +6,8 @@ TC-TAOFFICE-114 在 Word 0.6.21 的签名 Linux 回执中，从开始页对同�
 
 WPS 在 `quarterly.xlsx` 的名称框选择第 35 行并按 Delete，保存后 B35、M35 均为空。撤销后选择 M 列再按 Delete，保存后 B35 为 Next page，M35 为空。两份保存件均保留 C2 的公式 B2*2 及原表格范围 A1:C3。原件、选择截图及独立读回位于本机 `/data-raw-hdd/taoffice-linux-evidence-20261204/wps-clear/`。
 
+WPS 对 quarterly.xlsx 的 A1:C3 显示平均值 15、计数 9、求和 60。对整列 B（含 B35 文本）显示平均值 10、计数 4、求和 20。截图上方为 A1:C3，下方为 B 列。[状态栏实测](sheets/selection-statistics.png)
+
 ## 按操作查证
 
 用表格程序打开 UTF-8 的 visible-commands.csv，按应用、入口、对象或命令筛选。每行包含命令名、在该次转录中的次序、截图、对应开发任务，以及已有的执行或文件读回证据。Word、表格、演示和 PDF 分别有 249、255、193 和 164 条。同一命令在多个入口出现时保留多行。实机确认了 38 个页签、4 个文件菜单和 17 个对象右键入口。图标转录沿用通常名称，图集保留实际布局、禁用状态和中国版名称；展开项、图标悬停名称、许可和对象条件继续按 TASK-16 核对。[逐项清单](visible-commands.csv) · [设计及开发顺序](../../taoffice-redesign-v2.md)

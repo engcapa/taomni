@@ -8,6 +8,7 @@ import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend
 import { Worksheet } from "./Worksheet.jsx";
 import { cellKey, COLUMNS, ROWS } from "./workbook.js";
 import { useWorkbookSession } from "./useWorkbookSession.js";
+import { WorkbookSelectionStatus } from "./WorkbookSelectionStatus.jsx";
 import { WorkbookFindDialog } from "./WorkbookFindDialog.jsx";
 import { WorkbookColumnFilter } from "./WorkbookColumnFilter.jsx";
 import { WorkbookSortPopover } from "./WorkbookSortPopover.jsx";
@@ -209,8 +210,12 @@ export function WorkbookWorkspace({ session, source, active, label }) {
       </form>,
     }, {
       label: label("编辑", "Editing"), content: <div className="taoffice-excel-ribbon-stack">
-        <Button disabled={groupDisabled}
-          onClick={() => void editor.clear(sheet.sheetId, start, end)}>{label("清空选区", "Clear selection")}</Button>
+        <Button disabled={groupDisabled || editor.saving} data-testid="taoffice-excel-clear-selection"
+          onClick={() => {
+            clearCutState();
+            if (anchor.bandKind) void editor.clearBand(sheet.sheetId, anchor.bandKind, start[anchor.bandKind], end[anchor.bandKind]);
+            else void editor.clear(sheet.sheetId, start, end);
+          }}>{label("清空选区", "Clear selection")}</Button>
         <div className="taoffice-excel-ribbon-row">
           <IconButton className="taoffice-ribbon-icon" data-testid="taoffice-excel-find" label={findLabel} hint={findLabel + " (" + findChord + ")"}
             onClick={(event) => setFind({ opener: event.currentTarget })}><Search size={15} aria-hidden="true" /></IconButton>
@@ -639,6 +644,8 @@ export function WorkbookWorkspace({ session, source, active, label }) {
     {editor.output && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-copy-output">
       {label("已保存副本", "Saved copy")} {editor.output}
     </p>}
+    {active && visible && !pending && <WorkbookSelectionStatus session={session} sheetId={sheet.sheetId}
+      revision={editor.revision} cells={visible.window.cells} kind={anchor.bandKind} start={start} end={end} label={label} />}
     {editor.revision > 0 && <p role="status" className="taoffice-excel-feedback" data-testid="taoffice-excel-calculation">
       {pending ? label("正在计算公式…", "Calculating formulas…") : visible?.window.recalculated
         ? label("公式已重算。", "Formulas recalculated.")

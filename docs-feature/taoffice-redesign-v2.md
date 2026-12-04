@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | v2.25 | Word / PPT v2.3，Excel v2.4，PDF v2.6 | `feat/taoffice-document-modules @ 69ac13e2f` 起 | 2026-12-03 |
 
+- TASK-19 工作表状态栏显示选区地址、非空单元格计数、数值平均值及求和。整行整列包括屏外单元格。采用 WPS 实测计数口径，其中公式结果参与计算，文本参与非空计数。TC-169 校验普通选区与标题选区，以及清除、撤销后的实时结果，对应 UI-A11Y-03 和 UI-KEY-04。
 - TASK-19 行列标题菜单「清除内容」及 Delete 对整条选区执行一次可撤销操作，含隐藏单元格与其他分页的内容。选区含受保护表头时整批拒绝。对应 UI-POP-01、UI-KEY-04 和 TC-TAOFFICE-168。[WPS 行标题菜单](taoffice-research/wps-linux-20261203/sheets/context-row-header.webp)
 - TASK-19 工作表标签末端增加「新建工作表」加号。即使起点是第一张表，WPS 也在最后追加并选中新表。TaOffice 复用工作簿插表与撤销事务，新表从 A1 开始编辑。图标名称、提示、键盘激活与新建焦点对应 UI-ICO-05、UI-TIP-02、UI-PAT-15、UI-FOC-02。[WPS 实机对照](taoffice-research/wps-linux-20261203/sheets/add-worksheet.png)
 - TASK-19 表签双击对齐 WPS 实机。可写工作表在原位全选名称，Enter 确认，Esc 取消并返回表签，重复表名在原位纠正。Native TC-TAOFFICE-157 验证焦点、直接读回工作簿和重开，关联 UI-INP-07、UI-INP-09、UI-FOC-02。[WPS 对照](taoffice-research/wps-linux-20261203/sheets/tab-rename.png)

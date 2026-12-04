@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WorkbookSession } from "./workbookSession.js";
 import { COLUMNS, ROWS, XLSX_COLUMNS, XLSX_ROWS } from "./workbook.js";
+import { workbookBandStats } from "./workbookBand.js";
 import { createDocument } from "./createDocument.js";
 
 const require = createRequire(import.meta.url);
@@ -35,6 +36,16 @@ describe("BetterOffice workbook session", () => {
     expect(corner.cells).toHaveLength(1);
     expect(corner.cells[0]).toMatchObject({ row: XLSX_ROWS - 1, column: XLSX_COLUMNS - 1, value: "" });
     expect(session.describe().revision).toBe(0);
+  });
+
+  it("counts text and formula results across a complete header selection", () => {
+    const stats = (kind, index) => workbookBandStats(session, {
+      revision: session.revision, sheetId, kind, first: index, last: index,
+    });
+    expect(stats("column", 1)).toEqual({ count: 4, numbers: 2, sum: 20 });
+    expect(stats("row", 1)).toEqual({ count: 3, numbers: 2, sum: 36 });
+    expect(stats("row", 34)).toEqual({ count: 2, numbers: 0, sum: 0 });
+    expect(stats("column", 13)).toEqual({ count: 0, numbers: 0, sum: 0 });
   });
 
   it("clears offscreen cells as one undoable row or column and rejects a protected band atomically", () => {

@@ -561,3 +561,13 @@
 .taoffice-excel-dialog-field .taomni-input {
   width: 100%;
 }
+
+.taoffice-excel-selection-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 1em;
+  align-items: center;
+  padding: 0.25em 0.75em;
+  color: var(--taomni-text);
+  font-variant-numeric: tabular-nums;
+}
