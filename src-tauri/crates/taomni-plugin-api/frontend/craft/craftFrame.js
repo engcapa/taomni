@@ -1,10 +1,25 @@
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init) {
-  const canvas = document.getElementById(app + "_canvas");
+  const canvas = document.querySelector("canvas[data-host=page]");
   function connect(event) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
     window.removeEventListener("message", connect);
     const port = event.ports[0];
+    const models = new Map();
+    if (app === "pdfcraft") {
+      const fetch = window.fetch.bind(window);
+      window.fetch = (input, options) => {
+        const name = typeof input === "string" && /^models\/(text-detection\.onnx|text-recognition\.onnx)$/.exec(input)?.[1];
+        if (!name) return fetch(input, options);
+        if (!models.has(name)) {
+          let resolve;
+          const promise = new Promise((done) => { resolve = done; });
+          models.set(name, { promise, resolve });
+          port.postMessage({ type: "model", name });
+        }
+        return models.get(name).promise.then((bytes) => new Response(bytes, { status: bytes ? 200 : 404 }));
+      };
+    }
     let file;
     let started = false;
     let serializing = false;
@@ -18,10 +33,10 @@ export function connectCraft(app, init) {
         const until = performance.now() + 45000;
         do {
           const api = window[app];
-          if (api) {
+          if (typeof api?.docInspect === "function") {
             const info = app === "wordcraft" ? await api.uiInspect() : await api.docInspect();
-            const active = app === "wordcraft" ? info.documents?.find((doc) => doc.active) : info;
-            if (active?.path === expected || active?.title === expected) {
+            const active = info.documents?.find((doc) => doc.active) ?? info;
+            if (active?.path === expected || active?.title === expected || active?.name === expected) {
               port.postMessage({ type: "opened" });
               return;
             }
@@ -42,7 +57,10 @@ export function connectCraft(app, init) {
     });
     port.onmessage = async ({ data }) => {
       try {
-        if (data.type === "start" && !started) {
+        if (data.type === "model" && models.has(data.name)) {
+          models.get(data.name).resolve(data.bytes);
+          models.delete(data.name);
+        } else if (data.type === "start" && !started) {
           started = true;
           file = { name: data.name, bytes: data.bytes };
           await init({ module_or_path: data.wasm });

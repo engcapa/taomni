@@ -5,13 +5,11 @@ const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useRef, useState } = React;
 const asset = (name) => new URL(name, import.meta.url).href;
 
-export function craftViewer(Standard, editor) {
-  return function CraftCandidate(props) {
-    const source = props.document;
-    if (source.extension !== editor.extension || source.readOnly || source.recovered || !source.trackDraft || !source.saveCopy) {
-      return <Standard {...props} />;
-    }
-    return <CraftDocument source={source} editor={editor} />;
+export function craftViewer(editor) {
+  return function DocumentViewer(props) {
+    const Compatibility = editor.compatibility;
+    if (Compatibility && props.document.extension !== editor.extension) return <Compatibility {...props} />;
+    return <CraftDocument source={props.document} editor={editor} />;
   };
 }
 
@@ -34,8 +32,9 @@ function CraftDocument({ source, editor }) {
     const timer = setTimeout(() => { if (!opened) update("failed", "Editor startup timed out."); }, 60000);
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
+    const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
     function guard() {
-      if (!releaseDraft) releaseDraft = source.trackDraft({ saveMode: "copy", save, discard: () => {} });
+      if (writable && !releaseDraft) releaseDraft = source.trackDraft({ saveMode: "copy", save, discard: () => {} });
     }
     function settle(ok) {
       if (!request) return;
@@ -44,7 +43,7 @@ function CraftDocument({ source, editor }) {
       request = undefined;
     }
     function save() {
-      if (!opened || !live()) return Promise.resolve(false);
+      if (!writable || !opened || !live()) return Promise.resolve(false);
       if (writing) return writing;
       if (request) return request.promise;
       if (pending && pending.revision === revision) return write(pending);
@@ -81,17 +80,29 @@ function CraftDocument({ source, editor }) {
           const [response, file] = await Promise.all([fetch(asset("./craft-editor.wasm"), { signal: abort.signal }), source.read()]);
           if (!response.ok) throw new Error("Could not read the signed Craft runtime.");
           if (!file.size || file.size > limit) throw new Error("Document size is outside the opening limit.");
-          const [wasm, bytes] = await Promise.all([response.arrayBuffer(), file.arrayBuffer()]);
-          if (live()) port.postMessage({ type: "start", wasm, bytes, name: source.name }, [wasm, bytes]);
+          const [wasm, original] = await Promise.all([response.arrayBuffer(), file.arrayBuffer()]);
+          const converted = editor.convert && ![editor.extension, "docm"].includes(source.extension)
+            ? await editor.convert(new Uint8Array(original), source.extension, abort.signal) : null;
+          const bytes = converted ? converted.slice().buffer : original;
+          const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
+          if (live()) port.postMessage({ type: "start", wasm, bytes, name }, [wasm, bytes]);
+        } else if (data.type === "model" && editor.extension === "pdf") {
+          if (!["text-detection.onnx", "text-recognition.onnx"].includes(data.name)) return;
+          const response = await fetch(asset("./" + data.name), { signal: abort.signal });
+          const bytes = response.ok ? await response.arrayBuffer() : null;
+          if (live()) port.postMessage({ type: "model", name: data.name, bytes }, bytes ? [bytes] : []);
         } else if (data.type === "opened") {
           opened = true;
           clearTimeout(timer);
-          update("ready");
+          if (source.recovered && writable) guard();
+          update(source.recovered && writable ? "dirty" : "ready");
         } else if (data.type === "edited") {
+          if (!writable) return;
           revision++;
           guard();
           update(writing ? "saving" : "dirty");
         } else if (data.type === "copy") {
+          if (!writable) throw new Error(zh ? "此文件为只读。" : "This file is read-only.");
           if (!data.name?.toLowerCase().endsWith("." + editor.extension) || data.exported) {
             throw new Error("Save a copy in the current Office format.");
           }
@@ -133,17 +144,17 @@ function CraftDocument({ source, editor }) {
   }, [source, editor, retry]);
 
   const { phase, message } = status;
-  return <section data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
+  return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
     style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <Button data-testid="taoffice-craft-copy" disabled={["opening", "failed", "saving"].includes(phase)}
-        onClick={() => { void session.current?.save(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>
+    <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
+      style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    {phase !== "ready" && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      {["dirty", "error"].includes(phase) && source.saveCopy && <Button data-testid="taoffice-craft-copy"
+        onClick={() => { void session.current?.save(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}
       {phase === "failed" && <Button onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>}
       <span role={phase === "error" || phase === "failed" ? "alert" : "status"}>
         {message || ({ opening: zh ? "正在打开…" : "Opening…", dirty: zh ? "有未保存的更改" : "Unsaved changes",
           saving: zh ? "正在保存…" : "Saving…" })[phase]}</span>
-    </div>
-    <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
-      style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    </div>}
   </section>;
 }

@@ -41,7 +41,7 @@ steps:
 - assert_text: {selector: '[data-testid="explorer-new-file-error"]', contains: .docx}
 - press: Escape
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-docx"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.docx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -50,7 +50,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.docx"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-xlsx"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.xlsx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -59,7 +59,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.xlsx"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-pptx"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pptx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -68,7 +68,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.pptx"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-pdf"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pdf'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -77,7 +77,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.pdf"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-vsdx"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.vsdx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -86,7 +86,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.vsdx"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-drawio"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.drawio'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -95,7 +95,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.drawio"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-mppx"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.mppx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -104,7 +104,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.mppx"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-png"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.png'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -113,7 +113,7 @@ steps:
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.png"]'
 - click: '[data-testid="explorer-cmd-new"]'
-- press: {selector: '[data-testid="explorer-new-taoffice-types"]', key: ArrowRight}
+- click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-jpg"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.jpg'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}

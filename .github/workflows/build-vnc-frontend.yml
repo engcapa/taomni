@@ -65,6 +65,9 @@ jobs:
           case "$MODULE_SLUG" in
             calculator|mail|mfa|sockscap|vnc-client|taoffice-image|taoffice-project|taoffice-visio) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
           esac
+          case "$MODULE_SLUG" in
+            taoffice-word|taoffice-excel|taoffice-ppt|taoffice-pdf) dependencies+=(scripts/taoffice-craft src-tauri/crates/taomni-plugin-api/frontend/craft) ;;
+          esac
           git diff --quiet HEAD "${MODULE_SOURCE}^{commit}" -- \
             package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc patches scripts/stage-vnc-frontend.py \
             "src-tauri/plugins/$MODULE_SLUG/renderer" "src-tauri/plugins/$MODULE_SLUG/vite.config.ts" \

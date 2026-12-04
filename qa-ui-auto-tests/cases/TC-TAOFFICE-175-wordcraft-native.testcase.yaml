@@ -1,10 +1,10 @@
 id: TC-TAOFFICE-175
-title: Open VariousPictures.docx with the signed WordCraft candidate and save an independent copy
-description: Install the offline candidate, open a real Office file, cancel the file chooser, retry and read the saved package from disk.
+title: Open VariousPictures.docx with the signed WordCraft editor and save an independent copy
+description: Install the offline editor, open a real Office file, cancel the file chooser, retry and read the saved package from disk.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [taoffice, taoffice-word, craft-candidate, native-boundary]
-fixtures: [taoffice_craft, reset_db, file_open_files, taoffice_signed_word]
+tags: [taoffice, taoffice-word, craft, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
 ui_standard: [UI-BTN-03, UI-DLG-04]
 timeout_sec: 240
 steps:
@@ -52,6 +52,7 @@ steps:
     xml:
     - {part: word/document.xml, xpath: ".//w:t[.='(jpeg, png, wmf, emf and pict) q']", values: ['(jpeg, png, wmf, emf and pict) q']}
     - {part: word/document.xml, xpath: './w:body/w:p[1]/w:r/w:t', values: ['Sheet with various pictures']}
+- assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -65,9 +66,9 @@ verification:
     - {step: 19, expectation: "The Craft document reports ready."}
     - {step: 20, expectation: "The frame has only script permission."}
     - {step: 24, expectation: "An OS keyboard edit marks the host tab dirty."}
-    - {step: 26, expectation: "Cancellation leaves the candidate available for retry."}
+    - {step: 26, expectation: "Cancellation leaves the editor available for retry."}
     - {step: 28, expectation: "Closing asks about the unsaved copy."}
-    - {step: 30, expectation: "Escape returns to the candidate."}
+    - {step: 30, expectation: "Escape returns to the editor."}
     - {step: 32, expectation: "The operating system accepted the destination."}
     - {step: 33, expectation: "The original file hash is unchanged."}
     - {step: 34, expectation: "The saved Office archive contains the original image bytes."}

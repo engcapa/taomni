@@ -3,7 +3,6 @@ function installDrawioAssets(zip) {
   const files = fflate.unzipSync(new Uint8Array(zip));
   const URLs = new Map();
   const decoder = new TextDecoder();
-  const entries = () => Object.keys(files);
   const blank = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   const mime = {
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
@@ -61,7 +60,7 @@ function installDrawioAssets(zip) {
   };
 
   const style = document.createElement("style");
-  style.textContent = entries().filter((name) => name === "styles/grapheditor.css").map((name) => {
+  style.textContent = ["mxgraph/css/common.css", "styles/grapheditor.css"].map((name) => {
     const folder = "/" + name.slice(0, name.lastIndexOf("/") + 1);
     return decoder.decode(files[name]).replace(/url\((['"]?)([^'")]+)\1\)/g,
       (_, quote, source) => 'url("' + asset(source, folder) + '")');

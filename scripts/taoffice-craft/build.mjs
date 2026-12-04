@@ -1,29 +1,52 @@
-// The local candidate opts in with an archive directory. No build or editor fetches upstream code.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "vite";
+import { build, defineConfig } from "vite";
+import { findPackageJSON } from "node:module";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const shared = resolve(here, "../../src-tauri/crates/taomni-plugin-api/frontend/craft");
-export function craftCandidate(app, normalEntry, output) {
-  const archives = process.env.TAOFFICE_CRAFT_ARCHIVES;
-  if (!archives) return { entry: normalEntry, plugins: [] };
-  return {
-    entry: join(dirname(normalEntry), "CraftEntry.jsx"),
+export function craftConfig(app, moduleUrl) {
+  const root = dirname(fileURLToPath(moduleUrl));
+  const output = join(root, "dist/frontend");
+  return defineConfig({
+    base: "./", publicDir: false,
+    build: { outDir: output, emptyOutDir: true, target: ["safari16", "chrome105"],
+      lib: { entry: join(root, "renderer/CraftEntry.jsx"), formats: ["es"], fileName: () => "index.js" },
+      rolldownOptions: { platform: "browser", output: { codeSplitting: false } } },
+    worker: { format: "es", rolldownOptions: { output: { entryFileNames: "[name].txt", codeSplitting: false } } },
+    oxc: { jsx: { runtime: "automatic" } },
     plugins: [{
-      name: "taoffice-craft-" + app,
+      name: "taoffice-" + app, enforce: "pre",
+      resolveId(id) {
+        if (["react", "react-dom", "react/jsx-runtime"].includes(id)) return "\0craft:" + id;
+      },
+      load(id) {
+        if (id === "\0craft:react/jsx-runtime") return "export const { Fragment, jsx, jsxs } = globalThis.__taomniHost.jsxRuntime;";
+        if (id === "\0craft:react") return "export default globalThis.__taomniHost.React; export const { createElement, createContext, forwardRef, useContext, useId, useLayoutEffect, useMemo, useRef, useEffect, useState } = globalThis.__taomniHost.React;";
+        if (id === "\0craft:react-dom") return "export const { createPortal } = globalThis.__taomniHost.ReactDOM;";
+
+      },
       async writeBundle() {
         const temp = mkdtempSync(join(tmpdir(), app + "-"));
         try {
-          const dir = execFileSync("python3", [join(here, "unpack.py"), app, archives, temp], { encoding: "utf8" }).trim();
+          const dir = execFileSync("python3", [join(here, "unpack.py"), app, temp], { encoding: "utf8" }).trim();
           const files = readdirSync(dir);
           const glue = files.find((file) => file.startsWith(app + "-web-") && file.endsWith(".js"));
-          const wasm = files.find((file) => file.endsWith(".wasm"));
+          const wasm = files.find((file) => file.startsWith(app + "-web-") && file.endsWith(".wasm"));
           const adapter = readFileSync(join(shared, "craftFrame.js"), "utf8");
+          if (app === "pdfcraft") {
+            // The signed asset protocol accepts immutable paths. Enable the documented
+            // page control channel in the isolated distribution's Location.search binding.
+            const path = join(dir, glue);
+            const js = readFileSync(path, "utf8");
+            const getter = "const ret = arg1.search;";
+            if (js.split(getter).length !== 2) throw new Error("Review PdfCraft's Location.search binding.");
+            writeFileSync(path, js.replace(getter, 'const ret = arg1 === window.location ? "?control" : arg1.search;'));
+          }
           const main = join(dir, "frame.js");
           writeFileSync(main, `import init from "./${glue}";\n${adapter}\nconnectCraft("${app}", init);`);
           const compiled = await build({
@@ -38,15 +61,41 @@ export function craftCandidate(app, normalEntry, output) {
           writeFileSync(join(output, "craft-editor.sandbox.html"), `<!DOCTYPE html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden}</style>
-<canvas id="${app}_canvas" data-host="page"></canvas><script>${code}</script>`);
+<canvas id="${app === "pdfcraft" ? app : app + "_canvas"}" data-host="page"></canvas><script>${code}</script>`);
           cpSync(join(dir, wasm), join(output, "craft-editor.wasm"));
-          const notices = files.filter((file) => /^(?:NOTICE$|LICENSE-|OFL-|ATTRIBUTION\.md$)/.test(file)).sort();
-          writeFileSync(join(output, "Craft-NOTICES.txt"), notices.map((file) =>
-            file + "\n" + readFileSync(join(dir, file), "utf8")).join("\n\n"));
+          const notices = [];
+          function collect(folder, relative = "") {
+            for (const entry of readdirSync(folder, { withFileTypes: true })) {
+              const name = relative + entry.name;
+              if (entry.isDirectory()) collect(join(folder, entry.name), name + "/");
+              else if (/^(?:NOTICE|LICENSE|OFL-|ATTRIBUTION|licenses\/)|^models\/.*\.txt$/i.test(name))
+                notices.push(name + "\n" + readFileSync(join(dir, name), "utf8"));
+            }
+          }
+          collect(dir);
+          for (const [pkg, license] of [["fflate", "LICENSE"],
+            ...(app === "pdfcraft" ? [["@cantoo/pdf-lib", "LICENSE.md"]] : []),
+            ...(["wordcraft", "deckcraft"].includes(app) ? [["officeparser", "LICENSE"], ["jszip", "LICENSE.markdown"],
+              ...(app === "deckcraft" ? [["pptxgenjs", "LICENSE"]] : [["rtf.js", "LICENSE"]])] : [])]) {
+            const file = join(dirname(findPackageJSON(pkg, moduleUrl)), license);
+            notices.push(pkg + "\n" + readFileSync(file, "utf8"));
+          }
+          if (app === "pdfcraft") {
+            for (const name of ["text-recognition", "text-detection"])
+              cpSync(join(dir, "models", name + ".onnx"), join(output, name + ".onnx"));
+          }
+          if (["wordcraft", "deckcraft"].includes(app)) {
+            const kind = app === "wordcraft" ? "doc" : "ppt";
+            for (const suffix of ["_bg.wasm", "-NOTICES.txt"]) {
+              const name = kind + "-converter" + suffix;
+              cpSync(join(root, "legacy-" + kind + "-wasm/target/frontend", name), join(output, name));
+            }
+          }
+          writeFileSync(join(output, "Craft-NOTICES.txt"), notices.sort().join("\n\n"));
         } finally {
           rmSync(temp, { recursive: true, force: true });
         }
       },
     }],
-  };
+  });
 }

@@ -1,5 +1,5 @@
-import Standard from "./WordViewer.jsx";
 import { craftViewer } from "../../../crates/taomni-plugin-api/frontend/craft/CraftViewer.jsx";
+import { convertLegacyWord } from "./legacyWord.js";
 
-export { createDocument } from "./WordViewer.jsx";
-export default craftViewer(Standard, { name: "WordCraft", extension: "docx" });
+export { createDocument } from "./createDocument.js";
+export default craftViewer({ name: "WordCraft", extension: "docx", convert: convertLegacyWord });

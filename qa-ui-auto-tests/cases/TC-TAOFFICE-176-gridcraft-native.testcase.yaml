@@ -1,10 +1,10 @@
 id: TC-TAOFFICE-176
-title: Open SalesTemplate.xlsx with the signed GridCraft candidate and save an independent copy
-description: Install the offline candidate, open a real Office file, cancel the file chooser, retry and read the saved package from disk.
+title: Open SalesTemplate.xlsx with the signed GridCraft editor and save an independent copy
+description: Install the offline editor, open a real Office file, cancel the file chooser, retry and read the saved package from disk.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [taoffice, taoffice-excel, craft-candidate, native-boundary]
-fixtures: [taoffice_craft, reset_db, file_open_files, taoffice_signed_excel]
+tags: [taoffice, taoffice-excel, craft, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
 ui_standard: [UI-BTN-03, UI-DLG-04]
 timeout_sec: 240
 steps:
@@ -54,6 +54,7 @@ steps:
     xml:
     - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='q']", values: ['q']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:mergeCell[@ref="B2:F2"]', values: ['']}
+- assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -67,9 +68,9 @@ verification:
     - {step: 19, expectation: "The Craft document reports ready."}
     - {step: 20, expectation: "The frame has only script permission."}
     - {step: 24, expectation: "An OS keyboard edit marks the host tab dirty."}
-    - {step: 26, expectation: "Cancellation leaves the candidate available for retry."}
+    - {step: 26, expectation: "Cancellation leaves the editor available for retry."}
     - {step: 28, expectation: "Closing asks about the unsaved copy."}
-    - {step: 30, expectation: "Escape returns to the candidate."}
+    - {step: 30, expectation: "Escape returns to the editor."}
     - {step: 32, expectation: "The operating system accepted the destination."}
     - {step: 33, expectation: "The original file hash is unchanged."}
     - {step: 34, expectation: "The saved Office archive contains the original image bytes."}
