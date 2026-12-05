@@ -39,13 +39,13 @@ steps:
 - click: '[data-testid="language-option-en"]'
 - assert_craft_menu_language: {editor: pdfcraft, language: en}
 - craft_open_document: pdfcraft
-- native_file_dialog: {kind: open, action: cancel}
+- native_file_dialog: {kind: open, title: Open file, action: cancel}
 - craft_open_document: pdfcraft
-- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second/report.pdf'}
+- native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second/report.pdf'}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 1}
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- craft_open_document: pdfcraft
+- native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second/report.pdf'}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][title$="report.pdf"]', equal: 2}
 - click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'

@@ -6,9 +6,10 @@
 
 - `7db9ba182` 接入 Craft 编辑器内打开文件的工作区标签、更新 Word/Excel/PPT 的功能区布局，并修复 Word 隐式东亚字形回退。Word 0.6.27、Excel 0.4.44、PPT 0.3.36、PDF 0.3.26 属于这批候选。
 - Windows 已用用户提供的 DOCX 副本复现并验证字体修复。旧版 `29b4fb411` 报告 Aptos 缺失，候选版的引擎报告为空，第一页渲染可识别中文。TC-TAOFFICE-181、182 也已通过该候选的字体专项。原件 SHA-256 与输入副本相同。证据保存在本机 `D:/tqa/craft-dec05/baseline`、`local-word-sample` 和 `focus`。隔离 QA 核心使用本地测试签名公钥，候选分支保留发布信任配置。
-- 同一轮 native 发现 Word 和 Excel 的展开点击可被同一帧绘制的两个按钮重复处理。后续 checkpoint 让两处按钮各自接收输入，在按钮迁移时转移焦点。PPT 截图已读到「文件」「绘图」「设计」「审阅」，用例加入该编辑器实际显示的标签并复跑。
+- Windows 的 175～179 已通过。Word、Excel 与 PPT 已实测两种功能区布局、原路径保存和工作区标签。PDF 同名文件各有工作区标签，切换保留 PDF 批注状态，两个原件的字节保持一致。回执见本机 `D:/tqa/craft-dec05/focus-tabs`、`focus-remaining`、`ppt-recheck`。这些目录也保留了更早的失败和仍待迁移的场景。
+- 180 已确认正常退出、重启和四模块启用后欢迎页为空。WebView2 未提供签名资源的 Resource Timing 条目。新的 QA 核心记录平台协议实际提供的 Office 资源，用例同时检查画布与协议记录。
 
-- PPT 功能区展开修复在 `666aad2e3`，`fe57411fb` 补了保存重开后二次折叠的验证。PDF 标签与共享编辑器同步修复在 `29b4fb411`。本次 checkpoint 更新 `TC-TAOFFICE-180`，加入退出确认和 Vault 按需解锁，更新后的用例待实跑。
+- PPT 功能区展开修复在 `666aad2e3`，`fe57411fb` 补了保存重开后二次折叠的验证。PDF 标签与共享编辑器同步修复在 `29b4fb411`。最初的交接 checkpoint 更新 `TC-TAOFFICE-180`，加入退出确认和 Vault 按需解锁。
 - 最近的 GitHub 基线为 `ffda56bc7`。Windows 的 Word 和 PPT 中文字体专项通过，三系统冷启动用例停在退出确认，macOS 的 PDF 另存仍停在系统保存面板。最终候选需取得同源回执。[GitHub 基线运行](https://github.com/engcapa/taomni/actions/runs/47465856602)
 - 发布前优先跑通冷启动和用户手测专项，随后恢复旧用例的业务覆盖，收齐完整回归、原应用兼容性、性能与 G1～G11 回执。签名资产校验和安装、升级、回退均通过后再完成生产发布。
 
@@ -16,7 +17,7 @@
 
 - 从 GitHub 分支 `feat/taoffice-craft-embed` 的最新交接提交接手，核对 `git log -5 --oneline --decorate` 与 `git status --short`。[GitHub 分支](https://github.com/engcapa/taomni/tree/feat/taoffice-craft-embed)
 - 产品目标是让用户在文件浏览器打开真实文件，沿 WPS、Microsoft 365 的常用路径完成编辑、保存并继续工作。用 v2 的 §6 工作包、§8 全部 AC/V 条目，以及同一真实文件的参照截图验收。旧交接保留了样本和历史行为，新渲染器需要重新验证这些行为。[v2 设计](taoffice-redesign-v2.md) · [原交接](taoffice-redesign-v2-handoff-2026-12-03.txt) · [WPS 参照与截图](taoffice-research/wps-linux-20261203/README.md) · [四份原型评审](taoffice-redesign-v2.6-review.md)
-- Word、Excel、PPT、PDF 分别使用 WordCraft、GridCraft、DeckCraft、PdfCraft。当前插件版本依次为 **0.6.26、0.4.43、0.3.35、0.3.25**。模块入口在 `src-tauri/plugins/taoffice-*/renderer/`，共享宿主和沙盒适配在 `src-tauri/crates/taomni-plugin-api/frontend/craft/`。升级时核对源码 revision、发布 ZIP 摘要、配套词库、许可证、补丁和匹配的 WASM/JS，按受影响插件各自递增版本。旧格式转换、Excel 兼容阅读、Vault 和草稿恢复各有独立职责，清理旧 UI 前核对仍在使用的入口。[集成记录](taoffice-research/craft-web-embed-2026-12-04.md) · [源码固定与编译](../scripts/taoffice-craft/compile.py) · [打包](../scripts/taoffice-craft/build.mjs)
+- Word、Excel、PPT、PDF 分别使用 WordCraft、GridCraft、DeckCraft、PdfCraft。当前插件版本依次为 **0.6.27、0.4.44、0.3.36、0.3.26**。模块入口在 `src-tauri/plugins/taoffice-*/renderer/`，共享宿主和沙盒适配在 `src-tauri/crates/taomni-plugin-api/frontend/craft/`。升级时核对源码 revision、发布 ZIP 摘要、配套词库、许可证、补丁和匹配的 WASM/JS，按受影响插件各自递增版本。旧格式转换、Excel 兼容阅读、Vault 和草稿恢复各有独立职责，清理旧 UI 前核对仍在使用的入口。[集成记录](taoffice-research/craft-web-embed-2026-12-04.md) · [源码固定与编译](../scripts/taoffice-craft/compile.py) · [打包](../scripts/taoffice-craft/build.mjs)
 - 文件浏览器已有“新建 → TaOffice”模板，见 `f569d5fae`、`9943914c7`。Project、Image 保持原产品范围。Visio 继续使用 diagrams.net，验证范围包括用户点名的编辑和菜单定位。Notepad 使用 Code Workspace 的语法能力。后续设计按“一个独立问题、一个可复现用例、一个可回退的 checkpoint”推进。
 
 ## 上生产待办

@@ -74,17 +74,17 @@ steps:
 - click: '[data-testid="taoffice-craft"] iframe'
 - assert_craft_ribbon_layout: deckcraft
 - craft_open_document: deckcraft
-- native_file_dialog: {kind: open, action: cancel}
+- native_file_dialog: {kind: open, title: Open file, action: cancel}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 1}
 - craft_open_document: deckcraft
-- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
+- native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="second-54542_cropped_bitmap.pptx"]'
 - wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="false"]'
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
 - craft_open_document: deckcraft
-- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
+- native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"]', contains: 'second-54542_cropped_bitmap.pptx'}
 - assert_no_runtime_errors: null

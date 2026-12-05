@@ -67,8 +67,8 @@ verification:
     actions: [37, 45]
     results: [39, 47]
     checkpoints:
-    - {step: 39, expectation: The relaunched welcome window is interactive with zero Office frames or signed editor resource requests.}
-    - {step: 47, expectation: The opened Word document has one editor frame and only Word requested its signed runtime.}
+    - {step: 39, expectation: The relaunched welcome window is interactive with zero Office frames and the new process logged zero signed Office resource requests.}
+    - {step: 47, expectation: The opened Word document has one editor frame and the native protocol served only Word assets, including the WASM runtime.}
   native:
   - {check: Cold process and installed modules, method: automated, reason: Restart the owned QA process in its existing signed-module profile.}
   visual:
