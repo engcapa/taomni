@@ -1,137 +1,157 @@
 id: TC-TAOFFICE-062
 title: Word saves DOCX changes to the original path and preserves the draft on conflict
-description: Use the platform Save shortcut and reopen the same document from Explorer to read the edited package.
+description: Save and reopen a signed Word document, replace it outside the editor, and recover through the conflict dialog.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [p0, file-open, taoffice, taoffice-word, native-boundary]
+tags: [p0, file-open, taoffice, taoffice-word, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-DLG-04, UI-DLG-06, UI-TAB-02, UI-BTN-03, UI-TAB-01, UI-FND-03c]
-timeout_sec: 240
+ui_standard: [UI-FOC-02, UI-KEY-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}', method: paste}
 - click: '[data-testid="module-offline-submit"]'
-- wait_for: '[data-testid="module-offline-install"][data-phase="completed"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Word save writes this paragraph}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 325, y: 403}
+- craft_canvas_keys: {keys: [End], macos_keys: [Meta+ArrowRight]}
+- craft_canvas_paste: ' Original saved'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-layout"]'
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-word-ribbon-tab-layout"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-word-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
-- select_option: {selector: '[data-testid="taoffice-word-orientation"]', value: landscape}
-- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
-- select_option: {selector: '[data-testid="taoffice-word-line-spacing"]', value: '360'}
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.lineHeight === '1.5'
-- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === '0.25in'
-- press: {selector: '[data-testid="taoffice-word-indent-decrease"]', key: Enter}
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === ''
-- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- assert_office_package:
+    file: planning-notes.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners Original saved']}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:tbl', normalize_word_text: true}
+    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
+    - {part: word/footer1.xml, xpath: './/w:p', normalize_word_text: true}
+    preserve_relationships: [word/document.xml]
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-word-preview"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-word-preview').contentDocument?.body?.textContent.includes('Word save writes this paragraph') &&
-      document.querySelector('.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning')
-    expect_truthy: true
-    timeout_sec: 20
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.lineHeight === '1.5' && document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === '0.25in'
-- assert_visible: '[data-testid="taoffice-word-editor"]'
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Keep this draft after the conflict}
-- host_write_file: {path: '${fixture.file_open_root}/planning-notes.docx', text: 'New external disk version'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: word-reopened-original, contains: Baseline plan & owners Original saved}
+- craft_canvas_point: {x: 325, y: 403}
+- craft_canvas_keys: {keys: [End], macos_keys: [Meta+ArrowRight]}
+- craft_canvas_paste: ' Local draft kept'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- host_write_file:
+    path: '${fixture.file_open_root}/planning-notes.docx'
+    copy_from: '${fixture.file_open_root}/planning-reading.docx'
+- craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
 - wait_for: '[data-testid="taoffice-document-save-conflict"]'
 - assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
 - assert_count: {selector: '[data-testid="taoffice-document-save-conflict"] button', equal: 2}
 - press: Tab
 - assert_focus_on: '[data-testid="taoffice-document-conflict-copy"]'
+- press: Shift+Tab
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- screenshot: word-save-conflict.png
 - press: Escape
 - wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', equals: 'New external disk version'}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- assert_craft_canvas_text: {name: word-draft-after-escape, contains: Local draft kept}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_external_sha}'}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- press: {selector: '[data-testid="taoffice-document-conflict-view"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-readonly"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_craft_canvas_text: {name: word-external-read-only, contains: Approval scope}
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-notes.docx"] [data-testid="viewer-tab-dirty"]'
+- craft_canvas_point: {x: 325, y: 403}
+- craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-document-conflict-copy"]'}
+- wait_for: '[data-testid="taoffice-document-conflict-copy"]:enabled'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/recovered-word.docx', absent: true}
+- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="taoffice-document-conflict-copy"]', path: '${fixture.file_open_root}/recovered-word.docx'}
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_external_sha}'}
+- assert_office_package:
+    file: recovered-word.docx
+    reference: planning-notes.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners Original saved Local draft kept']}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:tbl', normalize_word_text: true}
+    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
+    - {part: word/footer1.xml, xpath: './/w:p', normalize_word_text: true}
+    preserve_relationships: [word/document.xml]
+- assert_craft_canvas_text: {name: word-draft-after-copy, contains: Local draft kept}
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: save-original
-    ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
-    requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [24, 38, 44]
+    ui_standard: [UI-FOC-02, UI-KEY-02]
+    requirement: The platform Save shortcut commits the active Word document and leaves keyboard focus on the canvas.
+    actions: [23, 24, 25, 28, 32, 35]
     checkpoints:
-    - {step: 39, expectation: The revision is clean after the Save acknowledgement.}
-    - {step: 40, expectation: The edited paragraph retains focus.}
-    - {step: 47, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [39, 40, 47]
-  - id: conflict
-    ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
-    requirement: A concurrent physical write opens a two-action conflict dialog and preserves the current revision.
-    actions: [53, 54, 58, 60]
+    - {step: 27, expectation: Before Save the disk bytes still match the input fixture.}
+    - {step: 29, expectation: The original save is acknowledged.}
+    - {step: 30, expectation: The canvas retains keyboard focus after saving.}
+    - {step: 31, expectation: 'The saved package carries the edit and retains the table, header, footer and document relationships.'}
+    - {step: 37, expectation: The reopened original paints the edited paragraph.}
+    results: [27, 29, 30, 31, 37]
+  - id: conflict-dismissal
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: An external write opens a window-local decision with keyboard access to both actions and a way back to the draft.
+    actions: [42, 43, 47, 49, 52]
     checkpoints:
-    - {step: 56, expectation: The disk version action takes initial focus.}
-    - {step: 57, expectation: The dialog offers only view and copy actions.}
-    - {step: 59, expectation: Tab moves to the Save a copy action.}
-    - {step: 62, expectation: Escape returns focus to the original paragraph.}
-    - {step: 63, expectation: Physical disk bytes still match the external edit.}
-    - {step: 64, expectation: Taomni still tracks the unsaved edit.}
-    results: [56, 57, 59, 62, 63, 64]
-  - id: word-section-layout
-    ui_standard: [UI-TAB-02, UI-BTN-03]
-    requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
-    actions: [26, 29, 31, 33, 35, 48]
+    - {step: 45, expectation: The view action receives initial focus.}
+    - {step: 46, expectation: The dialog exposes only the view and copy actions.}
+    - {step: 48, expectation: Tab focuses Save a copy.}
+    - {step: 50, expectation: Shift+Tab returns to the view action.}
+    - {step: 54, expectation: Escape dismisses the dialog and restores canvas focus.}
+    - {step: 55, expectation: The unsaved paragraph is still rendered in Word.}
+    - {step: 56, expectation: The original contains the complete external DOCX bytes.}
+    - {step: 57, expectation: The original document remains dirty.}
+    results: [45, 46, 48, 50, 54, 55, 56, 57]
+  - id: conflict-recovery
+    ui_standard: [UI-DLG-04, UI-DLG-09]
+    requirement: View the external version read-only and export the current draft with the system chooser.
+    actions: [58, 60, 65, 68, 70, 73]
     checkpoints:
-    - {step: 27, expectation: Right Arrow focuses Layout from Home.}
-    - {step: 30, expectation: The visible paper uses landscape dimensions.}
-    - {step: 32, expectation: The active paragraph uses 1.5-line spacing.}
-    - {step: 34, expectation: The active paragraph moves 0.25 inches inward.}
-    - {step: 36, expectation: Decrease Indent returns the paragraph to its original position.}
-    - {step: 49, expectation: The original file reopens in landscape.}
-    - {step: 50, expectation: The reopened paragraph retains both its spacing and indentation.}
-    results: [27, 30, 32, 34, 36, 49, 50]
-  - id: ribbon-selected-marker
-    ui_standard: [UI-TAB-01, UI-FND-03c]
-    requirement: The selected ribbon tab identifies its state through the prototype underline.
-    actions: [26]
-    checkpoints:
-    - {step: 28, expectation: The active tab has an underline and the Home tab border is transparent.}
-    results: [28]
+    - {step: 61, expectation: The opened disk copy is read-only.}
+    - {step: 63, expectation: The read-only canvas paints the external document.}
+    - {step: 66, expectation: Closing the disk copy returns to the original unsaved tab.}
+    - {step: 71, expectation: Cancelling the system chooser makes the copy action available again.}
+    - {step: 72, expectation: The cancelled attempt produces no file.}
+    - {step: 74, expectation: Successful export dismisses the conflict dialog.}
+    - {step: 75, expectation: The original bytes still match the external DOCX.}
+    - {step: 76, expectation: 'The copy has both local edits and retains the table, header, footer and relationships.'}
+    - {step: 77, expectation: The original canvas keeps the current draft.}
+    - {step: 78, expectation: The original document remains dirty after export.}
+    results: [61, 63, 66, 71, 72, 74, 75, 76, 77, 78]
   visual:
-  - {check: The conflict dialog exposes its two actions, method: automated, reason: The case checks initial focus and forward tab navigation.}
+  - {check: Conflict dialog and both actions, method: automated, reason: The screenshot records the dialog while keyboard checks verify control ownership.}
   native:
-  - {check: A physical DOCX is rewritten and later external bytes are preserved, method: automated, reason: The case reopens the same local DOCX and reads the conflicted file independently.}
+  - {check: Original and copy bytes, method: automated, reason: An external writer replaces the original and independent package checks inspect the signed editor output.}
+  - {check: System copy chooser, method: automated, reason: Cancel and Save exercise the actual desktop picker.}

@@ -221,6 +221,9 @@ def setup(ctx: Any) -> None:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."
         ctx.values["taoffice_word_sha"] = hashlib.sha256(files["planning-notes.docx"]).hexdigest()
+    if ctx.case_id == "TC-TAOFFICE-062":
+        files["planning-reading.docx"] = (TAOFFICE_ASSETS / "planning-reading.docx").read_bytes()
+        ctx.values["taoffice_word_external_sha"] = hashlib.sha256(files["planning-reading.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-070", "TC-TAOFFICE-071"}:
         files["planning-textboxes.docx"] = (TAOFFICE_ASSETS / "planning-textboxes.docx").read_bytes()
         ctx.values["taoffice_word_box_sha"] = hashlib.sha256(files["planning-textboxes.docx"]).hexdigest()

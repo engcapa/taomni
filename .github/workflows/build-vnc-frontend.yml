@@ -63,7 +63,7 @@ jobs:
             calculator|mail|mfa|rdp-client|sockscap|vnc-client|taoffice-video|taoffice-pdf|taoffice-ppt|taoffice-visio|taoffice-image|taoffice-word|taoffice-excel|taoffice-project) dependencies+=(src-tauri/crates/taomni-plugin-api/frontend/ui) ;;
           esac
           case "$MODULE_SLUG" in
-            calculator|mail|mfa|sockscap|vnc-client|taoffice-image|taoffice-project|taoffice-visio) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
+            calculator|mail|mfa|sockscap|vnc-client|taoffice-word|taoffice-excel|taoffice-ppt|taoffice-pdf|taoffice-image|taoffice-project|taoffice-visio) dependencies+=(src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
           esac
           case "$MODULE_SLUG" in
             taoffice-word|taoffice-excel|taoffice-ppt|taoffice-pdf) dependencies+=(scripts/taoffice-craft src-tauri/crates/taomni-plugin-api/frontend/craft) ;;

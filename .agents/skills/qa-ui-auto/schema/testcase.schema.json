@@ -2969,9 +2969,10 @@
     "host_write_file_arg": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "path",
-        "text"
+      "required": ["path"],
+      "oneOf": [
+        {"required": ["text"]},
+        {"required": ["copy_from"]}
       ],
       "properties": {
         "path": {
@@ -2980,6 +2981,10 @@
         },
         "text": {
           "type": "string"
+        },
+        "copy_from": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
