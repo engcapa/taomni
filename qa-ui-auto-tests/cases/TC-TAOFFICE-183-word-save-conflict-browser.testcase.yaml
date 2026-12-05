@@ -1,0 +1,74 @@
+id: TC-TAOFFICE-183
+title: Word preserves the draft and focus when the source changes in the browser preview
+description: Change the fixture's stored bytes after editing in WordCraft, dismiss the conflict by keyboard, then export the draft.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09, UI-FOC-02]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: '[data-testid="taoffice-craft"] iframe', position: {x: 325, y: 350}}
+- press: q
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- replace_preview_file_fixture: {file: planning-notes.docx, copy_from: planning-reading.docx}
+- press: {key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Tab
+- assert_focus_on: '[data-testid="taoffice-document-conflict-copy"]'
+- press: Tab
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- press: {key: Control+s, macos_key: Meta+s}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_download:
+    trigger: '[data-testid="taoffice-document-conflict-copy"]'
+    filename: planning-notes - copy.docx
+    contains: [word/document.xml, word/header1.xml, word/footer1.xml]
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_external_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: modal-focus
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: Save reports the external change in the current document and the decision returns focus to the canvas on Escape.
+    actions: [12, 13, 15, 16, 19, 21, 23]
+    checkpoints:
+    - {step: 18, expectation: The view action receives initial focus.}
+    - {step: 20, expectation: Tab focuses the draft copy action.}
+    - {step: 22, expectation: Tab wraps to the first action.}
+    - {step: 25, expectation: The former canvas again owns focus.}
+    - {step: 26, expectation: The active document retains its unsaved edit.}
+    results: [18, 20, 22, 25, 26]
+  - id: copy-preserves-source
+    ui_standard: [UI-DLG-09]
+    requirement: Exporting a draft on conflict does not replace the external revision and leaves the original tab dirty.
+    actions: [27, 29]
+    checkpoints:
+    - {step: 29, expectation: The browser receives a DOCX copy with the document and running text parts.}
+    - {step: 30, expectation: The completed export dismisses the decision.}
+    - {step: 31, expectation: The original tab still has an unsaved draft.}
+    - {step: 32, expectation: The original path still contains the external revision's exact bytes.}
+    results: [29, 30, 31, 32]
+  visual:
+  - {check: The modal exposes both actions, method: automated, reason: Forward Tab and wrap verify both actionable buttons.}
+  native:
+  - {check: Actual disk writes and system chooser, method: automated, reason: TC-TAOFFICE-062 covers these on the signed desktop build.}

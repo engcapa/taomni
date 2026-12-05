@@ -1,7 +1,8 @@
-"""Browser entry for the shared passive file activation observer."""
+"""Browser file-open fixture operations and observations."""
+import json
 from typing import Any
 
-from . import StepContext, verb
+from . import StepContext, StepError, verb
 
 
 @verb("measure_workspace_file_open")
@@ -18,6 +19,22 @@ def file_bytes(ctx: StepContext, args: Any) -> None:
     run(ctx, args, mode="browser")
 
 
+@verb("replace_preview_file_fixture")
+def replace_preview_file_fixture(ctx: StepContext, args: Any) -> None:
+    if not isinstance(args, dict) or set(args) != {"file", "copy_from"}:
+        raise StepError("replace_preview_file_fixture: expected {file, copy_from}")
+    if ctx.dry_run:
+        return
+    manifest = json.loads((ctx.case_dir / "file-open-fixture.json").read_text(encoding="utf-8"))
+    if manifest.get("mode") != "browser" or not all(name in manifest["files"] for name in args.values()):
+        raise StepError("replace_preview_file_fixture: both files must be seeded in the browser fixture")
+    root = manifest["root"]
+    ctx.page.evaluate("""async ({target, source}) => {
+      const { vfsReadBytes, vfsWriteBytes } = await import('/src/stubs/localVfs.ts');
+      await vfsWriteBytes(target, await vfsReadBytes(source));
+    }""", {"target": root + "/" + args["file"], "source": root + "/" + args["copy_from"]})
+
+
 @verb("media_playback_trace")
 def media_trace(ctx: StepContext, args: Any) -> None:
     from ..media_playback_observation import browser
@@ -26,10 +43,8 @@ def media_trace(ctx: StepContext, args: Any) -> None:
 
 @verb("assert_download")
 def assert_download(ctx: StepContext, args: Any) -> None:
-    from . import StepError
     from pathlib import Path
     import hashlib
-    import json
     if not isinstance(args, dict) or set(args) - {"trigger", "filename", "contains", "artifact"} or not args.get("trigger") or not args.get("filename"):
         raise StepError("assert_download: expected trigger, filename and optional contains")
     if ctx.dry_run:
