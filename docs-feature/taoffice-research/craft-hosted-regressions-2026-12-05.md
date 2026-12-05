@@ -36,48 +36,48 @@
 
 步骤编号按执行时用例从 1 开始计。失败截图位于对应分片的 `run-*/<用例 ID>/failure-native.png`。
 
-| 用例 | 归属 | 47387779142 Windows | 47387779142 macOS | 47452786107 Windows | 47452786107 macOS |
-| --- | --- | --- | --- | --- | --- |
-| `TC-EXPLORER-013` | explorer | 通过 | 32 `assert_items` | 通过 | 32 `assert_items` |
-| `TC-FILE-OPEN-006` | file | 通过 | 通过 | 通过 | 16 `assert_items` |
-| `TC-MOBILE-013` | mobile | 通过 | 15 `mobile_service_probe` | 通过 | 通过 |
-| `TC-TAOFFICE-034` | taoffice-pdf | 20 `press` | 20 `press` | 20 `press` | 20 `press` |
-| `TC-TAOFFICE-040` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` |
-| `TC-TAOFFICE-054` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-060` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` |
-| `TC-TAOFFICE-069` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-071` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-073` | taoffice-excel | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` |
-| `TC-TAOFFICE-074` | taoffice-pdf | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-076` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-078` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-080` | taoffice-pdf | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` |
-| `TC-TAOFFICE-082` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` |
-| `TC-TAOFFICE-084` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-086` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-088` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-090` | taoffice-excel | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` |
-| `TC-TAOFFICE-092` | taoffice-pdf | 24 `assert_focus_on` | 24 `assert_focus_on` | 24 `assert_focus_on` | 24 `assert_focus_on` |
-| `TC-TAOFFICE-094` | taoffice-excel | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-096` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-098` | taoffice-excel | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-100` | taoffice-pdf | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-102` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-104` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-106` | taoffice-excel | 18 `wait_for` | 18 `wait_for` | 18 `wait_for` | 18 `wait_for` |
-| `TC-TAOFFICE-112` | taoffice-word | 19 `press` | 19 `press` | 19 `press` | 19 `press` |
-| `TC-TAOFFICE-114` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-119` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-TAOFFICE-125` | taoffice-workspace | 93 `assert_visible` | 91 `assert_focus_on` | 93 `assert_visible` | 93 `assert_visible` |
-| `TC-TAOFFICE-129` | taoffice-word | 通过 | 通过 | 85 `wait_for` | 85 `wait_for` |
-| `TC-TAOFFICE-140` | taoffice-word | 19 `press` | 19 `press` | 19 `press` | 19 `press` |
-| `TC-TAOFFICE-142` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` |
-| `TC-TAOFFICE-150` | taoffice-word | 19 `press` | 19 `press` | 19 `press` | 19 `press` |
-| `TC-TAOFFICE-175` | taoffice-word | 通过 | 通过 | 通过 | 31 `assert_office_package` |
-| `TC-TAOFFICE-178` | taoffice-pdf | 通过 | 通过 | 通过 | 32 `native_file_dialog` |
-| `TC-UIC-035-tab-overview-modal` | uic | 通过 | 通过 | 通过 | 2 `click` |
-| `TC-UIC-DLG-excel-find-native` | taoffice-excel | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-UIC-DLG-pdf-protection-native` | taoffice-pdf | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-UIC-DLG-pdf-split-native` | taoffice-pdf | 19 `press` | 19 `press` | 19 `press` | 19 `press` |
-| `TC-UIC-DLG-ppt-picture-align-native` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
-| `TC-UIC-DLG-ppt-slide-show-native` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` |
+| 用例 | 归属 | 47387779142 Windows | 47387779142 macOS | 47452786107 Windows | 47452786107 macOS | 预期业务结果 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `TC-EXPLORER-013` | explorer | 通过 | 32 `assert_items` | 通过 | 32 `assert_items` | Files created by Explorer open in their real editor and save exact source through reopen |
+| `TC-FILE-OPEN-006` | file | 通过 | 通过 | 通过 | 16 `assert_items` | Workspace file entries dedupe and global settings persist |
+| `TC-MOBILE-013` | mobile | 通过 | 15 `mobile_service_probe` | 通过 | 通过 | Authenticated cookie gateway preserves embedded phone UI and opens a real native PTY |
+| `TC-TAOFFICE-034` | taoffice-pdf | 20 `press` | 20 `press` | 20 `press` | 20 `press` | Save and reopen annotated and rotated PDF pages in the signed desktop module |
+| `TC-TAOFFICE-040` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | Save a PPTX copy through the native chooser and reopen the saved original |
+| `TC-TAOFFICE-054` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Signed Word opens three legacy formats and saves DOCX copies through the native chooser |
+| `TC-TAOFFICE-060` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | Save and reopen PPTX copies imported from PPT and ODP |
+| `TC-TAOFFICE-069` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Save duplicate and deleted slides through the signed PowerPoint module |
+| `TC-TAOFFICE-071` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Reopen body and header text boxes saved by the signed Word module |
+| `TC-TAOFFICE-073` | taoffice-excel | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | Excel applies an AutoFilter and reopens the saved original |
+| `TC-TAOFFICE-074` | taoffice-pdf | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Fill and save an encrypted PDF without changing its password or permissions |
+| `TC-TAOFFICE-076` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PowerPoint previews and saves the selected slide transition |
+| `TC-TAOFFICE-078` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PowerPoint saves shape geometry, slide order and notes to the original PPTX |
+| `TC-TAOFFICE-080` | taoffice-pdf | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | PDF permanently redacts and sanitizes an encrypted original |
+| `TC-TAOFFICE-082` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | PowerPoint applies a compatible layout from Slide Master |
+| `TC-TAOFFICE-084` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PowerPoint restores a working PPTX draft after application restart |
+| `TC-TAOFFICE-086` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PowerPoint attaches a straight connector between two slide shapes |
+| `TC-TAOFFICE-088` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PowerPoint applies object animations and plays them in order |
+| `TC-TAOFFICE-090` | taoffice-excel | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | Excel restores a retained workbook and its dependent formula |
+| `TC-TAOFFICE-092` | taoffice-pdf | 24 `assert_focus_on` | 24 `assert_focus_on` | 24 `assert_focus_on` | 24 `assert_focus_on` | PDF keeps form changes in a recoverable draft |
+| `TC-TAOFFICE-094` | taoffice-excel | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Signed Excel reopens a column chart linked to the updated worksheet |
+| `TC-TAOFFICE-096` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Signed PowerPoint embeds a selected picture and reopens the scaled object |
+| `TC-TAOFFICE-098` | taoffice-excel | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Signed Excel saves sorted table rows and dependent formulas in place |
+| `TC-TAOFFICE-100` | taoffice-pdf | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Save and reopen independently editable pages from the signed PDF module |
+| `TC-TAOFFICE-102` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Save split Word paragraphs through the signed plugin and verify the original file |
+| `TC-TAOFFICE-104` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Reopen Word comments and pending changes through the signed plugin |
+| `TC-TAOFFICE-106` | taoffice-excel | 18 `wait_for` | 18 `wait_for` | 18 `wait_for` | 18 `wait_for` | Reopen and refresh a PivotTable saved by the signed Excel plugin |
+| `TC-TAOFFICE-112` | taoffice-word | 19 `press` | 19 `press` | 19 `press` | 19 `press` | Save and reopen a Word Find replacement through the signed module |
+| `TC-TAOFFICE-114` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Save Word font, character and paragraph formatting through the signed plugin |
+| `TC-TAOFFICE-119` | taoffice-word | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Reopen a paginated Chinese contract with the signed Word plugin |
+| `TC-TAOFFICE-125` | taoffice-workspace | 93 `assert_visible` | 91 `assert_focus_on` | 93 `assert_visible` | 93 `assert_visible` | Tao Notepad and TaOffice have independent document workspaces (native) |
+| `TC-TAOFFICE-129` | taoffice-word | 通过 | 通过 | 85 `wait_for` | 85 `wait_for` | Create TaOffice files through File Explorer on the signed desktop |
+| `TC-TAOFFICE-140` | taoffice-word | 19 `press` | 19 `press` | 19 `press` | 19 `press` | Verify odd and even Word sections in the signed plugin |
+| `TC-TAOFFICE-142` | taoffice-ppt | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | 20 `wait_for` | PowerPoint saves character formatting, alignment and lists from the signed module |
+| `TC-TAOFFICE-150` | taoffice-word | 19 `press` | 19 `press` | 19 `press` | 19 `press` | Paginate overflowing Word paragraphs in native reading view |
+| `TC-TAOFFICE-175` | taoffice-word | 通过 | 通过 | 通过 | 31 `assert_office_package` | Open VariousPictures.docx with the signed WordCraft editor and save edits through the toolbar and system shortcut |
+| `TC-TAOFFICE-178` | taoffice-pdf | 通过 | 通过 | 通过 | 32 `native_file_dialog` | Switch between two same-named PDFs in one editor and save the edited copy |
+| `TC-UIC-035-tab-overview-modal` | uic | 通过 | 通过 | 通过 | 2 `click` | Tab overview opens in the top layer, wraps Tab in both directions, and restores toolbar focus |
+| `TC-UIC-DLG-excel-find-native` | taoffice-excel | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | Signed Excel Find and Replace restores focus in the native workbook |
+| `TC-UIC-DLG-pdf-protection-native` | taoffice-pdf | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PDF protection confirmation focuses Cancel and returns to the active document |
+| `TC-UIC-DLG-pdf-split-native` | taoffice-pdf | 19 `press` | 19 `press` | 19 `press` | 19 `press` | The signed PDF split confirmation restores focus to its page action |
+| `TC-UIC-DLG-ppt-picture-align-native` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PowerPoint picture alignment owns focus and returns to its ribbon command |
+| `TC-UIC-DLG-ppt-slide-show-native` | taoffice-ppt | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | 19 `wait_for` | PowerPoint Slide Show traps keyboard focus and returns to its ribbon command |

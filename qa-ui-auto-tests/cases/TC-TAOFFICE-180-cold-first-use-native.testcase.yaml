@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-180
 title: Cold start with four enabled Office plugins and load only the first editor used
-description: Restart the owned native application with its signed modules enabled and observe resource requests before and after opening Word.
+description: Restart the native application with signed modules enabled and Vault set to unlock on demand. Observe resource requests before and after opening Word.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, native-boundary, startup]
@@ -11,6 +11,9 @@ steps:
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-security"]'
+- click: '[data-testid="vault-unlock-mode-on-demand"]'
+- assert_attribute: {selector: '[data-testid="vault-unlock-mode-on-demand"]', name: aria-pressed, equals: 'true'}
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
@@ -40,10 +43,11 @@ steps:
 - wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
-- native_restart_app: null
-- wait_for: '[data-testid="vault-unlock-dialog"]'
-- fill: {selector: '[data-testid="vault-unlock-pw"]', value: taoffice-document}
-- click: '[data-testid="vault-unlock-confirm"]'
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There is 1 open tab. Exit Taomni and close it?
+      confirm_label: Exit
 - wait_for: '[data-testid="welcome-panel"]'
 - assert_office_startup: cold
 - click: '[data-testid="side-tab-explorer"]'
@@ -60,10 +64,10 @@ verification:
   requirements:
   - id: first-use
     requirement: Four enabled editors stay unloaded on cold start and only the selected editor loads on first use.
-    actions: [34, 45]
+    actions: [37, 45]
     results: [39, 47]
     checkpoints:
-    - {step: 39, expectation: The welcome window is interactive with zero Office frames or signed editor resource requests.}
+    - {step: 39, expectation: The relaunched welcome window is interactive with zero Office frames or signed editor resource requests.}
     - {step: 47, expectation: The opened Word document has one editor frame and only Word requested its signed runtime.}
   native:
   - {check: Cold process and installed modules, method: automated, reason: Restart the owned QA process in its existing signed-module profile.}
