@@ -658,6 +658,9 @@
           },
           "additionalProperties": false
         },
+        "assert_craft_ribbon_layout": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},
+        "assert_office_startup": {"enum": ["cold", "word"]},
+        "assert_craft_system_font": {"enum": ["wordcraft", "deckcraft"]},
         "craft_save": {"enum": ["wordcraft", "gridcraft", "deckcraft", "shortcut", "copy"]},
         "craft_edit": {"enum": ["wordcraft", "gridcraft", "deckcraft", "wordcraft-second", "gridcraft-second"]},
         "craft_ribbon_menu": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},

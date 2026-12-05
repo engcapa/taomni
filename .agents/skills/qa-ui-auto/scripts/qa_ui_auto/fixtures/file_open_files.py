@@ -69,6 +69,15 @@ def setup(ctx: Any) -> None:
     }
     craft_samples = {"TC-TAOFFICE-175": "VariousPictures.docx", "TC-TAOFFICE-176": "SalesTemplate.xlsx",
                      "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx"}
+    if ctx.case_id == "TC-TAOFFICE-180":
+        files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
+    if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182"}:
+        from .craft_system_font import installed_family, sample
+        word = ctx.case_id == "TC-TAOFFICE-181"
+        family = installed_family()
+        ctx.values["office_installed_family"] = family
+        files["system-font.docx" if word else "system-font.pptx"] = sample(
+            TAOFFICE_ASSETS, "wordcraft" if word else "deckcraft", family)
     if ctx.case_id in craft_samples:
         name = craft_samples[ctx.case_id]
         files[name] = (TAOFFICE_ASSETS / name).read_bytes()

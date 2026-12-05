@@ -70,6 +70,8 @@ steps:
     - {index: 1, node_counts: [{xpath: './/p:pic', count: 6}]}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - assert_not_visible: '[data-testid="document-original-save-notice"]'
+- click: '[data-testid="taoffice-craft"] iframe'
+- assert_craft_ribbon_layout: deckcraft
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -93,6 +95,13 @@ verification:
     - {step: 28, expectation: The selected file still has its pending edit.}
     - {step: 27, expectation: The installed editor draws readable Chinese menu labels.}
     - {step: 31, expectation: The same menu switches back to English before saving.}
+  - id: ribbon-layout
+    ui_standard: [UI-BTN-03]
+    requirement: Collapsing and expanding the ribbon changes the space available to the document.
+    actions: [52]
+    results: [53]
+    checkpoints:
+    - {step: 53, expectation: Collapsing the ribbon hides commands and expanding restores them.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:

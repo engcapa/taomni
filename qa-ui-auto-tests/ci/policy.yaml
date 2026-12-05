@@ -194,6 +194,9 @@ requires_plugin:
   TC-TAOFFICE-177: taoffice-ppt
   TC-TAOFFICE-178: taoffice-pdf
   TC-TAOFFICE-179: taoffice-visio
+  TC-TAOFFICE-180: taoffice-word
+  TC-TAOFFICE-181: taoffice-word
+  TC-TAOFFICE-182: taoffice-ppt
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
   TC-UIC-DLG-taoffice-image-crop-native: taoffice-image
   TC-TAOFFICE-043: taoffice-video
@@ -370,6 +373,9 @@ cases:
 - TC-TAOFFICE-177
 - TC-TAOFFICE-178
 - TC-TAOFFICE-179
+- TC-TAOFFICE-180
+- TC-TAOFFICE-181
+- TC-TAOFFICE-182
 - TC-UIC-DLG-taoffice-image-crop-browser
 - TC-UIC-DLG-taoffice-image-crop-native
 - TC-UIC-DLG-project-excel-export-native
