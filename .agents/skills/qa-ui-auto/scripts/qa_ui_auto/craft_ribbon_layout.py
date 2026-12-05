@@ -58,7 +58,8 @@ def verify(ctx, app):
         raise StepError("No ribbon layout from the installed canvas")
 
     states = [observe("expanded")]
-    for stage, x, y in (("collapsed", 20, 53), ("restored", box["w"] - 22, 18)):
+    right = box["w"] - 22
+    for stage, x, y in (("collapsed", right, 53), ("restored", right, 18)):
         activate(x, y)
         time.sleep(0.5)
         measured = observe(stage)
@@ -68,6 +69,7 @@ def verify(ctx, app):
             while abs(measured["surface"][3] - states[0]["surface"][3]) > 2 and time.monotonic() < deadline:
                 time.sleep(0.15)
                 measured = observe(stage)
+        measured["clicked"] = {"x": x, "y": y}
         states.append(measured)
     before, small, restored = states
     (Path(ctx.case_dir) / f"{app}-ribbon-layout.json").write_text(json.dumps(states, indent=2))
@@ -81,4 +83,4 @@ def verify(ctx, app):
           or small["surface"][3] < before["surface"][3]+70
           or abs(restored["surface"][3]-before["surface"][3]) > 2):
         raise StepError(f"Ribbon disclosure did not make room for the document and restore it: {states}")
-    return "Collapsed and restored the ribbon in the active editor"
+    return "Collapsed from the right edge of the ribbon and expanded from the upper-right title strip"
