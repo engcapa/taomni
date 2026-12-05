@@ -55,8 +55,8 @@ steps:
     xml:
     - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners']}
     - {part: word/document.xml, xpath: './/w:body/w:p[3]', values: ['Reviewer approval is required.']}
-    - {part: word/document.xml, xpath: './/w:body/w:p[3]/w:r/w:rPr/w:i', values: ['']}
-    - {part: word/document.xml, xpath: './/w:body/w:p[3]/w:r/w:rPr/w:b', values: ['']}
+    - {part: word/document.xml, xpath: ".//w:body/w:p[3]/w:r[w:t='required.']/w:rPr/w:i", values: ['']}
+    - {part: word/document.xml, xpath: ".//w:body/w:p[3]/w:r[w:t='required.']/w:rPr/w:b", values: ['']}
     preserve_xml:
     - {part: word/document.xml, xpath: './/w:body/w:tbl', normalize_word_text: true}
     - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}

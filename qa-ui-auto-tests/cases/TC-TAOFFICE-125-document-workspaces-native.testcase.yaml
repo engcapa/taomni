@@ -121,7 +121,10 @@ steps:
     contains: Edit Document
     region: {x: -175, y: 30, width: 175, height: 56}
 - craft_canvas_keys: {keys: [Escape]}
-- assert_craft_canvas_text: {name: word-editing-mode, contains: Print Layout}
+- assert_craft_canvas_text:
+    name: word-editing-mode
+    contains: Print Layout
+    region: {x: 93, y: 76, width: 49, height: 35}
 - craft_open_document: wordcraft
 - native_file_dialog: {kind: open, title: Open file, action: cancel}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'

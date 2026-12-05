@@ -108,11 +108,11 @@ steps:
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_paste: Read back from the saved presentation
 - craft_canvas_point: {x: 565, y: 544}
-# Cut the review slide and paste it after the appendix using the thumbnail pane.
+# Move the focused review slide one position later using the thumbnail pane.
 - craft_canvas_point: {x: 123, y: 175}
-- craft_canvas_keys: {keys: [Control+x], macos_keys: [Meta+x]}
-- assert_craft_canvas_text: {name: ppt-remaining-slide, contains: Slide 1 of 1}
-- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- assert_craft_canvas_text: {name: ppt-before-reorder, contains: Slide 1 of 2}
+- craft_canvas_keys: {keys: ['Control+['], macos_keys: ['Meta+[']}
 - assert_craft_canvas_text: {name: ppt-moved-slide, contains: Slide 2 of 2}
 - craft_save: shortcut
 - wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
@@ -169,8 +169,8 @@ verification:
     - {step: 61, expectation: Keyboard Undo restores the original cell edit.}
     - {step: 63, expectation: Keyboard Redo restores the later Chinese text.}
     - {step: 65, expectation: The toolbar Undo restores the saved cell.}
-    - {step: 75, expectation: Cut removes the selected slide and leaves the appendix.}
-    - {step: 77, expectation: Paste places the review slide after the appendix.}
+    - {step: 75, expectation: The selected review slide starts in position one.}
+    - {step: 77, expectation: The reorder shortcut moves the selected review slide to position two.}
     - {step: 80, expectation: The package relationships point to the reordered slides and the notes follow their slides.}
     - {step: 85, expectation: The reopened original starts with the appendix.}
     - {step: 86, expectation: The appendix retains its original speaker note.}

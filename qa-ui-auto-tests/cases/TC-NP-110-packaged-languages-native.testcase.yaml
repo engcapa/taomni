@@ -15,7 +15,9 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-cpp"]'
+- press: ArrowDown
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-cpp"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'return 7;'}
 - eval_readonly:
     expression: >-
@@ -24,7 +26,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-css"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-css"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '/* stylesheet */'}
 - eval_readonly:
     expression: >-
@@ -33,7 +36,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-go"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-go"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'package main'}
 - eval_readonly:
     expression: >-
@@ -42,7 +46,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-html"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-html"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '<main>content</main>'}
 - eval_readonly:
     expression: >-
@@ -51,7 +56,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-java"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-java"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'class Sample {}'}
 - eval_readonly:
     expression: >-
@@ -60,7 +66,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-js"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-js"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'export const enabled = true;'}
 - eval_readonly:
     expression: >-
@@ -69,7 +76,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-json"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-json"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '[12345]'}
 - eval_readonly:
     expression: >-
@@ -78,7 +86,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-md"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-md"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '# Sample heading'}
 - eval_readonly:
     expression: >-
@@ -87,7 +96,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-php"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-php"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '<?php echo 12345;'}
 - eval_readonly:
     expression: >-
@@ -96,7 +106,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-py"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-py"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'def sample(): pass'}
 - eval_readonly:
     expression: >-
@@ -105,7 +116,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-rs"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-rs"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'fn main() {}'}
 - eval_readonly:
     expression: >-
@@ -114,7 +126,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-sql"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-sql"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'SELECT 12345;'}
 - eval_readonly:
     expression: >-
@@ -123,7 +136,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-ts"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-ts"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'export const enabled: boolean = true;'}
 - eval_readonly:
     expression: >-
@@ -132,7 +146,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-tsx"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-tsx"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: 'const badge = <span />;'}
 - eval_readonly:
     expression: >-
@@ -141,7 +156,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-xml"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-xml"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '<report/>'}
 - eval_readonly:
     expression: >-
@@ -150,7 +166,8 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-yaml"]'
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-yaml"][data-active="true"]', key: Enter}
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: '# configuration note'}
 - eval_readonly:
     expression: >-
@@ -159,7 +176,9 @@ steps:
 - click: '[data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-view"]'
 - click: '[data-testid="notepad-menu-syntax"]'
-- click: '[data-testid="notepad-syntax-plain"]'
+- press: ArrowDown
+- press: ArrowDown
+- press: {selector: '[data-testid="notepad-syntax-plain"][data-active="true"]', key: Enter}
 - eval_readonly:
     expression: >-
       document.querySelector('.np-workbench .cm-line')?.textContent.includes('configuration note') &&
@@ -170,27 +189,27 @@ verification:
   requirements:
   - id: packaged-languages
     ui_standard: [UI-POP-01, UI-KEY-04]
-    requirement: Each language offered in View paints a token of a source sample after a keyboard edit to the untitled document.
-    actions: [9, 10, 15, 16, 21, 22, 27, 28, 33, 34, 39, 40, 45, 46, 51, 52, 57, 58, 63, 64, 69, 70, 75, 76, 81, 82, 87, 88, 93, 94, 99, 100, 105]
+    requirement: Choose each language from the keyboard and verify its grammar paints the corresponding sample in the untitled document.
+    actions: [11, 12, 18, 19, 25, 26, 32, 33, 39, 40, 46, 47, 53, 54, 60, 61, 67, 68, 74, 75, 81, 82, 88, 89, 95, 96, 102, 103, 109, 110, 116, 117, 124]
     checkpoints:
-    - {step: 11, expectation: "The cpp sample colors its return token."}
-    - {step: 17, expectation: "The css sample colors its stylesheet token."}
-    - {step: 23, expectation: "The go sample colors its package token."}
-    - {step: 29, expectation: "The html sample colors its main token."}
-    - {step: 35, expectation: "The java sample colors its class token."}
-    - {step: 41, expectation: "The js sample colors its const token."}
-    - {step: 47, expectation: "The json sample colors its 12345 token."}
-    - {step: 53, expectation: "The md sample colors its Sample heading token."}
-    - {step: 59, expectation: "The php sample colors its 12345 token."}
-    - {step: 65, expectation: "The py sample colors its def token."}
-    - {step: 71, expectation: "The rs sample colors its fn token."}
-    - {step: 77, expectation: "The sql sample colors its SELECT token."}
-    - {step: 83, expectation: "The ts sample colors its const token."}
-    - {step: 89, expectation: "The tsx sample colors its const token."}
-    - {step: 95, expectation: "The xml sample colors its report token."}
-    - {step: 101, expectation: "The yaml sample colors its configuration note token."}
-    - {step: 106, expectation: "Plain text preserves the YAML sample and removes its syntax color spans."}
-    results: [11, 17, 23, 29, 35, 41, 47, 53, 59, 65, 71, 77, 83, 89, 95, 101, 106]
+    - {step: 13, expectation: "The cpp sample colors its return token."}
+    - {step: 20, expectation: "The css sample colors its stylesheet token."}
+    - {step: 27, expectation: "The go sample colors its package token."}
+    - {step: 34, expectation: "The html sample colors its main token."}
+    - {step: 41, expectation: "The java sample colors its class token."}
+    - {step: 48, expectation: "The js sample colors its const token."}
+    - {step: 55, expectation: "The json sample colors its 12345 token."}
+    - {step: 62, expectation: "The md sample colors its Sample heading token."}
+    - {step: 69, expectation: "The php sample colors its 12345 token."}
+    - {step: 76, expectation: "The py sample colors its def token."}
+    - {step: 83, expectation: "The rs sample colors its fn token."}
+    - {step: 90, expectation: "The sql sample colors its SELECT token."}
+    - {step: 97, expectation: "The ts sample colors its const token."}
+    - {step: 104, expectation: "The tsx sample colors its const token."}
+    - {step: 111, expectation: "The xml sample colors its report token."}
+    - {step: 118, expectation: "The yaml sample colors its configuration note token."}
+    - {step: 125, expectation: "Plain text preserves the YAML sample and removes its syntax color spans."}
+    results: [13, 20, 27, 34, 41, 48, 55, 62, 69, 76, 83, 90, 97, 104, 111, 118, 125]
   native:
   - {check: All packaged grammar chunks, method: automated, reason: Each language is chosen in the desktop menu and must load its parser and paint the edited document.}
   visual:
