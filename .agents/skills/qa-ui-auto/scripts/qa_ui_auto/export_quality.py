@@ -13,6 +13,7 @@ EXPORT_KINDS = {"pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf",
 VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy"}
 EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
     "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
+    "pdfcraft-reordered-review", "pdfcraft-single-page-review",
 }
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
 EXPORT_KINDS |= RASTER_EDIT_KINDS
@@ -99,6 +100,9 @@ def raster_grid_pixels(image):
 
 
 def inspect_quality(path, kind):
+    if kind in {"pdfcraft-reordered-review", "pdfcraft-single-page-review"}:
+        from .pdf_review_quality import inspect
+        return inspect(path, reordered=kind == "pdfcraft-reordered-review")
     if kind == "drawio-edited-label":
         from .visio_drawio_quality import edited_pages
         pages = edited_pages(path)

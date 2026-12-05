@@ -21,12 +21,12 @@ class OfficeWindow:
             const r = el.getBoundingClientRect();
             return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight,title:el.title}};""")
 
-    def input(self, x, y, action="click"):
+    def input(self, x, y, action="click", *, chords=()):
         box = self.box
         env = dict(os.environ, QA_HTML_APPLICATION=str(Path(self.session.application).resolve()),
                    QA_HTML_CLIENT_X=str(box["x"] + x), QA_HTML_CLIENT_Y=str(box["y"] + y),
                    QA_HTML_CLIENT_WIDTH=str(box["vw"]), QA_HTML_CLIENT_HEIGHT=str(box["vh"]),
-                   QA_WEBVIEW_POINTER_ACTION=action)
+                   QA_WEBVIEW_POINTER_ACTION=action, QA_WEBVIEW_KEYS=json.dumps(chords))
         subprocess.run(["osascript", "-l", "JavaScript", str(HERE / "html_preview_macos.js")],
                        env=env, check=True, capture_output=True, text=True, timeout=30)
         time.sleep(0.3)

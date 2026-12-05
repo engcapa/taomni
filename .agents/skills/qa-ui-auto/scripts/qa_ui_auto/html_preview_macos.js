@@ -51,6 +51,23 @@ if (action === "hover") {
 } else if (action === "copy" || action === "shortcut" || action === "open-document") {
   if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
   events.keystroke(action === "open-document" ? "o" : "s", {using: action === "copy" ? ["command down", "shift down"] : "command down"});
+} else if (action === "keys") {
+  if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
+  const codes = {Enter: 36, Tab: 48, Escape: 53, Home: 115, End: 119, F2: 120,
+    ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126};
+  const modifiers = {Meta: "command down", Alt: "option down", Control: "control down", Shift: "shift down"};
+  for (const chord of JSON.parse(read("QA_WEBVIEW_KEYS"))) {
+    const parts = chord.split("+");
+    const key = parts.pop();
+    const using = parts.map(part => {
+      if (!modifiers[part]) throw new Error("Unknown key modifier " + part);
+      return modifiers[part];
+    });
+    if (Object.prototype.hasOwnProperty.call(codes, key)) events.keyCode(codes[key], {using});
+    else if (/^[a-z0-9]$/i.test(key)) events.keystroke(key, {using});
+    else throw new Error("Unknown key " + key);
+    $.NSThread.sleepForTimeInterval(0.15);
+  }
 } else if (action === "escape" || action === "replace-label") {
   if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
   if (action === "escape") events.keyCode(53);

@@ -127,6 +127,12 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("craft_edit")(craft_edit)
     register_verb("craft_ribbon_menu")(ribbon_menu)
     register_verb("craft_open_document")(craft_open)
+    from . import craft_canvas_input
+    register_verb("craft_canvas_point")(craft_canvas_input.point)
+    register_verb("craft_canvas_paste")(craft_canvas_input.paste)
+    register_verb("craft_canvas_keys")(craft_canvas_input.keys)
+    from .craft_canvas_text import verify as assert_craft_canvas_text
+    register_verb("assert_craft_canvas_text")(assert_craft_canvas_text)
     from .office_frame_input import drawio_geometry, insert_pdf_page
     register_verb("drawio_geometry")(drawio_geometry)
     register_verb("pdfcraft_insert_page")(insert_pdf_page)

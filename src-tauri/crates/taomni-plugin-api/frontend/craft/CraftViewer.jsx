@@ -43,8 +43,9 @@ function CraftDocument({ source, editor }) {
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
+    const canSaveOriginal = Boolean(source.saveOriginal) && source.extension === editor.extension;
     function guard() {
-      if (writable && !releaseDraft) releaseDraft = source.trackDraft({ saveMode: source.saveOriginal ? "original" : "copy", save, discard: () => {} });
+      if (writable && !releaseDraft) releaseDraft = source.trackDraft({ saveMode: canSaveOriginal ? "original" : "copy", save, discard: () => {} });
     }
     function settle(ok) {
       if (!request) return;
@@ -57,7 +58,8 @@ function CraftDocument({ source, editor }) {
       if (writing) return writing;
       if (request) return request.promise;
       if (pending && pending.edit === revision) {
-        if (copy) pending = { ...pending, target: "copy" };
+        const target = !copy && canSaveOriginal ? "original" : "copy";
+        if (pending.target !== target) pending = { ...pending, target };
         return write(pending);
       }
       let resolve;
@@ -69,14 +71,20 @@ function CraftDocument({ source, editor }) {
       return promise;
     }
     async function write(snapshot) {
-      guard();
       while (writing) await writing;
       if (!live() || pending !== snapshot) return false;
+      const preserveDraft = snapshot.target === "copy" && canSaveOriginal && Boolean(releaseDraft);
+      guard();
       update("saving");
       const task = Promise.resolve().then(() => live() && writeCraftSnapshot(source, snapshot)).then((path) => {
         if (!live()) return false;
         if (!path) { update("dirty"); return false; }
         if (snapshot !== pending || snapshot.edit !== revision) { update("dirty"); return false; }
+        if (preserveDraft) {
+          // A copy leaves the local document's baseline and close guard in place.
+          update("dirty", path);
+          return true;
+        }
         releaseDraft?.();
         releaseDraft = undefined;
         pending = null;

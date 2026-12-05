@@ -665,6 +665,26 @@
         "craft_edit": {"enum": ["wordcraft", "gridcraft", "deckcraft", "wordcraft-second", "gridcraft-second"]},
         "craft_ribbon_menu": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},
         "craft_open_document": {"enum": ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"]},
+        "craft_canvas_point": {
+          "type": "object", "additionalProperties": false, "required": ["x", "y"],
+          "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "action": {"enum": ["click", "double", "hover"]}}
+        },
+        "craft_canvas_paste": {"type": "string", "minLength": 1},
+        "craft_canvas_keys": {
+          "type": "object", "additionalProperties": false, "required": ["keys"],
+          "properties": {
+            "keys": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+            "macos_keys": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+          }
+        },
+        "assert_craft_canvas_text": {
+          "type": "object", "additionalProperties": false, "required": ["contains", "name"],
+          "properties": {
+            "contains": {"type": "string", "minLength": 1},
+            "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
+            "language": {"enum": ["eng", "chi_sim"]}
+          }
+        },
         "pdfcraft_insert_page": {"type": "null"},
         "drawio_add_rectangle": {"type": "null"},
         "assert_html_network": {"type": "object","additionalProperties": false,"required": ["state"],"properties": {"state": {"enum": ["blocked","app","custom","none","invalid","slow-started","cancelled","external-cancelled","scripts-off"]}}},
@@ -687,7 +707,7 @@
           },
           "description": "Independent exact UTF-8/SHA256/absence oracle inside file_open_files fixture or a DOM-observed controlled viewer temp. remember stores the observed path for post-close absence checks. Browser reads VFS only; native reads real host bytes."
         },
-        "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
+        "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-reordered-review", "pdfcraft-single-page-review", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
         "assert_office_package": {
           "type": "object", "additionalProperties": false, "required": ["file"],
           "anyOf": [{"required": ["xml"]}, {"required": ["slides"]}],
