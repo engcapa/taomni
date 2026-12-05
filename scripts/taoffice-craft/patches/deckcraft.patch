@@ -261,7 +261,7 @@ index 2b0f80b..3510e89 100644
  /// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
  #[derive(Clone, Copy)]
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 884254f..e85dfb1 100644
+index 884254f..108bcc5 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
 @@ -185,6 +185,26 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
@@ -301,7 +301,7 @@ index 884254f..e85dfb1 100644
      let mut pick = None;
      let mut menu = |ui: &mut Ui, request: &RibbonMenuRequest, cx: &mut BodyCx<'_>| qat_menu(ui, request, cx, &qat_items, &mut pick);
 -    let output = Ribbon::new("Ribbon", &tabs, Bind::given(current))
-+    let output = ui.horizontal_top(|ui| {
++    let output = ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
 +        if disclosure(ui, false).clicked() {
 +            app.ui.ribbon_collapsed = true;
 +            ui.ctx().request_repaint();

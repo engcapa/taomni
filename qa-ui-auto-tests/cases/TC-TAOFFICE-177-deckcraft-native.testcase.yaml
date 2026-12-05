@@ -32,7 +32,7 @@ steps:
 - click: '[data-testid="taoffice-craft"] iframe'
 - assert_craft_ribbon_layout: deckcraft
 # First ribbon row, Home > New Slide icon, in the 1280x800 native reference capture.
-- craft_edit: deckcraft
+- craft_canvas_point: {x: 196, y: 64}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-zh-CN"]'
@@ -59,7 +59,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - click: '[data-testid="taoffice-craft"] iframe'
-- craft_edit: deckcraft
+- craft_canvas_point: {x: 196, y: 64}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_save: shortcut
 - wait_for: '[data-testid="taoffice-craft"][data-phase="saved"]'
@@ -112,11 +112,11 @@ verification:
     - {step: 32, expectation: The same menu switches back to English before saving.}
   - id: ribbon-layout
     ui_standard: [UI-BTN-03, UI-PNL-03]
-    requirement: Collapsing and expanding the ribbon changes the document area and restores working commands.
+    requirement: Collapse is at the right edge of the ribbon. Expand reuses the upper-right title strip and restores working commands.
     actions: [22, 24, 53]
     results: [23, 25, 40, 54]
     checkpoints:
-    - {step: 23, expectation: Collapsing the ribbon frees space and expanding restores the command row.}
+    - {step: 23, expectation: The ribbon-right button frees slide space and the title-right button restores the command row and original canvas height.}
     - {step: 25, expectation: New Slide in the expanded ribbon edits the active presentation.}
     - {step: 40, expectation: The presentation saved to the original path contains the new slide.}
     - {step: 54, expectation: The ribbon and canvas still restore after a language change and a shortcut save of the reopened file.}

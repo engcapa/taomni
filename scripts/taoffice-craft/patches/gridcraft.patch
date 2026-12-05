@@ -129,10 +129,10 @@ index 0148442..9ab44a3 100644
          out.close = true;
      } else {
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index d42f912..a36ed3f 100644
+index d42f912..72919dd 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -46,83 +46,53 @@ use view::view;
+@@ -46,83 +46,55 @@ use view::view;
  pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
  const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
  
@@ -236,7 +236,10 @@ index d42f912..a36ed3f 100644
 -            if collapsed {
 -                return;
 +            let origin = ui.cursor().min;
-+            if disclosure(ui, false, app.ui.language.tr("Collapse Ribbon")).clicked() {
++            let bounds = ui.max_rect();
++            let button = Rect::from_min_size(pos2((bounds.right() - 24.0).max(origin.x), origin.y), vec2(24.0, 24.0));
++            let mut disclosure_ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
++            if disclosure(&mut disclosure_ui, false, app.ui.language.tr("Collapse Ribbon")).clicked() {
 +                app.ui.ribbon_collapsed = true;
              }
 -            // Ribbon card. The row above it can be wider than a narrow window, so the card is kept
@@ -246,12 +249,11 @@ index d42f912..a36ed3f 100644
 -            let screen = ui.ctx().content_rect();
 -            let fits = (screen.right() - left - (left - screen.left()).max(0.0)).max(0.0);
 -            let card = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width().min(fits), 88.0));
-+            let bounds = ui.max_rect();
-+            let card = Rect::from_min_size(origin + vec2(38.0, 0.0), vec2((bounds.width() - 38.0).max(0.0), 88.0));
++            let card = Rect::from_min_size(origin, vec2((bounds.right() - 38.0 - origin.x).max(0.0), 88.0));
              ui.painter().rect_filled(card, 10.0, t.ribbon);
              ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
              let inner = card.shrink2(vec2(10.0, 6.0));
-@@ -322,3 +292,21 @@ mod tooltip_tests {
+@@ -322,3 +294,21 @@ mod tooltip_tests {
          assert!(mac_only.is_empty(), "Command-key glyph in ribbon text: {mac_only:?}");
      }
  }

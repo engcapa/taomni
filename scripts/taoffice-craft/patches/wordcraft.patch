@@ -91,7 +91,7 @@ index 4db9a10..d234a46 100644
                          // three controls and a gap from the Quick Access Toolbar.
                          let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 813d239..ef833c2 100644
+index 813d239..2580548 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
 @@ -83,6 +83,66 @@ pub use tabs::{
@@ -182,7 +182,7 @@ index 813d239..ef833c2 100644
      {
          let names: Vec<&str> = tabs.iter().map(|(n, _)| n.as_str()).collect();
          let next = resolve_tab(&app.ui.tab, &names);
-@@ -134,267 +183,26 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -134,267 +183,28 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
              app.ui.tab = next.to_string();
          }
      }
@@ -444,10 +444,12 @@ index 813d239..ef833c2 100644
          )
          .show(ui, |ui| {
 +            let rect = ui.max_rect();
-+            if disclosure(ui, false).clicked() {
++            let button = Rect::from_min_size(pos2((rect.right() - 24.0).max(rect.left()), rect.top()), vec2(24.0, 24.0));
++            let mut disclosure_ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
++            if disclosure(&mut disclosure_ui, false).clicked() {
 +                let _ = app.run("ui.collapseRibbon", json!({}));
 +            }
-+            let content = Rect::from_min_max(pos2((rect.left() + 38.0).min(rect.right()), rect.top()), rect.max);
++            let content = Rect::from_min_max(rect.min, pos2((rect.right() - 38.0).max(rect.left()), rect.bottom()));
              // Bring newly selected ribbon content in from the side of its tab.
              let index = tabs.iter().position(|(name, _)| name == &app.ui.tab).unwrap_or(0);
              let (settled, direction) = tab_content_entry(ui.ctx(), &app.ui.tab, index, now, animate);
@@ -457,7 +459,7 @@ index 813d239..ef833c2 100644
              shifted.set_opacity(0.2 + 0.8 * settled);
              let ui = &mut shifted;
              // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
-@@ -517,3 +325,22 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -517,3 +327,22 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
  
  #[cfg(test)]
  mod tests;
