@@ -32,7 +32,8 @@
 
 - Linux 原路径保存三项的回执为 `receipt-run-20261205-012314-125110290`。共享 PDF 为 `receipt-run-20261205-080923-758166781`。Visio 为 `receipt-run-20261204-211410-171504933`。新版 Word、Excel 分别为 `receipt-run-20261205-084903-472694432`、`receipt-run-20261205-085106-951128690`。Notepad 16 种语法为 `receipt-run-20261204-132736-234116703`。本地回执按 ID 识别，换机器后可用相同用例重新生成。
 - GitHub `47387779142` 第二次尝试使用 `484015e29`。原路径保存和 Visio 专项在 Windows、macOS 通过，**整个工作流失败**。八个分片汇总为 Windows 96 通过、36 失败，macOS 93 通过、38 失败。该运行的 PDF 用例早于共享编辑器改动。[保存与 Visio 的运行](https://github.com/engcapa/taomni/actions/runs/47387779142)
-- GitHub `47452786107` 使用 `c3e3105dd`。交接时已经读取 Windows 分片 1 的 178 通过结果。接手时查最终结论，下载 macOS 对应分片的 `summary.json` 和 `runner_receipt.json`，按用例、SHA 核对。该次运行早于字体、语言和冷启动新用例。[共享 PDF 的运行](https://github.com/engcapa/taomni/actions/runs/47452786107)
+- GitHub `47452786107` 使用 `c3e3105dd`。Windows 分片 1 的 178 通过，macOS 分片 1 在第 32 步系统保存面板失败，页面仍为待保存。Windows 汇总为 95 通过、37 失败，macOS 为 89 通过、42 失败。该次运行早于字体、语言和冷启动新用例。[共享 PDF 的运行](https://github.com/engcapa/taomni/actions/runs/47452786107)
+- 已读取两次运行全部 16 个分片的摘要与回执，核对摘要 SHA-256。43 个用例至少失败过一次，分片均报告 0 跳过。按用例、平台和步骤追溯到原始截图。[历史回执复核](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 
 ## 下一步待办，按生产验收顺序
 
