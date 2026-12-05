@@ -38,6 +38,7 @@ steps:
 - assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 1}
 - click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="taoffice-craft"] iframe'
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/pdfcraft-edited.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/pdfcraft-edited.pdf', kind: pdfcraft-inserted-page}
@@ -54,16 +55,16 @@ verification:
   - id: editor-save
     ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
     requirement: The installed editor retains edits when writing through the native picker.
-    actions: [21, 25, 28, 30, 35, 37]
-    results: [22, 27, 29, 32, 34, 36, 38]
+    actions: [21, 25, 28, 30, 31, 36, 38]
+    results: [22, 27, 29, 33, 35, 37, 39]
     checkpoints:
     - {step: 22, expectation: Choosing Edit → Pages → Insert blank page marks the document dirty.}
     - {step: 27, expectation: Both open PDFs share the same editor frame.}
     - {step: 29, expectation: Selecting the first same-named tab restores its unsaved page edit.}
-    - {step: 32, expectation: The saved copy contains the inserted page.}
-    - {step: 34, expectation: The other same-named original retains its initial bytes.}
-    - {step: 36, expectation: Closing the edited tab leaves the second document ready in the same editor.}
-    - {step: 38, expectation: Closing the last PDF releases the shared editor.}
+    - {step: 33, expectation: The saved copy contains the inserted page.}
+    - {step: 35, expectation: The other same-named original retains its initial bytes.}
+    - {step: 37, expectation: Closing the edited tab leaves the second document ready in the same editor.}
+    - {step: 39, expectation: Closing the last PDF releases the shared editor.}
   native:
   - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}
   visual:
