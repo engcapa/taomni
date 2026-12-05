@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-112
 title: Save and reopen a Word Find replacement through the signed module
-description: Activate the Replace ribbon command, navigate mixed-run text, save the selected replacement and verify the original DOCX.
+description: Use the WordCraft Replace dialog to select the second match, then save and reopen the original DOCX.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
+ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -13,71 +13,84 @@ steps:
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}', method: paste}
 - click: '[data-testid="module-offline-submit"]'
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-replace-open"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
-- fill: {selector: '[data-testid="taoffice-word-find-input"]', value: owner}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '1/2'}
-- press: {selector: '[data-testid="taoffice-word-find-input"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
-- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
-- fill: {selector: '[data-testid="taoffice-word-replace-input"]', value: Reviewer}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
-- press: {selector: '[data-testid="taoffice-word-replace-current"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-feedback"]', equals: Replaced 1 match.}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Baseline plan & owners}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Reviewer approval is required.}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 1034, y: 74}
+- assert_craft_canvas_text: {name: word-replace-dialog, contains: Find and Replace}
+- craft_canvas_paste: owner
+- craft_canvas_keys: {keys: [Enter]}
+- assert_craft_canvas_text:
+    name: word-first-match
+    contains: Match 1 of 2
+    region: &match-count {x: 438, y: 383, width: 151, height: 35}
+- craft_canvas_point: {x: 609, y: 300}
+- craft_canvas_keys: {keys: [Enter]}
+- assert_craft_canvas_text: {name: word-second-match, contains: Match 2 of 2, region: *match-count}
+- craft_canvas_point: {x: 614, y: 326}
+- craft_canvas_paste: Reviewer
+- craft_canvas_point: {x: 562, y: 423}
+- craft_canvas_keys: {keys: [Escape]}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- assert_craft_canvas_text: {name: word-first-match-retained, contains: Baseline plan & owners}
+- assert_craft_canvas_text: {name: word-second-match-replaced, contains: Reviewer approval is required.}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- press: {selector: '[data-testid="taoffice-word-find-close"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-replace-open"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- craft_save: shortcut
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: planning-notes.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners']}
+    - {part: word/document.xml, xpath: './/w:body/w:p[3]', values: ['Reviewer approval is required.']}
+    - {part: word/document.xml, xpath: './/w:body/w:p[3]/w:r/w:rPr/w:i', values: ['']}
+    - {part: word/document.xml, xpath: './/w:body/w:p[3]/w:r/w:rPr/w:b', values: ['']}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:tbl', normalize_word_text: true}
+    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
+    preserve_relationships: [word/document.xml]
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('iframe.taoffice-word-preview').contentDocument.body.textContent.includes('Reviewer approval is required.') &&
-      document.querySelector('iframe.taoffice-word-preview').contentDocument.body.textContent.includes('Baseline plan & owners')
-    timeout_sec: 15
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: word-reopened-first-match, contains: Baseline plan & owners}
+- assert_craft_canvas_text: {name: word-reopened-replacement, contains: Reviewer approval is required.}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: word-find-signed-save
-    ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
-    requirement: Keyboard navigation chooses one Word match and the signed editor saves just that replacement.
-    actions: [21, 23, 25, 30, 35, 37, 41]
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
+    requirement: Use the signed editor's keyboard search to choose one match and save only that replacement.
+    actions: [22, 24, 25, 27, 28, 31, 32, 33, 38, 45]
     checkpoints:
-    - {step: 22, expectation: The ribbon command opens editable Find and focuses the search field.}
-    - {step: 24, expectation: Two matching paragraphs are counted.}
-    - {step: 26, expectation: Enter activates the second result.}
-    - {step: 27, expectation: Find retains focus during keyboard navigation.}
-    - {step: 31, expectation: The status reports one replacement.}
-    - {step: 32, expectation: The first match remains in the edited document.}
-    - {step: 33, expectation: The second match has the new value.}
-    - {step: 34, expectation: The original digest remains intact before saving.}
-    - {step: 36, expectation: Focus returns to the Replace ribbon command.}
-    - {step: 38, expectation: The signed save clears the dirty state.}
-    - {step: 44, expectation: Both the saved replacement and the retained match read back on disk.}
-    results: [22, 24, 26, 27, 31, 32, 33, 34, 36, 38, 44]
+    - {step: 23, expectation: The ribbon opens the Find and Replace dialog.}
+    - {step: 26, expectation: Typing in the focused Find field and pressing Enter selects the first of two matches.}
+    - {step: 29, expectation: Enter advances to the second match.}
+    - {step: 34, expectation: Closing the dialog keeps focus in the Word editor.}
+    - {step: 35, expectation: The first matched paragraph still contains its original text.}
+    - {step: 36, expectation: The second matched paragraph contains the replacement.}
+    - {step: 37, expectation: The original digest remains intact before saving.}
+    - {step: 39, expectation: The signed editor confirms that it saved the original.}
+    - {step: 40, expectation: 'The saved package preserves the two paragraph values, formatting, table and header.'}
+    - {step: 47, expectation: The first match still reads correctly after reopening.}
+    - {step: 48, expectation: The reopened document displays the selected replacement.}
+    results: [23, 26, 29, 34, 35, 36, 37, 39, 40, 47, 48]
   visual:
-  - {check: Word Find count and focus, method: automated, reason: The signed renderer reports the selected match and keeps the search input focused.}
+  - {check: Word Find position and match count, method: automated, reason: The case reads the painted dialog and both selected match counts.}
   native:
-  - {check: Signed Word Find save, method: automated, reason: The native case reopens the original DOCX and verifies the actual text.}
+  - {check: Signed Word Find save, method: automated, reason: The case inspects the stored DOCX independently and reopens the original.}
