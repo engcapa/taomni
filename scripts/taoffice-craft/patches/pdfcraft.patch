@@ -55,6 +55,48 @@ index a1fe76c..62f2fb1 100644
          }
  
          pub fn dirty_fn(&self) -> pdfcraft_ui_egui::HostDirtyFn {
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+index eb9102e..9d72c33 100644
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -89,7 +89,7 @@ rfd = { workspace = true, features = ["file-handle-inner"] }
+ wasm-bindgen-futures = "0.4"
+ wasm-bindgen = "0.2"
+ js-sys = "0.3"
+-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
++web-sys = { version = "0.3", features = ["Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
+ 
+ [dev-dependencies]
+ # The fixture and suite runner the component trials drive the app's components with.
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index fffd09f..ee97a89 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -1063,6 +1063,10 @@ impl PdfCraftApp {
+ 
+     /// Show the Open file picker and add opened tabs to `target_group` when given.
+     pub fn open_dialog_in_group(&mut self, target_group: Option<(crate::tab_group::TabGroupId, crate::panes::Place)>) {
++        #[cfg(target_arch = "wasm32")]
++        if self.host_save.is_some() && choose_taoffice_document() {
++            return;
++        }
+         self.startup_superseded = true;
+         // The web answers `Picked::Contents`, the desktop `Picked::Paths`.
+         self.pick_file(Self::open_request(), None, move |app, ctx, picked| match picked {
+@@ -1167,3 +1171,13 @@ impl PdfCraftApp {
+ fn looks_like_pdf(bytes: &[u8]) -> bool {
+     bytes.get(..1024).unwrap_or(bytes).windows(5).any(|w| w == b"%PDF-")
+ }
++
++#[cfg(target_arch = "wasm32")]
++fn choose_taoffice_document() -> bool {
++    let options = web_sys::EventInit::new();
++    options.set_cancelable(true);
++    let Ok(event) = web_sys::Event::new_with_event_init_dict("taoffice:choose-document", &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
 index babb1ef..8bdb20e 100644
 --- a/crates/ui-egui/src/chrome.rs

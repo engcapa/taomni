@@ -48,9 +48,9 @@ if (action === "hover") {
   const move = $.CGEventCreateMouseEvent(null, 5, point, 0);
   if (!move) throw new Error("CoreGraphics mouse move unavailable");
   $.CGEventPost(0, move);
-} else if (action === "copy" || action === "shortcut") {
+} else if (action === "copy" || action === "shortcut" || action === "open-document") {
   if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
-  events.keystroke("s", {using: action === "copy" ? ["command down", "shift down"] : "command down"});
+  events.keystroke(action === "open-document" ? "o" : "s", {using: action === "copy" ? ["command down", "shift down"] : "command down"});
 } else if (action === "escape" || action === "replace-label") {
   if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
   if (action === "escape") events.keyCode(53);

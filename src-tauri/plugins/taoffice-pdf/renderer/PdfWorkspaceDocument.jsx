@@ -8,9 +8,9 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active }) {
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const handle = React.useRef(null);
   const [retry, setRetry] = React.useState(0);
-  const [status, setStatus] = React.useState({ phase: "opening" });
+  const [{ phase, message, openError }, setStatus] = React.useState({ phase: "opening" });
   React.useEffect(() => {
-    const entry = pdfWorkspace(pdfSurface).attach(source, setStatus);
+    const entry = pdfWorkspace(pdfSurface).attach(source, (status) => setStatus((previous) => ({ ...previous, ...status })));
     handle.current = entry;
     return () => { entry.close(); handle.current = null; };
   }, [pdfSurface, source, retry]);
@@ -18,10 +18,11 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active }) {
   React.useEffect(() => { handle.current?.select(active); }, [active, pdfSurface, source, retry]);
   return <div className="pdf-workspace-document">
     <WorkspaceFileSlot embedded />
-    {status.phase === "opening" && <span role="status">{locale === "zh-CN" ? "正在打开…" : "Opening…"}</span>}
-    {["error", "failed"].includes(status.phase) && <div role="alert">
-      {status.message}
-      <Button onClick={() => status.phase === "failed" ? setRetry((n) => n + 1) : void handle.current?.retrySave()}>
+    {phase === "opening" && <span role="status">{locale === "zh-CN" ? "正在打开…" : "Opening…"}</span>}
+    {openError && <p role="alert">{openError}</p>}
+    {["error", "failed"].includes(phase) && <div role="alert">
+      {message}
+      <Button onClick={() => phase === "failed" ? setRetry((n) => n + 1) : void handle.current?.retrySave()}>
         {locale === "zh-CN" ? "重试" : "Retry"}
       </Button>
     </div>}

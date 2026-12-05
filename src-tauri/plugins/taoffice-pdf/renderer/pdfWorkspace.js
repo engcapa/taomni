@@ -73,7 +73,7 @@ function createWorkspace(surface) {
     if (opening || !target || target.doc === undefined) return;
     const version = selectionVersion;
     const current = () => version === selectionVersion && selected === target;
-    void send({ type: "activate", key: target.key, doc: target.doc }).then(() => {
+    void send({ type: "activate", key: target.key, doc: target.doc, canOpen: Boolean(target.source.openDocument) }).then(() => {
       if (!current()) return;
       target.activeInFrame = true;
       status(target, target.phase);
@@ -136,6 +136,14 @@ function createWorkspace(surface) {
         clearTimeout(timeout);
         accept();
       } catch (error) { reject(error); }
+    } else if (data.type === "chooseDocument") {
+      const target = selected;
+      if (!target?.activeInFrame || !target.source.openDocument) return;
+      target.notify({ openError: "" });
+      try { await target.source.openDocument(frame); }
+      catch (error) {
+        if (records.has(target.key)) target.notify({ openError: String(error.message ?? error) });
+      }
     } else if (data.type === "states") {
       for (const { key, dirty, revision } of data.docs) {
         const entry = records.get(key);

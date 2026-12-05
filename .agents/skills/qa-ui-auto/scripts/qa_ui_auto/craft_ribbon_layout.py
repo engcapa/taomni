@@ -20,17 +20,13 @@ def verify(ctx, app):
     session = ctx.session
     box = session.execute(f"""const r=document.querySelector('{SELECTOR}').getBoundingClientRect();
         return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight}}""")
-    # The presentation editor places the disclosure beside its menu. The Word
-    # and sheet editors place it at the trailing edge of the ribbon.
-    x = 48 if app == "deckcraft" else box["w"] - 22
-    y = 51
     if platform.system() == "Darwin":
         from .office_macos import OfficeWindow
         owner = OfficeWindow(ctx, SELECTOR)
-        activate = lambda: owner.input(x, y)
+        activate = owner.input
     else:
         from native_pointer import click_viewport_point
-        activate = lambda: click_viewport_point(session, round(box["x"] + x), round(box["y"] + y))
+        activate = lambda x, y: click_viewport_point(session, round(box["x"] + x), round(box["y"] + y))
 
     def observe(stage):
         png = Path(ctx.case_dir) / f"{app}-ribbon-{stage}.png"
@@ -62,8 +58,8 @@ def verify(ctx, app):
         raise StepError("No ribbon layout from the installed canvas")
 
     states = [observe("expanded")]
-    for stage in ("collapsed", "restored"):
-        activate()
+    for stage, x, y in (("collapsed", 20, 53), ("restored", box["w"] - 22, 18)):
+        activate(x, y)
         time.sleep(0.5)
         measured = observe(stage)
         # The disclosure can change before the next measured layout frame.
@@ -81,7 +77,8 @@ def verify(ctx, app):
             raise StepError(f"Expected two restored ribbon commands, observed {states}")
     elif (any(not s.get("surface") for s in states) or small["collapsed"] is not True
           or before["collapsed"] or restored["collapsed"]
-          or small["surface"][3] < before["surface"][3]+20
+          or small["surface"][1] > 80
+          or small["surface"][3] < before["surface"][3]+70
           or abs(restored["surface"][3]-before["surface"][3]) > 2):
         raise StepError(f"Ribbon disclosure did not make room for the document and restore it: {states}")
     return "Collapsed and restored the ribbon in the active editor"

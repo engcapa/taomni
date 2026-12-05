@@ -1,4 +1,4 @@
-import { documentFontFamilies } from "./documentFonts.js";
+import { documentFonts } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftSnapshot } from "./craftSave.js";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
@@ -26,6 +26,7 @@ function CraftDocument({ source, editor }) {
   const session = useRef(null);
   const [retry, restart] = useState(0);
   const [status, setStatus] = useState({ phase: "opening" });
+  const [openError, setOpenError] = useState("");
   useEffect(() => {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
@@ -98,8 +99,14 @@ function CraftDocument({ source, editor }) {
             ? await editor.convert(new Uint8Array(original), source.extension, abort.signal) : null;
           const bytes = converted ? converted.slice().buffer : original;
           const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
-          if (source.readSystemFont) fontFamilies = new Set(documentFontFamilies(bytes, editor.extension));
-          if (live()) port.postMessage({ type: "start", wasm, bytes, name, families: [...fontFamilies], languages: preferredLanguages.current }, [wasm, bytes]);
+          const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [] };
+          fontFamilies = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]);
+          if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
+            languages: preferredLanguages.current, canOpen: Boolean(source.openDocument) }, [wasm, bytes]);
+        } else if (data.type === "chooseDocument" && opened && source.openDocument) {
+          setOpenError("");
+          try { await source.openDocument(el); }
+          catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
         } else if (data.type === "font" && fontFamilies.delete(data.family)) {
           let bytes = null;
           if (remainingFontBytes > 0) {
@@ -173,6 +180,7 @@ function CraftDocument({ source, editor }) {
     <WorkspaceFileSlot embedded />
     <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
       style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    {openError && <p role="alert">{openError}</p>}
     {["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {phase === "error" && <Button onClick={() => { void session.current?.save(); }}>{zh ? "重试保存" : "Retry save"}</Button>}
       {phase === "error" && source.saveCopy && <Button data-testid="taoffice-craft-copy"

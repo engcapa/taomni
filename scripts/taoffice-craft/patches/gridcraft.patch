@@ -1,3 +1,13 @@
+diff --git a/apps/gridcraft-web/Cargo.toml b/apps/gridcraft-web/Cargo.toml
+index 2b27a5d..36d67e5 100644
+--- a/apps/gridcraft-web/Cargo.toml
++++ b/apps/gridcraft-web/Cargo.toml
+@@ -30,4 +30,4 @@ rfd = { workspace = true }
+ wasm-bindgen = "0.2"
+ wasm-bindgen-futures = "0.4"
+ js-sys = "0.3"
+-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
++web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
 index a59e39a..9ccd8f3 100644
 --- a/apps/gridcraft-web/src/host.rs
@@ -52,6 +62,33 @@ index a59e39a..9ccd8f3 100644
          set("export", JsValue::from_bool(save.export))?;
          match self {
              Self::Parent { parent, origin } => {
+diff --git a/apps/gridcraft-web/src/web.rs b/apps/gridcraft-web/src/web.rs
+index 428772f..10bbc40 100644
+--- a/apps/gridcraft-web/src/web.rs
++++ b/apps/gridcraft-web/src/web.rs
+@@ -196,6 +196,9 @@ fn services(inbox: Inbox, ctx: egui::Context) -> Services {
+     Services {
+         copy_html: Some(Box::new(copy_html)),
+         open_async: Some(Box::new(move || {
++            if choose_taoffice_document() {
++                return;
++            }
+             let inbox = open_inbox.clone();
+             let ctx = ctx.clone();
+             wasm_bindgen_futures::spawn_local(async move {
+@@ -497,3 +500,12 @@ fn trigger_anchor_download(window: &web_sys::Window, name: &str, bytes: &[u8]) -
+     window.set_timeout_with_callback_and_timeout_and_arguments_0(revoke.unchecked_ref(), 10_000).map_err(js)?;
+     Ok(())
+ }
++
++fn choose_taoffice_document() -> bool {
++    let options = web_sys::EventInit::new();
++    options.set_cancelable(true);
++    let Ok(event) = web_sys::Event::new_with_event_init_dict("taoffice:choose-document", &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
 index 68694b0..5d3f7fd 100644
 --- a/crates/ui-egui/src/app/commands.rs
@@ -92,20 +129,55 @@ index 0148442..9ab44a3 100644
          out.close = true;
      } else {
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index d42f912..5eef813 100644
+index d42f912..7eb4fd7 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -50,7 +50,7 @@ const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a
+@@ -46,83 +46,53 @@ use view::view;
+ pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
+ const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
+ 
++fn tab_menu(app: &mut SheetApp, ui: &mut Ui) {
++    let collapsed = app.ui.ribbon_collapsed;
++    let label = app.ui.language.tr("Menu");
++    ui.menu_button("☰", |ui| {
++        if app.chrome.file_tab && ui.button(app.ui.language.tr("File")).clicked() {
++            app.open_backstage(crate::backstage::Page::Home);
++            ui.close();
++        }
++        for tab in TABS.iter().copied().chain(contextual_tabs(app)) {
++            let response = ui.selectable_label(app.ui.ribbon_tab == tab, app.ui.language.tr_tab(tab));
++            if response.clicked() {
++                app.ui.ribbon_tab = tab.to_string();
++                app.ui.ribbon_collapsed = false;
++                ui.close();
++            }
++        }
++        ui.separator();
++        if ui.selectable_label(collapsed, app.ui.language.tr(if collapsed { "Expand Ribbon" } else { "Collapse Ribbon" })).clicked() {
++            app.ui.ribbon_collapsed = !collapsed;
++            ui.close();
++        }
++    }).response
++        .on_hover_text(label)
++        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
++}
++
+ /// Draws the ribbon tabs and the active tab's horizontally scrollable card, resetting an unavailable contextual tab to Home.
  pub fn show(app: &mut SheetApp, ui: &mut Ui) {
      let t = Tokens::get(ui.ctx());
-     let collapsed = app.ui.ribbon_collapsed;
+-    let collapsed = app.ui.ribbon_collapsed;
 -    let h = if collapsed { 34.0 } else { 34.0 + 92.0 };
-+    let h = if collapsed { 34.0 } else { 92.0 };
++    if app.ui.ribbon_collapsed {
++        return;
++    }
      // A contextual tab exists only while its object is selected (Excel hides Table Design once the
      // cell leaves the table); a remembered one that is gone would draw an empty ribbon.
      if CONTEXTUAL_TABS.contains(&app.ui.ribbon_tab.as_str()) && !contextual_tabs(app).contains(&app.ui.ribbon_tab.as_str()) {
-@@ -60,69 +60,34 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
-         .exact_size(h)
+         app.ui.ribbon_tab = "Home".to_string();
+     }
+     egui::Panel::top("ribbon")
+-        .exact_size(h)
++        .exact_size(92.0)
          .frame(egui::Frame::NONE.fill(t.window).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 6 }))
          .show(ui, |ui| {
 -            // Tabs row.
@@ -158,35 +230,14 @@ index d42f912..5eef813 100644
 -                        {
 -                            keytip(app, ui, sequence, pos2(r.center().x, r.bottom() - 1.0));
 -                        }
-+            let origin = ui.cursor().min;
-+            let mut opener = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(origin + vec2(0.0, 5.0), vec2(36.0, 30.0))));
-+            opener.menu_button("☰", |ui| {
-+                if app.chrome.file_tab && ui.button(app.ui.language.tr("File")).clicked() {
-+                    app.open_backstage(crate::backstage::Page::Home);
-+                    ui.close();
-+                }
-+                for tab in TABS.iter().copied().chain(contextual_tabs(app)) {
-+                    let response = ui.selectable_label(app.ui.ribbon_tab == tab, app.ui.language.tr_tab(tab));
-+                    if response.clicked() {
-+                        app.ui.ribbon_tab = tab.to_string();
-+                        app.ui.ribbon_collapsed = false;
-+                        ui.close();
-                     }
+-                    }
 -                });
 -            });
 -            if collapsed {
 -                return;
-+                }
-+                ui.separator();
-+                if ui.selectable_label(collapsed, app.ui.language.tr("Collapse Ribbon")).clicked() {
-+                    app.ui.ribbon_collapsed = !collapsed;
-+                    ui.close();
-+                }
-+            }).response.on_hover_text(app.ui.language.tr("Menu"));
-+            let bounds = ui.max_rect();
-+            let toggle = egui::Rect::from_min_size(egui::pos2(bounds.right() - 26.0, bounds.top() + 2.0), egui::vec2(24.0, 24.0));
-+            if ui.put(toggle, egui::Button::new(if app.ui.ribbon_collapsed { "⌄" } else { "⌃" })).on_hover_text(app.ui.language.tr("Collapse Ribbon")).clicked() {
-+                app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
++            let origin = ui.cursor().min;
++            if disclosure(ui, false, app.ui.language.tr("Collapse Ribbon")).clicked() {
++                app.ui.ribbon_collapsed = true;
              }
 -            // Ribbon card. The row above it can be wider than a narrow window, so the card is kept
 -            // within the window (with the margin it has on the left), or its right scroll arrow
@@ -195,11 +246,49 @@ index d42f912..5eef813 100644
 -            let screen = ui.ctx().content_rect();
 -            let fits = (screen.right() - left - (left - screen.left()).max(0.0)).max(0.0);
 -            let card = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width().min(fits), 88.0));
-+            if collapsed { return; }
-+            let card = Rect::from_min_size(origin + vec2(38.0, 0.0), vec2((bounds.width() - 66.0).max(0.0), 88.0));
++            let bounds = ui.max_rect();
++            let card = Rect::from_min_size(origin + vec2(38.0, 0.0), vec2((bounds.width() - 38.0).max(0.0), 88.0));
              ui.painter().rect_filled(card, 10.0, t.ribbon);
              ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
              let inner = card.shrink2(vec2(10.0, 6.0));
+@@ -322,3 +292,15 @@ mod tooltip_tests {
+         assert!(mac_only.is_empty(), "Command-key glyph in ribbon text: {mac_only:?}");
+     }
+ }
++
++pub(crate) fn disclosure(ui: &mut Ui, collapsed: bool, label: &str) -> egui::Response {
++    let id = ui.ctx().viewport_id().0.with("taoffice-ribbon-disclosure");
++    let response = ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
++        ui.add_sized([24.0, 24.0], egui::Button::new(if collapsed { "⌄" } else { "⌃" }))
++    }).inner.on_hover_text(label);
++    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
++    if response.clicked() {
++        response.request_focus();
++    }
++    response
++}
+diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
+index e6de96f..94792da 100644
+--- a/crates/ui-egui/src/ribbon/title_bar.rs
++++ b/crates/ui-egui/src/ribbon/title_bar.rs
+@@ -47,6 +47,7 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+         }
+         ui.horizontal_centered(|ui| {
+             ui.add_space(TITLE_LEFT_PAD);
++            super::tab_menu(app, ui);
+             // AutoSave toggle (saves after each change when the workbook has a file).
+             ui.label(egui::RichText::new(app.ui.language.tr("AutoSave")).font(theme::ui_font(12.5)).color(t.text_dim));
+             let on = app.ui.autosave;
+@@ -124,6 +125,9 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+                     ui.add_space(3.0 * CONTROL_W);
+                 }
+                 ui.add_space(8.0);
++                if app.ui.ribbon_collapsed && super::disclosure(ui, true, app.ui.language.tr("Expand Ribbon")).clicked() {
++                    app.ui.ribbon_collapsed = false;
++                }
+                 let __k = icon_button(ui, Icon::Search, t.text_dim, "Search commands", vec2(28.0, ch));
+                 control_keytip(app, ui, &__k, "commandSearch");
+                 if __k.clicked() {
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
 index 20b8da8..b4796ff 100644
 --- a/crates/ui-egui/src/services.rs

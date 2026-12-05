@@ -22,7 +22,7 @@ def menu_language(ctx, options):
     session = ctx.session
     rect = session.execute(f"""const r=document.querySelector('{SELECTOR}').getBoundingClientRect();
         return {{x:r.left,y:r.top,width:r.width,height:r.height,vw:innerWidth,vh:innerHeight}}""")
-    x, y = (25, 29) if app == "pdfcraft" else (20, 51)
+    x, y = (25, 29) if app == "pdfcraft" else (20, 18)
     if platform.system() == "Darwin":
         from .office_macos import OfficeWindow
         owner = OfficeWindow(ctx, SELECTOR)

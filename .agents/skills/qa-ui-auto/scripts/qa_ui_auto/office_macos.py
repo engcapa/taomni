@@ -53,7 +53,7 @@ class OfficeWindow:
 
 def ribbon_menu(ctx, app):
     window = OfficeWindow(ctx, CRAFT)
-    window.input(20, 51)
+    window.input(20, 18)
     point = window.label(app + "-menu", "File", lambda x, y: x < 160 and y < 140)
     window.input(*point)
     # The backstage page offers New/Open. A click outside the menu cannot pass this check.

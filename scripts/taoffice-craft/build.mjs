@@ -44,7 +44,8 @@ export function craftConfig(app, moduleUrl) {
           const external = bindingsSource.replace(/new URL\(['"]editor_bg\.wasm['"], import\.meta\.url\)/g, '"editor_bg.wasm"');
           if (external === bindingsSource) throw new Error("Could not identify the wasm-bindgen fallback URL");
           writeFileSync(bindingPath, external);
-          const adapter = readFileSync(join(shared, "craftLocale.js"), "utf8") + "\n" + readFileSync(join(shared, "craftFrame.js"), "utf8");
+          const adapter = ["craftLocale.js", "craftDocumentOpen.js", "craftFrame.js"]
+            .map((file) => readFileSync(join(shared, file), "utf8")).join("\n");
           const main = join(bindings, "frame.js");
           const usesFonts = ["wordcraft", "deckcraft"].includes(app);
           const fontImports = usesFonts ? ", { hasDocumentFont, addDocumentFont }" : "";

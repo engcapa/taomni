@@ -38,10 +38,10 @@ steps:
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
 - assert_craft_menu_language: {editor: pdfcraft, language: en}
-- click: '[data-testid="taoffice-craft"] iframe'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="second"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- craft_open_document: pdfcraft
+- native_file_dialog: {kind: open, action: cancel}
+- craft_open_document: pdfcraft
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second/report.pdf'}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 1}
 - click: '[data-testid="side-tab-explorer"]'

@@ -122,10 +122,11 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_craft_system_font")(check_font)
     from .craft_language import menu_language
     register_verb("assert_craft_menu_language")(menu_language)
-    from .craft_menu_input import edit as craft_edit, ribbon_menu, save as craft_save
+    from .craft_menu_input import edit as craft_edit, open_document as craft_open, ribbon_menu, save as craft_save
     register_verb("craft_save")(craft_save)
     register_verb("craft_edit")(craft_edit)
     register_verb("craft_ribbon_menu")(ribbon_menu)
+    register_verb("craft_open_document")(craft_open)
     from .office_frame_input import drawio_geometry, insert_pdf_page
     register_verb("drawio_geometry")(drawio_geometry)
     register_verb("pdfcraft_insert_page")(insert_pdf_page)

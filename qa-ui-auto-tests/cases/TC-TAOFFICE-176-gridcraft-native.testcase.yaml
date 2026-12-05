@@ -5,8 +5,8 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-excel, craft, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
-timeout_sec: 240
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05, UI-PNL-03, UI-TAB-03]
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -75,6 +75,20 @@ steps:
 - assert_not_visible: '[data-testid="document-original-save-notice"]'
 - click: '[data-testid="taoffice-craft"] iframe'
 - assert_craft_ribbon_layout: gridcraft
+- craft_open_document: gridcraft
+- native_file_dialog: {kind: open, action: cancel}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 1}
+- craft_open_document: gridcraft
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second-SalesTemplate.xlsx'}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="second-SalesTemplate.xlsx"]'
+- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="false"]'
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
+- craft_open_document: gridcraft
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second-SalesTemplate.xlsx'}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"]', contains: 'second-SalesTemplate.xlsx'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -99,12 +113,22 @@ verification:
     - {step: 27, expectation: The installed editor draws readable Chinese menu labels.}
     - {step: 31, expectation: The same menu switches back to English before saving.}
   - id: ribbon-layout
-    ui_standard: [UI-BTN-03]
+    ui_standard: [UI-BTN-03, UI-PNL-03]
     requirement: Collapsing and expanding the ribbon changes the space available to the document.
     actions: [52]
     results: [53]
     checkpoints:
     - {step: 53, expectation: Collapsing the ribbon hides commands and expanding restores them.}
+  - id: open-document-tabs
+    ui_standard: [UI-DLG-04, UI-TAB-03]
+    requirement: Open a second document in its own workspace tab and reactivate that tab when opening its path again.
+    actions: [54, 55, 57, 58, 62, 64, 65]
+    results: [56, 61, 63, 67]
+    checkpoints:
+    - {step: 56, expectation: Cancelling Open leaves the current document and tab in place.}
+    - {step: 61, expectation: The second path adds a second workspace tab and opens its document.}
+    - {step: 63, expectation: Switching back restores the first editor and its saved state.}
+    - {step: 67, expectation: Opening the same path again selects its existing titled tab.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:

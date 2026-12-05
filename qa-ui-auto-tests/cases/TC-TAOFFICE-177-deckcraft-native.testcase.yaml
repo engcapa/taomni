@@ -5,8 +5,8 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-ppt, craft, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
-timeout_sec: 240
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05, UI-PNL-03, UI-TAB-03]
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -73,6 +73,20 @@ steps:
 - assert_not_visible: '[data-testid="document-original-save-notice"]'
 - click: '[data-testid="taoffice-craft"] iframe'
 - assert_craft_ribbon_layout: deckcraft
+- craft_open_document: deckcraft
+- native_file_dialog: {kind: open, action: cancel}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 1}
+- craft_open_document: deckcraft
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="second-54542_cropped_bitmap.pptx"]'
+- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="false"]'
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
+- craft_open_document: deckcraft
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"]', contains: 'second-54542_cropped_bitmap.pptx'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -97,7 +111,7 @@ verification:
     - {step: 29, expectation: The selected file still has its pending edit.}
     - {step: 32, expectation: The same menu switches back to English before saving.}
   - id: ribbon-layout
-    ui_standard: [UI-BTN-03]
+    ui_standard: [UI-BTN-03, UI-PNL-03]
     requirement: Collapsing and expanding the ribbon changes the document area and restores working commands.
     actions: [22, 24, 53]
     results: [23, 25, 40, 54]
@@ -106,6 +120,16 @@ verification:
     - {step: 25, expectation: New Slide in the expanded ribbon edits the active presentation.}
     - {step: 40, expectation: The presentation saved to the original path contains the new slide.}
     - {step: 54, expectation: The ribbon and canvas still restore after a language change and a shortcut save of the reopened file.}
+  - id: open-document-tabs
+    ui_standard: [UI-DLG-04, UI-TAB-03]
+    requirement: Open a second document in its own workspace tab and reactivate that tab when opening its path again.
+    actions: [55, 56, 58, 59, 63, 65, 66]
+    results: [57, 62, 64, 68]
+    checkpoints:
+    - {step: 57, expectation: Cancelling Open leaves the current document and tab in place.}
+    - {step: 62, expectation: The second path adds a second workspace tab and opens its document.}
+    - {step: 64, expectation: Switching back restores the first editor and its saved state.}
+    - {step: 68, expectation: Opening the same path again selects its existing titled tab.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:
