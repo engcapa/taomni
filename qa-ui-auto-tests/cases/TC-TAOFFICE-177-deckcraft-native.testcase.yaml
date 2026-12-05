@@ -30,6 +30,7 @@ steps:
 - craft_ribbon_menu: deckcraft
 - screenshot: DeckCraft-installed.png
 - click: '[data-testid="taoffice-craft"] iframe'
+- assert_craft_ribbon_layout: deckcraft
 # First ribbon row, Home > New Slide icon, in the 1280x800 native reference capture.
 - craft_edit: deckcraft
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
@@ -70,8 +71,6 @@ steps:
     - {index: 1, node_counts: [{xpath: './/p:pic', count: 6}]}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - assert_not_visible: '[data-testid="document-original-save-notice"]'
-- click: '[data-testid="taoffice-craft"] iframe'
-- assert_craft_ribbon_layout: deckcraft
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -79,29 +78,31 @@ verification:
   - id: save-original
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
     requirement: Cancel Save As, then save the active file by button and system shortcut.
-    actions: [18, 23, 33, 37, 40, 41, 42, 45, 47]
-    results: [20, 36, 39, 49]
+    actions: [18, 24, 34, 38, 41, 42, 43, 46, 48]
+    results: [20, 37, 40, 50]
     checkpoints:
     - {step: 20, expectation: File opens from the hamburger menu and Escape returns to the editor.}
-    - {step: 36, expectation: The cancelled chooser leaves the original bytes intact.}
-    - {step: 39, expectation: The original Office archive contains the toolbar edit.}
-    - {step: 49, expectation: The shortcut writes the reopened Office archive at its original path.}
+    - {step: 37, expectation: The cancelled chooser leaves the original bytes intact.}
+    - {step: 40, expectation: The original Office archive contains the toolbar edit.}
+    - {step: 50, expectation: The shortcut writes the reopened Office archive at its original path.}
   - id: live-editor-language
     ui_standard: [UI-MNU-05]
     requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
-    actions: [25, 26, 29, 30]
-    results: [27, 28, 31]
+    actions: [26, 27, 30, 31]
+    results: [28, 29, 32]
     checkpoints:
-    - {step: 28, expectation: The selected file still has its pending edit.}
-    - {step: 27, expectation: The installed editor draws readable Chinese menu labels.}
-    - {step: 31, expectation: The same menu switches back to English before saving.}
+    - {step: 28, expectation: The installed editor draws readable Chinese menu labels.}
+    - {step: 29, expectation: The selected file still has its pending edit.}
+    - {step: 32, expectation: The same menu switches back to English before saving.}
   - id: ribbon-layout
     ui_standard: [UI-BTN-03]
-    requirement: Collapsing and expanding the ribbon changes the space available to the document.
-    actions: [52]
-    results: [53]
+    requirement: Collapsing and expanding the ribbon changes the document area and restores working commands.
+    actions: [22, 24]
+    results: [23, 25, 40]
     checkpoints:
-    - {step: 53, expectation: Collapsing the ribbon hides commands and expanding restores them.}
+    - {step: 23, expectation: Collapsing the ribbon frees space and expanding restores the command row.}
+    - {step: 25, expectation: New Slide in the expanded ribbon edits the active presentation.}
+    - {step: 40, expectation: The presentation saved to the original path contains the new slide.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:

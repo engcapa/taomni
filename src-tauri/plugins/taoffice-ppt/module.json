@@ -3,7 +3,7 @@
   "slug": "taoffice-ppt",
   "name": "TaOffice PowerPoint",
   "description": "Open PPTX files offline in DeckCraft and save changes to the original file or a copy.",
-  "version": "0.3.34",
+  "version": "0.3.35",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",
