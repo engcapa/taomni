@@ -20897,6 +20897,9 @@ controls:
   - id: notepad-menu-view
     selector: '[data-testid="notepad-menu-view"]'
     kind: interactive
+  - id: notepad-menu-search
+    selector: '[data-testid="notepad-menu-search"]'
+    kind: interactive
   - id: notepad-menu-item-view-rotate-split
     selector: '[data-testid="notepad-menu-item-view.rotateSplit"]'
     kind: interactive

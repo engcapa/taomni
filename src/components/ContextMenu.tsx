@@ -332,7 +332,7 @@ export const MenuSurface = forwardRef<HTMLDivElement, ContextMenuAppearance & {
           isSubmenuOpen={openSubmenuIndex === i}
           onHover={() => setActiveIndex(i)}
           onOpenSubmenu={() => setOpenSubmenuIndex(i)}
-          onCloseSubmenu={() => setOpenSubmenuIndex(null)}
+          onCloseSubmenu={() => setOpenSubmenuIndex((current) => current === i ? null : current)}
           onClose={onClose}
         />
       ))}
@@ -423,11 +423,9 @@ function MenuRow({
   onCloseSubmenu: () => void;
   onClose: (reason?: ContextMenuCloseReason) => void;
 }) {
-  const [openByHover, setOpenByHover] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeTimer = useRef<number | null>(null);
 
-  const open = isSubmenuOpen || openByHover;
   const isCodeCandidates = appearance === "code-candidates";
 
   const handleHover = () => {
@@ -506,13 +504,12 @@ function MenuRow({
     const scheduleClose = () => {
       cancelClose();
       closeTimer.current = window.setTimeout(() => {
-        setOpenByHover(false);
+        closeTimer.current = null;
         onCloseSubmenu();
       }, 120);
     };
     const openNow = () => {
       cancelClose();
-      setOpenByHover(true);
       handleHover();
       onOpenSubmenu();
     };
@@ -527,7 +524,7 @@ function MenuRow({
         <button
           {...semantics}
           aria-haspopup={item.children?.length ? "menu" : "dialog"}
-          aria-expanded={open}
+          aria-expanded={isSubmenuOpen}
           ref={triggerRef}
           data-testid={item.testId ?? `context-menu-item-${slugForTestId(item.label)}`}
           data-active={active ? "true" : undefined}
@@ -535,21 +532,14 @@ function MenuRow({
           style={item.danger ? { color: "var(--taomni-danger-text)" } : undefined}
           disabled={item.disabled}
           onClick={item.openOnClick ? () => {
-            if (open) {
-              setOpenByHover(false);
-              onCloseSubmenu();
-            } else {
-              setOpenByHover(true);
-              onOpenSubmenu();
-            }
-            // A click without a preceding hover (touch, synthesized clicks on
-            // the macOS WebDriver bridge) still opens a hover submenu.
+            if (isSubmenuOpen) onCloseSubmenu();
+            else openNow();
           } : (item.disabled ? undefined : openNow)}
           type="button"
         >
           {content}
         </button>
-        {!item.disabled && open && (
+        {!item.disabled && isSubmenuOpen && (
           <PortalFlyout triggerRef={triggerRef} onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
             {item.customPanel ? item.customPanel : (
               <MenuSurface
@@ -558,7 +548,7 @@ function MenuRow({
                 items={item.children ?? []}
                 onClose={onClose}
                 onBack={() => {
-                  setOpenByHover(false);
+                  cancelClose();
                   onCloseSubmenu();
                   triggerRef.current?.closest<HTMLElement>('[role="menu"]')?.focus({ preventScroll: true });
                 }}
