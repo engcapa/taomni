@@ -86,6 +86,16 @@ def setup(ctx: Any) -> None:
         files[name] = (TAOFFICE_ASSETS / name).read_bytes()
         files["second-" + name] = files[name]
         ctx.values["craft_source_sha"] = hashlib.sha256(files[name]).hexdigest()
+    conflict_samples = {
+        "TC-TAOFFICE-184": ("SalesTemplate.xlsx", "sales-analysis.xlsx"),
+        "TC-TAOFFICE-185": ("54542_cropped_bitmap.pptx", "ppt-review.pptx"),
+    }
+    if ctx.case_id in conflict_samples:
+        original, external = conflict_samples[ctx.case_id]
+        for name in (original, external):
+            files[name] = (TAOFFICE_ASSETS / name).read_bytes()
+        ctx.values["craft_source_sha"] = hashlib.sha256(files[original]).hexdigest()
+        ctx.values["craft_external_sha"] = hashlib.sha256(files[external]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154", "TC-TAOFFICE-155", "TC-TAOFFICE-156"}:
         name = "illustrated-review.docx" if ctx.case_id in {"TC-TAOFFICE-153", "TC-TAOFFICE-154"} else "illustrated-review.pptx"
         public = "VariousPictures.docx" if name.endswith(".docx") else "54542_cropped_bitmap.pptx"

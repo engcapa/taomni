@@ -2,10 +2,18 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。本轮修复 Craft 原路径保存冲突，优先复验签名 Word 的 `TC-TAOFFICE-062`，再推进旧原生用例迁移和最终候选全量回归。跨平台工作流和生产发布仍待执行。
+在 `feat/taoffice-craft-embed` 接续。原路径保存冲突与画布焦点修复分别在 `cf0832710`、`4e41869f9`。Word 062、Excel 184 和 PPT 185 已在 Linux 通过。接下来补 Windows、macOS 冲突验收，推进旧原生用例迁移和最终候选全量回归。跨平台工作流和生产发布仍待执行。
 
 - Word、Excel、PPT 收到原路径写入冲突时复用共享对话框，可查看只读磁盘版本或另存当前稿。取消以及另存成功后，当前标签保留草稿和关闭保护。失焦期间收到冲突时，在原文档内提供处理入口。`TC-TAOFFICE-062` 从签名 WordCraft 打开文件，使用另一份有效 DOCX 复现冲突，并独立检查原件和副本。适用 UI 规则为 UI-FOC-02、UI-DLG-04/06/07/09 及 UI-KEY-02。原 062 的节方向、段距、增减缩进和功能区导航仍列在恢复覆盖待办。
-- 062 已通过用例静态审查。冲突、快照、草稿及核心文档入口的 19 项 Vitest 和主机写入等 16 项 QA 单测通过。`pnpm check:refactor` 和 QA 目录审查通过。签名桌面验收按 §1 继续。
+- `4e41869f903fa0d65cc88dbe47d4b0d474c464d8` 的 Linux/Xvfb QA Release 核心与签名 Word 0.6.30 同源通过 062。原路径保存和重开、Esc 后再次保存、只读查看、系统另存取消及重试均通过，独立读回校验了外部原件和草稿副本。回执为 `receipt-run-20261206-010119-723291296`。核心 SHA-256 为 `0d5ea4be6aea8740488b8b560261557c7943325aaa23fbadad0e9c82d718a8f7`，包 SHA-256 为 `6e82581d5853209e97f912b20aa53141012356d366ce604e4a2ed0d167f9115a`，用例 SHA-256 为 `9b308c9f1bebcad7c2f8098758c99a3b5a649ac7fad54475e5a1a6ad4ba19524`。
+- Linux 签名 Word 0.6.30 在 `cf0832710` 上通过 062 的原路径写入、重开、冲突对话框和 Esc 后草稿检查。第 59 步重试时，宿主已聚焦 iframe，沙盒内画布仍收不到快捷键。核心 SHA-256 为 `0d5ea4be6aea8740488b8b560261557c7943325aaa23fbadad0e9c82d718a8f7`，回执为 `receipt-run-20261206-002253-359135250`。
+- `4e41869f9` 使 Craft iframe 获焦后恢复画布键盘输入。Browser 183 在该提交通过，覆盖 Tab 循环、Esc 返回、再次保存、导出 DOCX 和外部文件摘要。回执为 `receipt-run-20261206-002831-413607703`。冲突、快照、草稿及核心文档入口的 19 项 Vitest 和主机写入等 16 项 QA 单测通过。`pnpm check:refactor`、类型检查和 QA 目录审查通过。[Browser 183](../qa-ui-auto-tests/cases/TC-TAOFFICE-183-word-save-conflict-browser.testcase.yaml)
+- Word 0.6.30 的 `4e41869f9` 签名包在 `cf0832710` QA 核心上通过 Linux 兼容性试跑的 062 全部步骤。已再次触发冲突、查阅只读磁盘版、取消系统另存、成功导出草稿并独立读回，外部 DOCX 摘要保持一致。包 SHA-256 为 `6e82581d5853209e97f912b20aa53141012356d366ce604e4a2ed0d167f9115a`，用例变体使用该包的安装输入。回执为 `receipt-run-20261206-003528-965497159`。
+- 同一 Linux 核心与 Word 签名包的 175 也通过，覆盖两种原路径保存、语言切换、功能区与独立标签。102 首轮在第二页正文将光标识别为标点，已改为画布检查文字内容，磁盘读回仍核对完整句号和分页符。102 单跑通过，回执为 `receipt-run-20261206-004433-495642521`。175 的分片回执为 `receipt-run-20261206-003858-896804422`，该分片包含 102 的首轮失败。Excel 0.4.48 的发行配置和原生握手版本一致性单测已通过。
+- `4e41869f9` 的 Linux 核心和签名 Excel 0.4.48、PPT 0.3.39 通过 184、185。两项各用一份真实外部文件复现冲突。独立核对只读磁盘版和原件摘要，取消系统另存后再次保存，读回副本中的编辑和保留内容。回执 `receipt-run-20261206-012211-249867151`，用例 SHA-256 分别为 `62b365682969b392ff664315b197177759a22ca3a66f73ad3c4bd3450b3e4422`、`b0cd2354e367a777544e7fcbf4e0ee75a0073175b299a669ced58c89991b8ec4`。[Excel 184](../qa-ui-auto-tests/cases/TC-TAOFFICE-184-excel-save-conflict-native.testcase.yaml) · [PPT 185](../qa-ui-auto-tests/cases/TC-TAOFFICE-185-ppt-save-conflict-native.testcase.yaml)
+- 同一 Linux 候选的 176、177 通过，覆盖保存、重开、功能区与独立标签。040 首轮的中文 OCR 区域裁掉表格文字下缘，保留原截图并扩大取样范围，仍核对完整的「已审阅」及 OOXML。040、176 复跑回执为 `receipt-run-20261206-011220-828785875`，177 回执 `receipt-run-20261206-010342-841435212` 包含 040 的首轮 OCR 失败。Excel 和 PPT 包 SHA-256 分别为 `0789ceeb291fba30238b7ad7bc7bf491404494ec3fa7f2054d3a65bee862d6f3`、`387d9115cd743dabedb2038c32e37d6705063437c7cbeefcc37e2a31bcbbc876`。
+- Excel 0.4.48 在同源 Linux QA Release 上通过 050、110，验证 XLS、XLSB、ODS 和含宏 XLSM 的兼容阅读及文件边界。回执为 `receipt-run-20261206-013517-711217371`。
+- `4e41869f9` 的 Linux QA Release 与四个签名模块通过 034、178、180。PDF 批注、改页序、另存、重开及共享画布切换均通过。四个模块启用后正常退出并重启，欢迎页的 Office 编辑器和资源请求均为零。文件浏览器首次打开 Word 后，协议只提供 Word 的入口、沙盒与 WASM。回执为 `receipt-run-20261206-015047-309355211`。PDF 0.3.27 包 SHA-256 为 `31680963331e00da87f8af5961f3c0a22113272df8ed81a4ad962e42967a4972`，180 用例 SHA-256 为 `08a6f57a0d67ef6a2af55e263ebc915539fdfffd524565f1e0f46e8fb5a0657f`。
 
 - `7db9ba182` 接入 Craft 编辑器内打开文件的工作区标签、更新 Word/Excel/PPT 的功能区布局，并修复 Word 隐式东亚字形回退。Word 0.6.27、Excel 0.4.44、PPT 0.3.36、PDF 0.3.26 属于这批候选。
 - Windows 已用用户提供的 DOCX 副本复现并验证字体修复。旧版 `29b4fb411` 报告 Aptos 缺失。Word 0.6.29 复跑时引擎缺失列表为空，第一页可见中文。原件 SHA-256 与输入副本相同。仓库内的 181、182 在 `322632fde` 上另行验证了已安装字族和确实缺失的对照字体。用 181 的合成 DOCX 复现相同的隐式字体路径。
@@ -57,7 +65,7 @@
 2. 先构建 Word 的 DOC 转换器和 PPT 的旧格式转换器，再按各模块的生产 Vite 配置构建渲染器。独立编译 Excel 原生兼容宿主，其版本必须与签名清单一致。其他宿主及 fixture 按分片清单的 `capabilities` 准备。用 `scripts/stage-vnc-frontend.py` 生成 frontend 回执并装入 payload，再调用 `taomni-plugin-package`。跨机器的本地测试可在独立 QA checkout 生成测试密钥，让打包器和隔离核心使用同一测试公钥。按需设置 `QA_SIGNED_TAOFFICE_WORD_ROOT` 等到各模块包目录。根据包回执核对来源、平台、版本和 SHA-256，通过模块商店安装并验证签名。用 `native_build.py --release` 生成带 `.qa-identity.json` 的隔离核心，`--check --release` 通过后复用。GitHub 验收按仓库信任配置重建。[前端构建工作流](../.github/workflows/build-vnc-frontend.yml) · [打包与签名手册](../scripts/plugin-package/README.md)
 3. Windows 用可交互的解锁桌面跑 Native，单进程顺序执行。锁屏时可继续构建、单测和无头 Browser。系统键鼠、剪贴板和原生对话框需要可用前台。各分片用 `background_job.py` 启动，查看日志末尾的 `EXITCODE` 和 `summary.json`。运行目录数和步骤计时用于区分正在推进的用例和超时。
 4. 为 `TC-FILE-OPEN-008` 在 QA 配置提供 `ssh_posix`，密码通过 `QA_POSIX_SSH_PASSWORD` 注入。用隔离 Linux 服务或虚拟机提供 POSIX PTY 和 SFTP，使用 Bash 的常规 `$ ` 提示符。先验证登录、交互式提示符和 `/tmp` 的 SFTP 读写，再执行用例。[POSIX SSH fixture 说明](../qa-ui-auto-tests/ci/README.md)
-5. 先复验 062 的保存冲突，再跑 034、040、050、`TC-FILE-OPEN-007` 和 008。迁移 054、060、069、071 四个 Native 崩溃回归，补跑对应 Browser 风险用例。每项保留原文件、焦点、权限和读回断言，缺少的功能补实现。随后处理 066 等恢复用例，完成 §2 的其余场景。新回执要绑定当次的源码、包、用例和执行环境。
+5. 062 的 Linux 证据见当前状态。新候选复跑 062、034、040、050、`TC-FILE-OPEN-007` 和 008。迁移 054、060、069、071 四个 Native 崩溃回归，补跑对应 Browser 风险用例。每项保留原文件、焦点、权限和读回断言，缺少的功能补实现。随后处理 066 等恢复用例，完成 §2 的其余场景。新回执要绑定当次的源码、包、用例和执行环境。
 
 Windows 生成既有范围的选集，并从已配置的隔离环境按分片运行。以下为 PowerShell，示例选集在 `42dce663c` 生成四片共 186 项。
 
@@ -75,9 +83,9 @@ python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selecti
 
 ### 1. 跑通手测问题的专项
 
-- [ ] 复验 062，检查取消及复制后原件摘要、当前草稿、只读磁盘版、有效副本和画布焦点。对同一共享宿主的 Excel、PPT 补签名包冲突验收。补齐对应窗口的浅深主题、字号端点、IME 与 macOS 原生快捷键回执。
+- [ ] 在 Windows、macOS 和下一轮最终候选复验 062、184、185，检查取消及复制后原件摘要、当前草稿、只读磁盘版、副本内容和画布焦点。补齐对应窗口的浅深主题、字号端点、IME 与 macOS 原生快捷键回执。
 - [ ] 用同一候选构建 QA release 核心和四个独立签名模块。确认包版本、源 SHA、平台、摘要和 detached 签名，使用隔离的 QA 配置走商店安装、启用，再从文件浏览器打开原件。
-- [ ] 在最终候选复跑已通过 Windows 的 180。在设置页启用 Vault 按需解锁，安装并启用四个签名模块，确认退出并等待旧进程结束。重启后在欢迎页核对零 Office 编辑器、零签名资源请求，再通过文件浏览器打开 `VariousPictures.docx`，核对只有 Word 资源被加载。保留 `native-application-restarts.jsonl` 与 `office-startup-*.json`。[冷启动用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-180-cold-first-use-native.testcase.yaml)
+- [ ] 在最终候选复跑已有 Windows、Linux 回执的 180，并补 macOS。启用 Vault 按需解锁及四个签名模块，确认退出并等待旧进程结束。重启后核对欢迎页的 Office 编辑器、签名资源请求均为零，再从文件浏览器打开 `VariousPictures.docx`，核对只加载 Word。保留 `native-application-restarts.jsonl` 与 `office-startup-*.json`。[冷启动用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-180-cold-first-use-native.testcase.yaml)
 - [ ] 在最终候选复跑 175～179、181～182。177 在首次展开和重开后各采集功能区截图与画布几何，并读回新增幻灯片。178 覆盖同名文档、快速切换、取消关闭及取消另存，保留原件和副本读回。181、182 在 Linux、Windows 保留字体截图和实际引擎缺失列表。
 - [ ] 运行生命周期 Rust 专项及并发 native 重现，核对保存租约和撤销。跟随系统语言与显式切换分开实测。配对比较启动、字体和 PDF 原始耗时，记录采样条件及 p50/p95。
 
@@ -107,6 +115,8 @@ python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selecti
 ### 3. 完成最终候选的隔离 native 回归
 
 分支 checkpoint 用于跨机器接续。先在隔离环境完成实际候选的 Native 回归，适用选集全绿再执行第 4 节。以用例目录、功能清单和 CI 策略保存最终候选的选集，覆盖全部适用的 TaOffice、关联 Notepad 和文件浏览器、受影响的核心及模块生命周期与恢复、`ui-contract` 和完整 `crash-regression`。逐项对应需求补齐用例，处理失败、意外跳过及缺失的回执。仅限特定系统的行为登记适用平台，由对应系统实测。[native 指南](../.agents/skills/qa-ui-auto/references/native-testing.md) · [崩溃回归选集](../qa-ui-auto-tests/ci/crash-regressions.md) · [功能清单](../qa-ui-auto-tests/feature-list.md)
+
+`4e41869f9` 的三平台选集为各 159 项 Browser，Linux 和 Windows 各 186 项 Native，macOS 183 项 Native。最终候选用更新后的 HEAD 重新生成选集。
 
 1. 使用仓库 QA 工具，按本机系统配置 Python 模块查找路径、签名 fixture 与桌面驱动。构建命令为 `python .agents/skills/qa-ui-auto/scripts/native_build.py --release`。开发中先复用匹配构建跑受影响的用例，最终依据源码和包身份复核。浏览器预览和 dry-run 只用于定位或检查用例。
 2. 例如 `python -m qa_ui_auto run --mode native --filter TC-TAOFFICE-177 --require-pass` 可单跑 PPT。用相同入口分批跑完整适用选集，并单独核对 `--tag ui-contract` 与 `--tag crash-regression`。对每项用户手测问题保留截图、真实文件副作用和 `assert_no_runtime_errors`。保存源码 SHA、核心及模块身份、case/选集摘要、平台、回执和分片汇总。
