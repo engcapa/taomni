@@ -214,7 +214,7 @@ pub struct PluginRegistry {
     shutting_down: Arc<AtomicBool>,
     quiescence: Arc<AtomicUsize>,
     pending_requests: Arc<Mutex<HashMap<(String, String), dispatch::PendingRequest>>>,
-    frontend_trust: Arc<RwLock<HashMap<PathBuf, Arc<verify::InstalledTrust>>>>,
+    frontend_trust: Arc<RwLock<HashMap<PathBuf, Arc<frontend::PackageTrust>>>>,
     services: Option<Arc<services::PluginCoreServices>>,
     module_cleanup: Vec<Arc<dyn stopping::ModuleCleanup>>,
 }
