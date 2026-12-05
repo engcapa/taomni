@@ -77,7 +77,7 @@ def verify(ctx, app):
             raise StepError(f"Expected two restored ribbon commands, observed {states}")
     elif (any(not s.get("surface") for s in states) or small["collapsed"] is not True
           or before["collapsed"] or restored["collapsed"]
-          or small["surface"][1] > 80
+          or small["surface"][1] > {"wordcraft": 70, "gridcraft": 100, "deckcraft": 50}[app]
           or small["surface"][3] < before["surface"][3]+70
           or abs(restored["surface"][3]-before["surface"][3]) > 2):
         raise StepError(f"Ribbon disclosure did not make room for the document and restore it: {states}")

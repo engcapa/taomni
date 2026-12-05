@@ -91,7 +91,7 @@ index 4db9a10..d234a46 100644
                          // three controls and a gap from the Quick Access Toolbar.
                          let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 813d239..5490b39 100644
+index 813d239..ef833c2 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
 @@ -83,6 +83,66 @@ pub use tabs::{
@@ -457,7 +457,7 @@ index 813d239..5490b39 100644
              shifted.set_opacity(0.2 + 0.8 * settled);
              let ui = &mut shifted;
              // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
-@@ -517,3 +325,16 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -517,3 +325,22 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
  
  #[cfg(test)]
  mod tests;
@@ -465,12 +465,18 @@ index 813d239..5490b39 100644
 +pub(crate) fn disclosure(ui: &mut Ui, collapsed: bool) -> egui::Response {
 +    let label = if collapsed { tl!("Expand Ribbon") } else { tl!("Collapse Ribbon") };
 +    let id = ui.ctx().viewport_id().0.with("taoffice-ribbon-disclosure");
-+    let response = ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
++    let response = ui.scope_builder(egui::UiBuilder::new().id(id.with(collapsed)), |ui| {
 +        ui.add_sized([24.0, 24.0], egui::Button::new(if collapsed { "⌄" } else { "⌃" }))
 +    }).inner.on_hover_text(label);
 +    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-+    if response.clicked() {
++    // Both positions can be drawn in the pass that restores the ribbon.
++    // Use separate widget ids so one click cannot activate both.
++    let focus = id.with(("focus", collapsed));
++    if ui.data_mut(|data| data.remove_temp::<bool>(focus).unwrap_or(false)) {
 +        response.request_focus();
++    }
++    if response.clicked() {
++        ui.data_mut(|data| data.insert_temp(id.with(("focus", !collapsed)), true));
 +    }
 +    response
 +}

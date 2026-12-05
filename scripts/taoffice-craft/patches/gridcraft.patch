@@ -129,7 +129,7 @@ index 0148442..9ab44a3 100644
          out.close = true;
      } else {
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index d42f912..7eb4fd7 100644
+index d42f912..a36ed3f 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
 @@ -46,83 +46,53 @@ use view::view;
@@ -251,19 +251,25 @@ index d42f912..7eb4fd7 100644
              ui.painter().rect_filled(card, 10.0, t.ribbon);
              ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
              let inner = card.shrink2(vec2(10.0, 6.0));
-@@ -322,3 +292,15 @@ mod tooltip_tests {
+@@ -322,3 +292,21 @@ mod tooltip_tests {
          assert!(mac_only.is_empty(), "Command-key glyph in ribbon text: {mac_only:?}");
      }
  }
 +
 +pub(crate) fn disclosure(ui: &mut Ui, collapsed: bool, label: &str) -> egui::Response {
 +    let id = ui.ctx().viewport_id().0.with("taoffice-ribbon-disclosure");
-+    let response = ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
++    let response = ui.scope_builder(egui::UiBuilder::new().id(id.with(collapsed)), |ui| {
 +        ui.add_sized([24.0, 24.0], egui::Button::new(if collapsed { "⌄" } else { "⌃" }))
 +    }).inner.on_hover_text(label);
 +    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-+    if response.clicked() {
++    // Both positions can be drawn in the pass that restores the ribbon.
++    // Use separate widget ids so one click cannot activate both.
++    let focus = id.with(("focus", collapsed));
++    if ui.data_mut(|data| data.remove_temp::<bool>(focus).unwrap_or(false)) {
 +        response.request_focus();
++    }
++    if response.clicked() {
++        ui.data_mut(|data| data.insert_temp(id.with(("focus", !collapsed)), true));
 +    }
 +    response
 +}

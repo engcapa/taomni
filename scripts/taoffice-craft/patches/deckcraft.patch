@@ -261,7 +261,7 @@ index 2b0f80b..3510e89 100644
  /// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
  #[derive(Clone, Copy)]
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 884254f..a9ecfd5 100644
+index 884254f..e85dfb1 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
 @@ -185,6 +185,26 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
@@ -328,7 +328,7 @@ index 884254f..a9ecfd5 100644
      if let Some(pick) = pick {
          if pick.remove {
              let _ = qat::command(app, &json!({"remove": pick.id, "params": pick.params}));
-@@ -350,3 +372,16 @@ mod feature_name_tests {
+@@ -350,3 +372,22 @@ mod feature_name_tests {
          assert_eq!(h.state().ui.tab, saved, "display words must not replace the saved key");
      }
  }
@@ -336,12 +336,18 @@ index 884254f..a9ecfd5 100644
 +pub(crate) fn disclosure(ui: &mut Ui, collapsed: bool) -> egui::Response {
 +    let label = if collapsed { tl!("Expand Ribbon") } else { tl!("Collapse Ribbon") };
 +    let id = ui.ctx().viewport_id().0.with("taoffice-ribbon-disclosure");
-+    let response = ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
++    let response = ui.scope_builder(egui::UiBuilder::new().id(id.with(collapsed)), |ui| {
 +        ui.add_sized([24.0, 24.0], egui::Button::new(if collapsed { "⌄" } else { "⌃" }))
 +    }).inner.on_hover_text(label);
 +    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-+    if response.clicked() {
++    // Both positions can be drawn in the pass that restores the ribbon.
++    // Use separate widget ids so one click cannot activate both.
++    let focus = id.with(("focus", collapsed));
++    if ui.data_mut(|data| data.remove_temp::<bool>(focus).unwrap_or(false)) {
 +        response.request_focus();
++    }
++    if response.clicked() {
++        ui.data_mut(|data| data.insert_temp(id.with(("focus", !collapsed)), true));
 +    }
 +    response
 +}

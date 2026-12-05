@@ -122,9 +122,11 @@ def open_document(ctx, app):
     if platform.system() == "Darwin":
         from .office_macos import OfficeWindow
         window = OfficeWindow(ctx, selector)
+        window.input(window.box["w"] / 2, window.box["h"] / 2)
         window.input(window.box["w"] / 2, window.box["h"] / 2, "open-document")
     else:
         from .native_steps import _do_native_keys
+        ctx.session.click(selector)
         options = {"selector": selector, "keys": ["Control+o"]}
         if platform.system() == "Windows":
             options["transport"] = "webdriver"

@@ -2,7 +2,11 @@
 
 ## 当前状态
 
-**开发已暂停。** 交接分支为 `feat/taoffice-craft-embed`，完整 native 回归、同源 GitHub 验收和生产发布均待完成。
+已在 Windows 接续开发。分支为 `feat/taoffice-craft-embed`，完整 native 回归、同源 GitHub 验收和生产发布待完成。
+
+- `7db9ba182` 接入 Craft 编辑器内打开文件的工作区标签、更新 Word/Excel/PPT 的功能区布局，并修复 Word 隐式东亚字形回退。Word 0.6.27、Excel 0.4.44、PPT 0.3.36、PDF 0.3.26 属于这批候选。
+- Windows 已用用户提供的 DOCX 副本复现并验证字体修复。旧版 `29b4fb411` 报告 Aptos 缺失，候选版的引擎报告为空，第一页渲染可识别中文。TC-TAOFFICE-181、182 也已通过该候选的字体专项。原件 SHA-256 与输入副本相同。证据保存在本机 `D:/tqa/craft-dec05/baseline`、`local-word-sample` 和 `focus`。隔离 QA 核心使用本地测试签名公钥，候选分支保留发布信任配置。
+- 同一轮 native 发现 Word 和 Excel 的展开点击可被同一帧绘制的两个按钮重复处理。后续 checkpoint 让两处按钮各自接收输入，在按钮迁移时转移焦点。PPT 截图已读到「文件」「绘图」「设计」「审阅」，用例加入该编辑器实际显示的标签并复跑。
 
 - PPT 功能区展开修复在 `666aad2e3`，`fe57411fb` 补了保存重开后二次折叠的验证。PDF 标签与共享编辑器同步修复在 `29b4fb411`。本次 checkpoint 更新 `TC-TAOFFICE-180`，加入退出确认和 Vault 按需解锁，更新后的用例待实跑。
 - 最近的 GitHub 基线为 `ffda56bc7`。Windows 的 Word 和 PPT 中文字体专项通过，三系统冷启动用例停在退出确认，macOS 的 PDF 另存仍停在系统保存面板。最终候选需取得同源回执。[GitHub 基线运行](https://github.com/engcapa/taomni/actions/runs/47465856602)

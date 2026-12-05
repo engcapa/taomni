@@ -45,7 +45,8 @@ def menu_language(ctx, options):
         text = subprocess.check_output(["tesseract", str(png.with_suffix(".crop.png")), "stdout",
                                        "-l", lang, "--psm", "6"], text=True, encoding="utf-8", timeout=15)
         png.with_suffix(".txt").write_text(text, encoding="utf-8")
-        labels = ("文件", "编辑", "视图", "插入", "开始", "帮助") if lang == "chi_sim" else ("File", "Edit", "View", "Insert", "Home", "Help")
+        labels = ("文件", "编辑", "视图", "插入", "开始", "帮助", "绘图", "设计", "审阅") if lang == "chi_sim" else (
+            "File", "Edit", "View", "Insert", "Home", "Help", "Draw", "Design", "Review")
         text = re.sub(r"\s+", "", text).casefold()
         matches = [label for label in labels if label.casefold() in text]
         if len(matches) < 2:
