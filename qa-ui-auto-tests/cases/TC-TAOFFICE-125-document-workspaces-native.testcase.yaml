@@ -5,8 +5,8 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-EXPLORER-1]
 tags: [file-open, taoffice, taoffice-workspace, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-TIP-02, UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
-timeout_sec: 285
+ui_standard: [UI-TIP-02, UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15, UI-MNU-05, UI-TAB-03]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -105,39 +105,37 @@ steps:
 - native_file_dialog: {kind: open, title: Open file, action: cancel, trigger: '[data-testid="taoffice-open-file"]'}
 - assert_focus_on: '[data-testid="taoffice-open-file"]'
 - native_file_dialog: {kind: open, title: Open file, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/planning-notes.docx'}
-- assert_visible: '[data-testid="taoffice-word-ribbon"] [data-testid="taoffice-open-file"][aria-label="Open file"]'
-- assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="taoffice-open-file"]', equal: 1}
-- assert_visible: '[data-testid="taoffice-word-edit"][aria-pressed="true"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-ribbon-quick button')?.textContent.trim() === '' &&
-      document.querySelector('.taoffice-ribbon-quick button')?.dataset.taomniTooltip === 'Main menu' &&
-      document.querySelector('.taoffice-ribbon-quick button')?.querySelector('svg') &&
-      document.querySelector('[data-workspace] > [role] button') === null
-- screenshot: open-document-toolbar.png
-- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
-- wait_for: '[data-testid="taoffice-menu-file"]'
-- press: ArrowRight
-- wait_for: '[data-testid="taoffice-menu-open"]'
-- press: Escape
-- press: Escape
-- assert_focus_on: '[data-testid="taoffice-main-menu"]'
-- click: '[data-testid="taoffice-main-menu"]'
-- click: '[data-testid="taoffice-menu-view"]'
-- screenshot: word-view-menu.png
-- click: '[data-testid="taoffice-menu-reading"]'
-- wait_for: '[data-testid="taoffice-word-edit"][aria-pressed="false"]'
-- click: '[data-testid="taoffice-main-menu"]'
-- click: '[data-testid="taoffice-menu-file"]'
-- native_file_dialog: {kind: open, title: Open file, action: cancel, trigger: '[data-testid="taoffice-menu-open"]'}
-- assert_focus_on: '[data-testid="taoffice-main-menu"]'
-- assert_no_runtime_errors: null
-- click: '[data-testid="taoffice-main-menu"]'
-- click: '[data-testid="taoffice-menu-window"]'
-- assert_text_equals: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"] > .truncate', equals: planning-notes.docx}
-- click: '[role="menu"] [role="menuitemradio"][aria-checked="true"]'
-- assert_visible: '[data-testid="taoffice-word-ribbon"]'
-- assert_not_visible: '[data-testid="taoffice-main-menu-popup"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-notes.docx"]'
+- assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
+- assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="taoffice-open-file"]', equal: 0}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- assert_craft_canvas_text: {name: word-workspace-document, contains: Planning notes}
+- craft_ribbon_menu: wordcraft
+- craft_canvas_point: {x: 22, y: 16}
+- craft_canvas_point: {x: 31, y: 282}
+- craft_canvas_point: {x: 67, y: 63}
+- assert_craft_canvas_text: {name: word-reading-mode, contains: Edit Document}
+- craft_canvas_keys: {keys: [Escape]}
+- assert_craft_canvas_text: {name: word-editing-mode, contains: Print Layout}
+- craft_open_document: wordcraft
+- native_file_dialog: {kind: open, title: Open file, action: cancel}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- craft_open_document: wordcraft
+- native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/VariousPictures.docx'}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="VariousPictures.docx"]'
+- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="planning-notes.docx"]'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-notes.docx"]'
+- click: '[data-testid="side-tab-notepad"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: Recovery disk original}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-word"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-notes.docx"]'
+- assert_craft_canvas_text: {name: word-workspace-restored, contains: Planning notes}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -155,34 +153,37 @@ verification:
     results: [8, 11, 61, 68, 74]
   - id: office-toolbar-file-picker
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-TIP-02]
-    requirement: Show one labelled icon in the upper toolbar. Cancelling restores focus and opening moves the command into the document ribbon.
-    actions: [90, 92]
+    requirement: The empty workspace exposes one labelled file chooser and the editor owns file opening after a document enters the workspace.
+    actions: [90, 92, 107, 108]
     checkpoints:
     - {step: 5, expectation: The empty Notepad header has no standalone file button.}
     - {step: 88, expectation: The empty Office view shows a named icon and a single top toolbar.}
     - {step: 91, expectation: Cancelling returns focus to the open icon.}
-    - {step: 95, expectation: The document opens in editing mode.}
-    - {step: 96, expectation: The document ribbon owns the icon after opening.}
-    results: [5, 88, 91, 95, 96]
-  - id: application-menu
-    ui_standard: [UI-POP-01, UI-BTN-03, UI-FOC-02, UI-TIP-02]
-    requirement: Open the leftmost menu by keyboard, dismiss both levels, and change the live document to reading view.
-    actions: [98, 100, 102, 103, 105, 106, 108]
+    - {step: 96, expectation: After opening the editor owns the file command.}
+    - {step: 109, expectation: Cancelling the editor's picker returns focus to its frame.}
+    results: [5, 88, 91, 96, 109]
+  - id: word-reading-mode
+    ui_standard: [UI-MNU-05]
+    requirement: The compact menu exposes File and View during editing and Reading Mode retains the document.
+    actions: [100, 101, 102, 103, 105]
     checkpoints:
-    - {step: 101, expectation: File contains the open command.}
-    - {step: 104, expectation: Escape restores focus to Main menu.}
-    - {step: 109, expectation: View → Reading view switches the current document out of editing mode.}
-    results: [101, 104, 109]
-  - id: open-document-window
-    ui_standard: [UI-POP-01, UI-FOC-02]
-    requirement: Select the checked open Word document in the Window submenu and return to its ribbon.
-    actions: [115, 116, 118]
+    - {step: 100, expectation: File opens from the editor menu and closes with Escape.}
+    - {step: 104, expectation: Reading Mode displays the Edit Document action.}
+    - {step: 106, expectation: Escape restores the View ribbon and Print Layout action.}
+    results: [100, 104, 106]
+  - id: document-tabs
+    ui_standard: [UI-TAB-03]
+    requirement: Files chosen from an active editor are opened in that workspace under their own names and survive switching out of it.
+    actions: [110, 111, 115, 117, 120, 121]
     checkpoints:
-    - {step: 117, expectation: The Window submenu marks planning-notes.docx as active.}
-    - {step: 119, expectation: The Word ribbon belongs to the selected document.}
-    - {step: 120, expectation: Selecting the current document dismisses the competing menu.}
-    results: [117, 119, 120]
+    - {step: 112, expectation: The second Word document opens in its own tab.}
+    - {step: 114, expectation: Both Word documents remain available.}
+    - {step: 116, expectation: Selecting the first tab makes its document active.}
+    - {step: 118, expectation: The Notepad pane retains the active recovery document.}
+    - {step: 119, expectation: Both Notepad files remain in that workspace.}
+    - {step: 123, expectation: The restored Word workspace paints its selected first document.}
+    results: [112, 114, 116, 118, 119, 123]
   visual:
-  - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
+  - {check: Independent document workspaces, method: automated, reason: Checks every drawer and Tools destination and reads text from the selected Word canvas.}
   native:
-  - {check: Desktop navigation and file routing, method: automated, reason: TC-TAOFFICE-125 verifies the same flow inside the packaged desktop WebView.}
+  - {check: Desktop navigation and file routing, method: automated, reason: Opens and cancels native file selections in the empty workspace and active Word editor.}
