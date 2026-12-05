@@ -3,7 +3,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal, flushSync } from "react-dom";
 import { create, createStore, useStore } from "zustand";
 import { Check, Loader2, Package, RefreshCw, X } from "lucide-react";
-import { getLocale, t, useLocale, useT } from "./i18n";
+import { getLocale, t, useDocumentLanguages, useLocale, useT } from "./i18n";
 import { cancelPluginRequest, invokePlugin } from "./ipc/plugin";
 import { formatShortcutDisplay } from "./notepad/commands/keymap";
 import { PLUGIN_CORE_API_VERSION } from "./pluginRegistry";
@@ -109,7 +109,7 @@ const host = Object.freeze({
   zustand: Object.freeze({ create, createStore, useStore }),
   icons: Object.freeze({ Check, Loader2, Package, RefreshCw, X }),
   ui: Object.freeze({ AnchoredMenu, ReferenceRateNetworkSettings, WorkspaceFileSlot }),
-  i18n: Object.freeze({ getLocale, t, useLocale, useT }),
+  i18n: Object.freeze({ getLocale, t, useDocumentLanguages, useLocale, useT }),
   formatShortcutDisplay,
 });
 

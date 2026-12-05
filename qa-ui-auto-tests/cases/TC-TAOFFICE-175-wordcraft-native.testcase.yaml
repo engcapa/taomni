@@ -32,6 +32,14 @@ steps:
 - click: '[data-testid="taoffice-craft"] iframe'
 - craft_edit: wordcraft
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- assert_craft_menu_language: {editor: wordcraft, language: zh-CN}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- assert_craft_menu_language: {editor: wordcraft, language: en}
+- click: '[data-testid="taoffice-craft"] iframe'
 - craft_save: copy
 - native_file_dialog: {kind: save, action: cancel}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
@@ -60,6 +68,7 @@ steps:
     - {part: word/document.xml, xpath: ".//w:t[.='z']", values: ['z']}
     - {part: word/document.xml, xpath: './w:body/w:p[1]/w:r/w:t', values: ['Sheet with various pictures']}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
+- assert_not_visible: '[data-testid="document-original-save-notice"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -67,13 +76,22 @@ verification:
   - id: save-original
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
     requirement: Cancel Save As, then save the active file by button and system shortcut.
-    actions: [18, 23, 25, 29, 32, 33, 34, 37, 39]
-    results: [20, 28, 31, 41]
+    actions: [18, 23, 33, 37, 40, 41, 42, 45, 47]
+    results: [20, 36, 39, 49]
     checkpoints:
     - {step: 20, expectation: File opens from the hamburger menu and Escape returns to the editor.}
-    - {step: 28, expectation: The cancelled chooser leaves the original bytes intact.}
-    - {step: 31, expectation: The original Office archive contains the toolbar edit.}
-    - {step: 41, expectation: The shortcut writes the reopened Office archive at its original path.}
+    - {step: 36, expectation: The cancelled chooser leaves the original bytes intact.}
+    - {step: 39, expectation: The original Office archive contains the toolbar edit.}
+    - {step: 49, expectation: The shortcut writes the reopened Office archive at its original path.}
+  - id: live-editor-language
+    ui_standard: [UI-MNU-05]
+    requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
+    actions: [25, 26, 29, 30]
+    results: [27, 28, 31]
+    checkpoints:
+    - {step: 28, expectation: The selected file still has its pending edit.}
+    - {step: 27, expectation: The installed editor draws readable Chinese menu labels.}
+    - {step: 31, expectation: The same menu switches back to English before saving.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:

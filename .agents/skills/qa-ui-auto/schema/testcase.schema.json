@@ -649,6 +649,15 @@
         "assert_markdown_artifact": {"type": "object","additionalProperties": false,"required": ["kind","path","source"],"properties": {"kind": {"enum": ["source","pasted-image","html","png","docx","markdown","absent"]},"path": {"type": "string","minLength": 1},"source": {"type": "string","minLength": 1},"timeout_sec": {"type": "number","minimum": 0,"maximum": 60}}},
         "html_preview_click": {"type": "object","additionalProperties": false,"required": ["target"],"properties": {"target": {"enum": ["next","external","spoof-invalid","spoof-valid","slow","security"]}}},
         "drawio_geometry": {"type": "null"},
+        "assert_craft_menu_language": {
+          "type": "object",
+          "required": ["editor", "language"],
+          "properties": {
+            "editor": {"enum": ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"]},
+            "language": {"enum": ["en", "zh-CN"]}
+          },
+          "additionalProperties": false
+        },
         "craft_save": {"enum": ["wordcraft", "gridcraft", "deckcraft", "shortcut", "copy"]},
         "craft_edit": {"enum": ["wordcraft", "gridcraft", "deckcraft", "wordcraft-second", "gridcraft-second"]},
         "craft_ribbon_menu": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},

@@ -8,7 +8,7 @@ import sys
 REVISIONS = {
     "wordcraft": "5d658dc033f3139926839bffd6ae0eef558c210c",
     "gridcraft": "fc9fd456b70041e7beced6d295085b83349c3ea3",
-    "deckcraft": "99f845c691382f9d6e38d224cd19b617ac49096d",
+    "deckcraft": "120812fdc57220bdd7124ff2e56af625491f36b1",
     "pdfcraft": "1955e5635f37405e001a086eb00f06762d3296a7",
 }
 
@@ -24,7 +24,7 @@ def compile_editor(app, work):
         upstream = f"https://github.com/storytold/{app}.git"
         subprocess.run(["git", "fetch", "--depth=1", upstream, revision], cwd=source, check=True)
         subprocess.run(["git", "checkout", "--quiet", "--detach", revision], cwd=source, check=True)
-        subprocess.run(["git", "apply", str(patch)], cwd=source, check=True)
+        subprocess.run(["git", "apply", "--index", str(patch)], cwd=source, check=True)
 
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=source)
@@ -37,6 +37,7 @@ def compile_editor(app, work):
         raise RuntimeError("Install wasm-bindgen-cli 0.2.129 to match the Craft Cargo.lock")
 
     environment = os.environ.copy()
+    environment["TAOFFICE_UI_FONT"] = str(patch.parent.parent / "fonts" / "DroidSansFallback-CraftUI.ttf")
     locale_pin = source / "craft-i18n.rev"
     if locale_pin.exists():
         revision = locale_pin.read_text().strip()

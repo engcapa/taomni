@@ -44,7 +44,7 @@ export function craftConfig(app, moduleUrl) {
           const external = bindingsSource.replace(/new URL\(['"]editor_bg\.wasm['"], import\.meta\.url\)/g, '"editor_bg.wasm"');
           if (external === bindingsSource) throw new Error("Could not identify the wasm-bindgen fallback URL");
           writeFileSync(bindingPath, external);
-          const adapter = readFileSync(join(shared, "craftFrame.js"), "utf8");
+          const adapter = readFileSync(join(shared, "craftLocale.js"), "utf8") + "\n" + readFileSync(join(shared, "craftFrame.js"), "utf8");
           const main = join(bindings, "frame.js");
           const usesFonts = ["wordcraft", "deckcraft"].includes(app);
           const fontImports = usesFonts ? ", { hasDocumentFont, addDocumentFont }" : "";
@@ -66,7 +66,7 @@ export function craftConfig(app, moduleUrl) {
 <style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden}</style>
 <canvas id="${app === "pdfcraft" ? app : app + "_canvas"}" data-host="page"></canvas><script>${code}</script>`);
           cpSync(join(bindings, "editor_bg.wasm"), join(output, "craft-editor.wasm"));
-          const notices = [];
+          const notices = [readFileSync(join(here, "fonts/DroidSansFallback-LICENSE.txt"), "utf8")];
           const localeNotice = join(temp, "i18n-notices.txt");
           if (existsSync(localeNotice)) notices.push("craft-i18n\n" + readFileSync(localeNotice, "utf8"));
           function collect(folder, relative = "") {

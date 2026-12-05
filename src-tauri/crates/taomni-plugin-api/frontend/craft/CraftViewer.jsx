@@ -18,6 +18,9 @@ export function craftViewer(editor) {
 
 function CraftDocument({ source, editor }) {
   const { locale } = i18n.useLocale();
+  const languages = i18n.useDocumentLanguages?.() ?? locale;
+  const preferredLanguages = useRef(languages);
+  preferredLanguages.current = languages;
   const zh = locale === "zh-CN";
   const frame = useRef(null);
   const session = useRef(null);
@@ -96,7 +99,7 @@ function CraftDocument({ source, editor }) {
           const bytes = converted ? converted.slice().buffer : original;
           const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
           if (source.readSystemFont) fontFamilies = new Set(documentFontFamilies(bytes, editor.extension));
-          if (live()) port.postMessage({ type: "start", wasm, bytes, name, families: [...fontFamilies], locale }, [wasm, bytes]);
+          if (live()) port.postMessage({ type: "start", wasm, bytes, name, families: [...fontFamilies], languages: preferredLanguages.current }, [wasm, bytes]);
         } else if (data.type === "font" && fontFamilies.delete(data.family)) {
           let bytes = null;
           if (remainingFontBytes > 0) {
@@ -147,7 +150,7 @@ function CraftDocument({ source, editor }) {
       port.onmessage = receive;
       el.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
     }
-    session.current = { save, saveCopy: () => save(true) };
+    session.current = { language: (value) => port?.postMessage({ type: "language", languages: value }), save, saveCopy: () => save(true) };
     update("opening");
     view.addEventListener("message", connect);
     el.src = asset("./craft-editor.sandbox.html");
@@ -161,6 +164,8 @@ function CraftDocument({ source, editor }) {
       session.current = null;
     };
   }, [source, editor, retry]);
+
+  useEffect(() => { session.current?.language(languages); }, [languages]);
 
   const { phase, message } = status;
   return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}

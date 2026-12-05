@@ -21,6 +21,13 @@ export function connectCraft(app, init, fonts) {
       };
     }
     let file;
+    let languages, languageReady = false;
+    let languageChange = Promise.resolve();
+    function updateLanguage() {
+      if (!languageReady || !languages) return;
+      languageChange = languageChange.then(() => applyCraftLanguage(app, window[app], languages)).catch(fail);
+      return languageChange;
+    }
     let started = false;
     const fontRequests = new Map();
     async function loadFonts(families) {
@@ -49,6 +56,8 @@ export function connectCraft(app, init, fonts) {
     function fail(error) { port.postMessage({ type: "error", message: String(error?.message ?? error) }); }
     canvas.addEventListener(app + ":ready", async () => {
       const expected = file.name;
+      languageReady = true;
+      await updateLanguage();
       if (fonts && file.families.length) await loadFonts(file.families);
       canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
       file = null;
@@ -89,8 +98,12 @@ export function connectCraft(app, init, fonts) {
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
+          languages = data.languages;
           file = { name: data.name, bytes: data.bytes, families: data.families };
           await init({ module_or_path: data.wasm });
+        } else if (data.type === "language") {
+          languages = data.languages;
+          await updateLanguage();
         } else if (data.type === "save" && started && !serializing) {
           serializing = true;
           try { await window[app].execute("file.save", {}); } finally { serializing = false; }

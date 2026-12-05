@@ -38,9 +38,8 @@ export function getLocale(): LocaleCode {
 
 export function setLocale(locale: LocaleCode): void {
   const next = normalizeLocale(locale);
-  if (next === currentLocale) return;
-  currentLocale = next;
   saveLocale(next);
+  currentLocale = next;
   if (typeof document !== "undefined") {
     document.documentElement.lang = next;
   }
@@ -119,6 +118,33 @@ export function useLocale(): {
 } {
   const locale = useSyncExternalStore(subscribeLocale, getLocale, getLocale);
   return { locale, setLocale, locales: LOCALES };
+}
+
+// Document editors can offer more languages than the desktop shell.
+function documentLanguagePreferences(): string {
+  if (typeof window === "undefined") return currentLocale;
+  try {
+    const choice = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (choice) return normalizeLocale(choice);
+  } catch {
+    // A restricted WebView can still supply its preferred languages.
+  }
+  return window.navigator.languages?.join(",") || window.navigator.language || currentLocale;
+}
+
+function subscribeDocumentLanguage(listener: () => void) {
+  const unsubscribe = subscribeLocale(listener);
+  window.addEventListener("languagechange", listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    unsubscribe();
+    window.removeEventListener("languagechange", listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+export function useDocumentLanguages(): string {
+  return useSyncExternalStore(subscribeDocumentLanguage, documentLanguagePreferences, () => FALLBACK_LOCALE);
 }
 
 function normalizeLocale(value: unknown): LocaleCode {

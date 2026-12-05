@@ -221,3 +221,23 @@ index 20b8da8..b4796ff 100644
      /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
      pub open_async: Option<Box<dyn Fn()>>,
      /// Files delivered asynchronously (name, bytes), opened on the next frame.
+diff --git a/crates/ui-egui/src/theme/font_setup.rs b/crates/ui-egui/src/theme/font_setup.rs
+index 72f5058..650254e 100644
+--- a/crates/ui-egui/src/theme/font_setup.rs
++++ b/crates/ui-egui/src/theme/font_setup.rs
+@@ -542,6 +542,15 @@ pub(super) fn font_definitions_impl(
+     // Chinese comes from the native-only OFL LXGW face when embedded; a system Han face still
+     // leads, and the barred Noto CJK collection never enters.
+     append_craft_faces(&mut fonts);
++    #[cfg(target_arch = "wasm32")]
++    {
++        let name = "Droid Sans Fallback UI";
++        let data = egui::FontData::from_static(include_bytes!(env!("TAOFFICE_UI_FONT")));
++        fonts.font_data.insert(name.into(), std::sync::Arc::new(data));
++        for chain in fonts.families.values_mut() {
++            chain.push(name.into());
++        }
++    }
+     drop_unparseable_fonts(&mut fonts);
+     // Only families egui still has data for count as bound (a dropped face can empty a chain).
+     bound.retain(|f| fonts.families.get(&FontFamily::Name(f.as_str().into())).is_some_and(|c| !c.is_empty()));

@@ -18890,7 +18890,11 @@ controls:
     kind: display
   - id: taoffice-craft
     selector: '[data-testid="taoffice-craft"]'
-    description: Hosts the signed Craft canvas. Word, Excel and PowerPoint save writable native documents at their opened paths from the toolbar and system shortcut. PDF tabs share one editor and retain each document’s unsaved edits.
+    description: Hosts the signed Craft canvas. Word, Excel and PowerPoint save writable native documents at their opened paths from the toolbar and system shortcut. PDF tabs share one editor and retain each document’s unsaved edits. All four editors follow the system’s language preferences until an explicit desktop language is selected. Switching language keeps the active document and its pending changes.
+    kind: display
+  - id: document-original-save-notice
+    selector: '[data-testid="document-original-save-notice"]'
+    description: Displays a failure acquiring original-file save or recovery access.
     kind: display
   - id: taoffice-craft-copy
     selector: '[data-testid="taoffice-craft-copy"]'

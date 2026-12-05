@@ -1,33 +1,33 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 14a2dd6..ce8d8b5 100644
+index 4f8d0f3..942afee 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -2033,6 +2033,7 @@ dependencies = [
-  "craft-web-api",
-  "craft-web-host",
+@@ -2687,6 +2687,7 @@ version = "0.20.0"
+ dependencies = [
+  "craft",
   "deckcraft-engine",
 + "deckcraft-fonts",
   "deckcraft-ui-egui",
   "eframe",
   "egui",
 diff --git a/apps/deckcraft-web/Cargo.toml b/apps/deckcraft-web/Cargo.toml
-index e8b6b39..3ad4315 100644
+index 9692c7c..67e062c 100644
 --- a/apps/deckcraft-web/Cargo.toml
 +++ b/apps/deckcraft-web/Cargo.toml
-@@ -15,6 +15,7 @@ path = "src/main.rs"
- 
+@@ -16,6 +16,7 @@ path = "src/main.rs"
  [dependencies]
+ craft = { workspace = true, features = ["ui", "automation", "window", "settings", "font-catalog"] }
  deckcraft-engine = { workspace = true }
 +deckcraft-fonts = { workspace = true }
  deckcraft-ui-egui = { workspace = true }
- # The page command API (storytold/craft-libs#413): window.deckcraft over the control channel.
- craft-web-api = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21", version = "0.1.0" }
+ egui = { workspace = true }
+ log = { workspace = true }
 diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
-index 86e5e65..4b2c191 100644
+index 1a6dc0a..042fe06 100644
 --- a/apps/deckcraft-web/src/web.rs
 +++ b/apps/deckcraft-web/src/web.rs
-@@ -265,3 +265,15 @@ fn mime_for(name: &str) -> &'static str {
-         _ => "application/octet-stream",
+@@ -215,3 +215,15 @@ impl eframe::App for WebShell {
+         self.app.ui(ui);
      }
  }
 +
@@ -42,22 +42,31 @@ index 86e5e65..4b2c191 100644
 +pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
 +    deckcraft_fonts::FontDb::global().add_named_font(bytes, family)
 +}
+diff --git a/craft-i18n.rev b/craft-i18n.rev
+index 2759ad3..f1add24 100644
+--- a/craft-i18n.rev
++++ b/craft-i18n.rev
+@@ -1 +1 @@
+-bfed1eb8df6f6fa9afe6e1c6b4683e110fd9560d
++e388c15f1b3a5f0c4b6a8f7a9f1a2024f7aca832
 diff --git a/crates/fonts/src/fontdb.rs b/crates/fonts/src/fontdb.rs
-index e542c8d..159482d 100644
+index e019785..55d3e78 100644
 --- a/crates/fonts/src/fontdb.rs
 +++ b/crates/fonts/src/fontdb.rs
-@@ -1038,12 +1038,20 @@ impl FontDb {
+@@ -814,7 +814,11 @@ impl FontDb {
      /// Add a user font (TTF/OTF/TTC bytes). Returns the number of faces added (0 if unparseable or
      /// every face was already present).
      pub fn add_font(&self, bytes: Vec<u8>) -> usize {
--        self.add_fonts(vec![bytes])
+-        let added = self.add_fonts(vec![bytes.clone()]);
 +        self.add_named_font(bytes, "")
 +    }
 +
 +    pub fn add_named_font(&self, bytes: Vec<u8>, requested: &str) -> usize {
-+        self.add_fonts_named(vec![bytes], requested)
-     }
- 
++        let added = self.add_fonts_named(vec![bytes.clone()], requested);
+         if added > 0 {
+             let _ = self.catalog.add_bytes(bytes, Source::User, &Limits::default());
+         }
+@@ -824,6 +828,10 @@ impl FontDb {
      /// Add font files together: lookups see all of their faces or none, never part of a family.
      /// Returns the number of faces added.
      fn add_fonts(&self, files: Vec<Vec<u8>>) -> usize {
@@ -68,99 +77,202 @@ index e542c8d..159482d 100644
          let present = |faces: &[Arc<FontFace>], family: &str, style: &str| {
              faces.iter().any(|f| f.family.eq_ignore_ascii_case(family) && f.style.eq_ignore_ascii_case(style))
          };
-@@ -1051,6 +1059,7 @@ impl FontDb {
+@@ -831,6 +839,7 @@ impl FontDb {
          for bytes in files {
-             let data = Arc::new(bytes);
+             let data: Arc<[u8]> = bytes.into();
              for (i, family, style, coords) in enumerate_faces(&data) {
 +                let family = if requested.is_empty() { family } else { requested.to_owned() };
                  if present(&self.read_faces(), &family, &style) {
                      continue;
                  }
+diff --git a/crates/ui-egui/build.rs b/crates/ui-egui/build.rs
+index f2a1c5a..9ed6998 100644
+--- a/crates/ui-egui/build.rs
++++ b/crates/ui-egui/build.rs
+@@ -121,9 +121,13 @@ fn locales(dir: &std::path::Path) -> Result<Vec<Locale>, String> {
+         let path = entry.path();
+         let Some(code) = path.file_name().and_then(std::ffi::OsStr::to_str).map(str::to_string) else { continue };
+         let app = path.join(APP_CATALOG);
+-        if !app.is_file() {
++        let app = if app.is_file() {
++            app
++        } else if code == "zh-hans" || code == "zh-hant" {
++            std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("i18n").join(format!("{code}.tsv"))
++        } else {
+             continue;
+-        }
++        };
+         println!("cargo::rerun-if-changed={}", app.display());
+         let shared = Some(path.join("common.tsv")).filter(|p| p.is_file());
+         if let Some(p) = &shared {
+diff --git a/crates/ui-egui/i18n/zh-hans.tsv b/crates/ui-egui/i18n/zh-hans.tsv
+new file mode 100644
+index 0000000..9c01c44
+--- /dev/null
++++ b/crates/ui-egui/i18n/zh-hans.tsv
+@@ -0,0 +1,40 @@
++	File	文件
++	Home	开始
++	Insert	插入
++	Draw	绘图
++	Design	设计
++	Transitions	切换
++	Animations	动画
++	Slide Show	幻灯片放映
++	Record	录制
++	Review	审阅
++	View	视图
++	Shape Format	形状格式
++	Picture Format	图片格式
++	Table Design	表格设计
++	Chart Design	图表设计
++	Slide Master	幻灯片母版
++	Handout Master	讲义母版
++	Notes Master	备注母版
++	Menu	菜单
++	Collapse Ribbon	折叠功能区
++	New Slide	新建幻灯片
++	Duplicate Slide	复制幻灯片
++	Delete Slide	删除幻灯片
++	Slide Size	幻灯片大小
++	New Presentation	新建演示文稿
++	Slide Layout	幻灯片版式
++	Layout	版式
++	Reset	重置
++	Section	节
++	Arrange	排列
++	Quick Styles	快速样式
++	Shape Fill	形状填充
++	Shape Outline	形状轮廓
++	Shape Effects	形状效果
++	Presenter View	演示者视图
++	From Beginning	从头开始
++	From Current Slide	从当前幻灯片开始
++	Notes	备注
++	Slides	幻灯片
++	Presentation	演示文稿
+diff --git a/crates/ui-egui/i18n/zh-hant.tsv b/crates/ui-egui/i18n/zh-hant.tsv
+new file mode 100644
+index 0000000..75a8c95
+--- /dev/null
++++ b/crates/ui-egui/i18n/zh-hant.tsv
+@@ -0,0 +1,40 @@
++	File	檔案
++	Home	常用
++	Insert	插入
++	Draw	繪圖
++	Design	設計
++	Transitions	轉場
++	Animations	動畫
++	Slide Show	投影片放映
++	Record	錄製
++	Review	校閱
++	View	檢視
++	Shape Format	圖案格式
++	Picture Format	圖片格式
++	Table Design	表格設計
++	Chart Design	圖表設計
++	Slide Master	投影片母片
++	Handout Master	講義母片
++	Notes Master	備忘稿母片
++	Menu	功能表
++	Collapse Ribbon	摺疊功能區
++	New Slide	新增投影片
++	Duplicate Slide	複製投影片
++	Delete Slide	刪除投影片
++	Slide Size	投影片大小
++	New Presentation	新增簡報
++	Slide Layout	投影片版面配置
++	Layout	版面配置
++	Reset	重設
++	Section	節
++	Arrange	排列
++	Quick Styles	快速樣式
++	Shape Fill	圖案填滿
++	Shape Outline	圖案外框
++	Shape Effects	圖案效果
++	Presenter View	簡報者檢視畫面
++	From Beginning	從首張投影片
++	From Current Slide	從目前投影片
++	Notes	備忘稿
++	Slides	投影片
++	Presentation	簡報
+diff --git a/crates/ui-egui/src/i18n.rs b/crates/ui-egui/src/i18n.rs
+index 2b0f80b..3510e89 100644
+--- a/crates/ui-egui/src/i18n.rs
++++ b/crates/ui-egui/src/i18n.rs
+@@ -70,7 +70,7 @@ pub const AUTO: &str = "auto";
+ /// and the craft-i18n locale), when their catalogs are embedded. English first: it is the source
+ /// language and the fallback. German (`de`) is neutral across Germany, Austria and Switzerland:
+ /// `de-DE`, `de-AT`, `de_CH.UTF-8` … resolve to it.
+-pub static LANGUAGES: [&str; 2] = ["en", "de"];
++pub static LANGUAGES: [&str; 7] = ["en", "de", "es", "fr", "ru", "zh-hans", "zh-hant"];
+ 
+ /// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
+ #[derive(Clone, Copy)]
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 90a3869..c0b01a5 100644
+index 884254f..36bf0b1 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -133,64 +133,39 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
-     if !TABS.contains(&app.ui.tab.as_str()) && !ctx_tabs.contains(&app.ui.tab.as_str()) {
-         app.ui.tab = "Home".into();
+@@ -193,12 +193,29 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+     {
+         app.ui.tab = id.into();
      }
--    let h = 28.0 + if app.ui.ribbon_collapsed { 4.0 } else { RIBBON_H + 20.0 };
-+    let h = if app.ui.ribbon_collapsed { 32.0 } else { RIBBON_H + 20.0 };
-     egui::Panel::top("ribbon").exact_size(h).frame(egui::Frame::NONE.fill(t.chrome)).show(ui, |ui| {
-         let rect = ui.max_rect();
--        // Tabs. File comes first and opens the File tab's full-window view (Backstage), as in
--        // PowerPoint.
--        let mut x = rect.min.x + 12.0;
--        let y = rect.min.y + 2.0;
--        {
--            let w = ui.fonts_mut(|f| f.layout_no_wrap("File".to_string(), theme::font(13.0), t.text).size().x) + 18.0;
--            let r = Rect::from_min_size(pos2(x, y), vec2(w, 24.0));
--            let resp = ui.interact(r, ui.scope_id().with("tab_file"), Sense::click());
--            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "File"));
--            if resp.hovered() {
--                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), t.hover);
--            }
--            ui.painter().text(r.center(), Align2::CENTER_CENTER, "File", theme::font(13.0), t.text);
--            if resp.on_hover_text("File (Alt+F)").clicked() {
-+        let opener_rect = Rect::from_min_size(rect.min + vec2(8.0, 5.0), vec2(36.0, 30.0));
-+        let mut opener = ui.new_child(egui::UiBuilder::new().max_rect(opener_rect));
-+        opener.menu_button("☰", |ui| {
-+            if ui.button("File").clicked() {
-                 app.open_backstage(crate::backstage::Page::Home);
-+                ui.close();
-             }
--            x += w + 2.0;
--        }
--        let all: Vec<(&str, bool)> = TABS.iter().map(|s| (*s, false)).chain(ctx_tabs.iter().map(|s| (*s, true))).collect();
--        for (name, contextual) in all {
--            let label = tab_label(name);
--            let font = theme::font(13.0);
--            let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), t.text).size().x) + 18.0;
--            let r = Rect::from_min_size(pos2(x, y), vec2(w, 24.0));
--            let resp = ui.interact(r, ui.scope_id().with(("tab", name)), Sense::click());
--            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
--            let active = app.ui.tab == name;
--            if resp.hovered() && !active {
--                ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), t.hover);
--            }
--            let col = if contextual { t.contextual } else { t.text };
--            let f = if active { theme::bold(13.0) } else { font };
--            ui.painter().text(r.center(), Align2::CENTER_CENTER, label, f, col);
--            if active {
--                let uw = (w - 20.0).max(16.0);
--                ui.painter().rect_filled(Rect::from_center_size(pos2(r.center().x, r.max.y - 1.0), vec2(uw, 3.0)), CornerRadius::same(1), t.accent);
--            }
--            if resp.clicked() {
--                if active {
--                    app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
--                } else {
-+            for name in TABS.iter().chain(ctx_tabs.iter()) {
-+                if ui.selectable_label(app.ui.tab == *name, tab_label(name)).clicked() {
-                     app.ui.tab = name.to_string();
-                     app.ui.ribbon_collapsed = false;
+-    let tabs = tabs(app);
++    let entries = tab_entries(app);
+     let mut collapsed = app.ui.ribbon_collapsed;
+     let qat_items = app.ui.qat.clone();
+     let mut pick = None;
+     let mut menu = |ui: &mut Ui, request: &RibbonMenuRequest, cx: &mut BodyCx<'_>| qat_menu(ui, request, cx, &qat_items, &mut pick);
+-    let output = Ribbon::new("Ribbon", &tabs, Bind::given(current))
++    let output = ui.horizontal_top(|ui| {
++        ui.menu_button("☰", |ui| {
++            for entry in &entries {
++                if ui.selectable_label(entry.key == current, tl!(entry.label)).clicked() {
++                    match entry.key {
++                        TabKey::File => app.open_backstage(crate::backstage::Page::Home),
++                        TabKey::Tab(id) => { app.ui.tab = id.into(); collapsed = false; }
++                    }
 +                    ui.close();
-                 }
-             }
--            if resp.double_clicked() {
-+            ui.separator();
-+            if ui.selectable_label(app.ui.ribbon_collapsed, "Collapse Ribbon").clicked() {
-+                app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
-+                ui.close();
++                }
 +            }
-+        }).response.on_hover_text("Menu");
-+            let bounds = ui.max_rect();
-+            let toggle = egui::Rect::from_min_size(egui::pos2(bounds.right() - 26.0, bounds.top() + 2.0), egui::vec2(24.0, 24.0));
-+            if ui.put(toggle, egui::Button::new(if app.ui.ribbon_collapsed { "⌄" } else { "⌃" })).on_hover_text("Collapse Ribbon").clicked() {
-                 app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
++        }).response.on_hover_text(tl!("Menu"));
++        if ui.button(if collapsed { "⌄" } else { "⌃" }).on_hover_text(tl!("Collapse Ribbon")).clicked() {
++            collapsed = !collapsed;
++        }
++        let selected = current_key(app);
++        // An empty tab slice draws just the bound tab's command row.
++        ui.vertical(|ui| Ribbon::new("Ribbon", &[], Bind::given(selected))
+         .id(ribbon_id())
+         .look(RibbonLook::new(30, 17).tabs(3).row(22).arrow(10).one_line(8).body(RibbonBody::Card).untitled().fit(RibbonFit::Scroll))
+         .minimised(Bind::bound(&mut collapsed))
+@@ -225,7 +242,8 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+             TabKey::Tab("Handout Master") => handout_master(app, row),
+             TabKey::Tab("Notes Master") => notes_master(app, row),
+             TabKey::File | TabKey::Tab(_) => {}
+-        });
++        })).inner
++    }).inner;
+     if collapsed != app.ui.ribbon_collapsed {
+         app.ui.ribbon_collapsed = collapsed;
+     }
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+index 405196e..3e667ab 100644
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -223,6 +223,15 @@ pub fn font_definitions(extra: &[std::sync::Arc<deckcraft_fonts::FontFace>]) ->
              }
--            x += w + 2.0;
--        }
-         if app.ui.ribbon_collapsed {
-             return;
          }
-         // The white card.
--        let card = Rect::from_min_max(pos2(rect.min.x + 8.0, rect.min.y + 30.0), pos2(rect.max.x - 8.0, rect.min.y + 30.0 + RIBBON_H + 10.0));
-+        let card = Rect::from_min_max(pos2(rect.min.x + 46.0, rect.min.y + 2.0), pos2(rect.max.x - 30.0, rect.min.y + 2.0 + RIBBON_H + 10.0));
-         ui.painter().rect_filled(card.translate(vec2(0.0, 1.0)), CornerRadius::same(10), t.card_border);
-         ui.painter().rect_filled(card, CornerRadius::same(10), t.card);
-         let inner = Rect::from_min_size(pos2(card.min.x + 10.0, card.min.y + 5.0), vec2(card.width() - 20.0, RIBBON_H));
+     }
++    #[cfg(target_arch = "wasm32")]
++    {
++        let name = "Droid Sans Fallback UI";
++        let data = egui::FontData::from_static(include_bytes!(env!("TAOFFICE_UI_FONT")));
++        defs.font_data.insert(name.into(), std::sync::Arc::new(data));
++        for chain in defs.families.values_mut() {
++            chain.push(name.into());
++        }
++    }
+     add_fallback_faces(&mut defs, extra);
+     // The Japanese interface face (the first one when Inter isn't embedded) hints its en and em
+     // dashes, bars thinner than a pixel, down to nothing, so they drew as gaps in interface text;

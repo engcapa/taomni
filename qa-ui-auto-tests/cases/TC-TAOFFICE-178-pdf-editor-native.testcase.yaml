@@ -31,6 +31,14 @@ steps:
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - pdfcraft_insert_page: null
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- assert_craft_menu_language: {editor: pdfcraft, language: zh-CN}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- assert_craft_menu_language: {editor: pdfcraft, language: en}
+- click: '[data-testid="taoffice-craft"] iframe'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="second"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
@@ -55,16 +63,25 @@ verification:
   - id: editor-save
     ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
     requirement: The installed editor retains edits when writing through the native picker.
-    actions: [21, 25, 28, 30, 31, 36, 38]
-    results: [22, 27, 29, 33, 35, 37, 39]
+    actions: [21, 33, 36, 38, 39, 44, 46]
+    results: [22, 35, 37, 41, 43, 45, 47]
     checkpoints:
     - {step: 22, expectation: Choosing Edit → Pages → Insert blank page marks the document dirty.}
-    - {step: 27, expectation: Both open PDFs share the same editor frame.}
-    - {step: 29, expectation: Selecting the first same-named tab restores its unsaved page edit.}
-    - {step: 33, expectation: The saved copy contains the inserted page.}
-    - {step: 35, expectation: The other same-named original retains its initial bytes.}
-    - {step: 37, expectation: Closing the edited tab leaves the second document ready in the same editor.}
-    - {step: 39, expectation: Closing the last PDF releases the shared editor.}
+    - {step: 35, expectation: Both open PDFs share the same editor frame.}
+    - {step: 37, expectation: Selecting the first same-named tab restores its unsaved page edit.}
+    - {step: 41, expectation: The saved copy contains the inserted page.}
+    - {step: 43, expectation: The other same-named original retains its initial bytes.}
+    - {step: 45, expectation: Closing the edited tab leaves the second document ready in the same editor.}
+    - {step: 47, expectation: Closing the last PDF releases the shared editor.}
+  - id: live-editor-language
+    ui_standard: [UI-MNU-05]
+    requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
+    actions: [23, 24, 27, 28]
+    results: [25, 26, 29]
+    checkpoints:
+    - {step: 26, expectation: The selected file still has its pending edit.}
+    - {step: 25, expectation: The installed editor draws readable Chinese menu labels.}
+    - {step: 29, expectation: The same menu switches back to English before saving.}
   native:
   - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}
   visual:

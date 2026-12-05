@@ -114,6 +114,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .markdown_export_observation import run as assert_markdown_artifact
     from .terminal_file_link import native as terminal_file_link
     from .html_preview_observation import native_click, native_observe
+    from .craft_language import menu_language
+    register_verb("assert_craft_menu_language")(menu_language)
     from .craft_menu_input import edit as craft_edit, ribbon_menu, save as craft_save
     register_verb("craft_save")(craft_save)
     register_verb("craft_edit")(craft_edit)

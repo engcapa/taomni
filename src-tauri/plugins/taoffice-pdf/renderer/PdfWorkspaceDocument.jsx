@@ -5,6 +5,7 @@ import { pdfWorkspace } from "./pdfWorkspace.js";
 const { React, i18n } = globalThis.__taomniHost;
 export function PdfWorkspaceDocument({ pdfSurface, document: source, active }) {
   const { locale } = i18n.useLocale();
+  const languages = i18n.useDocumentLanguages?.() ?? locale;
   const handle = React.useRef(null);
   const [retry, setRetry] = React.useState(0);
   const [status, setStatus] = React.useState({ phase: "opening" });
@@ -13,6 +14,7 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active }) {
     handle.current = entry;
     return () => { entry.close(); handle.current = null; };
   }, [pdfSurface, source, retry]);
+  React.useEffect(() => { handle.current?.language(languages); }, [languages, pdfSurface, source, retry]);
   React.useEffect(() => { handle.current?.select(active); }, [active, pdfSurface, source, retry]);
   return <div className="pdf-workspace-document">
     <WorkspaceFileSlot embedded />

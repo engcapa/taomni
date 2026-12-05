@@ -337,3 +337,23 @@ index 813d239..271f606 100644
              shifted.set_opacity(0.2 + 0.8 * settled);
              let ui = &mut shifted;
              // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+index 25a3421..3c5a567 100644
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -704,6 +704,15 @@ pub fn font_definitions_language_arabic(
+         data.index = f.index;
+         add_cjk(&mut fonts, format!("system {}", f.family), data);
+     }
++    #[cfg(target_arch = "wasm32")]
++    {
++        let name = "Droid Sans Fallback UI";
++        let data = egui::FontData::from_static(include_bytes!(env!("TAOFFICE_UI_FONT")));
++        fonts.font_data.insert(name.into(), std::sync::Arc::new(data));
++        for chain in fonts.families.values_mut() {
++            chain.push(name.into());
++        }
++    }
+     // Symbols and emoji fall back to egui's defaults (kept in the families).
+     fonts
+ }

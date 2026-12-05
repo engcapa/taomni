@@ -221,6 +221,28 @@ index 97446c2..bfdd3d9 100644
          sink.lock().unwrap().push((name.to_owned(), bytes.to_vec(), as_copy));
          Ok(())
      }));
+diff --git a/crates/ui-egui/src/fonts.rs b/crates/ui-egui/src/fonts.rs
+index 6fcbe11..bd91552 100644
+--- a/crates/ui-egui/src/fonts.rs
++++ b/crates/ui-egui/src/fonts.rs
+@@ -72,12 +72,16 @@ pub fn ui_fonts(lang: Lang) -> UiFonts<'static> {
+         // As production's default fonts, with no system face: Hack draws the triangles and arrows (▸, ⇧) that
+         // Inter and JetBrains Mono lack in every family, the weighted ones included, and Noto Emoji the check mark
+         // and other text symbols.
+-        .egui_face("Hack", &[proportional, monospace, medium, semibold])
++        .egui_face("Hack", &[proportional.clone(), monospace.clone(), medium.clone(), semibold.clone()])
+         .emoji(emoji)
+         .craft_faces(pdfcraft_fonts::CRAFT_FONTS)
+         .languages(&codes)
+         .ui_language(lang.code())
+         .cjk_rows(CjkRows::Grow);
++    #[cfg(target_arch = "wasm32")]
++    let fonts = fonts.app_face("Droid Sans Fallback UI", on_interface_baseline(FontData::from_static(
++        include_bytes!(env!("TAOFFICE_UI_FONT")),
++    )), &[proportional, monospace, medium, semibold]);
+     let fonts = match os_locale() {
+         Some(locale) => fonts.os_locale(&locale),
+         None => fonts,
 diff --git a/crates/ui-egui/src/hooks.rs b/crates/ui-egui/src/hooks.rs
 index 4b80f08..bb7dbac 100644
 --- a/crates/ui-egui/src/hooks.rs

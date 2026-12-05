@@ -25,7 +25,7 @@ function createWorkspace(surface) {
   const { signal } = controller;
   const records = new Map();
   const requests = new Map();
-  let port, selected, next = 0;
+  let port, selected, languages, next = 0;
   let accept, reject;
   const started = new Promise((resolve, fail) => { accept = resolve; reject = fail; });
   const timeout = setTimeout(() => reject(Error("PDF editor startup timed out.")), 60000);
@@ -185,6 +185,13 @@ function createWorkspace(surface) {
         }).catch((error) => status(target, "error", String(error)));
       }
       return {
+        language(preferences) {
+          if (preferences === languages) return;
+          languages = preferences;
+          void started.then(() => {
+            if (!signal.aborted && preferences === languages) return send({ type: "language", languages });
+          }).catch((error) => status(entry, "error", String(error.message ?? error)));
+        },
         select(active) {
           if (!active) {
             if (selected === entry) { selected = null; showFrame(false); }

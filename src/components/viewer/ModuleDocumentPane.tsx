@@ -240,7 +240,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
     {readOnly && <div className="fv-banner info" role="status" data-testid="document-readonly">
       <Shield size={16} aria-hidden="true" />{readOnlyReason || label("只读副本", "Read-only copy")}
     </div>}
-    {editNotice && <p className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
+    {editNotice && <p data-testid="document-original-save-notice" className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
     {editLease && input?.document.saveCopy && recovery && <DocumentRecoveryDialogs
       {...recovery} name={name} path={originalPath} lease={editLease} onClose={() => setRecovery(undefined)}
       preserveEdits={preserveEdits} saveCopy={input.document.saveCopy}

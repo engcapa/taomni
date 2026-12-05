@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LOCALES, getLocale, setLocale, t, getLocaleDescriptor } from "./index";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCALES, getLocale, setLocale, t, getLocaleDescriptor, useDocumentLanguages } from "./index";
 
 describe("i18n core", () => {
   let original: ReturnType<typeof getLocale>;
@@ -48,6 +49,24 @@ describe("i18n core", () => {
     expect(getLocale()).toBe("zh-CN");
     setLocale("en-US" as unknown as "en");
     expect(getLocale()).toBe("en");
+  });
+
+  it("follows the system language list until the user explicitly picks a shell language", () => {
+    const system = vi.spyOn(window.navigator, "languages", "get").mockReturnValue(["ja-JP", "de"]);
+    const { result, unmount } = renderHook(useDocumentLanguages);
+    try {
+      expect(result.current).toBe("ja-JP,de");
+      system.mockReturnValue(["zh-TW"]);
+      act(() => { window.dispatchEvent(new Event("languagechange")); });
+      expect(result.current).toBe("zh-TW");
+      act(() => { setLocale("en"); });
+      expect(result.current).toBe("en");
+      act(() => { setLocale("zh-CN"); });
+      expect(result.current).toBe("zh-CN");
+    } finally {
+      unmount();
+      system.mockRestore();
+    }
   });
 
   it("returns a locale descriptor for the active locale", () => {

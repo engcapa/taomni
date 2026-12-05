@@ -64,6 +64,10 @@ export function connectPdfWorkspace(init) {
         await started;
         return;
       }
+      if (data.type === "language") {
+        await applyCraftLanguage("pdfcraft", api(), data.languages);
+        return;
+      }
       const command = (name, doc) => api().request("taoffice." + name, { doc });
       if (data.type === "open") {
         const before = new Set((await api().docInspect()).documents.map(({ doc }) => doc));
