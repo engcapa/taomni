@@ -29,7 +29,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 1034, y: 74}
+- craft_canvas_point: {x: 997, y: 74}
 - assert_craft_canvas_text: {name: word-replace-dialog, contains: Find and Replace}
 - craft_canvas_paste: owner
 - craft_canvas_keys: {keys: [Enter]}
