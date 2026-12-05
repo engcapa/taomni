@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-050
 title: Open real XLS, XLSB and ODS files with the signed Excel module
-description: Install the current signed module, read worksheet windows and cached formulas from disk, and verify that malformed files leave the same host usable.
+description: Install the signed module, start its matching native compatibility host, read worksheet windows and cached formulas from disk, and recover from a malformed workbook.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, crash-regression, file-open, taoffice, taoffice-excel, native-boundary]
@@ -13,8 +13,8 @@ steps:
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
 - click: '[data-testid="module-offline-submit"]'
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]:enabled', key: Enter}
