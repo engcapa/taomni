@@ -2,6 +2,40 @@
 
 use super::*;
 
+#[derive(Debug, Default)]
+pub(super) struct PackageTrust(Mutex<Option<Arc<verify::InstalledTrust>>>);
+
+struct ActivePackage {
+    manifest: ModuleManifest,
+    directory: PathBuf,
+    trust: Arc<PackageTrust>,
+}
+
+impl ActivePackage {
+    fn verified(&self) -> Result<Arc<verify::InstalledTrust>, PluginError> {
+        let mut cache = self.trust.0.lock().expect("plugin package lock poisoned");
+        if let Some(trusted) = cache.as_ref() {
+            if trusted.manifest() == &self.manifest {
+                return Ok(trusted.clone());
+            }
+            return Err(PluginError::InvalidManifest(
+                "cached frontend manifest differs from registry".into(),
+            ));
+        }
+        let trusted = Arc::new(verify::InstalledTrust::verify(
+            &self.directory,
+            current_platform(),
+        )?);
+        if trusted.manifest() != &self.manifest {
+            return Err(PluginError::InvalidManifest(
+                "active frontend manifest changed".into(),
+            ));
+        }
+        *cache = Some(trusted.clone());
+        Ok(trusted)
+    }
+}
+
 impl PluginRegistry {
     pub(super) fn has_verified_client_locked(&self, slug: &str, start: &str, test: &str) -> bool {
         let Ok(record) = self.enabled_record(slug) else {
@@ -28,7 +62,36 @@ impl PluginRegistry {
                 "only frontend assets can be served".into(),
             ));
         }
-        self.with_active_package(slug, version, |trusted| trusted.read_file(relative))
+        self.read_active_frontend(slug, version, |trusted| trusted.read_file(relative))
+    }
+
+    fn read_active_frontend<T>(
+        &self,
+        slug: &str,
+        version: &str,
+        read: impl FnOnce(&verify::InstalledTrust) -> Result<T, verify::TrustError>,
+    ) -> Result<T, PluginError> {
+        let snapshot = {
+            let _gate = self
+                .lifecycle
+                .lock()
+                .expect("plugin lifecycle lock poisoned");
+            self.active_package_locked(slug, version)?
+        };
+        // Hashing or reading a large editor must not block an unrelated document lease.
+        let verified = snapshot.verified()?;
+        let result = read(&verified)?;
+        let _gate = self
+            .lifecycle
+            .lock()
+            .expect("plugin lifecycle lock poisoned");
+        let active = self.active_package_locked(slug, version)?;
+        if !Arc::ptr_eq(&snapshot.trust, &active.trust) || active.manifest != snapshot.manifest {
+            return Err(PluginError::InvalidManifest(
+                "frontend changed while reading its asset".into(),
+            ));
+        }
+        Ok(result)
     }
 
     pub(crate) fn with_active_package<T>(
@@ -41,6 +104,15 @@ impl PluginRegistry {
             .lifecycle
             .lock()
             .expect("plugin lifecycle lock poisoned");
+        let verified = self.active_package_locked(slug, version)?.verified()?;
+        Ok(inspect(&verified)?)
+    }
+
+    fn active_package_locked(
+        &self,
+        slug: &str,
+        version: &str,
+    ) -> Result<ActivePackage, PluginError> {
         let record = self.enabled_record(slug)?;
         if record.manifest.version != version {
             return Err(PluginError::InvalidManifest(
@@ -48,36 +120,61 @@ impl PluginRegistry {
             ));
         }
         let directory = self.active_directory(slug)?;
-        let cached = self
+        let trust = self
             .frontend_trust
-            .read()
+            .write()
             .expect("plugin asset lock poisoned")
-            .get(&directory)
-            .cloned();
-        let trusted = match cached {
-            Some(trusted) => trusted,
-            None => {
-                let trusted = Arc::new(verify::InstalledTrust::verify(
-                    &directory,
-                    current_platform(),
-                )?);
-                if trusted.manifest() != &record.manifest {
-                    return Err(PluginError::InvalidManifest(
-                        "active frontend manifest changed".into(),
-                    ));
-                }
-                self.frontend_trust
-                    .write()
-                    .expect("plugin asset lock poisoned")
-                    .insert(directory, trusted.clone());
-                trusted
-            }
-        };
-        if trusted.manifest() != &record.manifest {
-            return Err(PluginError::InvalidManifest(
-                "cached frontend manifest differs from registry".into(),
+            .entry(directory.clone())
+            .or_default()
+            .clone();
+        Ok(ActivePackage {
+            manifest: record.manifest,
+            directory,
+            trust,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin::verify::test_support::verified_package;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn reading_a_signed_frontend_allows_document_access_and_checks_revocation_before_returning() {
+        let profile = tempfile::tempdir().unwrap();
+        let registry = PluginRegistry::new(profile.path());
+        let manifest: ModuleManifest =
+            serde_json::from_str(include_str!("../../plugins/taoffice-word/module.json")).unwrap();
+        let slug = manifest.slug.as_str();
+        let version = manifest.version.as_str();
+        registry
+            .install_verified(&verified_package(&manifest))
+            .unwrap();
+        registry.set_enabled(slug, true).unwrap();
+        std::thread::scope(|scope| {
+            let (entered, ready) = mpsc::channel();
+            let (finish, paused) = mpsc::channel();
+            let reader = scope.spawn(|| {
+                registry.read_active_frontend(slug, version, move |trusted| {
+                    let bytes = trusted.read_file("frontend/index.js")?;
+                    entered.send(()).unwrap();
+                    paused.recv_timeout(Duration::from_secs(10)).unwrap();
+                    Ok(bytes)
+                })
+            });
+            ready.recv_timeout(Duration::from_secs(5)).unwrap();
+            registry
+                .with_document_access(slug, version, |_, _| Ok(()))
+                .unwrap();
+            registry.set_enabled(slug, false).unwrap();
+            finish.send(()).unwrap();
+            assert!(matches!(
+                reader.join().unwrap(),
+                Err(PluginError::Disabled(_))
             ));
-        }
-        Ok(inspect(&trusted)?)
+        });
     }
 }

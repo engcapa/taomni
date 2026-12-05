@@ -97,7 +97,7 @@ fn construct(
             )),
     );
     // Optional malformed packages are disabled records, never startup failures.
-    let _ = plugins.scan();
+    let _ = plugins.discover();
     let download_service = crate::plugin::download::HttpDownloadService::new(
         &crate::plugin::download::ProxyRoute::NoProxy,
     )

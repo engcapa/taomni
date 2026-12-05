@@ -1,13 +1,13 @@
 id: TC-TAOFFICE-178
-title: Insert a page in the signed PdfCraft editor and read the PDF copy
-description: Install the signed module, operate its editor in the desktop WebView and read back the saved document.
+title: Switch between two same-named PDFs in one editor and save the edited copy
+description: Open same-named files in separate tabs, keep the first edit, and close both documents after verifying their bytes.
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-pdf, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
-ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
-timeout_sec: 300
+ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05, UI-TAB-03]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -31,21 +31,82 @@ steps:
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - pdfcraft_insert_page: null
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
-- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="taoffice-craft-copy"]', path: '${fixture.file_open_root}/pdfcraft-edited.pdf'}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- assert_craft_menu_language: {editor: pdfcraft, language: zh-CN}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- assert_craft_menu_language: {editor: pdfcraft, language: en}
+- click: '[data-testid="taoffice-craft"] iframe'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="second"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 1}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][title$="report.pdf"]', equal: 2}
+- click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- click: '[data-testid="viewer-close-cancel"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_save: copy
+- native_file_dialog: {kind: save, action: cancel}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_save: copy
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/pdfcraft-edited.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/pdfcraft-edited.pdf', kind: pdfcraft-inserted-page}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/second/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: editor-save
     ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
-    requirement: The installed editor retains edits when writing through the native picker.
-    actions: [21, 23]
-    results: [22, 24]
+    requirement: The installed editor retains edits when cancelling the native picker and writes the active document on retry.
+    actions: [21, 50, 51, 53, 54]
+    results: [22, 52, 55, 56, 57]
     checkpoints:
     - {step: 22, expectation: Choosing Edit → Pages → Insert blank page marks the document dirty.}
-    - {step: 24, expectation: The saved file contains the edit.}
+    - {step: 52, expectation: Cancelling the picker preserves the dirty PDF and its edit.}
+    - {step: 55, expectation: The saved copy contains the inserted page.}
+    - {step: 56, expectation: The edited original retains its initial bytes.}
+    - {step: 57, expectation: The second same-named original retains its initial bytes.}
+  - id: shared-editor
+    ui_standard: [UI-DLG-04, UI-TAB-03]
+    requirement: Reopening and switching same-named PDFs manages each edit and releases the shared editor after the last close.
+    actions: [33, 37, 40, 41, 42, 44, 47, 58, 60]
+    results: [35, 39, 43, 46, 48, 59, 61]
+    checkpoints:
+    - {step: 35, expectation: Both open PDFs share the same editor frame.}
+    - {step: 39, expectation: Reopening the second path keeps exactly two PDF tabs.}
+    - {step: 43, expectation: Alternating selections renders the first PDF and its unsaved edit.}
+    - {step: 46, expectation: The unsaved-changes prompt focuses Cancel.}
+    - {step: 48, expectation: Cancelling close returns to the dirty document.}
+    - {step: 59, expectation: Closing the saved tab leaves the second document ready in the same editor.}
+    - {step: 61, expectation: Closing the last PDF releases the shared editor.}
+  - id: live-editor-language
+    ui_standard: [UI-MNU-05]
+    requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
+    actions: [23, 24, 27, 28]
+    results: [25, 26, 29]
+    checkpoints:
+    - {step: 26, expectation: The selected file still has its pending edit.}
+    - {step: 25, expectation: The installed editor draws readable Chinese menu labels.}
+    - {step: 29, expectation: The same menu switches back to English before saving.}
   native:
   - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}
   visual:

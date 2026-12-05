@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use font_kit::source::SystemSource;
 
+mod document_face;
+
 #[tauri::command]
 pub async fn list_system_fonts() -> Result<Vec<String>, String> {
     let families = tokio::task::spawn_blocking(|| {
@@ -22,6 +24,25 @@ pub async fn list_system_fonts() -> Result<Vec<String>, String> {
     }
 
     Ok(unique.into_values().collect())
+}
+
+/// Resolve a family through the OS font collection. The renderer supplies a
+/// family name. Collections supply the single face selected by the system.
+#[tauri::command]
+pub async fn read_system_font(family: String) -> Result<tauri::ipc::Response, String> {
+    if family.is_empty()
+        || family.len() > 256
+        || family
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+    {
+        return Err("Invalid font family".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        document_face::read(&family).map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

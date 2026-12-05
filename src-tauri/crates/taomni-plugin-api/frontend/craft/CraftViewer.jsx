@@ -1,3 +1,5 @@
+import { documentFontFamilies } from "./documentFonts.js";
+import { craftSaveTarget, writeCraftSnapshot } from "./craftSave.js";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
 import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
@@ -16,6 +18,9 @@ export function craftViewer(editor) {
 
 function CraftDocument({ source, editor }) {
   const { locale } = i18n.useLocale();
+  const languages = i18n.useDocumentLanguages?.() ?? locale;
+  const preferredLanguages = useRef(languages);
+  preferredLanguages.current = languages;
   const zh = locale === "zh-CN";
   const frame = useRef(null);
   const session = useRef(null);
@@ -26,8 +31,11 @@ function CraftDocument({ source, editor }) {
     const view = el.ownerDocument.defaultView;
     const abort = new AbortController();
     let port, releaseDraft, request, pending, writing;
-    let revision = 0;
+    let revision = source.recovered?.revision ?? 0;
+    let serial = revision;
     let opened = false;
+    let fontFamilies = new Set();
+    let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
     const update = (phase, message = "") => { if (live()) setStatus({ phase, message }); };
     const timer = setTimeout(() => { if (!opened) update("failed", "Editor startup timed out."); }, 60000);
@@ -35,7 +43,7 @@ function CraftDocument({ source, editor }) {
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
     function guard() {
-      if (writable && !releaseDraft) releaseDraft = source.trackDraft({ saveMode: "copy", save, discard: () => {} });
+      if (writable && !releaseDraft) releaseDraft = source.trackDraft({ saveMode: source.saveOriginal ? "original" : "copy", save, discard: () => {} });
     }
     function settle(ok) {
       if (!request) return;
@@ -43,27 +51,31 @@ function CraftDocument({ source, editor }) {
       request.resolve(ok);
       request = undefined;
     }
-    function save() {
+    function save(copy = false) {
       if (!writable || !opened || !live()) return Promise.resolve(false);
       if (writing) return writing;
       if (request) return request.promise;
-      if (pending && pending.revision === revision) return write(pending);
+      if (pending && pending.edit === revision) {
+        if (copy) pending = { ...pending, target: "copy" };
+        return write(pending);
+      }
       let resolve;
       const promise = new Promise((done) => { resolve = done; });
       const timer = setTimeout(() => { settle(false); update("error", "The editor did not return a document."); }, 30000);
-      request = { promise, resolve, timer };
+      request = { promise, resolve, timer, copy };
       update("saving");
       port.postMessage({ type: "save" });
       return promise;
     }
-    function write(snapshot) {
+    async function write(snapshot) {
       guard();
-      if (writing) return writing;
+      while (writing) await writing;
+      if (!live() || pending !== snapshot) return false;
       update("saving");
-      const task = Promise.resolve().then(() => live() && source.saveCopy(new Uint8Array(snapshot.bytes))).then((path) => {
+      const task = Promise.resolve().then(() => live() && writeCraftSnapshot(source, snapshot)).then((path) => {
         if (!live()) return false;
         if (!path) { update("dirty"); return false; }
-        if (snapshot !== pending || snapshot.revision !== revision) { update("dirty"); return false; }
+        if (snapshot !== pending || snapshot.edit !== revision) { update("dirty"); return false; }
         releaseDraft?.();
         releaseDraft = undefined;
         pending = null;
@@ -86,7 +98,18 @@ function CraftDocument({ source, editor }) {
             ? await editor.convert(new Uint8Array(original), source.extension, abort.signal) : null;
           const bytes = converted ? converted.slice().buffer : original;
           const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
-          if (live()) port.postMessage({ type: "start", wasm, bytes, name }, [wasm, bytes]);
+          if (source.readSystemFont) fontFamilies = new Set(documentFontFamilies(bytes, editor.extension));
+          if (live()) port.postMessage({ type: "start", wasm, bytes, name, families: [...fontFamilies], languages: preferredLanguages.current }, [wasm, bytes]);
+        } else if (data.type === "font" && fontFamilies.delete(data.family)) {
+          let bytes = null;
+          if (remainingFontBytes > 0) {
+            const candidate = await source.readSystemFont(data.family).catch(() => null);
+            if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
+              bytes = candidate;
+              remainingFontBytes -= bytes.byteLength;
+            }
+          }
+          if (live()) port.postMessage({ type: "font", family: data.family, bytes }, bytes ? [bytes] : []);
         } else if (data.type === "model" && editor.extension === "pdf") {
           if (!["text-detection.onnx", "text-recognition.onnx"].includes(data.name)) return;
           const response = await fetch(asset("./" + data.name), { signal: abort.signal });
@@ -102,15 +125,13 @@ function CraftDocument({ source, editor }) {
           revision++;
           guard();
           update(writing ? "saving" : "dirty");
-        } else if (data.type === "copy") {
+        } else if (data.type === "saveDocument") {
           if (!writable) throw new Error(zh ? "此文件为只读。" : "This file is read-only.");
-          if (!data.name?.toLowerCase().endsWith("." + editor.extension) || data.exported) {
-            throw new Error("Save a copy in the current Office format.");
-          }
+          const target = craftSaveTarget(source, editor, request?.copy ? { ...data, saveAs: true } : data);
           if (!(data.bytes instanceof ArrayBuffer) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
             throw new Error("Invalid document bytes.");
           }
-          pending = { revision, bytes: data.bytes };
+          pending = { target, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes };
           if (request) clearTimeout(request.timer);
           settle(await write(pending));
         } else if (data.type === "error") {
@@ -129,7 +150,7 @@ function CraftDocument({ source, editor }) {
       port.onmessage = receive;
       el.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
     }
-    session.current = { save };
+    session.current = { language: (value) => port?.postMessage({ type: "language", languages: value }), save, saveCopy: () => save(true) };
     update("opening");
     view.addEventListener("message", connect);
     el.src = asset("./craft-editor.sandbox.html");
@@ -144,15 +165,18 @@ function CraftDocument({ source, editor }) {
     };
   }, [source, editor, retry]);
 
+  useEffect(() => { session.current?.language(languages); }, [languages]);
+
   const { phase, message } = status;
   return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
     style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
+    <WorkspaceFileSlot embedded />
     <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
       style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
-    <WorkspaceFileSlot openOnly />
-    {phase !== "ready" && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      {["dirty", "error"].includes(phase) && source.saveCopy && <Button data-testid="taoffice-craft-copy"
-        onClick={() => { void session.current?.save(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}
+    {["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      {phase === "error" && <Button onClick={() => { void session.current?.save(); }}>{zh ? "重试保存" : "Retry save"}</Button>}
+      {phase === "error" && source.saveCopy && <Button data-testid="taoffice-craft-copy"
+        onClick={() => { void session.current?.saveCopy(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}
       {phase === "failed" && <Button onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>}
       <span role={phase === "error" || phase === "failed" ? "alert" : "status"}>
         {message || ({ opening: zh ? "正在打开…" : "Opening…", dirty: zh ? "有未保存的更改" : "Unsaved changes",

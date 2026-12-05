@@ -222,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.source.outputs.package == '' && 'ubuntu-24.04' || matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -365,7 +365,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
-    runs-on: ${{ startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.source.outputs.package != '' && startsWith(matrix.platform, 'darwin-') && needs.source.outputs.macos_runner || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
       - name: Checkout trusted signing tooling

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
 import type { FileViewerTabInfo } from "../../types";
+import { readSystemFont } from "../../lib/ipc/application";
+import { usesOriginalSave } from "../../lib/openFile/moduleOriginalSave";
 import { fileExtension } from "../../lib/openFile/classifyFile";
 import { documentProvider } from "../../lib/openFile/documentProvider";
 import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
@@ -24,6 +26,7 @@ import "./moduleDocument.css";
 
 /** The renderer receives operations bound to this document, never a general path reader. */
 export interface ModuleDocumentInput {
+  pdfSurface?: HTMLDivElement | null;
   document: {
     name: string;
     extension: string;
@@ -31,6 +34,7 @@ export interface ModuleDocumentInput {
     readOnly: boolean;
     maxOpenBytes?: number;
     read: () => Promise<Blob>;
+    readSystemFont?: (family: string) => Promise<ArrayBuffer>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     choosePicture?: () => Promise<File | null>;
     chooseProjectWorkbook?: () => Promise<File | null>;
@@ -47,14 +51,14 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabInfo; active: boolean }) {
+export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: FileViewerTabInfo; active: boolean; pdfSurface?: HTMLDivElement | null }) {
   const label = useViewerLabels();
   const id = useId();
-  const state = usePluginFrontendRegistry();
   useModuleMarketplaceStore((store) => store.catalog);
   const isDocument = viewer.kind === "document";
   const provider = documentProvider(viewer.path, isDocument, isDocument);
   const slug = provider?.slug ?? "";
+  const state = usePluginFrontendRegistry(slug || undefined);
   const extension = fileExtension(viewer.path);
   const name = basename(viewer.path);
   const record = state.records[slug];
@@ -109,7 +113,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       return () => { if (drafts.delete(release)) release(); };
     };
     const initialize = async () => {
-      if (!readOnly && declaredWrite && ["docx", "xlsx", "pptx", "pdf", "drawio"].includes(extension)) {
+      if (!readOnly && declaredWrite && usesOriginalSave(slug, version, extension)) {
         try {
           editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts, maxBytes);
           if (!alive) { editLease.close(); return; }
@@ -125,6 +129,13 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
       setInput({
         document: {
           name, extension, platform: getAppPlatform(), readOnly, maxOpenBytes: maxBytes, trackDraft,
+          readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
+            ? async (family) => {
+              ensureCurrent();
+              const bytes = await readSystemFont(family);
+              ensureCurrent();
+              return bytes;
+            } : undefined,
           saveOriginal: nativeEdit && ((request) => {
             ensureCurrent();
             return nativeEdit.commit(request);
@@ -229,7 +240,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
     {readOnly && <div className="fv-banner info" role="status" data-testid="document-readonly">
       <Shield size={16} aria-hidden="true" />{readOnlyReason || label("只读副本", "Read-only copy")}
     </div>}
-    {editNotice && <p className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
+    {editNotice && <p data-testid="document-original-save-notice" className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
     {editLease && input?.document.saveCopy && recovery && <DocumentRecoveryDialogs
       {...recovery} name={name} path={originalPath} lease={editLease} onClose={() => setRecovery(undefined)}
       preserveEdits={preserveEdits} saveCopy={input.document.saveCopy}
@@ -241,7 +252,7 @@ export function ModuleDocumentPane({ viewer, active }: { viewer: FileViewerTabIn
         setRecovery(undefined);
       }} />}
     {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
-      active={active} componentProps={input} unavailableActions={systemAction}
+      active={active} componentProps={pdfSurface && slug === "taoffice-pdf" ? { ...input, pdfSurface } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
       : loading || enabled ? <span role="status">{label("正在打开文档…", "Opening document…")}</span>
       : <div className="module-document-empty" data-testid="document-module-state">

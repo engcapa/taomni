@@ -48,6 +48,9 @@ if (action === "hover") {
   const move = $.CGEventCreateMouseEvent(null, 5, point, 0);
   if (!move) throw new Error("CoreGraphics mouse move unavailable");
   $.CGEventPost(0, move);
+} else if (action === "copy" || action === "shortcut") {
+  if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
+  events.keystroke("s", {using: action === "copy" ? ["command down", "shift down"] : "command down"});
 } else if (action === "escape" || action === "replace-label") {
   if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
   if (action === "escape") events.keyCode(53);
@@ -69,15 +72,15 @@ if (action === "hover") {
     $.CGEventPost(0,down);
     $.CGEventPost(0,up);
   }
-  if (action === "word-text" || action === "sheet-text") {
+  if (action.startsWith("word-text") || action.startsWith("sheet-text")) {
     $.NSThread.sleepForTimeInterval(0.15);
     if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
-    if (action === "word-text") {
+    if (action.startsWith("word-text")) {
       events.keyCode(119); // End of the current line.
       events.keyCode(36); // Put the marker in a separate paragraph.
     }
-    events.keystroke("q");
-    if (action === "sheet-text") events.keyCode(36);
+    events.keystroke(action.endsWith("-second") ? "z" : "q");
+    if (action.startsWith("sheet-text")) events.keyCode(36);
   }
   if (action === "insert-rectangle") {
     $.NSThread.sleepForTimeInterval(0.15);

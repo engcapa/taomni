@@ -226,8 +226,8 @@ function mutationResult(value: unknown): PluginRecord {
   return record;
 }
 
-export async function listPlugins(): Promise<PluginRecord[]> {
-  const records = await invoke<unknown[]>("plugin_list", {});
+export async function listPlugins(slugs?: string[]): Promise<PluginRecord[]> {
+  const records = await invoke<unknown[]>("plugin_list", slugs ? { slugs } : {});
   return records.map(normalizePluginRecord);
 }
 

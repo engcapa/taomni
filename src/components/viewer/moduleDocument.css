@@ -51,3 +51,14 @@
   background: var(--taomni-info-bg);
   color: var(--taomni-info-text);
 }
+
+/* Leave space for the active document's read-only notice and error controls
+   above the shared canvas. Non-PDF viewers keep their full-size pane. */
+.document-workspaces[data-workspace="taoffice-pdf"] .file-workspace-pane:has(.pdf-workspace-document) {
+  position: relative;
+}
+
+.pdf-workspace-surface > section {
+  position: absolute;
+  inset: 0;
+}

@@ -12,6 +12,7 @@ import { NotepadEditor } from "../notepad/NotepadEditor";
 import { DelimitedDocumentPane } from "./DelimitedDocumentPane";
 import { isDelimitedFile } from "../../lib/openFile/classifyFile";
 import { readViewerDrafts } from "../../stores/viewerDrafts";
+import { OnFirstVisit } from "../plugins/OnFirstVisit";
 import { ModuleDocumentPane } from "./ModuleDocumentPane";
 import { viewerReleaseTemp } from "../../lib/viewer";
 import type { FileViewerTabInfo } from "../../types";
@@ -23,7 +24,7 @@ const MarkdownEditor = lazy(() => import("./markdown/MarkdownEditor").then((modu
 const hosts = new Map<string, number>();
 const ArchiveViewer = lazy(() => import("./ArchiveViewer").then((module) => ({ default: module.ArchiveViewer })));
 
-interface ViewerShellProps { viewer: FileViewerTabInfo; active?: boolean; workspaceId?: string; host?: "explorer" | "notepad" }
+interface ViewerShellProps { pdfSurface?: HTMLDivElement | null; viewer: FileViewerTabInfo; active?: boolean; workspaceId?: string; host?: "explorer" | "notepad" }
 
 export function ViewerShell(props: ViewerShellProps) {
   const { viewer, active = true } = props;
@@ -47,7 +48,7 @@ export function ViewerShell(props: ViewerShellProps) {
     return <Suspense fallback={<span role="status">…</span>}><ArchiveViewer key={key} {...props} host={explorerHost} /></Suspense>;
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
-    return <ModuleDocumentPane key={viewer.path} viewer={viewer} active={active} />;
+    return <OnFirstVisit key={viewer.path} active={active}><ModuleDocumentPane pdfSurface={props.pdfSurface} viewer={viewer} active={active} /></OnFirstVisit>;
   }
   if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)
     && !useDocumentStore.getState().documents[key]?.dirty && !readViewerDrafts()[key]) {

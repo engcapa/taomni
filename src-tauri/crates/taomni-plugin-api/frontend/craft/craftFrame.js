@@ -1,5 +1,5 @@
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
-export function connectCraft(app, init) {
+export function connectCraft(app, init, fonts) {
   const canvas = document.querySelector("canvas[data-host=page]");
   function connect(event) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
@@ -21,11 +21,44 @@ export function connectCraft(app, init) {
       };
     }
     let file;
+    let languages, languageReady = false;
+    let languageChange = Promise.resolve();
+    function updateLanguage() {
+      if (!languageReady || !languages) return;
+      languageChange = languageChange.then(() => applyCraftLanguage(app, window[app], languages)).catch(fail);
+      return languageChange;
+    }
     let started = false;
+    const fontRequests = new Map();
+    async function loadFonts(families) {
+      for (const family of families) {
+        if (fonts.hasDocumentFont(family)) continue;
+        const bytes = await new Promise((resolve) => {
+          fontRequests.set(family, resolve);
+          port.postMessage({ type: "font", family });
+        });
+        if (bytes) fonts.addDocumentFont(family, new Uint8Array(bytes));
+      }
+    }
     let serializing = false;
+    let saveCopy = false;
+    // Save As uses the desktop chooser even when the editor's web UI offers a download.
+    window.addEventListener("keydown", (event) => {
+      if (!started || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)
+        || !event.shiftKey || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat || serializing) return;
+      saveCopy = true;
+      serializing = true;
+      window[app].execute("file.save", {}).catch(fail).finally(() => { serializing = false; saveCopy = false; });
+    }, true);
     function fail(error) { port.postMessage({ type: "error", message: String(error?.message ?? error) }); }
     canvas.addEventListener(app + ":ready", async () => {
       const expected = file.name;
+      languageReady = true;
+      await updateLanguage();
+      if (fonts && file.families.length) await loadFonts(file.families);
       canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
       file = null;
       // ready means that the engine accepts bytes. Wait for its active document to change.
@@ -51,19 +84,26 @@ export function connectCraft(app, init) {
       if (e.detail.dirty) port.postMessage({ type: "edited" });
     });
     canvas.addEventListener(app + ":save", (e) => {
-      const { bytes, name, export: exported } = e.detail;
+      const { bytes, name, saveAs, export: exported } = e.detail;
       const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
-      port.postMessage({ type: "copy", name, exported, bytes: buffer }, [buffer]);
+      port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, bytes: buffer }, [buffer]);
     });
     port.onmessage = async ({ data }) => {
       try {
-        if (data.type === "model" && models.has(data.name)) {
+        if (data.type === "font" && fontRequests.has(data.family)) {
+          fontRequests.get(data.family)(data.bytes);
+          fontRequests.delete(data.family);
+        } else if (data.type === "model" && models.has(data.name)) {
           models.get(data.name).resolve(data.bytes);
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
-          file = { name: data.name, bytes: data.bytes };
+          languages = data.languages;
+          file = { name: data.name, bytes: data.bytes, families: data.families };
           await init({ module_or_path: data.wasm });
+        } else if (data.type === "language") {
+          languages = data.languages;
+          await updateLanguage();
         } else if (data.type === "save" && started && !serializing) {
           serializing = true;
           try { await window[app].execute("file.save", {}); } finally { serializing = false; }

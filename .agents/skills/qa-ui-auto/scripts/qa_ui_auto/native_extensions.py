@@ -114,7 +114,16 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .markdown_export_observation import run as assert_markdown_artifact
     from .terminal_file_link import native as terminal_file_link
     from .html_preview_observation import native_click, native_observe
-    from .craft_menu_input import edit as craft_edit, ribbon_menu
+    from .craft_ribbon_layout import verify as assert_craft_ribbon_layout
+    register_verb("assert_craft_ribbon_layout")(assert_craft_ribbon_layout)
+    from .office_startup import observe as assert_office_startup
+    register_verb("assert_office_startup")(assert_office_startup)
+    from .craft_system_font import verify as check_font
+    register_verb("assert_craft_system_font")(check_font)
+    from .craft_language import menu_language
+    register_verb("assert_craft_menu_language")(menu_language)
+    from .craft_menu_input import edit as craft_edit, ribbon_menu, save as craft_save
+    register_verb("craft_save")(craft_save)
     register_verb("craft_edit")(craft_edit)
     register_verb("craft_ribbon_menu")(ribbon_menu)
     from .office_frame_input import drawio_geometry, insert_pdf_page

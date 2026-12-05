@@ -199,6 +199,7 @@ which = "8"
 shellexpand = "3"
 libc = "0.2"
 font-kit = "0.14"
+write-fonts = { version = "0.48.1", features = ["read"] }
 dirs = "6"
 flate2 = "1"
 # Core viewer codecs for compressed TAR archives.
@@ -355,6 +356,7 @@ local-llm-fim = ["dep:llama-cpp-2"]
 hbase-kerberos = ["dep:cross-krb5"]
 
 [target.'cfg(windows)'.dependencies]
+dwrote = "0.11.5"
 # Keep Deflate enabled for signed Windows updater archives until its zip dependency advances.
 zip-updater = { package = "zip", version = "=4.6.1", default-features = false, features = ["deflate-flate2"] }
 taomni-vnc-key-protocol = { path = "crates/taomni-vnc-key-protocol", optional = true }

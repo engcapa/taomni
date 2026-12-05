@@ -11,7 +11,7 @@ const locator = { slug: "sockscap", kind: "settings" };
 type Controls = { onClose: () => void; onStatusMessage: (message: string) => void };
 
 export default function SocksCapSessionPane({ tabId, active, ...controls }: Controls & { tabId: string; active: boolean }) {
-  const { status, records, pending } = usePluginFrontendRegistry();
+  const { status, records, pending } = usePluginFrontendRegistry(locator.slug);
   const record = records[locator.slug];
   if (LegacySocksCap && status === "ready" && !pending.has(locator.slug)
     && (!record || (record.lifecycle === "enabled" && !record.manifest?.entry.frontend))) {

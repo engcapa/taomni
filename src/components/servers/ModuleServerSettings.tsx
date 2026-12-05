@@ -13,8 +13,8 @@ const bundledSettings = __TAOMNI_BUNDLED_SERVER_SETTINGS__ ? {
 
 export function ModuleServerSettings(input: ServerSettingsInput) {
   const t = useT();
-  const { records, pending, status } = usePluginFrontendRegistry();
   const slug = serverSettingsModule(input.serverType);
+  const { records, pending, status } = usePluginFrontendRegistry(slug);
   const record = records[slug];
   const BundledSettings = bundledSettings?.[slug];
   if (BundledSettings && status === "ready" && !pending.has(slug)

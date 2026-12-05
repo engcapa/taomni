@@ -13,7 +13,7 @@ const locator = { slug: SLUG, kind: "viewer" };
 
 export default function RdpSessionPane(props: RdpPanelProps) {
   const t = useT();
-  const { status, records, pending } = usePluginFrontendRegistry();
+  const { status, records, pending } = usePluginFrontendRegistry(SLUG);
   if (LegacyViewer && status === "ready" && !records[SLUG] && !pending.has(SLUG)) {
     return <LegacyViewer {...props} />;
   }

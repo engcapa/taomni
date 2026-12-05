@@ -255,7 +255,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         "java_debug_resolve_main_classes" => java_debug_adapter::handle(invoke),
         "java_test_discover" | "java_test_resolve_launch" => java_test::handle(invoke),
         "open_detached_window" | "close_current_detached_window" => windowing::handle(invoke),
-        "list_system_fonts" => appearance::handle(invoke),
+        "list_system_fonts" | "read_system_font" => appearance::handle(invoke),
         "select_private_key_file"
         | "select_upload_file"
         | "select_save_directory"

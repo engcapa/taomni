@@ -19,7 +19,7 @@ class OfficeWindow:
         self.box = self.session.execute(f"""const el = document.querySelector('{selector}');
             if (el.getAttribute('sandbox') !== 'allow-scripts') throw Error('Unexpected sandbox');
             const r = el.getBoundingClientRect();
-            return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight}};""")
+            return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight,title:el.title}};""")
 
     def input(self, x, y, action="click"):
         box = self.box
@@ -62,12 +62,12 @@ def ribbon_menu(ctx, app):
     return "Opened File on the installed canvas and returned using the system Escape key"
 
 
-def edit(ctx, app):
+def edit(ctx, app, second=False):
     window = OfficeWindow(ctx, CRAFT)
     if app == "deckcraft":
-        window.input(226, 64)
+        window.input(258, 64)
     else:
-        window.input(window.box["w"]/2, window.box["h"]/2, "word-text" if app == "wordcraft" else "sheet-text")
+        window.input(window.box["w"]/2, window.box["h"]/2, ("word-text" if app == "wordcraft" else "sheet-text") + ("-second" if second else ""))
     return "Edited the focused Office document using the OS input stream"
 
 

@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-177
-title: Open 54542_cropped_bitmap.pptx with the signed DeckCraft editor and save an independent copy
-description: Install the offline editor, open a real Office file, cancel the file chooser, retry and read the saved package from disk.
+title: Open 54542_cropped_bitmap.pptx with the signed DeckCraft editor and save edits through the toolbar and system shortcut
+description: Install the offline editor, open a real Office file, cancel Save As, save to the opened file and reopen the package from disk.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-ppt, craft, native-boundary]
@@ -30,50 +30,80 @@ steps:
 - craft_ribbon_menu: deckcraft
 - screenshot: DeckCraft-installed.png
 - click: '[data-testid="taoffice-craft"] iframe'
+- assert_craft_ribbon_layout: deckcraft
 # First ribbon row, Home > New Slide icon, in the 1280x800 native reference capture.
 - craft_edit: deckcraft
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
-- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-craft-copy"]'}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- assert_craft_menu_language: {editor: deckcraft, language: zh-CN}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- press: Escape
-- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
-- native_file_dialog:
-    kind: save
-    action: choose
-    path: ${fixture.file_open_root}/craft-copy.pptx
-    trigger: '[data-testid="taoffice-craft-copy"]'
-- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- assert_craft_menu_language: {editor: deckcraft, language: en}
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_save: copy
+- native_file_dialog: {kind: save, action: cancel}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/54542_cropped_bitmap.pptx', sha256: '${fixture.craft_source_sha}'}
+- craft_save: deckcraft
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"]'
 - assert_office_package:
-    file: craft-copy.pptx
-    reference: 54542_cropped_bitmap.pptx
     preserve_parts: [ppt/media/image1.png]
+    file: 54542_cropped_bitmap.pptx
     slide_count: 2
     slides:
     - {index: 1, node_counts: [{xpath: './/p:pic', count: 6}]}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_edit: deckcraft
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- craft_save: shortcut
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"]'
+- assert_office_package:
+    preserve_parts: [ppt/media/image1.png]
+    file: 54542_cropped_bitmap.pptx
+    slide_count: 3
+    slides:
+    - {index: 1, node_counts: [{xpath: './/p:pic', count: 6}]}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
+- assert_not_visible: '[data-testid="document-original-save-notice"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: signed-craft-copy
+  - id: save-original
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
-    requirement: Open the document, retain the pending copy on cancellation and write to a separate native destination.
-    actions: [18, 22, 23, 25, 27, 29, 31]
-    results: [19, 20, 24, 26, 28, 30, 32, 33, 34]
+    requirement: Cancel Save As, then save the active file by button and system shortcut.
+    actions: [18, 24, 34, 38, 41, 42, 43, 46, 48]
+    results: [20, 37, 40, 50]
     checkpoints:
-    - {step: 19, expectation: "The Craft document reports ready."}
-    - {step: 20, expectation: "File opens from the left control on the raised toolbar; Escape returns to the isolated document."}
-    - {step: 24, expectation: "Clicking New Slide on the Home ribbon marks the host tab dirty."}
-    - {step: 26, expectation: "Cancellation leaves the editor available for retry."}
-    - {step: 28, expectation: "Closing asks about the unsaved copy."}
-    - {step: 30, expectation: "Escape returns to the editor."}
-    - {step: 32, expectation: "The operating system accepted the destination."}
-    - {step: 33, expectation: "The original file hash is unchanged."}
-    - {step: 34, expectation: "The saved Office archive contains the original image bytes."}
+    - {step: 20, expectation: File opens from the hamburger menu and Escape returns to the editor.}
+    - {step: 37, expectation: The cancelled chooser leaves the original bytes intact.}
+    - {step: 40, expectation: The original Office archive contains the toolbar edit.}
+    - {step: 50, expectation: The shortcut writes the reopened Office archive at its original path.}
+  - id: live-editor-language
+    ui_standard: [UI-MNU-05]
+    requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
+    actions: [26, 27, 30, 31]
+    results: [28, 29, 32]
+    checkpoints:
+    - {step: 28, expectation: The installed editor draws readable Chinese menu labels.}
+    - {step: 29, expectation: The selected file still has its pending edit.}
+    - {step: 32, expectation: The same menu switches back to English before saving.}
+  - id: ribbon-layout
+    ui_standard: [UI-BTN-03]
+    requirement: Collapsing and expanding the ribbon changes the document area and restores working commands.
+    actions: [22, 24]
+    results: [23, 25, 40]
+    checkpoints:
+    - {step: 23, expectation: Collapsing the ribbon frees space and expanding restores the command row.}
+    - {step: 25, expectation: New Slide in the expanded ribbon edits the active presentation.}
+    - {step: 40, expectation: The presentation saved to the original path contains the new slide.}
   native:
-  - {check: Saved copy, method: automated, reason: The real chooser creates a second file and its embedded image is compared with the source fixture.}
+  - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:
-  - {check: Embedded editor, method: manual, reason: Inspect the installed editor ribbon and document surface in the native window.}
+  - {check: Editor ribbon, method: manual, reason: Inspect the screenshot of the installed editor.}

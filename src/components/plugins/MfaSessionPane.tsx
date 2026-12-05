@@ -18,7 +18,7 @@ export function MfaSessionPane({ tabId, active, unavailableActions, ...input }: 
   unavailableActions?: ReactNode;
 }) {
   const t = useT();
-  const { records, pending, status } = usePluginFrontendRegistry();
+  const { records, pending, status } = usePluginFrontendRegistry(SLUG);
   const record = records[SLUG];
   if (BundledMfa && status === "ready" && !pending.has(SLUG)
     && (!record || (record.lifecycle === "enabled" && !record.manifest?.entry.frontend))) {

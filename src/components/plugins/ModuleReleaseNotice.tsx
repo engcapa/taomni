@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { isMfaMigrationRequired } from "../../lib/ipc/plugin";
-import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
+import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
 import { useT } from "../../lib/i18n";
 import { isTauriRuntime } from "../../lib/runtime";
 import { openSettingsSection } from "../../lib/settingsNavigation";
@@ -24,7 +24,7 @@ export function ModuleReleaseNotice({ openSettings }: { openSettings(): void }) 
     };
   }, [refresh]);
 
-  const mfa = usePluginFrontendStore((state) => state.records.mfa);
+  const mfa = usePluginFrontendRegistry("mfa").records.mfa;
   const installedMfa = !!mfa?.manifest && !mfa.reason && (mfa.lifecycle === "installed" || mfa.lifecycle === "enabled");
   const [mfaNotice, setMfaNotice] = useState<"required" | Error | null>(null);
   useEffect(() => {
