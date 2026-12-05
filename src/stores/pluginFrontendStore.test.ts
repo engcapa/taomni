@@ -87,4 +87,25 @@ describe("WebView module registry ownership", () => {
     detach();
     expect(stop).toHaveBeenCalledTimes(1);
   });
+
+  it("discovers other modules for Explorer without invalidating an open editor", async () => {
+    const word = moduleRecord();
+    const extra = deferred<PluginRecord[]>();
+    const list = vi.fn().mockResolvedValueOnce([word]).mockReturnValueOnce(extra.promise);
+    const store = createPluginFrontendStore({ list, subscribe: async () => () => undefined });
+    const detachEditor = store.getState().attach(word.slug);
+    await vi.waitFor(() => expect(store.getState().status).toBe("ready"));
+    const before = store.getState();
+    const detachExplorer = store.getState().attach();
+
+    expect(list).toHaveBeenLastCalledWith(undefined);
+    expect(store.getState().epochs).toEqual(before.epochs);
+    expect(store.getState().pending.has(word.slug)).toBe(false);
+
+    extra.resolve([word]);
+    await Promise.resolve();
+    expect(store.getState().records[word.slug]).toBe(before.records[word.slug]);
+    detachExplorer();
+    detachEditor();
+  });
 });
