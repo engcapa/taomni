@@ -1,5 +1,6 @@
 import { documentFonts } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftSnapshot } from "./craftSave.js";
+import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
 import { DocumentSaveConflict } from "../ui/DocumentSaveConflict.jsx";
@@ -24,6 +25,7 @@ function CraftDocument({ source, editor, active = true }) {
   preferredLanguages.current = languages;
   const zh = locale === "zh-CN";
   const label = (chinese, english) => zh ? chinese : english;
+  const converted = Boolean(editor.convert && ![editor.extension, "docm"].includes(source.extension));
   const frame = useRef(null);
   const session = useRef(null);
   const activePane = useRef(active);
@@ -40,6 +42,7 @@ function CraftDocument({ source, editor, active = true }) {
     let revision = source.recovered?.revision ?? 0;
     let serial = revision;
     let opened = false;
+    let savedCopy;
     let fontFamilies = new Set();
     let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
@@ -80,11 +83,15 @@ function CraftDocument({ source, editor, active = true }) {
       while (writing) await writing;
       if (!live() || pending !== snapshot) return false;
       const preserveDraft = snapshot.target === "copy" && canSaveOriginal && Boolean(releaseDraft);
-      guard();
+      if (!converted) guard();
       update("saving");
       const task = Promise.resolve().then(() => live() && writeCraftSnapshot(source, snapshot)).then((path) => {
         if (!live()) return false;
-        if (!path) { update("dirty"); return false; }
+        if (!path) {
+          if (releaseDraft) update("dirty");
+          else update(savedCopy ? "saved" : "ready", savedCopy);
+          return false;
+        }
         if (snapshot !== pending || snapshot.edit !== revision) { update("dirty"); return false; }
         if (preserveDraft) {
           // A copy leaves the local document's baseline and close guard in place.
@@ -94,6 +101,7 @@ function CraftDocument({ source, editor, active = true }) {
         releaseDraft?.();
         releaseDraft = undefined;
         pending = null;
+        if (converted) savedCopy = path;
         setSaveConflict(null);
         update("saved", path);
         return true;
@@ -122,9 +130,23 @@ function CraftDocument({ source, editor, active = true }) {
           if (!response.ok) throw new Error("Could not read the signed Craft runtime.");
           if (!file.size || file.size > limit) throw new Error("Document size is outside the opening limit.");
           const [wasm, original] = await Promise.all([response.arrayBuffer(), file.arrayBuffer()]);
-          const converted = editor.convert && ![editor.extension, "docm"].includes(source.extension)
-            ? await editor.convert(new Uint8Array(original), source.extension, abort.signal) : null;
-          const bytes = converted ? converted.slice().buffer : original;
+          let bytes = original;
+          if (converted) {
+            try {
+              bytes = (await editor.convert(new Uint8Array(original), source.extension, abort.signal)).slice().buffer;
+            } catch (error) {
+              const detail = {
+                format: label("文件损坏或格式无效。", "The file is damaged or its format is invalid."),
+                limits: label("文件超出转换限制。", "The file exceeds the conversion limits."),
+                engine: label("转换器无法运行。", "The converter could not run."),
+              }[error?.message];
+              throw new Error([
+                label("无法转换此文件。", "Could not convert this file."),
+                detail ?? error?.message,
+                label("请重试，或用原应用打开文件。", "Retry or open the file in its original application."),
+              ].filter(Boolean).join(" "));
+            }
+          }
           const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
           const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [] };
           fontFamilies = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]);
@@ -198,17 +220,29 @@ function CraftDocument({ source, editor, active = true }) {
       releaseDraft?.();
       session.current = null;
     };
-  }, [source, editor, retry]);
+  }, [source, editor, converted, retry]);
 
   useEffect(() => { session.current?.language(languages); }, [languages]);
 
   const { phase, message } = status;
   const conflict = saveConflict?.source === source ? saveConflict : null;
+  const showConversion = converted && phase !== "opening" && phase !== "failed";
   return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
     style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
     <WorkspaceFileSlot embedded />
     <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
       style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    {showConversion && <CraftConversionNotice sourceFormat={source.extension} format={editor.extension}
+      label={label} phase={phase} message={message} canSave={!source.readOnly && Boolean(source.trackDraft && source.saveCopy)}
+      save={async (trigger) => {
+        await session.current?.saveCopy();
+        const { ownerDocument } = trigger;
+        ownerDocument.defaultView.requestAnimationFrame(() => {
+          if (activePane.current && trigger.isConnected && ownerDocument.activeElement === ownerDocument.body) {
+            trigger.focus({ preventScroll: true });
+          }
+        });
+      }} />}
     {openError && <p role="alert">{openError}</p>}
     {conflict && (active && conflict.returnFocus
       ? <DocumentSaveConflict label={label} source={source} returnFocus={conflict.returnFocus}
@@ -221,12 +255,13 @@ function CraftDocument({ source, editor, active = true }) {
           onClick={() => setSaveConflict({ source, returnFocus: frame.current })}>
           {label("处理保存冲突…", "Resolve save conflict…")}
         </Button>)}
-    {!conflict && ["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    {!conflict && !showConversion && ["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {phase === "error" && <Button onClick={() => { void session.current?.save(); }}>{zh ? "重试保存" : "Retry save"}</Button>}
       {phase === "error" && source.saveCopy && <Button data-testid="taoffice-craft-copy"
         onClick={() => { void session.current?.saveCopy(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}
-      {phase === "failed" && <Button onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>}
-      <span role={phase === "error" || phase === "failed" ? "alert" : "status"}>
+      {phase === "failed" && <Button data-testid="taoffice-craft-retry"
+        onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>}
+      <span data-testid="taoffice-craft-status" role={phase === "error" || phase === "failed" ? "alert" : "status"}>
         {message || ({ opening: zh ? "正在打开…" : "Opening…", dirty: zh ? "有未保存的更改" : "Unsaved changes",
           saving: zh ? "正在保存…" : "Saving…" })[phase]}</span>
     </div>}

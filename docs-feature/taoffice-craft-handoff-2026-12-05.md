@@ -2,7 +2,11 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。原路径保存冲突与画布焦点修复分别在 `cf0832710`、`4e41869f9`。Word 062、Excel 184 和 PPT 185 已在 Linux 通过。接下来补 Windows、macOS 冲突验收，推进旧原生用例迁移和最终候选全量回归。跨平台工作流和生产发布仍待执行。
+在 `feat/taoffice-craft-embed` 接续。旧格式转换这一批恢复了 Word DOC/ODT/RTF、PPT/ODP 的目标格式提示和保存副本入口。系统选择器取消后可再次保存，编辑过的标签在副本确认落盘后清除关闭保护。Word、Excel、PPT、PDF 的共享宿主候选版本依次为 **0.6.31、0.4.49、0.3.40、0.3.28**。
+
+- 053/054 和 059/060 已迁移到 Craft。Browser 校验实际下载的 OOXML，Native 使用签名模块、系统选择器、磁盘读回和重新打开。按 AC-12 和 UI-BTN-03、UI-FBK-02/03、UI-FND-03a/04/07a、UI-DLG-04/12、UI-FOC-02 和 UI-KEY-04/06 核对转换和另存。保留了原件摘要、未改表格及第二页或第二张幻灯片的断言。Word 转换稿内表格编辑和实际系统 IME 仍需补单独验证。[新版用例](../qa-ui-auto-tests/feature-list.md#f-fileopen-1)
+- 前一候选 `e0d86ba12da8e391f96c86450f2c3b30ae17794d` 的 Linux、Windows、macOS Browser/Native 回归已提交。它绑定交接前版本，包含 062、178、180、184、185 和完整崩溃回归。[前一候选运行](https://github.com/engcapa/taomni/actions/runs/47581696651)
+- 原路径保存冲突与画布焦点修复分别在 `cf0832710`、`4e41869f9`。Word 062、Excel 184 和 PPT 185 已在 Linux 通过。当前仍须收齐三端同源运行结果，再推进草稿恢复、旧用例业务覆盖和最终发布验收。
 
 - Word、Excel、PPT 收到原路径写入冲突时复用共享对话框，可查看只读磁盘版本或另存当前稿。取消以及另存成功后，当前标签保留草稿和关闭保护。失焦期间收到冲突时，在原文档内提供处理入口。`TC-TAOFFICE-062` 从签名 WordCraft 打开文件，使用另一份有效 DOCX 复现冲突，并独立检查原件和副本。适用 UI 规则为 UI-FOC-02、UI-DLG-04/06/07/09 及 UI-KEY-02。原 062 的节方向、段距、增减缩进和功能区导航仍列在恢复覆盖待办。
 - `4e41869f903fa0d65cc88dbe47d4b0d474c464d8` 的 Linux/Xvfb QA Release 核心与签名 Word 0.6.30 同源通过 062。原路径保存和重开、Esc 后再次保存、只读查看、系统另存取消及重试均通过，独立读回校验了外部原件和草稿副本。回执为 `receipt-run-20261206-010119-723291296`。核心 SHA-256 为 `0d5ea4be6aea8740488b8b560261557c7943325aaa23fbadad0e9c82d718a8f7`，包 SHA-256 为 `6e82581d5853209e97f912b20aa53141012356d366ce604e4a2ed0d167f9115a`，用例 SHA-256 为 `9b308c9f1bebcad7c2f8098758c99a3b5a649ac7fad54475e5a1a6ad4ba19524`。
@@ -56,7 +60,7 @@
 
 - 从 GitHub 分支 `feat/taoffice-craft-embed` 的最新交接提交接手，核对 `git log -5 --oneline --decorate` 与 `git status --short`。[GitHub 分支](https://github.com/engcapa/taomni/tree/feat/taoffice-craft-embed)
 - 产品目标是让用户在文件浏览器打开真实文件，沿 WPS、Microsoft 365 的常用路径完成编辑、保存并继续工作。用 v2 的 §6 工作包、§8 全部 AC/V 条目，以及同一真实文件的参照截图验收。旧交接保留了样本和历史行为，新渲染器需要重新验证这些行为。[v2 设计](taoffice-redesign-v2.md) · [原交接](taoffice-redesign-v2-handoff-2026-12-03.txt) · [WPS 参照与截图](taoffice-research/wps-linux-20261203/README.md) · [四份原型评审](taoffice-redesign-v2.6-review.md)
-- Word、Excel、PPT、PDF 分别使用 WordCraft、GridCraft、DeckCraft、PdfCraft。当前插件版本依次为 **0.6.30、0.4.48、0.3.39、0.3.27**。模块入口在 `src-tauri/plugins/taoffice-*/renderer/`，共享宿主和沙盒适配在 `src-tauri/crates/taomni-plugin-api/frontend/craft/`。升级时核对源码 revision、发布 ZIP 摘要、配套词库、许可证、补丁和匹配的 WASM/JS，按受影响插件各自递增版本。旧格式转换、Excel 兼容阅读、Vault 和草稿恢复各有独立职责，清理旧 UI 前核对仍在使用的入口。[集成记录](taoffice-research/craft-web-embed-2026-12-04.md) · [源码固定与编译](../scripts/taoffice-craft/compile.py) · [打包](../scripts/taoffice-craft/build.mjs)
+- Word、Excel、PPT、PDF 分别使用 WordCraft、GridCraft、DeckCraft、PdfCraft。模块入口在 `src-tauri/plugins/taoffice-*/renderer/`，共享宿主和沙盒适配在 `src-tauri/crates/taomni-plugin-api/frontend/craft/`。升级时核对源码 revision、发布 ZIP 摘要、配套词库、许可证、补丁和匹配的 WASM/JS，按受影响插件各自递增版本。旧格式转换、Excel 兼容阅读、Vault 和草稿恢复各有独立职责，清理旧 UI 前核对仍在使用的入口。[集成记录](taoffice-research/craft-web-embed-2026-12-04.md) · [源码固定与编译](../scripts/taoffice-craft/compile.py) · [打包](../scripts/taoffice-craft/build.mjs)
 - 文件浏览器已有“新建 → TaOffice”模板，见 `f569d5fae`、`9943914c7`。Project、Image 保持原产品范围。Visio 继续使用 diagrams.net，验证范围包括用户点名的编辑和菜单定位。Notepad 使用 Code Workspace 的语法能力。后续设计按“一个独立问题、一个可复现用例、一个可回退的 checkpoint”推进。
 
 ### 换机器后恢复构建和测试
@@ -93,7 +97,7 @@ python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selecti
 
 - [x] 核对前两次 GitHub 运行的 16 个分片摘要 SHA-256。43 个用例至少失败过一次，各分片均报告 0 跳过。已登记失败步骤、预期业务结果和原始截图位置。[历史回执复核](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 - [x] 将 Native 034 和 040 迁到 Craft，并在 `322632fde` 验证 PDF 批注和页树、PPT 内容及页序、系统另存、原路径读回和重开。
-- [ ] 在解锁桌面复跑最终候选的 034、040，继续迁移 Native 054、060、069、071 和对应 Browser 旧流程。保留实际画布操作、磁盘读回及未改内容的断言。缺失能力先补实现，再复跑原业务场景。
+- [ ] 收齐 034、040 和已迁移的 053/054、059/060 的同源 GitHub 回执。继续迁移 068/069、070/071，补 Word 旧格式的表格编辑与 IME，保留画布操作、独立读回及保留内容的断言。
 - [ ] 迁移 Browser 061 和 Native 119 时恢复原 062 的 Word 布局行为。核对功能区键盘导航及当前标签指示、横向纸面、1.5 倍行距、增加及减少缩进。从保存的 DOCX 读回节及段落属性，再重开检查画布。[061 用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-061-word-save-original-browser.testcase.yaml) · [119 用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
 - [ ] 对照历史 Windows/macOS 共同失败的选集。034、040、102、112、125 已迁移并有 Windows 专项回执，仍须在最终候选复跑和完成跨平台验收。其余待核对用例包括 Word 054、071、104、114、119、140、150，Excel 073、090、094、098、106 和 `TC-UIC-DLG-excel-find-native`，PPT 060、069、076、078、082、084、086、088、096、142 及 Picture Align、Slide Show 两个 native 对话框用例，PDF 074、080、092、100 及 Protection、Split 两个 native 对话框用例。macOS 的 `TC-EXPLORER-013` 和 `TC-MOBILE-013` 分别核查编辑器多一行和控制状态偏差。[历史失败清单](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 - [ ] 按 v2 §6/§8 和各原型建立“设计条目 → 参照截图/操作 → 当前用例 → native 回执 → 缺口”对照。固定源文件、窗口尺寸、缩放、字体和选区，分别保存参照与 TaOffice 的操作前后截图。对下表每个场景登记已有 case ID，缺项新增 native case；逐项核对完整的 AC 和 V 清单。对每条缺口记录负责模块、修复提交、对应平台和可重复验证的完成条件。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html) · [恢复原型](taoffice-prototype-recovery.html)
@@ -114,18 +118,18 @@ python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selecti
 
 ### 3. 完成最终候选的隔离 native 回归
 
-分支 checkpoint 用于跨机器接续。先在隔离环境完成实际候选的 Native 回归，适用选集全绿再执行第 4 节。以用例目录、功能清单和 CI 策略保存最终候选的选集，覆盖全部适用的 TaOffice、关联 Notepad 和文件浏览器、受影响的核心及模块生命周期与恢复、`ui-contract` 和完整 `crash-regression`。逐项对应需求补齐用例，处理失败、意外跳过及缺失的回执。仅限特定系统的行为登记适用平台，由对应系统实测。[native 指南](../.agents/skills/qa-ui-auto/references/native-testing.md) · [崩溃回归选集](../qa-ui-auto-tests/ci/crash-regressions.md) · [功能清单](../qa-ui-auto-tests/feature-list.md)
+分支 checkpoint 用于跨机器接续。本机执行单测、静态、契约和构建检查。Browser、Native 和安装等验收走 GitHub，适用选集全绿后执行发布门禁。最终候选覆盖全部适用的 TaOffice、关联 Notepad 和文件浏览器、受影响的核心及模块生命周期与恢复、`ui-contract` 和完整 `crash-regression`。逐项处理失败、意外跳过及缺失的回执。[仓库验证规则](../AGENTS.md) · [崩溃回归选集](../qa-ui-auto-tests/ci/crash-regressions.md)
 
 `4e41869f9` 的三平台选集为各 159 项 Browser，Linux 和 Windows 各 186 项 Native，macOS 183 项 Native。最终候选用更新后的 HEAD 重新生成选集。
 
-1. 使用仓库 QA 工具，按本机系统配置 Python 模块查找路径、签名 fixture 与桌面驱动。构建命令为 `python .agents/skills/qa-ui-auto/scripts/native_build.py --release`。开发中先复用匹配构建跑受影响的用例，最终依据源码和包身份复核。浏览器预览和 dry-run 只用于定位或检查用例。
-2. 例如 `python -m qa_ui_auto run --mode native --filter TC-TAOFFICE-177 --require-pass` 可单跑 PPT。用相同入口分批跑完整适用选集，并单独核对 `--tag ui-contract` 与 `--tag crash-regression`。对每项用户手测问题保留截图、真实文件副作用和 `assert_no_runtime_errors`。保存源码 SHA、核心及模块身份、case/选集摘要、平台、回执和分片汇总。
+1. 用最终候选的完整 SHA 触发 `QA UI Auto Platforms`，指定实际平台与 `native_release=true`。复用同一 SHA 生成的签名包和 QA 核心。以回执核对来源、平台和包身份。
+2. 在专项选择对应 case ID，例如 PPT 的 `TC-TAOFFICE-177`。用标签纳入 `ui-contract` 和 `crash-regression`。对每项用户手测问题保存截图、真实文件副作用和 `assert_no_runtime_errors`。记录源码 SHA、核心及模块身份、case/选集摘要、平台、回执和分片汇总。
 3. 按 v2 V-05 用相同条件测基线和候选的 p50/p95。至少包括冷启动、首次到可编辑、输入/滚动到首帧、保存到落盘、PDF 切换、连续开关内存和大文件。核对 v2 预算，如首次可编辑 p95 相对基线 +200 ms 以内、输入首帧 p95 ≤33 ms、≤10 MB 文档持久保存 p95 ≤800 ms、适用 RPC 往返 p95 ≤120 ms、连续开关标签 20 次后的常驻内存增幅 ≤15%。使用真实时间边界，单步自动化等待时长另记。
 4. 每完成一项修复、用例迁移或验证批次就做 Conventional Commit checkpoint，记录证据与余项。提交前跑 `pnpm check:refactor`、相关单测和 `PYTHONPATH=.agents/skills/qa-ui-auto/scripts python -m qa_ui_auto.audit --gate`，按改动更新模块清单、测试与 testid 目录、迁移/备份 fixture、签名构建输入。及时清理已核验的下载压缩包、临时测试配置及过期产物，保留回执、关键截图、失败件、必要的读回文件和摘要。
 
 ### 4. 跨平台与生产发布
 
-- [ ] 本机上述选集全绿后推送带 checkpoint 的分支，用同一 SHA 触发 `.github/workflows/qa-ui-auto-platforms.yml`。首轮指定 `scope=selected`、`head=<候选完整 SHA>`、`platforms=windows,macos`、`modes=native`、`native_release=true`，通过 `case_ids` 或标签传递完整受影响选集。随后按 v2 V-03 补齐发布适用的托管平台、架构和 browser/native 矩阵。逐片核对记录，修复后回到本机重跑并提交新 checkpoint，再验证该 SHA。
+- [ ] 推送带 checkpoint 的分支，用同一 SHA 触发 `.github/workflows/qa-ui-auto-platforms.yml`，指定 `scope=selected`、`head=<候选完整 SHA>`、`platforms=linux,windows,macos`、`modes=browser,native`、`native_release=true`。随后按 v2 V-03 补齐发布适用的架构和执行矩阵。逐片核对回执，修复后提交新 checkpoint 并验证该 SHA。
 - [ ] 用 WPS 和 Microsoft 365 原应用打开候选的保存件，检查修复提示、可编辑性、打印/放映、未改内容，再复存并独立读回。设计中依赖 Microsoft Project、Visio 等原应用的 AC 逐项保留证据；缺少对应应用或系统时登记待办，安排可用平台完成。
 - [ ] 按 v2 V-06 和仓库 G1～G11 补齐同源 GitHub 发布回执，覆盖宿主签名与系统权限、Windows 保护、Linux noexec、帧性能、强退清理、启停、包/目录防篡改、core-only 依赖、RPC、profile 与 re-exec。走真实安装、升级、回退和数据恢复，验证独立插件版本与旧 core/模块兼容范围。每个门禁记录候选 SHA、runner、包身份及原始证据。[模块化发布要求](../AGENTS.md) · [G1～G11 工作流](../.github/workflows/qa-modular-gates.yml)
 - [ ] 按变更归属复核 core 和插件发布 workflow。核心及模块一起变更时，在同一草稿发布核对两套资产。每个模块声明的平台均应有独立包、签名与 SHA256SUMS。验证升级目录序号、保留其它模块与 legacyUpgrade 名册、核心安装包及更新签名。先上传并验证所有引用资产，再发布签名 `modules.json` 和 `latest.json`。完成安装升级回验、最终回归汇总及回退验证后，按项目发布流程上生产。[模块发布工作流](../.github/workflows/release-modules.yml) · [批量模块发布工作流](../.github/workflows/release-modules-batch.yml)

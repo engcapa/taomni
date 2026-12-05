@@ -758,6 +758,15 @@
             "trigger": {"$ref": "#/$defs/selector"},
             "filename": {"type": "string", "minLength": 1},
             "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
+            "office": {
+              "type": "object", "additionalProperties": false, "minProperties": 1,
+              "properties": {
+                "xml": {"$ref": "#/$defs/step/properties/assert_office_package/properties/xml"},
+                "attributes": {"$ref": "#/$defs/step/properties/assert_office_package/properties/attributes"},
+                "slide_count": {"$ref": "#/$defs/step/properties/assert_office_package/properties/slide_count"},
+                "slides": {"$ref": "#/$defs/step/properties/assert_office_package/properties/slides"}
+              }
+            },
             "contains": {"type": "array", "items": {"type": "string"}}
           },
           "description": "Browser only: click the real export control, wait for actual Playwright download, retain artifact and assert filename/nonempty/content bytes. Not native disk or dialog evidence."

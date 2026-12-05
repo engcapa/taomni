@@ -2,10 +2,10 @@ import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-let Viewer;
+let Viewer, LegacyViewer;
 
 class TestMessageChannel {
-  port1 = { close: vi.fn() };
+  port1 = { close: vi.fn(), postMessage: vi.fn() };
   port2 = { postMessage: (data) => this.port1.onmessage({ data }) };
 }
 
@@ -14,12 +14,13 @@ beforeAll(async () => {
   vi.stubGlobal("MessageChannel", TestMessageChannel);
   const { craftViewer } = await import("./CraftViewer.jsx");
   Viewer = craftViewer({ name: "DeckCraft", extension: "pptx" });
+  LegacyViewer = craftViewer({ name: "DeckCraft", extension: "pptx", convert: vi.fn() });
 });
 
 afterAll(() => vi.unstubAllGlobals());
 
-function mountViewer(source) {
-  const result = render(<Viewer document={source} active />);
+function mountViewer(source, DocumentViewer = Viewer) {
+  const result = render(<DocumentViewer document={source} active />);
   const { container } = result;
   const frame = container.querySelector("iframe");
   const phase = () => container.querySelector("[data-testid=taoffice-craft]").dataset.phase;
@@ -31,6 +32,38 @@ function mountViewer(source) {
   const receive = (message) => act(async () => { port.postMessage(message); });
   return { ...result, frame, phase, receive };
 }
+
+it("keeps a cancelled pristine conversion clean and releases edited drafts only after a copy is written", async () => {
+  const release = vi.fn();
+  const source = {
+    extension: "odp",
+    name: "review.odp",
+    trackDraft: vi.fn(() => release),
+    saveCopy: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("/documents/review-copy.pptx"),
+    saveOriginal: vi.fn(),
+  };
+  const { phase, receive, getByRole, getByTestId } = mountViewer(source, LegacyViewer);
+  const save = (value) => receive({ type: "saveDocument", name: "review.pptx", bytes: Uint8Array.of(value).buffer });
+  await receive({ type: "opened" });
+  expect(getByTestId("taoffice-craft-conversion").textContent).toContain("Imported ODP as PPTX");
+  const copy = getByRole("button", { name: "Save PPTX copy…" });
+  fireEvent.click(copy);
+  expect(copy.disabled).toBe(true);
+  await save(1);
+  expect(phase()).toBe("ready");
+  expect(source.trackDraft).not.toHaveBeenCalled();
+  expect(copy.disabled).toBe(false);
+
+  await receive({ type: "edited" });
+  expect(phase()).toBe("dirty");
+  fireEvent.click(copy);
+  await save(2);
+  expect(source.saveCopy.mock.calls).toEqual([[Uint8Array.of(1)], [Uint8Array.of(2)]]);
+  expect(source.saveOriginal).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+  expect(phase()).toBe("saved");
+  expect(getByTestId("taoffice-craft-conversion-output").textContent).toBe("Saved copy review-copy.pptx");
+});
 
 it("keeps an original's draft after writing a copy and commits the same snapshot when closing", async () => {
   const data = Uint8Array.of(80, 75);

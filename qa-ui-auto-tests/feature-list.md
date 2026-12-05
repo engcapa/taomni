@@ -17123,6 +17123,7 @@ TC-TAOFFICE-025/026 覆盖 WebM 解码、键盘定位完成、真实播放、离
 TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、资源分配、任务删除和保存重开。
 TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径，并检查另存和原文件。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
+TC-TAOFFICE-053/054 和 TC-TAOFFICE-059/060 使用 Craft 打开 DOC、ODT、RTF、PPT 和 ODP，检查转换目标与版式提示，读回 DOCX/PPTX 的实际文字、表格和页序并复核原件摘要。Native 用例走系统保存面板、取消后重试并重开磁盘副本。
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
 TC-TAOFFICE-168 覆盖整行和整列清除内容、跨视口单元格、撤销及原件读回。
 TC-TAOFFICE-170 核对行列标题菜单的整行复制和整列剪切、屏外单元格、相对公式和跟随移动的依赖公式、撤销重做及原路径重开。
@@ -18902,6 +18903,25 @@ controls:
   - id: taoffice-craft-copy
     selector: '[data-testid="taoffice-craft-copy"]'
     kind: interactive
+  - id: taoffice-craft-conversion
+    selector: '[data-testid="taoffice-craft-conversion"]'
+    description: Displays the source and target formats and the layout fidelity limit for imported files.
+    kind: display
+  - id: taoffice-craft-save-conversion
+    selector: '[data-testid="taoffice-craft-save-conversion"]'
+    description: Saves an imported document to a copy in the current Office format.
+    kind: interactive
+  - id: taoffice-craft-conversion-output
+    selector: '[data-testid="taoffice-craft-conversion-output"]'
+    description: Shows the name of the saved copy.
+    kind: display
+  - id: taoffice-craft-retry
+    selector: '[data-testid="taoffice-craft-retry"]'
+    description: Retries opening a file after a Craft startup or import error.
+    kind: interactive
+  - id: taoffice-craft-status
+    selector: '[data-testid="taoffice-craft-status"]'
+    kind: display
   - id: taoffice-craft-resolve-conflict
     selector: '[data-testid="taoffice-craft-resolve-conflict"]'
     description: Opens the pending save conflict when the editor no longer had focus at the time of the disk response.

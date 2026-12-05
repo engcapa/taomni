@@ -45,8 +45,11 @@ def media_trace(ctx: StepContext, args: Any) -> None:
 def assert_download(ctx: StepContext, args: Any) -> None:
     from pathlib import Path
     import hashlib
-    if not isinstance(args, dict) or set(args) - {"trigger", "filename", "contains", "artifact"} or not args.get("trigger") or not args.get("filename"):
-        raise StepError("assert_download: expected trigger, filename and optional contains")
+    if not isinstance(args, dict) or set(args) - {"trigger", "filename", "contains", "artifact", "office"} or not args.get("trigger") or not args.get("filename"):
+        raise StepError("assert_download: expected trigger, filename and optional contains, artifact or office checks")
+    office = args.get("office")
+    if office is not None and (not isinstance(office, dict) or not office or set(office) - {"xml", "attributes", "slide_count", "slides"}):
+        raise StepError("assert_download: office expects XML, attribute or slide checks on the downloaded package")
     if ctx.dry_run:
         return
     record = {"mode": "browser", "trigger": args["trigger"], "passed": False}
@@ -66,6 +69,9 @@ def assert_download(ctx: StepContext, args: Any) -> None:
         if args.get("artifact"):
             from ..export_quality import inspect_quality
             record["quality"] = inspect_quality(target, args["artifact"])
+        if office:
+            from ..office_package import check_package
+            record["office"] = check_package(target, target, office)
         record.update(passed=True, path=str(target), size=len(data), sha256=hashlib.sha256(data).hexdigest())
     finally:
         with (ctx.case_dir / "file-open-downloads.jsonl").open("a", encoding="utf-8") as stream:
