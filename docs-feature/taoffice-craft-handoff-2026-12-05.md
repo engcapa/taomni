@@ -1,0 +1,80 @@
+# TaOffice Craft 接手与生产验收清单 · 2026-12-05
+
+**当前状态为暂停开发，尚未达到生产发布条件。** 工作分支 `feat/taoffice-craft-embed`。产品源码基线为 `a7be78919`，本轮用例 checkpoint 为 `788725f1d`。后者包含尚待跑通的用例。接手后先处理 PPT 展开、系统中文字体、PDF 和冷启动，再做下文的完整本机 native 回归。不要用旧安装包的结果签收新候选。
+
+## 接手入口
+
+- 从同一仓库接手，切到上述分支，核对 `git log -5 --oneline --decorate` 和 `git status --short`。在另一台机器接手，可把随交接提供的 `taoffice-checkpoint-2026-12-05.bundle` 放在已有仓库旁。在已有 `c3e3105dd` 历史的仓库中依次执行 `git bundle verify <bundle>`、`git fetch <bundle> refs/heads/feat/taoffice-craft-embed`、`git switch feat/taoffice-craft-embed` 和 `git merge --ff-only FETCH_HEAD`。已有工作分支若分叉，先保留其提交，再从 FETCH_HEAD 创建接手分支。
+- 产品目标是让用户在文件浏览器打开真实文件，沿 WPS、Microsoft 365 的常用路径完成编辑、保存并继续工作。用 v2 的 §6 工作包、§8 全部 AC/V 条目，以及同一真实文件的参照截图验收。旧交接保留了样本和历史行为，新渲染器需要重新验证这些行为。[v2 设计](taoffice-redesign-v2.md) · [原交接](taoffice-redesign-v2-handoff-2026-12-03.txt) · [WPS 参照与截图](taoffice-research/wps-linux-20261203/README.md) · [四份原型评审](taoffice-redesign-v2.6-review.md)
+- Word、Excel、PPT、PDF 分别使用 WordCraft、GridCraft、DeckCraft、PdfCraft。当前插件版本依次为 **0.6.26、0.4.43、0.3.34、0.3.24**。模块入口在 `src-tauri/plugins/taoffice-*/renderer/`，共享宿主和沙盒适配在 `src-tauri/crates/taomni-plugin-api/frontend/craft/`。升级时核对源码 revision、发布 ZIP 摘要、配套词库、许可证、补丁和匹配的 WASM/JS，按受影响插件各自递增版本。旧格式转换、Excel 兼容阅读、Vault 和草稿恢复各有独立职责，清理旧 UI 前核对仍在使用的入口。[集成记录](taoffice-research/craft-web-embed-2026-12-04.md) · [源码固定与编译](../scripts/taoffice-craft/compile.py) · [打包](../scripts/taoffice-craft/build.mjs)
+- 文件浏览器已有“新建 → TaOffice”模板，见 `f569d5fae`、`9943914c7`。Project、Image 保持原产品范围。Visio 继续使用 diagrams.net，验证范围包括用户点名的编辑和菜单定位。Notepad 使用 Code Workspace 的语法能力。后续设计按“一个独立问题、一个可复现用例、一个可回退的 checkpoint”推进。
+
+## 用户手工测试问题逐项跟踪
+
+用户使用的是 **QA 编译版**。下表的系统名表示已有回执或特定待测平台，接手可以使用任一受支持的本机桌面系统。用例编号省略的前缀为 `TC-TAOFFICE-`。
+
+| 用户观察与预期 | 已落地的变更及证据 | 下一次签收要看到什么 |
+| --- | --- | --- |
+| Word、Excel、PPT 修改原件后点保存或 Ctrl+S 弹出文件选择框 | `dc745b9ad`、`484015e29`。175～177 在 Linux、Windows、macOS 均已验证原路径保存。用例走工具栏、取消另存、关闭重开、Ctrl/Cmd+S，再解析磁盘上的 OOXML。 | 最终候选重跑三个入口。用只读、旧格式转换、权限失败、原件外部变化和保存冲突样本验证正确分流，核对原件、副本、备份及选区。 |
+| 每开一个 PDF 都有重复标签，打开也慢 | `57633feba`、`c3e3105dd` 改为一个编辑器、一排文档标签。178 已在 Linux 和 Windows 验证两个同名文件各自保存编辑、另存和关闭最后一个标签后释放编辑器。交接时 macOS 同步骤回执尚待核对。 | 在最终候选完成三系统验证。记录首份打开、第二份打开、已打开文档切换和连续关闭后的内存，并与改动前同样本比较。尚无 PDF 提速结论。 |
+| Windows 上 Word、PPT 明明有中文字体，仍提示下载或安装 | `a36845a6c` 使用 DirectWrite 按本地化字族选择常规字面，并从 TTC 返回系统选中的单个字面。已用真实宋体集合验证“新宋体”独立输出为 NSimSun。 | 181、182 通过资源管理器打开 DOCX、PPTX，文件内同时引用已安装中文字体和确定缺失的对照字体。核对实际编辑器只将缺失对照列为缺失，保存截图与引擎结果。Windows QA 的真实文档证据仍缺。 |
+| Word、PPT 第一次打开到出现字体提示等待很久 | 已优化 Windows 字面选择。当前仍会提取文档和主题的字族，按需逐个请求。181、182 可记录编辑器就绪时的观测值。 | 分开测首次和再次打开、全字体齐全和确实缺字体。从用户打开动作计到首次可编辑及提示出现。分解模块读取、WASM 初始化、字体查找/传输、文档解析。现有就绪观测值不能单独给出首开提速结论。 |
+| 视图底部多一排“打开”等宿主按钮 | `dc745b9ad` 移除了重复操作栏。175～178 含宿主工具栏不可见断言，最新 Word、Excel 本机用例通过。 | 逐个核对四个编辑器的空视图、已开文件和窄窗口。保留文件浏览器、主菜单的打开入口，以及键盘访问。 |
+| 视图上方出现 `Original save status · busy: Module lifecycle timed out; retry the operation` | `b08789c69` 把大型已签名资源的校验和读取移出全局生命周期锁，返回前复核启用状态和版本。Word、Excel 正常开档时未显示该提示。并发及撤销的 Rust 专项尚无通过回执。 | 跑 `reading_a_signed_frontend_allows_document_access_and_checks_revocation_before_returning`。再用 native 同时加载大模块及打开可写文件，验证初次保存租约、禁用/切换版本、失败提示和重试。此项须同时证明功能可用及撤销生效。 |
+| Word、Excel、PPT 上方功能区应可折叠 | 已接入折叠。最新 Linux QA 中，Word 文档区域高度 554→614→554，Excel 495→553→495。PPT 最近一份完整失败回执为 498→570→570，展开状态已变，截图中命令行仍裁切。 | 在 177 上复测展开。checkpoint 已修正新版“新建幻灯片”的点击位置，并增加等待布局稳定的观测。若稳定后仍裁切，修 DeckCraft 功能区高度重新测量或重绘。三个编辑器均须验证实际可见命令和画布尺寸恢复。 |
+| Word、Excel、PPT、PDF 都要跟随系统语言 | `a7be78919` 接入系统语言优先列表、应用显式选择和热切换，随包提供中文菜单字形。语言单测 7/7，Linux 的 Word、Excel 在未保存时中英切换、菜单截图识别和保存均通过。PPT 此轮已走过语言步骤，整例仍在展开处失败。PDF 新版整例待跑。PPT 还有英文词条。 | 四应用均验系统首选语言、手动覆盖、切回系统、实时切换保留文件/修改。核对实际菜单、子菜单、主要命令、对话框与缺字，补齐 PPT 等可见译文。 |
+| 启用多个插件后 Taomni 启动慢，希望首次使用再加载 | `dc745b9ad` 延后模块发现和首次视图挂载。180 已写入 checkpoint，尚无完整通过回执。 | 同一配置安装启用四插件后真正退出和重启。欢迎页就绪时检查编辑器数和资源请求均为零。打开 Word 后仅有 Word 的编辑器及 WASM。补测其它插件首次使用、恢复上次打开的标签、启停和独立窗口，测启动耗时。 |
+| Visio 双击 draw.io 图形编辑时乱跳，菜单出现在画布下方 | 179 通过 Linux、Windows、macOS native。系统指针打开顶层菜单及子菜单，双击图形修改标签，检查位置和文件。 | 最终候选复跑 179；核对缩放、滚动、窗口尺寸变化后的菜单位置、编辑框位置、Esc、焦点和保存重开。 |
+| Notepad 左上方“Notepad”独占一行，横向菜单希望改成“三” | `2392504c5` 移除独立标题，`0ac7edec1` 把常用菜单归入左端“三”。108 已在 Linux native 验证工作区首行布局，回执为 `receipt-run-20261204-124800-182728739`。 | 从空工作区、已有文件和新标签进入，验证首行位置、窄窗口、分类及键盘导航。Office 四应用及 Visio 同样复验左端“三”、子菜单和上移后的工具栏。 |
+| Notepad 像 Notepad++ 一样高亮，按文件名自动选语言 | `d51c38a32` 复用 Code Workspace 语法，提供自动、手动选择。109 覆盖自动识别与切换，110 的 Linux native 已验证全部 16 种已打包语法的实际着色。 | 最终候选重跑 108～110，检查文件名识别、手动覆盖后回自动、未知扩展名回普通文本，以及中文输入。 |
+
+### 已有回执如何复核
+
+- Linux 原路径保存三项的回执为 `receipt-run-20261205-012314-125110290`。共享 PDF 为 `receipt-run-20261205-080923-758166781`。Visio 为 `receipt-run-20261204-211410-171504933`。新版 Word、Excel 分别为 `receipt-run-20261205-084903-472694432`、`receipt-run-20261205-085106-951128690`。Notepad 16 种语法为 `receipt-run-20261204-132736-234116703`。本地回执按 ID 识别，换机器后可用相同用例重新生成。
+- GitHub `47387779142` 第二次尝试使用 `484015e29`。原路径保存和 Visio 专项在 Windows、macOS 通过，**整个工作流失败**。八个分片汇总为 Windows 96 通过、36 失败，macOS 93 通过、38 失败。该运行的 PDF 用例早于共享编辑器改动。[保存与 Visio 的运行](https://github.com/engcapa/taomni/actions/runs/47387779142)
+- GitHub `47452786107` 使用 `c3e3105dd`。交接时已经读取 Windows 分片 1 的 178 通过结果。接手时查最终结论，下载 macOS 对应分片的 `summary.json` 和 `runner_receipt.json`，按用例、SHA 核对。该次运行早于字体、语言和冷启动新用例。[共享 PDF 的运行](https://github.com/engcapa/taomni/actions/runs/47452786107)
+
+## 下一步待办，按生产验收顺序
+
+### 1. 跑通手测问题的专项
+
+- [ ] 用同一候选构建 QA release 核心和四个独立签名模块，补齐 PDF 生产构建及签名包。确认包版本、源 SHA、平台、摘要和 detached 签名，使用独立测试配置走商店安装、启用，再从文件浏览器开原件。此前暂停时中断的构建与用例均需重新取得回执。
+- [ ] 先跑 177，复现“折叠 → 展开 → 命令恢复可用 → 保存重开”。失败时比对三张截图与布局 JSON。175、176 用相同方法复查。完成 178 的语言切换和多文档操作，覆盖两个目录下的同名文档、重开同一路径、快速交替切换、关闭有未保存修改的标签和取消另存。
+- [ ] 跑 180、181、182。181 的第一次执行已打开真实文件，随后测试代码从错误的上下文读取 fixture。checkpoint 已改读 `ctx.fixture_context.values`，修正后尚无通过回执。字体专项目前声明 Linux、Windows。在其他系统接手可运行当地适用用例，将 Windows 字体误报保留给真实 Windows QA。查明字体或排版失败与测试取值失败的区别，并保留 UI 与引擎两类证据。
+- [ ] 运行生命周期 Rust 专项和并发 native 重现。逐个确认上表症状在最终 QA 包中消失。跟随系统语言与显式切换分开实测。把启动、字体和 PDF 的原始耗时与同机基线进行配对比较。
+
+### 2. 恢复旧版行为覆盖，补齐 WPS 和 Microsoft 365 对照
+
+- [ ] 从两次托管运行的每个分片提取失败与跳过项，记录用例、失败步骤、截图、预期业务结果和归属。已知旧选择器包括 `taoffice-word-edit`、`taoffice-ppt-preview`、`taoffice-pdf-password`。将操作迁到真实 Craft 菜单、功能区、画布、系统键鼠，保留磁盘读回、重开及未改内容断言。遇到确实缺失的产品能力，补实现并重跑。不得删除用例、改为跳过或把验收降为“编辑器已显示”。
+- [ ] 优先迁移上次两个系统共同失败的 36 项。Word 为 054、102、104、112、114、119、140、150；Excel 为 073、090、094、098、106 和 `TC-UIC-DLG-excel-find-native`；PPT 为 040、060、069、071、076、078、082、084、086、088、096、142，以及 `TC-UIC-DLG-ppt-picture-align-native`、`TC-UIC-DLG-ppt-slide-show-native`；PDF 为 034、074、080、092、100，以及 `TC-UIC-DLG-pdf-protection-native`、`TC-UIC-DLG-pdf-split-native`；跨模块工作区为 125。macOS 另有 `TC-EXPLORER-013` 和 `TC-MOBILE-013`，分别核查编辑器多一行和控制状态偏差，保留可复现证据。
+- [ ] 按 v2 §6/§8 和各原型建立“设计条目 → 参照截图/操作 → 当前用例 → native 回执 → 缺口”对照。固定源文件、窗口尺寸、缩放、字体和选区，分别保存参照与 TaOffice 的操作前后截图。对下表每个场景登记已有 case ID，缺项新增 native case；逐项核对完整的 AC 和 V 清单。对每条缺口记录负责模块、修复提交、对应平台和可重复验证的完成条件。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html) · [恢复原型](taoffice-prototype-recovery.html)
+
+| 验收对象 | 本机 native 必测业务结果 |
+| --- | --- |
+| Word | 中文 IME、跨段选择、样式、查找替换、批注、表格、图片和文本框、节与分页、打印预览。读回内容和锚点，保留原有媒体、字段与复杂对象，重开后继续编辑。 |
+| Excel | 输入、公式及跨表引用、选区与键盘、表签、行列插删、剪贴板、合并拆分、格式、冻结、筛选排序、图表和数据透视。检查离屏单元格、公式缓存、合并范围和媒体。用 WPS/Excel 再编辑并复存。 |
+| PPT | 文本和图片、缩放命中、形状及连接器、层级、页面重排及隐藏/取消隐藏、母版、版式、备注、切换、动画和放映。按 presentation 关系解析实际页序，验证撤销、保存、重开和放映。 |
+| PDF | 多文档、选择和标注、表单、页面操作、拆分、加密、涂黑/清理及离线 OCR。读回页序、字段、批注和保护状态，检查永久涂黑后的可提取内容，保留源文件与预期副本。 |
+| 工作区及格式边界 | 新建各支持模板、中文命名、同名冲突、禁用插件、双击首开、原件/副本与取消、只读来源、旧格式转换与宏/签名保留。按真实声明检查 DOC/RTF/ODT、XLS/XLSM、PPT/ODP 等兼容路径。 |
+| 数据与恢复 | 保存中外部修改、文件被锁、无写权限、空间不足、超限、连续保存、双窗口冲突、写入中断、重启后恢复、禁用/卸载/升级后数据所有权。用独立解析器核对原件、备份、草稿和副本。既有 Craft 的关闭保护和崩溃后自动草稿是两项能力，后者仍需交付并验收。 |
+| 其它模块与桌面交互 | 复验 Visio 的真实图形及菜单、Project 的交换文件/甘特图、Image 和关联文件打开，按 v2 补原应用继续编辑证据。逐个新控件检查键盘、IME、焦点、忙/错/禁用、浅深主题、字号端点、独立窗口。通过平台原生入口检查 Ctrl/Cmd 快捷键及 macOS 应用菜单。 |
+
+- [ ] 对独立工作区和文件浏览器新建补足 native 对照。覆盖所有已声明模板的上下文菜单、命名/取消、中文输入、同名处理、实际写入目标目录、关联模块可打开并保存。130 已有 browser 用例，须核对对应 native 业务结果。
+- [ ] 按 v2 的 AC-07/08 核对归档和其它文件消费者受核心变更的影响。验证支持格式的列出/解压、新建或保存副本、密码错误、取消及恢复。复核 Image、Video 等共享宿主消费者的打开、关闭、禁用及主视图交互。AC-13/14/17 记录 Project 交换文件、Visio 和 diagrams.net 可继续编辑的范围及原应用证据。
+- [ ] 按 AC-09/10 复验 Vault 原件备份、时间线、恢复、跨窗口互斥及崩溃草稿。核对升级前创建的数据、禁用后重新启用、卸载保留数据及用户明确删除的边界。按 AC-11/12 检查旧格式的可编辑/只读提示、转换后的保存目标、含宏内容及签名状态。
+
+### 3. 本机 native 全面通过后才允许推送
+
+**专项 175～182 只是起点。本机必须全面运行最终候选上适用的全部 TaOffice native 用例、Notepad 和文件浏览器关联用例、受影响的核心及模块生命周期/恢复用例、`ui-contract` 与完整 `crash-regression`。** 实际从用例目录、功能清单、CI 策略取选集并保存清单。逐项对应需求，补足缺少的 case。每个适用用例取得真实通过回执。失败、意外跳过、缺少回执或选集遗漏，均须在推送前处理。仅限特定系统的行为明示平台，留给相应系统实测。[native 指南](../.agents/skills/qa-ui-auto/references/native-testing.md) · [崩溃回归选集](../qa-ui-auto-tests/ci/crash-regressions.md) · [功能清单](../qa-ui-auto-tests/feature-list.md)
+
+1. 使用仓库 QA 工具，按本机系统配置 Python 模块查找路径、签名 fixture 与桌面驱动。构建命令为 `python .agents/skills/qa-ui-auto/scripts/native_build.py --release`。开发中先复用匹配构建跑受影响的用例，最终依据源码和包身份复核。浏览器预览和 dry-run 只用于定位或检查用例。
+2. 例如 `python -m qa_ui_auto run --mode native --filter TC-TAOFFICE-177 --require-pass` 可单跑 PPT。用相同入口分批跑完整适用选集，并单独核对 `--tag ui-contract` 与 `--tag crash-regression`。对每项用户手测问题保留截图、真实文件副作用和 `assert_no_runtime_errors`。保存源码 SHA、核心及模块身份、case/选集摘要、平台、回执和分片汇总。
+3. 按 v2 V-05 用相同条件测基线和候选的 p50/p95。至少包括冷启动、首次到可编辑、输入/滚动到首帧、保存到落盘、PDF 切换、连续开关内存和大文件。核对 v2 预算，如首次可编辑 p95 相对基线 +200 ms 以内、输入首帧 p95 ≤33 ms、≤10 MB 文档持久保存 p95 ≤800 ms、适用 RPC 往返 p95 ≤120 ms、连续开关标签 20 次后的常驻内存增幅 ≤15%。使用真实时间边界，单步自动化等待时长另记。
+4. 每完成一项修复、用例迁移或验证批次就做本地 Conventional Commit checkpoint，记录证据与余项。提交前跑 `pnpm check:refactor`、相关单测、`python -m qa_ui_auto audit --gate`，按改动更新模块清单、测试与 testid 目录、迁移/备份 fixture、签名构建输入。及时清理已核验的下载压缩包、临时测试配置及过期产物，保留回执、关键截图、失败件、必要的读回文件和摘要。
+
+### 4. 跨平台与生产发布
+
+- [ ] 本机上述选集全绿后推送带 checkpoint 的分支，用同一 SHA 触发 `.github/workflows/qa-ui-auto-platforms.yml`。首轮指定 `scope=selected`、`head=<候选完整 SHA>`、`platforms=windows,macos`、`modes=native`、`native_release=true`，通过 `case_ids` 或标签传递完整受影响选集。随后按 v2 V-03 补齐发布适用的托管平台、架构和 browser/native 矩阵。逐片核对记录，修复后回到本机重跑并提交新 checkpoint，再验证该 SHA。
+- [ ] 用 WPS 和 Microsoft 365 原应用打开候选的保存件，检查修复提示、可编辑性、打印/放映、未改内容，再复存并独立读回。设计中依赖 Microsoft Project、Visio 等原应用的 AC 逐项保留证据；缺少对应应用或系统时登记待办，安排可用平台完成。
+- [ ] 按 v2 V-06 和仓库 G1～G11 补齐同源 GitHub 发布回执，覆盖宿主签名与系统权限、Windows 保护、Linux noexec、帧性能、强退清理、启停、包/目录防篡改、core-only 依赖、RPC、profile 与 re-exec。走真实安装、升级、回退和数据恢复，验证独立插件版本与旧 core/模块兼容范围。每个门禁记录候选 SHA、runner、包身份及原始证据。[模块化发布要求](../AGENTS.md)
+- [ ] 按变更归属复核 core 和插件发布 workflow。核心及模块一起变更时，在同一草稿发布核对两套资产。每个模块声明的平台均应有独立包、签名与 SHA256SUMS。验证升级目录序号、保留其它模块与 legacyUpgrade 名册、核心安装包及更新签名。先上传并验证所有引用资产，再发布签名 `modules.json` 和 `latest.json`。完成安装升级回验、最终回归汇总及回退验证后，按项目发布流程上生产。[模块发布工作流](../.github/workflows/release-modules.yml) · [批量模块发布工作流](../.github/workflows/release-modules-batch.yml)
