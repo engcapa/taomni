@@ -18890,7 +18890,7 @@ controls:
     kind: display
   - id: taoffice-craft
     selector: '[data-testid="taoffice-craft"]'
-    description: Hosts the signed Craft canvas. Word, Excel and PowerPoint save writable native documents at their opened paths from the toolbar and system shortcut. The PowerPoint ribbon gives space to the document when collapsed and restores working commands when expanded. PDF tabs share one editor and retain each document’s unsaved edits. All four editors follow the system’s language preferences until an explicit desktop language is selected. Switching language keeps the active document and its pending changes.
+    description: Hosts the signed Craft canvas. Word, Excel and PowerPoint save writable native documents at their opened paths from the toolbar and system shortcut. The PowerPoint ribbon gives space to the document when collapsed and restores working commands when expanded. PDF tabs share one editor and keep edits with their own documents during rapid switching. All four editors follow the system’s language preferences until an explicit desktop language is selected. Switching language keeps the active document and its pending changes.
     kind: display
   - id: document-original-save-notice
     selector: '[data-testid="document-original-save-notice"]'

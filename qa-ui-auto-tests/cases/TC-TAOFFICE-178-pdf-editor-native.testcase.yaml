@@ -6,8 +6,8 @@ native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-pdf, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
-ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
-timeout_sec: 300
+ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05, UI-TAB-03]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -44,9 +44,23 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="taoffice-craft"] iframe', equal: 1}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][title$="report.pdf"]', equal: 2}
+- click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
 - click: '[data-testid="explorer-workspace-tab"][data-active="false"][title$="report.pdf"]'
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- click: '[data-testid="viewer-close-cancel"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - click: '[data-testid="taoffice-craft"] iframe'
+- craft_save: copy
+- native_file_dialog: {kind: save, action: cancel}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/pdfcraft-edited.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/pdfcraft-edited.pdf', kind: pdfcraft-inserted-page}
@@ -62,17 +76,28 @@ verification:
   requirements:
   - id: editor-save
     ui_standard: [UI-OTH-03, UI-DLG-04, UI-MNU-05]
-    requirement: The installed editor retains edits when writing through the native picker.
-    actions: [21, 33, 36, 38, 39, 44, 46]
-    results: [22, 35, 37, 41, 43, 45, 47]
+    requirement: The installed editor retains edits when cancelling the native picker and writes the active document on retry.
+    actions: [21, 50, 51, 53, 54]
+    results: [22, 52, 55, 56, 57]
     checkpoints:
     - {step: 22, expectation: Choosing Edit → Pages → Insert blank page marks the document dirty.}
+    - {step: 52, expectation: Cancelling the picker preserves the dirty PDF and its edit.}
+    - {step: 55, expectation: The saved copy contains the inserted page.}
+    - {step: 56, expectation: The edited original retains its initial bytes.}
+    - {step: 57, expectation: The second same-named original retains its initial bytes.}
+  - id: shared-editor
+    ui_standard: [UI-DLG-04, UI-TAB-03]
+    requirement: Reopening and switching same-named PDFs manages each edit and releases the shared editor after the last close.
+    actions: [33, 37, 40, 41, 42, 44, 47, 58, 60]
+    results: [35, 39, 43, 46, 48, 59, 61]
+    checkpoints:
     - {step: 35, expectation: Both open PDFs share the same editor frame.}
-    - {step: 37, expectation: Selecting the first same-named tab restores its unsaved page edit.}
-    - {step: 41, expectation: The saved copy contains the inserted page.}
-    - {step: 43, expectation: The other same-named original retains its initial bytes.}
-    - {step: 45, expectation: Closing the edited tab leaves the second document ready in the same editor.}
-    - {step: 47, expectation: Closing the last PDF releases the shared editor.}
+    - {step: 39, expectation: Reopening the second path keeps exactly two PDF tabs.}
+    - {step: 43, expectation: Alternating selections renders the first PDF and its unsaved edit.}
+    - {step: 46, expectation: The unsaved-changes prompt focuses Cancel.}
+    - {step: 48, expectation: Cancelling close returns to the dirty document.}
+    - {step: 59, expectation: Closing the saved tab leaves the second document ready in the same editor.}
+    - {step: 61, expectation: Closing the last PDF releases the shared editor.}
   - id: live-editor-language
     ui_standard: [UI-MNU-05]
     requirement: Switching the desktop language updates the open editor menu and retains its pending edit.

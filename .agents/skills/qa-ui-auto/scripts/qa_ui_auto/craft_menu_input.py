@@ -98,6 +98,9 @@ def save(ctx, action):
     if platform.system() == "Darwin":
         from .office_macos import OfficeWindow
         window = OfficeWindow(ctx, SELECTOR)
+        if action == "copy" and window.box["title"] == "PdfCraft":
+            # Focus the PDF canvas within the foreign-origin WKWebView frame.
+            window.input(window.box["w"] / 2, window.box["h"] / 2)
         window.input(locations.get(action, 32), 18, "click" if action in locations else action)
     elif action in locations:
         from .native_click import native_click

@@ -19,7 +19,7 @@ class OfficeWindow:
         self.box = self.session.execute(f"""const el = document.querySelector('{selector}');
             if (el.getAttribute('sandbox') !== 'allow-scripts') throw Error('Unexpected sandbox');
             const r = el.getBoundingClientRect();
-            return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight}};""")
+            return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight,title:el.title}};""")
 
     def input(self, x, y, action="click"):
         box = self.box

@@ -26,6 +26,8 @@ function createWorkspace(surface) {
   const records = new Map();
   const requests = new Map();
   let port, selected, languages, next = 0;
+  let selectionVersion = 0;
+  let opening = 0;
   let accept, reject;
   const started = new Promise((resolve, fail) => { accept = resolve; reject = fail; });
   const timeout = setTimeout(() => reject(Error("PDF editor startup timed out.")), 60000);
@@ -57,6 +59,27 @@ function createWorkspace(surface) {
       wrapper.dataset.phase = !entry.activeInFrame && phase === "ready" ? "opening" : phase;
       showFrame(entry.activeInFrame && !["failed", "error"].includes(phase));
     }
+  }
+  function invalidateSelection() {
+    selectionVersion++;
+    if (selected) {
+      selected.activeInFrame = false;
+      wrapper.dataset.phase = selected.phase === "failed" ? "failed" : "opening";
+    }
+    showFrame(false);
+  }
+  function activateSelected() {
+    const target = selected;
+    if (opening || !target || target.doc === undefined) return;
+    const version = selectionVersion;
+    const current = () => version === selectionVersion && selected === target;
+    void send({ type: "activate", key: target.key, doc: target.doc }).then(() => {
+      if (!current()) return;
+      target.activeInFrame = true;
+      status(target, target.phase);
+    }).catch((error) => {
+      if (current()) status(target, "error", String(error.message ?? error));
+    });
   }
   function changed(entry) {
     if (entry.source.readOnly || entry.release || !entry.source.trackDraft) return;
@@ -160,30 +183,30 @@ function createWorkspace(surface) {
     attach(source, notify) {
       const entry = { key: crypto.randomUUID(), source, notify, phase: "opening", revision: 0 };
       records.set(entry.key, entry);
-      const open = started.then(async () => {
-        if (!records.has(entry.key)) return;
+      const read = Promise.resolve().then(async () => {
+        if (signal.aborted || !records.has(entry.key)) return;
         const file = await source.read();
         if (!file.size || file.size > (source.maxOpenBytes ?? MAX_OFFICE_BYTES)) throw Error("Document exceeds the opening limit.");
-        const bytes = await file.arrayBuffer();
-        if (!records.has(entry.key)) return;
-        if (selected) { selected.activeInFrame = false; showFrame(false); }
-        entry.doc = await send({ type: "open", key: entry.key, name: source.name, bytes }, [bytes]);
-        if (!records.has(entry.key)) {
-          await send({ type: "close", key: entry.key, doc: entry.doc });
-          return;
-        }
-        status(entry, "ready");
-
-      }).catch((error) => status(entry, "failed", String(error.message ?? error))).finally(() => {
-        if (selected && selected !== entry && selected.doc !== undefined) return activate(selected);
+        return file.arrayBuffer();
       });
-      function activate(target) {
-        return send({ type: "activate", key: target.key, doc: target.doc }).then(() => {
-          if (selected !== target) return;
-          target.activeInFrame = true;
-          status(target, target.phase);
-        }).catch((error) => status(target, "error", String(error)));
-      }
+      void Promise.all([started, read]).then(async ([, bytes]) => {
+        if (!records.has(entry.key)) return;
+        // PdfCraft activates a document when it opens it. Wait for pending
+        // opens before showing the document selected by the workspace tabs.
+        opening++;
+        invalidateSelection();
+        try {
+          entry.doc = await send({ type: "open", key: entry.key, name: source.name, bytes }, [bytes]);
+          if (!records.has(entry.key)) {
+            await send({ type: "close", key: entry.key, doc: entry.doc });
+          } else {
+            status(entry, "ready");
+          }
+        } finally {
+          opening--;
+          activateSelected();
+        }
+      }).catch((error) => status(entry, "failed", String(error.message ?? error)));
       return {
         language(preferences) {
           if (preferences === languages) return;
@@ -193,21 +216,19 @@ function createWorkspace(surface) {
           }).catch((error) => status(entry, "error", String(error.message ?? error)));
         },
         select(active) {
-          if (!active) {
-            if (selected === entry) { selected = null; showFrame(false); }
-            return;
-          }
-          selected = entry;
-          entry.activeInFrame = false;
-          showFrame(false);
-          wrapper.dataset.phase = "opening";
-          void open.then(() => { if (selected === entry && entry.doc !== undefined) return activate(entry); });
+          if (Boolean(active) === (selected === entry)) return;
+          selected = active ? entry : null;
+          invalidateSelection();
+          activateSelected();
         },
         retrySave: () => save(entry),
         close() {
           records.delete(entry.key);
           entry.release?.();
-          if (entry === selected) { selected = null; showFrame(false); }
+          if (entry === selected) {
+            selected = null;
+            invalidateSelection();
+          }
           if (records.size) {
             if (entry.doc !== undefined) void send({ type: "close", key: entry.key, doc: entry.doc }).catch(() => {});
             return;
