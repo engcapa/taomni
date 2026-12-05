@@ -5,6 +5,8 @@
 在 `feat/taoffice-craft-embed` 接续。旧格式转换这一批恢复了 Word DOC/ODT/RTF、PPT/ODP 的目标格式提示和保存副本入口。系统选择器取消后可再次保存，编辑过的标签在副本确认落盘后清除关闭保护。Word、Excel、PPT、PDF 的共享宿主候选版本依次为 **0.6.31、0.4.49、0.3.40、0.3.28**。
 
 - 053/054 和 059/060 已迁移到 Craft。Browser 校验实际下载的 OOXML，Native 使用签名模块、系统选择器、磁盘读回和重新打开。按 AC-12 和 UI-BTN-03、UI-FBK-02/03、UI-FND-03a/04/07a、UI-DLG-04/12、UI-FOC-02 和 UI-KEY-04/06 核对转换和另存。保留了原件摘要、未改表格及第二页或第二张幻灯片的断言。Word 转换稿内表格编辑和实际系统 IME 仍需补单独验证。[新版用例](../qa-ui-auto-tests/feature-list.md#f-fileopen-1)
+- 转换候选 `f64e30b38519d1bfce3c000e5d47c64a8fb568ed` 的 12 项前端单测、三项 OOXML 读回工具测试、TypeScript 检查、`check:refactor` 和 QA 目录审查通过。三端 Browser/Native 已提交，包含受影响专项、`ui-contract` 和完整 `crash-regression`。[转换候选运行](https://github.com/engcapa/taomni/actions/runs/47583810130)
+- 上一候选的 macOS Browser 分片在 PDF 预览构建步骤缺少 `wasm-bindgen`，该分片未生成用例回执。Browser 工作流现复用每次调用统一构建的 PDF 和 Excel WASM/JS 产物，由各平台按用例能力下载。待新运行确认。[构建失败](https://github.com/engcapa/taomni/actions/runs/47581696651/job/145872108622)
 - 前一候选 `e0d86ba12da8e391f96c86450f2c3b30ae17794d` 的 Linux、Windows、macOS Browser/Native 回归已提交。它绑定交接前版本，包含 062、178、180、184、185 和完整崩溃回归。[前一候选运行](https://github.com/engcapa/taomni/actions/runs/47581696651)
 - 原路径保存冲突与画布焦点修复分别在 `cf0832710`、`4e41869f9`。Word 062、Excel 184 和 PPT 185 已在 Linux 通过。当前仍须收齐三端同源运行结果，再推进草稿恢复、旧用例业务覆盖和最终发布验收。
 

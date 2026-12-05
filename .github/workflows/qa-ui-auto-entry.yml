@@ -942,13 +942,18 @@ jobs:
         with:
           name: runtime-${{ matrix.build_id }}-${{ inputs.artifact_key }}
           path: qa-ui-auto-report/native-runtime
-      - name: Build the TaOffice PDF module for browser preview
+      - name: Download the selected TaOffice PDF frontend for browser preview
         if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-pdf')
-        run: pnpm exec vite build --config src-tauri/plugins/taoffice-pdf/vite.config.ts
-
-      - name: Build the TaOffice Excel module for browser preview
+        uses: ./.github/actions/qa-download-artifact
+        with:
+          name: taoffice-pdf-browser-${{ inputs.artifact_key }}
+          path: src-tauri/plugins/taoffice-pdf/dist/frontend
+      - name: Download the selected TaOffice Excel frontend for browser preview
         if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-excel')
-        run: pnpm exec vite build --config src-tauri/plugins/taoffice-excel/vite.config.ts
+        uses: ./.github/actions/qa-download-artifact
+        with:
+          name: taoffice-excel-browser-${{ inputs.artifact_key }}
+          path: src-tauri/plugins/taoffice-excel/dist/frontend
       - name: Download the selected TaOffice Word frontend for browser preview
         if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-word')
         uses: ./.github/actions/qa-download-artifact
