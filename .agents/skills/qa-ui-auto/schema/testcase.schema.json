@@ -746,6 +746,10 @@
         },
         "assert_illustrated_picture": {"enum": [null, "metafiles", "groups"]},
         "assert_ppt_list_preview": {"type": "null"},
+        "replace_preview_file_fixture": {
+          "type": "object", "additionalProperties": false, "required": ["file", "copy_from"],
+          "properties": {"file": {"type": "string", "minLength": 1}, "copy_from": {"type": "string", "minLength": 1}}
+        },
         "assert_drawio_preview": {"enum": ["live", "split"]},
         "assert_drawio_roundtrip": {"enum": ["download", "save"]},
         "assert_download": {
@@ -2969,9 +2973,10 @@
     "host_write_file_arg": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "path",
-        "text"
+      "required": ["path"],
+      "oneOf": [
+        {"required": ["text"]},
+        {"required": ["copy_from"]}
       ],
       "properties": {
         "path": {
@@ -2980,6 +2985,10 @@
         },
         "text": {
           "type": "string"
+        },
+        "copy_from": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

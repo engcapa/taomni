@@ -18902,11 +18902,16 @@ controls:
   - id: taoffice-craft-copy
     selector: '[data-testid="taoffice-craft-copy"]'
     kind: interactive
+  - id: taoffice-craft-resolve-conflict
+    selector: '[data-testid="taoffice-craft-resolve-conflict"]'
+    description: Opens the pending save conflict when the editor no longer had focus at the time of the disk response.
+    kind: interactive
   - id: taoffice-document-save
     selector: '[data-testid="taoffice-document-save"]'
     kind: interactive
   - id: taoffice-document-save-conflict
     selector: '[data-testid="taoffice-document-save-conflict"]'
+    description: Offers a read-only view of the current disk bytes and a native chooser for exporting the unsaved draft.
     kind: display
   - id: taoffice-document-conflict-view
     selector: '[data-testid="taoffice-document-conflict-view"]'

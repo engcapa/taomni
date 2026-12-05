@@ -2,6 +2,7 @@ import { documentFonts } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftSnapshot } from "./craftSave.js";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
+import { DocumentSaveConflict } from "../ui/DocumentSaveConflict.jsx";
 import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -12,21 +13,25 @@ export function craftViewer(editor) {
   return function DocumentViewer(props) {
     const Compatibility = editor.compatibility;
     if (Compatibility && props.document.extension !== editor.extension) return <Compatibility {...props} />;
-    return <CraftDocument source={props.document} editor={editor} />;
+    return <CraftDocument source={props.document} editor={editor} active={props.active} />;
   };
 }
 
-function CraftDocument({ source, editor }) {
+function CraftDocument({ source, editor, active = true }) {
   const { locale } = i18n.useLocale();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const preferredLanguages = useRef(languages);
   preferredLanguages.current = languages;
   const zh = locale === "zh-CN";
+  const label = (chinese, english) => zh ? chinese : english;
   const frame = useRef(null);
   const session = useRef(null);
+  const activePane = useRef(active);
+  activePane.current = active;
   const [retry, restart] = useState(0);
   const [status, setStatus] = useState({ phase: "opening" });
   const [openError, setOpenError] = useState("");
+  const [saveConflict, setSaveConflict] = useState(null);
   useEffect(() => {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
@@ -57,20 +62,21 @@ function CraftDocument({ source, editor }) {
       if (!writable || !opened || !live()) return Promise.resolve(false);
       if (writing) return writing;
       if (request) return request.promise;
+      const focus = el.ownerDocument.activeElement;
       if (pending && pending.edit === revision) {
         const target = !copy && canSaveOriginal ? "original" : "copy";
         if (pending.target !== target) pending = { ...pending, target };
-        return write(pending);
+        return write(pending, focus);
       }
       let resolve;
       const promise = new Promise((done) => { resolve = done; });
       const timer = setTimeout(() => { settle(false); update("error", "The editor did not return a document."); }, 30000);
-      request = { promise, resolve, timer, copy };
+      request = { promise, resolve, timer, copy, focus };
       update("saving");
       port.postMessage({ type: "save" });
       return promise;
     }
-    async function write(snapshot) {
+    async function write(snapshot, focus) {
       while (writing) await writing;
       if (!live() || pending !== snapshot) return false;
       const preserveDraft = snapshot.target === "copy" && canSaveOriginal && Boolean(releaseDraft);
@@ -88,10 +94,23 @@ function CraftDocument({ source, editor }) {
         releaseDraft?.();
         releaseDraft = undefined;
         pending = null;
+        setSaveConflict(null);
         update("saved", path);
         return true;
-      }).catch((error) => { update("error", error.message ?? String(error)); return false; })
-        .finally(() => { writing = undefined; });
+      }).catch((error) => {
+        if (!live()) return false;
+        const message = error?.message ?? String(error);
+        if (snapshot.target === "original" && source.openDiskVersion && message.startsWith("conflict:")) {
+          const { activeElement, body } = el.ownerDocument;
+          const canFocus = activePane.current && (activeElement === focus || activeElement === body);
+          const opener = focus?.isConnected && focus !== body ? focus : el;
+          setSaveConflict({ source, returnFocus: canFocus ? opener : null });
+          update("dirty");
+        } else {
+          update("error", message);
+        }
+        return false;
+      }).finally(() => { writing = undefined; });
       writing = task;
       return task;
     }
@@ -148,7 +167,7 @@ function CraftDocument({ source, editor }) {
           }
           pending = { target, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes };
           if (request) clearTimeout(request.timer);
-          settle(await write(pending));
+          settle(await write(pending, request?.focus ?? el));
         } else if (data.type === "error") {
           throw new Error(data.message);
         }
@@ -166,6 +185,7 @@ function CraftDocument({ source, editor }) {
       el.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
     }
     session.current = { language: (value) => port?.postMessage({ type: "language", languages: value }), save, saveCopy: () => save(true) };
+    setSaveConflict(null);
     update("opening");
     view.addEventListener("message", connect);
     el.src = asset("./craft-editor.sandbox.html");
@@ -183,13 +203,25 @@ function CraftDocument({ source, editor }) {
   useEffect(() => { session.current?.language(languages); }, [languages]);
 
   const { phase, message } = status;
+  const conflict = saveConflict?.source === source ? saveConflict : null;
   return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
     style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
     <WorkspaceFileSlot embedded />
     <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
       style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
     {openError && <p role="alert">{openError}</p>}
-    {["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    {conflict && (active && conflict.returnFocus
+      ? <DocumentSaveConflict label={label} source={source} returnFocus={conflict.returnFocus}
+          saveCopy={() => session.current?.saveCopy() ?? false} saveError={phase === "error" ? message : ""}
+          onDismiss={() => {
+            setSaveConflict(null);
+            setStatus({ phase: "dirty" });
+          }} />
+      : <Button data-testid="taoffice-craft-resolve-conflict"
+          onClick={() => setSaveConflict({ source, returnFocus: frame.current })}>
+          {label("处理保存冲突…", "Resolve save conflict…")}
+        </Button>)}
+    {!conflict && ["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {phase === "error" && <Button onClick={() => { void session.current?.save(); }}>{zh ? "重试保存" : "Retry save"}</Button>}
       {phase === "error" && source.saveCopy && <Button data-testid="taoffice-craft-copy"
         onClick={() => { void session.current?.saveCopy(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}

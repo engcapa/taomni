@@ -28,7 +28,8 @@ def verify(ctx, args):
 
     session = ctx.session
     bounds = session.execute(f"""
-        const frame = document.querySelector({json.dumps(SELECTOR)});
+        const frame = [...document.querySelectorAll({json.dumps(SELECTOR)})]
+            .find(el => el.getClientRects().length > 0);
         const box = frame?.getBoundingClientRect();
         return box ? {{left: box.left, top: box.top, right: box.right, bottom: box.bottom,
             width: innerWidth, height: innerHeight}} : null;

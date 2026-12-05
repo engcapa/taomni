@@ -55,3 +55,20 @@ class HostWriteFileTest(TestCase):
     def test_missing_parent_is_not_created(self):
         with self.assertRaisesRegex(StepError, "cannot resolve"):
             self.write(self.case / "missing" / "file.txt")
+
+    def test_copy_preserves_binary_bytes(self):
+        source = self.case / "source.docx"
+        source.write_bytes(b"PK\x03\x04\x00\xff")
+        target = self.case / "target.docx"
+        run_native_step(self.ctx, "host_write_file", {"path": str(target), "copy_from": str(source)})
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+
+    def test_copy_rejects_a_source_outside_the_report(self):
+        external = self.root / "outside.docx"
+        external.write_bytes(b"external")
+        symlink = self.case / "source.docx"
+        symlink.symlink_to(external)
+        target = self.case / "target.docx"
+        with self.assertRaisesRegex(StepError, "copy_from must be a file inside report root"):
+            run_native_step(self.ctx, "host_write_file", {"path": str(target), "copy_from": str(symlink)})
+        self.assertFalse(target.exists())

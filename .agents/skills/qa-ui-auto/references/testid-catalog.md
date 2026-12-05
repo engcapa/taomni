@@ -2062,6 +2062,7 @@
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]` — alias
 - `[data-testid="document-original-save-notice"]` — display — F-FILEOPEN-1.document-original-save-notice
 - `[data-testid="taoffice-craft-copy"]` — interactive — F-FILEOPEN-1.taoffice-craft-copy
+- `[data-testid="taoffice-craft-resolve-conflict"]` — interactive — F-FILEOPEN-1.taoffice-craft-resolve-conflict
 - `[data-testid="taoffice-document-save"]` — interactive — F-FILEOPEN-1.taoffice-document-save
 - `[data-testid="taoffice-document-save-conflict"]` — display — F-FILEOPEN-1.taoffice-document-save-conflict
 - `[data-testid="taoffice-document-conflict-view"]` — interactive — F-FILEOPEN-1.taoffice-document-conflict-view

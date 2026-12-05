@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 let Viewer;
@@ -18,6 +18,20 @@ beforeAll(async () => {
 
 afterAll(() => vi.unstubAllGlobals());
 
+function mountViewer(source) {
+  const result = render(<Viewer document={source} active />);
+  const { container } = result;
+  const frame = container.querySelector("iframe");
+  const phase = () => container.querySelector("[data-testid=taoffice-craft]").dataset.phase;
+  const connect = vi.spyOn(frame.contentWindow, "postMessage").mockImplementation(() => {});
+  window.dispatchEvent(new MessageEvent("message", {
+    source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready",
+  }));
+  const [, , [port]] = connect.mock.calls[0];
+  const receive = (message) => act(async () => { port.postMessage(message); });
+  return { ...result, frame, phase, receive };
+}
+
 it("keeps an original's draft after writing a copy and commits the same snapshot when closing", async () => {
   const data = Uint8Array.of(80, 75);
   const release = vi.fn();
@@ -28,15 +42,7 @@ it("keeps an original's draft after writing a copy and commits the same snapshot
     saveCopy: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("revised.pptx"),
     saveOriginal: vi.fn(async ({ requestId, revision }) => ({ requestId, revision })),
   };
-  const { container, unmount } = render(<Viewer document={source} />);
-  const frame = container.querySelector("iframe");
-  const phase = () => container.querySelector("[data-testid=taoffice-craft]").dataset.phase;
-  const connect = vi.spyOn(frame.contentWindow, "postMessage").mockImplementation(() => {});
-  window.dispatchEvent(new MessageEvent("message", {
-    source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready",
-  }));
-  const [, , [port]] = connect.mock.calls[0];
-  const receive = (message) => act(async () => { port.postMessage(message); });
+  const { phase, receive, unmount } = mountViewer(source);
   try {
     await receive({ type: "opened" });
     await waitFor(() => expect(phase()).toBe("ready"));
@@ -55,6 +61,87 @@ it("keeps an original's draft after writing a copy and commits the same snapshot
     expect(release).toHaveBeenCalledTimes(1);
     expect(phase()).toBe("saved");
   } finally {
+    unmount();
+  }
+});
+
+it("opens the original save conflict dialog and keeps the draft through preview and copy retries", async () => {
+  const data = Uint8Array.of(80, 75);
+  const release = vi.fn();
+  const source = {
+    extension: "pptx",
+    name: "review.pptx",
+    trackDraft: vi.fn(() => release),
+    saveOriginal: vi.fn().mockRejectedValue("conflict: The document was replaced or modified on disk"),
+    openDiskVersion: vi.fn().mockResolvedValue(undefined),
+    saveCopy: vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("Disk full"))
+      .mockResolvedValueOnce("revised.pptx"),
+  };
+  const { frame, phase, receive, findByRole, getByRole, queryByRole, unmount } = mountViewer(source);
+  const save = () => receive({ type: "saveDocument", name: source.name, bytes: data.buffer });
+  try {
+    await receive({ type: "opened" });
+    await receive({ type: "edited" });
+    frame.focus();
+    await save();
+    const dialog = await findByRole("dialog", { name: "The disk version has changed" });
+    expect(document.activeElement).toBe(getByRole("button", { name: "View disk version" }));
+    fireEvent.keyDown(dialog, { key: "Escape", isComposing: true });
+    expect(dialog.open).toBe(true);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(frame);
+
+    await save();
+    fireEvent.click(getByRole("button", { name: "View disk version" }));
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+    expect(source.openDiskVersion).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+
+    await save();
+    const copy = getByRole("button", { name: "Save a copy…" });
+    fireEvent.click(copy);
+    await waitFor(() => expect(copy.disabled).toBe(false));
+    expect(queryByRole("dialog")).not.toBeNull();
+    fireEvent.click(copy);
+    expect((await findByRole("alert")).textContent).toContain("Disk full");
+    fireEvent.click(copy);
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+    expect(source.saveCopy.mock.calls).toEqual([[data], [data], [data]]);
+    expect(source.saveOriginal).toHaveBeenCalledTimes(3);
+    expect(release).not.toHaveBeenCalled();
+    expect(phase()).toBe("dirty");
+    expect(document.activeElement).toBe(frame);
+  } finally {
+    unmount();
+  }
+});
+
+it("leaves a delayed conflict in its tab without moving focus from another control", async () => {
+  let rejectSave;
+  const source = {
+    extension: "pptx",
+    name: "review.pptx",
+    trackDraft: vi.fn(() => vi.fn()),
+    saveOriginal: vi.fn(() => new Promise((_resolve, reject) => { rejectSave = reject; })),
+    openDiskVersion: vi.fn(),
+    saveCopy: vi.fn(),
+  };
+  const { frame, receive, getByRole, queryByRole, unmount } = mountViewer(source);
+  const outside = document.createElement("button");
+  document.body.appendChild(outside);
+  try {
+    await receive({ type: "opened" });
+    frame.focus();
+    await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(80, 75).buffer });
+    outside.focus();
+    await act(async () => { rejectSave(new Error("conflict: File changed")); });
+    expect(document.activeElement).toBe(outside);
+    expect(queryByRole("dialog")).toBeNull();
+    fireEvent.click(getByRole("button", { name: "Resolve save conflict…" }));
+    expect(getByRole("dialog")).toBeDefined();
+  } finally {
+    outside.remove();
     unmount();
   }
 });

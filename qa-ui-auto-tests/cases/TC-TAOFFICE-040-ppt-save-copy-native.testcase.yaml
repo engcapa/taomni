@@ -95,7 +95,7 @@ steps:
 - assert_craft_canvas_text:
     name: ppt-keyboard-undo
     contains: Ready after review
-    region: &review-cell {x: 818, y: 365, width: 188, height: 30}
+    region: &review-cell {x: 818, y: 365, width: 188, height: 45}
 - craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
 - assert_craft_canvas_text: {name: ppt-keyboard-redo, contains: 已审阅, language: chi_sim, region: *review-cell}
 - craft_canvas_point: {x: 143, y: 18}

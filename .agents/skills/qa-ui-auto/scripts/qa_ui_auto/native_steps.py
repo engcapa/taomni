@@ -725,62 +725,6 @@ def _native_set_writable(ctx: NativeStepContext, args: Any) -> str:
     return f"owner writable={writable} for {target} ({before:04o}->{observed:04o})"
 
 
-def _host_write_file(ctx: NativeStepContext, args: Any) -> str:
-    """Host-side external file mutation, scoped to the retained report root.
-
-    Simulates a real external editor/process changing a workspace file while
-    the app holds stale state (e.g. between a replace-in-files preview and
-    its commit). The write is unconditional bytes-in/bytes-out: the case
-    proves the app's reaction with the file-assertion verbs, never with this
-    verb's return value.
-    """
-    if not isinstance(args, dict) or not {"path", "text"} <= set(args):
-        raise StepError("host_write_file: expected {path, text}")
-    requested = Path(str(args["path"])).expanduser()
-    # Allow staging a new path (e.g. mixed-shape new file) as long as the
-    # parent exists inside the report root. Mutation of existing files keeps
-    # working; creation no longer fails with "cannot resolve".
-    try:
-        if requested.exists():
-            target = requested.resolve(strict=True)
-        else:
-            parent = requested.parent.resolve(strict=True)
-            target = (parent / requested.name).resolve(strict=False)
-    except OSError as exc:
-        raise StepError(f"host_write_file: cannot resolve {requested}: {exc}") from exc
-    report_root = ctx.case_dir.parent.resolve()
-    if not target.is_relative_to(report_root):
-        raise StepError(
-            f"host_write_file: target must stay inside report root {report_root}"
-        )
-    text = str(args["text"])
-    before = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
-    # Preserve declared LF bytes regardless of host newline translation.
-    payload = text.encode("utf-8")
-    target.write_bytes(payload)
-    after = hashlib.sha256(target.read_bytes()).hexdigest()
-
-    artifact = ctx.case_dir / "native-host-write-observations.json"
-    observations: list[dict[str, Any]] = []
-    if artifact.exists():
-        try:
-            loaded = json.loads(artifact.read_text(encoding="utf-8"))
-            if isinstance(loaded, list):
-                observations = loaded
-        except (OSError, json.JSONDecodeError):
-            observations = []
-    observations.append({
-        "platform": platform.system().lower(),
-        "path": str(target),
-        "byteLength": len(payload),
-        "sha256Before": before,
-        "sha256After": after,
-        "verifiedAtUnixMs": int(time.time() * 1000),
-    })
-    artifact.write_text(json.dumps(observations, indent=2, sort_keys=True), encoding="utf-8")
-    return f"host wrote {target} ({len(payload)} bytes, sha256 {after[:12]})"
-
-
 def _command_output(command: list[str]) -> str:
     result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=remaining_timeout(30))
     if result.returncode != 0:
@@ -1885,7 +1829,9 @@ def _do_host_delete_file(ctx: NativeStepContext, args: Any) -> str:
 
 @_verb("host_write_file")
 def _do_host_write_file(ctx: NativeStepContext, args: Any) -> str:
-    return _host_write_file(ctx, args)
+    from .steps.host_files import write_host_file
+
+    return write_host_file(ctx.case_dir, args)
 
 
 def _host_delete_file(ctx: NativeStepContext, args: Any) -> str:

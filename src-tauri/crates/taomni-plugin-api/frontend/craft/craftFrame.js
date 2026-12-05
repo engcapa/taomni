@@ -30,6 +30,10 @@ export function connectCraft(app, init, fonts) {
       return languageChange;
     }
     let started = false;
+    // Returning focus to the iframe can leave its body as the focused DOM node.
+    window.addEventListener("focus", () => {
+      if (started && document.activeElement === document.body) canvas.focus({ preventScroll: true });
+    });
     const fontRequests = new Map();
     const attempted = new Set();
     async function loadFont(family) {
