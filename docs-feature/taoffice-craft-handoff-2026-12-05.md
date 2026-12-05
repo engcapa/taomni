@@ -6,8 +6,9 @@
 
 - `7db9ba182` 接入 Craft 编辑器内打开文件的工作区标签、更新 Word/Excel/PPT 的功能区布局，并修复 Word 隐式东亚字形回退。Word 0.6.27、Excel 0.4.44、PPT 0.3.36、PDF 0.3.26 属于这批候选。
 - Windows 已用用户提供的 DOCX 副本复现并验证字体修复。旧版 `29b4fb411` 报告 Aptos 缺失，候选版的引擎报告为空，第一页渲染可识别中文。TC-TAOFFICE-181、182 也已通过该候选的字体专项。原件 SHA-256 与输入副本相同。证据保存在本机 `D:/tqa/craft-dec05/baseline`、`local-word-sample` 和 `focus`。隔离 QA 核心使用本地测试签名公钥，候选分支保留发布信任配置。
-- Windows 的 175～179 已通过。Word、Excel 与 PPT 已实测两种功能区布局、原路径保存和工作区标签。PDF 同名文件各有工作区标签，切换保留 PDF 批注状态，两个原件的字节保持一致。回执见本机 `D:/tqa/craft-dec05/focus-tabs`、`focus-remaining`、`ppt-recheck`。这些目录也保留了更早的失败和仍待迁移的场景。
-- 180 已确认正常退出、重启和四模块启用后欢迎页为空。WebView2 未提供签名资源的 Resource Timing 条目。新的 QA 核心记录平台协议实际提供的 Office 资源，用例同时检查画布与协议记录。
+- Windows 的 175～179 已通过。Word、Excel 与 PPT 已实测两种功能区布局、原路径保存和工作区标签。PDF 同名文件各有工作区标签，切换保留插入的 PDF 页面，两个原件的字节保持一致。回执见本机 `D:/tqa/craft-dec05/focus-tabs`、`focus-remaining`、`ppt-recheck`。这些目录也保留了更早的失败和仍待迁移的场景。
+- 180 已通过本机 Windows QA Release。正常退出和重新启动后，欢迎页有零个 Office 画布和零次 Office 资源请求。通过文件浏览器打开 Word 后，协议只提供 Word 的 `index.js`、沙盒 HTML 和 WASM。证据见 `D:/tqa/craft-dec05/startup-native/run-20261205-140721-981221600`，回执 ID 为 `receipt-run-20261205-140721-981221600`。该轮从 `f63736665` 构建，运行使用了 180 的 YAML 引号修正。核心 SHA-256 为 `92a9829150ac38acb153fb25d49e96b3a8bbb75236ad0397eb35c81078ac2c0b`。
+- Windows 完整选集的前两组各跑了 47 个用例，各有 29 通过、18 失败、0 跳过。当前候选的 175、176 和 179 均通过。两组原始回执与摘要位于本机 `D:/tqa/craft-dec05/windows-native-shard-1/run-20261205-140837-605531700` 和 `windows-native-shard-2/run-20261205-143838-804592700`。选集 `D:/tqa/craft-dec05/windows-native-f63736665.json` 的 SHA-256 为 `28d3592c8e7bff9345f9095dd90ba9c0425b56cfb40f2cc54b15deab4cd7396c`。两组运行时均使用上述核心，GitHub 验收仍待 Windows 选集通过。
 
 - PPT 功能区展开修复在 `666aad2e3`，`fe57411fb` 补了保存重开后二次折叠的验证。PDF 标签与共享编辑器同步修复在 `29b4fb411`。最初的交接 checkpoint 更新 `TC-TAOFFICE-180`，加入退出确认和 Vault 按需解锁。
 - 最近的 GitHub 基线为 `ffda56bc7`。Windows 的 Word 和 PPT 中文字体专项通过，三系统冷启动用例停在退出确认，macOS 的 PDF 另存仍停在系统保存面板。最终候选需取得同源回执。[GitHub 基线运行](https://github.com/engcapa/taomni/actions/runs/47465856602)
