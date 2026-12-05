@@ -4,10 +4,10 @@
 
 在 `feat/taoffice-craft-embed` 接续。旧格式转换这一批恢复了 Word DOC/ODT/RTF、PPT/ODP 的目标格式提示和保存副本入口。系统选择器取消后可再次保存，编辑过的标签在副本确认落盘后清除关闭保护。Word、Excel、PPT、PDF 的共享宿主候选版本依次为 **0.6.31、0.4.49、0.3.40、0.3.28**。
 
-- 053/054 和 059/060 已迁移到 Craft。Browser 校验实际下载的 OOXML，Native 使用签名模块、系统选择器、磁盘读回和重新打开。按 AC-12 和 UI-BTN-03、UI-FBK-02/03、UI-FND-03a/04/07a、UI-DLG-04/12、UI-FOC-02 和 UI-KEY-04/06 核对转换和另存。保留了原件摘要、未改表格及第二页或第二张幻灯片的断言。Word 转换稿内表格编辑和实际系统 IME 仍需补单独验证。[新版用例](../qa-ui-auto-tests/feature-list.md#f-fileopen-1)
-- 转换候选 `f64e30b38519d1bfce3c000e5d47c64a8fb568ed` 的 12 项前端单测、三项 OOXML 读回工具测试、TypeScript 检查、`check:refactor` 和 QA 目录审查通过。三端 Browser/Native 已提交，包含受影响专项、`ui-contract` 和完整 `crash-regression`。[转换候选运行](https://github.com/engcapa/taomni/actions/runs/47583810130)
-- 上一候选的 macOS Browser 分片在 PDF 预览构建步骤缺少 `wasm-bindgen`，该分片未生成用例回执。Browser 工作流现复用每次调用统一构建的 PDF 和 Excel WASM/JS 产物，由各平台按用例能力下载。待新运行确认。[构建失败](https://github.com/engcapa/taomni/actions/runs/47581696651/job/145872108622)
-- 前一候选 `e0d86ba12da8e391f96c86450f2c3b30ae17794d` 的 Linux、Windows、macOS Browser/Native 回归已提交。它绑定交接前版本，包含 062、178、180、184、185 和完整崩溃回归。[前一候选运行](https://github.com/engcapa/taomni/actions/runs/47581696651)
+- 053/054 和 059/060 已迁移到 Craft。Browser 校验实际下载的 OOXML，Native 使用签名模块、系统选择器、磁盘读回和重新打开。按 AC-12 和 UI-BTN-03、UI-FBK-02/03、UI-FND-03a/04/07a、UI-DLG-04/12、UI-FOC-02 和 UI-KEY-04/06 核对转换和另存。保留了原件摘要、表格及第二页或第二张幻灯片的断言。Word 转换稿内表格编辑和实际系统 IME 仍需补验证。[Word 054](../qa-ui-auto-tests/cases/TC-TAOFFICE-054-word-legacy-native.testcase.yaml) · [PPT 060](../qa-ui-auto-tests/cases/TC-TAOFFICE-060-ppt-legacy-native.testcase.yaml)
+- 转换提交 `f64e30b38519d1bfce3c000e5d47c64a8fb568ed` 的 12 项前端单测、三项 OOXML 读回工具测试、TypeScript 检查、`check:refactor` 和 QA 目录审查通过。构建修复提交 `a06cf1fdfffb2915e3a5ff494fa987bfd8d825e9` 的 15 项 CI 流水线契约通过，已发起三端同源验证并取消由其替代的转换候选运行。[已取消的运行](https://github.com/engcapa/taomni/actions/runs/47583810130)
+- `a06cf1fdf` 的 Browser 各平台 127 项，Native 为 Linux 和 Windows 各 142 项、macOS 139 项。选集包括 053/054、059/060、保存冲突、PDF、冷启动、联动专项、`ui-contract` 和完整 `crash-regression`。选集 SHA-256 为 `6d29062f25730dbedf389282c70384552fab49d46c1cc56e7a9faa8268cf9c8c`。继续跟进同源构建与分片。[三端运行](https://github.com/engcapa/taomni/actions/runs/47584223675) · [选集](https://github.com/engcapa/taomni/actions/runs/47584223675/artifacts/15959514104)
+- `e0d86ba12da8e391f96c86450f2c3b30ae17794d` 的三端 Browser 在 PDF 预览构建步骤缺少 `wasm-bindgen`，受影响分片无用例回执。新工作流统一构建 PDF 和 Excel WASM/JS，各平台按用例能力下载。该基线的三个 Browser 分片 6 已通过 `TC-FILE-OPEN-008`，用例摘要为 `2da0b275cd0c68c64d548737c1edfcdc9ef49748716da0bad661405f0f37b60a`。Native 核心三端均已构建，继续核对分片 062、178、180、184、185。[基线运行](https://github.com/engcapa/taomni/actions/runs/47581696651) · [PDF 构建失败](https://github.com/engcapa/taomni/actions/runs/47581696651/job/145872108622) · [Linux](https://github.com/engcapa/taomni/actions/runs/47581696651/artifacts/15960070519) · [Windows](https://github.com/engcapa/taomni/actions/runs/47581696651/artifacts/15959699440) · [macOS](https://github.com/engcapa/taomni/actions/runs/47581696651/artifacts/15959643367)
 - 原路径保存冲突与画布焦点修复分别在 `cf0832710`、`4e41869f9`。Word 062、Excel 184 和 PPT 185 已在 Linux 通过。当前仍须收齐三端同源运行结果，再推进草稿恢复、旧用例业务覆盖和最终发布验收。
 
 - Word、Excel、PPT 收到原路径写入冲突时复用共享对话框，可查看只读磁盘版本或另存当前稿。取消以及另存成功后，当前标签保留草稿和关闭保护。失焦期间收到冲突时，在原文档内提供处理入口。`TC-TAOFFICE-062` 从签名 WordCraft 打开文件，使用另一份有效 DOCX 复现冲突，并独立检查原件和副本。适用 UI 规则为 UI-FOC-02、UI-DLG-04/06/07/09 及 UI-KEY-02。原 062 的节方向、段距、增减缩进和功能区导航仍列在恢复覆盖待办。
@@ -104,7 +104,7 @@ python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selecti
 - [ ] 对照历史 Windows/macOS 共同失败的选集。034、040、102、112、125 已迁移并有 Windows 专项回执，仍须在最终候选复跑和完成跨平台验收。其余待核对用例包括 Word 054、071、104、114、119、140、150，Excel 073、090、094、098、106 和 `TC-UIC-DLG-excel-find-native`，PPT 060、069、076、078、082、084、086、088、096、142 及 Picture Align、Slide Show 两个 native 对话框用例，PDF 074、080、092、100 及 Protection、Split 两个 native 对话框用例。macOS 的 `TC-EXPLORER-013` 和 `TC-MOBILE-013` 分别核查编辑器多一行和控制状态偏差。[历史失败清单](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 - [ ] 按 v2 §6/§8 和各原型建立“设计条目 → 参照截图/操作 → 当前用例 → native 回执 → 缺口”对照。固定源文件、窗口尺寸、缩放、字体和选区，分别保存参照与 TaOffice 的操作前后截图。对下表每个场景登记已有 case ID，缺项新增 native case；逐项核对完整的 AC 和 V 清单。对每条缺口记录负责模块、修复提交、对应平台和可重复验证的完成条件。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html) · [恢复原型](taoffice-prototype-recovery.html)
 
-| 验收对象 | 本机 native 必测业务结果 |
+| 验收对象 | Native 必测业务结果 |
 | --- | --- |
 | Word | 中文 IME、跨段选择、样式、查找替换、批注、表格、图片和文本框、节与分页、打印预览。读回内容和锚点，保留原有媒体、字段与复杂对象，重开后继续编辑。 |
 | Excel | 输入、公式及跨表引用、选区与键盘、表签、行列插删、剪贴板、合并拆分、格式、冻结、筛选排序、图表和数据透视。检查离屏单元格、公式缓存、合并范围和媒体。用 WPS/Excel 再编辑并复存。 |
@@ -117,6 +117,7 @@ python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selecti
 - [ ] 对独立工作区和文件浏览器新建补足 native 对照。覆盖所有已声明模板的上下文菜单、命名/取消、中文输入、同名处理、实际写入目标目录、关联模块可打开并保存。130 已有 browser 用例，须核对对应 native 业务结果。
 - [ ] 按 v2 的 AC-07/08 核对归档和其它文件消费者受核心变更的影响。验证支持格式的列出/解压、新建或保存副本、密码错误、取消及恢复。复核 Image、Video 等共享宿主消费者的打开、关闭、禁用及主视图交互。AC-13/14/17 记录 Project 交换文件、Visio 和 diagrams.net 可继续编辑的范围及原应用证据。
 - [ ] 按 AC-09/10 复验 Vault 原件备份、时间线、恢复、跨窗口互斥及崩溃草稿。核对升级前创建的数据、禁用后重新启用、卸载保留数据及用户明确删除的边界。按 AC-11/12 检查旧格式的可编辑/只读提示、转换后的保存目标、含宏内容及签名状态。
+- [ ] 推进 066/067 的持久草稿。WordCraft 原生会话已有每次内容变化时递增的 `Session::rev()`，沙盒目前只传脏状态的变化。独立序列化应返回对应版本的 DOCX 字节，并沿用会话密码和现有 `createDocumentCheckpoint`。连续编辑期间须验证复用与更新回执，原件保存后仅清理已提交版本。用应用重启、另存取消、二次确认恢复与独立字节校验覆盖失败和重试。[恢复设计 §4.3](taoffice-redesign-v2.md#43-原路径保存与本地恢复) · [共享检查点](../src-tauri/crates/taomni-plugin-api/frontend/documentCheckpoint.js)
 
 ### 3. 完成最终候选的隔离 native 回归
 
