@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use font_kit::source::SystemSource;
 
+mod document_face;
+
 #[tauri::command]
 pub async fn list_system_fonts() -> Result<Vec<String>, String> {
     let families = tokio::task::spawn_blocking(|| {
@@ -25,7 +27,7 @@ pub async fn list_system_fonts() -> Result<Vec<String>, String> {
 }
 
 /// Resolve a family through the OS font collection. The renderer supplies a
-/// family name, never a filesystem path. Collections retain all their faces.
+/// family name. Collections supply the single face selected by the system.
 #[tauri::command]
 pub async fn read_system_font(family: String) -> Result<tauri::ipc::Response, String> {
     if family.is_empty()
@@ -37,20 +39,7 @@ pub async fn read_system_font(family: String) -> Result<tauri::ipc::Response, St
         return Err("Invalid font family".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        use font_kit::{family_name::FamilyName, properties::Properties};
-        let source = SystemSource::new();
-        let Ok(handle) = source.select_best_match(&[FamilyName::Title(family)], &Properties::new())
-        else {
-            return Ok(tauri::ipc::Response::new(Vec::new()));
-        };
-        let font = handle.load().map_err(|error| error.to_string())?;
-        let data = font
-            .copy_font_data()
-            .ok_or("The system font has no readable data")?;
-        if data.len() > 96 * 1024 * 1024 {
-            return Err("The system font exceeds 96 MiB".into());
-        }
-        Ok(tauri::ipc::Response::new(data.as_ref().clone()))
+        document_face::read(&family).map(tauri::ipc::Response::new)
     })
     .await
     .map_err(|error| error.to_string())?
