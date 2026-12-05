@@ -21,12 +21,12 @@ class OfficeWindow:
             const r = el.getBoundingClientRect();
             return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight,title:el.title}};""")
 
-    def input(self, x, y, action="click"):
+    def input(self, x, y, action="click", *, chords=()):
         box = self.box
         env = dict(os.environ, QA_HTML_APPLICATION=str(Path(self.session.application).resolve()),
                    QA_HTML_CLIENT_X=str(box["x"] + x), QA_HTML_CLIENT_Y=str(box["y"] + y),
                    QA_HTML_CLIENT_WIDTH=str(box["vw"]), QA_HTML_CLIENT_HEIGHT=str(box["vh"]),
-                   QA_WEBVIEW_POINTER_ACTION=action)
+                   QA_WEBVIEW_POINTER_ACTION=action, QA_WEBVIEW_KEYS=json.dumps(chords))
         subprocess.run(["osascript", "-l", "JavaScript", str(HERE / "html_preview_macos.js")],
                        env=env, check=True, capture_output=True, text=True, timeout=30)
         time.sleep(0.3)
@@ -53,7 +53,7 @@ class OfficeWindow:
 
 def ribbon_menu(ctx, app):
     window = OfficeWindow(ctx, CRAFT)
-    window.input(20, 51)
+    window.input(20, 18)
     point = window.label(app + "-menu", "File", lambda x, y: x < 160 and y < 140)
     window.input(*point)
     # The backstage page offers New/Open. A click outside the menu cannot pass this check.
@@ -65,7 +65,7 @@ def ribbon_menu(ctx, app):
 def edit(ctx, app, second=False):
     window = OfficeWindow(ctx, CRAFT)
     if app == "deckcraft":
-        window.input(258, 64)
+        window.input(225, 64)
     else:
         window.input(window.box["w"]/2, window.box["h"]/2, ("word-text" if app == "wordcraft" else "sheet-text") + ("-second" if second else ""))
     return "Edited the focused Office document using the OS input stream"

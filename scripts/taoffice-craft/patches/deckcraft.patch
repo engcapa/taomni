@@ -11,7 +11,7 @@ index 4f8d0f3..942afee 100644
   "eframe",
   "egui",
 diff --git a/apps/deckcraft-web/Cargo.toml b/apps/deckcraft-web/Cargo.toml
-index 9692c7c..67e062c 100644
+index 9692c7c..7603a3a 100644
 --- a/apps/deckcraft-web/Cargo.toml
 +++ b/apps/deckcraft-web/Cargo.toml
 @@ -16,6 +16,7 @@ path = "src/main.rs"
@@ -22,11 +22,25 @@ index 9692c7c..67e062c 100644
  deckcraft-ui-egui = { workspace = true }
  egui = { workspace = true }
  log = { workspace = true }
+@@ -28,4 +29,4 @@ eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+ wasm-bindgen = "0.2"
+ wasm-bindgen-futures = "0.4"
+ js-sys = "0.3"
+-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
++web-sys = { version = "0.3", features = ["Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
 diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
-index 1a6dc0a..042fe06 100644
+index 1a6dc0a..5dae2b4 100644
 --- a/apps/deckcraft-web/src/web.rs
 +++ b/apps/deckcraft-web/src/web.rs
-@@ -215,3 +215,15 @@ impl eframe::App for WebShell {
+@@ -90,6 +90,7 @@ pub fn start() {
+                         bridge.listen(cc.egui_ctx.clone());
+                     }
+                     let mut app = SlideApp::new(&cc.egui_ctx, platform).map_err(|error| std::io::Error::other(error.to_string()))?;
++                    app.services.choose_document = Some(choose_taoffice_document);
+                     app.services.presenter = crate::presenter::opener(&cc.egui_ctx);
+                     // In host mode the parent sends the presentation to edit; no sample meanwhile.
+                     if app_bridge.is_some() {
+@@ -215,3 +216,24 @@ impl eframe::App for WebShell {
          self.app.ui(ui);
      }
  }
@@ -41,6 +55,15 @@ index 1a6dc0a..042fe06 100644
 +#[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]
 +pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
 +    deckcraft_fonts::FontDb::global().add_named_font(bytes, family)
++}
++
++fn choose_taoffice_document() -> bool {
++    let options = web_sys::EventInit::new();
++    options.set_cancelable(true);
++    let Ok(event) = web_sys::Event::new_with_event_init_dict("taoffice:choose-document", &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
 diff --git a/craft-i18n.rev b/craft-i18n.rev
 index 2759ad3..f1add24 100644
@@ -198,23 +221,32 @@ index 0000000..75a8c95
 +	Slides	投影片
 +	Presentation	簡報
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index 71d5d03..70d3ccd 100644
+index 71d5d03..4f32d91 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
-@@ -429,9 +429,12 @@ impl SlideApp {
-         };
-         let page_scope = if show_page { show::SHOW_SCOPE } else { craft::menu::ribbon::BackstageCommands::SCOPE };
+@@ -431,7 +431,7 @@ impl SlideApp {
          let editor = !show_page && self.backstage.is_none() && self.session.active().is_some();
-+        // Each layout needs its own content measurement. Reusing the collapsed
-+        // slot can keep its short clip rect when the command row reappears.
-+        let ribbon_slot = if self.ui.ribbon_collapsed { "ribbon-collapsed" } else { "ribbon" };
          AppShell::new(WindowKey::main())
              .title_bar(|_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
 -            .top(Slot::new("ribbon").label("Ribbon").visible(editor).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::show(app, ui))
-+            .top(Slot::new(ribbon_slot).label("Ribbon").visible(editor).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::show(app, ui))
++            .top(Slot::new("ribbon").label("Ribbon").visible(editor && !self.ui.ribbon_collapsed).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::show(app, ui))
              .status(editor, |_| None, |ui, _, app| status::status_bar(app, ui))
              .page(
                  show_page || self.backstage.is_some(),
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index ff16797..159c797 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -306,6 +306,9 @@ impl SlideApp {
+ 
+     /// Pick a document or outline without borrowing a platform picker closure.
+     pub(crate) fn pick_and_open(&mut self) {
++        if self.services.choose_document.is_some_and(|choose| choose()) {
++            return;
++        }
+         self.queue_file_pick("document", FileOperation::Apply(purpose_of("document")));
+     }
+ 
 diff --git a/crates/ui-egui/src/i18n.rs b/crates/ui-egui/src/i18n.rs
 index 2b0f80b..3510e89 100644
 --- a/crates/ui-egui/src/i18n.rs
@@ -229,68 +261,145 @@ index 2b0f80b..3510e89 100644
  /// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
  #[derive(Clone, Copy)]
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 884254f..4b1d449 100644
+index 884254f..e85dfb1 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -193,15 +193,37 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+@@ -185,6 +185,26 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
+     }
+ }
+ 
++fn tab_menu(app: &mut SlideApp, ui: &mut Ui) {
++    let current = current_key(app);
++    ui.menu_button("☰", |ui| {
++        for entry in tab_entries(app) {
++            if ui.selectable_label(entry.key == current, tl!(entry.label)).clicked() {
++                match entry.key {
++                    TabKey::File => app.open_backstage(crate::backstage::Page::Home),
++                    TabKey::Tab(id) => {
++                        app.ui.tab = id.into();
++                        app.ui.ribbon_collapsed = false;
++                    }
++                }
++                ui.close();
++            }
++        }
++    }).response
++        .on_hover_text(tl!("Menu"))
++        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Menu")));
++}
++
+ /// Tab row and the ribbon card.
+ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+     let current = current_key(app);
+@@ -193,15 +213,19 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
      {
          app.ui.tab = id.into();
      }
 -    let tabs = tabs(app);
 -    let mut collapsed = app.ui.ribbon_collapsed;
-+    let entries = tab_entries(app);
-+    let collapsed = app.ui.ribbon_collapsed;
-+    let mut next_collapsed = collapsed;
      let qat_items = app.ui.qat.clone();
      let mut pick = None;
      let mut menu = |ui: &mut Ui, request: &RibbonMenuRequest, cx: &mut BodyCx<'_>| qat_menu(ui, request, cx, &qat_items, &mut pick);
 -    let output = Ribbon::new("Ribbon", &tabs, Bind::given(current))
 +    let output = ui.horizontal_top(|ui| {
-+        // Keep keyboard focus and the popup anchor when the shell changes slots.
-+        let controls = egui::UiBuilder::new().id(ui.ctx().viewport_id().0.with("taoffice-ribbon-controls"));
-+        ui.scope_builder(controls, |ui| {
-+            ui.menu_button("☰", |ui| {
-+                for entry in &entries {
-+                    if ui.selectable_label(entry.key == current, tl!(entry.label)).clicked() {
-+                        match entry.key {
-+                            TabKey::File => app.open_backstage(crate::backstage::Page::Home),
-+                            TabKey::Tab(id) => { app.ui.tab = id.into(); next_collapsed = false; }
-+                        }
-+                        ui.close();
-+                    }
-+                }
-+            }).response.on_hover_text(tl!("Menu"));
-+            if ui.button(if collapsed { "⌄" } else { "⌃" }).on_hover_text(tl!("Collapse Ribbon")).clicked() {
-+                next_collapsed = !collapsed;
-+            }
-+        });
++        if disclosure(ui, false).clicked() {
++            app.ui.ribbon_collapsed = true;
++            ui.ctx().request_repaint();
++        }
 +        let selected = current_key(app);
 +        // An empty tab slice draws just the bound tab's command row.
 +        ui.vertical(|ui| Ribbon::new("Ribbon", &[], Bind::given(selected))
          .id(ribbon_id())
          .look(RibbonLook::new(30, 17).tabs(3).row(22).arrow(10).one_line(8).body(RibbonBody::Card).untitled().fit(RibbonFit::Scroll))
 -        .minimised(Bind::bound(&mut collapsed))
-+        .minimised(Bind::given(collapsed))
          .context_menu(&mut menu)
          .show(ui, |row, key| match key {
              TabKey::Tab("Home") => home(app, row),
-@@ -225,9 +247,13 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+@@ -225,10 +249,8 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
              TabKey::Tab("Handout Master") => handout_master(app, row),
              TabKey::Tab("Notes Master") => notes_master(app, row),
              TabKey::File | TabKey::Tab(_) => {}
 -        });
 -    if collapsed != app.ui.ribbon_collapsed {
 -        app.ui.ribbon_collapsed = collapsed;
+-    }
 +        })).inner
 +    }).inner;
-+    if next_collapsed != collapsed {
-+        // The current pass belongs to the old slot. Draw the new layout on a
-+        // fresh pass so the shell records the correct height for both states.
-+        app.ui.ribbon_collapsed = next_collapsed;
-+        ui.ctx().request_repaint();
-     }
      if let Some(pick) = pick {
          if pick.remove {
+             let _ = qat::command(app, &json!({"remove": pick.id, "params": pick.params}));
+@@ -350,3 +372,22 @@ mod feature_name_tests {
+         assert_eq!(h.state().ui.tab, saved, "display words must not replace the saved key");
+     }
+ }
++
++pub(crate) fn disclosure(ui: &mut Ui, collapsed: bool) -> egui::Response {
++    let label = if collapsed { tl!("Expand Ribbon") } else { tl!("Collapse Ribbon") };
++    let id = ui.ctx().viewport_id().0.with("taoffice-ribbon-disclosure");
++    let response = ui.scope_builder(egui::UiBuilder::new().id(id.with(collapsed)), |ui| {
++        ui.add_sized([24.0, 24.0], egui::Button::new(if collapsed { "⌄" } else { "⌃" }))
++    }).inner.on_hover_text(label);
++    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
++    // Both positions can be drawn in the pass that restores the ribbon.
++    // Use separate widget ids so one click cannot activate both.
++    let focus = id.with(("focus", collapsed));
++    if ui.data_mut(|data| data.remove_temp::<bool>(focus).unwrap_or(false)) {
++        response.request_focus();
++    }
++    if response.clicked() {
++        ui.data_mut(|data| data.insert_temp(id.with(("focus", !collapsed)), true));
++    }
++    response
++}
+diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
+index 04d4460..65e621d 100644
+--- a/crates/ui-egui/src/ribbon/title_bar.rs
++++ b/crates/ui-egui/src/ribbon/title_bar.rs
+@@ -17,11 +17,16 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+     let title = if dirty { Title::unsaved(text).mark(UnsavedMark::Edited) } else { Title::new(text) };
+     let dark = app.ui.brightness == crate::state::Brightness::Dark;
+     let mut switch_appearance = false;
++    let mut expand = false;
++    let collapsed = app.ui.ribbon_collapsed && !app.backstage_open() && app.session.active().is_some();
+     // The bar under the OS frame still carries the document's title, centred.
+     TitleBar::new().title_when_native().show_titled(
+         ui,
+         title,
+-        |ui, _| super::qat::bar(app, ui),
++        |ui, _| {
++            super::tab_menu(app, ui);
++            super::qat::bar(app, ui);
++        },
+         |ui, _| {
+             // The icon names the appearance, so the button rests flat in both, as the old title bar's did: no on plate.
+             switch_appearance =
+@@ -33,8 +38,13 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+                 .show(ui);
+             Button::command(CommandRef::new("show.fromCurrent")).label(tl!("  Present  ").trim()).variant(Variant::PRIMARY).show(ui);
+             IconButton::command(Icon::Search.id(), "app.palette").label(tl!("Search commands")).show(ui);
++            expand = collapsed && super::disclosure(ui, true).clicked();
+         },
+     );
++    if expand {
++        app.ui.ribbon_collapsed = false;
++        ui.ctx().request_repaint();
++    }
+     if switch_appearance {
+         let _ = app.run("view.dark", json!({}));
+     }
+diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
+index 65d1e0e..7773b1f 100644
+--- a/crates/ui-egui/src/services.rs
++++ b/crates/ui-egui/src/services.rs
+@@ -1,6 +1,8 @@
+ /// The browser-owned connection to the presenter window.
+ #[derive(Default)]
+ pub struct Services {
++    /// Lets an embedding desktop workspace own File Open.
++    pub choose_document: Option<fn() -> bool>,
+     /// Presenter popup link; absent on native hosts.
+     pub presenter: Option<Box<dyn craft::web_host::link::WindowLink>>,
+ }
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 405196e..3e667ab 100644
 --- a/crates/ui-egui/src/theme.rs

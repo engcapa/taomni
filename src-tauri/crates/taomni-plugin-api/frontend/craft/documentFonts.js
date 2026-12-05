@@ -2,7 +2,16 @@ import { strFromU8, unzipSync } from "fflate";
 
 // The font table and theme alone often list every script Office supports.
 // Read references from the actual content first, including the document defaults.
-export function documentFontFamilies(bytes, extension) {
+const HANGUL = /\p{Script=Hangul}/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HAN = /[\p{Script=Han}\p{Script=Bopomofo}]/u;
+const fallbackFamilies = {
+  chinese: ["SimSun", "Microsoft YaHei", "Songti SC", "PingFang SC", "Noto Serif CJK SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei"],
+  japanese: ["Yu Mincho", "MS Mincho", "Hiragino Mincho ProN", "Hiragino Sans", "Noto Serif CJK JP", "Noto Sans CJK JP"],
+  korean: ["Malgun Gothic", "Batang", "Apple SD Gothic Neo", "Noto Serif CJK KR", "Noto Sans CJK KR"],
+};
+
+export function documentFonts(bytes, extension) {
   const files = [];
   let remaining = 12 << 20;
   const content = extension === "docx"
@@ -16,6 +25,7 @@ export function documentFontFamilies(bytes, extension) {
     return true;
   } });
   const names = new Set();
+  const scripts = new Set();
   function add(value) {
     const name = value?.trim();
     if (name && !name.startsWith("+") && name.length <= 128 && names.size < 64) names.add(name);
@@ -29,8 +39,13 @@ export function documentFontFamilies(bytes, extension) {
       } else if (["latin", "ea", "cs", "buFont"].includes(node.localName)
         || (node.localName === "font" && ["Hans", "Hant", "Jpan", "Hang"].includes(node.getAttribute("script")))) {
         add(node.getAttribute("typeface"));
+      } else if (node.localName === "t") {
+        const text = node.textContent;
+        if (HANGUL.test(text)) scripts.add("korean");
+        if (KANA.test(text)) scripts.add("japanese");
+        if (HAN.test(text)) scripts.add("chinese");
       }
     }
   }
-  return [...names];
+  return { families: [...names], fallbacks: [...scripts].map((script) => fallbackFamilies[script]) };
 }

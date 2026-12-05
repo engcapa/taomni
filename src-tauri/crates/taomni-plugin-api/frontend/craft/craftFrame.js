@@ -5,6 +5,7 @@ export function connectCraft(app, init, fonts) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
     window.removeEventListener("message", connect);
     const port = event.ports[0];
+    const enableDocumentOpen = connectCraftDocumentOpen(port);
     const models = new Map();
     if (app === "pdfcraft") {
       const fetch = window.fetch.bind(window);
@@ -30,14 +31,23 @@ export function connectCraft(app, init, fonts) {
     }
     let started = false;
     const fontRequests = new Map();
-    async function loadFonts(families) {
-      for (const family of families) {
-        if (fonts.hasDocumentFont(family)) continue;
-        const bytes = await new Promise((resolve) => {
-          fontRequests.set(family, resolve);
-          port.postMessage({ type: "font", family });
-        });
-        if (bytes) fonts.addDocumentFont(family, new Uint8Array(bytes));
+    const attempted = new Set();
+    async function loadFont(family) {
+      if (fonts.hasDocumentFont(family)) return true;
+      if (attempted.has(family)) return false;
+      attempted.add(family);
+      const bytes = await new Promise((resolve) => {
+        fontRequests.set(family, resolve);
+        port.postMessage({ type: "font", family });
+      });
+      return Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
+    }
+    async function loadFonts({ families, fallbacks }) {
+      for (const family of families) await loadFont(family);
+      for (const group of fallbacks) {
+        for (const family of group) {
+          if (await loadFont(family)) break;
+        }
       }
     }
     let serializing = false;
@@ -58,7 +68,7 @@ export function connectCraft(app, init, fonts) {
       const expected = file.name;
       languageReady = true;
       await updateLanguage();
-      if (fonts && file.families.length) await loadFonts(file.families);
+      if (fonts) await loadFonts(file.fontPlan);
       canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
       file = null;
       // ready means that the engine accepts bytes. Wait for its active document to change.
@@ -98,8 +108,9 @@ export function connectCraft(app, init, fonts) {
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
+          enableDocumentOpen(data.canOpen);
           languages = data.languages;
-          file = { name: data.name, bytes: data.bytes, families: data.families };
+          file = { name: data.name, bytes: data.bytes, fontPlan: data.fontPlan };
           await init({ module_or_path: data.wasm });
         } else if (data.type === "language") {
           languages = data.languages;

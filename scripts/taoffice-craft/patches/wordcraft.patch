@@ -1,8 +1,28 @@
+diff --git a/apps/wordcraft-web/Cargo.toml b/apps/wordcraft-web/Cargo.toml
+index 721ee5c..ae4378e 100644
+--- a/apps/wordcraft-web/Cargo.toml
++++ b/apps/wordcraft-web/Cargo.toml
+@@ -33,4 +33,4 @@ rfd = { workspace = true }
+ wasm-bindgen = "0.2"
+ wasm-bindgen-futures = "0.4"
+ js-sys = "0.3"
+-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
++web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index b6f765d..3c8deeb 100644
+index b6f765d..a641ad1 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
-@@ -671,3 +671,15 @@ fn mime_for(name: &str) -> &'static str {
+@@ -261,6 +261,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
+     let font_messages = messages.clone();
+     Services {
+         open_async: Some(Box::new(move |purpose: &str| {
++            if purpose == "document" && choose_taoffice_document() {
++                return;
++            }
+             let inbox = open_inbox.clone();
+             let ctx = ctx.clone();
+             let dialog = if purpose == "picture" {
+@@ -671,3 +674,24 @@ fn mime_for(name: &str) -> &'static str {
          _ => "application/octet-stream",
      }
  }
@@ -18,14 +38,155 @@ index b6f765d..3c8deeb 100644
 +pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
 +    wordcraft_fonts::FontDb::global().add_document_fonts(vec![(bytes, family.to_owned())])
 +}
++
++fn choose_taoffice_document() -> bool {
++    let options = web_sys::EventInit::new();
++    options.set_cancelable(true);
++    let Ok(event) = web_sys::Event::new_with_event_init_dict("taoffice:choose-document", &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
+diff --git a/crates/docx/src/lib.rs b/crates/docx/src/lib.rs
+index 41ba329..84648bc 100644
+--- a/crates/docx/src/lib.rs
++++ b/crates/docx/src/lib.rs
+@@ -63,7 +63,13 @@ pub fn read_with(bytes: &[u8], opts: &ReadOptions) -> Result<wordcraft_doc::Docu
+     let shared_opts =
+         craft_docx::ReadOptions { password: opts.password, chunks: opts.chunks.as_ref().map(|_| &bridge_importer as craft_docx::ChunkImporter) };
+ 
+-    let shared = craft_docx::read_with(bytes, &shared_opts)?;
++    let mut shared = craft_docx::read_with(bytes, &shared_opts)?;
++    // A package can leave every run font implicit while defining its body
++    // family in the theme. Inherit that family before WordCraft applies the
++    // Aptos default for newly created documents.
++    if shared.styles.default_chr.font.is_none() && !shared.settings.minor_font.is_empty() {
++        std::sync::Arc::make_mut(&mut shared.styles).default_chr.font = Some(shared.settings.minor_font.clone());
++    }
+     from_shared_model(shared)
+ }
+ 
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index 4db9a10..d234a46 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -339,6 +339,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
+             crate::rtl::root(ui, |ui| {
+                 ui.horizontal_centered(|ui| {
+                     ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
++                    crate::ribbon::tab_menu(app, ui);
+                     // AutoSave switch: greyed out, with the reason as its tooltip, when AutoSave can't
+                     // cover the document (#196, #176); clicking it then offers Save As where that helps.
+                     let block = app.autosave_block();
+@@ -384,6 +385,11 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
+                     }
+                     qat_end = if rtl { ui.min_rect().min.x } else { ui.min_rect().max.x };
+                     ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
++                        if app.ui.ribbon_collapsed && !app.session.view.read_mode
++                            && crate::ribbon::disclosure(ui, true).clicked()
++                        {
++                            let _ = app.run("ui.collapseRibbon", json!({}));
++                        }
+                         // The room left of the account button and its space, less the spaces between the
+                         // three controls and a gap from the Quick Access Toolbar.
+                         let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 813d239..271f606 100644
+index 813d239..ef833c2 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -135,266 +135,63 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -83,6 +83,66 @@ pub use tabs::{
+ use underline::{UNDERLINE_STYLES, underline_menu};
+ use view::{outlining, view};
+ 
++fn menu_tabs(app: &WordApp) -> Vec<(String, bool)> {
++    let user_tabs = app.session.ribbon.tabs();
++    // The tabs shown: File, the user's tabs in their order (Customize Ribbon, #379), then the
++    // contextual ones (the Outlining tab right after File). A contextual tab (Table, Picture
++    // Format) may be stored while the selection moved away, and a tab may have been hidden.
++    let mut tabs: Vec<(String, bool)> = vec![("File".to_string(), false)];
++    tabs.extend(user_tabs.iter().filter(|e| !e.hidden).map(|e| (e.name.clone(), e.custom)));
++    for ct in contextual_tabs(&app.session) {
++        if ct == "Outlining" {
++            tabs.insert(1.min(tabs.len()), (ct.to_string(), false));
++        } else if !tabs.iter().any(|(n, _)| n == ct) {
++            tabs.push((ct.to_string(), false));
++        }
++    }
++    tabs
++}
++
++pub(crate) fn tab_menu(app: &mut WordApp, ui: &mut Ui) {
++    let tabs = menu_tabs(app);
++    ui.menu_button("☰", |ui| {
++        for (name, custom) in &tabs {
++            let label = if *custom { name.as_str() } else { tl!(name) };
++            let response = ui.selectable_label(app.ui.tab == *name, label);
++            if app.ui.keytips == crate::keytips::Phase::Tabs {
++                crate::keytips::record_tab(response.rect, name, &app.ui.keytip_prefix, &mut app.keytip_rects);
++            }
++            if response.clicked() {
++                let _ = app.run("ui.tab", json!({"tab": name}));
++                if name != "File" { app.ui.ribbon_collapsed = false; }
++                ui.close();
++            }
++        }
++        ui.separator();
++        ui.add_enabled_ui(app.has_document(), |ui| {
++            if ui.button(tl!("Comments")).clicked() {
++                let _ = app.run("view.commentsPane", json!({}));
++                ui.close();
++            }
++            ui.menu_button(tl!("Editing"), |ui| {
++                for (mode, track) in [(tl!("Editing"), false), (tl!("Reviewing"), true)] {
++                    if ui.selectable_label(app.session.doc.settings.track_changes == track, mode).clicked() {
++                        let _ = app.run("review.trackChanges", json!({"value": track}));
++                        ui.close();
++                    }
++                }
++            });
++            if ui.button(tl!("Share")).clicked() {
++                let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
++                ui.close();
++            }
++        });
++        if ui.selectable_label(app.ui.ribbon_collapsed, if app.ui.ribbon_collapsed { tl!("Expand Ribbon") } else { tl!("Collapse Ribbon") }).clicked() {
++            let _ = app.run("ui.collapseRibbon", json!({}));
++            ui.close();
++        }
++    }).response
++        .on_hover_text(tl!("Menu"))
++        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Menu")));
++}
++
+ /// Draws the Read toolbar or the full ribbon, switching to and from the contextual Equation and
+ /// Outlining tabs and showing the available tab strip.
+ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -113,19 +173,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+     {
+         app.ui.tab = prev;
+     }
+-    // The tabs shown: File, the user's tabs in their order (Customize Ribbon, #379), then the
+-    // contextual ones (the Outlining tab right after File). A contextual tab (Table, Picture
+-    // Format) may be stored while the selection moved away, and a tab may have been hidden.
+     let user_tabs = app.session.ribbon.tabs().into_owned();
+-    let mut tabs: Vec<(String, bool)> = vec![("File".to_string(), false)];
+-    tabs.extend(user_tabs.iter().filter(|e| !e.hidden).map(|e| (e.name.clone(), e.custom)));
+-    for ct in contextual_tabs(&app.session) {
+-        if ct == "Outlining" {
+-            tabs.insert(1.min(tabs.len()), (ct.to_string(), false));
+-        } else if !tabs.iter().any(|(n, _)| n == ct) {
+-            tabs.push((ct.to_string(), false));
+-        }
+-    }
++    let tabs = menu_tabs(app);
+     {
+         let names: Vec<&str> = tabs.iter().map(|(n, _)| n.as_str()).collect();
+         let next = resolve_tab(&app.ui.tab, &names);
+@@ -134,267 +183,26 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+             app.ui.tab = next.to_string();
          }
      }
-     let (now, animate) = (ui.input(|i| i.time), app.animations_on());
+-    let (now, animate) = (ui.input(|i| i.time), app.animations_on());
 -    let leaving = {
 -        let user_names: Vec<&str> = user_tabs.iter().filter(|e| e.custom).map(|e| e.name.as_str()).collect();
 -        let contextual: Vec<(&str, usize)> = tabs
@@ -272,62 +433,21 @@ index 813d239..271f606 100644
 -                });
 -            })
 -        });
--    if app.ui.ribbon_collapsed {
--        return;
--    }
+     if app.ui.ribbon_collapsed {
+         return;
+     }
++    let (now, animate) = (ui.input(|i| i.time), app.animations_on());
      egui::Panel::top("ribbon")
--        .exact_size(CONTENT_H + LABEL_H + 10.0)
-+        .exact_size(if app.ui.ribbon_collapsed { 34.0 } else { CONTENT_H + LABEL_H + 10.0 })
+         .exact_size(CONTENT_H + LABEL_H + 10.0)
          .frame(
              egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 4 }).stroke(Stroke::new(1.0, t.border)),
          )
          .show(ui, |ui| {
 +            let rect = ui.max_rect();
-+            let mut opener = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
-+            opener.menu_button("☰", |ui| {
-+                for (name, custom) in &tabs {
-+                    let label = if *custom { name.as_str() } else { tl!(name) };
-+                    let response = ui.selectable_label(app.ui.tab == *name, label);
-+                    if app.ui.keytips == crate::keytips::Phase::Tabs {
-+                        crate::keytips::record_tab(response.rect, name, &app.ui.keytip_prefix, &mut app.keytip_rects);
-+                    }
-+                    if response.clicked() {
-+                        let _ = app.run("ui.tab", json!({"tab": name}));
-+                        if name != "File" { app.ui.ribbon_collapsed = false; }
-+                        ui.close();
-+                    }
-+                }
-+                ui.separator();
-+                ui.add_enabled_ui(app.has_document(), |ui| {
-+                    if ui.button(tl!("Comments")).clicked() {
-+                        let _ = app.run("view.commentsPane", json!({}));
-+                        ui.close();
-+                    }
-+                    ui.menu_button(tl!("Editing"), |ui| {
-+                        for (mode, track) in [(tl!("Editing"), false), (tl!("Reviewing"), true)] {
-+                            if ui.selectable_label(app.session.doc.settings.track_changes == track, mode).clicked() {
-+                                let _ = app.run("review.trackChanges", json!({"value": track}));
-+                                ui.close();
-+                            }
-+                        }
-+                    });
-+                    if ui.button(tl!("Share")).clicked() {
-+                        let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
-+                        ui.close();
-+                    }
-+                });
-+                if ui.selectable_label(app.ui.ribbon_collapsed, tl!("Collapse Ribbon")).clicked() {
-+                    let _ = app.run("ui.collapseRibbon", json!({}));
-+                    ui.close();
-+                }
-+            }).response.on_hover_text(tl!("Menu"));
-+            let bounds = ui.max_rect();
-+            let toggle = egui::Rect::from_min_size(egui::pos2(bounds.right() - 26.0, bounds.top() + 2.0), egui::vec2(24.0, 24.0));
-+            if ui.put(toggle, egui::Button::new(if app.ui.ribbon_collapsed { "⌄" } else { "⌃" })).on_hover_text(tl!("Collapse Ribbon")).clicked() {
-+                app.ui.ribbon_collapsed = !app.ui.ribbon_collapsed;
++            if disclosure(ui, false).clicked() {
++                let _ = app.run("ui.collapseRibbon", json!({}));
 +            }
-+            if app.ui.ribbon_collapsed { return; }
-+            let content = Rect::from_min_max(pos2((rect.left() + 38.0).min(rect.right()), rect.top()), pos2((rect.right() - 28.0).max(rect.left() + 38.0), rect.bottom()));
++            let content = Rect::from_min_max(pos2((rect.left() + 38.0).min(rect.right()), rect.top()), rect.max);
              // Bring newly selected ribbon content in from the side of its tab.
              let index = tabs.iter().position(|(name, _)| name == &app.ui.tab).unwrap_or(0);
              let (settled, direction) = tab_content_entry(ui.ctx(), &app.ui.tab, index, now, animate);
@@ -337,6 +457,29 @@ index 813d239..271f606 100644
              shifted.set_opacity(0.2 + 0.8 * settled);
              let ui = &mut shifted;
              // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
+@@ -517,3 +325,22 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+ 
+ #[cfg(test)]
+ mod tests;
++
++pub(crate) fn disclosure(ui: &mut Ui, collapsed: bool) -> egui::Response {
++    let label = if collapsed { tl!("Expand Ribbon") } else { tl!("Collapse Ribbon") };
++    let id = ui.ctx().viewport_id().0.with("taoffice-ribbon-disclosure");
++    let response = ui.scope_builder(egui::UiBuilder::new().id(id.with(collapsed)), |ui| {
++        ui.add_sized([24.0, 24.0], egui::Button::new(if collapsed { "⌄" } else { "⌃" }))
++    }).inner.on_hover_text(label);
++    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
++    // Both positions can be drawn in the pass that restores the ribbon.
++    // Use separate widget ids so one click cannot activate both.
++    let focus = id.with(("focus", collapsed));
++    if ui.data_mut(|data| data.remove_temp::<bool>(focus).unwrap_or(false)) {
++        response.request_focus();
++    }
++    if response.clicked() {
++        ui.data_mut(|data| data.insert_temp(id.with(("focus", !collapsed)), true));
++    }
++    response
++}
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 25a3421..3c5a567 100644
 --- a/crates/ui-egui/src/theme.rs

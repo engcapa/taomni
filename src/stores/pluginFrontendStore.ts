@@ -38,12 +38,11 @@ export function createPluginFrontendStore(services: PluginFrontendServices) {
   const observed = new Set<string>();
   let subscriptionEpoch = 0;
   let unlisten: (() => void) | undefined;
-  return create<PluginFrontendState>((set, get) => ({
-    records: {}, epochs: {}, pending: new Set(), status: "idle", error: null,
-    refresh: async (slug) => {
+  return create<PluginFrontendState>((set, get) => {
+    async function readRegistry(slug?: string, invalidate = false) {
       const request = ++sequence;
       set((state) => {
-        const affected = slug ? [slug] : Object.keys(state.records);
+        const affected = invalidate ? (slug ? [slug] : Object.keys(state.records)) : [];
         const epochs = { ...state.epochs };
         const pending = new Set(state.pending);
         for (const owner of affected) {
@@ -73,46 +72,51 @@ export function createPluginFrontendStore(services: PluginFrontendServices) {
         if (request !== sequence) return;
         set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
       }
-    },
-    attach: (slug = "*") => {
-      const first = !interested.has(slug);
-      interested.set(slug, (interested.get(slug) ?? 0) + 1);
-      attachments += 1;
-      if (attachments === 1) {
-        const owner = ++subscriptionEpoch;
-        // Register the native listener before the first snapshot, closing the
-        // startup race with an installation/disable in another WebView.
-        void services.subscribe((slug) => { void get().refresh(slug); }).then((stop) => {
-          if (owner !== subscriptionEpoch || attachments === 0) { stop(); return; }
-          unlisten = stop;
-          void get().refresh();
-        }).catch((error) => {
-          if (owner === subscriptionEpoch && attachments > 0) {
-            set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
-          }
-        });
-      }
-      if (first && attachments > 1 && unlisten && (slug === "*" || !observed.has(slug))) {
-        void get().refresh(slug === "*" ? undefined : slug);
-      }
-      if (slug !== "*") observed.add(slug);
-      let detached = false;
-      return () => {
-        if (detached) return;
-        detached = true;
-        const count = interested.get(slug)!;
-        if (count === 1) interested.delete(slug);
-        else interested.set(slug, count - 1);
-        attachments -= 1;
-        if (attachments > 0) return;
-        subscriptionEpoch += 1;
-        sequence += 1;
-        observed.clear();
-        unlisten?.();
-        unlisten = undefined;
-      };
-    },
-  }));
+    }
+
+    return {
+      records: {}, epochs: {}, pending: new Set(), status: "idle", error: null,
+      refresh: (slug) => readRegistry(slug, true),
+      attach: (slug = "*") => {
+        const first = !interested.has(slug);
+        interested.set(slug, (interested.get(slug) ?? 0) + 1);
+        attachments += 1;
+        if (attachments === 1) {
+          const owner = ++subscriptionEpoch;
+          // Register the native listener before the first snapshot, closing the
+          // startup race with an installation/disable in another WebView.
+          void services.subscribe((slug) => { void get().refresh(slug); }).then((stop) => {
+            if (owner !== subscriptionEpoch || attachments === 0) { stop(); return; }
+            unlisten = stop;
+            void get().refresh();
+          }).catch((error) => {
+            if (owner === subscriptionEpoch && attachments > 0) {
+              set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
+            }
+          });
+        }
+        if (first && attachments > 1 && unlisten && (slug === "*" || !observed.has(slug))) {
+          void readRegistry(slug === "*" ? undefined : slug);
+        }
+        if (slug !== "*") observed.add(slug);
+        let detached = false;
+        return () => {
+          if (detached) return;
+          detached = true;
+          const count = interested.get(slug)!;
+          if (count === 1) interested.delete(slug);
+          else interested.set(slug, count - 1);
+          attachments -= 1;
+          if (attachments > 0) return;
+          subscriptionEpoch += 1;
+          sequence += 1;
+          observed.clear();
+          unlisten?.();
+          unlisten = undefined;
+        };
+      },
+    };
+  });
 }
 
 export const usePluginFrontendStore = createPluginFrontendStore({

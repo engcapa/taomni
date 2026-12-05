@@ -18,11 +18,17 @@ NS = {
     "rel": "http://schemas.openxmlformats.org/package/2006/relationships",
 }
 STRICT_R = "http://purl.oclc.org/ooxml/officeDocument/relationships"
+XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
 
-def structure(node):
-    return (node.tag, sorted(node.attrib.items()), (node.text or "").strip(),
-            tuple(structure(child) for child in node))
+def structure(node, *, normalize_word_text=False):
+    attributes = dict(node.attrib)
+    text = node.text or ""
+    word_text = normalize_word_text and node.tag == f"{{{NS['w']}}}t"
+    if word_text and text == text.strip():
+        attributes.pop(XML_SPACE, None)
+    return (node.tag, sorted(attributes.items()), text if word_text else text.strip(),
+            tuple(structure(child, normalize_word_text=normalize_word_text) for child in node))
 
 
 def _local(tag):
@@ -35,13 +41,38 @@ def _resolve_target(owner, target):
     return posixpath.normpath(posixpath.join(posixpath.dirname(owner), target))
 
 
-def _relationships(archive, owner):
+def _relationships(archive, owner, *, include_external=False):
     parent, name = posixpath.split(owner)
     rel_part = posixpath.join(parent, "_rels", f"{name}.rels") if owner else "_rels/.rels"
     if rel_part not in archive.namelist():
         return []
     root = ET.fromstring(archive.read(rel_part))
-    return [node for node in root if _local(node.tag) == "Relationship" and node.get("TargetMode") != "External"]
+    return [node for node in root if _local(node.tag) == "Relationship"
+            and (include_external or node.get("TargetMode") != "External")]
+
+
+def _relationship_graph(archive, part):
+    targets = {}
+    for rel in _relationships(archive, part, include_external=True):
+        identity, kind, target = (rel.get(key) for key in ("Id", "Type", "Target"))
+        mode = rel.get("TargetMode", "Internal")
+        if not identity or not kind or not target or identity in targets:
+            raise StepError(f"{part} has a malformed or duplicated relationship")
+        if mode == "Internal":
+            target = _resolve_target(part, target)
+            if target not in archive.namelist():
+                raise StepError(f"{part} references an absent part: {target}")
+        targets[identity] = (kind, mode, target)
+    if not targets:
+        raise StepError(f"{part} has no relationships")
+    references = []
+    for node in ET.fromstring(archive.read(part)).iter():
+        for attribute, identity in node.attrib.items():
+            if attribute.startswith((f"{{{NS['r']}}}", f"{{{STRICT_R}}}")):
+                if identity not in targets:
+                    raise StepError(f"{part} has a dangling relationship: {identity}")
+                references.append((node.tag, attribute, targets[identity]))
+    return sorted(targets.values()), sorted(references)
 
 
 def _presentation_slides(archive):
@@ -156,9 +187,16 @@ def check_package(saved, reference, args):
             part, query = check["part"], check["xpath"]
             before = ET.fromstring(src.read(part)).findall(query, NS)
             after = ET.fromstring(out.read(part)).findall(query, NS)
-            if not before or list(map(structure, before)) != list(map(structure, after)):
+            normalize = check.get("normalize_word_text", False)
+            if not before or ([structure(node, normalize_word_text=normalize) for node in before]
+                              != [structure(node, normalize_word_text=normalize) for node in after]):
                 raise StepError(f"Changed or missing original nodes in {part}: {query}")
             observed.append({"part": part, "xpath": query, "preserved": len(after)})
+        for part in args.get("preserve_relationships", []):
+            before, after = _relationship_graph(src, part), _relationship_graph(out, part)
+            if before != after:
+                raise StepError(f"Changed relationship targets or references in {part}: {after!r}")
+            observed.append({"part": part, "relationships": len(after[0]), "references": len(after[1])})
         for check in args.get("attributes", []):
             part, query, name, expected = (check["part"], check["xpath"], check["name"], check["value"])
             nodes = ET.fromstring(out.read(part)).findall(query, NS)

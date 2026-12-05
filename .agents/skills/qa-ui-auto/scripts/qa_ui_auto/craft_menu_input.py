@@ -48,11 +48,10 @@ def ribbon_menu(ctx, app):
         time.sleep(0.25)
 
     # Fixed UI points are relative to the editor, scaled with its observed viewport.
-    # The title/quick-access strip is 38 points; the hamburger occupies the first
-    # control of the next row. File is the first entry in all three menus.
-    click(20, 51)
+    # File is the first entry in the first control in the title strip.
+    click(20, 18)
     session.screenshot(Path(ctx.case_dir) / (app + "-menu.png"))
-    click(32, 75)
+    click(32, 45)
     opened = inspect()
     if not opened["backstage"]:
         raise StepError(f"The first toolbar's menu did not open File: {before}, {opened}")
@@ -78,7 +77,7 @@ def edit(ctx, app):
         return office_macos.edit(ctx, app, second)
     if app == "deckcraft":
         from .native_click import native_click
-        return native_click(ctx, {"selector": SELECTOR, "position": {"x": 258, "y": 64}})
+        return native_click(ctx, {"selector": SELECTOR, "position": {"x": 225, "y": 64}})
     from .native_steps import _do_native_keys
     marker = "z" if second else "q"
     keys = (["End", "Enter", marker] if second else ["End", marker]) if app == "wordcraft" else [marker, "Enter"]
@@ -90,7 +89,7 @@ def edit(ctx, app):
 
 def save(ctx, action):
     """Use the quick-access button or OS shortcuts in the focused editor."""
-    locations = {"wordcraft": 115, "gridcraft": 153, "deckcraft": 48}
+    locations = {"wordcraft": 141, "gridcraft": 179, "deckcraft": 74}
     if action not in {*locations, "shortcut", "copy"}:
         raise StepError("Unknown Office save action")
     if getattr(ctx, "dry_run", False):
@@ -112,3 +111,24 @@ def save(ctx, action):
             options["transport"] = "webdriver"
         _do_native_keys(ctx, options)
     return "Activated the Office save command"
+
+
+def open_document(ctx, app):
+    if app not in {"wordcraft", "gridcraft", "deckcraft", "pdfcraft"}:
+        raise StepError("Expected a Craft editor")
+    if getattr(ctx, "dry_run", False):
+        return "dry-run Office open command"
+    selector = SELECTOR if app == "pdfcraft" else '.file-workspace-pane:not([hidden]) ' + SELECTOR
+    if platform.system() == "Darwin":
+        from .office_macos import OfficeWindow
+        window = OfficeWindow(ctx, selector)
+        window.input(window.box["w"] / 2, window.box["h"] / 2)
+        window.input(window.box["w"] / 2, window.box["h"] / 2, "open-document")
+    else:
+        from .native_steps import _do_native_keys
+        ctx.session.click(selector)
+        options = {"selector": selector, "keys": ["Control+o"]}
+        if platform.system() == "Windows":
+            options["transport"] = "webdriver"
+        _do_native_keys(ctx, options)
+    return "Requested a file from the focused Office document"

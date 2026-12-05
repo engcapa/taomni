@@ -118,10 +118,25 @@ fn serve<R: tauri::Runtime>(
         }
     };
     let state = app.state::<crate::state::AppState>();
-    match state
+    let result = state
         .plugins
-        .frontend_asset(&asset.slug, &asset.version, &asset.relative)
+        .frontend_asset(&asset.slug, &asset.version, &asset.relative);
+    if app.config().identifier == crate::QA_APP_ID
+        && matches!(
+            asset.slug.as_str(),
+            "taoffice-word" | "taoffice-excel" | "taoffice-ppt" | "taoffice-pdf"
+        )
     {
+        log::info!(
+            target: "taomni::qa::office",
+            "office-asset-trace {} {}/{}/frontend/{}",
+            if result.is_ok() { "served" } else { "denied" },
+            asset.slug,
+            asset.version,
+            asset.relative
+        );
+    }
+    match result {
         Ok(bytes) => response(
             StatusCode::OK,
             bytes,

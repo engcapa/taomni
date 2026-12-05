@@ -10,6 +10,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 MISSING = "Taomni QA Absent Family"
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+IMPLICIT_TEXT = "中文字体回退测试"
 
 
 def installed_family():
@@ -51,4 +52,37 @@ def sample(assets, app, family):
             ET.SubElement(run, ns+"t").text = label
         for name in source.namelist():
             dest.writestr(name, ET.tostring(xml, encoding="utf-8") if name == part else source.read(name))
+    return output.getvalue()
+
+
+def implicit_word_sample(assets):
+    """Keep the original Calibri theme and let the text inherit its font."""
+    output = BytesIO()
+    with ZipFile(assets / "planning-notes.docx") as source, ZipFile(output, "w", ZIP_DEFLATED) as dest:
+        document = ET.fromstring(source.read("word/document.xml"))
+        body = document.find(W + "body")
+        for node in list(body):
+            if node.tag != W + "sectPr":
+                body.remove(node)
+        paragraph = ET.Element(W + "p")
+        run = ET.SubElement(paragraph, W + "r")
+        ET.SubElement(ET.SubElement(run, W + "rPr"), W + "sz", {W + "val": "48"})
+        ET.SubElement(run, W + "t").text = IMPLICIT_TEXT
+        body.insert(0, paragraph)
+
+        styles = ET.fromstring(source.read("word/styles.xml"))
+        for props in styles.iter(W + "rPr"):
+            for fonts in props.findall(W + "rFonts"):
+                props.remove(fonts)
+        theme = ET.fromstring(source.read("word/theme/theme1.xml"))
+        for family in theme.iter(A + "fontScheme"):
+            for group in family:
+                for face in list(group):
+                    if face.tag == A + "font":
+                        group.remove(face)
+                    elif face.tag == A + "ea":
+                        face.set("typeface", "")
+        parts = {"word/document.xml": document, "word/styles.xml": styles, "word/theme/theme1.xml": theme}
+        for name in source.namelist():
+            dest.writestr(name, ET.tostring(parts[name], encoding="utf-8") if name in parts else source.read(name))
     return output.getvalue()

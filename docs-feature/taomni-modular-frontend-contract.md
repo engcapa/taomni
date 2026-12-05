@@ -19,6 +19,8 @@
 
 文件查看模块可以在清单中声明 `document: {fileKinds, extensions}`。两项都使用无重复的小写 ASCII 名称列表，扩展名省略点号。发布器逐平台比对声明，并将同一份声明写入签名商店目录。核心可在安装前找到支持的文件类型。模块需声明前端入口，具体格式的解析器、UI 和资源归各自的模块包。文档模块使用已有的 `media` 分类值，旧核心仍能读取完整商店目录。新清单的文档声明需要支持此扩展的核心，现有模块沿用 `coreApiVersion: "1"`。
 
+Craft 文档视图可使用 `document.openDocument(trigger)` 请求所属窗口显示系统文件选择器。核心验证所选文件的类型和请求的文档生命周期，按路径打开或激活对应工作区标签。该能力是可选的，模块根据能力是否存在选择桌面或内嵌文件选择流程。TC-TAOFFICE-175～178 验证此入口、同路径激活和保存归属。
+
 查看器仅向已启用且持有 `fs.readUserFile` 的渲染器传入当前文件的读取操作。核心按当前清单版本与实际扩展名重新检查权限，并拒绝读取应用的配置、数据和缓存目录。关闭文件或停用模块会释放已打开的媒体流。发布器通过 `documentPermissions` 传递文档权限，使旧核心可以继续读取目录中的其他模块。核心逐包验证文档声明和权限。
 
 TaOffice Project 读取 MPX 和 MSPDI，支持以 `.xlsx` 工作簿导出、编辑和导回任务排程。MPP 是仅导出格式，签名宿主在 Windows 上调用已激活的 Microsoft Project 桌面应用生成。核心在用户选定目的地后重新验证源授权，沿用只读副本、应用目录保护和禁止覆盖的规则。TC-TAOFFICE-029、030 和 119 验证工作簿导出和导回、取消及源文件字节。
@@ -36,6 +38,8 @@ DOCM 和 XLSM 使用同一文档读取契约，传入 `document.readOnly: true`�
 TaOffice Image 0.2.0 使用现有文档协议读取本地 PNG/JPEG，并通过 `document.copyExtensions` 协商 `png` 和 `jpg` 副本格式。核心按打开的文件和当前模块版本授权另存，写入时核对目标扩展名并保证目标路径为新文件。普通 PNG/JPEG 浏览仍可在仅装核心的配置中使用。TC-TAOFFICE-126/127 验证显式路由、像素读回和副本结果。Core-only 图片回归继续使用 F-FILEOPEN-1 的既有查看器用例。
 
 Explorer 可向已启用的 TaOffice 前端请求可选的 `createDocument(extension)`。调用只传扩展名，返回 `Uint8Array`，允许同步返回或 Promise。Core 把生成结果交给现有创建命令。该命令的可选 `content` 参数使用字节列表，最大 4 MiB，发布到发起目录中的精确新路径。当前写入权限和普通 `local_create_entry` 调用方式继续适用。TC-TAOFFICE-128/129 验证模块前端、文件创建和工作区路由。仅 Core 的 Explorer 仍由 TC-EXPLORER-013/014 覆盖。
+
+新建对话框订阅完整的模块目录时会读取当前清单。已启用且身份相同的模块继续使用各自的编辑器和文档租约。生命周期事件及显式重试继续撤销目标模块的旧入口。API 版本仍为 1。核心回归覆盖目录订阅、旧回包和模块撤销，见 `pluginFrontendStore.test.ts`。TC-TAOFFICE-129 验证在创建其他文件后仍能回到待保存的 Word 文档。
 
 TaOffice Visio 0.2.0 通过 `document.copyExtensions` 协商 `drawio` 能力，以 `document.saveCopy(bytes, { extension: "drawio" })` 提交由独立插件生成的图形。核心向 Visio 授权该副本扩展名，继续检查当前文档授权、目标扩展名、受保护路径和重名，沿用原子提交。旧版核心提供它支持的导出入口。插件沿用四平台签名矩阵、API 1、schema 1 及空备份清单。TC-TAOFFICE-120/121 核对输出、源文件哈希与取消路径。
 

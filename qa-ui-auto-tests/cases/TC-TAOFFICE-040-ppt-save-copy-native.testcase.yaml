@@ -1,25 +1,27 @@
 id: TC-TAOFFICE-040
 title: Save a PPTX copy through the native chooser and reopen the saved original
-description: Install the signed presentation module, edit two paragraphs, cancel and retry the system copy dialog, then save to and reopen the original with its untouched second slide.
+description: Install the signed presentation module, edit the title, table and speaker notes, save a copy, then save and reopen the reordered original.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, native-boundary, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-DLG-12, UI-FOC-02, UI-LST-03, UI-LST-05, UI-TAB-02, UI-KEY-04, UI-FBK-03, UI-INP-06, UI-DND-05, UI-TAB-01, UI-FND-03c]
-timeout_sec: 300
+ui_standard: [UI-DLG-04, UI-DLG-12, UI-DND-05, UI-KEY-04, UI-LST-03, UI-MNU-05]
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}', method: paste}
 - click: '[data-testid="module-offline-submit"]'
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
 - wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -27,216 +29,151 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
-- assert_disabled: '[data-testid="taoffice-ppt-save"]'
-- press: {selector: '[data-testid="taoffice-ppt-edit"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-paragraph"][value="Quarterly review"]'
-- fill: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Quarterly review"]', value: Updated quarterly review}
-- fill: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready"]', value: Ready after review}
-- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-edit"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Updated quarterly review"]'
-- native_file_dialog:
-    kind: save
-    action: cancel
-    trigger: '[data-testid="taoffice-ppt-save"]'
-- wait_for: '[data-testid="taoffice-ppt-save"]:enabled'
-- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_ribbon_menu: deckcraft
+- eval_readonly:
+    expression: >-
+      document.querySelector('.craft-document iframe').getAttribute('sandbox') === 'allow-scripts' &&
+      document.querySelector('.craft-document iframe').src.includes('/__taomni_plugins__/taoffice-ppt/') &&
+      document.querySelector('.craft-document iframe').src.endsWith('/craft-editor.sandbox.html') &&
+      document.querySelector('.craft-document iframe').contentDocument === null
+# The title and table are separate objects in the first slide.
+- craft_canvas_point: {x: 490, y: 215, action: double}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: Updated quarterly review
+- craft_canvas_keys: {keys: [Escape]}
+- craft_canvas_point: {x: 884, y: 378, action: double}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: Ready after review
+- craft_canvas_keys: {keys: [Escape]}
+- assert_craft_canvas_text: {name: ppt-edited-table, contains: Ready after review}
+- craft_save: copy
+- native_file_dialog: {kind: save, action: cancel}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/revised.pptx', absent: true}
-- native_file_dialog:
-    kind: save
-    action: choose
-    path: ${fixture.file_open_root}/revised.pptx
-    trigger: '[data-testid="taoffice-ppt-save"]'
-- wait_for: '[data-testid="taoffice-ppt-output"]'
-- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- craft_save: copy
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/revised.pptx'}
+- assert_office_package:
+    file: revised.pptx
+    reference: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - &edited-slide
+      index: 1
+      xml:
+      - {xpath: './/a:t', values: [Updated quarterly review, "Pilot ", moves with, " approval", Workstream, Status, Release, Ready after review]}
+    - &appendix-slide
+      index: 2
+      notes: [Keep the appendix chart and its data.]
+      node_counts: [{xpath: './/p:graphicFrame', count: 1}]
+      xml:
+      - {xpath: './/a:t', values: [Delivery appendix, Unchanged second slide]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
-- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
-- press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: '[data-testid="explorer-file-row"][data-name="revised.pptx"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Updated quarterly review"]', timeout_sec: 45}
-- press: {selector: '[data-testid="taoffice-ppt-edit"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]'
-- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Updated quarterly review"]', key: Escape}
-- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 2 of 2}
-- wait_for: '[data-testid="taoffice-ppt-thumbnails"][role="listbox"]'
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"] img[src^="blob:"][data-image-ready="true"]'
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"] img[src^="blob:"][data-image-ready="true"]'
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-selected, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: End}
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', name: aria-selected, equals: 'true'}
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: ArrowUp}
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', name: tabindex, equals: '-1'}
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-ppt-content > iframe[sandbox]').src.includes('/__taomni_plugins__/taoffice-ppt/') &&
-      document.querySelector('.taoffice-ppt-content > iframe[sandbox]').src.endsWith('/slide-engine.sandbox.html') &&
-      document.querySelector('.taoffice-ppt-content > iframe[sandbox]').contentDocument === null
-- screenshot: ppt-normal-view.png
-- assert_no_runtime_errors: null
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-insert"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', name: aria-selected, equals: 'true'}
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-ppt-ribbon-tab-insert"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-ppt-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Home}
-- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-home"]'
-- press: {selector: '[data-testid="taoffice-ppt-edit"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]'
-- assert_disabled: '[data-testid="taoffice-ppt-ribbon-undo"]'
-- fill: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', value: 已审阅, method: paste}
-- assert_enabled: '[data-testid="taoffice-ppt-ribbon-undo"]'
-- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', key: Control+z, macos_key: Meta+z}
-- assert_focus_on: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', name: value, equals: Ready after review}
-- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- assert_enabled: '[data-testid="taoffice-ppt-ribbon-redo"]'
-- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', key: Control+y, macos_key: Meta+Shift+z}
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="已审阅"]', name: value, equals: 已审阅}
-- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', name: value, equals: Ready after review}
-- press: {selector: '[data-testid="taoffice-ppt-paragraph"][value="Ready after review"]', key: Escape}
-- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: "发言提纲\nRead back from the saved presentation"}
-- press: {selector: '[data-testid="taoffice-ppt-notes-input"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- craft_save: shortcut
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides: [*edited-slide, *appendix-slide]
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: '[data-testid="taoffice-ppt-notes-input"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-ppt-notes-body textarea').value ===
-      '发言提纲\nRead back from the saved presentation'
-- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
-- eval_readonly:
-    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'
-- press: {selector: '[data-testid="taoffice-ppt-move-slide-up"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
-- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: ppt-reopened-table, contains: Ready after review}
+- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_keys: {keys: [End]}
+- assert_craft_canvas_text: {name: ppt-appendix, contains: Delivery appendix}
+- craft_canvas_keys: {keys: [ArrowUp]}
+- assert_craft_canvas_text: {name: ppt-review, contains: Updated quarterly review}
+# Use the table cell's editing keys, then verify the restored content on the canvas.
+- craft_canvas_point: {x: 884, y: 378, action: double}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: 已审阅
+- craft_canvas_keys: {keys: [Escape]}
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- assert_craft_canvas_text: {name: ppt-keyboard-undo, contains: Ready after review}
+- craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
+- assert_craft_canvas_text: {name: ppt-keyboard-redo, contains: 已审阅, language: chi_sim}
+- craft_canvas_point: {x: 143, y: 18}
+- assert_craft_canvas_text: {name: ppt-toolbar-undo, contains: Ready after review}
+# Commit each speaker note line by typing it into the visible notes pane.
+- craft_canvas_keys: {keys: [Escape]}
+- craft_canvas_point: {x: 430, y: -82}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: 发言提纲
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_paste: Read back from the saved presentation
+- craft_canvas_point: {x: 565, y: 544}
+# Cut the review slide and paste it after the appendix using the thumbnail pane.
+- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_keys: {keys: [Control+x], macos_keys: [Meta+x]}
+- assert_craft_canvas_text: {name: ppt-remaining-slide, contains: Slide 1 of 1}
+- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
+- assert_craft_canvas_text: {name: ppt-moved-slide, contains: Slide 2 of 2}
+- craft_save: shortcut
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - {<<: *appendix-slide, index: 1}
+    - {<<: *edited-slide, index: 2, notes: [发言提纲, Read back from the saved presentation]}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
-- eval_readonly:
-    expression: document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'
-- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Updated quarterly review"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: ppt-reordered-appendix, contains: Delivery appendix}
+- assert_craft_canvas_text: {name: ppt-reopened-appendix-notes, contains: Keep the appendix chart and its data}
+- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_keys: {keys: [End]}
+- assert_craft_canvas_text: {name: ppt-reordered-review, contains: Updated quarterly review}
+- assert_craft_canvas_text: {name: ppt-reopened-review-notes, contains: Read back from the saved presentation}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: original-slide-order
-    ui_standard: [UI-DND-05, UI-FOC-02, UI-FBK-03]
-    requirement: The keyboard reorder keeps focus on the moved slide and the original PPTX retains the new order.
-    actions: [101, 104, 108, 111]
+  - id: signed-renderer
+    ui_standard: [UI-MNU-05]
+    requirement: The titled editor opens its compact File menu inside the independently signed sandbox.
+    actions: [21, 23]
+    results: [23, 24]
     checkpoints:
-    - {step: 102, expectation: The moved slide has selection and focus in the first position.}
-    - {step: 103, expectation: The status bar shows the first position.}
-    - {step: 105, expectation: The save commits the new order to the original path.}
-    - {step: 109, expectation: The reopened original begins with the moved slide.}
-    - {step: 110, expectation: Its notes still belong to the same slide.}
-    - {step: 112, expectation: The other slide is available in the second position.}
-    results: [102, 103, 105, 109, 110, 112]
-  - id: original-speaker-notes
-    ui_standard: [UI-FBK-03, UI-INP-06]
-    requirement: Save writes multiline notes to the original and preserves the second slide's notes.
-    actions: [91, 92, 96, 99]
+    - {step: 23, expectation: The compact menu opens File and Escape returns to the presentation.}
+    - {step: 24, expectation: The iframe belongs to the signed module and isolates the editor document.}
+  - id: copy-and-original
+    ui_standard: [UI-DLG-04, UI-DLG-12]
+    requirement: Cancelling the owned picker keeps the draft and writing a copy preserves the original's pending edits.
+    actions: [34, 35, 38, 39, 43, 46, 48]
+    results: [36, 37, 40, 41, 42, 44, 45, 50]
     checkpoints:
-    - {step: 93, expectation: The save shortcut clears the current revision after commit.}
-    - {step: 98, expectation: Reopen reads back the multiline note on slide one.}
-    - {step: 100, expectation: Slide two still shows its original speaker note.}
-    results: [93, 98, 100]
-  - id: R1
-    ui_standard: [UI-BTN-03]
-    requirement: Save a copy is available only while the current presentation has unsaved changes.
-    actions: [19, 24, 33, 37]
+    - {step: 36, expectation: Cancelling the chooser returns to the dirty editor.}
+    - {step: 37, expectation: Cancellation created no copy.}
+    - {step: 40, expectation: The saved copy contains the edited title and table cell and preserves the appendix.}
+    - {step: 41, expectation: The original checksum still matches the input.}
+    - {step: 42, expectation: The original tab still shows the unsaved indicator.}
+    - {step: 44, expectation: Original save finishes and clears the pending revision.}
+    - {step: 45, expectation: Saving the original writes both edits to its own path.}
+    - {step: 50, expectation: Reopening the original paints the updated cell.}
+  - id: keyboard-history-and-order
+    ui_standard: [UI-DND-05, UI-KEY-04, UI-LST-03]
+    requirement: Keyboard navigation selects the expected slides and the saved presentation retains the new order and multiline notes.
+    actions: [52, 54, 58, 60, 62, 64, 67, 69, 70, 71, 74, 76, 78, 83, 88]
+    results: [53, 55, 61, 63, 65, 75, 77, 80, 85, 86, 89, 90]
     checkpoints:
-    - {step: 21, expectation: Save a copy is initially disabled.}
-    - {step: 30, expectation: Cancelling the chooser restores the enabled Save a copy button.}
-    - {step: 35, expectation: Writing the copy retains the unsaved changes to the original.}
-    - {step: 38, expectation: Saving the original clears the dirty state.}
-    results: [21, 30, 35, 38]
-  - id: R2
-    ui_standard: [UI-DLG-12]
-    requirement: The system file dialog belongs to the signed module's active presentation and cancellation preserves the draft.
-    actions: [29, 33]
-    checkpoints:
-    - {step: 31, expectation: Cancellation leaves the current tab dirty.}
-    - {step: 32, expectation: Cancellation writes no copy.}
-    - {step: 36, expectation: Save a copy preserves the original's SHA-256.}
-    - {step: 48, expectation: The reopened original contains the edited table cell.}
-    - {step: 52, expectation: The second slide is viewable in the saved original.}
-    results: [31, 32, 36, 48, 52]
-  - id: R3
-    ui_standard: [UI-FOC-02]
-    requirement: Enter opens the slide text editor on the title paragraph and Escape returns focus to the launcher.
-    actions: [22, 26]
-    checkpoints:
-    - {step: 23, expectation: The first editable paragraph receives focus.}
-    - {step: 27, expectation: Escape restores focus to the Edit slide text control.}
-    results: [23, 27]
-  - id: R4
-    ui_standard: [UI-LST-03, UI-LST-05]
-    requirement: The thumbnail pane shows rendered slide miniatures and keeps the single focus stop, selection and large canvas synchronized.
-    actions: [56, 58, 62]
-    checkpoints:
-    - {step: 54, expectation: The first slide thumbnail's PNG decodes.}
-    - {step: 55, expectation: The second slide thumbnail's PNG decodes.}
-    - {step: 59, expectation: End focuses the last thumbnail.}
-    - {step: 60, expectation: The last slide is selected.}
-    - {step: 61, expectation: The large canvas displays Delivery appendix.}
-    - {step: 63, expectation: Up returns focus to the first slide.}
-    - {step: 64, expectation: The other thumbnail is outside the Tab sequence.}
-    - {step: 65, expectation: The slide position returns to the first slide.}
-    results: [54, 55, 59, 60, 61, 63, 64, 65]
-  - id: preview-frame
-    requirement: The installed PowerPoint renderer uses a separate sandbox document from the active signed module.
-    actions: [19]
-    checkpoints:
-    - {step: 20, expectation: The first slide's PNG decodes.}
-    - {step: 66, expectation: The renderer used the signed module URL and its document is inaccessible to the host.}
-    results: [20, 66]
-  - id: document-ribbon-history
-    ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
-    requirement: The ribbon tracks the selected tab and editing shortcuts use the current document history.
-    actions: [69, 73, 78, 80, 85, 88]
-    checkpoints:
-    - {step: 71, expectation: Right Arrow activates View.}
-    - {step: 74, expectation: Home focuses the first ribbon tab.}
-    - {step: 77, expectation: The unavailable history command is disabled.}
-    - {step: 81, expectation: Undo keeps focus on the same editable field.}
-    - {step: 83, expectation: Undo returns to saved content and clears the dirty indicator.}
-    - {step: 86, expectation: Redo restores the Chinese text.}
-    - {step: 89, expectation: Quick Access Undo restores the previously saved text.}
-    results: [71, 74, 77, 81, 83, 86, 89]
-  - id: ribbon-selected-marker
-    ui_standard: [UI-TAB-01, UI-FND-03c]
-    requirement: The selected ribbon tab identifies its state through the prototype underline.
-    actions: [69]
-    checkpoints:
-    - {step: 72, expectation: The active tab has an underline and the Home tab border is transparent.}
-    results: [72]
+    - {step: 53, expectation: End selects and paints the appendix.}
+    - {step: 55, expectation: Up returns to the review slide.}
+    - {step: 61, expectation: Keyboard Undo restores the original cell edit.}
+    - {step: 63, expectation: Keyboard Redo restores the later Chinese text.}
+    - {step: 65, expectation: The toolbar Undo restores the saved cell.}
+    - {step: 75, expectation: Cut removes the selected slide and leaves the appendix.}
+    - {step: 77, expectation: Paste places the review slide after the appendix.}
+    - {step: 80, expectation: The package relationships point to the reordered slides and the notes follow their slides.}
+    - {step: 85, expectation: The reopened original starts with the appendix.}
+    - {step: 86, expectation: The appendix retains its original speaker note.}
+    - {step: 89, expectation: End selects the reread review slide in the second position.}
+    - {step: 90, expectation: The edited note reopens with its review slide.}
   visual:
-  - {check: Edited and retained slide previews, method: automated, reason: The case waits for each reopened slide's decoded image and checks the matching title and page position.}
+  - {check: Visible slide and note contents, method: automated, reason: Canvas OCR records the selected slide and both notes after reopen.}
   native:
-  - {check: Save a copy from the signed renderer, method: automated, reason: The case uses the system file chooser and compares the original SHA-256 through the independent host file observation.}
+  - {check: Original and copy, method: automated, reason: The system picker and original save write real packages checked through their slide relationships.}

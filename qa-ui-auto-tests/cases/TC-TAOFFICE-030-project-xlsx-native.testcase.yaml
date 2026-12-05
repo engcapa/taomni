@@ -16,11 +16,12 @@ fixtures:
 - reset_db
 - file_open_files
 - taoffice_signed_project
-ui_standard: &id001
+ui_standard:
 - UI-DLG-04
 - UI-FOC-02
 - UI-PAT-07
 - UI-PAT-15
+- UI-POP-01
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -150,12 +151,19 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/project-edited.xlsx
     sha256: ${fixture.taoffice_edited_workbook_sha}
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- press: End
+- press: {selector: '[data-testid="taoffice-menu-window"]', key: ArrowRight}
+- assert_text_equals: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"] > .truncate', equals: shift-plan.mppx}
+- press: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', key: Enter}
+- assert_not_visible: '[data-testid="taoffice-main-menu-popup"]'
+- assert_visible: '[data-testid="taoffice-project-schedule"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: project-excel-export
-    ui_standard: *id001
+    ui_standard: [UI-DLG-04, UI-FOC-02, UI-PAT-07, UI-PAT-15]
     requirement: Export supports keyboard input, cancels safely and resumes focus after writing an XLSX copy.
     actions:
     - 20
@@ -183,7 +191,7 @@ verification:
     - 31
     - 32
   - id: project-excel-import
-    ui_standard: *id001
+    ui_standard: [UI-DLG-04, UI-FOC-02, UI-PAT-07, UI-PAT-15]
     requirement: Import validates the selected workbook before applying tasks and their recalculated dates.
     actions:
     - 33
@@ -213,6 +221,15 @@ verification:
     - 42
     - 45
     - 47
+  - id: project-workspace-window-menu
+    ui_standard: [UI-POP-01]
+    requirement: The keyboard selects the active schedule from the workspace Window submenu after import.
+    actions: [51, 52, 53, 55]
+    results: [54, 56, 57]
+    checkpoints:
+    - {step: 54, expectation: The active schedule is checked under its filename.}
+    - {step: 56, expectation: Selecting the schedule dismisses the menu.}
+    - {step: 57, expectation: The selected project remains visible.}
   visual:
   - check: Gantt bar after workbook import
     method: automated

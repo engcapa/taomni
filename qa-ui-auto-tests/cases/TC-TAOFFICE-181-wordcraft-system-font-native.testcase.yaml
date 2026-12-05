@@ -6,7 +6,7 @@ native_platforms: [Linux, Windows]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-word, craft, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-timeout_sec: 240
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,8 +14,8 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
-- click: '[data-testid="module-offline-submit"]'
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
 - wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
@@ -29,6 +29,10 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - screenshot: wordcraft-system-font.png
 - assert_craft_system_font: wordcraft
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="implicit-font.docx"]'
+- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_craft_system_font: wordcraft-implicit
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -40,6 +44,12 @@ verification:
     checkpoints:
     - {step: 19, expectation: The installed editor opens the mixed-font Office document.}
     - {step: 21, expectation: Its missing-font list includes the unavailable control and excludes the system family.}
+  - id: inherited-chinese-font
+    requirement: Render Chinese runs whose document uses an implicit body font and a Calibri theme.
+    actions: [23]
+    results: [25]
+    checkpoints:
+    - {step: 25, expectation: The rendered page contains the Chinese text and the font report has no synthesized Aptos warning.}
   native:
   - {check: System font resolution, method: automated, reason: Inspect the actual signed engine in the document window.}
   visual:

@@ -6,6 +6,7 @@ export function connectPdfWorkspace(init) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
     window.removeEventListener("message", connect);
     const port = event.ports[0];
+    const enableDocumentOpen = connectCraftDocumentOpen(port);
     const api = () => window.pdfcraft;
     const delay = (ms) => new Promise((done) => setTimeout(done, ms));
     let ready, queue = Promise.resolve();
@@ -90,6 +91,7 @@ export function connectPdfWorkspace(init) {
         ids.delete(data.doc);
       } else if (data.type === "activate" || data.type === "save") {
         await command(data.type, data.doc);
+        if (data.type === "activate") enableDocumentOpen(data.canOpen);
       }
     }
     port.onmessage = ({ data }) => {

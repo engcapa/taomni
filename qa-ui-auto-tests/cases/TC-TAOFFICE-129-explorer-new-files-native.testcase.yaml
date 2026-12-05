@@ -66,6 +66,9 @@ steps:
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.docx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
 - wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 60}
+- click: '[data-testid="document-workspace"][data-workspace="taoffice-word"] [data-testid="taoffice-craft"] iframe'
+- craft_edit: wordcraft
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.docx"]'
@@ -92,7 +95,7 @@ steps:
 - click: '[data-testid="explorer-new-office-pdf"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pdf'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
-- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 60}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"]:has([data-testid="file-viewer"][data-active="true"][aria-label="Explorer template.pdf"]) [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 60}
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.pdf"]'
@@ -149,6 +152,11 @@ steps:
 - assert_text: {selector: '[data-testid="explorer-new-file-error"]', contains: already exists}
 - press: Escape
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/Explorer template (2).docx', absent: true}
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-word"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="Explorer template.docx"]'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -156,35 +164,45 @@ verification:
   - id: create-and-open
     ui_standard: [UI-SEL-01, UI-INP-07, UI-PAT-15]
     requirement: The selected format publishes a usable file and opens it in its independent TaOffice workspace.
-    actions: [57, 66, 75, 84, 93, 102, 111, 120, 129]
+    actions: [57, 69, 78, 87, 96, 105, 114, 123, 132]
     checkpoints:
     - {step: 58, expectation: 'The DOCX document has reached its usable workspace surface.'}
-    - {step: 61, expectation: 'Explorer lists the created .docx file in the originating folder.'}
-    - {step: 67, expectation: 'The XLSX document has reached its usable workspace surface.'}
-    - {step: 70, expectation: 'Explorer lists the created .xlsx file in the originating folder.'}
-    - {step: 76, expectation: 'The PPTX document has reached its usable workspace surface.'}
-    - {step: 79, expectation: 'Explorer lists the created .pptx file in the originating folder.'}
-    - {step: 85, expectation: 'The PDF document has reached its usable workspace surface.'}
-    - {step: 88, expectation: 'Explorer lists the created .pdf file in the originating folder.'}
-    - {step: 94, expectation: 'The VSDX document has reached its usable workspace surface.'}
-    - {step: 97, expectation: 'Explorer lists the created .vsdx file in the originating folder.'}
-    - {step: 103, expectation: 'The DRAWIO document has reached its usable workspace surface.'}
-    - {step: 106, expectation: 'Explorer lists the created .drawio file in the originating folder.'}
-    - {step: 112, expectation: 'The MPPX document has reached its usable workspace surface.'}
-    - {step: 115, expectation: 'Explorer lists the created .mppx file in the originating folder.'}
-    - {step: 121, expectation: 'The PNG document has reached its usable workspace surface.'}
-    - {step: 124, expectation: 'Explorer lists the created .png file in the originating folder.'}
-    - {step: 130, expectation: 'The JPG document has reached its usable workspace surface.'}
-    - {step: 133, expectation: 'Explorer lists the created .jpg file in the originating folder.'}
-    results: [58, 61, 67, 70, 76, 79, 85, 88, 94, 97, 103, 106, 112, 115, 121, 124, 130, 133]
+    - {step: 64, expectation: 'Explorer lists the created .docx file in the originating folder.'}
+    - {step: 70, expectation: 'The XLSX document has reached its usable workspace surface.'}
+    - {step: 73, expectation: 'Explorer lists the created .xlsx file in the originating folder.'}
+    - {step: 79, expectation: 'The PPTX document has reached its usable workspace surface.'}
+    - {step: 82, expectation: 'Explorer lists the created .pptx file in the originating folder.'}
+    - {step: 88, expectation: 'The PDF document has reached its usable workspace surface.'}
+    - {step: 91, expectation: 'Explorer lists the created .pdf file in the originating folder.'}
+    - {step: 97, expectation: 'The VSDX document has reached its usable workspace surface.'}
+    - {step: 100, expectation: 'Explorer lists the created .vsdx file in the originating folder.'}
+    - {step: 106, expectation: 'The DRAWIO document has reached its usable workspace surface.'}
+    - {step: 109, expectation: 'Explorer lists the created .drawio file in the originating folder.'}
+    - {step: 115, expectation: 'The MPPX document has reached its usable workspace surface.'}
+    - {step: 118, expectation: 'Explorer lists the created .mppx file in the originating folder.'}
+    - {step: 124, expectation: 'The PNG document has reached its usable workspace surface.'}
+    - {step: 127, expectation: 'Explorer lists the created .png file in the originating folder.'}
+    - {step: 133, expectation: 'The JPG document has reached its usable workspace surface.'}
+    - {step: 136, expectation: 'Explorer lists the created .jpg file in the originating folder.'}
+    results: [58, 64, 70, 73, 79, 82, 88, 91, 97, 100, 106, 109, 115, 118, 124, 127, 133, 136]
   - id: preserve-name
     ui_standard: [UI-INP-02, UI-INP-07]
     requirement: An exact-name conflict stays visible and does not create a numbered substitute.
-    actions: [138]
+    actions: [141]
     checkpoints:
-    - {step: 139, expectation: 'The name conflict appears beside the filename.'}
-    - {step: 141, expectation: 'No numbered variant was written.'}
-    results: [139, 141]
+    - {step: 142, expectation: 'The name conflict appears beside the filename.'}
+    - {step: 144, expectation: 'No numbered variant was written.'}
+    results: [142, 144]
+  - id: preserve-open-word-document
+    ui_standard: [UI-PAT-15]
+    requirement: Returning to the first Word tab after creating documents retains its pending edit.
+    actions: [59, 60, 145, 146]
+    results: [61, 147, 148, 149]
+    checkpoints:
+    - {step: 61, expectation: Editing the new Word document marks the open file dirty.}
+    - {step: 147, expectation: The first Word tab is selected under its original filename.}
+    - {step: 148, expectation: The original Word canvas resumes with its pending edit.}
+    - {step: 149, expectation: The selected tab still reports the edit as unsaved.}
   visual:
   - {check: Signed renderer for each format, method: automated, reason: Waits for the actual document surface in the owning workspace.}
   native:

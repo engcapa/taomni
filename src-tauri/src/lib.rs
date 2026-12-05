@@ -237,6 +237,9 @@ pub fn run() {
                         .level_for("ironrdp_session::x224", log::LevelFilter::Debug);
                 }
                 app.handle().plugin(logger.build())?;
+                if app.config().identifier == QA_APP_ID {
+                    log::info!(target: "taomni::qa::office", "office-asset-trace started");
+                }
             }
 
             if let Some(main_window_config) = app.config().app.windows.first().cloned() {

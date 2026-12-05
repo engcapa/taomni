@@ -16,6 +16,7 @@ import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { officeOpenBytes } from "../../lib/openFile/preferences";
 import { openFile } from "../../lib/openFile";
+import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocument";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
 import { documentPathKey } from "../../lib/openFile/pathIdentity";
@@ -34,6 +35,7 @@ export interface ModuleDocumentInput {
     readOnly: boolean;
     maxOpenBytes?: number;
     read: () => Promise<Blob>;
+    openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
     readSystemFont?: (family: string) => Promise<ArrayBuffer>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     choosePicture?: () => Promise<File | null>;
@@ -53,11 +55,16 @@ export interface ModuleDocumentInput {
 
 export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: FileViewerTabInfo; active: boolean; pdfSurface?: HTMLDivElement | null }) {
   const label = useViewerLabels();
+  const activePane = useRef(active);
+  activePane.current = active;
+  const currentLabel = useRef(label);
+  currentLabel.current = label;
   const id = useId();
   useModuleMarketplaceStore((store) => store.catalog);
   const isDocument = viewer.kind === "document";
   const provider = documentProvider(viewer.path, isDocument, isDocument);
   const slug = provider?.slug ?? "";
+  const craftWorkspace = slug === "taoffice-word" || slug === "taoffice-excel" || slug === "taoffice-ppt" || slug === "taoffice-pdf" ? slug : undefined;
   const state = usePluginFrontendRegistry(slug || undefined);
   const extension = fileExtension(viewer.path);
   const name = basename(viewer.path);
@@ -129,6 +136,14 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       setInput({
         document: {
           name, extension, platform: getAppPlatform(), readOnly, maxOpenBytes: maxBytes, trackDraft,
+          openDocument: craftWorkspace
+            ? async (trigger) => {
+              const current = () => {
+                if (!activePane.current || !trigger.isConnected) return false;
+                try { ensureCurrent(); return true; } catch { return false; }
+              };
+              await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current);
+            } : undefined,
           readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
             ? async (family) => {
               ensureCurrent();
@@ -206,7 +221,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       for (const release of drafts) release();
       drafts.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
 
   useEffect(() => {
     if (!active || !editLease?.drafts || discovered.current === editLease) return;

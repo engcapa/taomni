@@ -7,11 +7,7 @@ import { useViewerLabels } from "../viewer/viewerLabels";
 import { documentWorkspaceName, type DocumentWorkspace } from "../../lib/documentWorkspaces";
 import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
 import { ViewerShell } from "../viewer/ViewerShell";
-import { openFile } from "../../lib/openFile";
-import { officialDocumentFormats } from "../../lib/openFile/documentFormats";
-import { documentProvider } from "../../lib/openFile/documentProvider";
-import { isProjectXml } from "../../lib/openFile/projectXml";
-import { selectOnePath } from "../../lib/ipc/files";
+import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocument";
 
 export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWorkspace }) {
   const allTabs = useExplorerStore((state) => state.tabs);
@@ -39,27 +35,12 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
     setBusy(true);
     setFailure(undefined);
     try {
-      const extensions = Array.from(officialDocumentFormats)
-        .filter(([, provider]) => provider.slug === owner)
-        .map(([extension]) => extension);
-      if (owner === "taoffice-project") extensions.push("xml");
-      const title = label("打开文件", "Open file");
-      const path = await selectOnePath({ title, filters: extensions.length ? [{ name: documentWorkspaceName(owner), extensions }] : undefined });
-      if (!path || !current()) return;
-      const projectXml = owner === "taoffice-project" && await isProjectXml(path);
-      if (!current()) return;
-      if (documentProvider(path, projectXml, owner === "taoffice-image")?.slug !== owner) {
-        throw new Error(label("此工作区不支持所选文件。", "This workspace does not support the selected file."));
-      }
-      await openFile(path, { context: "document-workspace", mode: "taoffice" });
+      await chooseWorkspaceDocument(owner, trigger, current, label);
     } catch (error) {
       if (current()) setFailure({ workspace: owner, message: error instanceof Error ? error.message : String(error) });
     } finally {
       pending.current = false;
       setBusy(false);
-      requestAnimationFrame(() => {
-        if (current() && trigger.isConnected && document.activeElement === document.body) trigger.focus();
-      });
     }
   }
 
