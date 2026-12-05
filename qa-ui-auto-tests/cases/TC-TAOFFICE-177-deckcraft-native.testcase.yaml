@@ -71,6 +71,8 @@ steps:
     - {index: 1, node_counts: [{xpath: './/p:pic', count: 6}]}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - assert_not_visible: '[data-testid="document-original-save-notice"]'
+- click: '[data-testid="taoffice-craft"] iframe'
+- assert_craft_ribbon_layout: deckcraft
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -97,12 +99,13 @@ verification:
   - id: ribbon-layout
     ui_standard: [UI-BTN-03]
     requirement: Collapsing and expanding the ribbon changes the document area and restores working commands.
-    actions: [22, 24]
-    results: [23, 25, 40]
+    actions: [22, 24, 53]
+    results: [23, 25, 40, 54]
     checkpoints:
     - {step: 23, expectation: Collapsing the ribbon frees space and expanding restores the command row.}
     - {step: 25, expectation: New Slide in the expanded ribbon edits the active presentation.}
     - {step: 40, expectation: The presentation saved to the original path contains the new slide.}
+    - {step: 54, expectation: The ribbon and canvas still restore after a language change and a shortcut save of the reopened file.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:
