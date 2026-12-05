@@ -116,7 +116,10 @@ steps:
 - craft_canvas_point: {x: 22, y: 16}
 - craft_canvas_point: {x: 31, y: 282}
 - craft_canvas_point: {x: 67, y: 63}
-- assert_craft_canvas_text: {name: word-reading-mode, contains: Edit Document}
+- assert_craft_canvas_text:
+    name: word-reading-mode
+    contains: Edit Document
+    region: {x: -175, y: 30, width: 175, height: 56}
 - craft_canvas_keys: {keys: [Escape]}
 - assert_craft_canvas_text: {name: word-editing-mode, contains: Print Layout}
 - craft_open_document: wordcraft
