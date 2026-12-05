@@ -682,7 +682,15 @@
           "properties": {
             "contains": {"type": "string", "minLength": 1},
             "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
-            "language": {"enum": ["eng", "chi_sim"]}
+            "language": {"enum": ["eng", "chi_sim"]},
+            "region": {
+              "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"],
+              "description": "Optional rectangle in Craft frame CSS pixels. Negative coordinates use the right or bottom frame edge.",
+              "properties": {
+                "x": {"type": "integer"}, "y": {"type": "integer"},
+                "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}
+              }
+            }
           }
         },
         "pdfcraft_insert_page": {"type": "null"},

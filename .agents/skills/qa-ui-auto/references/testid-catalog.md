@@ -1258,6 +1258,7 @@
 - `[data-testid="notepad-syntax-xml"]` — interactive — F-NOTEPAD-3.notepad-syntax-xml
 - `[data-testid="notepad-syntax-yaml"]` — interactive — F-NOTEPAD-3.notepad-syntax-yaml
 - `[data-testid="notepad-menu-view"]` — interactive — F-NOTEPAD-3.notepad-menu-view
+- `[data-testid="notepad-menu-search"]` — interactive — F-NOTEPAD-3.notepad-menu-search
 - `[data-testid="notepad-menu-item-view.rotateSplit"]` — interactive — F-NOTEPAD-3.notepad-menu-item-view-rotate-split
 - `[data-testid="notepad-menu-item-view.toggleCharPanel"]` — interactive — F-NOTEPAD-3.notepad-menu-item-view-toggle-char-panel
 - `[data-testid="notepad-menu-group-zoom"]` — interactive — F-NOTEPAD-3.notepad-menu-group-zoom

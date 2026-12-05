@@ -2,9 +2,9 @@ id: TC-NP-109
 title: Tao Notepad highlights source files with the Code Workspace grammars
 modes: [browser, native]
 covers: [F-NOTEPAD-3, F-FILEOPEN-1]
-tags: [file-open, notepad, regression]
+tags: [file-open, notepad, regression, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-POP-01, UI-KEY-04]
+ui_standard: [UI-POP-01, UI-KEY-04, UI-MNU-02, UI-MNU-03]
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}
@@ -58,6 +58,19 @@ steps:
     expression: >-
       document.querySelectorAll('.np-workbench .cm-content').length === 2 &&
       document.querySelector('.np-workbench .cm-line')?.textContent.includes('example')
+- click: '[data-testid="notepad-main-menu"]'
+- hover: '[data-testid="notepad-menu-search"]'
+- assert_attribute: {selector: '[data-testid="notepad-menu-search"]', name: aria-expanded, equals: 'true'}
+- hover: '[data-testid="notepad-menu-view"]'
+- assert_attribute: {selector: '[data-testid="notepad-menu-search"]', name: aria-expanded, equals: 'false'}
+- click: '[data-testid="notepad-menu-syntax"]'
+- assert_attribute: {selector: '[data-testid="notepad-syntax-auto"]', name: aria-checked, equals: 'true'}
+- press: Escape
+- assert_attribute: {selector: '[data-testid="notepad-menu-syntax"]', name: aria-expanded, equals: 'false'}
+- assert_attribute: {selector: '[data-testid="notepad-menu-view"]', name: aria-expanded, equals: 'true'}
+- press: Escape
+- press: Escape
+- assert_focus_on: '[data-testid="notepad-main-menu"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -74,6 +87,18 @@ verification:
     - {step: 31, expectation: The second pane displays the same highlighted Python keyword.}
     - {step: 36, expectation: Both panes keep the edited document when automatic mode is restored.}
     results: [12, 17, 21, 27, 31, 36]
+  - id: submenu-switch-and-return
+    ui_standard: [UI-MNU-02, UI-MNU-03]
+    requirement: Hovering from Search to View leaves only the View submenu open and Escape closes one level at a time.
+    actions: [37, 38, 40, 42, 44, 47, 48]
+    checkpoints:
+    - {step: 39, expectation: Hover opens the Search submenu.}
+    - {step: 41, expectation: Opening View dismisses Search.}
+    - {step: 43, expectation: The nested syntax menu remains available and Automatic is selected.}
+    - {step: 45, expectation: Escape closes the syntax submenu.}
+    - {step: 46, expectation: The parent View submenu stays expanded.}
+    - {step: 49, expectation: Closing the remaining levels returns focus to the menu button.}
+    results: [39, 41, 43, 45, 46, 49]
   native:
   - {check: Packaged grammars, method: automated, reason: The desktop opens the local source file and loads the syntax chunks in its WebView.}
   visual:

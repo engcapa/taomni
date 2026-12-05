@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContextMenu, useContextMenu, type MenuItem } from "./ContextMenu";
 
@@ -148,6 +148,33 @@ describe("ContextMenu", () => {
     fireEvent.click(deep);
     expect(leafClick).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the newly opened sibling submenu when the previous row's close timer fires", () => {
+    vi.useFakeTimers();
+    try {
+      const items: MenuItem[] = [
+        { label: "Search", children: [{ label: "Find" }] },
+        { label: "View", children: [{ label: "Syntax highlighting" }] },
+      ];
+      render(<ContextMenu items={items} x={10} y={10} onClose={vi.fn()} />);
+      const search = screen.getByRole("menuitem", { name: "Search" });
+      const view = screen.getByRole("menuitem", { name: "View" });
+      fireEvent.mouseEnter(search.parentElement!);
+      fireEvent.mouseLeave(search.parentElement!);
+      fireEvent.mouseEnter(view.parentElement!);
+      expect(search).toHaveAttribute("aria-expanded", "false");
+      act(() => { vi.advanceTimersByTime(120); });
+
+      expect(view).toHaveAttribute("aria-expanded", "true");
+      const submenu = screen.getByRole("menuitem", { name: "Syntax highlighting" }).closest('[role="menu"]');
+      expect(submenu).toHaveFocus();
+      fireEvent.keyDown(submenu!, { key: "Escape" });
+      expect(view).toHaveAttribute("aria-expanded", "false");
+      expect(view.closest('[role="menu"]')).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("focuses a visible keyboard submenu before dispatching the next key", () => {

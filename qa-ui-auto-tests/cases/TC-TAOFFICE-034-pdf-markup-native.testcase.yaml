@@ -62,8 +62,8 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="reviewed.pdf"]'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="reviewed.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-# The comments button is first on the right rail.
-- craft_canvas_point: {x: -28, y: 97}
+# PdfCraft opens the Comments pane when the reopened file has annotations.
+- assert_craft_canvas_text: {name: pdf-reopened-comments, contains: Add a comment}
 - assert_craft_canvas_text: {name: pdf-reopened-sticky-note, contains: Check contract totals}
 - assert_no_runtime_errors: null
 verification:
@@ -72,8 +72,8 @@ verification:
   - id: signed-page-and-annotation-commands
     ui_standard: [UI-FOC-02, UI-OTH-03, UI-TAB-03]
     requirement: The signed PDF editor retains the sticky note through page assembly and saves both copies to the system-selected paths.
-    actions: [21, 23, 24, 25, 26, 27, 30, 31, 32, 34, 35, 37, 38, 39, 40, 43, 49, 52]
-    results: [28, 36, 41, 42, 44, 50, 53, 54]
+    actions: [21, 23, 24, 25, 26, 27, 30, 31, 32, 34, 35, 37, 38, 39, 40, 43, 49]
+    results: [28, 36, 41, 42, 44, 50, 52, 53, 54]
     checkpoints:
     - {step: 28, expectation: Posting the focused draft with Tab and Enter marks the PDF dirty.}
     - {step: 36, expectation: The saved PDF shows the appendix before the annotated page and only the annotated page has intrinsic rotation.}
@@ -81,6 +81,7 @@ verification:
     - {step: 42, expectation: The original retains its checksum.}
     - {step: 44, expectation: Closing the saved tab releases the PDF canvas.}
     - {step: 50, expectation: The reopened copy is active under its own filename.}
+    - {step: 52, expectation: Reopening the annotated PDF displays the Comments pane.}
     - {step: 53, expectation: The reopened Comments pane paints the note text.}
     - {step: 54, expectation: The route completes without runtime errors.}
   visual:
