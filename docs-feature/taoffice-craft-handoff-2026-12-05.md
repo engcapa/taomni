@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 验收覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`，Native 采用 Release QA。上一候选 `aa6724b58d490647e6f30bb9352f401e1bf3ef51` 的计划任务仍在排队。相同标签的选集曾生成 24 个分片，各平台 182 项 Browser，Linux 和 Windows 各 204 项 Native，macOS 201 项 Native。[上一候选](https://github.com/engcapa/taomni/actions/runs/47650309316)
+在 `feat/taoffice-craft-embed` 接续。当前候选 `2a817e19758b75b98669befa9041115a31b8c641` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 验收覆盖 061、118、119、TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`，Native 采用 Release QA。当前计划任务排队，等选集和分片回执。已提交取消上一候选 `aa6724b58d490647e6f30bb9352f401e1bf3ef51` 的待运行任务。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47656004327) · [上一候选](https://github.com/engcapa/taomni/actions/runs/47650309316)
 
 WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继续同页，纸张尺寸变更时从新页排版，DOCX 保留原有连续分节类型。按 EXC-CRAFT-CANVAS、UI-FOC-02、UI-KEY-02、UI-PAT-15 和 UI-ZOOM-02 验收。118/119 已迁到实际画布，检查混合纸张、撤销重做、原路径保存和重开。118 覆盖浏览器中文组词，119 用签名模块覆盖缩放、中文粘贴与磁盘读回。固定源码上新分页用例先红后绿，布局单测修复前后均为 752 通过、3 失败、2 忽略，三个失败用例一致。WASM 编译检查、50 项 QA 工具单测、选集规划和静态门禁通过。三端执行待收。[118](../qa-ui-auto-tests/cases/TC-TAOFFICE-118-word-pagination-browser.testcase.yaml) · [119](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
 
@@ -28,7 +28,7 @@ WordCraft 0.6.38 使用 WebView 的运行时平台选择画布方向键默认绑
 
 124 的 Linux 截图显示旧序列把 `w` 输入了正文。用例现通过 F10、W 打开 View 并断言文档仍为洁净，再关闭命令提示、进入阅读模式和用 Escape 退出。187 的三端旧运行均生成了按原顺序保留两页并在末尾添加空白页的副本。178、187、188 先用页面快捷键前往末页，再从 Edit 菜单插页。导出后独立核对原页序、末页尺寸及空白内容。三端旧导出件的独立读回、错误页序拒绝、28 项 QA 单测、重构契约和目录检查通过。新步骤待同源 Browser 和签名 Native 回执。[Linux 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [macOS 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704) · [Linux 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982576784) · [Windows 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982943507) · [macOS 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982008960)
 
-`aa6724b58` 的完整运行包含 068、089、124、128、177、178、187、188、189。上一完整候选 `d457d3b98` 和专项候选 `384bd84e6` 均在计划任务排队时提交取消，验收由当前运行接续。[上一完整候选](https://github.com/engcapa/taomni/actions/runs/47645753631) · [上一专项](https://github.com/engcapa/taomni/actions/runs/47643889791)
+`2a817e197` 的完整运行同样包含 068、089、124、128、177、178、187、188、189。完整候选 `d457d3b98` 和专项候选 `384bd84e6` 均在计划任务排队时提交取消，验收由当前运行接续。[较早完整候选](https://github.com/engcapa/taomni/actions/runs/47645753631) · [较早专项](https://github.com/engcapa/taomni/actions/runs/47643889791)
 
 189 的旧回执在三端都停于功能区坐标点击后的脏状态等待。新用例从缩略图面板的「+ New Slide」进入，并在新增、撤销、恢复后检查实际页数。保留草稿副本的 OOXML 读回和原件摘要。三端专项还包含 177，由 Native 验证功能区入口。[Linux 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [Windows 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15983655024) · [macOS 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704)
 
