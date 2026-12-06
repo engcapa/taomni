@@ -31,3 +31,13 @@ fn main() -> io::Result<()> {
         Ok(Arc::new(sessions::Projects::default()))
     })
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn installed_manifest_matches_the_native_handshake_version() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("../module.json")).unwrap();
+        assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
+    }
+}

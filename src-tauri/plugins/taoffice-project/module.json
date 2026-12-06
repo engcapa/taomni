@@ -3,7 +3,7 @@
   "slug": "taoffice-project",
   "name": "TaOffice Project",
   "description": "Edit MPX and XML schedules, exchange live Gantt workbooks with Excel, and export an MPP with Microsoft Project for Windows.",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",
