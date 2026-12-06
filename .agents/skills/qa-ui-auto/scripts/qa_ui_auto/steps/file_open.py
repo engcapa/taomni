@@ -88,6 +88,35 @@ def wordcraft_paragraph(ctx: StepContext, args: Any) -> None:
     assert_readonly_result({"timeout_sec": 8}, compare)
 
 
+@verb("assert_wordcraft_layout")
+def wordcraft_layout(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if not isinstance(args, dict) or not args or set(args) - {"page_count", "paper_pt", "caret_page"}:
+        raise StepError("assert_wordcraft_layout expects page_count, paper_pt or caret_page")
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = """async () => {
+        const {pages, caret, scale} = await window.wordcraft.uiInspect();
+        const caretIndex = caret ? pages.findIndex(([, y, , height]) => caret.y >= y && caret.y < y + height) : -1;
+        return {
+            page_count: pages.length,
+            paper_pt: pages.map(([, , w, h]) => [Math.round(w / scale), Math.round(h / scale)]),
+            caret_page: caretIndex >= 0 ? caretIndex + 1 : null,
+        };
+    }"""
+
+    def compare():
+        actual = canvas.evaluate(inspect, timeout=2500)
+        if any(actual.get(key) != value for key, value in args.items()):
+            raise StepError(f"WordCraft layout expected {args!r}, observed {actual!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
+
+
 @verb("assert_gridcraft_editor")
 def gridcraft_editor(ctx: StepContext, args: Any) -> None:
     from .assertions import assert_readonly_result

@@ -439,6 +439,120 @@ index 282d12e..386c4dd 100644
          } = self;
          let head = if history.len() + SNAPSHOT_HEAD > MAX_UNDO { history.iter().take(SNAPSHOT_HEAD).cloned().collect() } else { Vec::new() };
          EditSnapshot {
+diff --git a/crates/layout/src/pass.rs b/crates/layout/src/pass.rs
+index af5bc8a..4e47465 100644
+--- a/crates/layout/src/pass.rs
++++ b/crates/layout/src/pass.rs
+@@ -326,7 +326,6 @@ fn end_previous_section<'p>(ctx: &mut Ctx, pb: &mut PageBuilder<'p>, hf: &HfLink
+ 
+ /// Start the section on a new page, after the blank one that puts it on the right side if any.
+ fn start_section_page<'p>(ctx: &mut Ctx, pb: &mut PageBuilder<'p>, hf: &HfLinks<'p>, sec: &Sec<'p>, (mode, block): (Mode, usize)) {
+-    // A page holds text running one way: a section turning the other way starts a page.
+     if !mode.web {
+         pb.take_back_break_page();
+     }
+@@ -361,17 +360,16 @@ fn continue_page(pb: &mut PageBuilder, sect: &SectionProps, block: usize) {
+ /// the builder needs to know about the sections after it. Newspaper columns are balanced when the
+ /// next section starts on the same page (a continuous break), as in Word. That page is laid out
+ /// again from the start of the block that reaches it, with shorter columns.
+-fn prepare_section_end(pb: &mut PageBuilder, sections: &[(usize, &SectionProps)], (si, web): (usize, bool)) -> bool {
+-    let next = sections.get(si + 1).map(|(_, s)| s.start);
++fn prepare_section_end(pb: &mut PageBuilder, next_starts_page: Option<bool>, web: bool) -> bool {
+     // An ODF section may ask for balanced columns at the end of the document too, or for none.
+     let follows = match pb.sect.balance_columns {
+-        None => next == Some(SectionStart::Continuous),
+-        Some(true) => next.is_none() || next == Some(SectionStart::Continuous),
++        None => next_starts_page == Some(false),
++        Some(true) => next_starts_page != Some(true),
+         Some(false) => false,
+     };
+     let balance = !web && pb.cols.len() > 1 && pb.sect.valign == wordcraft_doc::section::PageVAlign::Top && follows;
+     pb.col_break_page = None;
+-    pb.next_starts_page = !web && next.is_some_and(|s| s != SectionStart::Continuous);
++    pb.next_starts_page = !web && next_starts_page == Some(true);
+     balance
+ }
+ 
+@@ -557,7 +555,15 @@ pub(crate) fn layout_pass(
+     let mut boxes_discarded = 0usize;
+     let mut block = 0usize;
+     let turned = turned_sections(&mut ctx, sections, mode.web);
+-    let mut prev_turn = TextDirection::Horizontal;
++    let starts_page = |index: usize| {
++        let next = sections[index].1;
++        if index == 0 || next.start != SectionStart::Continuous {
++            return true;
++        }
++        // A printed sheet has one paper size and one text direction.
++        let prior = sections[index - 1].1;
++        !mode.reflow && (next.page_w, next.page_h, next.text_direction) != (prior.page_w, prior.page_h, prior.text_direction)
++    };
+     for (si, (end, sect)) in sections.iter().enumerate() {
+         let page_format = sect.page_num_format;
+         let turn = if mode.reflow { TextDirection::Horizontal } else { sect.text_direction };
+@@ -567,7 +573,8 @@ pub(crate) fn layout_pass(
+             _ => sect,
+         };
+         let start = if si == 0 { SectionStart::NextPage } else { sect.start };
+-        if !mode.web && !pb.pages.is_empty() && (start != SectionStart::Continuous || turn != prev_turn) {
++        let new_page = starts_page(si);
++        if !mode.web && !pb.pages.is_empty() && new_page {
+             // The page the section before ends on is finished with its own margins and footnote
+             // separators, before this section's replace them: the footnotes pending on it
+             // belong to the section whose page it is (#5289).
+@@ -584,15 +591,15 @@ pub(crate) fn layout_pass(
+         let sec = Sec { si, sect, page_format, start, tops };
+         if mode.web && si > 0 {
+             // one long page
+-        } else if pb.pages.is_empty() || start != SectionStart::Continuous || turn != prev_turn {
++        } else if pb.pages.is_empty() || new_page {
+             start_section_page(&mut ctx, &mut pb, &hf, &sec, (mode, block));
+         } else {
+             continue_page(&mut pb, sect, block);
+         }
+-        prev_turn = turn;
+         pb.foot_top = sec.tops.foot;
+         let last = (*end).min(doc.body.len().saturating_sub(1));
+-        let balance = prepare_section_end(&mut pb, sections, (si, mode.web));
++        let next_starts_page = sections.get(si + 1).map(|_| starts_page(si + 1));
++        let balance = prepare_section_end(&mut pb, next_starts_page, mode.web);
+         let (next, discarded) = place_section_blocks(&mut ctx, &mut pb, &outline, (block, last), (balance, sec.tops.body));
+         (block, boxes_discarded) = (next, boxes_discarded + discarded);
+         section_endnotes(&mut ctx, &mut pb, &mut endnotes, (sect, si, block));
+diff --git a/crates/layout/tests/section_paper.rs b/crates/layout/tests/section_paper.rs
+new file mode 100644
+index 0000000..fba3dd8
+--- /dev/null
++++ b/crates/layout/tests/section_paper.rs
+@@ -0,0 +1,28 @@
++use wordcraft_doc::section::{SectionProps, SectionStart};
++use wordcraft_doc::{Document, Path, Pos, StoryRef};
++use wordcraft_fonts::FontDb;
++use wordcraft_layout::{LayoutCache, LayoutOptions, ViewMode, layout};
++
++#[test]
++fn a_continuous_section_starts_a_new_sheet_for_different_paper() {
++    assert!(FontDb::init_test_fonts());
++    let mut doc = Document::from_text("Section A\n\nSection B");
++    let portrait = SectionProps { page_w: 504.0, page_h: 576.0, ..Default::default() };
++    doc.para_mut(StoryRef::Body, &Path::top(1)).unwrap().section = Some(Box::new(portrait.clone()));
++    doc.last_section = SectionProps { start: SectionStart::Continuous, ..portrait };
++
++    let mut cache = LayoutCache::new();
++    let print = LayoutOptions::default();
++    let same_paper = layout(&doc, &mut cache, &print);
++    assert_eq!(same_paper.pages.len(), 1);
++    assert_eq!(same_paper.caret(&Pos::body(2, 0)).unwrap().page, 0);
++
++    doc.last_section.set_landscape(true);
++    let mixed_paper = layout(&doc, &mut cache, &print);
++    let sheets: Vec<_> = mixed_paper.pages.iter().map(|page| (page.w, page.h, page.section)).collect();
++    assert_eq!(sheets, [(504.0, 576.0, 0), (576.0, 504.0, 1)]);
++    assert_eq!(mixed_paper.caret(&Pos::body(2, 0)).unwrap().page, 1);
++
++    let read = LayoutOptions { view: ViewMode::Read, ..print };
++    assert_eq!(layout(&doc, &mut cache, &read).pages.len(), 1);
++}
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
 index 96dba9b..b4dbf9a 100644
 --- a/crates/ui-egui/src/app.rs

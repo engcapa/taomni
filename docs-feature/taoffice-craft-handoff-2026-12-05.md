@@ -2,7 +2,19 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。当前候选 `aa6724b58d490647e6f30bb9352f401e1bf3ef51` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.38、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 的完整 Browser 与 Release Native 验收已触发，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。上次以相同标签生成 24 个分片，各平台 182 项 Browser，Linux 和 Windows 各 204 项 Native，macOS 201 项 Native。当前 GitHub 计划任务正在排队，待核对同源选集和执行回执。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47650309316)
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 验收覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`，Native 采用 Release QA。上一候选 `aa6724b58d490647e6f30bb9352f401e1bf3ef51` 的计划任务仍在排队。相同标签的选集曾生成 24 个分片，各平台 182 项 Browser，Linux 和 Windows 各 204 项 Native，macOS 201 项 Native。[上一候选](https://github.com/engcapa/taomni/actions/runs/47650309316)
+
+WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继续同页，纸张尺寸变更时从新页排版，DOCX 保留原有连续分节类型。按 EXC-CRAFT-CANVAS、UI-FOC-02、UI-KEY-02、UI-PAT-15 和 UI-ZOOM-02 验收。118/119 已迁到实际画布，检查混合纸张、撤销重做、原路径保存和重开。118 覆盖浏览器中文组词，119 用签名模块覆盖缩放、中文粘贴与磁盘读回。固定源码上新分页用例先红后绿，布局单测修复前后均为 752 通过、3 失败、2 忽略，三个失败用例一致。WASM 编译检查、50 项 QA 工具单测、选集规划和静态门禁通过。三端执行待收。[118](../qa-ui-auto-tests/cases/TC-TAOFFICE-118-word-pagination-browser.testcase.yaml) · [119](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
+
+`1e18d5986dd0866b2e1ced31610eb5aa0404700b` 的 9 个 Browser 分片均已核验。Linux 109 通过、53 失败，Windows 108 通过、54 失败，macOS 107 通过、55 失败，三端均为 0 跳过。059、189 和文件打开 008 三端通过。053 在 Linux、Windows 通过，macOS 的 053 和 Windows、macOS 的 067 跨版本复验由 0.6.38 候选接续。选集摘要为 `5f6a3a368e3a3d9cc4626c56fafade7107b20c569bd014b4a7040f31719a3836`，源码身份为 `5815431df77ee6fea228fa89f623d7a42e72cc5aaca219078112d4307c2c6e51`。三端 QA 核心构建通过，签名模块和 Native 用例待回执。[运行](https://github.com/engcapa/taomni/actions/runs/47621378788) · [选集](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15978511927)
+
+| 059、189 的 Browser 分片 | Runner | 回执 | 原始资产 |
+| --- | --- | --- | --- |
+| Linux | ubuntu-24.04 / ubuntu24 20261129.29.1 X64 | `receipt-run-20261206-124209-981664733` | [分片 1](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15988897447) |
+| Windows | windows-2025 X64 | `receipt-run-20261206-124740-832051100` | [分片 1](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15989207503) |
+| macOS | macos-15 / macos15 20261130.0572.1 ARM64 | `receipt-run-20261206-123940-615629000` | [分片 1](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15988648314) |
+
+059 的用例摘要为 `93ff672c981c5ac158c4db253bd985e3e5a7a192a787d7db384d8ba75cf8a27e`，189 为 `b7b1f8004ea3ae47f0850230c126c216bca5e831d19654134518082b4eb5b9fa`。053 与 067 的原始步骤、执行结果及摘要见各平台的分片 2。[Linux](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15989576459) · [Windows](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15989818166) · [macOS](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15989028345)
 
 上一完整候选 `cf9e630cd678c3887e4c60f962be30d627837586` 的计划任务生成 21 个分片。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`。当前候选覆盖上述全部用例，旧运行在构建和执行任务仍排队时提交取消。[上一完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
 
@@ -138,7 +150,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 - [x] 核对前两次 GitHub 运行的 16 个分片摘要 SHA-256。43 个用例至少失败过一次，各分片均报告 0 跳过。已登记失败步骤、预期业务结果和原始截图位置。[历史回执复核](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 - [x] 将 Native 034 和 040 迁到 Craft，并在 `322632fde` 验证 PDF 批注和页树、PPT 内容及页序、系统另存、原路径读回和重开。
 - [ ] 收齐 034、040 和已迁移的 053/054、059/060、068/069 的同源 GitHub 回执。继续迁移 070/071，补 Word 旧格式的表格编辑与 IME，保留画布操作、独立读回及保留内容的断言。
-- [ ] Browser 061 已迁到 WordCraft。用 F10 和 P 选择 Layout，实际操作横向纸面、1.5 倍行距及增加和减少缩进，再用独立 ZIP 读回核对原路径的纸面尺寸、段落、表格和页眉。缩进步长采用样本文档定义的 36 pt。QA 目录、重构契约及独立解析工具检查通过，待三端执行。Native 119 继续迁移到签名 WordCraft，验收混合分节纸面、缩放、中文编辑和原路径重开。[061 用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-061-word-save-original-browser.testcase.yaml) · [119 用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
+- [ ] 收齐 061、118、119 的同源三端回执。061 操作横向纸面、1.5 倍行距及样本定义的 36 pt 缩进，再独立读回原路径的段落、纸面、表格和页眉。118/119 复验仅第二节横向、连续分节落盘、撤销重做、中文编辑及重开。实际系统输入法候选窗口及焦点仍需 Native 回执。[061](../qa-ui-auto-tests/cases/TC-TAOFFICE-061-word-save-original-browser.testcase.yaml) · [118](../qa-ui-auto-tests/cases/TC-TAOFFICE-118-word-pagination-browser.testcase.yaml) · [119](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
 - [ ] 对照历史 Windows/macOS 共同失败的选集。034、040、102、112、125 已迁移并有 Windows 专项回执，仍须在最终候选复跑和完成跨平台验收。其余待核对用例包括 Word 054、071、104、114、119、140、150，Excel 073、090、094、098、106 和 `TC-UIC-DLG-excel-find-native`，PPT 060、069、076、078、082、084、086、088、096、142 及 Picture Align、Slide Show 两个 native 对话框用例，PDF 074、080、092、100 及 Protection、Split 两个 native 对话框用例。macOS 的 `TC-EXPLORER-013` 和 `TC-MOBILE-013` 分别核查编辑器多一行和控制状态偏差。[历史失败清单](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 - [ ] 按 v2 §6/§8 和各原型建立“设计条目 → 参照截图/操作 → 当前用例 → native 回执 → 缺口”对照。固定源文件、窗口尺寸、缩放、字体和选区，分别保存参照与 TaOffice 的操作前后截图。对下表每个场景登记已有 case ID，缺项新增 native case；逐项核对完整的 AC 和 V 清单。对每条缺口记录负责模块、修复提交、对应平台和可重复验证的完成条件。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html) · [恢复原型](taoffice-prototype-recovery.html)
 

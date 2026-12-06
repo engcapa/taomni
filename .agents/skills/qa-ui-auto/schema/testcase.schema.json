@@ -696,6 +696,20 @@
         "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
         "pdfcraft_insert_page": {"type": "null"},
         "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "reading", "landscape"]},
+        "assert_wordcraft_layout": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "page_count": {"type": "integer", "minimum": 1},
+            "caret_page": {"type": "integer", "minimum": 1},
+            "paper_pt": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}}
+            }
+          }
+        },
         "assert_wordcraft_paragraph": {
           "type": "object", "additionalProperties": false, "required": ["index"],
           "anyOf": [{"required": ["text"]}, {"required": ["left_indent_pt"]}, {"required": ["line_multiple"]}],
