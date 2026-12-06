@@ -139,29 +139,40 @@ fn pdf_backups_require_the_vault_only_for_sealed_drafts() {
 }
 
 #[test]
-fn visio_drawio_checkpoints_and_backups_use_the_plugin_profile_scope() {
-    let visio: crate::plugin::ModuleManifest =
-        serde_json::from_str(include_str!("../../../plugins/taoffice-visio/module.json")).unwrap();
-    assert_eq!(visio.data_schema_version, 1);
-    assert_eq!(
-        visio.backup_paths,
-        [
-            "plugins/taoffice-visio/data/document-versions",
-            "plugins/taoffice-visio/data/document-drafts",
-        ]
-    );
-    let export = manifest(dataset(
-        "taoffice-visio",
-        &[
-            (
-                "document-versions/1/original.document",
-                PluginDataFileKind::File,
-            ),
-            ("document-drafts/1/working.draft", PluginDataFileKind::File),
-        ],
-    ));
-    assert!(!export.plugin_datasets[0].requires_vault);
-    assert!(validate_manifest(&export).is_ok());
+fn office_checkpoints_and_backups_use_the_plugin_profile_scope() {
+    for (slug, metadata) in [
+        (
+            "taoffice-visio",
+            include_str!("../../../plugins/taoffice-visio/module.json"),
+        ),
+        (
+            "taoffice-project",
+            include_str!("../../../plugins/taoffice-project/module.json"),
+        ),
+    ] {
+        let module: crate::plugin::ModuleManifest = serde_json::from_str(metadata).unwrap();
+        assert_eq!(module.slug, slug);
+        assert_eq!(module.data_schema_version, 1);
+        assert_eq!(
+            module.backup_paths,
+            [
+                format!("plugins/{slug}/data/document-versions"),
+                format!("plugins/{slug}/data/document-drafts"),
+            ]
+        );
+        let export = manifest(dataset(
+            slug,
+            &[
+                (
+                    "document-versions/1/original.document",
+                    PluginDataFileKind::File,
+                ),
+                ("document-drafts/1/working.draft", PluginDataFileKind::File),
+            ],
+        ));
+        assert!(!export.plugin_datasets[0].requires_vault);
+        assert!(validate_manifest(&export).is_ok());
+    }
 }
 
 #[test]

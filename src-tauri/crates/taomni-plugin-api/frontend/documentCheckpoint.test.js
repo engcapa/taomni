@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDocumentCheckpoint } from "./documentCheckpoint.js";
+import { createDocumentCheckpoint, createDraftTimer } from "./documentCheckpoint.js";
 
 const sample = (revision) => Uint8Array.of(revision);
 
@@ -68,5 +68,48 @@ describe("engine document checkpoints", () => {
     expect(lease.discard).not.toHaveBeenCalled();
     await owner.discard({ discover: true });
     expect(lease.discard).toHaveBeenCalledExactlyOnceWith("sheet", 4);
+  });
+});
+
+describe("automatic draft scheduling", () => {
+  it("takes the latest revision after five seconds of uninterrupted edits", () => {
+    vi.useFakeTimers();
+    try {
+      const timer = createDraftTimer();
+      const write = vi.fn();
+      timer.schedule(() => write(1));
+      for (let revision = 2; revision <= 5; revision++) {
+        vi.advanceTimersByTime(1000);
+        timer.schedule(() => write(revision));
+      }
+      expect(write).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(write).toHaveBeenCalledExactlyOnceWith(5);
+      vi.advanceTimersByTime(1500);
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("writes after an idle period and cancels both timers for a retired draft", () => {
+    vi.useFakeTimers();
+    try {
+      const timer = createDraftTimer();
+      const write = vi.fn();
+      timer.schedule(() => write(1));
+      vi.advanceTimersByTime(500);
+      timer.schedule(() => write(2));
+      vi.advanceTimersByTime(1499);
+      expect(write).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(write).toHaveBeenCalledExactlyOnceWith(2);
+      timer.schedule(() => write(3));
+      timer.cancel();
+      vi.advanceTimersByTime(5000);
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

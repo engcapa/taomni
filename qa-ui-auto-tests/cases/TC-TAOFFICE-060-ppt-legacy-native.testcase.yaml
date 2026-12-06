@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-060
 title: Save and reopen PPTX copies imported from PPT and ODP
-description: Open real PPT and ODP presentations, save PPTX copies and verify both slides, edits and source bytes.
+description: Use the signed module's WebAssembly converter for binary PPT, then import ODP, save PPTX copies with the system chooser and reopen them.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, native-boundary, crash-regression]

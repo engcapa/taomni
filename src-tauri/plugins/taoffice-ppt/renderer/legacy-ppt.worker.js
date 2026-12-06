@@ -1,5 +1,5 @@
 import { finalizeConvertedPresentation } from "./convertedPresentation.js";
-import initialize, { convert_ppt } from "../legacy-ppt-wasm/target/frontend/ppt-converter.js";
+import initialize, { convert_ppt } from "taoffice-legacy-wasm";
 
 globalThis.onmessage = async ({ data: { input, wasm } }) => {
   try {

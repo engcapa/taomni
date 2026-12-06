@@ -53,12 +53,19 @@ def step_fill(ctx: StepContext, args: Any) -> None:
 
 @verb("type")
 def step_type(ctx: StepContext, args: Any) -> None:
+    delay = None
+    if isinstance(args, dict) and "delay_ms" in args:
+        args = dict(args)
+        delay = args.pop("delay_ms")
+        if type(delay) is not int or delay < 0:
+            raise StepError("type: delay_ms must be a non-negative integer")
     selector, text = _typing_args("type", args)
     if ctx.dry_run:
         return
     if selector:
         ctx.page.locator(selector).first.focus()  # type: ignore[attr-defined]
-    ctx.page.keyboard.type(text)  # type: ignore[attr-defined]
+    options = {} if delay is None else {"delay": delay}
+    ctx.page.keyboard.type(text, **options)  # type: ignore[attr-defined]
 
 
 @verb("send_keys")
@@ -151,12 +158,12 @@ def _typing_args(verb_name: str, args: Any) -> tuple[str | None, str]:
         return None, args
     if (
         isinstance(args, dict)
-        and set(args) == {"selector", "text"}
-        and isinstance(args["selector"], str)
-        and isinstance(args["text"], str)
+        and set(args) <= {"selector", "text"}
+        and isinstance(args.get("selector", ""), str)
+        and isinstance(args.get("text"), str)
     ):
-        return args["selector"], args["text"]
-    raise StepError(f"{verb_name}: expected string or {{selector, text}}")
+        return args.get("selector"), args["text"]
+    raise StepError(f"{verb_name}: expected string or {{text, selector?}}")
 
 
 def _terminal_input_args(args: Any) -> tuple[str, str, bool, dict[str, Any] | None]:

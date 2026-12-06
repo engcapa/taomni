@@ -96,9 +96,9 @@ verification:
     actions: [21, 56, 57, 61, 62]
     results: [22, 58, 63, 66, 67]
     checkpoints:
-    - {step: 22, expectation: Choosing Edit → Pages → Insert blank page marks the document dirty.}
+    - {step: 22, expectation: Navigating to the last page and using Edit → Pages → Insert blank page marks the document dirty.}
     - {step: 58, expectation: Cancelling the picker preserves the dirty PDF and its edit.}
-    - {step: 63, expectation: The saved copy contains the inserted page.}
+    - {step: 63, expectation: The saved copy retains the original page order and the appended blank page.}
     - {step: 66, expectation: The edited original retains its initial bytes.}
     - {step: 67, expectation: The second same-named original retains its initial bytes.}
   - id: shared-editor

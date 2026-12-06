@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-054
 title: Signed Word opens three legacy formats and saves DOCX copies through the native chooser
-description: Open DOC, ODT and RTF in WordCraft, edit the body and verify converted DOCX, source bytes and the archive file boundary.
+description: Use the signed module's WebAssembly converter for binary DOC, then edit DOC, ODT and RTF imports, save copies with the system chooser and reopen them.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-word, crash-regression, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-12, UI-FBK-02, UI-FOC-02, UI-KEY-04, UI-KEY-06]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-12, UI-FBK-02, UI-FOC-02, UI-KEY-04, UI-KEY-05, UI-KEY-06, UI-KEY-07]
 timeout_sec: 480
 steps:
 - open: ${cfg.app.base_url}
@@ -155,14 +155,14 @@ verification:
     - {step: 35, expectation: "The active document retains its edited draft."}
     results: [32, 33, 34, 35]
   - id: doc-copy
-    ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
-    requirement: Editing DOC can save a DOCX copy with the updated title and preserved source bytes.
-    actions: [20, 27, 36, 47]
+    ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04, UI-KEY-05, UI-KEY-07]
+    requirement: End on Windows and Linux or Command+Right on macOS moves the focused canvas caret to the heading end. The system chooser saves a DOCX copy with the complete edited heading and preserves the DOC source.
+    actions: [20, 26, 27, 36, 47]
     checkpoints:
     - {step: 22, expectation: "The notice identifies both formats and describes the layout limits."}
     - {step: 23, expectation: "The visible save action names DOCX."}
     - {step: 28, expectation: "The body edit landed in the canvas that owns focus."}
-    - {step: 38, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 38, expectation: "The exported package appends the edit to the full heading and retains the body and table content."}
     - {step: 39, expectation: "The source file has the fixture checksum."}
     - {step: 49, expectation: "The new DOCX opens without an import notice."}
     - {step: 50, expectation: "The edited heading is visible after reopening the saved DOCX."}

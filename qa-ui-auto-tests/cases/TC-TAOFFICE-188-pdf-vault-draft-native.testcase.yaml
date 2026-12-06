@@ -86,7 +86,7 @@ verification:
     results: [52, 55, 56, 57]
     checkpoints:
     - {step: 52, expectation: The restored PDF has unsaved changes relative to the original.}
-    - {step: 55, expectation: The exported copy contains the inserted page.}
+    - {step: 55, expectation: The exported copy retains the appended blank page and the original page order.}
     - {step: 56, expectation: The saved copy closes the recovered editor.}
     - {step: 57, expectation: The original PDF retains its digest.}
   native:

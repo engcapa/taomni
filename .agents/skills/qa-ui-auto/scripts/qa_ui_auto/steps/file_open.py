@@ -1,5 +1,6 @@
 """Browser file-open fixture operations and observations."""
 import json
+import platform
 from typing import Any
 
 from . import StepContext, StepError, verb
@@ -19,24 +20,173 @@ def file_bytes(ctx: StepContext, args: Any) -> None:
     run(ctx, args, mode="browser")
 
 
+@verb("assert_office_package")
+def office_package(ctx: StepContext, args: Any) -> None:
+    from ..office_package import browser
+
+    if not ctx.dry_run:
+        browser(ctx, args)
+
+
 @verb("assert_wordcraft_view")
 def wordcraft_view(ctx: StepContext, args: Any) -> None:
     from .assertions import assert_readonly_result
 
-    if args not in ("editor", "file", "view-tab", "reading"):
-        raise StepError("assert_wordcraft_view: expected editor, file, view-tab or reading")
+    if args not in ("editor", "file", "view-tab", "layout-tab", "home-tab", "reading", "landscape"):
+        raise StepError("assert_wordcraft_view: unknown view")
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = """async () => {
+        const { ui, view, dirty, pages } = await window.wordcraft.uiInspect();
+        const [, , width, height] = pages[0] ?? [];
+        return {backstage: ui.backstage, tab: ui.tab, reading: view.readMode, dirty, landscape: width > height};
+    }"""
+    expected = {
+        "editor": {"backstage": False, "reading": False},
+        "file": {"backstage": True},
+        "view-tab": {"backstage": False, "tab": "View", "dirty": False},
+        "layout-tab": {"backstage": False, "tab": "Layout", "dirty": False},
+        "home-tab": {"backstage": False, "tab": "Home"},
+        "reading": {"backstage": False, "reading": True},
+        "landscape": {"backstage": False, "reading": False, "landscape": True},
+    }[args]
+
+    def compare():
+        actual = canvas.evaluate(inspect, timeout=2500)
+        if any(actual.get(key) != value for key, value in expected.items()):
+            raise StepError(f"WordCraft expected {expected!r}, observed {actual!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
+
+
+@verb("assert_wordcraft_paragraph")
+def wordcraft_paragraph(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = """async (_, index) => {
+        const { blocks } = await window.wordcraft.docInspect();
+        const paragraph = blocks[index];
+        const spacing = paragraph.props?.lineSpacing;
+        return {text: paragraph.text, left_indent_pt: paragraph.props?.indentLeft ?? 0,
+                line_multiple: spacing?.rule === "multiple" ? spacing.value : null};
+    }"""
+    expected = {key: value for key, value in args.items() if key != "index"}
+
+    def compare():
+        actual = canvas.evaluate(inspect, args["index"], timeout=2500)
+        if any(actual.get(key) != value for key, value in expected.items()):
+            raise StepError(f"WordCraft paragraph {args['index']} expected {expected!r}, observed {actual!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
+
+
+@verb("assert_wordcraft_layout")
+def wordcraft_layout(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if not isinstance(args, dict) or not args or set(args) - {"page_count", "paper_pt", "caret_page"}:
+        raise StepError("assert_wordcraft_layout expects page_count, paper_pt or caret_page")
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = """async () => {
+        const {pages, caret, scale} = await window.wordcraft.uiInspect();
+        const caretIndex = caret ? pages.findIndex(([, y, , height]) => caret.y >= y && caret.y < y + height) : -1;
+        return {
+            page_count: pages.length,
+            paper_pt: pages.map(([, , w, h]) => [Math.round(w / scale), Math.round(h / scale)]),
+            caret_page: caretIndex >= 0 ? caretIndex + 1 : null,
+        };
+    }"""
+
+    def compare():
+        actual = canvas.evaluate(inspect, timeout=2500)
+        if any(actual.get(key) != value for key, value in args.items()):
+            raise StepError(f"WordCraft layout expected {args!r}, observed {actual!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
+
+
+@verb("assert_gridcraft_editor")
+def gridcraft_editor(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = "async () => (await window.gridcraft.uiInspect()).editor"
+
+    def compare():
+        actual = canvas.evaluate(inspect, timeout=2500)
+        if actual is None or any(actual.get(key) != value for key, value in args.items()):
+            raise StepError(f"GridCraft expected active cell editor {args!r}, observed {actual!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
+
+
+@verb("assert_deckcraft_file_view")
+def deckcraft_file_view(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if type(args) is not bool:
+        raise StepError("assert_deckcraft_file_view: expected a boolean")
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = "async (_, open) => Boolean((await window.deckcraft.uiInspect()).backstage) === open"
+    assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
+
+
+@verb("assert_deckcraft_slide")
+def deckcraft_slide(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
     if ctx.dry_run:
         return
     selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
     canvas = ctx.page.frame_locator(selector).locator("canvas").first
     inspect = """async (_, expected) => {
-        const { ui, view } = await window.wordcraft.uiInspect();
-        if (expected === "file") return ui.backstage === true;
-        if (expected === "reading") return view.readMode === true;
-        if (expected === "view-tab") return ui.tab === "View" && !ui.backstage;
-        return !ui.backstage && view.readMode === false;
+        const api = window.deckcraft;
+        const doc = await api.docInspect();
+        const selected = doc.selection.slide;
+        const slide = doc.slides[selected];
+        const actual = {
+            count: doc.slides.length,
+            selected: selected + 1,
+            layout: slide?.layout,
+            notes: slide?.notes,
+            editing: doc.selection.text != null,
+        };
+        if (expected.texts) {
+            const current = await api.execute("slide.inspect", {index: selected});
+            actual.texts = current.shapes.map(shape => shape.text).filter(Boolean);
+        }
+        return actual;
     }"""
-    assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
+
+    def compare():
+        actual = canvas.evaluate(inspect, args, timeout=2500)
+        for key, expected in args.items():
+            value = actual.get(key)
+            matches = all(item in (value or []) for item in expected) if key == "texts" else value == expected
+            if not matches:
+                raise StepError(f"DeckCraft {key}: expected {expected!r}, observed {value!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
 
 
 @verb("replace_preview_file_fixture")
@@ -106,12 +256,22 @@ def raster(ctx: StepContext, args: Any) -> None:
 
 @verb("pdfcraft_insert_page")
 def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
-    from ..office_frame_input import PDF_INSERT_PAGE_MENU
+    from ..office_frame_input import (
+        PDF_INSERT_PAGE_MENU, PDF_LAST_PAGE_KEY, PDF_LAST_PAGE_MACOS_KEY, assert_pdf_insert_target,
+    )
+    from .assertions import assert_readonly_result
     if args is not None:
         raise StepError("No parameters expected for the PDF edit")
     if ctx.dry_run:
         return
-    frame = ctx.page.locator('[data-testid="taoffice-craft"] iframe')
+    selector = '[data-testid="taoffice-craft"] iframe'
+    frame = ctx.page.locator(selector)
+    frame.click()
+    chord = PDF_LAST_PAGE_MACOS_KEY if platform.system() == "Darwin" else PDF_LAST_PAGE_KEY
+    ctx.page.keyboard.press(chord)
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    assert_readonly_result({"timeout_sec": 8}, lambda: assert_pdf_insert_target(
+        canvas.evaluate("() => window.pdfcraft.docInspect()", timeout=2500)))
     for _, x, y, hover in PDF_INSERT_PAGE_MENU:
         action = frame.hover if hover else frame.click
         action(position={"x": x, "y": y})

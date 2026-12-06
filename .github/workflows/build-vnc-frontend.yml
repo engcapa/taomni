@@ -84,23 +84,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Build the selected Office binary import converter
-        if: inputs.module == 'taoffice-word' || inputs.module == 'taoffice-ppt'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          rustup target add wasm32-unknown-unknown
-          rustup component add rust-docs
-          archive=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz
-          gh release download 0.2.130 --repo wasm-bindgen/wasm-bindgen --pattern "$archive" --dir "$RUNNER_TEMP"
-          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  $RUNNER_TEMP/$archive" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/${archive%.tar.gz}:$PATH"
-          case "${{ inputs.module }}" in
-            taoffice-word) bash src-tauri/plugins/taoffice-word/legacy-doc-wasm/build.sh ;;
-            taoffice-ppt) bash src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm/build.sh ;;
-          esac
-      - name: Prepare the Craft source build toolchain
+      - name: Prepare the Craft and Office converter WebAssembly toolchain
         if: contains(fromJSON('["taoffice-word","taoffice-excel","taoffice-ppt","taoffice-pdf"]'), inputs.module)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,6 +95,18 @@ jobs:
           echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $RUNNER_TEMP/$archive" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/${archive%.tar.gz}" >> "$GITHUB_PATH"
+      - name: Build the selected Office binary import converter
+        if: inputs.module == 'taoffice-word' || inputs.module == 'taoffice-ppt'
+        env:
+          MODULE_SLUG: ${{ inputs.module }}
+        run: |
+          rustup component add rust-docs
+          export TAOFFICE_LEGACY_WASM_ROOT="$RUNNER_TEMP/taoffice-legacy-wasm"
+          echo "TAOFFICE_LEGACY_WASM_ROOT=$TAOFFICE_LEGACY_WASM_ROOT" >> "$GITHUB_ENV"
+          case "$MODULE_SLUG" in
+            taoffice-word) bash src-tauri/plugins/taoffice-word/legacy-doc-wasm/build.sh ;;
+            taoffice-ppt) bash src-tauri/plugins/taoffice-ppt/legacy-ppt-wasm/build.sh ;;
+          esac
       - name: Build the pinned Image WebAssembly engine
         if: inputs.module == 'taoffice-image'
         run: |

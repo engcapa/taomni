@@ -106,6 +106,33 @@ describe("document save snapshots", () => {
     expect(result.current.dirty).toBe(false);
   });
 
+  it("waits for an original write when closing during a copy", async () => {
+    const picker = Promise.withResolvers();
+    const trackDraft = vi.fn(() => () => {});
+    const source = {
+      trackDraft,
+      saveCopy: vi.fn(() => picker.promise),
+      saveOriginal: vi.fn(async ({ requestId, revision }) => ({ requestId, revision })),
+    };
+    const bytes = new Uint8Array([1]);
+    const { result } = renderHook(() => useDocumentDraft(source, () => bytes));
+    act(() => result.current.edit("task", "draft", "original"));
+
+    let closing;
+    await act(async () => {
+      void result.current.save({ copy: true });
+      closing = trackDraft.mock.calls[0][0].save({ handOffConflict: vi.fn() });
+    });
+    expect(source.saveCopy).toHaveBeenCalledExactlyOnceWith(bytes);
+    expect(source.saveOriginal).not.toHaveBeenCalled();
+    await act(async () => {
+      picker.resolve("schedule-copy.mppx");
+      await expect(closing).resolves.toBe(true);
+    });
+    expect(source.saveOriginal).toHaveBeenCalledTimes(1);
+    expect(result.current.dirty).toBe(false);
+  });
+
   it("keeps the unsaved revision when a chooser is cancelled", async () => {
     const source = { saveCopy: vi.fn().mockResolvedValue(null) };
     const { result } = renderHook(() => useDocumentDraft(source, () => new Uint8Array([1])));

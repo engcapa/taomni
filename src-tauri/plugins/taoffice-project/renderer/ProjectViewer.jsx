@@ -1,5 +1,6 @@
 import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 export { createDocument } from "./createDocument.js";
 
 import { MAX_TASK_NAME, parseProject, projectCopy } from "./projectXml.js";
@@ -77,11 +78,28 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
   const [calculationError, setCalculationError] = useState("");
   const [selected, setSelected] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [savedRevision, setSavedRevision] = useState(null);
+  const [copying, setCopying] = useState(false);
+  const [conflict, setConflict] = useState(null);
+  const surface = useRef(null);
+  const saveButton = useRef(null);
+  const activePane = useRef(active);
+  activePane.current = active;
   const detailsButton = useRef(null);
   const addButton = useRef(null);
   const draft = useDocumentDraft(source, (edits) => {
     const schedule = edits.get(SCHEDULE);
     return projectCopy(schedule?.project ?? original, edits, schedule?.dates);
+  }, {
+    onSaveConflict(focus, closing) {
+      const owner = surface.current?.ownerDocument;
+      if (!owner) return;
+      const fromClose = closing?.handOffConflict();
+      if (fromClose) source.revealSaveConflict?.();
+      const stayedInPlace = owner.activeElement === focus || owner.activeElement === owner.body;
+      const opener = !fromClose && focus?.isConnected && focus !== owner.body ? focus : saveButton.current;
+      setConflict({ returnFocus: fromClose || (activePane.current && stayedInPlace) ? opener : null });
+    },
   });
   const schedule = draft.edits.get(SCHEDULE);
   const project = schedule?.project ?? original;
@@ -98,7 +116,14 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
   const extent = timelineExtent(allTasks);
   const focusedTask = allTasks.find((task) => task.uid === selected);
   const detail = focusedTask && { ...detailsFor(records, selected), start: focusedTask.start, finish: focusedTask.finish };
-  const save = () => { void draft.save().catch(() => {}); };
+  const saveCopy = () => {
+    if (draft.saving) return;
+    setCopying(true);
+    void draft.save({ copy: true }).catch(() => {}).finally(() => setCopying(false));
+  };
+  const saveOriginal = () => {
+    void draft.save().then((saved) => { if (saved) setSavedRevision(draft.revision); }).catch(() => {});
+  };
 
   function snapshot() {
     return parseProject(projectCopy(project, draft.edits, schedule?.dates));
@@ -163,18 +188,24 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
     }
   }
 
-  return <div className="taoffice-project-schedule" onKeyDown={(event) => {
-    if (!active || event.nativeEvent.isComposing || event.altKey || event.shiftKey
+  return <div ref={surface} className="taoffice-project-schedule" onKeyDown={(event) => {
+    if (!active || conflict?.returnFocus || event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.shiftKey
       || !(source.platform === "macos" ? event.metaKey : event.ctrlKey)
       || event.key.toLowerCase() !== "s" || !draft.dirty) return;
     event.stopPropagation();
     event.preventDefault();
-    save();
+    if (source.saveOriginal) saveOriginal();
+    else saveCopy();
   }}>
     <div className="taoffice-project-toolbar">
-      <WorkspaceFileSlot fileItems={source.saveCopy ? [{
-        label: label("保存副本", "Save a copy"), disabled: !draft.dirty || draft.saving, onClick: save,
-      }] : []} groups={[{ label: label("项目", "Project"), children: [
+      <WorkspaceFileSlot fileItems={[
+        ...(source.saveOriginal ? [{
+          label: label("保存", "Save"), disabled: !draft.dirty || draft.saving, onClick: saveOriginal,
+        }] : []),
+        ...(source.saveCopy ? [{
+          label: label("保存副本…", "Save a copy…"), disabled: !draft.dirty || draft.saving, onClick: saveCopy,
+        }] : []),
+      ]} groups={[{ label: label("项目", "Project"), children: [
         { label: label("重算排程", "Recalculate schedule"), disabled: !source.saveCopy || !model || draft.saving, onClick: calculate },
         { label: label("清除任务筛选", "Clear task filter"), disabled: !filter, onClick: () => { setFilter(""); setPage(0); } },
       ] }]} />
@@ -195,12 +226,25 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
         model={model} snapshot={snapshot} importProject={importProject} label={label} />}
       {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={draft.saving}
         onClick={source.openDrafts}>{label("草稿…", "Drafts…")}</Button>}
-      {source.saveCopy && <button type="button" className="taomni-btn" data-variant="primary"
+      {source.openRecovery && <Button data-testid="taoffice-project-version-history" disabled={draft.saving}
+        onClick={source.openRecovery}>{label("版本历史…", "Version history…")}</Button>}
+      {source.saveOriginal && <Button ref={saveButton} variant="primary" data-testid="taoffice-project-save-original"
+        busy={draft.saving && !copying} disabled={!draft.dirty || draft.saving}
+        onClick={saveOriginal}>{label("保存", "Save")}</Button>}
+      {source.saveCopy && <Button variant={source.saveOriginal ? undefined : "primary"}
         data-testid="taoffice-project-save" disabled={!draft.dirty || draft.saving}
-        aria-busy={draft.saving} onClick={save}>{draft.saving ? label("正在保存…", "Saving…")
-          : source.extension === "mpx" ? label("保存 XML 副本", "Save XML copy") : label("保存副本", "Save a copy")}</button>}
+        busy={copying} onClick={saveCopy}>
+        {source.extension === "mpx" ? label("保存 XML 副本…", "Save XML copy…") : label("保存副本…", "Save a copy…")}</Button>}
     </div>
     {draft.output && <p role="status" data-testid="taoffice-project-output">{draft.output}</p>}
+    {!draft.dirty && savedRevision === draft.revision && <p role="status" data-testid="taoffice-project-original-saved">
+      {label("已保存。", "Saved.")}</p>}
+    {conflict && (active && conflict.returnFocus
+      ? <DocumentSaveConflict label={label} source={source} returnFocus={conflict.returnFocus}
+          saveCopy={() => draft.save({ copy: true, keepError: true })} onDismiss={() => setConflict(null)} />
+      : <Button data-testid="taoffice-project-resolve-conflict" onClick={() => {
+          setConflict({ returnFocus: saveButton.current });
+        }}>{label("处理保存冲突…", "Resolve save conflict…")}</Button>)}
     {draft.error && <p role="alert">{draft.error}</p>}
     {draft.draftError && <p role="alert">{label("未能更新恢复草稿。", "Could not update the recovery draft.")} {draft.draftError}</p>}
     {calculationError && <p role="alert" data-testid="taoffice-project-schedule-error">{calculationError}</p>}

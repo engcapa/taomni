@@ -108,20 +108,24 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false, 
   }
 
   function save({ allowUnedited = false, copy = false, keepError = false, closing } = {}) {
+    const original = !copy && source.saveOriginal;
+    const session = scope.current;
     if (task.current) {
+      if (task.current.original !== Boolean(original)) {
+        return task.current.promise.catch(() => {}).then(() =>
+          scope.current === session && save({ allowUnedited, copy, keepError, closing }));
+      }
       if (closing) task.current.closing = closing;
       return task.current.promise;
     }
     const entry = history.snapshot();
     const snapshot = { ...entry, revision: revisionOffset + entry.revision };
-    const session = scope.current;
-    const original = !copy && source.saveOriginal;
     if (!session || (!original && !source.saveCopy) || (!allowUnedited && !history.dirty && !recovered)) return Promise.resolve(false);
     if (original) saveFocus.current = document.activeElement;
     setSaving(true);
     if (!keepError) setError("");
 
-    const operation = { closing, promise: null };
+    const operation = { original: Boolean(original), closing, promise: null };
     operation.promise = Promise.resolve().then(async () => {
       const bytes = await candidate(snapshot);
       if (scope.current !== session) return false;

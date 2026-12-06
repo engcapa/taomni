@@ -12,8 +12,16 @@ const shared = resolve(here, "../../src-tauri/crates/taomni-plugin-api/frontend/
 export function craftConfig(app, moduleUrl) {
   const root = dirname(fileURLToPath(moduleUrl));
   const output = join(root, "dist/frontend");
+  const converter = { wordcraft: "doc", deckcraft: "ppt" }[app];
+  const converterRoot = process.env.TAOFFICE_LEGACY_WASM_ROOT;
+  const converterOutput = converter && (converterRoot
+    ? resolve(converterRoot, converter, "frontend")
+    : join(root, `legacy-${converter}-wasm/target/frontend`));
   return defineConfig({
     base: "./", publicDir: false,
+    resolve: { alias: converterOutput ? {
+      "taoffice-legacy-wasm": join(converterOutput, `${converter}-converter.js`),
+    } : {} },
     build: { outDir: output, emptyOutDir: true, target: ["safari16", "chrome105"],
       lib: { entry: join(root, "renderer/CraftEntry.jsx"), formats: ["es"], fileName: () => "index.js" },
       rolldownOptions: { platform: "browser", output: { codeSplitting: false } } },
@@ -90,11 +98,10 @@ export function craftConfig(app, moduleUrl) {
             for (const name of ["text-recognition", "text-detection"])
               cpSync(join(dir, "models", name + ".onnx"), join(output, name + ".onnx"));
           }
-          if (["wordcraft", "deckcraft"].includes(app)) {
-            const kind = app === "wordcraft" ? "doc" : "ppt";
+          if (converterOutput) {
             for (const suffix of ["_bg.wasm", "-NOTICES.txt"]) {
-              const name = kind + "-converter" + suffix;
-              cpSync(join(root, "legacy-" + kind + "-wasm/target/frontend", name), join(output, name));
+              const name = converter + "-converter" + suffix;
+              cpSync(join(converterOutput, name), join(output, name));
             }
           }
           writeFileSync(join(output, "Craft-NOTICES.txt"), notices.sort().join("\n\n"));

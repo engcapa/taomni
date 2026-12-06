@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-059
 title: Import legacy PowerPoint and OpenDocument presentations
-description: Open real PPT and ODP presentations, save PPTX copies and verify both slides, edits and source bytes.
+description: Open a binary PPT through the bundled WebAssembly converter, then import ODP and verify two slides, edits and source bytes in the PPTX copies.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]

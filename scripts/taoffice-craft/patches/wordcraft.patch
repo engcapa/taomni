@@ -114,10 +114,28 @@ index 5977fd8..1e9762d 100644
  /// file. A host's file is untrusted input: an oversized one is refused before it is copied into
  /// the app's memory (the data's own length, not the host's claim). The crate has cleaned the name
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index b6f765d..c3875e3 100644
+index b6f765d..1f2badb 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
-@@ -76,6 +76,9 @@ pub fn start() {
+@@ -3,6 +3,7 @@
+ 
+ use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
++use std::sync::Arc;
+ 
+ use wasm_bindgen::JsCast as _;
+ use wordcraft_engine::Session;
+@@ -69,13 +70,18 @@ pub fn start() {
+                     // In host mode the parent sends the document to edit; no sample meanwhile.
+                     let sample = app_bridge.is_none() && query().contains("sample");
+                     let doc = if sample { wordcraft_engine::sample::sample_document() } else { wordcraft_engine::blank_document(&region) };
+-                    let mut session = Session::new(doc);
++                    let macos = cc.egui_ctx.os() == eframe::egui::os::OperatingSystem::Mac;
++                    let registry = wordcraft_engine::cmd::registry_with_caret_defaults(macos);
++                    let mut session = Session::with_registry(doc, Arc::new(registry));
+                     session.system_region = region;
+                     let messages = Rc::new(RefCell::new(Vec::new()));
+                     let mut services = services(inbox.clone(), cc.egui_ctx.clone(), dirty, saves.clone(), messages.clone());
                      if let Some(bridge) = &app_bridge {
                          bridge.connect(&mut services, inbox.clone(), cc.egui_ctx.clone());
                      }
@@ -127,7 +145,7 @@ index b6f765d..c3875e3 100644
                      let control = crate::api::install(cc.egui_ctx.clone());
                      let mut app = WordApp::new(session, services).with_control(control);
                      // Pasted pictures wait apart from dropped files: the app inserts one only when the page is the edit target (#1349).
-@@ -261,6 +264,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
+@@ -261,6 +267,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
      let font_messages = messages.clone();
      Services {
          open_async: Some(Box::new(move |purpose: &str| {
@@ -137,7 +155,7 @@ index b6f765d..c3875e3 100644
              let inbox = open_inbox.clone();
              let ctx = ctx.clone();
              let dialog = if purpose == "picture" {
-@@ -671,3 +677,24 @@ fn mime_for(name: &str) -> &'static str {
+@@ -671,3 +680,24 @@ fn mime_for(name: &str) -> &'static str {
          _ => "application/octet-stream",
      }
  }
@@ -181,6 +199,70 @@ index 41ba329..84648bc 100644
      from_shared_model(shared)
  }
  
+diff --git a/crates/engine/src/cmd.rs b/crates/engine/src/cmd.rs
+index ad11a55..4d50559 100644
+--- a/crates/engine/src/cmd.rs
++++ b/crates/engine/src/cmd.rs
+@@ -61,9 +61,14 @@ use crate::{CmdError, CmdResult, Registry, Session};
+ 
+ /// The full registry.
+ pub fn registry() -> Registry {
++    registry_with_caret_defaults(cfg!(target_os = "macos"))
++}
++
++/// Build the registry with the caret defaults of the frontend's operating system.
++pub fn registry_with_caret_defaults(macos: bool) -> Registry {
+     let mut v = Vec::new();
+     v.extend(text::specs());
+-    v.extend(caret::specs());
++    v.extend(caret::specs(macos));
+     v.extend(column::specs());
+     v.extend(edit::specs());
+     v.extend(paste::specs());
+diff --git a/crates/engine/src/cmd/caret.rs b/crates/engine/src/cmd/caret.rs
+index c519c9e..1eef35a 100644
+--- a/crates/engine/src/cmd/caret.rs
++++ b/crates/engine/src/cmd/caret.rs
+@@ -9,7 +9,12 @@ use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
+ 
+ const EXTEND: &str = r#"{"extend"?: bool}"#;
+ 
+-pub fn specs() -> Vec<CommandSpec> {
++pub fn specs(macos: bool) -> Vec<CommandSpec> {
++    let (word_left_keys, word_right_keys, line_start_keys, line_end_keys) = if macos {
++        ("Alt+Left", "Alt+Right", "Home / Mod+Left", "End / Mod+Right")
++    } else {
++        ("Mod+Left / Alt+Left", "Mod+Right / Alt+Right", "Home", "End")
++    };
+     vec![
+         CommandSpec::new("caret.left", "Left", "Navigation", |s, v| lr(s, v, true)).key("Left").params(EXTEND).pure(),
+         CommandSpec::new("caret.right", "Right", "Navigation", |s, v| lr(s, v, false)).key("Right").params(EXTEND).pure(),
+@@ -18,21 +23,15 @@ pub fn specs() -> Vec<CommandSpec> {
+         // In a right-to-left paragraph the word to the left is the next one. On macOS ⌘←/⌘→ go
+         // to the line's start and end, as in Word for Mac and every Mac text field (#954).
+         CommandSpec::new("caret.wordLeft", "Word Left", "Navigation", |s, v| mv(s, v, if rtl_para(s) { word_right } else { word_left }))
+-            .key(super::mac_or("Alt+Left", "Mod+Left / Alt+Left"))
++            .key(word_left_keys)
+             .params(EXTEND)
+             .pure(),
+         CommandSpec::new("caret.wordRight", "Word Right", "Navigation", |s, v| mv(s, v, if rtl_para(s) { word_left } else { word_right }))
+-            .key(super::mac_or("Alt+Right", "Mod+Right / Alt+Right"))
+-            .params(EXTEND)
+-            .pure(),
+-        CommandSpec::new("caret.home", "Line Start", "Navigation", |s, v| line(s, v, true))
+-            .key(super::mac_or("Home / Mod+Left", "Home"))
+-            .params(EXTEND)
+-            .pure(),
+-        CommandSpec::new("caret.end", "Line End", "Navigation", |s, v| line(s, v, false))
+-            .key(super::mac_or("End / Mod+Right", "End"))
++            .key(word_right_keys)
+             .params(EXTEND)
+             .pure(),
++        CommandSpec::new("caret.home", "Line Start", "Navigation", |s, v| line(s, v, true)).key(line_start_keys).params(EXTEND).pure(),
++        CommandSpec::new("caret.end", "Line End", "Navigation", |s, v| line(s, v, false)).key(line_end_keys).params(EXTEND).pure(),
+         CommandSpec::new("caret.paraUp", "Paragraph Up", "Navigation", |s, v| mv(s, v, para_up)).key("Mod+Up / Alt+Up").params(EXTEND).pure(),
+         CommandSpec::new("caret.paraDown", "Paragraph Down", "Navigation", |s, v| mv(s, v, para_down))
+             .key("Mod+Down / Alt+Down")
 diff --git a/crates/engine/src/doc_state.rs b/crates/engine/src/doc_state.rs
 index c4543bc..a05ed7c 100644
 --- a/crates/engine/src/doc_state.rs
@@ -193,6 +275,33 @@ index c4543bc..a05ed7c 100644
      pub(super) sel: Selection,
      /// Formatting waiting at the caret (Bold with nothing selected), so Undo takes it back too.
      pub(super) pending: Option<CharProps>,
+diff --git a/crates/engine/src/keymap.rs b/crates/engine/src/keymap.rs
+index 54be04f..7541470 100644
+--- a/crates/engine/src/keymap.rs
++++ b/crates/engine/src/keymap.rs
+@@ -208,6 +208,22 @@ mod tests {
+ 
+     use super::*;
+ 
++    #[test]
++    fn frontend_caret_defaults_follow_the_runtime_platform() {
++        let macos = crate::cmd::registry_with_caret_defaults(true);
++        let other = crate::cmd::registry_with_caret_defaults(false);
++        let mut map = KeyMap::default();
++        assert_eq!(map.resolve(&macos, "Mod+Left").map(|spec| spec.id), Some("caret.home"));
++        assert_eq!(map.resolve(&macos, "Mod+Right").map(|spec| spec.id), Some("caret.end"));
++        assert_eq!(map.resolve(&macos, "Alt+Right").map(|spec| spec.id), Some("caret.wordRight"));
++        assert_eq!(map.resolve(&other, "Mod+Right").map(|spec| spec.id), Some("caret.wordRight"));
++        assert_eq!(map.keys_for(&macos, "caret.end"), ["End", "Mod+Right"]);
++
++        map.assign(&macos, "caret.wordRight", "Mod+Right").unwrap();
++        assert_eq!(map.resolve(&macos, "Mod+Right").map(|spec| spec.id), Some("caret.wordRight"));
++        assert_eq!(map.keys_for(&macos, "caret.end"), ["End"]);
++    }
++
+     #[test]
+     fn keys_normalize_to_one_spelling() {
+         assert_eq!(normalize("mod+shift+alt+v").as_deref(), Some("Mod+Alt+Shift+V"));
 diff --git a/crates/engine/src/session.rs b/crates/engine/src/session.rs
 index d72beb9..5294c63 100644
 --- a/crates/engine/src/session.rs
@@ -298,9 +407,18 @@ index be15c2c..53eba4d 100644
      }
  
 diff --git a/crates/engine/src/session/lifecycle.rs b/crates/engine/src/session/lifecycle.rs
-index 0b09db9..1804308 100644
+index 0b09db9..ced1cb3 100644
 --- a/crates/engine/src/session/lifecycle.rs
 +++ b/crates/engine/src/session/lifecycle.rs
+@@ -35,7 +35,7 @@ impl Session {
+     }
+ 
+     /// Initialise session defaults while sharing the immutable command registry with previews.
+-    pub(super) fn with_registry(doc: Document, registry: Arc<Registry>) -> Self {
++    pub fn with_registry(doc: Document, registry: Arc<Registry>) -> Self {
+         let DocState {
+             doc,
+             sel,
 @@ -107,6 +107,7 @@ impl Session {
              page_hint,
              registry,
@@ -321,6 +439,120 @@ index 282d12e..386c4dd 100644
          } = self;
          let head = if history.len() + SNAPSHOT_HEAD > MAX_UNDO { history.iter().take(SNAPSHOT_HEAD).cloned().collect() } else { Vec::new() };
          EditSnapshot {
+diff --git a/crates/layout/src/pass.rs b/crates/layout/src/pass.rs
+index af5bc8a..4e47465 100644
+--- a/crates/layout/src/pass.rs
++++ b/crates/layout/src/pass.rs
+@@ -326,7 +326,6 @@ fn end_previous_section<'p>(ctx: &mut Ctx, pb: &mut PageBuilder<'p>, hf: &HfLink
+ 
+ /// Start the section on a new page, after the blank one that puts it on the right side if any.
+ fn start_section_page<'p>(ctx: &mut Ctx, pb: &mut PageBuilder<'p>, hf: &HfLinks<'p>, sec: &Sec<'p>, (mode, block): (Mode, usize)) {
+-    // A page holds text running one way: a section turning the other way starts a page.
+     if !mode.web {
+         pb.take_back_break_page();
+     }
+@@ -361,17 +360,16 @@ fn continue_page(pb: &mut PageBuilder, sect: &SectionProps, block: usize) {
+ /// the builder needs to know about the sections after it. Newspaper columns are balanced when the
+ /// next section starts on the same page (a continuous break), as in Word. That page is laid out
+ /// again from the start of the block that reaches it, with shorter columns.
+-fn prepare_section_end(pb: &mut PageBuilder, sections: &[(usize, &SectionProps)], (si, web): (usize, bool)) -> bool {
+-    let next = sections.get(si + 1).map(|(_, s)| s.start);
++fn prepare_section_end(pb: &mut PageBuilder, next_starts_page: Option<bool>, web: bool) -> bool {
+     // An ODF section may ask for balanced columns at the end of the document too, or for none.
+     let follows = match pb.sect.balance_columns {
+-        None => next == Some(SectionStart::Continuous),
+-        Some(true) => next.is_none() || next == Some(SectionStart::Continuous),
++        None => next_starts_page == Some(false),
++        Some(true) => next_starts_page != Some(true),
+         Some(false) => false,
+     };
+     let balance = !web && pb.cols.len() > 1 && pb.sect.valign == wordcraft_doc::section::PageVAlign::Top && follows;
+     pb.col_break_page = None;
+-    pb.next_starts_page = !web && next.is_some_and(|s| s != SectionStart::Continuous);
++    pb.next_starts_page = !web && next_starts_page == Some(true);
+     balance
+ }
+ 
+@@ -557,7 +555,15 @@ pub(crate) fn layout_pass(
+     let mut boxes_discarded = 0usize;
+     let mut block = 0usize;
+     let turned = turned_sections(&mut ctx, sections, mode.web);
+-    let mut prev_turn = TextDirection::Horizontal;
++    let starts_page = |index: usize| {
++        let next = sections[index].1;
++        if index == 0 || next.start != SectionStart::Continuous {
++            return true;
++        }
++        // A printed sheet has one paper size and one text direction.
++        let prior = sections[index - 1].1;
++        !mode.reflow && (next.page_w, next.page_h, next.text_direction) != (prior.page_w, prior.page_h, prior.text_direction)
++    };
+     for (si, (end, sect)) in sections.iter().enumerate() {
+         let page_format = sect.page_num_format;
+         let turn = if mode.reflow { TextDirection::Horizontal } else { sect.text_direction };
+@@ -567,7 +573,8 @@ pub(crate) fn layout_pass(
+             _ => sect,
+         };
+         let start = if si == 0 { SectionStart::NextPage } else { sect.start };
+-        if !mode.web && !pb.pages.is_empty() && (start != SectionStart::Continuous || turn != prev_turn) {
++        let new_page = starts_page(si);
++        if !mode.web && !pb.pages.is_empty() && new_page {
+             // The page the section before ends on is finished with its own margins and footnote
+             // separators, before this section's replace them: the footnotes pending on it
+             // belong to the section whose page it is (#5289).
+@@ -584,15 +591,15 @@ pub(crate) fn layout_pass(
+         let sec = Sec { si, sect, page_format, start, tops };
+         if mode.web && si > 0 {
+             // one long page
+-        } else if pb.pages.is_empty() || start != SectionStart::Continuous || turn != prev_turn {
++        } else if pb.pages.is_empty() || new_page {
+             start_section_page(&mut ctx, &mut pb, &hf, &sec, (mode, block));
+         } else {
+             continue_page(&mut pb, sect, block);
+         }
+-        prev_turn = turn;
+         pb.foot_top = sec.tops.foot;
+         let last = (*end).min(doc.body.len().saturating_sub(1));
+-        let balance = prepare_section_end(&mut pb, sections, (si, mode.web));
++        let next_starts_page = sections.get(si + 1).map(|_| starts_page(si + 1));
++        let balance = prepare_section_end(&mut pb, next_starts_page, mode.web);
+         let (next, discarded) = place_section_blocks(&mut ctx, &mut pb, &outline, (block, last), (balance, sec.tops.body));
+         (block, boxes_discarded) = (next, boxes_discarded + discarded);
+         section_endnotes(&mut ctx, &mut pb, &mut endnotes, (sect, si, block));
+diff --git a/crates/layout/tests/section_paper.rs b/crates/layout/tests/section_paper.rs
+new file mode 100644
+index 0000000..fba3dd8
+--- /dev/null
++++ b/crates/layout/tests/section_paper.rs
+@@ -0,0 +1,28 @@
++use wordcraft_doc::section::{SectionProps, SectionStart};
++use wordcraft_doc::{Document, Path, Pos, StoryRef};
++use wordcraft_fonts::FontDb;
++use wordcraft_layout::{LayoutCache, LayoutOptions, ViewMode, layout};
++
++#[test]
++fn a_continuous_section_starts_a_new_sheet_for_different_paper() {
++    assert!(FontDb::init_test_fonts());
++    let mut doc = Document::from_text("Section A\n\nSection B");
++    let portrait = SectionProps { page_w: 504.0, page_h: 576.0, ..Default::default() };
++    doc.para_mut(StoryRef::Body, &Path::top(1)).unwrap().section = Some(Box::new(portrait.clone()));
++    doc.last_section = SectionProps { start: SectionStart::Continuous, ..portrait };
++
++    let mut cache = LayoutCache::new();
++    let print = LayoutOptions::default();
++    let same_paper = layout(&doc, &mut cache, &print);
++    assert_eq!(same_paper.pages.len(), 1);
++    assert_eq!(same_paper.caret(&Pos::body(2, 0)).unwrap().page, 0);
++
++    doc.last_section.set_landscape(true);
++    let mixed_paper = layout(&doc, &mut cache, &print);
++    let sheets: Vec<_> = mixed_paper.pages.iter().map(|page| (page.w, page.h, page.section)).collect();
++    assert_eq!(sheets, [(504.0, 576.0, 0), (576.0, 504.0, 1)]);
++    assert_eq!(mixed_paper.caret(&Pos::body(2, 0)).unwrap().page, 1);
++
++    let read = LayoutOptions { view: ViewMode::Read, ..print };
++    assert_eq!(layout(&doc, &mut cache, &read).pages.len(), 1);
++}
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
 index 96dba9b..b4dbf9a 100644
 --- a/crates/ui-egui/src/app.rs

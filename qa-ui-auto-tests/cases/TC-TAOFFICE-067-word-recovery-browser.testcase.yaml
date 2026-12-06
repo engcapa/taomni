@@ -4,7 +4,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-KEY-02]
+ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-KEY-02, UI-KEY-07]
 timeout_sec: 200
 steps:
 - open: ${cfg.app.base_url}
@@ -24,12 +24,11 @@ steps:
 - press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
-- type: ' Recovered review'
+- type: {text: ' Recovered review', delay_ms: 450}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - eval_readonly:
     expression: >-
       JSON.parse(localStorage.getItem("taomni.preview.documentDrafts.${fixture.file_open_root}/planning-notes.docx") || "[]").length === 1
-    timeout_sec: 20
 - press: {key: Control+z, macos_key: Meta+z}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
@@ -71,18 +70,18 @@ verification:
   requirements:
   - id: automatic-draft-and-undo
     ui_standard: [UI-FBK-03, UI-KEY-02]
-    requirement: The editor persists a changed revision automatically and retires it when Undo returns to the original.
+    requirement: The editor persists a draft during continuous typing and retires it when Undo returns to the original.
     actions: [16, 19]
     results: [18, 20, 21, 22]
     checkpoints:
-    - {step: 18, expectation: The preview filesystem reports one stored draft.}
+    - {step: 18, expectation: The preview filesystem already reports a stored draft when typing ends.}
     - {step: 20, expectation: Full undo makes the editor ready.}
     - {step: 21, expectation: The tab no longer shows unsaved changes.}
     - {step: 22, expectation: The stored draft has been removed.}
   - id: keep-and-recover
-    ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06]
-    requirement: The recovery prompt can be dismissed and reopened with the retained document intact.
-    actions: [27, 29, 36, 41, 43, 44]
+    ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-KEY-07]
+    requirement: The line-end shortcut places the caret after the full heading. The recovery prompt can be dismissed and reopened with the appended text intact.
+    actions: [24, 27, 29, 36, 41, 43, 44]
     results: [28, 31, 35, 37, 43, 45]
     checkpoints:
     - {step: 28, expectation: The close decision focuses Cancel.}

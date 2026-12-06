@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-186
 title: Excel preserves the protected source when saving a workbook on close
-description: Edit the complex workbook, save through the close decision and independently inspect the downloaded XLSX and the untouched original.
+description: Save independent copies of a complex workbook and a workbook with a VBA project under an XLSX name. Check the downloads and the source bytes.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [taoffice, taoffice-excel, ui-contract, file-open]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-DLG-06, UI-DLG-09, UI-FBK-02]
-timeout_sec: 180
+timeout_sec: 250
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -37,6 +37,22 @@ steps:
 - wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - wait_for: {selector: '[data-testid="taoffice-craft"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_source_sha}'}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="macro-workbook-as-xlsx.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="taoffice-craft-copy-only"]', contains: Save creates an XLSX copy}
+- click: '[data-testid="taoffice-craft"] iframe'
+- press: q
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_download:
+    trigger: '[data-testid="viewer-close-save"]'
+    filename: macro-workbook-as-xlsx - copy.xlsx
+    office:
+      xml:
+      - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='q']", values: [q]}
+- wait_for: {selector: '[data-testid="taoffice-craft"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-workbook-as-xlsx.xlsx', sha256: '${fixture.craft_macro_source_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -59,6 +75,16 @@ verification:
     - {step: 20, expectation: Completing the copy closes the original tab.}
     - {step: 21, expectation: The original source bytes are unchanged.}
     results: [15, 17, 18, 20, 21]
+  - id: embedded-vba-copy
+    ui_standard: [UI-FBK-02, UI-DLG-09]
+    requirement: Saving on close detects the VBA project by package contents and writes a separate workbook.
+    actions: [23, 27, 29, 30]
+    results: [25, 30, 31, 32]
+    checkpoints:
+    - {step: 25, expectation: The workbook with an XLSX name receives the copy-only notice.}
+    - {step: 30, expectation: The downloaded copy contains the active cell edit.}
+    - {step: 31, expectation: The workbook closes after publishing the copy.}
+    - {step: 32, expectation: The source with the VBA project keeps its input checksum.}
   visual:
   - {check: Workbook copy notice and close decision, method: automated, reason: The case reads the live notice and checks the initial dialog focus.}
   native:

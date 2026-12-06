@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-119
-title: Reopen a paginated Chinese contract with the signed Word plugin
-description: Exercise the real signed Word engine and bundled measurement fonts while retaining the section order across original-path save.
+title: Save Chinese text and mixed section orientation with signed WordCraft
+description: Edit a paginated DOCX and change an individual section's paper through the installed editor, then read the original paths independently and reopen them.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-FOC-02, UI-ZOOM-02, UI-PAT-15, UI-KEY-02, UI-SEL-01, UI-TAB-02]
-timeout_sec: 360
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,9 +14,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 75}
 - wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-word"]'
@@ -25,136 +25,124 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
-- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '110%'}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="15"]', value: '验收记录已更新。'}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="15"]'
+- dblclick: &contract '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
+- wait_for: &ready {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: word-contract-first-page, contains: Page 1 of 4, region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- assert_craft_canvas_text: {name: word-contract-default-zoom, contains: '100%', region: &zoom_status {x: -64, y: -28, width: 64, height: 28}}
+- craft_canvas_point: {x: -53, y: -13}
+- assert_craft_canvas_text: {name: word-contract-zoom-in, contains: '110%', region: *zoom_status}
+- craft_canvas_point: &body {x: 325, y: 352}
+- craft_canvas_keys: {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
+- assert_craft_canvas_text: {name: word-contract-final-page, contains: Page 4 of 4, region: *page_status}
+- craft_canvas_paste: '验收记录已更新。'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_focus_on: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-pagination.docx', sha256: '${fixture.taoffice_word_pagination_sha}'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="16"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 4 pages}
-- eval_readonly:
-    expression: >-
-      document.querySelector('[data-word-paragraph\x3d"14"]').closest('article').dataset.page === '4' &&
-      document.querySelector('[data-word-paragraph\x3d"15"]').textContent === '验收记录已更新。'
-- screenshot: word-signed-chinese-reopen.png
-- assert_no_runtime_errors: null
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('.taoffice-word-page').length === 1 &&
-      frames[0].document.querySelector('.taoffice-word-page').style.width === '504pt' &&
-      /Quarterly planning[\s\S]*Section A[\s\S]*Section B[\s\S]*Dana/u.test(
-        frames[0].document.querySelector('.taoffice-word-page').textContent)
-    timeout_sec: 20
-- screenshot: word-continuous-section-reading.png
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"]):has([data-word-paragraph="3"])'
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 1 page}
-- screenshot: word-continuous-section-editing.png
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Home, macos_key: Meta+ArrowLeft}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon-tab-layout"]'
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-orientation"]', name: value, equals: portrait}
-- select_option: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-orientation"]', value: landscape}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"]):has(table)'
-- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"])', property: width, equals: 672px}
-- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]', property: width, equals: 768px}
-- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]', property: min-height, equals: 768px}
-- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]', property: min-height, equals: 672px}
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 2 pages}
-- assert_file_open_bytes: {path: "${fixture.file_open_root}/planning-sections.docx", sha256: "${fixture.taoffice_word_sections_sha}"}
-- screenshot: word-section-landscape.png
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Mod+z}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"]):has([data-word-paragraph="3"])'
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]'
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 1 page}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Control+y, macos_key: Meta+Shift+z}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"])'
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-word-paragraph="3"]', key: Mod+s}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview', state: detached}
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] iframe.taoffice-word-preview'
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('.taoffice-word-page').length === 2 &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[0].style.width === '504pt' &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[1].style.width === '576pt' &&
-      /Quarterly planning[\s\S]*Section B[\s\S]*Dana/u.test(
-        frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent)
-    timeout_sec: 20
-- screenshot: word-signed-section-reading-reopen.png
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="2"][data-orientation="landscape"]:has([data-word-paragraph="3"])'
-- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-editor"][data-pagination="betteroffice"] [data-testid="taoffice-word-sheet"][data-page="1"][data-orientation="portrait"]:has([data-word-paragraph="0"])'
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-page-count"]', equals: 2 pages}
+- craft_canvas_keys: &save {keys: [Control+s], macos_keys: [Meta+s]}
+- wait_for: &saved '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: planning-pagination.docx
+    xml:
+    - {part: word/document.xml, xpath: './w:body/w:p[1]', values: ['第一节 · 采购审批']}
+    - {part: word/document.xml, xpath: './w:body/w:p[15]', values: ['第二节 · 交付与验收']}
+    - {part: word/document.xml, xpath: './w:body/w:p[16]', values: ['交付记录由采购人与验收人共同签字。承运人须保留交货凭证和货物包装上的批次编号。']}
+    - {part: word/document.xml, xpath: './w:body/w:p[17]', values: ['验收单据应与采购合同一并归档。验收发现差异时，供应商须提交处理意见。验收记录已更新。']}
+    - {part: word/header1.xml, xpath: './/w:t', values: ['Taomni QA · 合同分页']}
+- click: &close '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: &closed {selector: *frame, state: detached}
+- click: &explorer '[data-testid="side-tab-explorer"]'
+- dblclick: *contract
+- wait_for: *ready
+- craft_canvas_point: *body
+- craft_canvas_keys: {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
+- assert_craft_canvas_text: {name: word-contract-reopened-page, contains: Page 4 of 4, region: *page_status}
+- assert_craft_canvas_text: {name: word-contract-reopened-text, contains: '验收记录已更新', language: chi_sim}
+- click: *close
+- wait_for: *closed
+- click: *explorer
+- dblclick: &sections '[data-testid="explorer-file-row"][data-name="planning-sections.docx"]'
+- wait_for: *ready
+- craft_canvas_point: *body
+- craft_canvas_keys: &document_end {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
+- assert_craft_canvas_text: {name: word-continuous-page, contains: Page 1 of 1, region: *page_status}
+- assert_craft_canvas_text: {name: word-section-b-original, contains: Section B}
+- craft_canvas_keys: {keys: [F10, p, o]}
+- assert_craft_canvas_text: {name: word-landscape-page, contains: Page 2 of 2, region: *page_status}
+- assert_focus_on: *frame
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-sections.docx', sha256: '${fixture.taoffice_word_sections_sha}'}
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- assert_craft_canvas_text: {name: word-orientation-undo, contains: Page 1 of 1, region: *page_status}
+- assert_focus_on: *frame
+- craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
+- assert_craft_canvas_text: {name: word-orientation-redo, contains: Page 2 of 2, region: *page_status}
+- assert_focus_on: *frame
+- craft_canvas_keys: *save
+- wait_for: *saved
+- assert_office_package:
+    file: planning-sections.docx
+    xml:
+    - {part: word/document.xml, xpath: './w:body/w:p[1]', values: ['Section A: Project scope']}
+    - {part: word/document.xml, xpath: './w:body/w:p[4]', values: ['Section B: Work schedule']}
+    - {part: word/document.xml, xpath: './/w:tbl//w:t', values: [Task, Owner, Planning, Dana]}
+    - {part: word/header1.xml, xpath: './/w:t', values: [Quarterly planning]}
+    attributes:
+    - {part: word/document.xml, xpath: './w:body/w:p[3]/w:pPr/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}w', value: '10080'}
+    - {part: word/document.xml, xpath: './w:body/w:p[3]/w:pPr/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}h', value: '11520'}
+    - {part: word/document.xml, xpath: './w:body/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: continuous}
+    - {part: word/document.xml, xpath: './w:body/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}orient', value: landscape}
+    - {part: word/document.xml, xpath: './w:body/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}w', value: '11520'}
+    - {part: word/document.xml, xpath: './w:body/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}h', value: '10080'}
+- click: *close
+- wait_for: *closed
+- click: *explorer
+- dblclick: *sections
+- wait_for: *ready
+- assert_craft_canvas_text: {name: word-section-a-reopened, contains: Page 1 of 2, region: *page_status}
+- craft_canvas_point: *body
+- craft_canvas_keys: *document_end
+- assert_craft_canvas_text: {name: word-section-b-reopened, contains: Page 2 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-section-header-reopened, contains: Quarterly planning}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: word-native-pagination
-    ui_standard: [UI-FOC-02, UI-ZOOM-02, UI-PAT-15]
-    requirement: The installed Word plugin measures the contract and restores the original's saved edit on the correct section page.
-    actions: [20, 23, 25, 28, 32, 34]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
+    requirement: The signed editor zooms the active contract and saves Chinese text in the final section through the platform shortcut.
+    actions: [18, 22, 25, 27, 31, 37]
+    results: [20, 23, 26, 29, 30, 32, 33, 41, 42]
     checkpoints:
-    - {step: 21, expectation: The signed fonts and document engine produce the page map.}
-    - {step: 22, expectation: The two sections occupy four measured pages.}
-    - {step: 24, expectation: The signed renderer supports the same zoom action.}
-    - {step: 26, expectation: The final section paragraph remains the active field.}
-    - {step: 27, expectation: The original path retains its source digest before saving.}
-    - {step: 29, expectation: The save receives its disk acknowledgement.}
-    - {step: 36, expectation: The freshly opened document has the same page count.}
-    - {step: 37, expectation: The second section is on page four and contains the saved Chinese text.}
-    results: [21, 22, 24, 26, 27, 29, 36, 37]
+    - {step: 20, expectation: The original contract opens on the first of four measured pages.}
+    - {step: 23, expectation: The canvas zoom changes from 100 to 110 percent.}
+    - {step: 26, expectation: The keyboard reaches the last page before inserting Chinese text.}
+    - {step: 29, expectation: The active canvas retains keyboard focus.}
+    - {step: 30, expectation: The original bytes stay intact until Save.}
+    - {step: 32, expectation: The current edit becomes clean after the disk acknowledgement.}
+    - {step: 33, expectation: Independent DOCX readback finds the new text at the final paragraph and the original headings and header.}
+    - {step: 41, expectation: The reopened canvas measures four pages and the keyboard reaches the last page.}
+    - {step: 42, expectation: The signed canvas displays the saved Chinese text.}
   - id: word-section-orientation
-    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-SEL-01, UI-TAB-02]
-    requirement: Save a section-specific orientation in the original DOCX and retain both sections and the inherited header on reopen.
-    actions: [41, 46, 50, 51, 54, 63, 67, 70, 72, 75, 80]
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Change the active continuous section to landscape and preserve the two sections, table and header on disk.
+    actions: [46, 49, 52, 56, 59, 62, 68, 72]
+    results: [50, 51, 53, 54, 55, 57, 58, 60, 61, 63, 64, 70, 73, 74, 75]
     checkpoints:
-    - {step: 44, expectation: Reading shows both sections on one portrait sheet with the original table and header.}
-    - {step: 47, expectation: The measured editing page contains both section headings.}
-    - {step: 48, expectation: The continuous break does not add a page.}
-    - {step: 52, expectation: ArrowRight opens Layout and focuses its tab.}
-    - {step: 53, expectation: The second section starts in portrait.}
-    - {step: 55, expectation: The second heading and its table move to the landscape sheet.}
-    - {step: 56, expectation: The first section preserves its seven-inch width and its heading.}
-    - {step: 57, expectation: The landscape section measures eight inches wide.}
-    - {step: 58, expectation: The first section stays eight inches tall.}
-    - {step: 59, expectation: The landscape section measures seven inches tall.}
-    - {step: 60, expectation: Changing one section produces two sheets.}
-    - {step: 61, expectation: The original DOCX bytes are intact before saving.}
-    - {step: 64, expectation: Undo puts both headings on the portrait sheet.}
-    - {step: 65, expectation: Undo keeps keyboard focus in the second heading after it moves.}
-    - {step: 66, expectation: Undo restores the original one-page layout.}
-    - {step: 68, expectation: The redo moves the second heading to its landscape sheet.}
-    - {step: 69, expectation: Redo keeps keyboard focus in the moved heading.}
-    - {step: 71, expectation: The selected section's orientation save receives its acknowledgement.}
-    - {step: 78, expectation: A new reading view shows the portrait and landscape sheets with their text and inherited header.}
-    - {step: 81, expectation: The second heading stays in the landscape section when editing the reopened DOCX.}
-    - {step: 82, expectation: The first heading remains on the portrait section.}
-    - {step: 83, expectation: The signed renderer still shows two pages.}
-    - {step: 84, expectation: The signed layout and disk round trip raise no runtime errors.}
-    results: [44, 47, 48, 52, 53, 55, 56, 57, 58, 59, 60, 61, 64, 65, 66, 68, 69, 71, 78, 81, 82, 83, 84]
+    - {step: 50, expectation: Equal-sized sections fit on one sheet.}
+    - {step: 51, expectation: The second section is visible on that sheet.}
+    - {step: 53, expectation: Layout Orientation moves the selected section to a second sheet.}
+    - {step: 54, expectation: Keyboard focus remains on the canvas after the ribbon command.}
+    - {step: 55, expectation: Orientation changes leave the original path intact before Save.}
+    - {step: 57, expectation: Undo restores the shared sheet.}
+    - {step: 58, expectation: The canvas retains focus after undo.}
+    - {step: 60, expectation: Redo restores the second sheet.}
+    - {step: 61, expectation: The canvas retains focus for the following Save.}
+    - {step: 63, expectation: The saved revision receives its acknowledgement.}
+    - {step: 64, expectation: "ZIP readback finds distinct sheet sizes, the continuous break, both headings, the table and header."}
+    - {step: 70, expectation: Reopening begins on the first of two sheets.}
+    - {step: 73, expectation: The reopened second section still occupies its own sheet.}
+    - {step: 74, expectation: The reopened sheet displays the inherited header.}
+    - {step: 75, expectation: The installed editor reports no runtime errors.}
   visual:
-  - {check: Signed pagination and edit surface, method: automated, reason: The case records the last section after reopening.}
+  - {check: Signed canvas pagination, method: automated, reason: Observe and retain screenshots of page counts and zoom on the installed editor.}
   native:
-  - {check: Original-path Chinese DOCX round trip, method: automated, reason: The case reopens the actual source after editing and writing it.}
+  - {check: Original-path native round trip, method: automated, reason: Reopen the actual DOCX after writing it from the signed canvas.}

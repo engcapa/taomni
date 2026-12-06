@@ -65,19 +65,22 @@ def ribbon_menu(ctx, app):
 def edit(ctx, app, second=False):
     window = OfficeWindow(ctx, CRAFT)
     if app == "deckcraft":
-        window.input(225, 64)
+        window.input(196, 64)
     else:
         window.input(window.box["w"]/2, window.box["h"]/2, ("word-text" if app == "wordcraft" else "sheet-text") + ("-second" if second else ""))
     return "Edited the focused Office document using the OS input stream"
 
 
 def insert_page(ctx):
+    from .office_frame_input import PDF_LAST_PAGE_MACOS_KEY
     window = OfficeWindow(ctx, CRAFT)
+    window.input(window.box["w"] / 2, window.box["h"] / 2)
+    window.input(1, 1, "keys", chords=[PDF_LAST_PAGE_MACOS_KEY])
     window.input(25, 29)
     for label, stage in [("Edit", "edit"), ("Pages", "pages"), ("Insert blank page", "insert")]:
         p = window.label("pdfcraft-" + stage, label, lambda x, y: y > 42)
         window.input(*p, "click" if stage == "insert" else "hover")
-    return "Chose Insert blank page from Edit → Pages"
+    return "Navigated to the last page and chose Insert blank page from Edit → Pages"
 
 
 def diagram_geometry(ctx):

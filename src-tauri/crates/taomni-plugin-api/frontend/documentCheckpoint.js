@@ -1,3 +1,36 @@
+const DRAFT_IDLE_MS = 1500;
+const DRAFT_MAX_WAIT_MS = 5000;
+
+export function createDraftTimer() {
+  let idleTimer;
+  let deadlineTimer;
+  let pending;
+
+  function cancel() {
+    clearTimeout(idleTimer);
+    clearTimeout(deadlineTimer);
+    idleTimer = undefined;
+    deadlineTimer = undefined;
+    pending = undefined;
+  }
+
+  function write() {
+    const saveLatest = pending;
+    cancel();
+    saveLatest?.();
+  }
+
+  return {
+    schedule(saveLatest) {
+      pending = saveLatest;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(write, DRAFT_IDLE_MS);
+      deadlineTimer ??= setTimeout(write, DRAFT_MAX_WAIT_MS);
+    },
+    cancel,
+  };
+}
+
 // An editor with its own history can use this writer without replacing its
 // engine revision or making a second undo stack.
 export function createDocumentCheckpoint({ lease, recovered, serialize }) {

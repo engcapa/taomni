@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-028
 title: A signed Project module saves and reopens dates calculated across a holiday
-description: Use the installed module to reschedule a dependency, recover a draft, and verify the saved plans.
+description: Use the installed module to reschedule a dependency, recover a draft after restarting, save a copy, and restore a previous version of the original.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-project, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_project]
-ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
-timeout_sec: 315
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -20,6 +20,8 @@ steps:
 - wait_for: '[data-testid="module-action-enable-taoffice-project"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-project"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-project"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -51,6 +53,8 @@ steps:
     name: data-finish
     equals: '2026-12-04T12:00:00'
 - assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-task"][data-uid="2"] [data-testid="taoffice-project-critical"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="shift-revised.xml"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="shift-plan.xml"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="shift-plan.mppx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-document-open-drafts"]'
@@ -64,9 +68,19 @@ steps:
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
 - wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-tab-title="shift-plan.mppx"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/shift-plan.mppx', sha256: '${fixture.taoffice_schedule_sha}'}
+- assert_no_runtime_errors: null
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
 - click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="shift-plan.mppx"]'
-- wait_for: '[data-testid="document-draft-recovery"]'
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', timeout_sec: 30}
 - assert_focus_on: '[data-testid="document-draft-preview"]'
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
 - wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
@@ -78,33 +92,75 @@ steps:
     path: ${fixture.file_open_root}/shift-recovered.mppx
     trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-save"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-output"]'
-- assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-save"]'
+- assert_enabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-save-original"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/shift-plan.mppx', sha256: '${fixture.taoffice_schedule_sha}'}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="shift-recovered.mppx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-task"][data-uid="2"][data-finish="2026-12-04T12:00:00"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="shift-plan.mppx"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-save-original"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-original-saved"]'
+- assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-save-original"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="shift-plan.mppx"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="shift-plan.mppx"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-task"][data-uid="2"][data-finish="2026-12-04T12:00:00"]'
+- assert_not_visible: '[data-testid="document-draft-recovery"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-version-history"]', key: Enter}
+- wait_for: '[data-testid="document-backup-restore"]:enabled'
+- assert_focus_on: '[data-testid="document-recovery-cancel"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="document-backup-recovery"]', state: detached}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-version-history"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-version-history"]', key: Enter}
+- wait_for: '[data-testid="document-backup-restore"]:enabled'
+- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
+- assert_text: {selector: '[data-testid="document-backup-restore"]', contains: Restore and reopen}
+- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-backup-recovery"]', state: detached}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-task"][data-uid="2"][data-start="2026-12-03T08:00:00"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/shift-plan.mppx', sha256: '${fixture.taoffice_schedule_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: durable-schedule-draft
     ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
-    requirement: Closing a changed MPPX can retain the draft, reopen it for editing, and save a separate copy with the calculated dates.
-    actions: [38, 40, 42, 44, 47, 51, 54, 58, 63]
-    results: [27, 32, 43, 46, 48, 49, 53, 57, 60, 61, 64]
+    requirement: A retained MPPX draft survives an application restart. The reopened editor can save a separate copy with the calculated dates.
+    actions: [42, 44, 46, 48, 51, 55, 61, 64, 68, 73]
+    results: [29, 34, 47, 50, 52, 53, 62, 63, 67, 70, 71, 74]
     checkpoints:
-    - {step: 27, expectation: The ordinary XML path still keeps its original bytes.}
-    - {step: 32, expectation: The ordinary XML output exists in Explorer.}
-    - {step: 43, expectation: The MPPX schedule is dirty after recalculation.}
-    - {step: 46, expectation: The close dialog starts with Cancel focused.}
-    - {step: 48, expectation: Keeping the draft closes the editor.}
-    - {step: 49, expectation: The original MPPX retains its original bytes.}
-    - {step: 53, expectation: The draft picker initially focuses the read-only preview action.}
-    - {step: 57, expectation: The resumed schedule retains the calculated start date.}
-    - {step: 60, expectation: Saving the copy clears the dirty state.}
-    - {step: 61, expectation: The recovery copy preserves the source bytes.}
-    - {step: 64, expectation: The independently reopened copy contains the calculated finish date.}
+    - {step: 29, expectation: The ordinary XML path still keeps its original bytes.}
+    - {step: 34, expectation: The ordinary XML output exists in Explorer.}
+    - {step: 47, expectation: The MPPX schedule is dirty after recalculation.}
+    - {step: 50, expectation: The close dialog starts with Cancel focused.}
+    - {step: 52, expectation: Keeping the draft closes the editor.}
+    - {step: 53, expectation: The original MPPX retains its original bytes.}
+    - {step: 62, expectation: The restarted application discovers the retained draft through the installed Project module.}
+    - {step: 63, expectation: The draft picker initially focuses the read-only preview action.}
+    - {step: 67, expectation: The resumed schedule retains the calculated start date.}
+    - {step: 70, expectation: Saving a copy leaves the original available to save.}
+    - {step: 71, expectation: The recovery copy preserves the source bytes.}
+    - {step: 74, expectation: The independently reopened copy contains the calculated finish date.}
+  - id: original-project-version
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+    requirement: Save the resumed MPPX to the same path and reopen it with the edited schedule. Version history restores the prior bytes after confirmation.
+    actions: [76, 79, 81, 84, 87, 90, 92, 94]
+    results: [77, 78, 82, 83, 85, 86, 88, 89, 93, 95, 96, 97]
+    checkpoints:
+    - {step: 77, expectation: A committed write registers as saved.}
+    - {step: 78, expectation: Saving the original clears the pending revision.}
+    - {step: 82, expectation: Reopening from disk retains the edited finish date.}
+    - {step: 83, expectation: Opening the saved project no longer offers the committed draft.}
+    - {step: 85, expectation: Version history exposes the saved backup.}
+    - {step: 86, expectation: Cancel receives focus when history opens.}
+    - {step: 88, expectation: Escape dismisses the version history dialog.}
+    - {step: 89, expectation: Focus returns to Version history.}
+    - {step: 93, expectation: The restore action requires a second confirmation.}
+    - {step: 95, expectation: The completed restore dismisses the history dialog.}
+    - {step: 96, expectation: The reopened schedule shows the earlier start date.}
+    - {step: 97, expectation: The restored file exactly matches the original checksum.}
   visual:
   - {check: Restored schedule, method: automated, reason: The reopened schedule shows the linked task with the expected finish date.}
   native:
-  - {check: Draft recovery and copy, method: automated, reason: The signed module resumes the original draft and publishes a copy through the system picker.}
+  - {check: Draft recovery and copy, method: automated, reason: The application restart receipt and the reopened schedule confirm persistence. The signed module publishes the copy through the system picker.}

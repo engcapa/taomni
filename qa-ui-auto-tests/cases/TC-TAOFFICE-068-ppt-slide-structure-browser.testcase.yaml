@@ -1,123 +1,140 @@
 id: TC-TAOFFICE-068
-title: Insert, delete and duplicate slides in the PowerPoint ribbon and thumbnail list
-description: Use the registered layout picker, restore a deleted page with history, and save a duplicate with its speaker notes.
+title: Choose a slide layout, edit slide structure and compose text in DeckCraft
+description: Use the production canvas to insert a registered layout, check slide history, and edit a duplicate and its independent text box.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-LST-05, UI-PAT-15, UI-INP-06]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-04, UI-LST-05, UI-PAT-15, UI-INP-06, UI-MNU-05]
 timeout_sec: 240
 steps:
+- set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 45}
-- press: {selector: '[data-testid="taoffice-ppt-insert-slide"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-ppt-slide-layouts"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-slide-layout"]'
-- press: {selector: '[data-testid="taoffice-ppt-slide-layout"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-insert-slide"]'
-- press: {selector: '[data-testid="taoffice-ppt-insert-slide"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-slide-layout"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 2 of 3}
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: Delete}
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
-- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: Control+d, macos_key: Meta+d}
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"][aria-selected="true"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 3 of 3}
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
-- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'"}
-- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- assert_disabled: '[data-testid="taoffice-document-save"]'
-- screenshot: duplicated-slide.png
-- press: {selector: '[data-testid="taoffice-ppt-insert-slide"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-slide"]', name: aria-expanded, equals: 'true'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- press: End
+- assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
+# Open the lower half of the Home ribbon's New Slide split button.
+- click: {selector: *frame, position: &new-slide-layouts {x: 196, y: 92}}
 - screenshot: registered-slide-layouts.png
-- press: {selector: '[data-testid="taoffice-ppt-slide-layout"]', key: Escape}
-- dblclick: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Delivery appendix"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
-- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Control+a, macos_key: Meta+a}
-- compose_text: {selector: '[data-testid="taoffice-ppt-canvas-text"]', text: '交付附录'}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · 交付附录"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="交付附录"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-insert-textbox"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
-- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: Independent delivery box}
-- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Independent delivery box"]'
-- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Delivery appendix"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
+- press: Escape
+- assert_focus_on: *frame
+- assert_deckcraft_slide: {count: 2, selected: 2}
+- click: {selector: *frame, position: *new-slide-layouts}
+- click: {selector: *frame, position: {x: 276, y: 143}}
+- assert_deckcraft_slide: {count: 3, selected: 3, layout: DEFAULT}
+# Give the thumbnail list focus, then use the selected page's keyboard actions.
+- click: {selector: *frame, position: {x: 123, y: 175}}
+- press: End
+- press: Delete
+- assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
+- press: {key: Mod+z}
+- assert_deckcraft_slide: {count: 3, selected: 3, layout: DEFAULT}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
+- press: {key: Mod+d}
+- assert_deckcraft_slide: {count: 3, selected: 3, notes: Keep the appendix chart and its data., texts: [Delivery appendix]}
+- press: ArrowUp
+- assert_deckcraft_slide: {count: 3, selected: 2, texts: [Delivery appendix]}
+- press: ArrowDown
+- assert_deckcraft_slide: {count: 3, selected: 3}
+- press: {key: Mod+s}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
+- screenshot: duplicated-slide.png
+- dblclick: {selector: *frame, position: {x: 490, y: 215}}
+- assert_deckcraft_slide: {selected: 3, editing: true}
+- press: {key: Mod+a}
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: 交付附录
+    during_key: Enter
+- assert_deckcraft_slide: {selected: 3, texts: [交付附录], editing: true}
+- press: Escape
+- assert_deckcraft_slide: {selected: 3, texts: [交付附录], editing: false}
+- press: {key: Mod+z}
+- assert_deckcraft_slide: {selected: 3, texts: [Delivery appendix]}
+# The Text Box command in the ribbon inserts a second drawing on the active slide.
+- click: {selector: *frame, position: {x: 1060, y: 65}}
+- assert_deckcraft_slide: {selected: 3, editing: true}
+- type: Independent delivery box
+- press: Escape
+- assert_deckcraft_slide: {count: 3, selected: 3, editing: false, texts: [Delivery appendix, Independent delivery box]}
 - screenshot: standalone-slide-text-box.png
+- click: {selector: *frame, position: {x: 20, y: 18}}
+- screenshot: deckcraft-title-menu.png
+- click: {selector: *frame, position: {x: 32, y: 45}}
+- assert_deckcraft_file_view: true
+- press: Escape
+- assert_deckcraft_file_view: false
+- assert_deckcraft_slide: {count: 3, selected: 3, texts: [Delivery appendix, Independent delivery box]}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: layout-picker-focus
     ui_standard: [UI-FOC-02, UI-PAT-15]
-    requirement: The keyboard opens a registered layout, Escape returns to the trigger, and choosing a layout focuses the inserted slide.
-    actions: [12, 15, 17, 18]
+    requirement: Escape closes the layout gallery without inserting a slide. Choosing the registered layout selects the inserted slide.
+    actions: [18, 20, 23, 24]
     checkpoints:
-    - {step: 14, expectation: The first registered layout receives keyboard focus.}
-    - {step: 16, expectation: Escape returns focus to New slide.}
-    - {step: 20, expectation: The newly inserted slide has keyboard focus.}
-    results: [14, 16, 20]
+    - {step: 21, expectation: Escape returns focus to the editor.}
+    - {step: 22, expectation: Dismissing the gallery leaves the existing two slides.}
+    - {step: 25, expectation: The inserted third slide uses the fixture's registered DEFAULT layout.}
+    results: [21, 22, 25]
   - id: thumbnail-selection-and-history
     ui_standard: [UI-FOC-02, UI-LST-05, UI-PAT-15]
-    requirement: Deleting moves selection and focus to the preceding slide. Undo restores the page and redo removes it again. The platform duplicate shortcut creates and selects an independent slide with the original content and notes.
-    actions: [22, 26, 28, 31]
+    requirement: Delete selects the adjacent slide. Undo and redo restore the expected sequence. The duplicate has the original title and notes, and the list accepts navigation immediately after duplication.
+    actions: [28, 30, 32, 34, 36, 38]
     checkpoints:
-    - {step: 24, expectation: The preceding slide receives focus after deletion.}
-    - {step: 27, expectation: Undo restores the number of thumbnails.}
-    - {step: 33, expectation: The duplicated slide receives focus.}
-    - {step: 36, expectation: The duplicate shows the appendix notes.}
-    results: [24, 27, 33, 36]
+    - {step: 29, expectation: Deleting the new last slide selects the previous appendix.}
+    - {step: 31, expectation: Undo restores the registered layout at position three.}
+    - {step: 33, expectation: Redo removes the inserted slide again.}
+    - {step: 35, expectation: Duplication selects the new third slide with its own copy of the original notes.}
+    - {step: 37, expectation: Up selects the source slide while keyboard focus remains in the slide list.}
+    - {step: 39, expectation: Down returns to the duplicate.}
+    results: [29, 31, 33, 35, 37, 39]
   - id: saved-slide-availability
     ui_standard: [UI-BTN-03]
-    requirement: The saved revision clears the dirty marker and disables the save action.
-    actions: [37]
+    requirement: Saving commits the revision and removes the tab's unsaved marker.
+    actions: [40]
     checkpoints:
-    - {step: 38, expectation: The saved revision clears the unsaved state.}
-    - {step: 39, expectation: The save action is disabled with a clean draft.}
-    results: [38, 39]
+    - {step: 41, expectation: The active editor acknowledges the saved revision.}
+    - {step: 42, expectation: The tab no longer shows its unsaved marker.}
+    results: [41, 42]
   - id: slide-canvas-text
-    ui_standard: [UI-INP-06, UI-FOC-02, UI-LST-05, UI-PAT-15]
-    requirement: Double-click edits the existing shape in place. Composition is one undoable edit, and the ribbon inserts a separate focused text box.
-    actions: [45, 47, 48, 50, 53, 55, 56, 59, 60]
+    ui_standard: [UI-INP-06, UI-KEY-04, UI-FOC-02, UI-LST-05]
+    requirement: Double-click opens the existing shape's text editor. Enter during composition keeps focus in that editor. One undo restores the original content, and the text box command creates a separate drawing.
+    actions: [44, 46, 47, 49, 51, 53, 55, 56]
     checkpoints:
-    - {step: 46, expectation: The existing shape's in-canvas field receives focus.}
-    - {step: 51, expectation: Escape returns focus to the shape with the new text.}
-    - {step: 52, expectation: The active slide renders the new title.}
-    - {step: 54, expectation: Undo restores the original title in the canvas.}
-    - {step: 58, expectation: The independent inserted shape receives editing focus.}
-    - {step: 61, expectation: Escape returns to the inserted shape with the new text.}
-    - {step: 62, expectation: The original title remains a separate drawing.}
-    results: [46, 51, 52, 54, 58, 61, 62]
+    - {step: 45, expectation: The existing shape enters text editing.}
+    - {step: 48, expectation: The Chinese composition commits to the original shape and leaves it in edit mode.}
+    - {step: 50, expectation: Escape exits editing with the composed text present.}
+    - {step: 52, expectation: Undo restores the original appendix title.}
+    - {step: 54, expectation: The independent text box opens in edit mode.}
+    - {step: 57, expectation: The new box and the original title remain separate drawings.}
+    results: [45, 48, 50, 52, 54, 57]
+  - id: title-menu
+    ui_standard: [UI-MNU-05, UI-FOC-02]
+    requirement: The first icon opens the compact menu and File. Escape returns to the same slide with the pending text box.
+    actions: [59, 61, 63]
+    results: [62, 64, 65]
+    checkpoints:
+    - {step: 62, expectation: File opens from the compact menu.}
+    - {step: 64, expectation: Escape closes File and returns to the canvas.}
+    - {step: 65, expectation: The selected slide still contains both the original title and the pending text box.}
   visual:
-  - {check: The selected duplicate displays its canvas and notes, method: automated, reason: The case checks the decoded canvas and captures the selected slide.}
-  - {check: The layout picker presents slide thumbnails in the ribbon, method: manual, reason: The case captures the opened selector for comparison with the PowerPoint prototype.}
+  - {check: The registered layout gallery and duplicated slide are visible, method: manual, reason: The case captures the production canvas at both steps.}
   native:
-  - {check: Signed engine and original path write, method: not-applicable, reason: TC-TAOFFICE-069 covers the native boundary.}
+  - {check: Signed editor and original path save, method: external, reason: TC-TAOFFICE-069 verifies the physical package and reopens the saved slides.}
+  - {check: Operating system IME candidate handling, method: manual, reason: The browser composition runs in Chromium and the OS input method requires a separate desktop check.}

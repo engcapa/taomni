@@ -17124,17 +17124,18 @@ TC-TAOFFICE-070/071 覆盖 Word 正文与页眉文本框的键盘和双击编辑
 TC-TAOFFICE-023/024 覆盖 MSPDI 任务列表及甘特条、筛选、键盘重命名、原生保存和副本重开。
 TC-TAOFFICE-025/026 覆盖 WebM 解码、键盘定位完成、真实播放、离开标签暂停及原始媒体摘要。031/032 覆盖 Matroska 的同类行为。Media 0.3.2 在 macOS WKWebView 中通过签名宿主准备 MP4/H.264/AAC 播放副本；回执保留实际容器、解码状态、seeked 和切源历史。003/005 保留真实 WAV 时长及元数据记录，观察器只在已解码且时长有效后读取时间区间，避免 WebKitGTK 在加载初期将未知时长缓存为零。
 TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、资源分配、任务删除和保存重开。
-TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径，并检查另存和原文件。
+TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径。检查 MPPX 恢复草稿、另存副本、原路径保存和关闭时的磁盘冲突。签名桌面用例重启应用后恢复保留的排程草稿，保存原路径后检查草稿清理，从版本历史恢复并核对原始文件摘要。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
-TC-TAOFFICE-053/054 和 TC-TAOFFICE-059/060 使用 Craft 打开 DOC、ODT、RTF、PPT 和 ODP，检查转换目标与版式提示，读回 DOCX/PPTX 的实际文字、表格和页序并复核原件摘要。Native 用例走系统保存面板、取消后重试并重开磁盘副本。
-TC-TAOFFICE-176/186 验证含易损部件的 XLSX 保存到独立副本，检查正在输入的单元格、保存后的再次编辑与撤销，保留原件摘要。普通工作簿的原路径冲突见 184，关闭时的保存冲突见 062/183。
+TC-TAOFFICE-053/054 和 TC-TAOFFICE-059/060 打开真实的二进制 DOC、PPT，验证随包 WebAssembly 转换器。用例同时覆盖 ODT、RTF 和 ODP，检查转换目标与版式提示，读回 DOCX/PPTX 的实际文字、表格和页序并复核原件摘要。Native 用例走系统保存面板、取消后重试并重开磁盘副本。
+TC-TAOFFICE-176/186 验证含易损部件或实际 VBA 项目的 XLSX 保存到独立副本，检查正在输入的单元格、保存后的再次编辑与撤销，保留原件摘要。普通工作簿的原路径冲突见 184，关闭时的保存冲突见 062/183。
 
-TC-TAOFFICE-089/090 验证 GridCraft 草稿自动落盘、关闭时保留正在编辑的单元格、重载或重启后的恢复，以及原路径保存和版本还原。版本历史和草稿恢复位于 File → Info。
+TC-TAOFFICE-089/090 验证 GridCraft 草稿自动落盘、关闭时保留正在编辑的单元格、重载或重启后的恢复，以及原路径保存和版本还原。Browser 确认 B2 编辑器接收新值，重载后通过恢复对话框读回 B2 和依赖公式。版本历史和草稿恢复位于 File → Info。
 
 TC-TAOFFICE-066/067 验证 WordCraft 的自动草稿、全量撤销、关闭保留、重启恢复及原件版本还原。
+TC-TAOFFICE-118/119 对连续分节调整第二节的纸张方向，检查分页、撤销重做、焦点和原路径 DOCX 的两节尺寸、页眉与表格。118 覆盖中文组词期间的键盘焦点，119 使用签名 WordCraft 核对缩放并通过 Ctrl+S 或 ⌘S 保存中文编辑后重开。
 
 TC-TAOFFICE-177/189 验证 DeckCraft 在撤销时解除关闭保护，保留草稿后恢复添加的幻灯片，并独立读回签名桌面模块写出的原件或 Browser 下载的副本。
-TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
+TC-TAOFFICE-068/069 通过 DeckCraft 功能区选择已登记的版式，从缩略图用 Ctrl+D 或 ⌘D 复制选中的幻灯片，并检查删除后的选中页、撤销和重做。Browser 检查画布文字的中文组词、独立文本框，以及从标题栏菜单进入 File 后用 Escape 返回同一幻灯片。Native 通过签名模块保存原路径，按 PPTX 关系读取页序、图表、备注和新增文本框，再打开文件核对画布及备注。177 实点功能区收起和展开图标，核对画布空间和命令恢复。
 TC-TAOFFICE-168 覆盖整行和整列清除内容、跨视口单元格、撤销及原件读回。
 TC-TAOFFICE-170 核对行列标题菜单的整行复制和整列剪切、屏外单元格、相对公式和跟随移动的依赖公式、撤销重做及原路径重开。
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、工作表和结构化表的列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
@@ -18936,7 +18937,9 @@ controls:
     kind: display
   - id: taoffice-craft-copy-only
     selector: '[data-testid="taoffice-craft-copy-only"]'
-    description: Explains why a workbook with vulnerable package parts saves to an XLSX copy.
+    aliases:
+    - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft-copy-only"]'
+    description: Explains why saving an affected workbook creates a separate XLSX and preserves the original package.
     kind: display
   - id: taoffice-craft-save-conversion
     selector: '[data-testid="taoffice-craft-save-conversion"]'
@@ -19015,7 +19018,7 @@ controls:
   - id: taoffice-document-open-drafts
     selector: '[data-testid="taoffice-document-open-drafts"]'
     kind: interactive
-    description: Opens recovery drafts for the current document, including editable MPPX schedules in Project.
+    description: Opens recovery drafts for the current document, including automatic checkpoints during continuous Craft editing and editable MPPX schedules in Project.
   - id: document-backup-recovery
     selector: '[data-testid="document-backup-recovery"]'
     kind: display
@@ -19375,6 +19378,21 @@ controls:
   - id: taoffice-project-save
     selector: '[data-testid="taoffice-project-save"]'
     kind: interactive
+  - id: taoffice-project-save-original
+    selector: '[data-testid="taoffice-project-save-original"]'
+    kind: interactive
+  - id: taoffice-project-version-history
+    selector: '[data-testid="taoffice-project-version-history"]'
+    kind: interactive
+    aliases:
+    - '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-version-history"]'
+  - id: taoffice-project-original-saved
+    selector: '[data-testid="taoffice-project-original-saved"]'
+    kind: display
+  - id: taoffice-project-resolve-conflict
+    selector: '[data-testid="taoffice-project-resolve-conflict"]'
+    kind: interactive
+    optional: true
   - id: taoffice-project-excel-export
     selector: '[data-testid="taoffice-project-excel-export"]'
     kind: interactive

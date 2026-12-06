@@ -24,7 +24,9 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: {selector: '[data-testid="explorer-file-row"][data-name="notes.txt"]', timeout_sec: 45}
-- right_click: '[data-testid="explorer-file-list"]'
+- fill: {selector: '[data-testid="explorer-filter"]', value: unused-office-template-filter}
+- wait_for: '[data-testid="explorer-file-list"] .ex-empty'
+- right_click: '[data-testid="explorer-file-list"] .ex-empty'
 - click: '[data-testid="explorer-context-new-taoffice-file"]'
 - assert_labelledby_text: {selector: '[data-testid="explorer-new-file-dialog"]', equals: New TaOffice file}
 - assert_focus_on: '[data-testid="explorer-new-file-type"]'
@@ -33,13 +35,15 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="explorer-cmd-new"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/New Word document.docx', absent: true}
-- right_click: '[data-testid="explorer-file-list"]'
+- right_click: '[data-testid="explorer-file-list"] .ex-empty'
 - click: '[data-testid="explorer-context-new-taoffice-file"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Invalid.txt'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="explorer-new-file-name"]', name: aria-invalid, equals: 'true'}
 - assert_text: {selector: '[data-testid="explorer-new-file-error"]', contains: .docx}
 - press: Escape
+- fill: {selector: '[data-testid="explorer-filter"]', value: ''}
+- wait_for: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - click: '[data-testid="explorer-cmd-new"]'
 - click: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-office-docx"]'
@@ -121,7 +125,9 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.jpg"]'
-- right_click: '[data-testid="explorer-file-list"]'
+- fill: {selector: '[data-testid="explorer-filter"]', value: unused-office-template-filter}
+- wait_for: '[data-testid="explorer-file-list"] .ex-empty'
+- right_click: '[data-testid="explorer-file-list"] .ex-empty'
 - click: '[data-testid="explorer-context-new-taoffice-file"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.docx'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
@@ -135,54 +141,54 @@ verification:
   - id: dialog-and-cancel
     ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
     requirement: The TaOffice creation form is labelled, wraps focus, and cancels without a write.
-    actions: [18, 23]
+    actions: [20, 25]
     checkpoints:
-    - {step: 19, expectation: 'The dialog has the TaOffice creation title.'}
-    - {step: 20, expectation: 'The format selector owns the initial focus.'}
-    - {step: 22, expectation: 'Shift+Tab wraps to the create button.'}
-    - {step: 24, expectation: 'Escape returns focus to Explorer New.'}
-    - {step: 25, expectation: 'Cancelling leaves the proposed path absent.'}
-    results: [19, 20, 22, 24, 25]
+    - {step: 21, expectation: 'The dialog has the TaOffice creation title.'}
+    - {step: 22, expectation: 'The format selector owns the initial focus.'}
+    - {step: 24, expectation: 'Shift+Tab wraps to the create button.'}
+    - {step: 26, expectation: 'Escape returns focus to Explorer New.'}
+    - {step: 27, expectation: 'Cancelling leaves the proposed path absent.'}
+    results: [21, 22, 24, 26, 27]
   - id: invalid-extension
     ui_standard: [UI-INP-02, UI-INP-07]
     requirement: Submitting an incompatible suffix keeps the filename field available with an associated error.
-    actions: [29]
+    actions: [31]
     checkpoints:
-    - {step: 30, expectation: 'The name is marked invalid.'}
-    - {step: 31, expectation: 'The error identifies the selected DOCX suffix.'}
-    results: [30, 31]
+    - {step: 32, expectation: 'The name is marked invalid.'}
+    - {step: 33, expectation: 'The error identifies the selected DOCX suffix.'}
+    results: [32, 33]
   - id: create-and-open
     ui_standard: [UI-SEL-01, UI-INP-07, UI-PAT-15]
     requirement: The selected format publishes a usable file and opens it in its independent TaOffice workspace.
-    actions: [37, 46, 55, 64, 73, 82, 91, 100, 109]
+    actions: [41, 50, 59, 68, 77, 86, 95, 104, 113]
     checkpoints:
-    - {step: 38, expectation: 'The DOCX document has reached its usable workspace surface.'}
-    - {step: 41, expectation: 'Explorer lists the created .docx file in the originating folder.'}
-    - {step: 47, expectation: 'The XLSX document has reached its usable workspace surface.'}
-    - {step: 50, expectation: 'Explorer lists the created .xlsx file in the originating folder.'}
-    - {step: 56, expectation: 'The PPTX document has reached its usable workspace surface.'}
-    - {step: 59, expectation: 'Explorer lists the created .pptx file in the originating folder.'}
-    - {step: 65, expectation: 'The PDF document has reached its usable workspace surface.'}
-    - {step: 68, expectation: 'Explorer lists the created .pdf file in the originating folder.'}
-    - {step: 74, expectation: 'The VSDX document has reached its usable workspace surface.'}
-    - {step: 77, expectation: 'Explorer lists the created .vsdx file in the originating folder.'}
-    - {step: 83, expectation: 'The DRAWIO document has reached its usable workspace surface.'}
-    - {step: 86, expectation: 'Explorer lists the created .drawio file in the originating folder.'}
-    - {step: 92, expectation: 'The MPPX document has reached its usable workspace surface.'}
-    - {step: 95, expectation: 'Explorer lists the created .mppx file in the originating folder.'}
-    - {step: 101, expectation: 'The PNG document has reached its usable workspace surface.'}
-    - {step: 104, expectation: 'Explorer lists the created .png file in the originating folder.'}
-    - {step: 110, expectation: 'The JPG document has reached its usable workspace surface.'}
-    - {step: 113, expectation: 'Explorer lists the created .jpg file in the originating folder.'}
-    results: [38, 41, 47, 50, 56, 59, 65, 68, 74, 77, 83, 86, 92, 95, 101, 104, 110, 113]
+    - {step: 42, expectation: 'The DOCX document has reached its usable workspace surface.'}
+    - {step: 45, expectation: 'Explorer lists the created .docx file in the originating folder.'}
+    - {step: 51, expectation: 'The XLSX document has reached its usable workspace surface.'}
+    - {step: 54, expectation: 'Explorer lists the created .xlsx file in the originating folder.'}
+    - {step: 60, expectation: 'The PPTX document has reached its usable workspace surface.'}
+    - {step: 63, expectation: 'Explorer lists the created .pptx file in the originating folder.'}
+    - {step: 69, expectation: 'The PDF document has reached its usable workspace surface.'}
+    - {step: 72, expectation: 'Explorer lists the created .pdf file in the originating folder.'}
+    - {step: 78, expectation: 'The VSDX document has reached its usable workspace surface.'}
+    - {step: 81, expectation: 'Explorer lists the created .vsdx file in the originating folder.'}
+    - {step: 87, expectation: 'The DRAWIO document has reached its usable workspace surface.'}
+    - {step: 90, expectation: 'Explorer lists the created .drawio file in the originating folder.'}
+    - {step: 96, expectation: 'The MPPX document has reached its usable workspace surface.'}
+    - {step: 99, expectation: 'Explorer lists the created .mppx file in the originating folder.'}
+    - {step: 105, expectation: 'The PNG document has reached its usable workspace surface.'}
+    - {step: 108, expectation: 'Explorer lists the created .png file in the originating folder.'}
+    - {step: 114, expectation: 'The JPG document has reached its usable workspace surface.'}
+    - {step: 117, expectation: 'Explorer lists the created .jpg file in the originating folder.'}
+    results: [42, 45, 51, 54, 60, 63, 69, 72, 78, 81, 87, 90, 96, 99, 105, 108, 114, 117]
   - id: preserve-name
     ui_standard: [UI-INP-02, UI-INP-07]
     requirement: An exact-name conflict stays visible and does not create a numbered substitute.
-    actions: [117]
+    actions: [123]
     checkpoints:
-    - {step: 118, expectation: 'The name conflict appears beside the filename.'}
-    - {step: 120, expectation: 'No numbered variant was written.'}
-    results: [118, 120]
+    - {step: 124, expectation: 'The name conflict appears beside the filename.'}
+    - {step: 126, expectation: 'No numbered variant was written.'}
+    results: [124, 126]
   visual:
   - {check: Dialog and activated workspace, method: automated, reason: Checks title and focus and waits for the format's usable document surface.}
   native:

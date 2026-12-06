@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-061
-title: Word saves DOCX changes to the original path
-description: Use the platform Save shortcut and reopen the same document from Explorer to read the edited package.
+title: Word saves DOCX formatting to the original path
+description: Change the paper and paragraph formatting through the WordCraft canvas, save with the platform shortcut and independently read back the original.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-word]
+tags: [p0, file-open, taoffice, taoffice-word, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04, UI-TAB-02, UI-BTN-03, UI-TAB-01, UI-FND-03c]
+ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-02, UI-KEY-04, UI-TAB-01, UI-TAB-02, UI-BTN-03]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -16,95 +16,95 @@ steps:
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning') &&
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('table')?.textContent.includes('Pilot')
-    timeout_sec: 20
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_paragraph: {index: 1, text: Baseline plan & owners}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Word save writes this paragraph}
-- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-layout"]'
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-word-ribbon-tab-layout"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-word-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
-- select_option: {selector: '[data-testid="taoffice-word-orientation"]', value: landscape}
-- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
-- select_option: {selector: '[data-testid="taoffice-word-line-spacing"]', value: '360'}
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.lineHeight === '1.5'
-- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === '0.25in'
-- press: {selector: '[data-testid="taoffice-word-indent-decrease"]', key: Enter}
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === ''
-- press: {selector: '[data-testid="taoffice-word-indent-increase"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: F10
+- screenshot: word-layout-keytips.png
+- press: p
+- assert_wordcraft_view: layout-tab
+- screenshot: word-layout-selected.png
+- press: o
+- assert_wordcraft_view: landscape
+- press: Mod+Home
+- press: Mod+ArrowDown
+- press: Shift+End
+- type: Word save writes this paragraph
+- assert_wordcraft_paragraph: {index: 1, text: Word save writes this paragraph}
+- press: Mod+5
+- assert_wordcraft_paragraph: {index: 1, line_multiple: 1.5}
+- press: F10
+- screenshot: word-home-keytips.png
+- press: h
+- assert_wordcraft_view: home-tab
+- press: Escape
+# The pinned Home ribbon places the indent actions next to the list controls.
+- click: {selector: *frame, position: &increase {x: 607, y: 55}}
+- assert_wordcraft_paragraph: {index: 1, left_indent_pt: 36}
+- click: {selector: *frame, position: {x: 582, y: 55}}
+- assert_wordcraft_paragraph: {index: 1, left_indent_pt: 0}
+- click: {selector: *frame, position: *increase}
+- assert_wordcraft_paragraph: {index: 1, left_indent_pt: 36}
+- assert_focus_on: *frame
+- press: Mod+s
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_focus_on: *frame
+- assert_office_package:
+    file: planning-notes.docx
+    xml:
+    - {part: word/document.xml, xpath: './w:body/w:p[2]', values: [Word save writes this paragraph]}
+    - {part: word/document.xml, xpath: './/w:tbl//w:t', values: [Task, Status, Pilot, Ready]}
+    - {part: word/header1.xml, xpath: './/w:t', values: [Operations planning]}
+    attributes:
+    - {part: word/document.xml, xpath: './w:body/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}orient', value: landscape}
+    - {part: word/document.xml, xpath: './w:body/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}w', value: '15840'}
+    - {part: word/document.xml, xpath: './w:body/w:sectPr/w:pgSz', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}h', value: '12240'}
+    - {part: word/document.xml, xpath: './w:body/w:p[2]/w:pPr/w:spacing', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}line', value: '360'}
+    - {part: word/document.xml, xpath: './w:body/w:p[2]/w:pPr/w:ind', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}left', value: '720'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-word-preview"]', state: detached}
+- wait_for: {selector: *frame, state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-word-preview').contentDocument?.body?.textContent.includes('Word save writes this paragraph') &&
-      document.querySelector('.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning')
-    expect_truthy: true
-    timeout_sec: 20
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- wait_for: '.taoffice-word-sheet[data-orientation="landscape"][style*="width: 11in"]'
-- eval_readonly:
-    expression: document.getElementsByClassName('taoffice-word-line')[1].style.lineHeight === '1.5' && document.getElementsByClassName('taoffice-word-line')[1].style.marginInlineStart === '0.25in'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_view: landscape
+- assert_wordcraft_paragraph: {index: 1, text: Word save writes this paragraph, left_indent_pt: 36, line_multiple: 1.5}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: save-original
-    ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-04]
-    requirement: Save commits the current edit through the active Word document and keeps the edit field focused.
-    actions: [17, 31, 37]
+    ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-02, UI-KEY-04]
+    requirement: The platform Save shortcut writes the edited original while the focused document remains active.
+    actions: [27, 43, 50]
+    results: [28, 44, 45, 46, 53]
     checkpoints:
-    - {step: 32, expectation: The revision is clean after the Save acknowledgement.}
-    - {step: 33, expectation: The edited paragraph retains focus.}
-    - {step: 40, expectation: The reopened original DOCX shows the changed paragraph and preserved header.}
-    results: [32, 33, 40]
+    - {step: 28, expectation: The canvas model contains the exact replacement paragraph.}
+    - {step: 44, expectation: The revision is clean after the Save acknowledgement.}
+    - {step: 45, expectation: The document iframe retains focus after Save.}
+    - {step: 46, expectation: "Independent OOXML readback finds the edited paragraph, the original table and the header."}
+    - {step: 53, expectation: Reopening the original restores the edited paragraph.}
   - id: word-section-layout
-    ui_standard: [UI-TAB-02, UI-BTN-03]
-    requirement: The Layout ribbon changes the selected section's paper and the focused paragraph's spacing and indentation, and the saved original carries those values.
-    actions: [19, 22, 24, 26, 28, 41]
+    ui_standard: [UI-TAB-01, UI-TAB-02, UI-BTN-03]
+    requirement: The keyboard selects Layout and applies landscape paper. The ribbon and spacing shortcut change the focused paragraph.
+    actions: [17, 19, 22, 29, 36, 38, 40]
+    results: [20, 23, 30, 37, 39, 46, 52, 53]
     checkpoints:
-    - {step: 20, expectation: Right Arrow focuses Layout from Home.}
-    - {step: 23, expectation: The visible paper uses landscape dimensions.}
-    - {step: 25, expectation: The active paragraph uses 1.5-line spacing.}
-    - {step: 27, expectation: The active paragraph moves 0.25 inches inward.}
-    - {step: 29, expectation: Decrease Indent returns the paragraph to its original position.}
-    - {step: 42, expectation: The original file reopens in landscape.}
-    - {step: 43, expectation: The reopened paragraph retains both its spacing and indentation.}
-    results: [20, 23, 25, 27, 29, 42, 43]
-  - id: ribbon-selected-marker
-    ui_standard: [UI-TAB-01, UI-FND-03c]
-    requirement: The selected ribbon tab identifies its state through the prototype underline.
-    actions: [19]
-    checkpoints:
-    - {step: 21, expectation: The active tab has an underline and the Home tab border is transparent.}
-    results: [21]
+    - {step: 20, expectation: F10 and P select Layout without editing the document.}
+    - {step: 23, expectation: The new canvas page geometry is landscape.}
+    - {step: 30, expectation: The edited paragraph uses 1.5 line spacing.}
+    - {step: 37, expectation: Increase Indent advances the paragraph by the source document's 36-point tab interval.}
+    - {step: 39, expectation: Decrease Indent returns the paragraph to its original position.}
+    - {step: 46, expectation: "The package contains the exact paper size, spacing and indent."}
+    - {step: 52, expectation: The reopened canvas measures landscape paper.}
+    - {step: 53, expectation: The reopened paragraph retains the spacing and indent.}
   visual:
-  - {check: The saved revision renders as clean, method: automated, reason: The ribbon status is visible before reopening the original.}
+  - {check: Selected Layout ribbon, method: automated, reason: Observe the active tab and capture its keytips and layout.}
   native:
-  - {check: The Save shortcut writes physical bytes, method: external, reason: TC-TAOFFICE-062 exercises the signed Word module and native commit.}
+  - {check: Original-path save, method: external, reason: TC-TAOFFICE-062 exercises the signed Word module and native commit.}
