@@ -53,7 +53,7 @@ function CraftDocument({ source, editor, active = true }) {
     let recovered = Boolean(source.recovered);
     let opened = false;
     let savedCopy;
-    let fontFamilies = new Set();
+    let fontRequests = new Set();
     let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
     const update = (phase, message = "") => { if (live()) setStatus({ phase, message }); };
@@ -283,8 +283,9 @@ function CraftDocument({ source, editor, active = true }) {
             if (live()) setCopyOnly(true);
           }
           const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
-          const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [] };
-          fontFamilies = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]);
+          const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [], styles: [] };
+          fontRequests = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]
+            .flatMap((family) => ["regular", ...fontPlan.styles].map((style) => `${style}:${family}`)));
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
             canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, [wasm, bytes]);
@@ -295,16 +296,16 @@ function CraftDocument({ source, editor, active = true }) {
         } else if (data.type === "recovery" && opened && activePane.current && drafts) {
           if (data.view === "versions") source.openRecovery?.();
           if (data.view === "drafts") source.openDrafts?.();
-        } else if (data.type === "font" && fontFamilies.delete(data.family)) {
+        } else if (data.type === "font" && fontRequests.delete(`${data.style}:${data.family}`)) {
           let bytes = null;
-          if (remainingFontBytes > 0) {
-            const candidate = await source.readSystemFont(data.family).catch(() => null);
+          if (live() && remainingFontBytes > 0) {
+            const candidate = await source.readSystemFont(data.family, data.style).catch(() => null);
             if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
               bytes = candidate;
               remainingFontBytes -= bytes.byteLength;
             }
           }
-          if (live()) port.postMessage({ type: "font", family: data.family, bytes }, bytes ? [bytes] : []);
+          if (live()) port.postMessage({ type: "font", id: data.id, bytes }, bytes ? [bytes] : []);
         } else if (data.type === "model" && editor.extension === "pdf") {
           if (!["text-detection.onnx", "text-recognition.onnx"].includes(data.name)) return;
           const response = await fetch(asset("./" + data.name), { signal: abort.signal });

@@ -30,7 +30,18 @@ def installed_family():
     raise RuntimeError("The system-font regression requires an installed Chinese font family")
 
 
-def sample(assets, app, family):
+def installed_bold_family():
+    if platform.system() == "Windows":
+        folder = Path(os.environ["WINDIR"]) / "Fonts"
+        for filenames, family in [(('msyh.ttc', 'msyhbd.ttc'), "微软雅黑"),
+                                  (('segoeui.ttf', 'segoeuib.ttf'), "Segoe UI")]:
+            if all((folder / filename).is_file() for filename in filenames):
+                return family
+        raise RuntimeError("The system-font regression requires an installed regular and bold face")
+    return "Noto Sans CJK SC"
+
+
+def sample(assets, app, family, bold_family):
     word = app == "wordcraft"
     filename = "planning-notes.docx" if word else "illustrated-review.pptx"
     part = "word/document.xml" if word else "ppt/slides/slide1.xml"
@@ -41,14 +52,21 @@ def sample(assets, app, family):
         paragraph = next(p for p in xml.iter(ns+"p") if p.find(ns+"r") is not None)
         for run in paragraph.findall(ns+"r"):
             paragraph.remove(run)
-        for face, label in [(family, "本机字体 Installed family"), (MISSING, " Missing control")]:
+        runs = [(family, "本机字体 Installed family", False), (bold_family, " Bold face", True),
+                (MISSING, " Missing control", False)]
+        for face, label, bold in runs:
             run = ET.SubElement(paragraph, ns+"r")
             props = ET.SubElement(run, ns+"rPr")
             if word:
                 ET.SubElement(props, W+"rFonts", {W+name: face for name in ("ascii", "hAnsi", "eastAsia")})
+                if bold:
+                    ET.SubElement(props, W+"b")
+                    ET.SubElement(props, W+"bCs")
             else:
                 for name in ("latin", "ea"):
                     ET.SubElement(props, A+name, {"typeface": face})
+                if bold:
+                    props.set("b", "1")
             ET.SubElement(run, ns+"t").text = label
         for name in source.namelist():
             dest.writestr(name, ET.tostring(xml, encoding="utf-8") if name == part else source.read(name))

@@ -6,6 +6,7 @@ native_platforms: [Linux, Windows]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-word, craft, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-SRF-01]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -38,13 +39,15 @@ verification:
   review: reviewed
   requirements:
   - id: installed-font
-    requirement: Before the first editable canvas the editor resolves installed CJK fonts and identifies unavailable families.
+    ui_standard: [UI-SRF-01]
+    requirement: Before the first editable canvas the editor resolves installed CJK and bold faces and identifies unavailable families.
     actions: [18]
     results: [19, 21]
     checkpoints:
     - {step: 19, expectation: The installed editor opens the mixed-font Office document.}
-    - {step: 21, expectation: Its missing-font list includes the unavailable control and excludes the system family.}
+    - {step: 21, expectation: Its missing-font list identifies the unavailable control and the signed engine has registered the system bold face.}
   - id: inherited-chinese-font
+    ui_standard: [UI-SRF-01]
     requirement: Render Chinese runs whose document uses an implicit body font and a Calibri theme.
     actions: [23]
     results: [25]

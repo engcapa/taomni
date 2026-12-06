@@ -1,18 +1,30 @@
-export async function loadCraftFonts({ families, fallbacks }, loadFamily) {
+async function loadFontsConcurrently(items, load) {
+  let next = 0;
+  async function worker() {
+    while (next < items.length) await load(items[next++]);
+  }
+  await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
+}
+
+export async function loadCraftFonts({ families, fallbacks, styles = [] }, loadFamily) {
   const groups = [...families.map((family) => [family]), ...fallbacks];
   const loads = new Map();
-  let next = 0;
-  async function loadGroup() {
-    while (next < groups.length) {
-      const group = groups[next++];
-      for (const family of group) {
-        if (!loads.has(family)) loads.set(family, loadFamily(family));
-        if (await loads.get(family)) break;
+  const available = new Set();
+  await loadFontsConcurrently(groups, async (group) => {
+    for (const family of group) {
+      if (!loads.has(family)) loads.set(family, loadFamily(family, "regular"));
+      if (await loads.get(family)) {
+        available.add(family);
+        break;
       }
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(4, groups.length) }, loadGroup));
+  });
+  // Reserve the document's byte budget for the regular faces and script fallbacks first.
+  const variants = [...available].flatMap((family) => styles.map((style) => ({ family, style })));
+  await loadFontsConcurrently(variants, ({ family, style }) => loadFamily(family, style));
 }
+
+const fontStyleNames = { regular: "Regular", bold: "Bold", italic: "Italic", boldItalic: "Bold Italic" };
 
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init, fonts) {
@@ -53,13 +65,17 @@ export function connectCraft(app, init, fonts) {
       if (started && document.activeElement === document.body) canvas.focus({ preventScroll: true });
     });
     const fontRequests = new Map();
-    async function loadFont(family) {
-      if (fonts.hasDocumentFont(family)) return true;
+    let fontRequestId = 0;
+    async function loadFont(family, style) {
+      if (fonts.hasDocumentFont(family, fontStyleNames[style])) return true;
       const bytes = await new Promise((resolve) => {
-        fontRequests.set(family, resolve);
-        port.postMessage({ type: "font", family });
+        const id = ++fontRequestId;
+        fontRequests.set(id, resolve);
+        port.postMessage({ type: "font", id, family, style });
       });
-      return Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
+      const added = Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
+      if (added) performance.mark("taoffice-document-font", { detail: { family, style } });
+      return added;
     }
     let serializing = false;
     let saveCopy = false;
@@ -129,9 +145,9 @@ export function connectCraft(app, init, fonts) {
     });
     port.onmessage = async ({ data }) => {
       try {
-        if (data.type === "font" && fontRequests.has(data.family)) {
-          fontRequests.get(data.family)(data.bytes);
-          fontRequests.delete(data.family);
+        if (data.type === "font" && fontRequests.has(data.id)) {
+          fontRequests.get(data.id)(data.bytes);
+          fontRequests.delete(data.id);
         } else if (data.type === "model" && models.has(data.name)) {
           models.get(data.name).resolve(data.bytes);
           models.delete(data.name);

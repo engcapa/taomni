@@ -21,11 +21,14 @@ def verify(ctx, app):
     implicit = app.startswith("wordcraft-")
     local = app == "wordcraft-local-sample"
     family = ctx.fixture_context.values.get("office_installed_family")
+    bold_family = ctx.fixture_context.values.get("office_installed_bold_family")
     session = ctx.session
     # The first navigated editor starts a new timing origin. Read it before the
     # independent query below, which reimports the tiny Deck sample in memory.
     with frame(session, SELECTOR):
         age = session.execute("return performance.now()")
+        loaded = session.execute("""return performance.getEntriesByName('taoffice-document-font', 'mark')
+            .map(({ detail, startTime }) => ({ family: detail.family, style: detail.style, ms: startTime }));""")
         if implicit:
             query = """Promise.all([
                 window.wordcraft.execute("font.missing", {}),
@@ -68,11 +71,14 @@ def verify(ctx, app):
             raise StepError(f"The Word page did not render its inherited Chinese text and theme font: {rows}")
         return "Read Chinese text from the rendered Word page and verified the inherited body family."
     reopened = app == "deckcraft-reopen"
-    evidence = {"editor": "deckcraft" if reopened else app, "reopened": reopened, "installed": family, "missingControl": MISSING,
+    evidence = {"editor": "deckcraft" if reopened else app, "reopened": reopened, "installed": family,
+                "boldFamily": bold_family, "missingControl": MISSING, "loadedFaces": loaded,
                 "editorAgeAtReadyObservationMs": age, "result": result}
     name = "reopened-document-font-families.json" if reopened else "document-font-families.json"
     (Path(ctx.case_dir) / name).write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
     names = result.get("missing", [])
     if not isinstance(names, list) or MISSING not in names or family in names:
         raise StepError(f"Opened document did not distinguish installed and missing fonts: {evidence}")
-    return f"Opened a document using {family}. The editor reported the missing control family."
+    if not any(face["family"] == bold_family and face["style"] == "bold" for face in loaded):
+        raise StepError(f"The signed editor did not load the installed bold face: {evidence}")
+    return f"Opened a document using {family} and the system bold face of {bold_family}. The missing control was reported."

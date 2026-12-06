@@ -141,7 +141,7 @@ index a844af1..f03c7b0 100644
 +    Ok(())
 +}
 diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
-index 1a6dc0a..1324d5f 100644
+index 1a6dc0a..550d028 100644
 --- a/apps/deckcraft-web/src/web.rs
 +++ b/apps/deckcraft-web/src/web.rs
 @@ -90,6 +90,10 @@ pub fn start() {
@@ -155,7 +155,7 @@ index 1a6dc0a..1324d5f 100644
                      app.services.presenter = crate::presenter::opener(&cc.egui_ctx);
                      // In host mode the parent sends the presentation to edit; no sample meanwhile.
                      if app_bridge.is_some() {
-@@ -215,3 +219,24 @@ impl eframe::App for WebShell {
+@@ -215,3 +219,28 @@ impl eframe::App for WebShell {
          self.app.ui(ui);
      }
  }
@@ -163,8 +163,12 @@ index 1a6dc0a..1324d5f 100644
 +/// Font access stays in the embedding host. The sandbox only receives the faces
 +/// requested by this document and missing from its own font database.
 +#[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
-+pub fn has_document_font(family: &str) -> bool {
-+    deckcraft_fonts::FontDb::global().has_family(family)
++pub fn has_document_font(family: &str, style: &str) -> bool {
++    let fonts = deckcraft_fonts::FontDb::global();
++    if style == "Regular" {
++        return fonts.has_family(family);
++    }
++    fonts.styles(family).iter().any(|name| name.eq_ignore_ascii_case(style))
 +}
 +
 +#[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]

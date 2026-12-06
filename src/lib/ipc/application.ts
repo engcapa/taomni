@@ -8,6 +8,8 @@ export async function listSystemFonts(): Promise<string[]> {
   return invoke<string[]>("list_system_fonts", {});
 }
 
-export function readSystemFont(family: string): Promise<ArrayBuffer> {
-  return invoke<ArrayBuffer>("read_system_font", { family });
+export type DocumentFontStyle = "regular" | "bold" | "italic" | "boldItalic";
+
+export function readSystemFont(family: string, style: DocumentFontStyle = "regular"): Promise<ArrayBuffer> {
+  return invoke<ArrayBuffer>("read_system_font", { family, style });
 }

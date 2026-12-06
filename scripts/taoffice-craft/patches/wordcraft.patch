@@ -114,7 +114,7 @@ index 5977fd8..1e9762d 100644
  /// file. A host's file is untrusted input: an oversized one is refused before it is copied into
  /// the app's memory (the data's own length, not the host's claim). The crate has cleaned the name
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index b6f765d..1f2badb 100644
+index b6f765d..01b9559 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
 @@ -3,6 +3,7 @@
@@ -155,7 +155,7 @@ index b6f765d..1f2badb 100644
              let inbox = open_inbox.clone();
              let ctx = ctx.clone();
              let dialog = if purpose == "picture" {
-@@ -671,3 +680,24 @@ fn mime_for(name: &str) -> &'static str {
+@@ -671,3 +680,28 @@ fn mime_for(name: &str) -> &'static str {
          _ => "application/octet-stream",
      }
  }
@@ -163,8 +163,12 @@ index b6f765d..1f2badb 100644
 +/// Font access stays in the embedding host. The sandbox only receives the faces
 +/// requested by this document and missing from its own font database.
 +#[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
-+pub fn has_document_font(family: &str) -> bool {
-+    wordcraft_fonts::FontDb::global().has_family(family)
++pub fn has_document_font(family: &str, style: &str) -> bool {
++    let fonts = wordcraft_fonts::FontDb::global();
++    if style == "Regular" {
++        return fonts.has_family(family);
++    }
++    fonts.styles(family).iter().any(|name| name.eq_ignore_ascii_case(style))
 +}
 +
 +#[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]

@@ -38,7 +38,7 @@ export interface ModuleDocumentInput {
     read: () => Promise<Blob>;
     readOriginal?: () => Promise<Blob>;
     openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
-    readSystemFont?: (family: string) => Promise<ArrayBuffer>;
+    readSystemFont?: typeof readDocumentSystemFont;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     choosePicture?: () => Promise<File | null>;
     chooseProjectWorkbook?: () => Promise<File | null>;
@@ -151,9 +151,9 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
               await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current);
             } : undefined,
           readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
-            ? async (family) => {
+            ? async (family, style) => {
               ensureCurrent();
-              const bytes = await readDocumentSystemFont(family);
+              const bytes = await readDocumentSystemFont(family, style);
               ensureCurrent();
               return bytes;
             } : undefined,

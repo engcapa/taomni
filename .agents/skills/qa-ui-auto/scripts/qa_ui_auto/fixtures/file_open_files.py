@@ -72,12 +72,14 @@ def setup(ctx: Any) -> None:
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:
         files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
     if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182"}:
-        from .craft_system_font import installed_family, sample
+        from .craft_system_font import installed_bold_family, installed_family, sample
         word = ctx.case_id == "TC-TAOFFICE-181"
         family = installed_family()
+        bold_family = installed_bold_family()
         ctx.values["office_installed_family"] = family
+        ctx.values["office_installed_bold_family"] = bold_family
         files["system-font.docx" if word else "system-font.pptx"] = sample(
-            TAOFFICE_ASSETS, "wordcraft" if word else "deckcraft", family)
+            TAOFFICE_ASSETS, "wordcraft" if word else "deckcraft", family, bold_family)
         if word:
             from .craft_system_font import implicit_word_sample
             files["implicit-font.docx"] = implicit_word_sample(TAOFFICE_ASSETS)
