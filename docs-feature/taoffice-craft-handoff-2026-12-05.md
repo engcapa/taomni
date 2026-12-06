@@ -2,7 +2,9 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。当前候选 `2a817e19758b75b98669befa9041115a31b8c641` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 验收覆盖 061、118、119、TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`，Native 采用 Release QA。当前计划任务排队，等选集和分片回执。已提交取消上一候选 `aa6724b58d490647e6f30bb9352f401e1bf3ef51` 的待运行任务。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47656004327) · [上一候选](https://github.com/engcapa/taomni/actions/runs/47650309316)
+在 `feat/taoffice-craft-embed` 接续。最新候选 `e24968ff1d541d0b72c8dc00b82c41ede96b5ea0` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.49、0.3.33、0.4.9、0.6.6**。三端专项覆盖 061、062、068、069、089、090、118、119、124、128、177、184、185、189、`ui-contract` 与完整 `crash-regression`，包含 Browser 和 Release Native。计划任务排队，待收选集和分片回执。[当前三端专项](https://github.com/engcapa/taomni/actions/runs/47661905643)
+
+`2a817e19758b75b98669befa9041115a31b8c641` 的完整运行覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。保留该运行以取得 0.6.39 分页相关的更早执行证据。其前一候选 `aa6724b58` 的 plan 已取消。[完整运行](https://github.com/engcapa/taomni/actions/runs/47656004327) · [已取消的 plan](https://github.com/engcapa/taomni/actions/runs/47650309316/job/146084598692)
 
 WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继续同页，纸张尺寸变更时从新页排版，DOCX 保留原有连续分节类型。按 EXC-CRAFT-CANVAS、UI-FOC-02、UI-KEY-02、UI-PAT-15 和 UI-ZOOM-02 验收。118/119 已迁到实际画布，检查混合纸张、撤销重做、原路径保存和重开。118 覆盖浏览器中文组词，119 用签名模块覆盖缩放、中文粘贴与磁盘读回。固定源码上新分页用例先红后绿，布局单测修复前后均为 752 通过、3 失败、2 忽略，三个失败用例一致。WASM 编译检查、50 项 QA 工具单测、选集规划和静态门禁通过。三端执行待收。[118](../qa-ui-auto-tests/cases/TC-TAOFFICE-118-word-pagination-browser.testcase.yaml) · [119](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
 
@@ -24,7 +26,7 @@ WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继
 | Windows | windows-2025 X64 | `receipt-run-20261206-130210-023554600` | [分片 2](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990187470) |
 | macOS | macos-15 / macos15 20261130.0572.1 ARM64 | `receipt-run-20261206-131346-992882000` | [分片 2](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990765840) |
 
-旧 Native 090 在 Linux、Windows 重启恢复后，独立读回 B2=17、C2=34 及原公式，随后旧坐标进入 Open。macOS 停在画布未取得焦点。用例现从实际网格定位与编辑，通过可见 Info 和 Version history 标签进入版本还原。184/185 在 macOS 从只读磁盘版回到原标签时，改用指针聚焦实际画布再送出系统保存快捷键，继续校验外部原件和副本。062 的 Windows 保存件已读回，旧点击在表格的 `Pilot` 单元格写入 `Original saved`。用例现由文档起点进入第二段段尾，并保留对表格、页眉、页脚和关系的独立断言。这批用例修订晚于 `2a817e197`，待后续同源三端回验。[062 Windows](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990307067) · [184 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15989962682) · [185 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990391187)
+旧 Native 090 在 Linux、Windows 重启恢复后，独立读回 B2=17、C2=34 及原公式，随后旧坐标进入 Open。macOS 停在画布未取得焦点。用例现从实际网格定位与编辑，通过可见 Info 和 Version history 标签进入版本还原。184/185 在 macOS 从只读磁盘版回到原标签时，改用指针聚焦实际画布再送出系统保存快捷键，继续校验外部原件和副本。062 的 Windows 保存件已读回，旧点击在表格的 `Pilot` 单元格写入 `Original saved`。用例现由文档起点进入第二段段尾，并保留对表格、页眉、页脚和关系的独立断言。这批用例修订已纳入 `e24968ff1` 三端专项。[062 Windows](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990307067) · [184 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15989962682) · [185 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990391187)
 
 上一完整候选 `cf9e630cd678c3887e4c60f962be30d627837586` 的计划任务生成 21 个分片。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`。当前候选覆盖上述全部用例，旧运行在构建和执行任务仍排队时提交取消。[上一完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
 
