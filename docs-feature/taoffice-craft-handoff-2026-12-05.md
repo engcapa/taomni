@@ -2,9 +2,11 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.33、0.4.51、0.3.42、0.3.31**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.33、0.4.51、0.3.42、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。
 
-- WordCraft 和 DeckCraft 以文档 ID 和引擎修订关联原路径保存、取消和自动草稿。Word 066/067 覆盖恢复，PPT 177/189 覆盖撤销解除关闭保护、保留后恢复在第二个文档中的编辑，以及独立读回保存件的页数和媒体。DeckCraft 固定源码通过 WASM `cargo check`，补丁重新应用后与生产构建读取的 diff 逐字节一致。共享 Craft 和 PDF 的 12 项前端单测通过。[Word 草稿提交](https://github.com/engcapa/taomni/commit/a8fcd1dd6)
+- 评审 P1-2。共享 PDF 启动失败后释放失败的 iframe、消息渠道和请求。重试可在工作区内重建运行时，各文档保留自己的标签。启动、切换、保存和运行错误各有对应操作。语言失败时保留画布，另存失败保留当前草稿，独立 PDF 继续使用其现有菜单。Browser 187 注入一次 WASM 启动故障后再用 Enter 重试，并检查可用画布和错误提示。Native 178 复验签名模块、多文档和系统另存。
+
+- WordCraft 和 DeckCraft 以文档 ID 和引擎修订关联原路径保存、取消和自动草稿。Word 066/067 覆盖恢复，PPT 177/189 覆盖撤销解除关闭保护、保留后恢复在第二个文档中的编辑，以及独立读回保存件的页数和媒体。DeckCraft 固定源码通过 WASM `cargo check`，补丁重新应用后与生产构建读取的 diff 逐字节一致。共享 Craft 和 PDF 的 12 项前端单测通过。候选 `ed6597f498047318cf608fa868a4ce05bc3bcd78` 已提交三端验证。[Word 草稿提交](https://github.com/engcapa/taomni/commit/a8fcd1dd6) · [DeckCraft 三端运行](https://github.com/engcapa/taomni/actions/runs/47596064435)
 
 - `8d20b1a09` 使共享 PDF 按文档和引擎修订确认实际写入的副本。取消继续保留编辑，撤销回洁净版本释放关闭保护。引擎在文档状态变动时通知宿主，原先的全局键鼠轮询已移除。用例 178/187 检查系统另存、撤销及独立读回。GridCraft 和 PdfCraft 补丁均以固定上游重生成并复核。该候选的 Linux Native 在安装系统依赖时遇到 Ubuntu 镜像连接失败，35 分钟后超时。[PDF 保存回归](https://github.com/engcapa/taomni/actions/runs/47588941159) · [Linux 构建日志](https://github.com/engcapa/taomni/actions/runs/47588941159/job/145892208855)
 - `3e41622a2` 为 GridCraft 接入按工作簿和修订的自动草稿、保留和丢弃。关闭时保留会先提交活动单元格，后台在输入提交后序列化。File → Info 可打开版本历史和草稿；恢复受保护工作簿时继续依据原件识别副本保存要求。089/090 核对重载或重启、公式、备份还原与原件摘要。固定 GridCraft WASM 构建检查、48 项 Vitest、类型检查及 QA 审查通过。选集 SHA-256 为 `59e833a05d82ee49f43548e5c96265433193917f27a0f3561ba86cddc3d06f2d`。[Excel 草稿运行](https://github.com/engcapa/taomni/actions/runs/47591086746) · [选集](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15962612802)

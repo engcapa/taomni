@@ -1,7 +1,7 @@
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
 import { createDocumentCheckpoint } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
+import { startPdfWorkspace } from "./pdfWorkspaceRuntime.js";
 
-const asset = (name) => new URL(name, import.meta.url).href;
 // Each tab imports its own signed renderer URL. The workspace DOM node owns
 // the shared instance so a detached window gets its own editor.
 const owner = Symbol.for("taomni.taoffice-pdf.workspace.v1");
@@ -11,75 +11,73 @@ export function pdfWorkspace(surface) {
 }
 
 function createWorkspace(surface) {
-  const doc = surface.ownerDocument;
-  const view = doc.defaultView;
-  const wrapper = doc.createElement("section");
-  wrapper.dataset.testid = "taoffice-craft";
-  Object.assign(wrapper.style, { width: "100%", height: "100%", pointerEvents: "auto" });
-  const frame = doc.createElement("iframe");
-  frame.title = "PdfCraft";
-  frame.setAttribute("sandbox", "allow-scripts");
-  Object.assign(frame.style, { display: "block", width: "100%", height: "100%", border: "0" });
-  wrapper.append(frame);
-  surface.append(wrapper);
-  const controller = new AbortController();
-  const { signal } = controller;
   const records = new Map();
-  const requests = new Map();
-  let port, selected, languages, next = 0;
+  let runtime, selected, languages;
   let selectionVersion = 0;
   let opening = 0;
-  let accept, reject;
-  const started = new Promise((resolve, fail) => { accept = resolve; reject = fail; });
-  const timeout = setTimeout(() => reject(Error("PDF editor startup timed out.")), 60000);
-  function send(data, transfers = []) {
-    signal.throwIfAborted();
-    const request = ++next;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        requests.delete(request);
-        reject(Error("The PDF editor did not answer."));
-      }, 55000);
-      requests.set(request, { resolve, reject, timer });
-      port.postMessage({ ...data, request }, transfers);
+  const errorText = (error) => String(error?.message ?? error);
+
+  function start() {
+    if (runtime) return runtime;
+    const instance = startPdfWorkspace(surface, (data, frame) => {
+      void receive(data, frame).catch((error) => {
+        if (runtime === instance && selected) reportError(selected, "runtimeError", error);
+      });
     });
+    runtime = instance;
+    void instance.ready.catch(() => {
+      if (runtime !== instance) return;
+      runtime = undefined;
+      instance.close();
+    });
+    if (languages) applyLanguage(instance, languages);
+    return instance;
   }
-  // Keep the canvas sized while it starts or changes document. A display:none
-  // ancestor can suspend the WebView animation loop that processes requests.
-  function showFrame(visible) {
-    wrapper.style.opacity = visible ? "1" : "0";
-    wrapper.style.pointerEvents = visible ? "auto" : "none";
-    wrapper.inert = !visible;
+
+  function send(data) {
+    return runtime.send(data);
   }
-  showFrame(false);
+
+  function reportError(entry, kind, error) {
+    if (records.has(entry.key)) entry.notify({ [kind]: errorText(error) });
+  }
+
+  function applyLanguage(instance, preferences) {
+    void instance.ready.then(() => {
+      if (runtime !== instance || languages !== preferences) return;
+      return instance.send({ type: "language", languages: preferences }).catch((error) => {
+        if (runtime === instance && languages === preferences && selected) reportError(selected, "runtimeError", error);
+      });
+    }, () => {});
+  }
+
   function status(entry, phase, message = "") {
     if (!records.has(entry.key)) return;
     entry.phase = phase;
     entry.notify({ phase, message });
     if (selected === entry) {
-      wrapper.dataset.phase = !entry.activeInFrame && phase === "ready" ? "opening" : phase;
-      showFrame(entry.activeInFrame && phase !== "failed");
+      runtime?.present(phase === "failed" || entry.activeInFrame ? phase : "opening", !!entry.activeInFrame);
     }
   }
   function invalidateSelection() {
     selectionVersion++;
     if (selected) {
       selected.activeInFrame = false;
-      wrapper.dataset.phase = selected.phase === "failed" ? "failed" : "opening";
     }
-    showFrame(false);
+    runtime?.present(selected?.phase === "failed" ? "failed" : "opening", false);
   }
   function activateSelected() {
     const target = selected;
     if (opening || !target || target.doc === undefined) return;
     const version = selectionVersion;
     const current = () => version === selectionVersion && selected === target;
+    target.notify({ activationError: "" });
     void send({ type: "activate", key: target.key, doc: target.doc, canOpen: Boolean(target.source.openDocument) }).then(() => {
       if (!current()) return;
       target.activeInFrame = true;
       status(target, target.phase);
     }).catch((error) => {
-      if (current()) status(target, "error", String(error.message ?? error));
+      if (current()) reportError(target, "activationError", error);
     });
   }
   function changed(entry) {
@@ -156,14 +154,16 @@ function createWorkspace(surface) {
     if (entry.snapshot) return write(entry, entry.snapshot);
     if (!entry.requested) {
       entry.lastWrite = null;
+      entry.notify({ saveError: "" });
       entry.requested = send({ type: "save", key: entry.key, doc: entry.doc }).then(() => entry.lastWrite ?? false)
-        .catch((error) => { status(entry, "error", String(error.message ?? error)); return false; })
+        .catch((error) => { reportError(entry, "saveError", error); return false; })
         .finally(() => { entry.requested = null; reconcileClean(entry); });
     }
     return entry.requested;
   }
   function write(entry, snapshot) {
     if (entry.saving) return entry.saving;
+    entry.notify({ saveError: "" });
     status(entry, "saving");
     clearTimeout(entry.draftTimer);
     entry.saving = Promise.resolve(entry.checkpoint?.flush())
@@ -193,30 +193,16 @@ function createWorkspace(surface) {
       reportDraft(entry, "");
       status(entry, "saved");
       return true;
-    }).catch((error) => { status(entry, "error", String(error.message ?? error)); return false; })
+    }).catch((error) => {
+      reportError(entry, "saveError", error);
+      status(entry, entry.release ? "dirty" : "ready");
+      return false;
+    })
       .finally(() => { entry.saving = null; reconcileClean(entry); scheduleDraft(entry); });
     return entry.saving;
   }
-  async function receive({ data }) {
-    if (signal.aborted) return;
-    if (data.type === "reply") {
-      const request = requests.get(data.request);
-      if (request) {
-        clearTimeout(request.timer);
-        requests.delete(data.request);
-        if (data.message) request.reject(Error(data.message));
-        else request.resolve(data.doc);
-      }
-    } else if (data.type === "connected") {
-      try {
-        const response = await fetch(asset("./craft-editor.wasm"), { signal });
-        if (!response.ok) throw Error("Could not read the signed PDF runtime.");
-        const wasm = await response.arrayBuffer();
-        await send({ type: "start", wasm }, [wasm]);
-        clearTimeout(timeout);
-        accept();
-      } catch (error) { reject(error); }
-    } else if (data.type === "chooseDocument") {
+  async function receive(data, frame) {
+    if (data.type === "chooseDocument") {
       const target = selected;
       if (!target?.activeInFrame || !target.source.openDocument) return;
       target.notify({ openError: "" });
@@ -248,26 +234,44 @@ function createWorkspace(surface) {
         entry.snapshot = { bytes: data.bytes, generation: data.revision };
         entry.lastWrite = write(entry, entry.snapshot);
       } else {
-        status(entry, "error", "Invalid PDF save data.");
+        reportError(entry, "saveError", "Invalid PDF save data.");
       }
-    } else if (data.type === "model" && ["text-detection.onnx", "text-recognition.onnx"].includes(data.name)) {
-      const response = await fetch(asset("./" + data.name), { signal }).catch(() => null);
-      const bytes = response?.ok ? await response.arrayBuffer() : null;
-      if (!signal.aborted) port.postMessage({ type: "model", name: data.name, bytes }, bytes ? [bytes] : []);
-    } else if (data.type === "failure") {
-      reject(Error(data.message));
-      if (selected) status(selected, "error", data.message);
+    } else if (data.type === "saveFailure") {
+      const entry = records.get(data.key);
+      if (entry) reportError(entry, "saveError", data.message);
     }
   }
-  function connect(event) {
-    if (port || event.origin !== "null" || event.source !== frame.contentWindow || event.data !== "taoffice-craft-ready") return;
-    const channel = new MessageChannel();
-    port = channel.port1;
-    port.onmessage = receive;
-    frame.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
+
+  async function open(entry) {
+    const instance = start();
+    const { source } = entry;
+    status(entry, "opening");
+    try {
+      const read = Promise.resolve().then(() => source.read()).then((file) => {
+        if (!file.size || file.size > (source.maxOpenBytes ?? MAX_OFFICE_BYTES)) throw Error("Document exceeds the opening limit.");
+        return file.arrayBuffer();
+      });
+      const [, bytes] = await Promise.all([instance.ready, read]);
+      if (!records.has(entry.key)) return;
+      // Opening also selects the document in PdfCraft. Restore the workspace selection after pending opens.
+      opening++;
+      invalidateSelection();
+      try {
+        entry.doc = await instance.send({ type: "open", key: entry.key, name: source.name, bytes }, [bytes]);
+        if (!records.has(entry.key)) {
+          await instance.send({ type: "close", key: entry.key, doc: entry.doc });
+        } else {
+          if (entry.recovered) changed(entry);
+          status(entry, entry.recovered ? "dirty" : "ready");
+        }
+      } finally {
+        opening--;
+        activateSelected();
+      }
+    } catch (error) {
+      status(entry, "failed", errorText(error));
+    }
   }
-  view.addEventListener("message", connect, { signal });
-  frame.src = asset("./craft-editor.sandbox.html") + "#workspace";
 
   return {
     attach(source, notify) {
@@ -277,44 +281,24 @@ function createWorkspace(surface) {
         checkpoint: source.drafts && createDocumentCheckpoint({ lease: source.drafts, recovered: source.recovered }),
       };
       records.set(entry.key, entry);
-      const read = Promise.resolve().then(async () => {
-        if (signal.aborted || !records.has(entry.key)) return;
-        const file = await source.read();
-        if (!file.size || file.size > (source.maxOpenBytes ?? MAX_OFFICE_BYTES)) throw Error("Document exceeds the opening limit.");
-        return file.arrayBuffer();
-      });
-      void Promise.all([started, read]).then(async ([, bytes]) => {
-        if (!records.has(entry.key)) return;
-        // PdfCraft activates a document when it opens it. Wait for pending
-        // opens before showing the document selected by the workspace tabs.
-        opening++;
-        invalidateSelection();
-        try {
-          entry.doc = await send({ type: "open", key: entry.key, name: source.name, bytes }, [bytes]);
-          if (!records.has(entry.key)) {
-            await send({ type: "close", key: entry.key, doc: entry.doc });
-          } else {
-            if (entry.recovered) changed(entry);
-            status(entry, entry.recovered ? "dirty" : "ready");
-          }
-        } finally {
-          opening--;
-          activateSelected();
-        }
-      }).catch((error) => status(entry, "failed", String(error.message ?? error)));
+      void open(entry);
       return {
         language(preferences) {
           if (preferences === languages) return;
           languages = preferences;
-          void started.then(() => {
-            if (!signal.aborted && preferences === languages) return send({ type: "language", languages });
-          }).catch((error) => status(entry, "error", String(error.message ?? error)));
+          if (runtime) applyLanguage(runtime, preferences);
         },
         select(active) {
           if (Boolean(active) === (selected === entry)) return;
           selected = active ? entry : null;
           invalidateSelection();
           activateSelected();
+        },
+        retryOpen() {
+          if (records.has(entry.key) && entry.phase === "failed") void open(entry);
+        },
+        retryActivation() {
+          if (selected === entry) activateSelected();
         },
         retrySave: () => save(entry),
         close() {
@@ -330,13 +314,9 @@ function createWorkspace(surface) {
             if (entry.doc !== undefined) void send({ type: "close", key: entry.key, doc: entry.doc }).catch(() => {});
             return;
           }
-          clearTimeout(timeout);
-          controller.abort();
-          reject(signal.reason);
-          for (const request of requests.values()) { clearTimeout(request.timer); request.reject(signal.reason); }
-          requests.clear();
-          port?.close();
-          wrapper.remove();
+          const instance = runtime;
+          runtime = undefined;
+          instance?.close();
           delete surface[owner];
         },
       };

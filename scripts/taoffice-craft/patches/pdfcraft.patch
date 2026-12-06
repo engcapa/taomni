@@ -160,10 +160,25 @@ index fffd09f..ee97a89 100644
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
-index babb1ef..8bdb20e 100644
+index babb1ef..50ff70c 100644
 --- a/crates/ui-egui/src/chrome.rs
 +++ b/crates/ui-egui/src/chrome.rs
-@@ -40,7 +40,6 @@ pub(crate) fn shell(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+@@ -20,6 +20,14 @@ pub(crate) mod view_rail;
+ 
+ pub(crate) const HOME_ICON: &str = "home";
+ 
++fn workspace_owns_tabs(_app: &PdfCraftApp, _ui: &egui::Ui) -> bool {
++    #[cfg(target_arch = "wasm32")]
++    return _app.host_save.is_some()
++        && _ui.ctx().data(|data| data.get_temp::<bool>(egui::Id::new("taoffice-shared-tabs"))) == Some(true);
++    #[cfg(not(target_arch = "wasm32"))]
++    false
++}
++
+ /// Compose the window: title bar, mode bar, view rail and the dock, whose document panel holds the
+ /// pages.
+ ///
+@@ -40,7 +48,6 @@ pub(crate) fn shell(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
          // macOS with a right-to-left system language puts the traffic lights at the right: the title bar mirrors
          // with them, Home beside the lights and the tabs reading from the right (production 4448ee940).
          .title_follows_lights(true)
@@ -171,7 +186,7 @@ index babb1ef..8bdb20e 100644
          .top(Slot::new("modes").visible(modes_visible), |ui, _, app: &mut PdfCraftApp| mode_bar::show(app, ui))
          .start(
              Slot::new("view-rail-start").visible(fallback_rail && app.rail_side == craft::behavior::DockSide::Start),
-@@ -86,43 +85,6 @@ fn window_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+@@ -86,43 +93,6 @@ fn window_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
      }
  }
  
@@ -216,29 +231,28 @@ index babb1ef..8bdb20e 100644
  /// not its physical number (front matter numbered i, ii, …), its position as "3/180" (#2834).
  fn page_position(current: usize, count: usize, label: &str) -> String {
 diff --git a/crates/ui-egui/src/chrome/doc_tabs.rs b/crates/ui-egui/src/chrome/doc_tabs.rs
-index 79c4d67..321c5dc 100644
+index 79c4d67..876bed5 100644
 --- a/crates/ui-egui/src/chrome/doc_tabs.rs
 +++ b/crates/ui-egui/src/chrome/doc_tabs.rs
-@@ -48,6 +48,10 @@ struct StripEntry {
+@@ -48,6 +48,9 @@ struct StripEntry {
  
  /// The strip of `place`: its tabs (with group pills) in pane order, then (main strip only) Combine files.
  pub(crate) fn strip(app: &mut PdfCraftApp, ui: &mut egui::Ui, place: Place) {
-+    #[cfg(target_arch = "wasm32")]
-+    if app.host_save.is_some() && ui.ctx().data(|data| data.get_temp::<bool>(egui::Id::new("taoffice-shared-tabs")).unwrap_or(false)) {
++    if super::workspace_owns_tabs(app, ui) {
 +        return;
 +    }
      let (entries, seen_groups, has_combine) = build_strip_entries(app, ui, place);
      let selected = if place == Place::Main && app.combine_showing() {
          Some(StripTab::Combine)
 diff --git a/crates/ui-egui/src/chrome/mode_bar.rs b/crates/ui-egui/src/chrome/mode_bar.rs
-index c22a375..1fa5e7d 100644
+index c22a375..ae5ec99 100644
 --- a/crates/ui-egui/src/chrome/mode_bar.rs
 +++ b/crates/ui-egui/src/chrome/mode_bar.rs
 @@ -51,6 +51,17 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
              // The mode bar insets its controls by the control pad. Give the menu titles the same inset.
              Row::new().pad(Pad::Control).show(ui, |ui, _| app.menu_bar_ui(ui));
          }
-+        if !hidden.toolbar {
++        if !hidden.toolbar && !super::workspace_owns_tabs(app, ui) {
 +            let home = app.active.is_none() && !app.combine_showing();
 +            if IconButton::new(IconId::new(super::HOME_ICON)).label(tl!("Home")).selected(home).show(ui).clicked() {
 +                app.active = None;

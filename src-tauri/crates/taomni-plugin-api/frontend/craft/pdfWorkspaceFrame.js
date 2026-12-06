@@ -9,7 +9,7 @@ export function connectPdfWorkspace(init) {
     const enableDocumentOpen = connectCraftDocumentOpen(port);
     const api = () => window.pdfcraft;
     const delay = (ms) => new Promise((done) => setTimeout(done, ms));
-    let ready, queue = Promise.resolve();
+    let ready, activeKey, queue = Promise.resolve();
     const started = new Promise((done) => { ready = done; });
     const ids = new Map();
     const models = new Map();
@@ -26,12 +26,15 @@ export function connectPdfWorkspace(init) {
       return models.get(name).bytes.then((bytes) => new Response(bytes, { status: bytes ? 200 : 404 }));
     };
     canvas.addEventListener("pdfcraft:ready", () => ready());
-    canvas.addEventListener("pdfcraft:failed", (event) => port.postMessage({ type: "failure", message: event.detail.error }));
+    canvas.addEventListener("pdfcraft:failed", (event) => port.postMessage({ type: "startupFailure", message: event.detail.error }));
     window.addEventListener("keydown", (event) => {
       if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!event.repeat) api().execute("file.save", {}).catch((error) => port.postMessage({ type: "failure", message: String(error) }));
+      const key = activeKey;
+      if (!event.repeat && key) api().execute("file.save", {}).catch((error) => {
+        port.postMessage({ type: "saveFailure", key, message: String(error) });
+      });
     }, true);
     canvas.addEventListener("pdfcraft:save", ({ detail }) => {
       const [doc, revision] = String(detail.id).split(":").map(Number);
@@ -65,6 +68,7 @@ export function connectPdfWorkspace(init) {
           const added = documents.find((entry) => !before.has(entry.doc) && entry.name === data.name);
           if (added) {
             ids.set(added.doc, data.key);
+            activeKey = data.key;
             port.postMessage({ type: "states", docs: [{ key: data.key, dirty: added.dirty, revision: added.revision }] });
             return added.doc;
           }
@@ -76,6 +80,7 @@ export function connectPdfWorkspace(init) {
       if (data.type === "close") {
         await command("close", data.doc);
         ids.delete(data.doc);
+        if (activeKey === data.key) activeKey = undefined;
       } else if (data.type === "saveAck") {
         const confirmed = await api().request("taoffice.confirmSave", { doc: data.doc, revision: data.revision });
         return confirmed?.clean === true;
@@ -92,7 +97,10 @@ export function connectPdfWorkspace(init) {
         }
       } else if (data.type === "activate" || data.type === "save") {
         await command(data.type, data.doc);
-        if (data.type === "activate") enableDocumentOpen(data.canOpen);
+        if (data.type === "activate") {
+          activeKey = data.key;
+          enableDocumentOpen(data.canOpen);
+        }
       }
     }
     port.onmessage = ({ data }) => {

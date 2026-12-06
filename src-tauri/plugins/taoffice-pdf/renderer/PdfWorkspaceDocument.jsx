@@ -1,33 +1,73 @@
+import { CircleAlert } from "lucide-react";
 import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { pdfWorkspace } from "./pdfWorkspace.js";
 
 const { React, i18n } = globalThis.__taomniHost;
+
+function PdfNotice({ kind, title, detail, retry, retryLabel, dismiss, label }) {
+  const [copied, setCopied] = React.useState(null);
+  return <div className="fv-banner" data-testid="taoffice-pdf-notice" data-kind={kind}
+    style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5em",
+      color: "var(--taomni-danger-text)", background: "var(--taomni-danger-bg)" }}>
+    <CircleAlert size={16} aria-hidden="true" />
+    <span role="alert">{title} {detail}</span>
+    {retry && <Button data-testid="taoffice-pdf-retry-action" onClick={retry}>{retryLabel}</Button>}
+    <Button variant="ghost" data-testid="taoffice-pdf-copy-error" onClick={async () => {
+      try {
+        await navigator.clipboard.writeText(`${title} ${detail}`);
+        setCopied({ detail, success: true });
+      } catch {
+        setCopied({ detail, success: false });
+      }
+    }}>{label("复制错误详情", "Copy error details")}</Button>
+    {dismiss && <Button variant="ghost" data-testid="taoffice-pdf-dismiss-error" onClick={dismiss}>
+      {label("关闭提示", "Dismiss")}
+    </Button>}
+    {copied?.detail === detail && <span role="status">{copied.success
+      ? label("已复制错误详情。", "Error details copied.")
+      : label("无法访问剪贴板。可以选中上方的错误详情复制。", "Clipboard unavailable. Select the error message to copy it.")}</span>}
+  </div>;
+}
+
 export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true }) {
   const { locale } = i18n.useLocale();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
+  const label = (chinese, english) => locale === "zh-CN" ? chinese : english;
   const handle = React.useRef(null);
-  const [retry, setRetry] = React.useState(0);
-  const [{ phase, message, openError, draftError }, setStatus] = React.useState({ phase: "opening" });
+  const [{ phase, message, openError, draftError, saveError, runtimeError, activationError }, setStatus] =
+    React.useState({ phase: "opening" });
   React.useEffect(() => {
+    setStatus({ phase: "opening" });
     const entry = pdfWorkspace(pdfSurface).attach(source, (status) => setStatus((previous) => ({ ...previous, ...status })));
     handle.current = entry;
     return () => { entry.close(); handle.current = null; };
-  }, [pdfSurface, source, retry]);
-  React.useEffect(() => { handle.current?.language(languages); }, [languages, pdfSurface, source, retry]);
-  React.useEffect(() => { handle.current?.select(active); }, [active, pdfSurface, source, retry]);
+  }, [pdfSurface, source]);
+  React.useEffect(() => { handle.current?.language(languages); }, [languages, pdfSurface, source]);
+  React.useEffect(() => { handle.current?.select(active); }, [active, pdfSurface, source]);
+  const dismiss = (kind) => {
+    if (active) pdfSurface.querySelector("section:not([inert]) iframe")?.focus({ preventScroll: true });
+    setStatus((previous) => ({ ...previous, [kind]: "" }));
+  };
   return <div className="pdf-workspace-document">
     <WorkspaceFileSlot embedded />
-    {phase === "opening" && <span role="status">{locale === "zh-CN" ? "正在打开…" : "Opening…"}</span>}
+    {phase === "opening" && <span role="status">{label("正在打开…", "Opening…")}</span>}
     {openError && <p role="alert">{openError}</p>}
     {draftError && <p role="status" className="text-ui-danger px-2 py-1">
-      {locale === "zh-CN" ? "未能自动保留草稿。" : "Could not keep the recovery draft automatically."} {draftError}
+      {label("未能自动保留草稿。", "Could not keep the recovery draft automatically.")} {draftError}
     </p>}
-    {["error", "failed"].includes(phase) && <div role="alert">
-      {message}
-      <Button onClick={() => phase === "failed" ? setRetry((n) => n + 1) : void handle.current?.retrySave()}>
-        {locale === "zh-CN" ? "重试" : "Retry"}
-      </Button>
-    </div>}
+    {phase === "failed" && <PdfNotice kind="open" label={label} detail={message}
+      title={label("无法打开 PDF。", "Could not open the PDF.")}
+      retry={() => handle.current?.retryOpen()} retryLabel={label("重新打开", "Retry opening")} />}
+    {activationError && <PdfNotice kind="activate" label={label} detail={activationError}
+      title={label("无法切换到此 PDF。", "Could not switch to this PDF.")}
+      retry={() => handle.current?.retryActivation()} retryLabel={label("重试切换", "Retry switching")} />}
+    {saveError && <PdfNotice kind="save" label={label} detail={saveError}
+      title={label("无法保存 PDF 副本。", "Could not save the PDF copy.")}
+      retry={() => void handle.current?.retrySave()} retryLabel={label("重试保存", "Retry saving")}
+      dismiss={() => dismiss("saveError")} />}
+    {runtimeError && <PdfNotice kind="runtime" label={label} detail={runtimeError}
+      title={label("PDF 编辑器未能完成操作。", "The PDF editor could not complete the action.")}
+      dismiss={() => dismiss("runtimeError")} />}
   </div>;
 }

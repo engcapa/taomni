@@ -18944,6 +18944,27 @@ controls:
     description: Reports when the editor cannot persist the recovery draft.
     kind: display
     optional: true
+  - id: taoffice-pdf-notice
+    selector: '[data-testid="taoffice-pdf-notice"]'
+    aliases:
+    - '[data-testid="taoffice-pdf-notice"][data-kind="open"]'
+    kind: display
+    description: The shared PDF editor reports open, activation, save and runtime failures.
+  - id: taoffice-pdf-notice-copy-status
+    selector: '[data-testid="taoffice-pdf-notice"] [role="status"]'
+    kind: display
+    description: Reports whether the error details were copied.
+  - id: taoffice-pdf-retry-action
+    selector: '[data-testid="taoffice-pdf-retry-action"]'
+    kind: interactive
+    description: Retries the PDF operation that failed.
+  - id: taoffice-pdf-copy-error
+    selector: '[data-testid="taoffice-pdf-copy-error"]'
+    kind: interactive
+  - id: taoffice-pdf-dismiss-error
+    selector: '[data-testid="taoffice-pdf-dismiss-error"]'
+    kind: interactive
+    optional: true
   - id: taoffice-craft-resolve-conflict
     selector: '[data-testid="taoffice-craft-resolve-conflict"]'
     description: Opens the pending save conflict when the editor no longer had focus at the time of the disk response.

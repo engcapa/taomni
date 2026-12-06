@@ -23,11 +23,11 @@ it("keeps the canvas hidden until the latest same-named PDF activation has repli
   });
   const surface = document.body.appendChild(document.createElement("div"));
   const workspace = pdfWorkspace(surface);
-  const wrapper = surface.firstElementChild;
-  const frame = wrapper.querySelector("iframe");
   const firstSource = source();
   const onFirstStatus = vi.fn();
   const first = workspace.attach(firstSource, onFirstStatus);
+  const wrapper = surface.firstElementChild;
+  const frame = wrapper.querySelector("iframe");
   const nextRequest = async (type, doc) => {
     await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
     const request = requests.shift();
@@ -79,6 +79,73 @@ it("keeps the canvas hidden until the latest same-named PDF activation has repli
   first.close();
   expect(surface.querySelector("iframe")).toBeNull();
   expect(port.close).toHaveBeenCalledOnce();
+});
+
+it("rebuilds a failed shared runtime without closing either attachment and keeps the canvas after a language failure", async () => {
+  const requests = [];
+  const ports = [];
+  vi.stubGlobal("MessageChannel", class {
+    port1 = { postMessage: (message) => requests.push(message), close: vi.fn() };
+    port2 = {};
+    constructor() { ports.push(this.port1); }
+  });
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce({ ok: false })
+    .mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+  const surface = document.body.appendChild(document.createElement("div"));
+  const workspace = pdfWorkspace(surface);
+  const source = {
+    name: "report.pdf",
+    read: async () => ({ size: 1, arrayBuffer: async () => new ArrayBuffer(1) }),
+  };
+  const notices = [vi.fn(), vi.fn()];
+  const first = workspace.attach(source, notices[0]);
+  const second = workspace.attach(source, notices[1]);
+  const connect = () => {
+    window.dispatchEvent(new MessageEvent("message", {
+      source: surface.querySelector("iframe").contentWindow, origin: "null", data: "taoffice-craft-ready",
+    }));
+    return ports.at(-1).onmessage({ data: { type: "connected" } });
+  };
+  const reply = async (type, value = {}) => {
+    await vi.waitFor(() => expect(requests[0]?.type).toBe(type));
+    const request = requests.shift().request;
+    await ports.at(-1).onmessage({ data: { type: "reply", request, ...value } });
+  };
+  try {
+    second.select(true);
+    const failedFrame = surface.querySelector("iframe");
+    await connect();
+    await vi.waitFor(() => {
+      for (const notify of notices) expect(notify).toHaveBeenLastCalledWith({
+        phase: "failed", message: "Could not read the signed PDF runtime.",
+      });
+    });
+    expect(failedFrame.isConnected).toBe(false);
+    expect(ports[0].close).toHaveBeenCalledOnce();
+    second.retryOpen();
+    second.retryOpen();
+    void connect();
+    await reply("start");
+    await reply("open", { doc: 12 });
+    await reply("activate");
+    expect(surface.querySelectorAll("iframe")).toHaveLength(1);
+    second.language("zh-CN");
+    await reply("language", { message: "Dictionary unavailable" });
+    expect(notices[1]).toHaveBeenLastCalledWith({ runtimeError: "Dictionary unavailable" });
+    expect(surface.firstElementChild.dataset.phase).toBe("ready");
+    expect(surface.firstElementChild.inert).toBe(false);
+
+    first.select(true);
+    first.retryOpen();
+    await reply("open", { doc: 13 });
+    await reply("activate");
+    expect(surface.querySelectorAll("iframe")).toHaveLength(1);
+    expect(ports).toHaveLength(2);
+  } finally {
+    first.close();
+    second.close();
+  }
 });
 
 it("acknowledges only the saved PDF revision and removes the guard after a later full undo", async () => {

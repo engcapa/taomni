@@ -98,6 +98,14 @@ def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
         ctx.page.wait_for_timeout(350)
 
 
+@verb("fail_next_craft_runtime")
+def fail_next_craft_runtime(ctx: StepContext, args: Any) -> None:
+    if args is not None:
+        raise StepError("fail_next_craft_runtime: no parameters expected")
+    if not ctx.dry_run:
+        ctx.page.route("**/craft-editor.wasm", lambda route: route.fulfill(body=b""), times=1)
+
+
 @verb("assert_illustrated_picture")
 def illustrated_picture(ctx: StepContext, args: Any) -> None:
     from ..illustrated_picture import browser

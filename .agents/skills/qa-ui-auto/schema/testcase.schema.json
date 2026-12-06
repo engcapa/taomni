@@ -694,6 +694,7 @@
           }
         },
         "pdfcraft_insert_page": {"type": "null"},
+        "fail_next_craft_runtime": {"type": "null"},
         "drawio_add_rectangle": {"type": "null"},
         "assert_html_network": {"type": "object","additionalProperties": false,"required": ["state"],"properties": {"state": {"enum": ["blocked","app","custom","none","invalid","slow-started","cancelled","external-cancelled","scripts-off"]}}},
         "observe_tao_provider": {"type": "null", "description": "Native-only forwarding observation of deepseek_app_send callback completion; never reads request or response bodies."},
