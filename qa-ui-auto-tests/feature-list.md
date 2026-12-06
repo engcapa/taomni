@@ -18039,6 +18039,11 @@ controls:
     selector: '[data-testid="taoffice-drawio-language-pending"]'
     kind: display
     description: Explains when the current diagram will switch to the requested editor language.
+  - id: taoffice-drawio-resolve-conflict
+    selector: '[data-testid="taoffice-drawio-resolve-conflict"]'
+    kind: interactive
+    description: Opens a pending conflict after focus has moved away from the original save action.
+    optional: true
   - id: taoffice-visio-drawio-error
     selector: '[data-testid="taoffice-visio-drawio-error"]'
     kind: display

@@ -347,6 +347,11 @@ def setup(ctx: Any) -> None:
         files["visio-editable.drawio"] = data
         files["visio-damaged.drawio"] = b"<mxfile><diagram>incomplete"
         ctx.values["taoffice_drawio_sha"] = hashlib.sha256(data).hexdigest()
+        if ctx.case_id in {"TC-TAOFFICE-122", "TC-TAOFFICE-123"}:
+            changed = data.replace(b'label="Routing intake"', b'label="Disk intake"')
+            files["visio-conflict.drawio"] = data
+            files["visio-external.drawio"] = changed
+            ctx.values["taoffice_drawio_external_sha"] = hashlib.sha256(changed).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-120", "TC-TAOFFICE-121"}:
         for name, key in (("visio-glued-routing.vsdx", "glued"), ("visio-legacy.vsd", "legacy")):
             data = (TAOFFICE_ASSETS / name).read_bytes()

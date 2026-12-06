@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_visio]
-ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02, UI-FBK-02]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02, UI-FBK-02]
 timeout_sec: 315
 steps:
 - open: ${cfg.app.base_url}
@@ -69,6 +69,33 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="converted.vsdx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"]', timeout_sec: 45}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="visio-editable.drawio"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-canvas"]', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-conflict.drawio"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
+- drawio_add_rectangle: null
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- host_write_file:
+    path: '${fixture.file_open_root}/visio-conflict.drawio'
+    copy_from: '${fixture.file_open_root}/visio-external.drawio'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="visio-conflict.drawio"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- press: {selector: '[data-testid="viewer-close-save"]', key: Enter}
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-drawio-canvas"]'
+- press: {selector: '[data-testid="taoffice-drawio-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-document-conflict-copy"]'}
+- wait_for: '[data-testid="taoffice-document-conflict-copy"]:enabled'
+- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="taoffice-document-conflict-copy"]', path: '${fixture.file_open_root}/resolved.drawio'}
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_export_quality: {path: '${fixture.file_open_root}/resolved.drawio', kind: visio-drawio-shape}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-conflict.drawio', sha256: '${fixture.taoffice_drawio_external_sha}'}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="visio-conflict.drawio"] [data-testid="viewer-tab-dirty"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -101,6 +128,20 @@ verification:
     - {step: 43, expectation: The loaded diagram is clean after the switch.}
     - {step: 46, expectation: The installed frame switches back to English.}
     - {step: 47, expectation: The same diagram reloads successfully.}
+  - id: close-save-conflict
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: Closing with Save transfers a conflict to a single dialog and lets the user export a copy using the system picker.
+    actions: [56, 58, 59, 61, 64, 67, 69, 71]
+    results: [57, 62, 63, 66, 70, 73, 74, 75]
+    checkpoints:
+    - {step: 57, expectation: The active diagram has an unsaved rectangle.}
+    - {step: 62, expectation: The close dialog has been dismissed.}
+    - {step: 63, expectation: The conflict dialog gives initial focus to View disk version.}
+    - {step: 66, expectation: Escape returns focus to the unchanged canvas.}
+    - {step: 70, expectation: Cancelling the picker retains the conflict dialog.}
+    - {step: 73, expectation: The copy includes the added rectangle and both pages.}
+    - {step: 74, expectation: The original still matches the external write.}
+    - {step: 75, expectation: The original draft remains open and dirty.}
   visual:
   - {check: Classic diagram editor, method: automated, reason: The loaded palette handles a real pointer action and commits independent file evidence.}
   native:

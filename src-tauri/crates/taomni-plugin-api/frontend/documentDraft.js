@@ -6,7 +6,7 @@ function sameEdits(first, second) {
   return first.size === second.size && [...first].every(([id, text]) => second.get(id) === text);
 }
 
-export function useDocumentDraft(source, createCopy, { concurrentEdits = false, historyLimit = 64 } = {}) {
+export function useDocumentDraft(source, createCopy, { concurrentEdits = false, historyLimit = 64, onSaveConflict } = {}) {
   const [history] = useState(() => createDocumentHistory(sameEdits, new Map(), historyLimit));
   const [, refresh] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -107,8 +107,11 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false, 
     return false;
   }
 
-  function save({ allowUnedited = false, copy = false, keepError = false } = {}) {
-    if (task.current) return task.current;
+  function save({ allowUnedited = false, copy = false, keepError = false, closing } = {}) {
+    if (task.current) {
+      if (closing) task.current.closing = closing;
+      return task.current.promise;
+    }
     const entry = history.snapshot();
     const snapshot = { ...entry, revision: revisionOffset + entry.revision };
     const session = scope.current;
@@ -118,7 +121,8 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false, 
     setSaving(true);
     if (!keepError) setError("");
 
-    const work = Promise.resolve().then(async () => {
+    const operation = { closing, promise: null };
+    operation.promise = Promise.resolve().then(async () => {
       const bytes = await candidate(snapshot);
       if (scope.current !== session) return false;
       if (original) {
@@ -147,14 +151,21 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false, 
       setOutput(path);
       return !!source.saveOriginal || !history.dirty;
     }).catch((failure) => {
-      if (scope.current === session && !keepError) setError(failure?.message ?? String(failure));
+      if (scope.current === session) {
+        const message = failure?.message ?? String(failure);
+        if (original && source.openDiskVersion && onSaveConflict && message.startsWith("conflict:")) {
+          onSaveConflict(saveFocus.current, operation.closing);
+          return false;
+        }
+        if (!keepError) setError(message);
+      }
       throw failure;
     }).finally(() => {
-      if (task.current === work) task.current = null;
+      if (task.current === operation) task.current = null;
       if (scope.current === session) setSaving(false);
     });
-    task.current = work;
-    return work;
+    task.current = operation;
+    return operation.promise;
   }
 
   useLayoutEffect(() => {
@@ -194,7 +205,7 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false, 
     if (!dirty || !source.trackDraft) return;
     return source.trackDraft({
       saveMode: source.saveOriginal ? "original" : "copy",
-      save: () => latest.current.save(),
+      save: (closing) => latest.current.save({ closing }),
       discard: () => latest.current.discard(),
       keep: source.drafts ? () => latest.current.keep() : undefined,
     });

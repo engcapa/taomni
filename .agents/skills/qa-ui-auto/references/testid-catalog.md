@@ -1774,6 +1774,7 @@
 - `[data-testid="taoffice-drawio-save-cancel"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save-cancel
 - `[data-testid="taoffice-drawio-saved"]` — display — F-FILEOPEN-1.taoffice-drawio-saved
 - `[data-testid="taoffice-drawio-language-pending"]` — display — F-FILEOPEN-1.taoffice-drawio-language-pending
+- `[data-testid="taoffice-drawio-resolve-conflict"]` — interactive [optional] — F-FILEOPEN-1.taoffice-drawio-resolve-conflict
 - `[data-testid="taoffice-visio-drawio-error"]` — display — F-FILEOPEN-1.taoffice-visio-drawio-error
 - `[data-testid="taoffice-visio-export-error"]` — display — F-FILEOPEN-1.taoffice-visio-export-error
 - `[data-testid="taoffice-visio-export-pending"]` — display — F-FILEOPEN-1.taoffice-visio-export-pending

@@ -3,6 +3,7 @@ import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui
 import { parseDrawio } from "../../../crates/taomni-plugin-api/frontend/drawio/drawioCodec";
 import { useDocumentDraft } from "../../../crates/taomni-plugin-api/frontend/documentDraft.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { DrawioSaveAs } from "./DrawioSaveAs.jsx";
 import { encodeDrawio } from "./drawioFormat.js";
 import { useDrawioCanvas } from "./useDrawioCanvas.js";
@@ -11,13 +12,16 @@ import visioStyles from "./visio.css?inline";
 
 const { useEffect, useMemo, useRef, useState } = globalThis.__taomniHost.React;
 
-function DrawioWorkspace({ xml, source, label, locale }) {
+function DrawioWorkspace({ xml, source, label, locale, active }) {
   const base = useRef(null);
+  const activePane = useRef(active);
+  activePane.current = active;
   const [canvasDocument, setCanvasDocument] = useState({ xml, locale });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [copy, setCopy] = useState(null);
+  const [conflict, setConflict] = useState(null);
   const inFlight = useRef(false);
   const canWrite = Boolean(!source.readOnly && source.saveCopy);
   const input = useMemo(() => ({
@@ -27,6 +31,15 @@ function DrawioWorkspace({ xml, source, label, locale }) {
 
   const draft = useDocumentDraft(source, (edits) => encodeDrawio(edits.get("document") ?? xml), {
     historyLimit: 0, concurrentEdits: true,
+    onSaveConflict(focus, closing) {
+      const frame = canvas.frame.current;
+      const { activeElement, body } = frame.ownerDocument;
+      const fromClose = closing?.handOffConflict();
+      if (fromClose) source.revealSaveConflict?.();
+      const canFocus = activePane.current && (activeElement === focus || activeElement === body);
+      const opener = focus?.isConnected && focus !== body ? focus : frame;
+      setConflict({ returnFocus: fromClose ? frame : canFocus ? opener : null });
+    },
   });
 
   function update(snapshot) {
@@ -99,6 +112,7 @@ function DrawioWorkspace({ xml, source, label, locale }) {
       const { xml: snapshot } = await canvas.read("snapshot");
       update(snapshot);
       if (await draft.save({ allowUnedited: !source.saveOriginal })) {
+        setConflict(null);
         canvas.send({ type: "saved", xml: snapshot });
         setNotice(source.saveOriginal ? label("已保存。", "Saved.") : "");
       }
@@ -161,11 +175,14 @@ function DrawioWorkspace({ xml, source, label, locale }) {
       {!loaded && <Button onClick={() => {
         restartCanvas(draft.edits.get("document") ?? xml, draft.dirty ? input.locale : locale);
       }}>{label("重试", "Retry")}</Button>}
-      {source.openDiskVersion && (error || draft.error).startsWith("conflict:") &&
-        <Button onClick={() => void source.openDiskVersion().catch((failure) => setError(String(failure)))}>
-          {label("查看磁盘版本", "View disk version")}
-        </Button>}
     </div>}
+    {conflict && (active && conflict.returnFocus
+      ? <DocumentSaveConflict label={label} source={source} returnFocus={conflict.returnFocus}
+          saveCopy={() => draft.save({ copy: true, keepError: true })} onDismiss={() => setConflict(null)} />
+      : <Button data-testid="taoffice-drawio-resolve-conflict"
+          onClick={() => setConflict({ returnFocus: canvas.frame.current })}>
+          {label("处理保存冲突…", "Resolve save conflict…")}
+        </Button>)}
     {(notice || draft.output) && <p className="taoffice-visio-status" data-testid="taoffice-drawio-saved" role="status">
       {notice || label("已保存 draw.io 副本。", "Saved draw.io copy.") + " " + draft.output}
     </p>}
@@ -183,7 +200,7 @@ function DrawioWorkspace({ xml, source, label, locale }) {
   </>;
 }
 
-export function DrawioEditor({ source, label, locale }) {
+export function DrawioEditor({ source, label, locale, active = true }) {
   const [result, setResult] = useState(null);
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -207,6 +224,6 @@ export function DrawioEditor({ source, label, locale }) {
         <p role="alert" data-testid="taoffice-visio-error">{label("无法读取 draw.io 图形。请检查文件格式和大小。", "Could not read this draw.io diagram. Check the format and size.")}</p>
         <Button onClick={() => retry((value) => value + 1)}>{label("重试", "Retry")}</Button>
       </div>
-      : <DrawioWorkspace xml={result.xml} source={source} label={label} locale={locale} />}
+      : <DrawioWorkspace xml={result.xml} source={source} label={label} locale={locale} active={active} />}
   </section>;
 }

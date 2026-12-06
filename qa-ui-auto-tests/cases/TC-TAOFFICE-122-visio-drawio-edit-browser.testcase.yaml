@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02, UI-FND-14, UI-PAT-10, UI-FBK-02, UI-MNU-01]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02, UI-FND-14, UI-PAT-10, UI-FBK-02, UI-MNU-01]
 timeout_sec: 315
 steps:
 - open: ${cfg.app.base_url}
@@ -92,6 +92,32 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-damaged.drawio"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-error"]', contains: Could not read this draw.io diagram}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-conflict.drawio"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
+- dblclick: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Routing intake"'
+- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .mxCellEditor', value: Release intake}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .geDiagramContainer', position: {x: 520, y: 280}}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- replace_preview_file_fixture: {file: visio-conflict.drawio, copy_from: visio-external.drawio}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Enter
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-readonly"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Disk intake"', timeout_sec: 45}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="visio-conflict.drawio"] [data-testid="viewer-tab-dirty"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_download:
+    trigger: '[data-testid="taoffice-document-conflict-copy"]'
+    filename: visio-conflict - copy.drawio
+    artifact: visio-drawio-edit
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-save"]'
+- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-conflict.drawio', sha256: '${fixture.taoffice_drawio_external_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -147,6 +173,20 @@ verification:
     - {step: 67, expectation: Opening the menu shows the translated File category.}
     - {step: 69, expectation: The language notice clears after the switch.}
     - {step: 72, expectation: The same diagram can switch back to English.}
+  - id: save-conflict
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: A save conflict offers the current disk diagram read-only and can write a separate copy of the still-dirty draft.
+    actions: [80, 84, 87, 90, 92, 94]
+    results: [86, 88, 89, 91, 94, 96, 97, 98]
+    checkpoints:
+    - {step: 86, expectation: The read-only action has initial focus.}
+    - {step: 88, expectation: The disk diagram opens read-only.}
+    - {step: 89, expectation: The disk diagram shows its distinct label.}
+    - {step: 91, expectation: Closing the disk view returns to the dirty original tab.}
+    - {step: 94, expectation: Independent parsing confirms the downloaded draft has the edit and both pages.}
+    - {step: 96, expectation: The conflict dialog restores focus to the originating Save button.}
+    - {step: 97, expectation: The source draft is still dirty.}
+    - {step: 98, expectation: The file at the original path still has the external bytes.}
   visual:
   - {check: Classic editor surface, method: automated, reason: Checks the shape library and two drawn pages in the opaque frame.}
   native:

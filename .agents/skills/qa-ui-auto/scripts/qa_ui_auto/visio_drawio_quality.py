@@ -119,7 +119,7 @@ def inspect_edited_drawio(path):
 
 def inspect_added_shape(path):
     first, second = edited_pages(path)
-    original = {"0", "1", "intake", "delivery", "route"}
+    original = {"0", "1", "intake", "delivery", "route", "accepted"}
     added = [cell for cell in first.findall("./root/mxCell") if cell.get("id") not in original]
     if len(added) != 1 or added[0].get("vertex") != "1":
         raise StepError("The added rectangle is missing in the saved draw.io graph.")

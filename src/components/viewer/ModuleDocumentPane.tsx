@@ -68,6 +68,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
   const provider = documentProvider(viewer.path, isDocument, isDocument);
   const slug = provider?.slug ?? "";
   const craftWorkspace = slug === "taoffice-word" || slug === "taoffice-excel" || slug === "taoffice-ppt" || slug === "taoffice-pdf" ? slug : undefined;
+  const conflictWorkspace = slug === "taoffice-visio" ? slug : craftWorkspace;
   const state = usePluginFrontendRegistry(slug || undefined);
   const extension = fileExtension(viewer.path);
   const name = basename(viewer.path);
@@ -179,8 +180,8 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
             ensureCurrent();
             await openReadOnlyDocument(name, new Uint8Array(await observed.arrayBuffer()), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
           }),
-          revealSaveConflict: craftWorkspace && (() => {
-            if (!activePane.current) activateDocumentWorkspaceTab(craftWorkspace, path);
+          revealSaveConflict: conflictWorkspace && (() => {
+            if (!activePane.current) activateDocumentWorkspaceTab(conflictWorkspace, path);
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
           saveCopy: readOnly ? undefined : async (bytes, options) => {
@@ -229,7 +230,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       for (const release of drafts) release();
       drafts.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
 
   useEffect(() => {
     if (!active || !editLease?.drafts || discovered.current === editLease) return;
