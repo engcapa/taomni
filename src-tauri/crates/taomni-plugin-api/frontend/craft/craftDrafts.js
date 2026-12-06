@@ -1,14 +1,10 @@
-import { createDocumentCheckpoint } from "../documentCheckpoint.js";
+import { createDocumentCheckpoint, createDraftTimer } from "../documentCheckpoint.js";
 import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
 
 export function createCraftDrafts(source, send, report) {
   const checkpoint = createDocumentCheckpoint({ lease: source.drafts, recovered: source.recovered });
   const requests = new Map();
-  let timer;
-
-  function cancel() {
-    clearTimeout(timer);
-  }
+  const timer = createDraftTimer();
 
   function serialize(engine, settle) {
     if (!engine) throw new Error("The editor has not identified this document.");
@@ -47,21 +43,20 @@ export function createCraftDrafts(source, send, report) {
   }
 
   return {
-    receive, persist, cancel, flush: checkpoint.flush, acknowledge: checkpoint.acknowledge,
+    receive, persist, cancel: timer.cancel, flush: checkpoint.flush, acknowledge: checkpoint.acknowledge,
     schedule(revision, engine) {
-      cancel();
-      timer = setTimeout(() => {
+      timer.schedule(() => {
         void persist(revision, engine).then(() => report("")).catch((error) => {
           if (!error.retryOnEdit) report(error.message ?? String(error));
         });
-      }, 1500);
+      });
     },
     discard(current) {
-      cancel();
+      timer.cancel();
       return checkpoint.discard({ discover: true, current });
     },
     close() {
-      cancel();
+      timer.cancel();
       checkpoint.close();
       for (const { reject, timeout } of requests.values()) {
         clearTimeout(timeout);

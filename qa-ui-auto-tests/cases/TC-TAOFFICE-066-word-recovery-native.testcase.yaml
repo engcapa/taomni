@@ -33,6 +33,7 @@ steps:
 - craft_canvas_keys: {keys: [Escape, Control+Home, End], macos_keys: [Escape, Meta+Home, Meta+ArrowRight]}
 - craft_canvas_paste: ' Recovered review'
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_craft_canvas_text: {name: live-word-draft, contains: Planning notes Recovered review}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
@@ -86,28 +87,29 @@ verification:
   - id: durable-word-draft
     ui_standard: [UI-FBK-03, UI-DLG-06]
     requirement: Keep draft preserves the latest revision through restart and the recovered contents can be saved to the original.
-    actions: [24, 28, 31, 40, 44]
-    results: [27, 30, 39, 41, 42, 45, 46]
+    actions: [24, 29, 32, 41, 45]
+    results: [26, 28, 31, 40, 42, 43, 46, 47]
     checkpoints:
-    - {step: 27, expectation: Cancel has initial focus in the close decision.}
-    - {step: 30, expectation: Retaining the draft preserves the original bytes.}
-    - {step: 39, expectation: Recovery focuses read-only preview.}
-    - {step: 41, expectation: The recovered revision is unsaved.}
-    - {step: 42, expectation: The recovered heading contains the edit.}
-    - {step: 45, expectation: The disk acknowledgement clears the saved revision.}
-    - {step: 46, expectation: Independent DOCX readback confirms the heading and later paragraph.}
+    - {step: 26, expectation: The signed canvas shows the edited heading before the draft is retained.}
+    - {step: 28, expectation: Cancel has initial focus in the close decision.}
+    - {step: 31, expectation: Retaining the draft preserves the original bytes.}
+    - {step: 40, expectation: Recovery focuses read-only preview.}
+    - {step: 42, expectation: The recovered revision is unsaved.}
+    - {step: 43, expectation: The recovered heading contains the edit.}
+    - {step: 46, expectation: The disk acknowledgement clears the saved revision.}
+    - {step: 47, expectation: Independent DOCX readback confirms the heading and later paragraph.}
   - id: original-backup-restore
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02]
     requirement: File Info opens version history and restore requires a second confirmation.
-    actions: [47, 48, 49, 50, 53, 56, 58, 60]
-    results: [51, 52, 54, 55, 59, 63]
+    actions: [48, 49, 50, 51, 54, 57, 59, 61]
+    results: [52, 53, 55, 56, 60, 64]
     checkpoints:
-    - {step: 51, expectation: The version history exposes the original backup.}
-    - {step: 52, expectation: Cancel receives initial focus.}
-    - {step: 54, expectation: Escape dismisses the original-version dialog.}
-    - {step: 55, expectation: Focus returns to the document frame.}
-    - {step: 59, expectation: A second action confirms the selected backup.}
-    - {step: 63, expectation: The restored file exactly matches the initial digest.}
+    - {step: 52, expectation: The version history exposes the original backup.}
+    - {step: 53, expectation: Cancel receives initial focus.}
+    - {step: 55, expectation: Escape dismisses the original-version dialog.}
+    - {step: 56, expectation: Focus returns to the document frame.}
+    - {step: 60, expectation: A second action confirms the selected backup.}
+    - {step: 64, expectation: The restored file exactly matches the initial digest.}
   visual:
   - {check: Recovered heading and focus, method: automated, reason: Observe the real canvas and the focused recovery controls.}
   native:

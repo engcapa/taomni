@@ -2,7 +2,9 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.36、0.4.55、0.3.47、0.3.32、0.4.9、0.6.6**。三端完整运行的源码为 `cf9e630cd678c3887e4c60f962be30d627837586`。GitHub 已生成 21 个分片，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`，执行回执待收齐。[当前三端运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
+在 `feat/taoffice-craft-embed` 接续。当前分支的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.37、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。已排队的三端完整运行使用 `cf9e630cd678c3887e4c60f962be30d627837586`。GitHub 已生成 21 个分片，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`，执行回执待收齐。[三端完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
+
+评审 P0-1 的连续编辑保护。WordCraft、GridCraft、DeckCraft 及共享 PdfCraft 在空闲 1.5 秒或连续修改累计 5 秒时通过模块草稿租约尝试捕获最新修订。保存、丢弃及关闭会取消待执行的定时捕获。067 以连续按键检查输入结束时已出现自动草稿，并验证全部撤销后删除草稿。066 在签名桌面中比对留稿前后的标题，并独立读回保存的 DOCX 和原始备份。17 项前端单测、31 项 QA 工具单测、TypeScript、重构契约和 QA 目录检查通过。三端需要重跑同源草稿验收并补强制退出恢复证据。[Browser 067](../qa-ui-auto-tests/cases/TC-TAOFFICE-067-word-recovery-browser.testcase.yaml) · [Native 066](../qa-ui-auto-tests/cases/TC-TAOFFICE-066-word-recovery-native.testcase.yaml)
 
 此前的 `893ccc8860ab70a0cccf6a10e56ef44c89313918` 覆盖 Project 原路径保存、DeckCraft 图标和统一转换工具链，三端选集已通过计划任务。更早的 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成三平台 QA 核心与 Browser 编辑器构建产物。9 个 Browser 分片回执已校验，Linux 108 通过、54 失败，Windows 106 通过、56 失败，macOS 104 通过、58 失败，均为 0 跳过。12 个 Native 分片待齐。多项失败仍在等待旧渲染器选择器。[工具链候选](https://github.com/engcapa/taomni/actions/runs/47622325109) · [上一轮运行](https://github.com/engcapa/taomni/actions/runs/47606709102)
 
@@ -10,9 +12,9 @@
 
 124 的 Linux 截图显示旧序列把 `w` 输入了正文。用例现通过 F10、W 打开 View 并断言文档仍为洁净，再关闭命令提示、进入阅读模式和用 Escape 退出。187 的三端旧运行均生成了按原顺序保留两页并在末尾添加空白页的副本。178、187、188 先用页面快捷键前往末页，再从 Edit 菜单插页。导出后独立核对原页序、末页尺寸及空白内容。三端旧导出件的独立读回、错误页序拒绝、28 项 QA 单测、重构契约和目录检查通过。新步骤待同源 Browser 和签名 Native 回执。[Linux 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [macOS 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704) · [Linux 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982576784) · [Windows 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982943507) · [macOS 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982008960)
 
-`166b2b2098d51e0196df2984def2fe772e13fdec` 的三端专项覆盖 089、124、128、178、187、188 与完整 `crash-regression`，Native 使用签名模块和 Release QA 核心，计划任务仍待运行。[三端专项](https://github.com/engcapa/taomni/actions/runs/47642734162)
+`384bd84e6c9ae39ca246921a8bae48ed488d3d56` 的三端专项覆盖 068、089、124、128、177、178、187、188、189 与完整 `crash-regression`。按该源码生成的静态选集为每平台 44 项 Browser、46 项 Native，共 18 个分片。Native 使用签名模块和 Release QA 核心。GitHub 计划任务正在排队，旧的 `166b2b209` 专项在取得回执前已提交取消请求。[三端专项](https://github.com/engcapa/taomni/actions/runs/47643889791) · [被替换的专项](https://github.com/engcapa/taomni/actions/runs/47642734162)
 
-189 的旧回执在三端都停于功能区坐标点击后的脏状态等待。新用例从缩略图面板的「+ New Slide」进入，并在新增、撤销、恢复后检查实际页数。保留草稿副本的 OOXML 读回和原件摘要。继续用 Native 177 验功能区入口，并将 189 纳入后续同源复验。[Linux 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [Windows 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15983655024) · [macOS 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704)
+189 的旧回执在三端都停于功能区坐标点击后的脏状态等待。新用例从缩略图面板的「+ New Slide」进入，并在新增、撤销、恢复后检查实际页数。保留草稿副本的 OOXML 读回和原件摘要。三端专项还包含 177，由 Native 验证功能区入口。[Linux 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [Windows 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15983655024) · [macOS 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704)
 
 上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测、Project 宿主的 6 项单测，以及 Project 与 Visio 的备份归属契约通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
 

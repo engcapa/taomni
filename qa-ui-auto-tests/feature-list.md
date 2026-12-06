@@ -19017,7 +19017,7 @@ controls:
   - id: taoffice-document-open-drafts
     selector: '[data-testid="taoffice-document-open-drafts"]'
     kind: interactive
-    description: Opens recovery drafts for the current document, including editable MPPX schedules in Project.
+    description: Opens recovery drafts for the current document, including automatic checkpoints during continuous Craft editing and editable MPPX schedules in Project.
   - id: document-backup-recovery
     selector: '[data-testid="document-backup-recovery"]'
     kind: display

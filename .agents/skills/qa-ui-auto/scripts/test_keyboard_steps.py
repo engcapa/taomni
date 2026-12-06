@@ -33,6 +33,12 @@ class KeyboardStepsTest(TestCase):
             step_type(ctx, {"selector": "#terminal"})
         page.keyboard.type.assert_not_called()
 
+    def test_type_can_space_out_keystrokes_in_the_current_focus(self):
+        ctx, page, _ = self.context()
+        step_type(ctx, {"text": "draft", "delay_ms": 450})
+        page.locator.assert_not_called()
+        page.keyboard.type.assert_called_once_with("draft", delay=450)
+
     def test_terminal_input_dispatches_xterm_data_and_submit(self):
         ctx, page, locator = self.context()
         step_terminal_input(ctx, {

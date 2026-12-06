@@ -849,7 +849,19 @@
           "$ref": "#/$defs/fill_arg"
         },
         "type": {
-          "$ref": "#/$defs/type_arg"
+          "oneOf": [
+            {"$ref": "#/$defs/type_arg"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["text", "delay_ms"],
+              "properties": {
+                "selector": {"$ref": "#/$defs/selector"},
+                "text": {"type": "string"},
+                "delay_ms": {"type": "integer", "minimum": 0}
+              }
+            }
+          ]
         },
         "send_keys": {
           "$ref": "#/$defs/type_arg"
@@ -2600,7 +2612,6 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "selector",
             "text"
           ],
           "properties": {

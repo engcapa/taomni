@@ -24,12 +24,11 @@ steps:
 - press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
-- type: ' Recovered review'
+- type: {text: ' Recovered review', delay_ms: 450}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - eval_readonly:
     expression: >-
       JSON.parse(localStorage.getItem("taomni.preview.documentDrafts.${fixture.file_open_root}/planning-notes.docx") || "[]").length === 1
-    timeout_sec: 20
 - press: {key: Control+z, macos_key: Meta+z}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
@@ -71,11 +70,11 @@ verification:
   requirements:
   - id: automatic-draft-and-undo
     ui_standard: [UI-FBK-03, UI-KEY-02]
-    requirement: The editor persists a changed revision automatically and retires it when Undo returns to the original.
+    requirement: The editor persists a draft during continuous typing and retires it when Undo returns to the original.
     actions: [16, 19]
     results: [18, 20, 21, 22]
     checkpoints:
-    - {step: 18, expectation: The preview filesystem reports one stored draft.}
+    - {step: 18, expectation: The preview filesystem already reports a stored draft when typing ends.}
     - {step: 20, expectation: Full undo makes the editor ready.}
     - {step: 21, expectation: The tab no longer shows unsaved changes.}
     - {step: 22, expectation: The stored draft has been removed.}

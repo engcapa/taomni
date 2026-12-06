@@ -1,5 +1,5 @@
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
-import { createDocumentCheckpoint } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
+import { createDocumentCheckpoint, createDraftTimer } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
 import { startPdfWorkspace } from "./pdfWorkspaceRuntime.js";
 
 // Each tab imports its own signed renderer URL. The workspace DOM node owns
@@ -105,18 +105,20 @@ function createWorkspace(surface) {
     if (records.has(entry.key)) entry.notify({ draftError });
   }
   function scheduleDraft(entry) {
-    clearTimeout(entry.draftTimer);
-    if (!entry.checkpoint || !entry.release || !entry.engineDirty || entry.saving) return;
+    if (!entry.checkpoint || !entry.release || !entry.engineDirty || entry.saving) {
+      entry.draftTimer?.cancel();
+      return;
+    }
     const generation = entry.generation;
-    entry.draftTimer = setTimeout(() => {
+    entry.draftTimer.schedule(() => {
       void persist(entry).then(() => reportDraft(entry, "")).catch((error) => {
         if (generation === entry.generation) reportDraft(entry, error.message ?? String(error));
       });
-    }, 1500);
+    });
   }
   async function keep(entry) {
     if (entry.saving) await entry.saving;
-    clearTimeout(entry.draftTimer);
+    entry.draftTimer.cancel();
     for (let attempt = 0; attempt < 3 && records.has(entry.key); attempt++) {
       const revision = entry.draftRevision;
       try {
@@ -132,7 +134,7 @@ function createWorkspace(surface) {
     return false;
   }
   function discard(entry, current) {
-    clearTimeout(entry.draftTimer);
+    entry.draftTimer?.cancel();
     return entry.checkpoint?.discard({ discover: true, current });
   }
   function reconcileClean(entry) {
@@ -165,7 +167,7 @@ function createWorkspace(surface) {
     if (entry.saving) return entry.saving;
     entry.notify({ saveError: "" });
     status(entry, "saving");
-    clearTimeout(entry.draftTimer);
+    entry.draftTimer?.cancel();
     entry.saving = Promise.resolve(entry.checkpoint?.flush())
       .then(() => records.has(entry.key) && entry.source.saveCopy(new Uint8Array(snapshot.bytes))).then(async (path) => {
       if (!records.has(entry.key)) return false;
@@ -279,6 +281,7 @@ function createWorkspace(surface) {
         key: crypto.randomUUID(), source, notify, phase: "opening", generation: -1,
         recovered: Boolean(source.recovered), draftRevision: source.recovered?.revision ?? 0,
         checkpoint: source.drafts && createDocumentCheckpoint({ lease: source.drafts, recovered: source.recovered }),
+        draftTimer: source.drafts && createDraftTimer(),
       };
       records.set(entry.key, entry);
       void open(entry);
@@ -303,7 +306,7 @@ function createWorkspace(surface) {
         retrySave: () => save(entry),
         close() {
           records.delete(entry.key);
-          clearTimeout(entry.draftTimer);
+          entry.draftTimer?.cancel();
           entry.checkpoint?.close();
           entry.release?.();
           if (entry === selected) {
