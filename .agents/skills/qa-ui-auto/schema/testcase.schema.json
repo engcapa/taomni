@@ -705,6 +705,9 @@
             "selected_pages": {
               "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}
             },
+            "target_pages": {
+              "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}
+            },
             "organize": {"type": "boolean"},
             "composer_open": {"type": "boolean"},
             "palette_open": {"type": "boolean"},

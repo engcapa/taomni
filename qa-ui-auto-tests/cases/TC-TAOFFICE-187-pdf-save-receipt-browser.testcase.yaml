@@ -75,7 +75,7 @@ verification:
   requirements:
   - id: full-undo
     ui_standard: [UI-KEY-02]
-    requirement: Undoing the only page insertion clears the unsaved document state.
+    requirement: Fit one full page and open the last page through command search before inserting. Undoing the only insertion clears the unsaved document state.
     actions: [14, 16]
     checkpoints:
     - {step: 15, expectation: Inserting the page registers the edit.}

@@ -257,6 +257,8 @@ def raster(ctx: StepContext, args: Any) -> None:
 def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
     from ..office_frame_input import PDF_INSERT_PAGE_MENU, assert_pdf_insert_target
     from .assertions import assert_readonly_result
+    from .keyboard import step_press
+    from .pdfcraft import assert_state
     if args is not None:
         raise StepError("No parameters expected for the PDF edit")
     if ctx.dry_run:
@@ -264,7 +266,12 @@ def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
     selector = '[data-testid="taoffice-craft"]:not([inert]) iframe[title="PdfCraft"]:visible'
     frame = ctx.page.locator(selector)
     frame.click()
-    ctx.page.keyboard.press("End")
+    for command in ("Fit one full page", "Last page"):
+        step_press(ctx, "Mod+k")
+        assert_state(ctx, {"palette_open": True})
+        ctx.page.keyboard.type(command, delay=20)
+        step_press(ctx, "Enter")
+        assert_state(ctx, {"palette_open": False})
     canvas = ctx.page.frame_locator(selector).locator("canvas").first
     assert_readonly_result({"timeout_sec": 8}, lambda: assert_pdf_insert_target(
         canvas.evaluate("() => window.pdfcraft.docInspect()", timeout=2500)))

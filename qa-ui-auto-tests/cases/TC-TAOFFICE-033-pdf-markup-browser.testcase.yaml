@@ -54,15 +54,15 @@ steps:
 - press: Enter
 - assert_pdfcraft_state: {organize: true, page_count: 2}
 - click: &first_tile {selector: *frame, position: {x: 390, y: 230}}
-- assert_pdfcraft_state: {selected_pages: [1]}
+- assert_pdfcraft_state: {target_pages: [1]}
 # Rotate clockwise in Page options, then move the selected page using the grid shortcut.
 - click: {selector: *frame, position: {x: 63, y: 234}}
 - click: *first_tile
 - press: {key: 'Control+[', macos_key: 'Meta+['}
-- assert_pdfcraft_state: {selected_pages: [2], page_count: 2}
+- assert_pdfcraft_state: {target_pages: [2], page_count: 2}
 - screenshot: pdf-reordered-pages.png
 - click: *first_tile
-- assert_pdfcraft_state: {selected_pages: [1]}
+- assert_pdfcraft_state: {target_pages: [1]}
 - click: {selector: *frame, position: {x: 99, y: 234}}
 - assert_pdfcraft_state: {page_count: 1, dirty: true}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -98,9 +98,9 @@ verification:
     results: [44, 46, 50, 53, 55, 57, 58, 59, 60, 61, 62]
     checkpoints:
     - {step: 44, expectation: Organize pages displays the two source pages.}
-    - {step: 46, expectation: Page one is selected for rotation and movement.}
+    - {step: 46, expectation: Page one is the target for rotation and movement.}
     - {step: 50, expectation: The selected report moves to slot two.}
-    - {step: 53, expectation: The appendix in slot one is selected for deletion.}
+    - {step: 53, expectation: The appendix in slot one is the deletion target.}
     - {step: 55, expectation: One edited page remains.}
     - {step: 57, expectation: The close dialog offers to save the current edit.}
     - {step: 58, expectation: Independent PDF parsing finds only the rotated report page and its first sticky note.}

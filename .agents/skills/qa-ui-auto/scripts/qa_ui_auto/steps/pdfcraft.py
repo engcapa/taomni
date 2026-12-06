@@ -5,13 +5,13 @@ from .assertions import assert_readonly_result
 
 
 def canvas(ctx):
-    frame = ctx.page.frame_locator('[data-testid="taoffice-craft"] iframe')
+    frame = ctx.page.frame_locator('[data-testid="taoffice-craft"]:not([inert]) iframe[title="PdfCraft"]:visible')
     return frame.locator('canvas[data-host="page"]')
 
 
 @verb("assert_pdfcraft_state")
 def assert_state(ctx, expected):
-    fields = {"name", "page_count", "dirty", "page", "selected_pages", "organize", "composer_open",
+    fields = {"name", "page_count", "dirty", "page", "selected_pages", "target_pages", "organize", "composer_open",
               "palette_open", "quick_tool"}
     if not isinstance(expected, dict) or not expected or set(expected) - fields:
         raise StepError("assert_pdfcraft_state expects visible document, page, tool or focus state")
@@ -23,9 +23,10 @@ def assert_state(ctx, expected):
         actual = target.evaluate("""async () => {
             const {documents, active, palette_open, quick_tool} = await window.pdfcraft.docInspect();
             const document = documents.find(doc => doc.active);
+            const targets = active?.selected_pages?.length ? active.selected_pages : active ? [active.page] : [];
             return {name: document?.name, page_count: document?.pages, dirty: document?.dirty,
                 page: active?.page, selected_pages: active?.selected_pages, organize: active?.organize,
-                composer_open: active?.comment_composer_open, palette_open, quick_tool};
+                composer_open: active?.comment_composer_open, palette_open, quick_tool, target_pages: targets};
         }""", timeout=2500)
         if any(actual.get(key) != value for key, value in expected.items()):
             raise StepError(f"PdfCraft expected {expected!r}, observed {actual!r}")
