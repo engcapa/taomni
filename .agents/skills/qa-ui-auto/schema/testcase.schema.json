@@ -695,6 +695,30 @@
         },
         "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
         "pdfcraft_insert_page": {"type": "null"},
+        "assert_pdfcraft_state": {
+          "type": "object", "minProperties": 1, "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "page_count": {"type": "integer", "minimum": 1},
+            "dirty": {"type": "boolean"},
+            "page": {"type": "integer", "minimum": 1},
+            "selected_pages": {
+              "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}
+            },
+            "organize": {"type": "boolean"},
+            "composer_open": {"type": "boolean"},
+            "palette_open": {"type": "boolean"},
+            "quick_tool": {"type": "string", "minLength": 1}
+          }
+        },
+        "click_pdfcraft_page": {
+          "type": "object", "additionalProperties": false, "required": ["page", "x", "y"],
+          "properties": {
+            "page": {"type": "integer", "minimum": 1},
+            "x": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+          }
+        },
         "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "reading", "landscape"]},
         "assert_wordcraft_layout": {
           "type": "object",
@@ -802,7 +826,7 @@
           "properties": {
             "trigger": {"$ref": "#/$defs/selector"},
             "filename": {"type": "string", "minLength": 1},
-            "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
+            "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-single-page-review", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
             "office": {
               "type": "object", "additionalProperties": false, "minProperties": 1,
               "properties": {

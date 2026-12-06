@@ -197,6 +197,8 @@ activation is still sent exactly once and all original frame budgets apply.
 | `replace_preview_file_fixture` | `{file, copy_from}` | Browser only. Replaces an existing file with the exact bytes of another file seeded by `file_open_files` in the same VFS fixture. Models a separate write while an editor holds the original revision. |
 | `assert_wordcraft_view` | `editor\|file\|view-tab\|layout-tab\|home-tab\|reading\|landscape` | Browser only. Reads the active sandboxed WordCraft view and page geometry after input. |
 | `assert_wordcraft_layout` | `{page_count?, caret_page?, paper_pt?}` | Browser only. Checks the active WordCraft canvas page count, one-based caret page or an ordered array of paper widths and heights in points. |
+| `assert_pdfcraft_state` | `{name?, page_count?, dirty?, page?, selected_pages?, organize?, composer_open?, palette_open?, quick_tool?}` | Browser only. Reads the active PdfCraft document and checks canvas state after an input step. Page numbers start at one. |
+| `click_pdfcraft_page` | `{page, x, y}` | Browser only. Uses the actual visible page rectangle to send a Playwright click at the requested fractional position. Page numbers start at one. Both fractions are between zero and one. |
 | `assert_wordcraft_paragraph` | `{index, text?, left_indent_pt?, line_multiple?}` | Browser only. Reads the indexed body block from the active WordCraft document. Checks exact paragraph text, direct left indent in points or the line-spacing multiple. |
 | `assert_gridcraft_editor` | `{cell, text}` | Browser only. Waits for the active GridCraft cell editor to hold the exact address and in-progress text. |
 | `assert_deckcraft_file_view` | Boolean | Browser only. Waits for File to open or close in the active DeckCraft canvas. |

@@ -17112,7 +17112,7 @@ TC-TAOFFICE-011 验证原生 7z 固实压缩包的预览和解压，TC-TAOFFICE-
 TC-TAOFFICE-013 覆盖原生固实 RAR4/RAR5 解码、只读预览、准确解压和加密包提示。TC-TAOFFICE-014 覆盖浏览器桌面打开提示。
 TC-TAOFFICE-051 在首个归档成员实际写入后验证提取进度、键盘取消、查看器重开及恢复。052 覆盖真实磁盘上的取消及原生应用重启。`archive-compat` 选中两项，均校验同一个 ZIP 中 Stored 和 Deflate 成员以及源压缩包的字节。
 TC-TAOFFICE-015/016 覆盖独立 Excel 模块的工作表导航、选中单元格恢复、缓存值与原公式、隐藏工作表、输入文件散列以及原生签名安装和停用。
-TC-TAOFFICE-033/034 覆盖页面批注、撤销、旋转、排序、移除，以及另存后重开核对。
+TC-TAOFFICE-033/034 在 PdfCraft 画布覆盖页面批注、撤销、旋转、排序和移除。033 用平台键盘绑定提交批注和撤销，独立读回关闭时下载的旋转页面、原批注和原件摘要。034 用签名桌面核对实际另存路径、两种页序及重开。[PDF 编辑用例](cases/TC-TAOFFICE-033-pdf-markup-browser.testcase.yaml)
 TC-TAOFFICE-178/187 核对共享 PDF 编辑器中每份文档的撤销、系统另存取消、保存副本后关闭，以及磁盘或下载文件的页序和原始文件摘要。
 
 TC-TAOFFICE-187/188 核对保留草稿和恢复页编辑。188 使用签名模块检查 Vault 锁定时的反馈、解锁后恢复和保存件读回。
@@ -19568,6 +19568,7 @@ controls:
   - id: taoffice-pdf-edit-rotate
     selector: '[data-testid="taoffice-pdf-edit-rotate"]'
     kind: interactive
+    description: 旧 PDF 编辑器的旋转控件。033 和 034 在 PdfCraft 检查旋转流程。074 和 092 的旧禁用断言需随加密文档用例迁移。
   - id: taoffice-pdf-edit-note
     selector: '[data-testid="taoffice-pdf-edit-note"]'
     kind: interactive

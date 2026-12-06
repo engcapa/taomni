@@ -1,86 +1,112 @@
 id: TC-TAOFFICE-033
-title: Annotate and rearrange PDF pages before saving a copy
-description: Mark the original first page, move and rotate it, remove the other page, undo a second annotation and export a one-page copy.
+title: Annotate and rearrange PdfCraft pages before saving a copy
+description: Post two sticky notes on the report page, undo the second note, rotate and reorder the pages, and export the annotated page by itself.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-pdf, crash-regression]
+tags: [p0, file-open, taoffice, taoffice-pdf, crash-regression, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TAB-02, UI-FOC-02, UI-PAT-15]
-timeout_sec: 180
+ui_standard: [UI-FOC-02, UI-KEY-02, UI-DLG-09]
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- seed_storage:
-    key: taomni.preview.modules.taoffice-pdf.v1
-    value: '{"lifecycle":"enabled","values":[]}'
+- seed_storage: {key: taomni.preview.modules.taoffice-pdf.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
-- select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: note}
-- fill: {selector: '[data-testid="taoffice-pdf-edit-note"]', value: Check contract totals}
-- press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: ArrowRight}
-- press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]', key: Enter}
-- click: '[data-testid="taoffice-pdf-edit-rotate"]'
-- click: '[data-testid="taoffice-pdf-edit-later"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Quarterly report}
-- assert_disabled: '[data-testid="taoffice-pdf-edit-later"]'
-- click: '[data-testid="taoffice-pdf-previous"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-source-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Revenue by region}
-- click: '[data-testid="taoffice-pdf-edit-remove"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-source-page="1"][data-rotation="90"][data-ready="true"]'
-- assert_disabled: '[data-testid="taoffice-pdf-edit-remove"]'
-- press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-pdf-annotations"]', contains: Check contract totals}
-- select_option: {selector: '[data-testid="taoffice-pdf-edit-tool"]', value: highlight}
-- press: {selector: '[data-testid="taoffice-pdf-markup-surface"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-markup"][data-kind="highlight"]'
-- click: '[data-testid="taoffice-pdf-edit-undo"]'
-- wait_for: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="highlight"]', state: detached}
-- wait_for: '[data-testid="taoffice-pdf-markup"][data-kind="note"]'
-- screenshot: pdf-annotated-page.png
-- press: {selector: '[data-testid="taoffice-pdf-edit-close"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-pdf-ribbon-annotate"]'
-- press: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', key: Enter}
-- click: '[data-testid="taoffice-pdf-find"]'
-- fill: {selector: '[data-testid="taoffice-pdf-search-input"]', value: Revenue}
-- press: {selector: '[data-testid="taoffice-pdf-search-input"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-pdf-search-status"]', contains: No text found}
-- click: '[data-testid="taoffice-pdf-edit-toggle"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_pdfcraft_state: {name: report.pdf, page_count: 2, page: 1, dirty: false}
+- click_pdfcraft_page: {page: 1, x: 0.6, y: 0.32}
+- press: &commands Mod+k
+- assert_pdfcraft_state: &palette {palette_open: true}
+- type: &note {text: Sticky note, delay_ms: 20}
+- press: Enter
+- assert_pdfcraft_state: &note_tool {palette_open: false, quick_tool: note}
+- click_pdfcraft_page: {page: 1, x: 0.6, y: 0.32}
+- assert_pdfcraft_state: &composer {composer_open: true}
+- type: {text: Check contract totals, delay_ms: 20}
+- press: &post Mod+Enter
+- assert_pdfcraft_state: &posted {composer_open: false, dirty: true}
+- assert_focus_on: &frame '[data-testid="taoffice-craft"] iframe'
+- press: *commands
+- assert_pdfcraft_state: *palette
+- type: *note
+- press: Enter
+- assert_pdfcraft_state: *note_tool
+- click_pdfcraft_page: {page: 1, x: 0.72, y: 0.65}
+- assert_pdfcraft_state: *composer
+- type: {text: Temporary review note, delay_ms: 20}
+- press: *post
+- assert_pdfcraft_state: *posted
+- press: Mod+z
+- assert_focus_on: *frame
+- press: *commands
+- assert_pdfcraft_state: *palette
+- type: {text: Organize pages, delay_ms: 20}
+- press: Enter
+- assert_pdfcraft_state: {organize: true, page_count: 2}
+- click: &first_tile {selector: *frame, position: {x: 390, y: 230}}
+- assert_pdfcraft_state: {selected_pages: [1]}
+# Rotate clockwise in Page options, then move the selected page using the grid shortcut.
+- click: {selector: *frame, position: {x: 63, y: 234}}
+- click: *first_tile
+- press: {key: 'Control+[', macos_key: 'Meta+['}
+- assert_pdfcraft_state: {selected_pages: [2], page_count: 2}
+- screenshot: pdf-reordered-pages.png
+- click: *first_tile
+- assert_pdfcraft_state: {selected_pages: [1]}
+- click: {selector: *frame, position: {x: 99, y: 234}}
+- assert_pdfcraft_state: {page_count: 1, dirty: true}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
 - assert_download:
-    trigger: '[data-testid="taoffice-pdf-edit-save"]'
+    trigger: '[data-testid="viewer-close-save"]'
     filename: report - copy.pdf
-    contains: ['%PDF-']
-- wait_for: '[data-testid="taoffice-pdf-edit-save"]:disabled'
+    artifact: pdfcraft-single-page-review
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- wait_for: {selector: *frame, state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: annotation-and-page-commands
-    ui_standard: [UI-TAB-02, UI-FOC-02, UI-PAT-15]
-    requirement: The Annotate and Page tabs act on the same PDF and preserve the edited page and its annotation.
-    actions: [12, 17, 19, 21, 28, 36, 40, 48]
+  - id: review-note-and-undo
+    ui_standard: [UI-FOC-02, UI-KEY-02]
+    requirement: Post notes with the keyboard on the active report page and undo the second note from the same canvas.
+    actions: [21, 24, 32, 35, 37]
+    results: [22, 25, 26, 33, 36, 38, 57]
     checkpoints:
-    - {step: 13, expectation: ArrowRight moves focus to Annotate.}
-    - {step: 18, expectation: A keyboard-placed note appears in the annotation list.}
-    - {step: 22, expectation: The page keeps its source identity and rotation while reordering.}
-    - {step: 32, expectation: The note remains on the surviving page.}
-    - {step: 37, expectation: Undo removes only the last annotation.}
-    - {step: 41, expectation: Escape collapses the pane and returns focus to Annotate.}
-    - {step: 50, expectation: The download preserves the original bytes.}
-    results: [13, 18, 22, 32, 37, 41, 50]
+    - {step: 22, expectation: The first anchored note opens its composer on the report page.}
+    - {step: 25, expectation: Posting the first note closes the composer and marks the report dirty.}
+    - {step: 26, expectation: PdfCraft retains the keyboard focus after posting.}
+    - {step: 33, expectation: The second anchor opens a new note composer.}
+    - {step: 36, expectation: Posting the second note closes its composer.}
+    - {step: 38, expectation: The keyboard remains on the active canvas after Undo.}
+    - {step: 57, expectation: The saved page has exactly the first sticky note.}
+  - id: assemble-and-save-review
+    ui_standard: [UI-DLG-09]
+    requirement: Rotate and move the report page before removing the appendix and saving a PDF copy from the close decision.
+    actions: [42, 46, 48, 53, 55, 57]
+    results: [43, 45, 49, 52, 54, 56, 57, 58, 59, 60, 61]
+    checkpoints:
+    - {step: 43, expectation: Organize pages displays the two source pages.}
+    - {step: 45, expectation: Page one is selected for rotation and movement.}
+    - {step: 49, expectation: The selected report moves to slot two.}
+    - {step: 52, expectation: The appendix in slot one is selected for deletion.}
+    - {step: 54, expectation: One edited page remains.}
+    - {step: 56, expectation: The close dialog offers to save the current edit.}
+    - {step: 57, expectation: Independent PDF parsing finds only the rotated report page and its first sticky note.}
+    - {step: 58, expectation: The close dialog disappears after the export.}
+    - {step: 59, expectation: PdfCraft releases the saved document.}
+    - {step: 60, expectation: The original PDF retains its input digest.}
+    - {step: 61, expectation: The review completes without runtime errors.}
   visual:
-  - {check: Rotated PDF and annotation, method: automated, reason: The case checks the live page and captures its canvas.}
+  - {check: Reordered PDF pages, method: automated, reason: Retain the page grid at the point where the rotated report moves after the appendix.}
   native:
-  - {check: Reopened PDF and retained annotation, method: external, reason: TC-TAOFFICE-034 uses the signed module and opens its saved copy.}
+  - {check: Reopened PDF and retained annotation, method: external, reason: TC-TAOFFICE-034 opens the signed module and reopens the saved copy.}
