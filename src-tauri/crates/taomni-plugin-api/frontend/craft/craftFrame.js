@@ -101,6 +101,13 @@ export function connectCraft(app, init, fonts) {
       const { docUid, epoch, dirty } = e.detail;
       port.postMessage({ type: "documentState", docUid, epoch, dirty });
     });
+    canvas.addEventListener("gridcraft:draft-snapshot", ({ detail }) => {
+      const { requestId, docUid, epoch, bytes } = detail;
+      port.postMessage({ type: "draftBytes", requestId, docUid, epoch, bytes }, [bytes]);
+    });
+    for (const view of ["versions", "drafts"]) {
+      canvas.addEventListener("taoffice:recovery-" + view, () => port.postMessage({ type: "recovery", view }));
+    }
     canvas.addEventListener(app + ":save", (e) => {
       const { bytes, name, saveAs, export: exported, docUid, epoch } = e.detail;
       const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
@@ -117,6 +124,8 @@ export function connectCraft(app, init, fonts) {
         } else if (data.type === "start" && !started) {
           started = true;
           enableDocumentOpen(data.canOpen);
+          canvas.toggleAttribute("data-recovery-versions", data.canRestore === true);
+          canvas.toggleAttribute("data-recovery-drafts", data.canRecover === true);
           languages = data.languages;
           file = { name: data.name, bytes: data.bytes, fontPlan: data.fontPlan };
           await init({ module_or_path: data.wasm });
@@ -127,6 +136,16 @@ export function connectCraft(app, init, fonts) {
           const result = await window[app].execute("taoffice.confirmSave", { docUid: data.docUid, epoch: data.epoch })
             .catch(() => null);
           port.postMessage({ type: "saveConfirmed", id: data.id, clean: result?.clean === true });
+        } else if (data.type === "draftSnapshot" && started && app === "gridcraft") {
+          const { requestId, docUid, epoch, settle } = data;
+          try {
+            const result = await window[app].execute("taoffice.draftSnapshot", { requestId, docUid, epoch, settle });
+            if (result?.status !== "snapshot") {
+              port.postMessage({ type: "draftUnavailable", requestId, reason: result?.status });
+            }
+          } catch (error) {
+            port.postMessage({ type: "draftUnavailable", requestId, message: String(error?.message ?? error) });
+          }
         } else if (data.type === "save" && started && !serializing) {
           serializing = true;
           try { await window[app].execute("file.save", {}); } finally { serializing = false; }

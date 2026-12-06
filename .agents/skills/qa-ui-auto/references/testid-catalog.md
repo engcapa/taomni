@@ -2068,6 +2068,7 @@
 - `[data-testid="taoffice-craft-conversion-output"]` — display — F-FILEOPEN-1.taoffice-craft-conversion-output
 - `[data-testid="taoffice-craft-retry"]` — interactive — F-FILEOPEN-1.taoffice-craft-retry
 - `[data-testid="taoffice-craft-status"]` — display — F-FILEOPEN-1.taoffice-craft-status
+- `[data-testid="taoffice-craft-draft-status"]` — display [optional] — F-FILEOPEN-1.taoffice-craft-draft-status
 - `[data-testid="taoffice-craft-resolve-conflict"]` — interactive — F-FILEOPEN-1.taoffice-craft-resolve-conflict
 - `[data-testid="taoffice-document-save"]` — interactive — F-FILEOPEN-1.taoffice-document-save
 - `[data-testid="taoffice-document-save-conflict"]` — display — F-FILEOPEN-1.taoffice-document-save-conflict

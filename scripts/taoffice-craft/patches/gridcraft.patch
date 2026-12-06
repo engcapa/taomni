@@ -9,7 +9,7 @@ index 2b27a5d..36d67e5 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
-index a59e39a..bdfdeaf 100644
+index a59e39a..1ef9d6f 100644
 --- a/apps/gridcraft-web/src/host.rs
 +++ b/apps/gridcraft-web/src/host.rs
 @@ -15,7 +15,7 @@
@@ -47,13 +47,29 @@ index a59e39a..bdfdeaf 100644
      }
  
      /// Send saved and exported files to the host instead of downloading them, and hear files
-@@ -76,8 +77,12 @@ impl Bridge {
+@@ -76,8 +77,28 @@ impl Bridge {
      pub fn connect(&self, services: &mut Services, inbox: Inbox, ctx: egui::Context) {
          self.listen(inbox, ctx);
          let bridge = self.clone();
 +        services.host_save = Some(Box::new(move |name, bytes, save_as, doc, revision| {
 +            bridge.post_save(name, bytes, save_as, Some((doc, revision)))
 +        }));
++        if let SaveTarget::Page(canvas) = self.save_target.as_ref() {
++            let canvas = canvas.clone();
++            let recovery_canvas = canvas.clone();
++            services.document_recovery = Some(Box::new(move |view, open| {
++                if !recovery_canvas.has_attribute(&format!("data-recovery-{view}")) {
++                    return false;
++                }
++                if open && let Ok(event) = web_sys::Event::new(&format!("taoffice:recovery-{view}")) {
++                    let _ = recovery_canvas.dispatch_event(&event);
++                }
++                true
++            }));
++            services.host_draft = Some(Box::new(move |request, bytes, doc, revision| {
++                post_draft(&canvas, request, bytes, doc, revision).map_err(|error| format!("{error:?}"))
++            }));
++        }
 +        let bridge = self.clone();
          services.download = Some(Box::new(move |name: &str, bytes: &[u8]| {
 -            if let Err(e) = bridge.post_save(name, bytes) {
@@ -61,7 +77,7 @@ index a59e39a..bdfdeaf 100644
                  log::error!("couldn't hand {name} to the page: {e}");
              }
          }));
-@@ -106,12 +111,33 @@ impl Bridge {
+@@ -106,12 +127,33 @@ impl Bridge {
          let saved = std::mem::take(&mut *self.saved.borrow_mut());
          sync_saved(&saved, app);
          self.host.post_dirty(app.session.documents().iter().any(|d| d.is_dirty()));
@@ -98,7 +114,34 @@ index a59e39a..bdfdeaf 100644
          Ok(())
      }
  
-@@ -132,15 +158,19 @@ enum SaveTarget {
+@@ -124,6 +166,26 @@ impl Bridge {
+     }
+ }
+ 
++fn post_draft(canvas: &web_sys::HtmlCanvasElement, request: &str, bytes: &[u8], doc: u64, revision: u64) -> Result<(), JsValue> {
++    if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
++        return Err(JsValue::from_str("Draft size is outside the workbook limit"));
++    }
++    let detail = js_sys::Object::new();
++    for (key, value) in [
++        ("requestId", request.into()),
++        ("bytes", js_sys::Uint8Array::from(bytes).buffer().into()),
++        ("docUid", (doc as f64).into()),
++        ("epoch", (revision as f64).into()),
++    ] {
++        js_sys::Reflect::set(&detail, &key.into(), &value)?;
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_detail(&detail);
++    let event = web_sys::CustomEvent::new_with_event_init_dict("gridcraft:draft-snapshot", &options)?;
++    canvas.dispatch_event(&event)?;
++    Ok(())
++}
++
+ /// A save-only adapter: the pinned host crate's `post_save` cannot add app-specific fields.
+ /// All other messages and transport detection still go through `Host`.
+ enum SaveTarget {
+@@ -132,15 +194,19 @@ enum SaveTarget {
  }
  
  impl SaveTarget {
@@ -148,7 +191,7 @@ index 428772f..10bbc40 100644
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 68694b0..b6214fc 100644
+index 68694b0..d250811 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
 @@ -4,6 +4,13 @@ use super::{
@@ -165,10 +208,13 @@ index 68694b0..b6214fc 100644
      /// Runs an engine command (or a UI command) and handles UI requests it makes.
      pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
          let r = self.run_command(id, params);
-@@ -17,6 +24,19 @@ impl SheetApp {
+@@ -17,6 +24,22 @@ impl SheetApp {
      }
  
      pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
++        if id == "taoffice.draftSnapshot" && self.services.host_draft.is_some() {
++            return self.host_draft_snapshot(&params);
++        }
 +        if id == "taoffice.confirmSave" && self.services.host_save.is_some() {
 +            let clean = if !self.has_host_edit()
 +                && let Some(doc) = self.session.active_mut()
@@ -185,7 +231,7 @@ index 68694b0..b6214fc 100644
          let switches_window = id.starts_with("window.")
              || matches!(id, "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
              || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
-@@ -46,6 +66,14 @@ impl SheetApp {
+@@ -46,6 +69,14 @@ impl SheetApp {
          ) {
              self.commit_text_box_edit()?;
          }
@@ -200,7 +246,34 @@ index 68694b0..b6214fc 100644
          if let Some(r) = self.run_ui_command(id, &params) {
              return r;
          }
-@@ -458,6 +486,7 @@ impl SheetApp {
+@@ -117,6 +148,26 @@ impl SheetApp {
+         r
+     }
+ 
++    fn host_draft_snapshot(&mut self, params: &Json) -> Result<Json, String> {
++        let request = params["requestId"].as_str().ok_or("No draft request id")?;
++        let doc = self.session.active().ok_or("No workbook is open")?;
++        if params["docUid"].as_u64() != Some(doc.uid) || params["epoch"].as_u64() != Some(doc.revision) {
++            return Ok(json!({"status": "stale"}));
++        }
++        if self.has_host_edit() {
++            if params["settle"].as_bool() != Some(true) {
++                return Ok(json!({"status": "editing"}));
++            }
++            self.settle_drafts()?;
++        }
++        let doc = self.session.active().ok_or("No workbook is open")?;
++        let title = doc.display_title();
++        let name = format!("{}.xlsx", std::path::Path::new(&title).file_stem().and_then(|stem| stem.to_str()).unwrap_or("Book"));
++        let bytes = gridcraft_engine::io::save_bytes(&doc.wb, &name).map_err(|error| error.to_string())?;
++        self.services.host_draft.as_ref().unwrap()(request, &bytes, doc.uid, doc.revision)?;
++        Ok(json!({"status": "snapshot"}))
++    }
++
+     pub fn run_or_alert(&mut self, id: &str, params: Json) {
+         // A menu/shortcut opens the settings first; the Print page's button submits explicitly.
+         if id == "file.print" {
+@@ -458,6 +509,7 @@ impl SheetApp {
                      self.open_path(&path);
                  }
              }
@@ -209,7 +282,7 @@ index 68694b0..b6214fc 100644
                  let suggested = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
                  if let Some(pick) = &self.services.pick_save {
 diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
-index 0148442..9ab44a3 100644
+index 0148442..d68b4a4 100644
 --- a/crates/ui-egui/src/backstage.rs
 +++ b/crates/ui-egui/src/backstage.rs
 @@ -278,7 +278,7 @@ fn save(app: &mut SheetApp, out: &mut Outcome) {
@@ -221,6 +294,23 @@ index 0148442..9ab44a3 100644
          app.run_or_alert("file.save", json!({}));
          out.close = true;
      } else {
+@@ -665,6 +665,16 @@ fn info(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage) {
+         });
+     });
+     ui.add_space(22.0);
++    if let Some(recovery) = &app.services.document_recovery {
++        for (view, en, zh) in [
++            ("versions", "Version history", "版本历史"),
++            ("drafts", "Recover drafts", "恢复草稿"),
++        ] {
++            if recovery(view, false) && ui.button(if lang == i18n::Language::Zh { zh } else { en }).clicked() {
++                recovery(view, true);
++            }
++        }
++    }
+     section(ui, lang, "Properties");
+     egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
+         ui.label(RichText::new(lang.tr("Location")).color(t.text_dim));
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
 index d42f912..72919dd 100644
 --- a/crates/ui-egui/src/ribbon.rs
@@ -391,23 +481,28 @@ index e6de96f..94792da 100644
                  control_keytip(app, ui, &__k, "commandSearch");
                  if __k.clicked() {
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 20b8da8..c176bfb 100644
+index 20b8da8..bb5aa31 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
-@@ -3,6 +3,7 @@ use super::printing;
+@@ -3,6 +3,8 @@ use super::printing;
  type PickSave = Box<dyn Fn(&str) -> Option<String>>;
  type OpenUrl = Box<dyn Fn(&str)>;
  type CopyHtml = Box<dyn FnMut(&str, &str) -> Result<(), String>>;
 +type HostSave = Box<dyn Fn(&str, &[u8], bool, u64, u64) -> Result<(), String>>;
++type HostDraft = Box<dyn Fn(&str, &[u8], u64, u64) -> Result<(), String>>;
  type Download = Box<dyn Fn(&str, &[u8])>;
  type PrintPdf = Box<dyn Fn(&[u8])>;
  
-@@ -37,6 +38,8 @@ pub struct Services {
+@@ -37,6 +39,12 @@ pub struct Services {
      pub paste_image: Option<Box<dyn FnMut() -> Option<image::RgbaImage>>>,
      /// Web: deliver a file to the user (name, bytes).
      pub download: Option<Download>,
 +    /// Embedded workbook saves carry the user's Save As choice to the document owner.
 +    pub host_save: Option<HostSave>,
++    /// Transfer a recovery snapshot to the embedding page without marking a save.
++    pub host_draft: Option<HostDraft>,
++    /// Available recovery views and the action that opens each in the embedding window.
++    pub document_recovery: Option<Box<dyn Fn(&str, bool) -> bool>>,
      /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
      pub open_async: Option<Box<dyn Fn()>>,
      /// Files delivered asynchronously (name, bytes), opened on the next frame.

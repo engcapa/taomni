@@ -36,6 +36,7 @@ export interface ModuleDocumentInput {
     readOnly: boolean;
     maxOpenBytes?: number;
     read: () => Promise<Blob>;
+    readOriginal?: () => Promise<Blob>;
     openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
     readSystemFont?: (family: string) => Promise<ArrayBuffer>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
@@ -268,7 +269,10 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       openReadOnly={async (blob) => openReadOnlyDocument(name, new Uint8Array(await blob.arrayBuffer()),
         label("草稿，只读", "Draft, read only"))}
       resume={(blob, recovered) => {
-        setInput((current) => current && { document: { ...current.document, read: async () => blob, recovered } });
+        setInput((current) => current && { document: {
+          ...current.document, readOriginal: current.document.readOriginal ?? current.document.read,
+          read: async () => blob, recovered,
+        } });
         setRecovery(undefined);
       }} />}
     {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}

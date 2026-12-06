@@ -18,7 +18,7 @@ from .taoffice_locked_pdf import document as locked_pdf_fixture
 from .taoffice_pdf import document as pdf_fixture
 from .taoffice_tar import archives as tar_fixtures, compressed_text
 from .taoffice_media_file import large_webm
-from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures, macro_fixture
+from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures, macro_fixture, recovery_fixture
 from .explorer_files import PNG
 
 TEXT = "File open original\nSecond line\n中文\n"
@@ -188,7 +188,7 @@ def setup(ctx: Any) -> None:
     if ctx.case_id in {
         "TC-TAOFFICE-015", "TC-TAOFFICE-016", "TC-TAOFFICE-019", "TC-TAOFFICE-020",
         "TC-TAOFFICE-063", "TC-TAOFFICE-064", "TC-TAOFFICE-072", "TC-TAOFFICE-073",
-        "TC-TAOFFICE-089", "TC-TAOFFICE-090", "TC-TAOFFICE-093", "TC-TAOFFICE-094",
+        "TC-TAOFFICE-089", "TC-TAOFFICE-093", "TC-TAOFFICE-094",
         "TC-TAOFFICE-097", "TC-TAOFFICE-098", "TC-TAOFFICE-133", "TC-TAOFFICE-134",
         "TC-TAOFFICE-137", "TC-TAOFFICE-138",
         "TC-TAOFFICE-143", "TC-TAOFFICE-144",
@@ -197,6 +197,8 @@ def setup(ctx: Any) -> None:
         "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id == "TC-TAOFFICE-090":
+        files.update(recovery_fixture(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id in {"TC-TAOFFICE-035", "TC-TAOFFICE-036"}:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))
     if ctx.case_id in {"TC-TAOFFICE-049", "TC-TAOFFICE-050"}:

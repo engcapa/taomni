@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-excel, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
 timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
@@ -27,25 +27,23 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A2"]', timeout_sec: 45}
-- fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: B2}
-- press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
-- click: '[data-testid="taoffice-excel-formula"]'
-- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '17'}
-- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '34'}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="true"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [Control+Home, ArrowDown, ArrowRight, '1', '7']}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-excel"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - native_restart_app:
     expect_exit_confirmation:
       title: Exit
       message: There are 2 open tabs. Exit Taomni and close them?
       confirm_label: Exit
-- press: {selector: '[data-testid="side-tab-explorer"]', key: Enter}
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
@@ -54,65 +52,63 @@ steps:
 - wait_for: {selector: '[data-testid="document-draft-recovery"]', timeout_sec: 30}
 - assert_focus_on: '[data-testid="document-draft-preview"]'
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="true"]', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '17'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '34'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_save: shortcut
+- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: quarterly.xlsx
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B2"]/x:v', values: ['17']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:v', values: ['34']}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="C2"]', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '34'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_not_visible: '[data-testid="document-draft-recovery"]'
-# Open More if Recovery is in the overflow. On wider windows Home already shows Recovery.
-- press:
-    selector: >-
-      [data-testid="taoffice-excel-ribbon"]:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"])
-      [data-testid="taoffice-ribbon-more"][aria-expanded="false"],
-      [data-testid="taoffice-excel-ribbon"]:not(:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"]))
-      [data-testid="taoffice-excel-ribbon-tab-home"][aria-selected="true"]
-    key: Enter
-- press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
+- craft_canvas_point: {x: 20, y: 18}
+- craft_canvas_point: {x: 32, y: 45}
+- craft_canvas_point: {x: 60, y: 207}
+- craft_canvas_point: {x: 280, y: 214}
 - wait_for: '[data-testid="document-backup-restore"]:enabled'
 - assert_focus_on: '[data-testid="document-recovery-cancel"]'
 - press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
 - assert_text: {selector: '[data-testid="document-backup-restore"]', contains: Restore and reopen}
 - press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
 - wait_for: {selector: '[data-testid="document-backup-recovery"]', state: detached}
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '12'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: workbook-recovery
-    ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-06, UI-PAT-15]
-    requirement: Keeping a workbook preserves the original and resumes the edited cell and formula after restart.
-    actions: [30, 33, 42]
+  - id: retain-active-cell-and-recover
+    ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-06]
+    requirement: Keep draft commits the active cell with the workbook, holds the checkpoint across restart and resumes the latest revision.
+    actions: [24, 28, 31, 40, 43]
+    results: [25, 27, 30, 39, 41, 44, 45]
     checkpoints:
-    - {step: 29, expectation: The close confirmation focuses Cancel.}
-    - {step: 32, expectation: The file retains its initial bytes.}
-    - {step: 41, expectation: The recovery prompt focuses read-only preview.}
-    - {step: 43, expectation: The recovered workbook shows unsaved changes.}
-    - {step: 44, expectation: The resumed input contains the new number.}
-    - {step: 45, expectation: The recovered workbook displays the dependent formula value.}
-    results: [29, 32, 41, 43, 44, 45]
-  - id: original-backup
-    ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
-    requirement: Saving the recovered workbook retires its draft and restoring the previous version returns the exact original.
-    actions: [46, 54, 55, 58, 60]
+    - {step: 25, expectation: Input in the active cell immediately acquires a close guard.}
+    - {step: 27, expectation: The close decision focuses Cancel.}
+    - {step: 30, expectation: Keeping the workbook leaves the original bytes intact.}
+    - {step: 39, expectation: The disk-backed recovery dialog focuses read-only preview.}
+    - {step: 41, expectation: The recovered workbook remains unsaved.}
+    - {step: 44, expectation: The disk write acknowledges the recovered revision.}
+    - {step: 45, expectation: The saved workbook contains the last cell input and dependent formula.}
+  - id: restore-original-workbook
+    ui_standard: [UI-BTN-03, UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+    requirement: The workbook File Info page opens original version history and restores the exact earlier bytes after confirmation.
+    actions: [52, 53, 54, 55, 58, 60]
+    results: [51, 56, 57, 59, 63]
     checkpoints:
-    - {step: 47, expectation: Saving acknowledges the recovered revision.}
-    - {step: 52, expectation: The dependent formula survives reopening the saved original.}
-    - {step: 53, expectation: The saved workbook opens without a recovery prompt.}
+    - {step: 51, expectation: The saved original reopens without a recovery prompt.}
+    - {step: 56, expectation: The previous workbook version is available for restore.}
     - {step: 57, expectation: The backup dialog focuses Cancel.}
-    - {step: 59, expectation: The second action confirms the identified backup.}
-    - {step: 63, expectation: The restored workbook contains the initial value.}
-    - {step: 64, expectation: The restored workbook matches its initial digest.}
-    results: [47, 52, 53, 57, 59, 63, 64]
+    - {step: 59, expectation: Restoring the selected revision requires explicit confirmation.}
+    - {step: 63, expectation: Independent readback matches the original workbook digest.}
   visual:
-  - {check: Recovery and backup prompts, method: automated, reason: The case reads the focus and confirmation label in each prompt.}
+  - {check: Recovery dialogs, method: automated, reason: The case operates the File Info controls and checks dialog focus.}
   native:
-  - {check: Draft survives a real restart, method: automated, reason: The signed plugin reopens and writes actual persisted workbook bytes.}
+  - {check: Persistent checkpoint, method: automated, reason: Confirm the signed workbook carries the draft across an application restart and the disk backup restores exact bytes.}

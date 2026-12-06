@@ -1,6 +1,7 @@
 import { documentFonts } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftSnapshot } from "./craftSave.js";
 import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
+import { createCraftDrafts } from "./craftDrafts.js";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
 import { DocumentSaveConflict } from "../ui/DocumentSaveConflict.jsx";
@@ -35,6 +36,7 @@ function CraftDocument({ source, editor, active = true }) {
   const [openError, setOpenError] = useState("");
   const [saveConflict, setSaveConflict] = useState(null);
   const [copyOnly, setCopyOnly] = useState(false);
+  const [draftError, setDraftError] = useState("");
   useEffect(() => {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
@@ -44,6 +46,9 @@ function CraftDocument({ source, editor, active = true }) {
     let needsConfirmation = false;
     let revision = source.recovered?.revision ?? 0;
     let serial = revision;
+    let draftEdit = revision;
+    let draftRevision = revision;
+    let recovered = Boolean(source.recovered);
     let opened = false;
     let savedCopy;
     let fontFamilies = new Set();
@@ -54,14 +59,52 @@ function CraftDocument({ source, editor, active = true }) {
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
+    const reportDraft = (error) => { if (live()) setDraftError(error); };
+    const drafts = writable && source.drafts && editor.extension === "xlsx"
+      ? createCraftDrafts(source, (message) => port.postMessage(message), reportDraft) : null;
     let canSaveOriginal = Boolean(source.saveOriginal) && source.extension === editor.extension;
     let requiresCopy = false;
     function guard() {
       if (writable && !releaseDraft) releaseDraft = source.trackDraft({
         saveMode: canSaveOriginal ? "original" : "copy",
         save: saveTrackedDraft,
-        discard: () => {},
+        keep: drafts ? keepDraft : undefined,
+        discard: () => drafts?.discard(),
       });
+    }
+    function scheduleDraft() {
+      if (drafts && releaseDraft && !writing && (engineState?.dirty || recovered)) drafts.schedule(draftRevision, engineState);
+    }
+    async function keepDraft() {
+      if (writing) await writing;
+      drafts.cancel();
+      for (let attempt = 0; attempt < 3 && live(); attempt++) {
+        const retained = draftRevision;
+        try {
+          if (!(await drafts.persist(retained, engineState, true))) return false;
+          if (retained === draftRevision) {
+            reportDraft("");
+            return true;
+          }
+        } catch (error) {
+          if (retained === draftRevision && !error.retryOnEdit) throw error;
+        }
+      }
+      throw new Error(label("草稿在保留期间发生修改，请重试。", "The draft changed while being kept. Retry to keep the latest edits."));
+    }
+    function clearCleanGrid() {
+      if (!releaseDraft || writing || request || recovered || needsConfirmation || engineState?.dirty !== false) return;
+      const cleanRevision = revision;
+      const current = () => live() && revision === cleanRevision && engineState?.dirty === false && !writing && !request;
+      void Promise.resolve(drafts?.discard(current)).then(() => {
+        if (!current()) return;
+        pending = null;
+        releaseDraft?.();
+        releaseDraft = undefined;
+        reportDraft("");
+        setSaveConflict(null);
+        update("ready");
+      }).catch((error) => { if (current()) reportDraft(error.message ?? String(error)); });
     }
     async function saveTrackedDraft(closing) {
       if (!closing) return (await save()) === true;
@@ -85,9 +128,13 @@ function CraftDocument({ source, editor, active = true }) {
     }
     function observeGridRevision({ docUid, epoch, dirty }) {
       if (!opened || editor.extension !== "xlsx" || !Number.isSafeInteger(docUid) || !Number.isSafeInteger(epoch)) return false;
-      if (engineState?.docUid === docUid && engineState.epoch > epoch) return false;
+      if (engineState && (engineState.docUid !== docUid || engineState.epoch > epoch)) return false;
       if (engineState?.docUid !== docUid || engineState.epoch !== epoch || dirty === true && !engineState.dirty) revision++;
       engineState = { docUid, epoch, dirty: dirty ?? engineState?.dirty };
+      if (drafts && dirty && draftEdit !== revision) {
+        draftEdit = revision;
+        draftRevision = ++serial;
+      }
       return true;
     }
     function confirmEngineSave(snapshot) {
@@ -127,12 +174,17 @@ function CraftDocument({ source, editor, active = true }) {
       const preserveDraft = snapshot.target === "copy" && canSaveOriginal && Boolean(releaseDraft);
       if (!converted) guard();
       update("saving");
-      const task = Promise.resolve().then(() => live() && writeCraftSnapshot(source, snapshot)).then(async (path) => {
+      drafts?.cancel();
+      const task = Promise.resolve(drafts?.flush()).then(() => live() && writeCraftSnapshot(source, snapshot)).then(async (path) => {
         if (!live()) return false;
         if (!path) {
           if (releaseDraft) update("dirty");
           else update(savedCopy ? "saved" : "ready", savedCopy);
           return false;
+        }
+        if (drafts && snapshot.target === "original") {
+          drafts.acknowledge(snapshot.revision);
+          if (draftRevision <= snapshot.revision) draftRevision = ++serial;
         }
         if (snapshot.target === "original" && snapshot.engine) needsConfirmation = true;
         if (snapshot !== pending || snapshot.edit !== revision) {
@@ -154,6 +206,12 @@ function CraftDocument({ source, editor, active = true }) {
           update("dirty");
           return "newer-edit";
         }
+        if (drafts && snapshot.target === "copy") {
+          await drafts.discard(() => live() && snapshot.edit === revision);
+          if (!live() || snapshot.edit !== revision) return "newer-edit";
+        }
+        recovered = false;
+        reportDraft("");
         releaseDraft?.();
         releaseDraft = undefined;
         pending = null;
@@ -176,7 +234,10 @@ function CraftDocument({ source, editor, active = true }) {
           update("error", message);
         }
         return false;
-      }).finally(() => { writing = undefined; });
+      }).finally(() => {
+        writing = undefined;
+        scheduleDraft();
+      });
       writing = task;
       return task;
     }
@@ -205,7 +266,9 @@ function CraftDocument({ source, editor, active = true }) {
               ].filter(Boolean).join(" "));
             }
           }
-          if (writable && editor.needsCopy?.(new Uint8Array(bytes))) {
+          const diskBytes = source.recovered && editor.needsCopy && source.readOriginal
+            ? await (await source.readOriginal()).arrayBuffer() : bytes;
+          if (writable && editor.needsCopy?.(new Uint8Array(diskBytes))) {
             requiresCopy = true;
             canSaveOriginal = false;
             if (live()) setCopyOnly(true);
@@ -214,11 +277,15 @@ function CraftDocument({ source, editor, active = true }) {
           const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [] };
           fontFamilies = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]);
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
-            languages: preferredLanguages.current, canOpen: Boolean(source.openDocument) }, [wasm, bytes]);
+            languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
+            canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, [wasm, bytes]);
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }
           catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
+        } else if (data.type === "recovery" && opened && activePane.current && drafts) {
+          if (data.view === "versions") source.openRecovery?.();
+          if (data.view === "drafts") source.openDrafts?.();
         } else if (data.type === "font" && fontFamilies.delete(data.family)) {
           let bytes = null;
           if (remainingFontBytes > 0) {
@@ -237,8 +304,8 @@ function CraftDocument({ source, editor, active = true }) {
         } else if (data.type === "opened") {
           opened = true;
           clearTimeout(timer);
-          if (source.recovered && writable) guard();
-          update(source.recovered && writable ? "dirty" : "ready");
+          if (recovered && writable) guard();
+          update(recovered && writable ? "dirty" : "ready");
         } else if (data.type === "edited") {
           if (!writable) return;
           revision++;
@@ -248,14 +315,14 @@ function CraftDocument({ source, editor, active = true }) {
           if (!writable || !observeGridRevision(data)) return;
           if (data.dirty) {
             guard();
+            scheduleDraft();
             update(writing ? "saving" : "dirty");
-          } else if (releaseDraft && !writing && !request && !needsConfirmation && !source.recovered) {
-            pending = null;
-            releaseDraft();
-            releaseDraft = undefined;
-            setSaveConflict(null);
-            update("ready");
+          } else clearCleanGrid();
+        } else if (data.type === "draftBytes" || data.type === "draftUnavailable") {
+          if (data.type === "draftBytes" && engineState?.docUid === data.docUid && data.epoch > engineState.epoch) {
+            if (observeGridRevision({ ...data, dirty: true })) scheduleDraft();
           }
+          drafts?.receive(data);
         } else if (data.type === "saveConfirmed") {
           if (confirmation?.id === data.id) confirmation.finish(data.clean === true);
         } else if (data.type === "saveDocument") {
@@ -269,6 +336,7 @@ function CraftDocument({ source, editor, active = true }) {
           pending = { target, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes, engine };
           if (request) clearTimeout(request.timer);
           settle(await write(pending, request?.focus ?? el));
+          clearCleanGrid();
         } else if (data.type === "error") {
           throw new Error(data.message);
         }
@@ -292,6 +360,7 @@ function CraftDocument({ source, editor, active = true }) {
     };
     setSaveConflict(null);
     setCopyOnly(false);
+    setDraftError("");
     update("opening");
     view.addEventListener("message", connect);
     el.src = asset("./craft-editor.sandbox.html");
@@ -302,6 +371,7 @@ function CraftDocument({ source, editor, active = true }) {
       port?.close();
       settle(false);
       confirmation?.finish(false);
+      drafts?.close();
       releaseDraft?.();
       session.current = null;
     };
@@ -334,6 +404,9 @@ function CraftDocument({ source, editor, active = true }) {
         });
       }} />}
     {openError && <p role="alert">{openError}</p>}
+    {draftError && <p className="px-2 py-1 text-ui-danger" data-testid="taoffice-craft-draft-status" role="status">
+      {label("未能自动保留草稿。", "Could not keep the recovery draft automatically.")} {draftError}
+    </p>}
     {conflict && (active && conflict.returnFocus
       ? <DocumentSaveConflict label={label} source={source} returnFocus={conflict.returnFocus}
           saveCopy={() => session.current?.saveCopy() ?? false} saveError={phase === "error" ? message : ""}
