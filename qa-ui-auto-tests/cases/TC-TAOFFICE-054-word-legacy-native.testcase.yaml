@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-054
 title: Signed Word opens three legacy formats and saves DOCX copies through the native chooser
-description: Open DOC, ODT and RTF in WordCraft, edit the body and verify converted DOCX, source bytes and the archive file boundary.
+description: Use the signed module's WebAssembly converter for binary DOC, then edit DOC, ODT and RTF imports, save copies with the system chooser and reopen them.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-word, crash-regression, native-boundary]

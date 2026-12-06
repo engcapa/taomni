@@ -4,9 +4,13 @@ set -euo pipefail
 converter="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 manifest="$converter/Cargo.toml"
 target=wasm32-unknown-unknown
-build_dir="${CARGO_TARGET_DIR:-$converter/target}"
-output="$converter/target/frontend"
-bindgen_version=0.2.130
+work_dir="$converter/target"
+if [[ -n "${TAOFFICE_LEGACY_WASM_ROOT:-}" ]]; then
+  work_dir="$TAOFFICE_LEGACY_WASM_ROOT/ppt"
+fi
+build_dir="${CARGO_TARGET_DIR:-$work_dir}"
+output="$work_dir/frontend"
+bindgen_version=0.2.129
 
 if [[ "$(wasm-bindgen --version)" != "wasm-bindgen $bindgen_version" ]]; then
   echo "Install wasm-bindgen-cli $bindgen_version to build the TaOffice PowerPoint converter." >&2

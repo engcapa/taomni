@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.35、0.4.54、0.3.46、0.3.32、0.4.9、0.6.6**。Linux、Windows、macOS 的验收覆盖 Browser 和 Native QA Release，选集包含 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。Excel 候选 `df904f316778bbd5c50aa07c86374fab1ef47b36` 和 PPT 候选 `2aa7f6a8953c0e89c0089f4dffff2de30f37ff67` 在等待 runner 执行计划。候选 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成选集，各平台 162 项 Browser，Linux 和 Windows 各 189 项 Native，macOS 186 项 Native。选集 SHA-256 为 `6d0123905ca46c67b624795036d3e83299252eb8ba4b6de2b7837cbedb88bdb7`，执行分片待生成。[PPT 候选](https://github.com/engcapa/taomni/actions/runs/47617410063) · [Excel 候选](https://github.com/engcapa/taomni/actions/runs/47613681040) · [选集](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15971418828)
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.36、0.4.54、0.3.47、0.3.32、0.4.9、0.6.6**。Linux、Windows、macOS 的验收覆盖 Browser 和 Native QA Release，选集包含 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。Project 原路径保存和 DeckCraft 图标候选 `1e18d5986dd0866b2e1ced31610eb5aa0404700b` 已提交三端运行，计划任务排队中。候选 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成选集，各平台 162 项 Browser，Linux 和 Windows 各 189 项 Native，macOS 186 项 Native。选集 SHA-256 为 `6d0123905ca46c67b624795036d3e83299252eb8ba4b6de2b7837cbedb88bdb7`，执行分片待生成。[Project 与 DeckCraft 候选](https://github.com/engcapa/taomni/actions/runs/47621378788) · [上一轮选集](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15971418828)
 
 上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测和 Project 宿主的 6 项单测通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
 
@@ -14,6 +14,7 @@
 - 评审 P1-4。Excel 0.4.54 将 XLS、XLSB、ODS 的打开和视口解码交给各工作簿的后台任务，同时最多解码两份工作簿。XLS 和 ODS 缓存活动表的值和公式，估算上限为 64 MiB。RPC 用序号交付最新视口，关闭时取消会话。049/050 增加双标签、公式及远端视口检查。Excel 宿主 19 项、前端 34 项、SDK 27 项单测以及开发契约通过。三端签名运行和同样本延迟待回验。[Excel 提交](https://github.com/engcapa/taomni/commit/df904f316778bbd5c50aa07c86374fab1ef47b36)
 - 评审 P2-1。空工作区保留主菜单、打开文件和标题，只读 Visio 也挂载工作区菜单。124 已从旧 Word DOM 迁到 WordCraft，覆盖 File、阅读模式、打开取消及第二份文档的标签归属。Craft 菜单的关闭文档和窗口切换仍待接入。
 - 评审 P1-2。共享 PDF 启动失败后释放失败的 iframe、消息渠道和请求。重试可在工作区内重建运行时，各文档保留自己的标签。启动、切换、保存和运行错误各有对应操作。语言失败时保留画布，另存失败保留当前草稿，独立 PDF 继续使用其现有菜单。Browser 187 注入一次 WASM 启动故障后再用 Enter 重试，并检查可用画布和错误提示。Native 178 复验签名模块、多文档和系统另存。固定 PdfCraft WASM 编译检查及 13 项专项单测通过。[PDF 三端运行](https://github.com/engcapa/taomni/actions/runs/47597663827)
+- 评审 P3-2。DOC 和 PPT 二进制转换器的 Rust 依赖、绑定工具与 Craft 统一到 `wasm-bindgen 0.2.129`。签名构建只安装一次工具链，转换器编译和前端输出支持独立的 `TAOFFICE_LEGACY_WASM_ROOT`。两个 Release WASM 均使用真实旧格式样本转换并独立读回 DOCX 表格和 PPTX 页序，生产 Vite 配置打包了实际转换 Worker。待 053/054、059/060 核对同源签名产物、转换、保存和重开。[构建工作流](../.github/workflows/build-vnc-frontend.yml)
 
 - WordCraft 和 DeckCraft 以文档 ID 和引擎修订关联原路径保存、取消和自动草稿。Word 066/067 覆盖恢复，PPT 177/189 覆盖撤销解除关闭保护、保留后恢复在第二个文档中的编辑，以及独立读回保存件的页数和媒体。DeckCraft 固定源码通过 WASM `cargo check`，补丁重新应用后与生产构建读取的 diff 逐字节一致。共享 Craft 和 PDF 的 12 项前端单测通过。候选 `ed6597f498047318cf608fa868a4ce05bc3bcd78` 已提交三端验证。[Word 草稿提交](https://github.com/engcapa/taomni/commit/a8fcd1dd6) · [DeckCraft 三端运行](https://github.com/engcapa/taomni/actions/runs/47596064435)
 

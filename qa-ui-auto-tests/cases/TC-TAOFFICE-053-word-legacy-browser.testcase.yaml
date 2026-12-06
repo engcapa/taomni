@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-053
 title: Word converts DOC, ODT and RTF and downloads edited DOCX copies
-description: Open DOC, ODT and RTF in WordCraft, edit the body and verify converted DOCX, source bytes and the archive file boundary.
+description: Open a binary DOC through the bundled WebAssembly converter, then edit DOC, ODT and RTF imports and verify DOCX copies, source bytes and the archive file boundary.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-word, crash-regression]

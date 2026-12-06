@@ -1,4 +1,4 @@
-import initialize, { convert_doc } from "../legacy-doc-wasm/target/frontend/doc-converter.js";
+import initialize, { convert_doc } from "taoffice-legacy-wasm";
 
 globalThis.onmessage = async ({ data: { input, wasm } }) => {
   try {
