@@ -10,6 +10,10 @@
 
 124 的 Linux 截图显示旧序列把 `w` 输入了正文。用例现通过 F10、W 打开 View 并断言文档仍为洁净，再关闭命令提示、进入阅读模式和用 Escape 退出。187 的三端旧运行均生成了按原顺序保留两页并在末尾添加空白页的副本。178、187、188 先用页面快捷键前往末页，再从 Edit 菜单插页。导出后独立核对原页序、末页尺寸及空白内容。三端旧导出件的独立读回、错误页序拒绝、28 项 QA 单测、重构契约和目录检查通过。新步骤待同源 Browser 和签名 Native 回执。[Linux 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [macOS 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704) · [Linux 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982576784) · [Windows 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982943507) · [macOS 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982008960)
 
+`166b2b2098d51e0196df2984def2fe772e13fdec` 的三端专项覆盖 089、124、128、178、187、188 与完整 `crash-regression`，Native 使用签名模块和 Release QA 核心，计划任务仍待运行。[三端专项](https://github.com/engcapa/taomni/actions/runs/47642734162)
+
+189 的旧回执在三端都停于功能区坐标点击后的脏状态等待。新用例从缩略图面板的「+ New Slide」进入，并在新增、撤销、恢复后检查实际页数。保留草稿副本的 OOXML 读回和原件摘要。继续用 Native 177 验功能区入口，并将 189 纳入后续同源复验。[Linux 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [Windows 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15983655024) · [macOS 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704)
+
 上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测、Project 宿主的 6 项单测，以及 Project 与 Visio 的备份归属契约通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
 
 - DeckCraft 0.3.46。首行菜单、收起和展开按钮使用 DeckCraft 图标及本地化提示。UI-BTN-03、UI-MNU-05 和 UI-PNL-03 的验证覆盖点击图标、进入 File、Escape 回到同一文档及折叠后恢复功能区。缩略图选区的 Ctrl+D／⌘D 复用整页复制命令并选中副本。画布形状选区继续按同一快捷键复制形状。⌘⇧Z 与 Ctrl+Y 对应重做。版式、文本框、母版、放映和动画补齐 16 个简繁中文词条。068/069 核对版式、页序、备注、图表、文本框、撤销重做及保存重开。068 使用 Chromium 的组词会话，桌面系统 IME 待验。复制分派、egui 控件单测、固定源码 WASM 编译检查和独立 OOXML 读回通过，三端画布验收待回执。[Browser 068](../qa-ui-auto-tests/cases/TC-TAOFFICE-068-ppt-slide-structure-browser.testcase.yaml) · [Native 069](../qa-ui-auto-tests/cases/TC-TAOFFICE-069-ppt-slide-structure-native.testcase.yaml) · [Native 177](../qa-ui-auto-tests/cases/TC-TAOFFICE-177-deckcraft-native.testcase.yaml)
