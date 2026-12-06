@@ -34,31 +34,17 @@ export function connectPdfWorkspace(init) {
       if (!event.repeat) api().execute("file.save", {}).catch((error) => port.postMessage({ type: "failure", message: String(error) }));
     }, true);
     canvas.addEventListener("pdfcraft:save", ({ detail }) => {
-      const doc = Number(detail.id);
+      const [doc, revision] = String(detail.id).split(":").map(Number);
       const key = ids.get(doc);
-      if (key) port.postMessage({ type: "savedBytes", key, bytes: detail.bytes }, [detail.bytes]);
+      if (key && Number.isSafeInteger(revision)) {
+        port.postMessage({ type: "savedBytes", key, revision, bytes: detail.bytes }, [detail.bytes]);
+      }
     });
-    // PdfCraft emits one aggregate dirty transition. Inspect each document on
-    // edits too, so edits in a second tab acquire their own close guard.
-    let checking = false;
-    let lastState = "";
-    async function inspect() {
-      if (checking || !ids.size) return;
-      checking = true;
-      try {
-        const { documents } = await api().docInspect();
-        const docs = documents.map(({ doc, dirty, revision }) => ({ key: ids.get(doc), dirty, revision })).filter((row) => row.key);
-        const state = JSON.stringify(docs);
-        if (state !== lastState) {
-          lastState = state;
-          port.postMessage({ type: "states", docs });
-        }
-      } finally { checking = false; }
-    }
-    const changed = () => { setTimeout(() => inspect().catch(() => {}), 30); };
-    canvas.addEventListener("pdfcraft:dirty", changed);
-    window.addEventListener("keyup", changed, true);
-    window.addEventListener("pointerup", changed, true);
+    canvas.addEventListener("pdfcraft:document-states", ({ detail }) => {
+      const docs = JSON.parse(detail).map(([doc, revision, dirty]) => ({ key: ids.get(doc), dirty, revision }))
+        .filter((row) => row.key);
+      if (docs.length) port.postMessage({ type: "states", docs });
+    });
     async function perform(data) {
       if (data.type === "start") {
         await init({ module_or_path: data.wasm });
@@ -79,6 +65,7 @@ export function connectPdfWorkspace(init) {
           const added = documents.find((entry) => !before.has(entry.doc) && entry.name === data.name);
           if (added) {
             ids.set(added.doc, data.key);
+            port.postMessage({ type: "states", docs: [{ key: data.key, dirty: added.dirty, revision: added.revision }] });
             return added.doc;
           }
           await delay(100);
@@ -89,6 +76,9 @@ export function connectPdfWorkspace(init) {
       if (data.type === "close") {
         await command("close", data.doc);
         ids.delete(data.doc);
+      } else if (data.type === "saveAck") {
+        const confirmed = await api().request("taoffice.confirmSave", { doc: data.doc, revision: data.revision });
+        return confirmed?.clean === true;
       } else if (data.type === "activate" || data.type === "save") {
         await command(data.type, data.doc);
         if (data.type === "activate") enableDocumentOpen(data.canOpen);

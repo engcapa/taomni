@@ -19,6 +19,12 @@ def frame(session, selector):
         session.request("POST", path, {"id": None})
 
 
+PDF_INSERT_PAGE_MENU = [
+    ("Menu", 25, 29, False), ("Edit", 39, 97, True),
+    ("Pages", 317, 297, True), ("Insert blank page", 597, 323, False),
+]
+
+
 def insert_pdf_page(ctx, args):
     if args is not None:
         raise StepError("No parameters expected for the PDF edit")
@@ -53,8 +59,7 @@ def insert_pdf_page(ctx, args):
     # Canvas menu is drawn by egui. Its web backend exposes no AccessKit tree.
     # The saved PDF's page order independently verifies the selected command.
     path = []
-    for label, x, y, hover in [("Menu", 25, 29, False), ("Edit", 39, 97, True),
-                               ("Pages", 317, 297, True), ("Insert blank page", 597, 323, False)]:
+    for label, x, y, hover in PDF_INSERT_PAGE_MENU:
         px = round(viewport["left"] + x * scale)
         py = round(viewport["top"] + y * scale)
         if label == "Insert blank page":

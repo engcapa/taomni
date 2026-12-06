@@ -84,6 +84,20 @@ def raster(ctx: StepContext, args: Any) -> None:
     browser(ctx, args)
 
 
+@verb("pdfcraft_insert_page")
+def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
+    from ..office_frame_input import PDF_INSERT_PAGE_MENU
+    if args is not None:
+        raise StepError("No parameters expected for the PDF edit")
+    if ctx.dry_run:
+        return
+    frame = ctx.page.locator('[data-testid="taoffice-craft"] iframe')
+    for _, x, y, hover in PDF_INSERT_PAGE_MENU:
+        action = frame.hover if hover else frame.click
+        action(position={"x": x, "y": y})
+        ctx.page.wait_for_timeout(350)
+
+
 @verb("assert_illustrated_picture")
 def illustrated_picture(ctx: StepContext, args: Any) -> None:
     from ..illustrated_picture import browser

@@ -57,7 +57,7 @@ function createWorkspace(surface) {
     entry.notify({ phase, message });
     if (selected === entry) {
       wrapper.dataset.phase = !entry.activeInFrame && phase === "ready" ? "opening" : phase;
-      showFrame(entry.activeInFrame && !["failed", "error"].includes(phase));
+      showFrame(entry.activeInFrame && phase !== "failed");
     }
   }
   function invalidateSelection() {
@@ -85,6 +85,13 @@ function createWorkspace(surface) {
     if (entry.source.readOnly || entry.release || !entry.source.trackDraft) return;
     entry.release = entry.source.trackDraft({ saveMode: "copy", save: () => save(entry), discard: () => {} });
   }
+  function reconcileClean(entry) {
+    if (entry.engineDirty !== false || entry.saving || entry.requested || !entry.release) return;
+    entry.release();
+    entry.release = null;
+    entry.snapshot = null;
+    status(entry, "ready");
+  }
   async function save(entry) {
     if (entry.doc === undefined || !records.has(entry.key) || entry.source.readOnly) return false;
     if (entry.saving) return entry.saving;
@@ -93,19 +100,24 @@ function createWorkspace(surface) {
       entry.lastWrite = null;
       entry.requested = send({ type: "save", key: entry.key, doc: entry.doc }).then(() => entry.lastWrite ?? false)
         .catch((error) => { status(entry, "error", String(error.message ?? error)); return false; })
-        .finally(() => { entry.requested = null; });
+        .finally(() => { entry.requested = null; reconcileClean(entry); });
     }
     return entry.requested;
   }
-  function write(entry, bytes) {
+  function write(entry, snapshot) {
     if (entry.saving) return entry.saving;
-    changed(entry);
-    const revision = entry.revision;
     status(entry, "saving");
-    entry.saving = Promise.resolve().then(() => entry.source.saveCopy(new Uint8Array(bytes))).then((path) => {
+    entry.saving = Promise.resolve().then(() => entry.source.saveCopy(new Uint8Array(snapshot.bytes))).then(async (path) => {
       if (!records.has(entry.key)) return false;
-      if (!path || revision !== entry.revision) {
-        status(entry, "dirty");
+      if (!path || entry.generation > snapshot.generation) {
+        status(entry, entry.release ? "dirty" : "ready");
+        return false;
+      }
+      const clean = await send({ type: "saveAck", key: entry.key, doc: entry.doc, revision: snapshot.generation });
+      if (!records.has(entry.key)) return false;
+      if (!clean || entry.engineDirty && entry.generation > snapshot.generation) {
+        entry.snapshot = null;
+        status(entry, entry.release ? "dirty" : "ready");
         return false;
       }
       entry.release?.();
@@ -114,7 +126,7 @@ function createWorkspace(surface) {
       status(entry, "saved");
       return true;
     }).catch((error) => { status(entry, "error", String(error.message ?? error)); return false; })
-      .finally(() => { entry.saving = null; });
+      .finally(() => { entry.saving = null; reconcileClean(entry); });
     return entry.saving;
   }
   async function receive({ data }) {
@@ -147,24 +159,24 @@ function createWorkspace(surface) {
     } else if (data.type === "states") {
       for (const { key, dirty, revision } of data.docs) {
         const entry = records.get(key);
-        if (!entry || (entry.generation === revision && entry.engineDirty === dirty)) continue;
+        if (!entry || revision < entry.generation || entry.generation === revision && entry.engineDirty === dirty) continue;
         entry.generation = revision;
         entry.engineDirty = dirty;
+        if (entry.snapshot?.generation < revision) entry.snapshot = null;
         if (dirty && !entry.source.readOnly) {
-          entry.revision++;
-          entry.snapshot = null;
           changed(entry);
-          status(entry, "dirty");
-        }
+          status(entry, entry.saving ? "saving" : "dirty");
+        } else reconcileClean(entry);
       }
     } else if (data.type === "savedBytes") {
       const entry = records.get(data.key);
-      if (!entry) return;
+      if (!entry || entry.saving || data.revision < entry.generation) return;
       if (entry.source.readOnly) {
         status(entry, "readonly");
-      } else if (data.bytes instanceof ArrayBuffer && data.bytes.byteLength && data.bytes.byteLength <= MAX_OFFICE_BYTES) {
-        entry.snapshot = data.bytes;
-        entry.lastWrite = write(entry, data.bytes);
+      } else if (Number.isSafeInteger(data.revision) && data.bytes instanceof ArrayBuffer
+        && data.bytes.byteLength && data.bytes.byteLength <= MAX_OFFICE_BYTES) {
+        entry.snapshot = { bytes: data.bytes, generation: data.revision };
+        entry.lastWrite = write(entry, entry.snapshot);
       } else {
         status(entry, "error", "Invalid PDF save data.");
       }
@@ -189,7 +201,7 @@ function createWorkspace(surface) {
 
   return {
     attach(source, notify) {
-      const entry = { key: crypto.randomUUID(), source, notify, phase: "opening", revision: 0 };
+      const entry = { key: crypto.randomUUID(), source, notify, phase: "opening", generation: -1 };
       records.set(entry.key, entry);
       const read = Promise.resolve().then(async () => {
         if (signal.aborted || !records.has(entry.key)) return;

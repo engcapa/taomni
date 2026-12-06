@@ -1,0 +1,63 @@
+id: TC-TAOFFICE-187
+title: PDF recognizes full undo and closes after exporting the edited copy
+description: Insert a page in PdfCraft, undo to its clean baseline, insert again and export the current document through the close decision.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [taoffice, taoffice-pdf, ui-contract, file-open]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-DLG-09, UI-KEY-02]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-pdf.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- pdfcraft_insert_page: null
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- press: {key: Control+z, macos_key: Meta+z}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
+- pdfcraft_insert_page: null
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_download:
+    trigger: '[data-testid="viewer-close-save"]'
+    filename: report - copy.pdf
+    artifact: pdfcraft-inserted-page
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: full-undo
+    ui_standard: [UI-KEY-02]
+    requirement: Undoing the only page insertion clears the unsaved document state.
+    actions: [14, 16]
+    checkpoints:
+    - {step: 15, expectation: Inserting the page registers the edit.}
+    - {step: 18, expectation: Undo releases the unsaved tab indicator.}
+    results: [15, 18]
+  - id: export-and-close
+    ui_standard: [UI-DLG-09]
+    requirement: Saving the copy from the close decision writes the current edit and closes only that PDF.
+    actions: [19, 21]
+    checkpoints:
+    - {step: 22, expectation: Independent PDF parsing finds the inserted blank page.}
+    - {step: 24, expectation: Acknowledging the exported revision closes the editor.}
+    - {step: 25, expectation: Export leaves the original bytes intact.}
+    results: [22, 24, 25]
+  visual:
+  - {check: Selected PDF and close decision, method: automated, reason: Tracks the visible editor and the actual download triggered from the active document.}
+  native:
+  - {check: Native chooser cancellation and retry, method: external, reason: TC-TAOFFICE-178 checks separate PDF tabs and the real desktop writes.}

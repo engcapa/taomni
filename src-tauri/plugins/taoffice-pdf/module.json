@@ -3,7 +3,7 @@
   "slug": "taoffice-pdf",
   "name": "TaOffice PDF",
   "description": "Open PDF files offline in PdfCraft and save edited copies.",
-  "version": "0.3.29",
+  "version": "0.3.30",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "provisional",

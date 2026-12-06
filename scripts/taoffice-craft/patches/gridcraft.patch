@@ -148,7 +148,7 @@ index 428772f..10bbc40 100644
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 68694b0..6aae84b 100644
+index 68694b0..b6214fc 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
 @@ -4,6 +4,13 @@ use super::{
