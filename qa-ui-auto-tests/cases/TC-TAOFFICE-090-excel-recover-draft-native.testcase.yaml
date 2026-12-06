@@ -30,8 +30,8 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
-- click: '[data-testid="taoffice-craft"] iframe'
-- craft_canvas_keys: {keys: [Control+Home, ArrowDown, ArrowRight, '1', '7']}
+- craft_canvas_point: &first_cell {x: 55, y: 190}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowRight, '1', '7']}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
@@ -53,7 +53,7 @@ steps:
 - assert_focus_on: '[data-testid="document-draft-preview"]'
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
-- click: '[data-testid="taoffice-craft"] iframe'
+- craft_canvas_point: *first_cell
 - craft_save: shortcut
 - wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
 - assert_office_package:
@@ -70,8 +70,8 @@ steps:
 - assert_not_visible: '[data-testid="document-draft-recovery"]'
 - craft_canvas_point: {x: 20, y: 18}
 - craft_canvas_point: {x: 32, y: 45}
-- craft_canvas_point: {x: 60, y: 207}
-- craft_canvas_point: {x: 280, y: 214}
+- click_craft_canvas_text: {name: excel-file-info, contains: Info, region: {x: 0, y: 40, width: 180, height: 420}}
+- click_craft_canvas_text: {name: excel-version-history, contains: Version history, region: {x: 195, y: 40, width: 550, height: 420}}
 - wait_for: '[data-testid="document-backup-restore"]:enabled'
 - assert_focus_on: '[data-testid="document-recovery-cancel"]'
 - press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
@@ -87,7 +87,7 @@ verification:
   - id: retain-active-cell-and-recover
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-06]
     requirement: Keep draft commits the active cell with the workbook, holds the checkpoint across restart and resumes the latest revision.
-    actions: [24, 28, 31, 40, 43]
+    actions: [23, 24, 28, 31, 40, 42, 43]
     results: [25, 27, 30, 39, 41, 44, 45]
     checkpoints:
     - {step: 25, expectation: Input in the active cell immediately acquires a close guard.}

@@ -30,8 +30,8 @@ steps:
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 325, y: 403}
-- craft_canvas_keys: {keys: [End], macos_keys: [Meta+ArrowRight]}
+- craft_canvas_point: {x: 325, y: 350}
+- craft_canvas_keys: &second_paragraph {keys: [Escape, Control+Home, Control+ArrowDown, End], macos_keys: [Escape, Meta+Home, Alt+ArrowDown, Meta+ArrowRight]}
 - craft_canvas_paste: ' Original saved'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
@@ -53,8 +53,8 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_craft_canvas_text: {name: word-reopened-original, contains: Baseline plan & owners Original saved}
-- craft_canvas_point: {x: 325, y: 403}
-- craft_canvas_keys: {keys: [End], macos_keys: [Meta+ArrowRight]}
+- craft_canvas_point: {x: 325, y: 350}
+- craft_canvas_keys: *second_paragraph
 - craft_canvas_paste: ' Local draft kept'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - host_write_file:

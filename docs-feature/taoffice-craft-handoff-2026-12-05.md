@@ -16,6 +16,16 @@ WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继
 
 059 的用例摘要为 `93ff672c981c5ac158c4db253bd985e3e5a7a192a787d7db384d8ba75cf8a27e`，189 为 `b7b1f8004ea3ae47f0850230c126c216bca5e831d19654134518082b4eb5b9fa`。053 与 067 的原始步骤、执行结果及摘要见各平台的分片 2。[Linux](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15989576459) · [Windows](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15989818166) · [macOS](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15989028345)
 
+`3e41622a2cfa4ad7eeaae0d670c87bf112964f50` 的 9 个 Browser 和 12 个 Native 分片已校验。三端 Browser 均为 104 通过、57 失败。Native 在 Linux 为 124 通过、64 失败，Windows 为 119 通过、69 失败，macOS 为 106 通过、79 失败，均为 0 跳过。180 在三个签名桌面运行通过，包含实际重启、欢迎页零 Office 加载及首次只加载 Word 的回执。选集摘要为 `717f84607ae41fa3ade50f21d3c6515dd76b73608231b2be9bc519a4a46bd484`，180 的用例摘要为 `08a6f57a0d67ef6a2af55e263ebc915539fdfffd524565f1e0f46e8fb5a0657f`。最终候选复跑待收。[运行](https://github.com/engcapa/taomni/actions/runs/47591086746) · [选集](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15962612802)
+
+| Native 090/180 | Runner | 回执 | 原始资产 |
+| --- | --- | --- | --- |
+| Linux | ubuntu-24.04 / ubuntu24 20261129.29.1 X64 | `receipt-run-20261206-130313-103260944` | [分片 2](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15989829926) |
+| Windows | windows-2025 X64 | `receipt-run-20261206-130210-023554600` | [分片 2](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990187470) |
+| macOS | macos-15 / macos15 20261130.0572.1 ARM64 | `receipt-run-20261206-131346-992882000` | [分片 2](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990765840) |
+
+旧 Native 090 在 Linux、Windows 重启恢复后，独立读回 B2=17、C2=34 及原公式，随后旧坐标进入 Open。macOS 停在画布未取得焦点。用例现从实际网格定位与编辑，通过可见 Info 和 Version history 标签进入版本还原。184/185 在 macOS 从只读磁盘版回到原标签时，改用指针聚焦实际画布再送出系统保存快捷键，继续校验外部原件和副本。062 的 Windows 保存件已读回，旧点击在表格的 `Pilot` 单元格写入 `Original saved`。用例现由文档起点进入第二段段尾，并保留对表格、页眉、页脚和关系的独立断言。这批用例修订晚于 `2a817e197`，待后续同源三端回验。[062 Windows](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990307067) · [184 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15989962682) · [185 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990391187)
+
 上一完整候选 `cf9e630cd678c3887e4c60f962be30d627837586` 的计划任务生成 21 个分片。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`。当前候选覆盖上述全部用例，旧运行在构建和执行任务仍排队时提交取消。[上一完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
 
 评审 P0-1 的连续编辑保护。WordCraft、GridCraft、DeckCraft 及共享 PdfCraft 在空闲 1.5 秒或连续修改累计 5 秒时通过模块草稿租约尝试捕获最新修订。保存、丢弃及关闭会取消待执行的定时捕获。067 以连续按键检查输入结束时已出现自动草稿，并验证全部撤销后删除草稿。066 在签名桌面中比对留稿前后的标题，并独立读回保存的 DOCX 和原始备份。17 项前端单测、31 项 QA 工具单测、TypeScript、重构契约和 QA 目录检查通过。三端需要重跑同源草稿验收并补强制退出恢复证据。[Browser 067](../qa-ui-auto-tests/cases/TC-TAOFFICE-067-word-recovery-browser.testcase.yaml) · [Native 066](../qa-ui-auto-tests/cases/TC-TAOFFICE-066-word-recovery-native.testcase.yaml)

@@ -46,7 +46,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="sales-analysis.xlsx"] [data-testid="viewer-tab-dirty"]'
-- click: '[data-testid="taoffice-craft"] iframe'
+- craft_canvas_point: {x: 55, y: 190}
 - craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
 - wait_for: '[data-testid="taoffice-document-save-conflict"]'
 - native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="taoffice-document-conflict-copy"]'}
@@ -81,7 +81,7 @@ verification:
   - id: save-draft-copy
     ui_standard: [UI-DLG-04, UI-DLG-09]
     requirement: Save a copy exports the edited document through the system chooser and preserves both the external original and the current draft.
-    actions: [38, 40, 43]
+    actions: [37, 38, 40, 43]
     checkpoints:
     - {step: 41, expectation: Cancelling the chooser makes the copy action available.}
     - {step: 42, expectation: The cancelled chooser creates no output.}
