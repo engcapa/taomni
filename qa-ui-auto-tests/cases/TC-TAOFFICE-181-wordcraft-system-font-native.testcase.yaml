@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-181
 title: Open a DOCX using an installed Chinese font in the signed wordcraft editor
-description: Compare an installed localized family with a deliberately unavailable control family in the same document.
+description: Compare an installed localized family with an unavailable control family, then open a second document with the same family through theme inheritance.
 modes: [native]
 native_platforms: [Linux, Windows]
 covers: [F-FILEOPEN-1, F-Modules-1]

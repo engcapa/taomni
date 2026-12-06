@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
 import type { FileViewerTabInfo } from "../../types";
-import { readSystemFont } from "../../lib/ipc/application";
+import { readDocumentSystemFont } from "../../lib/openFile/documentSystemFont";
 import { usesEditLease, usesOriginalSave } from "../../lib/openFile/moduleOriginalSave";
 import { fileExtension } from "../../lib/openFile/classifyFile";
 import { documentProvider } from "../../lib/openFile/documentProvider";
@@ -153,7 +153,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
           readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
             ? async (family) => {
               ensureCurrent();
-              const bytes = await readSystemFont(family);
+              const bytes = await readDocumentSystemFont(family);
               ensureCurrent();
               return bytes;
             } : undefined,
