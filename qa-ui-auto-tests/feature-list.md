@@ -17127,7 +17127,7 @@ TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、
 TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径。检查 MPPX 恢复草稿、另存副本、原路径保存和关闭时的磁盘冲突。签名桌面用例重启应用后恢复保留的排程草稿，保存原路径后检查草稿清理，从版本历史恢复并核对原始文件摘要。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
 TC-TAOFFICE-053/054 和 TC-TAOFFICE-059/060 打开真实的二进制 DOC、PPT，验证随包 WebAssembly 转换器。用例同时覆盖 ODT、RTF 和 ODP，检查转换目标与版式提示，读回 DOCX/PPTX 的实际文字、表格和页序并复核原件摘要。Native 用例走系统保存面板、取消后重试并重开磁盘副本。
-TC-TAOFFICE-176/186 验证含易损部件的 XLSX 保存到独立副本，检查正在输入的单元格、保存后的再次编辑与撤销，保留原件摘要。普通工作簿的原路径冲突见 184，关闭时的保存冲突见 062/183。
+TC-TAOFFICE-176/186 验证含易损部件或实际 VBA 项目的 XLSX 保存到独立副本，检查正在输入的单元格、保存后的再次编辑与撤销，保留原件摘要。普通工作簿的原路径冲突见 184，关闭时的保存冲突见 062/183。
 
 TC-TAOFFICE-089/090 验证 GridCraft 草稿自动落盘、关闭时保留正在编辑的单元格、重载或重启后的恢复，以及原路径保存和版本还原。版本历史和草稿恢复位于 File → Info。
 
@@ -18936,7 +18936,9 @@ controls:
     kind: display
   - id: taoffice-craft-copy-only
     selector: '[data-testid="taoffice-craft-copy-only"]'
-    description: Explains why a workbook with vulnerable package parts saves to an XLSX copy.
+    aliases:
+    - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft-copy-only"]'
+    description: Explains why saving an affected workbook creates a separate XLSX and preserves the original package.
     kind: display
   - id: taoffice-craft-save-conversion
     selector: '[data-testid="taoffice-craft-save-conversion"]'

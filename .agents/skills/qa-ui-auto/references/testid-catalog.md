@@ -2071,6 +2071,7 @@
 - `[data-testid="taoffice-craft-copy"]` — interactive — F-FILEOPEN-1.taoffice-craft-copy
 - `[data-testid="taoffice-craft-conversion"]` — display — F-FILEOPEN-1.taoffice-craft-conversion
 - `[data-testid="taoffice-craft-copy-only"]` — display — F-FILEOPEN-1.taoffice-craft-copy-only
+  ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft-copy-only"]` — alias
 - `[data-testid="taoffice-craft-save-conversion"]` — interactive — F-FILEOPEN-1.taoffice-craft-save-conversion
 - `[data-testid="taoffice-craft-conversion-output"]` — display — F-FILEOPEN-1.taoffice-craft-conversion-output
 - `[data-testid="taoffice-craft-retry"]` — interactive — F-FILEOPEN-1.taoffice-craft-retry

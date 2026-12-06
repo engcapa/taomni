@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-176
 title: Save copies of a protected Excel workbook and keep its source intact
-description: Install the offline editor, verify two workbook copies, and export a PDF while retaining the draft and source bytes.
+description: Install the offline editor, verify workbook copies including an input with a VBA project, and export a PDF while retaining the draft and source bytes.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-excel, craft, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
 ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05, UI-PNL-03, UI-TAB-03, UI-FBK-02, UI-KEY-02]
-timeout_sec: 420
+timeout_sec: 510
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -114,6 +114,21 @@ steps:
 - assert_export_quality: {path: '${fixture.file_open_root}/draft-sales.pdf', kind: craft-document-pdf}
 - assert_visible: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_source_sha}'}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="macro-workbook-as-xlsx.xlsx"]'
+- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_text: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft-copy-only"]', contains: Save creates an XLSX copy}
+- click: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe'
+- craft_edit: gridcraft
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/macro-review.xlsx'}
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
+- assert_office_package:
+    file: macro-review.xlsx
+    xml:
+    - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='q']", values: [q]}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-workbook-as-xlsx.xlsx', sha256: '${fixture.craft_macro_source_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -175,6 +190,16 @@ verification:
     - {step: 88, expectation: An independent PDF reader finds content in the published file.}
     - {step: 89, expectation: The active Excel tab stays dirty after exporting.}
     - {step: 90, expectation: The protected XLSX retains its input bytes.}
+  - id: embedded-vba-copy
+    ui_standard: [UI-FBK-02, UI-DLG-04]
+    requirement: A VBA project in a file named XLSX routes Save to a separate workbook and preserves the original.
+    actions: [92, 96, 98, 99]
+    results: [94, 100, 101, 102]
+    checkpoints:
+    - {step: 94, expectation: The editor explains that saving will create an XLSX copy.}
+    - {step: 100, expectation: The completed copy is reported as saved.}
+    - {step: 101, expectation: The separate XLSX includes the edit.}
+    - {step: 102, expectation: The source workbook retains every original byte including the VBA project.}
   native:
   - {check: Protected source and independent outputs, method: automated, reason: Inspect both saved packages and compare the exact source bytes.}
   visual:

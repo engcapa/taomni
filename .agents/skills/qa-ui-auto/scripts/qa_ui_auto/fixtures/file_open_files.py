@@ -84,6 +84,10 @@ def setup(ctx: Any) -> None:
     if ctx.case_id == "TC-TAOFFICE-186":
         files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
         ctx.values["craft_source_sha"] = hashlib.sha256(files["SalesTemplate.xlsx"]).hexdigest()
+    if ctx.case_id in {"TC-TAOFFICE-176", "TC-TAOFFICE-186"}:
+        data = (TAOFFICE_ASSETS / "macro-workbook.xlsm").read_bytes()
+        files["macro-workbook-as-xlsx.xlsx"] = data
+        ctx.values["craft_macro_source_sha"] = hashlib.sha256(data).hexdigest()
     if ctx.case_id in craft_samples:
         name = craft_samples[ctx.case_id]
         files[name] = (TAOFFICE_ASSETS / name).read_bytes()
