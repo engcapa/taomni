@@ -1,5 +1,5 @@
 import { documentFonts } from "./documentFonts.js";
-import { craftSaveTarget, writeCraftSnapshot } from "./craftSave.js";
+import { craftSaveTarget, writeCraftExport, writeCraftSnapshot } from "./craftSave.js";
 import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
 import { createCraftDrafts } from "./craftDrafts.js";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
@@ -34,6 +34,8 @@ function CraftDocument({ source, editor, active = true }) {
   const [retry, restart] = useState(0);
   const [status, setStatus] = useState({ phase: "opening" });
   const [openError, setOpenError] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [copiedExportError, setCopiedExportError] = useState(null);
   const [saveConflict, setSaveConflict] = useState(null);
   const [copyOnly, setCopyOnly] = useState(false);
   const [draftError, setDraftError] = useState("");
@@ -41,7 +43,7 @@ function CraftDocument({ source, editor, active = true }) {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
     const abort = new AbortController();
-    let port, releaseDraft, request, pending, writing, closeSave;
+    let port, releaseDraft, request, pending, writing, exporting, closeSave;
     let engineState, confirmation;
     let needsConfirmation = false;
     let revision = source.recovered?.revision ?? 0;
@@ -153,6 +155,7 @@ function CraftDocument({ source, editor, active = true }) {
     }
     function save(copy = false) {
       if (!writable || !opened || !live()) return Promise.resolve(false);
+      if (exporting) return exporting.then(() => save(copy));
       if (writing) return writing;
       if (request) return request.promise;
       const focus = el.ownerDocument.activeElement;
@@ -331,7 +334,20 @@ function CraftDocument({ source, editor, active = true }) {
           drafts?.receive(data);
         } else if (data.type === "saveConfirmed") {
           if (confirmation?.id === data.id) confirmation.finish(data.clean === true);
+        } else if (data.type === "exportDocument" && opened && activePane.current) {
+          if (exporting) return;
+          if (writing || request) {
+            setExportError(label("请完成当前保存，然后重试导出。", "Finish the current save and retry the export."));
+            return;
+          }
+          setExportError("");
+          setCopiedExportError(null);
+          exporting = writeCraftExport(source, data).catch((error) => {
+            if (live()) setExportError(error.message ?? String(error));
+          }).finally(() => { exporting = undefined; });
         } else if (data.type === "saveDocument") {
+          if (exporting) await exporting;
+          if (!live()) return;
           if (!writable) throw new Error(zh ? "此文件为只读。" : "This file is read-only.");
           const target = craftSaveTarget(source, editor, request?.copy ? { ...data, saveAs: true } : data, requiresCopy);
           if (!(data.bytes instanceof ArrayBuffer) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
@@ -367,6 +383,8 @@ function CraftDocument({ source, editor, active = true }) {
     setSaveConflict(null);
     setCopyOnly(false);
     setDraftError("");
+    setExportError("");
+    setCopiedExportError(null);
     update("opening");
     view.addEventListener("message", connect);
     el.src = asset("./craft-editor.sandbox.html");
@@ -410,6 +428,28 @@ function CraftDocument({ source, editor, active = true }) {
         });
       }} />}
     {openError && <p role="alert">{openError}</p>}
+    {exportError && <div className="fv-banner flex flex-wrap items-center gap-2"
+      style={{ background: "var(--taomni-danger-bg)", color: "var(--taomni-danger-text)" }}>
+      <span data-testid="taoffice-craft-export-error" role="alert">
+        {label("无法导出 PDF。", "Could not export the PDF.")} {exportError}
+      </span>
+      <Button variant="ghost" data-testid="taoffice-craft-copy-export-error" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(exportError);
+          setCopiedExportError({ error: exportError, success: true });
+        } catch {
+          setCopiedExportError({ error: exportError, success: false });
+        }
+      }}>{label("复制错误详情", "Copy error details")}</Button>
+      <Button variant="ghost" data-testid="taoffice-craft-dismiss-export-error" onClick={() => {
+        setExportError("");
+        setCopiedExportError(null);
+        frame.current?.focus({ preventScroll: true });
+      }}>{label("关闭提示", "Dismiss")}</Button>
+      {copiedExportError?.error === exportError && <span role="status">{copiedExportError.success
+        ? label("已复制错误详情。", "Error details copied.")
+        : label("无法访问剪贴板。可以选中错误详情复制。", "Clipboard unavailable. Select the error details to copy them.")}</span>}
+    </div>}
     {draftError && <p className="px-2 py-1 text-ui-danger" data-testid="taoffice-craft-draft-status" role="status">
       {label("未能自动保留草稿。", "Could not keep the recovery draft automatically.")} {draftError}
     </p>}

@@ -2072,6 +2072,9 @@
 - `[data-testid="taoffice-craft-retry"]` — interactive — F-FILEOPEN-1.taoffice-craft-retry
 - `[data-testid="taoffice-craft-status"]` — display — F-FILEOPEN-1.taoffice-craft-status
 - `[data-testid="taoffice-craft-draft-status"]` — display [optional] — F-FILEOPEN-1.taoffice-craft-draft-status
+- `[data-testid="taoffice-craft-export-error"]` — display [optional] — F-FILEOPEN-1.taoffice-craft-export-error
+- `[data-testid="taoffice-craft-copy-export-error"]` — interactive [optional] — F-FILEOPEN-1.taoffice-craft-copy-export-error
+- `[data-testid="taoffice-craft-dismiss-export-error"]` — interactive [optional] — F-FILEOPEN-1.taoffice-craft-dismiss-export-error
 - `[data-testid="taoffice-pdf-notice"]` — display — F-FILEOPEN-1.taoffice-pdf-notice
   ↳ `[data-testid="taoffice-pdf-notice"][data-kind="open"]` — alias
 - `[data-testid="taoffice-pdf-notice"] [role="status"]` — display — F-FILEOPEN-1.taoffice-pdf-notice-copy-status

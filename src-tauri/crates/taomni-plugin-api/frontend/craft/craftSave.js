@@ -22,3 +22,17 @@ export async function writeCraftSnapshot(source, snapshot) {
   }
   return source.name;
 }
+import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
+
+
+export async function writeCraftExport(source, { name, bytes }) {
+  if (source.readOnly || !source.saveCopy || !source.copyExtensions?.includes("pdf") ||
+    typeof name !== "string" || !/\.pdf$/i.test(name)) {
+    throw new Error("PDF export is unavailable for this document.");
+  }
+  if (!(bytes instanceof ArrayBuffer) || bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
+    new TextDecoder().decode(new Uint8Array(bytes, 0, 5)) !== "%PDF-") {
+    throw new Error("The editor did not return a valid PDF.");
+  }
+  return source.saveCopy(new Uint8Array(bytes), { extension: "pdf" });
+}

@@ -2,8 +2,9 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.34、0.4.52、0.3.43、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。Excel、Visio 和 Project 修复已进入当前分支的候选运行。[三端验证](https://github.com/engcapa/taomni/actions/runs/47598795784)
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.35、0.4.53、0.3.44、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。候选 `1729ac48320a4638021b125bc2c4d1051a6b5fab` 包含 034 的操作定位修订。[034 三端验证](https://github.com/engcapa/taomni/actions/runs/47600474038)
 
+- 评审 P1-5。Word、Excel、PPT 的 PDF 输出交给宿主的独立副本保存通道。核心许可 PDF 目标并写盘前核验文件信封，取消或失败时保留源文档的修订和关闭保护。DeckCraft 主菜单可收起和展开功能区，新增简繁体展开译文。177 检查菜单切换、三页 PDF 读回、原 PPTX 两页与草稿。固定 DeckCraft WASM 编译检查通过。Word、Excel 的 PDF 导出仍需独立桌面回验。
 - 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组，跨组复用相同字族的请求，并与语言初始化并行。每个脚本的回退顺序和首屏字体安装仍受 181/182 验证。17 项 Craft、PDF 和 Visio 专项单测通过，实际冷开增益需匹配样本测量。跨文档缓存、TTC 字重和 Excel/PDF 回退仍待实现。
 - 评审 P2-2。Project 0.6.4 给上传和转换结果分别保留 40 秒、15 分钟的空闲期。正在转换的请求持有租约。任务退出后的过期清理可回收对应会话。清单版本与宿主握手版本有单测，6 项宿主单测通过。Project 草稿和版本需要核心增加对 MSPDI XML 的租约和写入校验，流式分块仍待推进。
 - 评审 P1-3。Visio 0.4.5 导出 VSDX 时，按连接线的各段长度计算相对标签坐标，并保留垂直与显式偏移。122/123 的独立读回检查实际标签 PinX/PinY，3 项 Vitest 核对同时保留端点关系及折线标签位置。编辑器语言切换、重试与保存冲突仍待处理。当前解码 Worker 为每次请求创建独立 WASM 实例，解码全局结果在这一调用路径上无跨文档共享。
@@ -101,7 +102,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。034 已改为按画布文字命中批注、目标页及发布按钮，并通过页格的 Ctrl+[ 或 Cmd+[ 换序。仍需签名模块回验批注、页序及重开结果。124 中依赖旧版 Word DOM 功能区的检查仍待迁移。按下面的用例迁移与原应用兼容性清单补齐行为。签名安装、更新、回退及 G1～G11 仍需同源结果。
 
-评审剩余事项包括 P1-1 的字重与跨文档字体缓存，P1-3 的 Visio 语言、重试与保存冲突，P1-4 的 SDK 请求并发，P1-5 的 PDF 独立导出通道和 DeckCraft 菜单翻译，P2-1 的 Craft 菜单动作，P2-2 的 Project 草稿与流式传输。完成旧用例迁移后收敛 P3-1 旧依赖，并按锁文件处理 P3-2 转换器与 Craft 的 WASM 工具链版本。
+评审剩余事项包括 P1-1 的字重与跨文档字体缓存，P1-3 的 Visio 语言、重试与保存冲突，P1-4 的 SDK 请求并发，P1-5 的 Word、Excel 实际 PDF 导出回验与剩余 DeckCraft 汉化，P2-1 的 Craft 菜单动作，P2-2 的 Project 草稿与流式传输。完成旧用例迁移后收敛 P3-1 旧依赖，并按锁文件处理 P3-2 转换器与 Craft 的 WASM 工具链版本。
 
 ### 1. 跑通手测问题的专项
 

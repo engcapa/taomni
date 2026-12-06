@@ -35,6 +35,7 @@ fn extension<'a>(
                     | ("taoffice-visio", "svg" | "pdf" | "drawio")
                     | ("taoffice-project", "xlsx" | "mpp")
                     | ("taoffice-image", "png" | "jpg")
+                    | ("taoffice-word" | "taoffice-excel" | "taoffice-ppt", "pdf")
             )
         {
             return Ok(OsStr::new(output));
@@ -140,6 +141,15 @@ pub(crate) fn write(
             super::document_diagram::verify_vsdx(bytes)?;
         }
     }
+    if output == Some("pdf")
+        && matches!(slug, "taoffice-word" | "taoffice-excel" | "taoffice-ppt")
+        && (!bytes.starts_with(b"%PDF-")
+            || !bytes[bytes.len().saturating_sub(1024)..]
+                .windows(5)
+                .any(|window| window == b"%%EOF"))
+    {
+        return Err("format: The editor did not return a valid PDF".into());
+    }
     let parent = selected
         .parent()
         .and_then(|path| path.to_str())
@@ -170,6 +180,41 @@ pub(crate) fn write(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn authorizes_pdf_exports_from_craft_and_checks_the_pdf_envelope() {
+        let root = tempfile::tempdir().unwrap();
+        for (slug, ext) in [
+            ("taoffice-word", "docx"),
+            ("taoffice-excel", "xlsx"),
+            ("taoffice-ppt", "pptx"),
+        ] {
+            let source = root.path().join(format!("input.{ext}"));
+            let output = root.path().join(format!("{ext}-export.pdf"));
+            let target = output.to_str().unwrap();
+            fs::write(&source, b"original").unwrap();
+            assert_eq!(
+                suggested_name(&source, slug, Some("pdf")).unwrap(),
+                "input - copy.pdf"
+            );
+            assert!(
+                write(
+                    &source,
+                    slug,
+                    target,
+                    &[],
+                    b"%PDF-1.7 truncated",
+                    Some("pdf")
+                )
+                .is_err()
+            );
+            assert!(!output.exists());
+            let bytes = b"%PDF-1.7\n%%EOF\n";
+            write(&source, slug, target, &[], bytes, Some("pdf")).unwrap();
+            assert_eq!(fs::read(&output).unwrap(), bytes);
+            assert_eq!(fs::read(&source).unwrap(), b"original");
+        }
+    }
 
     #[test]
     fn only_visio_can_select_a_drawio_copy() {

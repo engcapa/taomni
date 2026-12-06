@@ -14,6 +14,7 @@ VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-
 EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
     "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
     "pdfcraft-reordered-review", "pdfcraft-single-page-review",
+    "deckcraft-edited-pdf",
 }
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
 EXPORT_KINDS |= RASTER_EDIT_KINDS
@@ -116,6 +117,12 @@ def inspect_quality(path, kind):
         if len(pages) != 3 or "Quarterly report" not in pages[0] or pages[1] or "Revenue by region" not in pages[2]:
             raise StepError(f"Unexpected PDF pages after insertion: {pages}")
         return {"pages": pages}
+    if kind == "deckcraft-edited-pdf":
+        from pypdf import PdfReader
+        pages = PdfReader(path, strict=True).pages
+        if len(pages) != 3 or not pages[0].get_contents():
+            raise StepError(f"Expected three slide pages and original slide content, found {len(pages)} pages.")
+        return {"pages": len(pages)}
     if kind in RASTER_EDIT_KINDS:
         return inspect_raster_copy(path, kind)
     if kind == "project-schedule-xlsx":

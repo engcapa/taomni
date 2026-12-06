@@ -303,3 +303,35 @@ it("saves the newer edit before acknowledging a close requested during a write",
   expect(source.saveOriginal.mock.calls.map(([request]) => request.bytes[0])).toEqual([1, 2]);
   expect(release).toHaveBeenCalledOnce();
 });
+
+it("keeps the presentation revision and close guard through PDF export, cancellation, and failure", async () => {
+  const release = vi.fn();
+  const source = {
+    extension: "pptx",
+    name: "review.pptx",
+    trackDraft: vi.fn(() => release),
+    saveCopy: vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("Disk full"))
+      .mockResolvedValueOnce("review.pdf"),
+    saveOriginal: vi.fn(),
+    copyExtensions: ["pdf"],
+  };
+  const viewer = mountViewer(source);
+  const { getByRole, queryByRole, phase, receive, sent } = viewer;
+  const bytes = Uint8Array.from(new TextEncoder().encode("%PDF-1.7\n%%EOF")).buffer;
+  const exportPdf = () => receive({ type: "exportDocument", name: "slide.pdf", bytes });
+  await receive({ type: "opened" });
+  await deckMessages(viewer).edit(1);
+  await exportPdf();
+  expect(queryByRole("alert")).toBeNull();
+  await exportPdf();
+  expect(getByRole("alert")).toHaveTextContent("Could not export the PDF. Disk full");
+  fireEvent.click(getByRole("button", { name: "Dismiss" }));
+  expect(queryByRole("alert")).toBeNull();
+  await exportPdf();
+  expect(source.saveCopy).toHaveBeenCalledTimes(3);
+  expect(source.saveCopy).toHaveBeenLastCalledWith(new Uint8Array(bytes), { extension: "pdf" });
+  expect(source.saveOriginal).not.toHaveBeenCalled();
+  expect(release).not.toHaveBeenCalled();
+  expect(phase()).toBe("dirty");
+  expect(sent.mock.calls.some(([message]) => message.type === "saveAck")).toBe(false);
+});

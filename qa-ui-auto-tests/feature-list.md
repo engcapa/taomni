@@ -18944,6 +18944,19 @@ controls:
     description: Reports when the editor cannot persist the recovery draft.
     kind: display
     optional: true
+  - id: taoffice-craft-export-error
+    selector: '[data-testid="taoffice-craft-export-error"]'
+    kind: display
+    optional: true
+    description: Reports failure to save the derived PDF.
+  - id: taoffice-craft-copy-export-error
+    selector: '[data-testid="taoffice-craft-copy-export-error"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-craft-dismiss-export-error
+    selector: '[data-testid="taoffice-craft-dismiss-export-error"]'
+    kind: interactive
+    optional: true
   - id: taoffice-pdf-notice
     selector: '[data-testid="taoffice-pdf-notice"]'
     aliases:

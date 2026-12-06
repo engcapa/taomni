@@ -119,6 +119,12 @@ export function connectCraft(app, init, fonts) {
       const [docUid, epoch] = revisioned && typeof e.detail.id === "string"
         ? e.detail.id.split(":").map(Number) : [e.detail.docUid, e.detail.epoch];
       const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
+      // A PDF from these editors is always a derived copy. The
+      // pinned hosts differ in whether they mark it as an export.
+      if (revisioned && (exported === true || (typeof name === "string" && /\.pdf$/i.test(name)))) {
+        port.postMessage({ type: "exportDocument", name, bytes: buffer }, [buffer]);
+        return;
+      }
       port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, docUid, epoch, bytes: buffer }, [buffer]);
     });
     port.onmessage = async ({ data }) => {
