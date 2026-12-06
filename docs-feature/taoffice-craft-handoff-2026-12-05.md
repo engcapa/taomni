@@ -2,9 +2,11 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.36、0.4.55、0.3.47、0.3.32、0.4.9、0.6.6**。待验源码为 `cf9e630cd678c3887e4c60f962be30d627837586`。GitHub 已接收 Linux、Windows、macOS 的 Browser 和 Native QA Release 运行，计划任务仍在排队。选集包含 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。同源静态计划为各平台 162 项 Browser，Linux 和 Windows 各 189 项 Native，macOS 186 项 Native。签收时用 GitHub 实际选集和原始回执复核。[当前三端运行](https://github.com/engcapa/taomni/actions/runs/47625103643)
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.36、0.4.55、0.3.47、0.3.32、0.4.9、0.6.6**。三端完整运行的源码为 `cf9e630cd678c3887e4c60f962be30d627837586`。GitHub 已生成 21 个分片，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`，执行回执待收齐。[当前三端运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
 
-此前的 `893ccc8860ab70a0cccf6a10e56ef44c89313918` 覆盖 Project 原路径保存、DeckCraft 图标和统一转换工具链，同样已提交三端验收。更早的 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成三平台 QA 核心与 Browser 编辑器构建产物，分片回执待生成。其选集 SHA-256 为 `6d0123905ca46c67b624795036d3e83299252eb8ba4b6de2b7837cbedb88bdb7`。[工具链候选](https://github.com/engcapa/taomni/actions/runs/47622325109) · [上一轮选集](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15971418828)
+此前的 `893ccc8860ab70a0cccf6a10e56ef44c89313918` 覆盖 Project 原路径保存、DeckCraft 图标和统一转换工具链，三端选集已通过计划任务。更早的 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成三平台 QA 核心与 Browser 编辑器构建产物。已收的 Browser 回执为 Linux 108 通过、54 失败，macOS 104 通过、58 失败，另有 Windows 小分片的 `TC-FILE-OPEN-008` 通过。已收分片均为 0 跳过。多项失败仍在等待旧渲染器选择器。[工具链候选](https://github.com/engcapa/taomni/actions/runs/47622325109) · [上一轮运行](https://github.com/engcapa/taomni/actions/runs/47606709102)
+
+旧候选的 Linux 089 在重载后直接显示正确的草稿恢复对话框。macOS 089 在输入后未产生编辑记录。新用例用 F2 进入 B2，以引擎当前编辑内容核对提交前的值，再从重新打开的对话框恢复。128 的 Linux 和 macOS 截图显示旧步骤右击到了文件行，新步骤从过滤后的空白区打开文件夹菜单并保留九种格式和重名断言。124 的 Linux View 快捷键和 macOS 退出阅读模式仍待诊断。[Linux Browser 分片](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [macOS Browser 分片](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704)
 
 上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测、Project 宿主的 6 项单测，以及 Project 与 Visio 的备份归属契约通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
 

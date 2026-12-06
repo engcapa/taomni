@@ -39,6 +39,25 @@ def wordcraft_view(ctx: StepContext, args: Any) -> None:
     assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
 
 
+@verb("assert_gridcraft_editor")
+def gridcraft_editor(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = "async () => (await window.gridcraft.uiInspect()).editor"
+
+    def compare():
+        actual = canvas.evaluate(inspect, timeout=2500)
+        if actual is None or any(actual.get(key) != value for key, value in args.items()):
+            raise StepError(f"GridCraft expected active cell editor {args!r}, observed {actual!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
+
+
 @verb("assert_deckcraft_file_view")
 def deckcraft_file_view(ctx: StepContext, args: Any) -> None:
     from .assertions import assert_readonly_result

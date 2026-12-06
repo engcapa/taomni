@@ -696,6 +696,10 @@
         "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
         "pdfcraft_insert_page": {"type": "null"},
         "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "reading"]},
+        "assert_gridcraft_editor": {
+          "type": "object", "additionalProperties": false, "required": ["cell", "text"],
+          "properties": {"cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}, "text": {"type": "string"}}
+        },
         "assert_deckcraft_file_view": {"type": "boolean"},
         "assert_deckcraft_slide": {
           "type": "object",
