@@ -2,14 +2,14 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.36、0.4.54、0.3.47、0.3.32、0.4.9、0.6.6**。Linux、Windows、macOS 的验收覆盖 Browser 和 Native QA Release，选集包含 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。Project 原路径保存和 DeckCraft 图标候选 `1e18d5986dd0866b2e1ced31610eb5aa0404700b` 已提交三端运行，计划任务排队中。候选 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成选集，各平台 162 项 Browser，Linux 和 Windows 各 189 项 Native，macOS 186 项 Native。选集 SHA-256 为 `6d0123905ca46c67b624795036d3e83299252eb8ba4b6de2b7837cbedb88bdb7`，执行分片待生成。[Project 与 DeckCraft 候选](https://github.com/engcapa/taomni/actions/runs/47621378788) · [上一轮选集](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15971418828)
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.36、0.4.54、0.3.47、0.3.32、0.4.9、0.6.6**。Linux、Windows、macOS 的验收覆盖 Browser 和 Native QA Release，选集包含 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。候选 `893ccc8860ab70a0cccf6a10e56ef44c89313918` 含 Project 原路径保存、DeckCraft 图标和统一转换工具链。三端运行的计划任务排队中。候选 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成选集，各平台 162 项 Browser，Linux 和 Windows 各 189 项 Native，macOS 186 项 Native。选集 SHA-256 为 `6d0123905ca46c67b624795036d3e83299252eb8ba4b6de2b7837cbedb88bdb7`，执行分片待生成。[工具链候选](https://github.com/engcapa/taomni/actions/runs/47622325109) · [上一轮选集](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15971418828)
 
-上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测和 Project 宿主的 6 项单测通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
+上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测、Project 宿主的 6 项单测，以及 Project 与 Visio 的备份归属契约通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
 
 - DeckCraft 0.3.46。首行菜单、收起和展开按钮使用 DeckCraft 图标及本地化提示。UI-BTN-03、UI-MNU-05 和 UI-PNL-03 的验证覆盖点击图标、进入 File、Escape 回到同一文档及折叠后恢复功能区。缩略图选区的 Ctrl+D／⌘D 复用整页复制命令并选中副本。画布形状选区继续按同一快捷键复制形状。⌘⇧Z 与 Ctrl+Y 对应重做。版式、文本框、母版、放映和动画补齐 16 个简繁中文词条。068/069 核对版式、页序、备注、图表、文本框、撤销重做及保存重开。068 使用 Chromium 的组词会话，桌面系统 IME 待验。复制分派、egui 控件单测、固定源码 WASM 编译检查和独立 OOXML 读回通过，三端画布验收待回执。[Browser 068](../qa-ui-auto-tests/cases/TC-TAOFFICE-068-ppt-slide-structure-browser.testcase.yaml) · [Native 069](../qa-ui-auto-tests/cases/TC-TAOFFICE-069-ppt-slide-structure-native.testcase.yaml) · [Native 177](../qa-ui-auto-tests/cases/TC-TAOFFICE-177-deckcraft-native.testcase.yaml)
 - 评审 P1-5。Word、Excel、PPT 的 PDF 输出走独立副本保存。核心写盘前核验 PDF 文件信封，导出保留源文档修订和关闭保护。DeckCraft 主菜单已支持收起和展开功能区。175～177 从实际文件菜单导出，独立读取 PDF 内容流，核对原文件与草稿。177 还核对导出三页、原 PPTX 两页和原有媒体。固定 DeckCraft WASM 编译检查已通过，三个导出路径待同源桌面回验。
 - 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组。桌面窗口内对同名字族合并读取并缓存成功结果，最多保留八个字族、32 MiB，五分钟后刷新。每个沙盒得到独立可转移的数据。181/182 核对首次及后续打开的安装字体、缺失对照字族和回退。冷开及重开增益还需同样本计时，TTC 字重和 Excel/PDF 回退仍待实现。
-- 评审 P2-2。Project 0.6.6 对本地 `.mppx` 增加原路径保存与版本历史。核心沿用现有文档租约，校验 MSPDI XML 并保留写入前的版本。XML 和 MPX 沿用显式副本保存。原路径保存成功后确认草稿修订。另存后仍可继续保存原件。关闭时遇到写入冲突移交同一文档的冲突对话框。共享草稿保存分别等待原路径和副本的写入结果，Visio 0.4.9 随之更新。027/028 检查排程、保留和恢复草稿、原件与副本、关闭冲突及版本回退。Project 宿主 6 项和前端及共享流程 40 项单测已通过，使用生产配置完成 Project 与 Visio 前端编译。应用重启、整库备份还原、原应用验证和二进制传输待推进。 [Browser 027](../qa-ui-auto-tests/cases/TC-TAOFFICE-027-project-recalculate-browser.testcase.yaml) · [Native 028](../qa-ui-auto-tests/cases/TC-TAOFFICE-028-project-recalculate-native.testcase.yaml)
+- 评审 P2-2。Project 0.6.6 对本地 `.mppx` 增加原路径保存与版本历史。核心沿用现有文档租约，校验 MSPDI XML 并保留写入前的版本。XML 和 MPX 沿用显式副本保存。原路径保存成功后确认草稿修订。另存后仍可继续保存原件。关闭时遇到写入冲突移交同一文档的冲突对话框。共享草稿保存分别等待原路径和副本的写入结果，Visio 0.4.9 随之更新。027/028 检查排程、保留和恢复草稿、原件与副本、关闭冲突及版本回退。028 增加保留草稿后完整退出和重启、重开原件恢复、原路径保存后清理草稿。备份契约同时检查 Project 和 Visio 的版本、草稿归属。Project 宿主 6 项和前端及共享流程 40 项单测已通过，使用生产配置完成 Project 与 Visio 前端编译。重启用例的三端回执、整库备份还原、原应用验证和二进制传输待完成。[Browser 027](../qa-ui-auto-tests/cases/TC-TAOFFICE-027-project-recalculate-browser.testcase.yaml) · [Native 028](../qa-ui-auto-tests/cases/TC-TAOFFICE-028-project-recalculate-native.testcase.yaml)
 - 评审 P1-3。Visio 0.4.8 在保存或撤销后切换画布语言。重试会重新加载编辑器。原路径冲突可查看只读磁盘版本或保存副本，关闭时保存遇到冲突会把焦点交给当前文档的同一对话框。122/123 核对实际菜单、原件字节、副本和关闭保护。VSDX 导出已保留连接线标签的相对坐标，当前 Worker 每次解码使用独立 WASM 实例。
 - 评审 P1-4。Excel 0.4.54 将 XLS、XLSB、ODS 的打开和视口解码交给各工作簿的后台任务，同时最多解码两份工作簿。XLS 和 ODS 缓存活动表的值和公式，估算上限为 64 MiB。RPC 用序号交付最新视口，关闭时取消会话。049/050 增加双标签、公式及远端视口检查。Excel 宿主 19 项、前端 34 项、SDK 27 项单测以及开发契约通过。三端签名运行和同样本延迟待回验。[Excel 提交](https://github.com/engcapa/taomni/commit/df904f316778bbd5c50aa07c86374fab1ef47b36)
 - 评审 P2-1。空工作区保留主菜单、打开文件和标题，只读 Visio 也挂载工作区菜单。124 已从旧 Word DOM 迁到 WordCraft，覆盖 File、阅读模式、打开取消及第二份文档的标签归属。Craft 菜单的关闭文档和窗口切换仍待接入。
@@ -106,7 +106,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。优先核对 027/028 的 Project 草稿、034 的批注与页序、049/050 的兼容工作簿并行、068/069 的幻灯片编辑、122/123 的 Visio 语言和冲突、124 的工作区路由、175～177 的 PDF 输出，以及 187～189 的启动、草稿和恢复。每个分片记录选集、用例摘要、安装包与原始回执。继续迁移仍依赖旧控件的用例。签名安装、更新、回退及 G1～G11 均需同源结果。
 
-评审剩余开发包括 P1-1 的 TTC 字重和 Excel/PDF 字体回退、P1-5 的 DeckCraft 其余译文、P2-1 的 Craft 菜单动作，以及 P2-2 的 Project 二进制传输。Excel 兼容路径需用匹配的大型工作簿测量打开及滚动延迟。完成旧用例迁移后收敛 P3-1 的旧依赖。P3-2 当前分别为转换器和 Craft 安装与各自锁文件匹配的 WASM 工具，统一版本需同时编译两种转换器与四个 Craft 引擎。
+评审剩余开发包括 P1-1 的 TTC 字重和 Excel/PDF 字体回退、P1-5 的 DeckCraft 其余译文、P2-1 的 Craft 菜单动作，以及 P2-2 的 Project 二进制传输。Excel 兼容路径需用匹配的大型工作簿测量打开及滚动延迟。完成旧用例迁移后收敛 P3-1 的旧依赖。P3-2 待核对统一工具链产出的四个签名 Craft 模块，以及两种二进制转换器的 Browser 和 Native 回执。
 
 ### 1. 跑通手测问题的专项
 
