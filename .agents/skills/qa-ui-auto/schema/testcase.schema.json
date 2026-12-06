@@ -695,6 +695,7 @@
         },
         "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
         "pdfcraft_insert_page": {"type": "null"},
+        "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "reading"]},
         "fail_next_craft_runtime": {"type": "null"},
         "drawio_add_rectangle": {"type": "null"},
         "assert_html_network": {"type": "object","additionalProperties": false,"required": ["state"],"properties": {"state": {"enum": ["blocked","app","custom","none","invalid","slow-started","cancelled","external-cancelled","scripts-off"]}}},

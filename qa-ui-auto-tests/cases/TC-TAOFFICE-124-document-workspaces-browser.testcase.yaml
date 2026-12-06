@@ -3,9 +3,9 @@ title: Tao Notepad and TaOffice have independent document workspaces (browser)
 description: Check keyboard entry, all six drawer destinations, the Tools entries, and Explorer's Open with routing.
 modes: [browser]
 covers: [F-FILEOPEN-1, F-EXPLORER-1, F-NOTEPAD-1]
-tags: [file-open, taoffice, taoffice-workspace, ui-contract]
+tags: [file-open, taoffice, taoffice-workspace, taoffice-word, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TIP-02, UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
+ui_standard: [UI-TIP-02, UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15, UI-KEY-06]
 timeout_sec: 285
 steps:
 - open: ${cfg.app.base_url}
@@ -105,19 +105,6 @@ steps:
 - wait_for: '[data-testid="text-input-dialog-input"]'
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-open-file"]'
-- press: {selector: '[data-testid="taoffice-open-file"]', key: Enter}
-- fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/planning-notes.docx'}
-- press: {selector: '[data-testid="text-input-dialog-input"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-word-ribbon"] [data-testid="taoffice-open-file"][aria-label="Open file"]'
-- assert_count: {selector: '[data-testid="taoffice-open-file"]:visible', equal: 1}
-- assert_visible: '[data-testid="taoffice-word-edit"][aria-pressed="true"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-ribbon-quick button')?.textContent.trim() === '' &&
-      document.querySelector('.taoffice-ribbon-quick button')?.dataset.taomniTooltip === 'Main menu' &&
-      document.querySelector('.taoffice-ribbon-quick button')?.querySelector('svg') &&
-      document.querySelector('[data-workspace] > [role] button') === null
-- screenshot: open-document-toolbar.png
 - press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
 - wait_for: '[data-testid="taoffice-menu-file"]'
 - press: ArrowRight
@@ -126,16 +113,39 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-main-menu"]'
 - click: '[data-testid="taoffice-main-menu"]'
-- click: '[data-testid="taoffice-menu-view"]'
-- screenshot: word-view-menu.png
-- click: '[data-testid="taoffice-menu-reading"]'
-- wait_for: '[data-testid="taoffice-word-edit"][aria-pressed="false"]'
-- click: '[data-testid="taoffice-main-menu"]'
 - click: '[data-testid="taoffice-menu-file"]'
 - click: '[data-testid="taoffice-menu-open"]'
+- fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/planning-notes.docx'}
+- press: {selector: '[data-testid="text-input-dialog-input"]', key: Enter}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
+- assert_count: {selector: '[data-testid="taoffice-open-file"]:visible', equal: 0}
+- assert_wordcraft_view: editor
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 20, y: 18}}
+- screenshot: wordcraft-main-menu.png
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 32, y: 45}}
+- assert_wordcraft_view: file
+- press: Escape
+- assert_wordcraft_view: editor
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- press: Alt
+- press: w
+- assert_wordcraft_view: view-tab
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 27, y: 87}}
+- assert_wordcraft_view: reading
+- screenshot: wordcraft-reading-view.png
+- press: Escape
+- assert_wordcraft_view: editor
+- press: {key: Control+o, macos_key: Meta+o}
 - wait_for: '[data-testid="text-input-dialog-input"]'
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-main-menu"]'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- press: {key: Control+o, macos_key: Meta+o}
+- fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/planning-reading.docx'}
+- press: {selector: '[data-testid="text-input-dialog-input"]', key: Enter}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-reading.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -154,24 +164,41 @@ verification:
     results: [8, 11, 61, 68, 74, 80]
   - id: office-toolbar-file-picker
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-TIP-02]
-    requirement: Show one labelled icon in the upper toolbar. Cancelling restores focus and opening moves the command into the document ribbon.
-    actions: [91, 93]
+    requirement: The empty workspace shows a named Open icon. Opening a file replaces the empty toolbar with the document's own canvas and controls.
+    actions: [89, 91, 100, 101, 102, 104]
     checkpoints:
     - {step: 5, expectation: The empty Notepad header has no standalone file button.}
     - {step: 87, expectation: The empty Office view shows a named icon and a single top toolbar.}
     - {step: 92, expectation: Cancelling returns focus to the open icon.}
-    - {step: 98, expectation: The document opens in editing mode.}
-    - {step: 99, expectation: The document ribbon owns the icon after opening.}
-    results: [5, 87, 92, 98, 99]
+    - {step: 105, expectation: The selected document opens in WordCraft.}
+    - {step: 106, expectation: The workspace no longer shows its empty toolbar.}
+    - {step: 107, expectation: The empty toolbar's Open icon has been removed.}
+    - {step: 108, expectation: The document opens in editing mode.}
+    results: [5, 87, 92, 105, 106, 107, 108]
   - id: application-menu
     ui_standard: [UI-POP-01, UI-BTN-03, UI-FOC-02, UI-TIP-02]
-    requirement: Open the leftmost menu by keyboard, dismiss both levels, and change the live document to reading view.
-    actions: [101, 103, 105, 106, 108, 109, 111]
+    requirement: Open the empty workspace menu by keyboard, dismiss its submenu, and use the first title strip control to open File in WordCraft.
+    actions: [93, 95, 97, 98, 109, 111, 113]
     checkpoints:
-    - {step: 104, expectation: File contains the open command.}
-    - {step: 107, expectation: Escape restores focus to Main menu.}
-    - {step: 112, expectation: View → Reading view switches the current document out of editing mode.}
-    results: [104, 107, 112]
+    - {step: 96, expectation: File contains the open command.}
+    - {step: 99, expectation: Escape restores focus to Main menu.}
+    - {step: 112, expectation: WordCraft opens its File view.}
+    - {step: 114, expectation: Escape returns from File to the live document.}
+    - {step: 115, expectation: The editor retains keyboard focus.}
+    results: [96, 99, 112, 114, 115]
+  - id: read-and-open-in-wordcraft
+    ui_standard: [UI-FOC-02, UI-KEY-06]
+    requirement: WordCraft enters reading mode and returns to editing. Open from the canvas focuses the picker and opens another document in its own Word tab.
+    actions: [116, 117, 119, 122, 124, 126, 128, 130]
+    checkpoints:
+    - {step: 118, expectation: The keyboard selects WordCraft's View tab.}
+    - {step: 120, expectation: Read Mode changes the document's current view.}
+    - {step: 123, expectation: Escape returns to editing.}
+    - {step: 127, expectation: Cancelling the picker returns focus to the canvas.}
+    - {step: 131, expectation: The selected second file now owns the active Word tab.}
+    - {step: 132, expectation: The selected document has an active WordCraft canvas.}
+    - {step: 133, expectation: Both Word files remain open.}
+    results: [118, 120, 123, 127, 131, 132, 133]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:

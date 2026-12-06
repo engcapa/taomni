@@ -19,6 +19,26 @@ def file_bytes(ctx: StepContext, args: Any) -> None:
     run(ctx, args, mode="browser")
 
 
+@verb("assert_wordcraft_view")
+def wordcraft_view(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if args not in ("editor", "file", "view-tab", "reading"):
+        raise StepError("assert_wordcraft_view: expected editor, file, view-tab or reading")
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = """async (_, expected) => {
+        const { ui, view } = await window.wordcraft.uiInspect();
+        if (expected === "file") return ui.backstage === true;
+        if (expected === "reading") return view.readMode === true;
+        if (expected === "view-tab") return ui.tab === "View" && !ui.backstage;
+        return !ui.backstage && view.readMode === false;
+    }"""
+    assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
+
+
 @verb("replace_preview_file_fixture")
 def replace_preview_file_fixture(ctx: StepContext, args: Any) -> None:
     if not isinstance(args, dict) or set(args) != {"file", "copy_from"}:
