@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-word, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FBK-02, UI-FBK-03, UI-FND-03a, UI-FND-04, UI-FND-07a, UI-KEY-04, UI-KEY-06]
+ui_standard: [UI-BTN-03, UI-FBK-02, UI-FBK-03, UI-FND-03a, UI-FND-04, UI-FND-07a, UI-KEY-04, UI-KEY-06, UI-KEY-07]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -133,14 +133,14 @@ verification:
     - {step: 29, expectation: "Rendered notice contrast reaches 4.5."}
     results: [19, 20, 28, 29]
   - id: doc-copy
-    ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
-    requirement: Editing DOC can save a DOCX copy with the updated title and preserved source bytes.
-    actions: [15, 34, 38]
+    ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04, UI-KEY-07]
+    requirement: End on Windows and Linux or Command+Right on macOS places the caret at the heading end in the focused canvas. Saving the DOCX copy preserves the full heading and the source bytes.
+    actions: [15, 33, 34, 38]
     checkpoints:
     - {step: 17, expectation: "The notice identifies both formats and describes the layout limits."}
     - {step: 18, expectation: "The visible save action names DOCX."}
     - {step: 35, expectation: "The body edit landed in the canvas that owns focus."}
-    - {step: 37, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 37, expectation: "The exported package appends the edit to the full heading and retains the body and table content."}
     - {step: 39, expectation: "The source file has the fixture checksum."}
     results: [17, 18, 35, 37, 39]
   - id: odt-copy

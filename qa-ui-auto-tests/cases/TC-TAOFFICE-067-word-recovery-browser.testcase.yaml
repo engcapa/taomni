@@ -4,7 +4,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-KEY-02]
+ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-KEY-02, UI-KEY-07]
 timeout_sec: 200
 steps:
 - open: ${cfg.app.base_url}
@@ -79,9 +79,9 @@ verification:
     - {step: 21, expectation: The tab no longer shows unsaved changes.}
     - {step: 22, expectation: The stored draft has been removed.}
   - id: keep-and-recover
-    ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06]
-    requirement: The recovery prompt can be dismissed and reopened with the retained document intact.
-    actions: [27, 29, 36, 41, 43, 44]
+    ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-KEY-07]
+    requirement: The line-end shortcut places the caret after the full heading. The recovery prompt can be dismissed and reopened with the appended text intact.
+    actions: [24, 27, 29, 36, 41, 43, 44]
     results: [28, 31, 35, 37, 43, 45]
     checkpoints:
     - {step: 28, expectation: The close decision focuses Cancel.}

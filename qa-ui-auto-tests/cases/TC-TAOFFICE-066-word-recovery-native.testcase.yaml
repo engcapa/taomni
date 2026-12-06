@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-word, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-BTN-03, UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+ui_standard: [UI-BTN-03, UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-KEY-05, UI-KEY-07]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -85,9 +85,9 @@ verification:
   review: reviewed
   requirements:
   - id: durable-word-draft
-    ui_standard: [UI-FBK-03, UI-DLG-06]
-    requirement: Keep draft preserves the latest revision through restart and the recovered contents can be saved to the original.
-    actions: [24, 29, 32, 41, 45]
+    ui_standard: [UI-FBK-03, UI-DLG-06, UI-KEY-05, UI-KEY-07]
+    requirement: The platform line-end key positions the caret after the full heading. Keep draft preserves the appended text through restart and the recovered edit can be saved to the original.
+    actions: [23, 24, 29, 32, 41, 45]
     results: [26, 28, 31, 40, 42, 43, 46, 47]
     checkpoints:
     - {step: 26, expectation: The signed canvas shows the edited heading before the draft is retained.}
