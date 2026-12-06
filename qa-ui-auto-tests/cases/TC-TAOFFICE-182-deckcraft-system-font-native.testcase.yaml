@@ -42,12 +42,12 @@ verification:
   requirements:
   - id: installed-font
     ui_standard: [UI-SRF-01]
-    requirement: Before the first editable canvas the editor resolves installed CJK and bold faces and identifies unavailable families.
+    requirement: Start font reads during WASM initialization and resolve installed CJK and bold faces before the first editable canvas.
     actions: [18]
     results: [19, 21]
     checkpoints:
     - {step: 19, expectation: The installed editor opens the mixed-font Office document.}
-    - {step: 21, expectation: Its missing-font list identifies the unavailable control and the signed engine has registered the system bold face.}
+    - {step: 21, expectation: The signed engine records startup font reads and registers the installed bold face while reporting the unavailable control.}
   - id: font-after-reopening
     ui_standard: [UI-SRF-01]
     requirement: Reopening a presentation creates a new canvas that restores the installed and missing font decisions and loads its bold face.

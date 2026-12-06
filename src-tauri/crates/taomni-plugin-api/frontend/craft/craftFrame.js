@@ -66,13 +66,24 @@ export function connectCraft(app, init, fonts) {
     });
     const fontRequests = new Map();
     let fontRequestId = 0;
+    let fontEngineReady, resolveFontEngine, preparedFonts;
+    const fontEngine = new Promise((resolve) => { resolveFontEngine = resolve; });
+    function finishFontEngine(ready) {
+      fontEngineReady = ready;
+      resolveFontEngine(ready);
+    }
     async function loadFont(family, style) {
-      if (fonts.hasDocumentFont(family, fontStyleNames[style])) return true;
+      if (fontEngineReady === false) return false;
+      const prefetched = fontEngineReady === undefined;
+      if (!prefetched && fonts.hasDocumentFont(family, fontStyleNames[style])) return true;
+      if (prefetched) performance.mark("taoffice-document-font-prefetch", { detail: { family, style } });
       const bytes = await new Promise((resolve) => {
         const id = ++fontRequestId;
         fontRequests.set(id, resolve);
         port.postMessage({ type: "font", id, family, style });
       });
+      if (!(await fontEngine)) return false;
+      if (prefetched && fonts.hasDocumentFont(family, fontStyleNames[style])) return true;
       const added = Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
       if (added) performance.mark("taoffice-document-font", { detail: { family, style } });
       return added;
@@ -95,7 +106,8 @@ export function connectCraft(app, init, fonts) {
       try {
         const expected = file.name;
         languageReady = true;
-        await Promise.all([updateLanguage(), fonts && loadCraftFonts(file.fontPlan, loadFont)]);
+        finishFontEngine(true);
+        await Promise.all([updateLanguage(), preparedFonts]);
         canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
         file = null;
         // ready means that the engine accepts bytes. Wait for its active document to change.
@@ -115,7 +127,10 @@ export function connectCraft(app, init, fonts) {
         throw new Error("The editor could not open " + expected);
       } catch (error) { fail(error); }
     });
-    canvas.addEventListener(app + ":failed", (e) => fail(e.detail.error));
+    canvas.addEventListener(app + ":failed", (e) => {
+      finishFontEngine(false);
+      fail(e.detail.error);
+    });
     canvas.addEventListener(app + ":dirty", (e) => {
       if (!revisioned && e.detail.dirty) port.postMessage({ type: "edited" });
     });
@@ -157,8 +172,16 @@ export function connectCraft(app, init, fonts) {
           canvas.toggleAttribute("data-recovery-versions", data.canRestore === true);
           canvas.toggleAttribute("data-recovery-drafts", data.canRecover === true);
           languages = data.languages;
-          file = { name: data.name, bytes: data.bytes, fontPlan: data.fontPlan };
-          await init({ module_or_path: data.wasm });
+          file = { name: data.name, bytes: data.bytes };
+          // Host font reads can overlap WASM startup. Register the faces once the
+          // engine exposes its bundled fonts and before it opens the document.
+          preparedFonts = fonts && loadCraftFonts(data.fontPlan, loadFont);
+          try {
+            await init({ module_or_path: data.wasm });
+          } catch (error) {
+            finishFontEngine(false);
+            throw error;
+          }
         } else if (data.type === "language") {
           languages = data.languages;
           await updateLanguage();
