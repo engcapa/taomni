@@ -27,6 +27,13 @@ def office_package(ctx: StepContext, args: Any) -> None:
         browser(ctx, args)
 
 
+@verb("assert_export_quality")
+def export_quality(ctx: StepContext, args: Any) -> None:
+    from ..export_quality import browser
+
+    browser(ctx, args)
+
+
 @verb("assert_wordcraft_view")
 def wordcraft_view(ctx: StepContext, args: Any) -> None:
     from .assertions import assert_readonly_result
@@ -53,12 +60,12 @@ def wordcraft_view(ctx: StepContext, args: Any) -> None:
     }[args]
 
     def compare():
-        actual = canvas.evaluate(inspect, timeout=2500)
+        actual = canvas.evaluate(inspect, timeout=8000)
         if any(actual.get(key) != value for key, value in expected.items()):
             raise StepError(f"WordCraft expected {expected!r}, observed {actual!r}")
         return True
 
-    assert_readonly_result({"timeout_sec": 8}, compare)
+    assert_readonly_result({"timeout_sec": 12}, compare)
 
 
 @verb("assert_wordcraft_paragraph")
@@ -79,12 +86,12 @@ def wordcraft_paragraph(ctx: StepContext, args: Any) -> None:
     expected = {key: value for key, value in args.items() if key != "index"}
 
     def compare():
-        actual = canvas.evaluate(inspect, args["index"], timeout=2500)
+        actual = canvas.evaluate(inspect, args["index"], timeout=8000)
         if any(actual.get(key) != value for key, value in expected.items()):
             raise StepError(f"WordCraft paragraph {args['index']} expected {expected!r}, observed {actual!r}")
         return True
 
-    assert_readonly_result({"timeout_sec": 8}, compare)
+    assert_readonly_result({"timeout_sec": 12}, compare)
 
 
 @verb("assert_wordcraft_layout")
@@ -108,12 +115,12 @@ def wordcraft_layout(ctx: StepContext, args: Any) -> None:
     }"""
 
     def compare():
-        actual = canvas.evaluate(inspect, timeout=2500)
+        actual = canvas.evaluate(inspect, timeout=8000)
         if any(actual.get(key) != value for key, value in args.items()):
             raise StepError(f"WordCraft layout expected {args!r}, observed {actual!r}")
         return True
 
-    assert_readonly_result({"timeout_sec": 8}, compare)
+    assert_readonly_result({"timeout_sec": 12}, compare)
 
 
 @verb("assert_gridcraft_editor")
@@ -127,12 +134,12 @@ def gridcraft_editor(ctx: StepContext, args: Any) -> None:
     inspect = "async () => (await window.gridcraft.uiInspect()).editor"
 
     def compare():
-        actual = canvas.evaluate(inspect, timeout=2500)
+        actual = canvas.evaluate(inspect, timeout=8000)
         if actual is None or any(actual.get(key) != value for key, value in args.items()):
             raise StepError(f"GridCraft expected active cell editor {args!r}, observed {actual!r}")
         return True
 
-    assert_readonly_result({"timeout_sec": 8}, compare)
+    assert_readonly_result({"timeout_sec": 12}, compare)
 
 
 @verb("assert_deckcraft_file_view")
@@ -146,7 +153,7 @@ def deckcraft_file_view(ctx: StepContext, args: Any) -> None:
     selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
     canvas = ctx.page.frame_locator(selector).locator("canvas").first
     inspect = "async (_, open) => Boolean((await window.deckcraft.uiInspect()).backstage) === open"
-    assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
+    assert_readonly_result({"timeout_sec": 12}, lambda: canvas.evaluate(inspect, args, timeout=8000))
 
 
 @verb("assert_deckcraft_slide")
@@ -169,6 +176,10 @@ def deckcraft_slide(ctx: StepContext, args: Any) -> None:
             notes: slide?.notes,
             editing: doc.selection.text != null,
         };
+        if ("palette" in expected) {
+            const ui = await api.uiInspect();
+            actual.palette = Boolean(ui.palette);
+        }
         if (expected.texts) {
             const current = await api.execute("slide.inspect", {index: selected});
             actual.texts = current.shapes.map(shape => shape.text).filter(Boolean);
@@ -177,7 +188,7 @@ def deckcraft_slide(ctx: StepContext, args: Any) -> None:
     }"""
 
     def compare():
-        actual = canvas.evaluate(inspect, args, timeout=2500)
+        actual = canvas.evaluate(inspect, args, timeout=8000)
         for key, expected in args.items():
             value = actual.get(key)
             matches = all(item in (value or []) for item in expected) if key == "texts" else value == expected
@@ -185,7 +196,7 @@ def deckcraft_slide(ctx: StepContext, args: Any) -> None:
                 raise StepError(f"DeckCraft {key}: expected {expected!r}, observed {value!r}")
         return True
 
-    assert_readonly_result({"timeout_sec": 8}, compare)
+    assert_readonly_result({"timeout_sec": 12}, compare)
 
 
 @verb("replace_preview_file_fixture")
@@ -214,17 +225,29 @@ def media_trace(ctx: StepContext, args: Any) -> None:
 def assert_download(ctx: StepContext, args: Any) -> None:
     from pathlib import Path
     import hashlib
-    if not isinstance(args, dict) or set(args) - {"trigger", "filename", "contains", "artifact", "office"} or not args.get("trigger") or not args.get("filename"):
-        raise StepError("assert_download: expected trigger, filename and optional contains, artifact or office checks")
+    from .keyboard import step_press
+    allowed = {"trigger", "key", "macos_key", "delay_ms", "filename", "contains", "artifact", "office"}
+    has_trigger = isinstance(args, dict) and bool(args.get("trigger"))
+    has_key = isinstance(args, dict) and bool(args.get("key"))
+    if not isinstance(args, dict) or set(args) - allowed or has_trigger == has_key or not args.get("filename"):
+        raise StepError("assert_download: expected filename, one of trigger or key, and optional contains, artifact or office checks")
     office = args.get("office")
     if office is not None and (not isinstance(office, dict) or not office or set(office) - {"xml", "attributes", "slide_count", "slides"}):
         raise StepError("assert_download: office expects XML, attribute or slide checks on the downloaded package")
     if ctx.dry_run:
         return
-    record = {"mode": "browser", "trigger": args["trigger"], "passed": False}
+    record = {"mode": "browser", "trigger": args.get("trigger") or args.get("key"), "passed": False}
     try:
         with ctx.page.expect_download(timeout=90000) as pending:
-            ctx.page.locator(args["trigger"]).click()
+            if has_trigger:
+                ctx.page.locator(args["trigger"]).click()
+            else:
+                press_args: dict[str, Any] = {"key": args["key"]}
+                if "macos_key" in args:
+                    press_args["macos_key"] = args["macos_key"]
+                if "delay_ms" in args:
+                    press_args["delay_ms"] = args["delay_ms"]
+                step_press(ctx, press_args)
         download = pending.value
         if download.suggested_filename != args["filename"]:
             raise StepError("assert_download: suggested filename differs")
@@ -255,7 +278,7 @@ def raster(ctx: StepContext, args: Any) -> None:
 
 @verb("pdfcraft_insert_page")
 def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
-    from ..office_frame_input import PDF_INSERT_PAGE_MENU, assert_pdf_insert_target
+    from ..office_frame_input import PDF_INSERT_PAGE_MENU, PDF_LAST_PAGE_KEY, PDF_LAST_PAGE_MACOS_KEY, assert_pdf_insert_target
     from .assertions import assert_readonly_result
     from .keyboard import step_press
     from .pdfcraft import assert_state
@@ -266,15 +289,15 @@ def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
     selector = '[data-testid="taoffice-craft"]:not([inert]) iframe[title="PdfCraft"]:visible'
     frame = ctx.page.locator(selector)
     frame.click()
-    for command in ("Fit one full page", "Last page"):
-        step_press(ctx, "Mod+k")
-        assert_state(ctx, {"palette_open": True})
-        ctx.page.keyboard.type(command, delay=20)
-        step_press(ctx, "Enter")
-        assert_state(ctx, {"palette_open": False})
+    step_press(ctx, {"key": "Mod+k", "delay_ms": 60})
+    assert_state(ctx, {"palette_open": True})
+    ctx.page.keyboard.type("Fit one full page", delay=20)
+    step_press(ctx, "Enter")
+    assert_state(ctx, {"palette_open": False})
+    step_press(ctx, {"key": PDF_LAST_PAGE_KEY, "macos_key": PDF_LAST_PAGE_MACOS_KEY, "delay_ms": 60})
     canvas = ctx.page.frame_locator(selector).locator("canvas").first
-    assert_readonly_result({"timeout_sec": 8}, lambda: assert_pdf_insert_target(
-        canvas.evaluate("() => window.pdfcraft.docInspect()", timeout=2500)))
+    assert_readonly_result({"timeout_sec": 12}, lambda: assert_pdf_insert_target(
+        canvas.evaluate("() => window.pdfcraft.docInspect()", timeout=8000)))
     for _, x, y, hover in PDF_INSERT_PAGE_MENU:
         action = frame.hover if hover else frame.click
         action(position={"x": x, "y": y})

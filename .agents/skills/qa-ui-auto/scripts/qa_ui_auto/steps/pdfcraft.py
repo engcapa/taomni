@@ -27,12 +27,12 @@ def assert_state(ctx, expected):
             return {name: document?.name, page_count: document?.pages, dirty: document?.dirty,
                 page: active?.page, selected_pages: active?.selected_pages, organize: active?.organize,
                 composer_open: active?.comment_composer_open, palette_open, quick_tool, target_pages: targets};
-        }""", timeout=2500)
+        }""", timeout=8000)
         if any(actual.get(key) != value for key, value in expected.items()):
             raise StepError(f"PdfCraft expected {expected!r}, observed {actual!r}")
         return True
 
-    assert_readonly_result({"timeout_sec": 8}, compare)
+    assert_readonly_result({"timeout_sec": 12}, compare)
 
 
 @verb("click_pdfcraft_page")

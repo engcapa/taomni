@@ -9,9 +9,14 @@ ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
 timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
-- vault_first_run: taoffice-document
-- reload_window: null
+- wait_for: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- click: '[data-testid="vault-init-button"]'
+- fill: {selector: '[data-testid="vault-setup-pw1"]', value: taoffice-document}
+- fill: {selector: '[data-testid="vault-setup-pw2"]', value: taoffice-document}
+- click: '[data-testid="vault-setup-confirm"]'
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}', method: paste}
@@ -76,23 +81,23 @@ verification:
   - id: vault-backed-pdf-draft
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-06]
     requirement: Closing the edited PDF can keep the latest draft and restoring its contents requires an unlocked Vault.
-    actions: [22, 24, 26, 31, 37]
-    results: [25, 28, 36, 38]
+    actions: [27, 29, 31, 36, 42]
+    results: [30, 33, 41, 43]
     checkpoints:
-    - {step: 25, expectation: The close decision starts with focus on Cancel.}
-    - {step: 28, expectation: Keeping a draft preserves the source bytes.}
-    - {step: 36, expectation: Reopening selects the read-only preview action.}
-    - {step: 38, expectation: The locked Vault rejects the request to resume the PDF.}
+    - {step: 30, expectation: The close decision starts with focus on Cancel.}
+    - {step: 33, expectation: Keeping a draft preserves the source bytes.}
+    - {step: 41, expectation: Reopening selects the read-only preview action.}
+    - {step: 43, expectation: The locked Vault rejects the request to resume the PDF.}
   - id: recover-and-save-pdf-original
     ui_standard: [UI-DLG-04, UI-FBK-03]
     requirement: Unlocking the Vault lets the user resume the stored revision and save the page edit to the original PDF.
-    actions: [46, 51, 53, 54]
-    results: [52, 55, 56, 60]
+    actions: [51, 56, 58, 59]
+    results: [57, 60, 61, 65]
     checkpoints:
-    - {step: 52, expectation: The restored PDF has unsaved changes relative to the original.}
-    - {step: 55, expectation: The acknowledged original save closes the recovered editor.}
-    - {step: 56, expectation: Independent parsing finds the appended blank page and the original page order.}
-    - {step: 60, expectation: Reopening the original prompts for no recovery after the saved revision.}
+    - {step: 57, expectation: The restored PDF has unsaved changes relative to the original.}
+    - {step: 60, expectation: The acknowledged original save closes the recovered editor.}
+    - {step: 61, expectation: Independent parsing finds the appended blank page and the original page order.}
+    - {step: 65, expectation: Reopening the original prompts for no recovery after the saved revision.}
   native:
   - {check: Vault-gated recovery and original-path readback, method: automated, reason: "The signed module keeps a draft, checks the actual Vault lock and commits and verifies the original PDF."}
   visual:

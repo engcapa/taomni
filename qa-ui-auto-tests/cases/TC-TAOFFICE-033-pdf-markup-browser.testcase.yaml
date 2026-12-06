@@ -31,7 +31,7 @@ steps:
 - click_pdfcraft_page: {page: 1, x: 0.6, y: 0.32}
 - assert_pdfcraft_state: &composer {composer_open: true}
 - type: {text: Check contract totals, delay_ms: 20}
-- press: &post Mod+Enter
+- press: &post {key: Mod+Enter, delay_ms: 60}
 - assert_pdfcraft_state: &posted {composer_open: false, dirty: true}
 - assert_focus_on: &frame '[data-testid="taoffice-craft"] iframe'
 - press: *commands
@@ -65,15 +65,18 @@ steps:
 - assert_pdfcraft_state: {target_pages: [1]}
 - click: {selector: *frame, position: {x: 99, y: 234}}
 - assert_pdfcraft_state: {page_count: 1, dirty: true}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
 - assert_download:
-    trigger: '[data-testid="viewer-close-save"]'
+    key: Mod+Shift+s
+    delay_ms: 60
     filename: report - copy.pdf
     artifact: pdfcraft-single-page-review
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
 - wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - wait_for: {selector: *frame, state: detached}
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -82,7 +85,7 @@ verification:
     ui_standard: [UI-FOC-02, UI-KEY-02]
     requirement: Post notes with the keyboard on the active report page and undo the second note from the same canvas.
     actions: [21, 24, 33, 36, 38]
-    results: [22, 25, 26, 34, 37, 39, 58]
+    results: [22, 25, 26, 34, 37, 39, 56]
     checkpoints:
     - {step: 22, expectation: The first anchored note opens its composer on the report page.}
     - {step: 25, expectation: Posting the first note closes the composer and marks the report dirty.}
@@ -90,24 +93,25 @@ verification:
     - {step: 34, expectation: The second anchor opens a new note composer.}
     - {step: 37, expectation: Posting the second note closes its composer.}
     - {step: 39, expectation: The keyboard remains on the active canvas after Undo.}
-    - {step: 58, expectation: The saved page has exactly the first sticky note.}
+    - {step: 56, expectation: The exported copy has exactly the first sticky note.}
   - id: assemble-and-save-review
     ui_standard: [UI-DLG-09]
-    requirement: Rotate and move the report page before removing the appendix and saving a PDF copy from the close decision.
-    actions: [43, 47, 49, 54, 56, 58]
-    results: [44, 46, 50, 53, 55, 57, 58, 59, 60, 61, 62]
+    requirement: Rotate and move the report page before removing the appendix, exporting a PDF copy and discarding original changes on close.
+    actions: [43, 47, 49, 54, 56, 59, 61]
+    results: [44, 46, 50, 53, 55, 56, 57, 58, 60, 62, 63, 64]
     checkpoints:
     - {step: 44, expectation: Organize pages displays the two source pages.}
     - {step: 46, expectation: Page one is the target for rotation and movement.}
     - {step: 50, expectation: The selected report moves to slot two.}
     - {step: 53, expectation: The appendix in slot one is the deletion target.}
     - {step: 55, expectation: One edited page remains.}
-    - {step: 57, expectation: The close dialog offers to save the current edit.}
-    - {step: 58, expectation: Independent PDF parsing finds only the rotated report page and its first sticky note.}
-    - {step: 59, expectation: The close dialog disappears after the export.}
-    - {step: 60, expectation: PdfCraft releases the saved document.}
-    - {step: 61, expectation: The original PDF retains its input digest.}
-    - {step: 62, expectation: The review completes without runtime errors.}
+    - {step: 56, expectation: Independent PDF parsing finds only the rotated report page and its first sticky note.}
+    - {step: 57, expectation: Exporting a copy leaves the original PDF digest intact.}
+    - {step: 58, expectation: Exporting a copy preserves the unsaved tab indicator on the original.}
+    - {step: 60, expectation: Closing the dirty tab prompts for a close decision.}
+    - {step: 62, expectation: Discarding edits dismisses the close dialog.}
+    - {step: 63, expectation: PdfCraft releases the closed document.}
+    - {step: 64, expectation: The review completes without runtime errors.}
   visual:
   - {check: Reordered PDF pages, method: automated, reason: Retain the page grid at the point where the rotated report moves after the appendix.}
   native:

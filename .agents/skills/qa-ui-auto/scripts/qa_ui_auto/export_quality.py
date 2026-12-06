@@ -258,3 +258,23 @@ def native(ctx, args):
     result = inspect_quality(path, args["kind"])
     (ctx.case_dir / (args["kind"] + "-quality.json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return "Independent export quality matched: " + args["kind"]
+
+
+def browser(ctx, args):
+    if not isinstance(args, dict) or set(args) != {"path", "kind"} or args["kind"] not in EXPORT_KINDS:
+        raise StepError("assert_export_quality expects a path and a supported artifact kind")
+    if getattr(ctx, "dry_run", False):
+        return
+    manifest = json.loads((ctx.case_dir / "file-open-fixture.json").read_text(encoding="utf-8"))
+    root = manifest.get("root", "").rstrip("/")
+    target = str(args["path"])
+    if manifest.get("mode") != "browser" or not root or not target.startswith(root + "/"):
+        raise StepError("Browser export quality assertions require a path under the browser fixture root")
+    content = ctx.page.evaluate("""async (path) => {
+        const { vfsReadBytes } = await import('/src/stubs/localVfs.ts');
+        return Array.from(new Uint8Array(await vfsReadBytes(path)));
+    }""", target)
+    temp = ctx.case_dir / f"vfs-{ctx.step_index}-{Path(target).name}"
+    temp.write_bytes(bytes(content))
+    result = inspect_quality(temp, args["kind"])
+    (ctx.case_dir / (args["kind"] + "-quality.json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

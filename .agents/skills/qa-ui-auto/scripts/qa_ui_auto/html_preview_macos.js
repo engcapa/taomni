@@ -53,7 +53,8 @@ if (action === "hover") {
   events.keystroke(action === "open-document" ? "o" : "s", {using: action === "copy" ? ["command down", "shift down"] : "command down"});
 } else if (action === "keys") {
   if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
-  const codes = {"[": 33, "]": 30, Enter: 36, Tab: 48, Escape: 53, F10: 109, Home: 115, End: 119, F2: 120,
+  const codes = {"[": 33, "]": 30, Enter: 36, Tab: 48, Space: 49, Backspace: 51, Escape: 53, F10: 109,
+    Home: 115, PageUp: 116, Delete: 117, End: 119, F2: 120, PageDown: 121,
     ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126};
   const modifiers = {Meta: "command down", Alt: "option down", Control: "control down", Shift: "shift down"};
   for (const chord of JSON.parse(read("QA_WEBVIEW_KEYS"))) {

@@ -678,9 +678,11 @@
           }
         },
         "assert_craft_canvas_text": {
-          "type": "object", "additionalProperties": false, "required": ["contains", "name"],
+          "type": "object", "additionalProperties": false, "required": ["name"],
+          "oneOf": [{"required": ["contains"]}, {"required": ["pattern"]}],
           "properties": {
             "contains": {"type": "string", "minLength": 1},
+            "pattern": {"type": "string", "minLength": 1},
             "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
             "language": {"enum": ["eng", "chi_sim"]},
             "region": {
@@ -693,7 +695,15 @@
             }
           }
         },
-        "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
+        "click_craft_canvas_text": {
+          "type": "object", "additionalProperties": false, "required": ["contains", "name"],
+          "properties": {
+            "contains": {"type": "string", "minLength": 1},
+            "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
+            "language": {"enum": ["eng", "chi_sim"]},
+            "region": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/region"}
+          }
+        },
         "pdfcraft_insert_page": {"type": "null"},
         "assert_pdfcraft_state": {
           "type": "object", "minProperties": 1, "additionalProperties": false,
@@ -762,7 +772,8 @@
             "layout": {"type": "string", "minLength": 1},
             "notes": {"type": "string"},
             "texts": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-            "editing": {"type": "boolean"}
+            "editing": {"type": "boolean"},
+            "palette": {"type": "boolean"}
           }
         },
         "fail_next_craft_runtime": {"type": "null"},
@@ -825,9 +836,13 @@
         "assert_drawio_preview": {"enum": ["live", "split"]},
         "assert_drawio_roundtrip": {"enum": ["download", "save"]},
         "assert_download": {
-          "type": "object", "additionalProperties": false, "required": ["trigger", "filename"],
+          "type": "object", "additionalProperties": false, "required": ["filename"],
+          "oneOf": [{"required": ["trigger"]}, {"required": ["key"]}],
           "properties": {
             "trigger": {"$ref": "#/$defs/selector"},
+            "key": {"type": "string", "minLength": 1},
+            "macos_key": {"type": "string", "minLength": 1},
+            "delay_ms": {"type": "integer", "minimum": 0, "maximum": 1000},
             "filename": {"type": "string", "minLength": 1},
             "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-single-page-review", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
             "office": {
@@ -3106,6 +3121,11 @@
             },
             "selector": {
               "$ref": "#/$defs/selector"
+            },
+            "delay_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
             }
           }
         }
@@ -4202,6 +4222,11 @@
           "properties": {
             "selector": {
               "$ref": "#/$defs/selector"
+            },
+            "delay_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
             }
           }
         }

@@ -1,0 +1,133 @@
+"""Unit tests for Craft OCR, macOS keycode coverage, and PDF page navigation helpers."""
+from __future__ import annotations
+
+import io
+from pathlib import Path
+import re
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+from PIL import Image
+import yaml
+
+from qa_ui_auto import craft_canvas_text, export_quality
+from qa_ui_auto.steps import StepError
+
+
+class CraftCanvasTextTests(unittest.TestCase):
+    def test_text_center_rejects_plain_text_without_level_header(self) -> None:
+        with self.assertRaises(StepError):
+            craft_canvas_text.text_center("File\nHome\nSlide Show\n", "Slide Show")
+
+    def test_text_center_parses_tsv_and_finds_unique_phrase(self) -> None:
+        tsv = "\n".join([
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "5\t1\t1\t1\t1\t1\t100\t40\t60\t20\t95\tSlide",
+            "5\t1\t1\t1\t1\t2\t170\t40\t70\t20\t95\tShow",
+        ])
+        self.assertEqual(craft_canvas_text.text_center(tsv, "Slide Show"), (170.0, 50.0))
+
+    def test_click_uses_explicit_tsv_config_flags_and_maps_padded_region_coords(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp)
+            ctx = MagicMock(case_dir=case_dir, dry_run=False)
+            ctx.session.execute.return_value = {
+                "left": 100.0, "top": 50.0, "right": 900.0, "bottom": 650.0,
+                "width": 1000.0, "height": 700.0,
+            }
+
+            def save_shot(path: Path) -> None:
+                Image.new("RGB", (2000, 1400), color=(240, 240, 240)).save(path)
+
+            ctx.session.screenshot.side_effect = save_shot
+            # Region: x=10, y=20, width=100, height=30 -> sx=2, sy=2, scale=4, pad=16
+            # Click at crop center: (16 + 400, 16 + 120) -> frame relative x=10+50=60, y=20+15=35
+            tsv = "\n".join([
+                "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+                "5\t1\t1\t1\t1\t1\t396\t126\t40\t20\t95\t100%",
+            ])
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", return_value=tsv) as run_ocr, \
+                 patch("qa_ui_auto.craft_canvas_input.point") as click_point:
+                result = craft_canvas_text.click(ctx, {
+                    "name": "word-view-100",
+                    "contains": "100%",
+                    "region": {"x": 10, "y": 20, "width": 100, "height": 30},
+                })
+            self.assertIn("100%", result)
+            cmd = run_ocr.call_args.args[0]
+            self.assertNotIn("tsv", cmd)
+            self.assertIn("-c", cmd)
+            self.assertIn("tessedit_create_tsv=1", cmd)
+            self.assertIn("tessedit_create_txt=0", cmd)
+            click_point.assert_called_once_with(ctx, {"x": 60, "y": 35})
+
+    def test_verify_supports_regex_pattern_with_backreference(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp)
+            ctx = MagicMock(case_dir=case_dir, dry_run=False)
+            ctx.session.execute.return_value = {
+                "left": 0.0, "top": 0.0, "right": 800.0, "bottom": 600.0,
+                "width": 800.0, "height": 600.0,
+            }
+            ctx.session.screenshot.side_effect = lambda p: Image.new("RGB", (800, 600), color="white").save(p)
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", return_value="Page 5 of 5 1259 words\n"):
+                result = craft_canvas_text.verify(ctx, {
+                    "name": "word-contract-final-page",
+                    "pattern": r"Page ([4-9]) of \1",
+                    "region": {"x": 0, "y": -28, "width": 135, "height": 28},
+                })
+            self.assertIn("Page 5 of 5", result)
+
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", return_value="Page 1 of 5 1259 words\n"), \
+                 patch("qa_ui_auto.craft_canvas_text.time.sleep"):
+                with self.assertRaises(StepError):
+                    craft_canvas_text.verify(ctx, {
+                        "name": "word-contract-mismatch",
+                        "pattern": r"Page ([4-9]) of \1",
+                        "region": {"x": 0, "y": -28, "width": 135, "height": 28},
+                    })
+
+
+class MacosKeycodeCoverageTests(unittest.TestCase):
+    def test_all_yaml_craft_canvas_keys_are_supported_on_macos(self) -> None:
+        root = Path(__file__).resolve().parents[4]
+        script = (Path(__file__).resolve().parent / "qa_ui_auto" / "html_preview_macos.js").read_text(encoding="utf-8")
+        match = re.search(r"const codes\s*=\s*\{([^}]+)\}", script)
+        self.assertIsNotNone(match, "Expected codes table in html_preview_macos.js")
+        supported = set(re.findall(r'"?([A-Za-z0-9\[\]]+)"?\s*:\s*\d+', match.group(1)))
+        self.assertTrue({"Space", "Backspace", "Delete", "PageUp", "PageDown", "F10", "Home", "End"} <= supported)
+
+        for case_file in sorted((root / "qa-ui-auto-tests" / "cases").glob("*.testcase.yaml")):
+            data = yaml.safe_load(case_file.read_text(encoding="utf-8"))
+            for step in data.get("steps", []):
+                if "craft_canvas_keys" not in step:
+                    continue
+                args = step["craft_canvas_keys"]
+                chords = args.get("macos_keys", args.get("keys", []))
+                for chord in chords:
+                    key = chord.split("+")[-1]
+                    if not re.fullmatch(r"[A-Za-z0-9]", key):
+                        self.assertIn(key, supported, f"{case_file.name} uses unsupported macOS key {key!r}")
+
+
+class BrowserExportQualityTests(unittest.TestCase):
+    def test_browser_reads_vfs_bytes_and_runs_inspect_quality(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp)
+            (case_dir / "file-open-fixture.json").write_text(
+                '{"mode": "browser", "root": "/qa/root", "files": {"report.pdf": "abc"}}',
+                encoding="utf-8",
+            )
+            ctx = MagicMock(case_dir=case_dir, step_index=46, dry_run=False)
+            ctx.page.evaluate.return_value = list(b"%PDF-1.4\n")
+            with patch("qa_ui_auto.export_quality.inspect_quality", return_value={"pages": ["a", "b", ""]}) as inspect:
+                export_quality.browser(ctx, {"path": "/qa/root/report.pdf", "kind": "pdfcraft-inserted-page"})
+            inspect.assert_called_once()
+            saved = case_dir / "vfs-46-report.pdf"
+            self.assertEqual(saved.read_bytes(), b"%PDF-1.4\n")
+            self.assertTrue((case_dir / "pdfcraft-inserted-page-quality.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,19 +2,23 @@
 from collections import defaultdict
 from csv import DictReader
 import json
+import re
 import subprocess
 import time
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .craft_menu_input import SELECTOR
 from .steps import StepError
 
 
 def text_center(tsv, expected):
+    reader = DictReader(tsv.splitlines(), delimiter="\t")
+    if not reader.fieldnames or "level" not in reader.fieldnames:
+        raise StepError("Tesseract did not return TSV output with a level column")
     lines = defaultdict(list)
-    for row in DictReader(tsv.splitlines(), delimiter="\t"):
-        if row["level"] == "5" and (row["text"] or "").strip():
+    for row in reader:
+        if row.get("level") == "5" and (row.get("text") or "").strip():
             key = (row["block_num"], row["par_num"], row["line_num"])
             lines[key].append(row)
     expected = expected.casefold().split()
@@ -39,13 +43,24 @@ def click(ctx, args):
 
 
 def verify(ctx, args, *, click_text=False):
-    if not isinstance(args, dict) or set(args) - {"contains", "name", "language", "region"}:
-        raise StepError("assert_craft_canvas_text expects contains, name and optional language and region")
-    expected, name = args.get("contains"), args.get("name")
+    allowed = {"contains", "name", "language", "region"} if click_text else {"contains", "pattern", "name", "language", "region"}
+    if not isinstance(args, dict) or set(args) - allowed:
+        raise StepError("assert_craft_canvas_text expects contains or pattern, name and optional language and region")
+    expected, pattern_text, name = args.get("contains"), args.get("pattern"), args.get("name")
     language = args.get("language", "eng")
     region = args.get("region")
-    if not isinstance(expected, str) or not expected.strip() or not isinstance(name, str) or not name.replace("-", "").isalnum():
-        raise StepError("Expected sample text and a simple artifact name")
+    if click_text:
+        if not isinstance(expected, str) or not expected.strip():
+            raise StepError("click_craft_canvas_text expects non-empty contains text")
+        compiled = None
+    else:
+        has_contains = isinstance(expected, str) and bool(expected.strip())
+        has_pattern = isinstance(pattern_text, str) and bool(pattern_text.strip())
+        if has_contains == has_pattern:
+            raise StepError("assert_craft_canvas_text expects exactly one of contains or pattern")
+        compiled = re.compile(pattern_text, re.IGNORECASE) if has_pattern else None
+    if not isinstance(name, str) or not name.replace("-", "").isalnum():
+        raise StepError("Expected a simple artifact name")
     if language not in {"eng", "chi_sim"}:
         raise StepError("Unknown Craft OCR language")
     if region is not None and (not isinstance(region, dict) or set(region) != {"x", "y", "width", "height"}
@@ -72,6 +87,8 @@ def verify(ctx, args, *, click_text=False):
         if not (left <= x and top <= y and x + region["width"] <= right and y + region["height"] <= bottom):
             raise StepError("Craft OCR region must fit inside the visible frame")
         left, top, right, bottom = x, y, x + region["width"], y + region["height"]
+    scale = 4 if region is not None else 2
+    pad = 16 if region is not None else 0
     path = ctx.case_dir / f"{name}.png"
     for attempt in range(3):
         session.screenshot(path)
@@ -81,10 +98,16 @@ def verify(ctx, args, *, click_text=False):
             if region is not None:
                 sample = sample.convert("L")
             crop = path.with_suffix(".crop.png")
-            sample.resize((sample.width * 2, sample.height * 2), Image.Resampling.LANCZOS).save(crop)
+            resized = sample.resize((sample.width * scale, sample.height * scale), Image.Resampling.LANCZOS)
+            if pad:
+                fill = resized.getpixel((0, 0)) if resized.width and resized.height else 255
+                resized = ImageOps.expand(resized, border=pad, fill=fill)
+            resized.save(crop)
         command = ["tesseract", str(crop), "stdout", "-l", language, "--psm", "6" if region is not None else "11"]
         if click_text:
-            command.append("tsv")
+            # Explicit config variables avoid depending on external tessdata/configs/tsv
+            # when hosted runners point TESSDATA_PREFIX at pinned .traineddata files.
+            command.extend(["-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0"])
         text = subprocess.check_output(command, encoding="utf-8", timeout=15)
         path.with_suffix(".tsv" if click_text else ".txt").write_text(text, encoding="utf-8")
         if click_text:
@@ -92,13 +115,18 @@ def verify(ctx, args, *, click_text=False):
             if location:
                 from .craft_canvas_input import point
                 x, y = location
-                point(ctx, {"x": round(left - bounds["left"] + x / (sx * 2)),
-                            "y": round(top - bounds["top"] + y / (sy * 2))})
+                point(ctx, {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)),
+                            "y": round(top - bounds["top"] + (y - pad) / (sy * scale))})
                 return f"Clicked {expected!r} on the installed editor canvas"
+        elif compiled is not None:
+            normalized = " ".join(text.split())
+            if compiled.search(normalized):
+                return f"Matched {pattern_text!r} on the installed editor canvas: {normalized}"
         elif "".join(expected.split()).casefold() in "".join(text.split()).casefold():
             return f"Read {expected!r} on the installed editor canvas"
         if attempt < 2:
             time.sleep(0.25)
     if click_text:
         raise StepError(f"Expected one visible {expected!r} on the installed editor canvas. See {name}.tsv.")
-    raise StepError(f"Did not read {expected!r} on the installed editor canvas: {text.strip()}")
+    target_desc = repr(pattern_text) if compiled is not None else repr(expected)
+    raise StepError(f"Did not read {target_desc} on the installed editor canvas: {text.strip()}")

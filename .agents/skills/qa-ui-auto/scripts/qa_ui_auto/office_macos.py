@@ -84,15 +84,20 @@ def edit(ctx, app, second=False):
 
 
 def insert_page(ctx):
+    from . import craft_canvas_input
     from .office_frame_input import PDF_LAST_PAGE_MACOS_KEY
     window = OfficeWindow(ctx, CRAFT)
     window.input(window.box["w"] / 2, window.box["h"] / 2)
+    window.input(1, 1, "keys", chords=["Meta+k"])
+    craft_canvas_input.paste(ctx, "Fit one full page")
+    time.sleep(0.15)
+    window.input(1, 1, "keys", chords=["Enter"])
     window.input(1, 1, "keys", chords=[PDF_LAST_PAGE_MACOS_KEY])
     window.input(25, 29)
     for label, stage in [("Edit", "edit"), ("Pages", "pages"), ("Insert blank page", "insert")]:
         p = window.label("pdfcraft-" + stage, label, lambda x, y: y > 42)
         window.input(*p, "click" if stage == "insert" else "hover")
-    return "Navigated to the last page and chose Insert blank page from Edit → Pages"
+    return "Switched to single-page fit, navigated to the last page and chose Insert blank page from Edit → Pages"
 
 
 def diagram_geometry(ctx):
