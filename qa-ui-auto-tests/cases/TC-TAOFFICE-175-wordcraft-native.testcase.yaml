@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-175
 title: Open VariousPictures.docx with the signed WordCraft editor and save edits through the toolbar and system shortcut
-description: Install the offline editor, open a real Office file, cancel Save As, save to the opened file and reopen the package from disk.
+description: Install the offline editor, save and reopen an edited DOCX, and export a PDF while retaining the draft and source bytes.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-word, craft, native-boundary]
@@ -85,6 +85,18 @@ steps:
 - native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-VariousPictures.docx'}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"]', contains: 'second-VariousPictures.docx'}
+- craft_canvas_point: {x: 325, y: 350}
+- craft_canvas_keys: {keys: [Control+Home, End], macos_keys: [Meta+Home, Meta+ArrowRight]}
+- craft_canvas_paste: ' PDF draft'
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: wordcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 220, height: 160}}
+- click_craft_canvas_text: {name: wordcraft-export-page, contains: Export, region: {x: 0, y: 0, width: 210, height: 500}}
+- click_craft_canvas_text: {name: wordcraft-pdf-format, contains: PDF document, region: {x: 170, y: 0, width: 610, height: 290}}
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/draft-word.pdf'}
+- assert_export_quality: {path: '${fixture.file_open_root}/draft-word.pdf', kind: craft-document-pdf}
+- assert_visible: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/second-VariousPictures.docx', sha256: '${fixture.craft_source_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -125,6 +137,16 @@ verification:
     - {step: 61, expectation: The second path adds a second workspace tab and opens its document.}
     - {step: 63, expectation: Switching back restores the first editor and its saved state.}
     - {step: 67, expectation: Opening the same path again selects its existing titled tab.}
+  - id: pdf-export-preserves-draft
+    ui_standard: [UI-DLG-04, UI-MNU-05]
+    requirement: File Export writes a separate, readable PDF while the Word document retains its pending edit.
+    actions: [70, 72, 73, 74, 75, 76]
+    results: [71, 77, 78, 79]
+    checkpoints:
+    - {step: 71, expectation: The second Word document has a pending edit.}
+    - {step: 77, expectation: An independent PDF reader finds content in the published file.}
+    - {step: 78, expectation: The source Word tab stays dirty after exporting.}
+    - {step: 79, expectation: The selected DOCX retains its input bytes.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:

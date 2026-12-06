@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-176
 title: Save copies of a protected Excel workbook and keep its source intact
-description: Install the offline editor, open the complex Office fixture, cancel the system chooser and verify two saved copies and the unchanged source.
+description: Install the offline editor, verify two workbook copies, and export a PDF while retaining the draft and source bytes.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-excel, craft, native-boundary]
@@ -104,6 +104,16 @@ steps:
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
+- craft_edit: gridcraft
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: gridcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 220, height: 160}}
+- click_craft_canvas_text: {name: gridcraft-export-page, contains: Export, region: {x: 0, y: 0, width: 210, height: 500}}
+- click_craft_canvas_text: {name: gridcraft-create-pdf, contains: Create PDF, region: {x: 170, y: 0, width: 640, height: 380}}
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/draft-sales.pdf'}
+- assert_export_quality: {path: '${fixture.file_open_root}/draft-sales.pdf', kind: craft-document-pdf}
+- assert_visible: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_source_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -155,6 +165,16 @@ verification:
     - {step: 77, expectation: A subsequent edit re-registers the unsaved state.}
     - {step: 80, expectation: Undoing that edit releases the close guard.}
     results: [20, 42, 55, 77, 80]
+  - id: pdf-export-preserves-draft
+    ui_standard: [UI-DLG-04, UI-MNU-05]
+    requirement: Create PDF writes a separate, readable PDF while the active workbook retains its pending edit.
+    actions: [81, 83, 84, 85, 86, 87]
+    results: [82, 88, 89, 90]
+    checkpoints:
+    - {step: 82, expectation: The active workbook has a pending cell edit.}
+    - {step: 88, expectation: An independent PDF reader finds content in the published file.}
+    - {step: 89, expectation: The active Excel tab stays dirty after exporting.}
+    - {step: 90, expectation: The protected XLSX retains its input bytes.}
   native:
   - {check: Protected source and independent outputs, method: automated, reason: Inspect both saved packages and compare the exact source bytes.}
   visual:
