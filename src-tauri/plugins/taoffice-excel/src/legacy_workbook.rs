@@ -4,7 +4,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
-use calamine::{Data, DataRef, Ods, Reader, Xls, Xlsb, open_workbook_from_rs};
+use calamine::{Data, DataRef, Ods, Range, Reader, Xls, Xlsb, open_workbook_from_rs};
 use serde::Deserialize;
 use taomni_plugin_api::RpcError;
 
@@ -22,6 +22,7 @@ mod xlsb_budget;
 
 const MAX_EAGER_CELLS: usize = 500_000;
 const MAX_EAGER_TEXT: usize = 16 * 1024 * 1024;
+const MAX_CACHED_SHEET_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SHEETS: usize = 256;
 const OPEN_ERROR: &str =
     "This preview could not read the workbook. Check the file format, encryption or damage.";
@@ -43,6 +44,12 @@ enum LegacyFile {
 pub(crate) struct LegacyWorkbook {
     file: LegacyFile,
     sheets: Vec<String>,
+    cached_sheet: Option<(String, EagerSheet)>,
+}
+
+struct EagerSheet {
+    values: Range<Data>,
+    formulas: Range<String>,
 }
 
 fn decode<T>(operation: impl FnOnce() -> Result<T, RpcError>) -> Result<T, RpcError> {
@@ -105,7 +112,11 @@ impl LegacyWorkbook {
                 }
             };
             check_current()?;
-            Ok(Self { file, sheets })
+            Ok(Self {
+                file,
+                sheets,
+                cached_sheet: None,
+            })
         })
     }
 
@@ -129,13 +140,33 @@ impl LegacyWorkbook {
             ));
         }
         check_current()?;
-        let window = decode(|| match &mut self.file {
-            LegacyFile::Xls(file) => eager_window(file, name, row, column),
-            LegacyFile::Xlsb(file) => xlsb_window(file, name, row, column, &mut check_current),
-            LegacyFile::Ods(file) => eager_window(file, name, row, column),
-        })?;
-        check_current()?;
-        Ok(window)
+        decode(|| {
+            if let LegacyFile::Xlsb(file) = &mut self.file {
+                let window = xlsb_window(file, name, row, column, &mut check_current)?;
+                check_current()?;
+                return Ok(window);
+            }
+            if let Some((cached_name, sheet)) = &self.cached_sheet
+                && cached_name == name
+            {
+                let window = sheet.window(row, column);
+                check_current()?;
+                return Ok(window);
+            }
+            self.cached_sheet = None;
+            let sheet = match &mut self.file {
+                LegacyFile::Xls(file) => EagerSheet::load(file, name),
+                LegacyFile::Ods(file) => EagerSheet::load(file, name),
+                LegacyFile::Xlsb(_) => unreachable!("handled by the streaming reader"),
+            }?;
+            let window = sheet.window(row, column);
+            let cacheable = sheet.estimated_bytes() <= MAX_CACHED_SHEET_BYTES;
+            check_current()?;
+            if cacheable {
+                self.cached_sheet = Some((name.to_owned(), sheet));
+            }
+            Ok(window)
+        })
     }
 }
 
@@ -148,41 +179,61 @@ fn format_data(value: &Data) -> (String, bool) {
     }
 }
 
-fn eager_window<R: Read + Seek>(
-    file: &mut impl Reader<R>,
-    name: &str,
-    start_row: u32,
-    start_column: u32,
-) -> Result<SheetWindow, RpcError> {
-    let values = file
-        .worksheet_range(name)
-        .map_err(|_| invalid(OPEN_ERROR))?;
-    let formulas = file
-        .worksheet_formula(name)
-        .map_err(|_| invalid(OPEN_ERROR))?;
-    let end = values.end().into_iter().chain(formulas.end());
-    let (rows, columns) = end.fold((1, 1), |(rows, columns), (row, column)| {
-        (rows.max(row + 1), columns.max(column + 1))
-    });
-    let mut cells = Vec::new();
-    for row in start_row..(start_row + WINDOW_ROWS).min(rows) {
-        for column in start_column..(start_column + WINDOW_COLUMNS).min(columns) {
-            let value = values
-                .get_value((row, column))
-                .map_or_else(|| (String::new(), false), format_data);
-            let formula = formulas
-                .get_value((row, column))
-                .map(String::as_str)
-                .map(|formula| {
-                    formula
-                        .strip_prefix("of:=")
-                        .or_else(|| formula.strip_prefix("oooc:="))
-                        .unwrap_or(formula)
-                });
-            cells.extend(Cell::read_only(row, column, value, formula));
-        }
+impl EagerSheet {
+    fn load<R: Read + Seek>(file: &mut impl Reader<R>, name: &str) -> Result<Self, RpcError> {
+        let values = file
+            .worksheet_range(name)
+            .map_err(|_| invalid(OPEN_ERROR))?;
+        let formulas = file
+            .worksheet_formula(name)
+            .map_err(|_| invalid(OPEN_ERROR))?;
+        Ok(Self { values, formulas })
     }
-    Ok(SheetWindow::read_only(rows, columns, cells))
+
+    fn estimated_bytes(&self) -> usize {
+        let values = self.values.cells().map(|(_, _, value)| {
+            size_of::<Data>()
+                + match value {
+                    Data::String(text) | Data::DateTimeIso(text) | Data::DurationIso(text) => {
+                        text.capacity()
+                    }
+                    _ => 0,
+                }
+        });
+        let formulas = self
+            .formulas
+            .cells()
+            .map(|(_, _, text)| size_of::<String>() + text.capacity());
+        values.chain(formulas).sum()
+    }
+
+    fn window(&self, start_row: u32, start_column: u32) -> SheetWindow {
+        let end = self.values.end().into_iter().chain(self.formulas.end());
+        let (rows, columns) = end.fold((1, 1), |(rows, columns), (row, column)| {
+            (rows.max(row + 1), columns.max(column + 1))
+        });
+        let mut cells = Vec::new();
+        for row in start_row..(start_row + WINDOW_ROWS).min(rows) {
+            for column in start_column..(start_column + WINDOW_COLUMNS).min(columns) {
+                let value = self
+                    .values
+                    .get_value((row, column))
+                    .map_or_else(|| (String::new(), false), format_data);
+                let formula = self
+                    .formulas
+                    .get_value((row, column))
+                    .map(String::as_str)
+                    .map(|formula| {
+                        formula
+                            .strip_prefix("of:=")
+                            .or_else(|| formula.strip_prefix("oooc:="))
+                            .unwrap_or(formula)
+                    });
+                cells.extend(Cell::read_only(row, column, value, formula));
+            }
+        }
+        SheetWindow::read_only(rows, columns, cells)
+    }
 }
 
 fn xlsb_window(

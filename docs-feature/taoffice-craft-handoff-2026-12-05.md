@@ -2,9 +2,10 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.33、0.4.51、0.3.42、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.33、0.4.52、0.3.42、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。
 
-- 评审 P1-2。共享 PDF 启动失败后释放失败的 iframe、消息渠道和请求。重试可在工作区内重建运行时，各文档保留自己的标签。启动、切换、保存和运行错误各有对应操作。语言失败时保留画布，另存失败保留当前草稿，独立 PDF 继续使用其现有菜单。Browser 187 注入一次 WASM 启动故障后再用 Enter 重试，并检查可用画布和错误提示。Native 178 复验签名模块、多文档和系统另存。
+- 评审 P1-4。XLS 和 ODS 读取视口时，Calamine 会克隆工作表的值和公式。每个工作簿现在保留一张活动表，估算缓存上限为 64 MiB。050 增加 ODS 远端窗口和返回后的数值、公式核对。Excel 宿主 17 项单测通过。SDK 当前将业务请求送到单个 worker，跨工作簿并发仍需解除该串行点并测量延迟。
+- 评审 P1-2。共享 PDF 启动失败后释放失败的 iframe、消息渠道和请求。重试可在工作区内重建运行时，各文档保留自己的标签。启动、切换、保存和运行错误各有对应操作。语言失败时保留画布，另存失败保留当前草稿，独立 PDF 继续使用其现有菜单。Browser 187 注入一次 WASM 启动故障后再用 Enter 重试，并检查可用画布和错误提示。Native 178 复验签名模块、多文档和系统另存。固定 PdfCraft WASM 编译检查及 13 项专项单测通过。[PDF 三端运行](https://github.com/engcapa/taomni/actions/runs/47597663827)
 
 - WordCraft 和 DeckCraft 以文档 ID 和引擎修订关联原路径保存、取消和自动草稿。Word 066/067 覆盖恢复，PPT 177/189 覆盖撤销解除关闭保护、保留后恢复在第二个文档中的编辑，以及独立读回保存件的页数和媒体。DeckCraft 固定源码通过 WASM `cargo check`，补丁重新应用后与生产构建读取的 diff 逐字节一致。共享 Craft 和 PDF 的 12 项前端单测通过。候选 `ed6597f498047318cf608fa868a4ce05bc3bcd78` 已提交三端验证。[Word 草稿提交](https://github.com/engcapa/taomni/commit/a8fcd1dd6) · [DeckCraft 三端运行](https://github.com/engcapa/taomni/actions/runs/47596064435)
 

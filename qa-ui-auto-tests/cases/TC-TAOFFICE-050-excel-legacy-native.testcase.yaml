@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, crash-regression, file-open, taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-TAB-02]
+ui_standard: [UI-TAB-02, UI-KEY-02]
 timeout_sec: 280
 steps:
 - open: ${cfg.app.base_url}
@@ -57,6 +57,12 @@ steps:
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.ods', sha256: '${fixture.taoffice_ods_sha}'}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+End, macos_key: Meta+End}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="M35"]', equals: Far corner}
+- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="M35"]', key: Control+Home, macos_key: Meta+Home}
+- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '21'}
+- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
+- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
 - screenshot: legacy-worksheet-native.png
 - assert_no_runtime_errors: null
 verification:
@@ -86,6 +92,15 @@ verification:
     - {step: 48, expectation: The ODS formula is visible in the formula bar.}
     - {step: 49, expectation: The ODS digest matches the original.}
     results: [34, 36, 37, 42, 46, 48, 49]
+  - id: ods-viewport-return
+    ui_standard: [UI-KEY-02]
+    requirement: Switching between the first ODS window and the last cell preserves the cached result and formula.
+    actions: [50, 52, 54]
+    results: [51, 53, 55]
+    checkpoints:
+    - {step: 51, expectation: The distant cell is read from the ODS worksheet.}
+    - {step: 53, expectation: Returning to the first window shows the original cached result.}
+    - {step: 55, expectation: The selected cell still exposes its stored formula.}
   visual:
   - {check: Legacy workbook surface, method: manual, reason: The case saves a screenshot of the native worksheet and formula bar.}
   native:

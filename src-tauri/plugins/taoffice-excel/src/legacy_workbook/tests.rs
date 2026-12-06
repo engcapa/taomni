@@ -39,6 +39,8 @@ fn reads_three_real_workbooks_without_editable_cells() {
         assert_eq!(amount["formula"].as_str(), formula);
         assert!(amount.get("editType").is_none());
         assert!(cell(&snapshot, 1, 1).get("editType").is_none());
+        let cached_name = workbook.cached_sheet.as_ref().map(|entry| entry.0.as_str());
+        assert_eq!(cached_name, formula.map(|_| "Orders"));
 
         let far = workbook.sheet("Orders", 32, 12, || Ok(())).unwrap();
         assert_eq!(
@@ -50,6 +52,11 @@ fn reads_three_real_workbooks_without_editable_cells() {
         assert_eq!(cell(&stock, 1, 0)["value"], "上海");
         assert_eq!(cell(&stock, 1, 1)["value"], "TRUE");
         assert!(workbook.sheet("Internal", 0, 0, || Ok(())).is_err());
+        let cached_name = workbook.cached_sheet.as_ref().map(|entry| entry.0.as_str());
+        assert_eq!(cached_name, formula.map(|_| "Stock"));
+        let returned =
+            serde_json::to_value(workbook.sheet("Orders", 0, 0, || Ok(())).unwrap()).unwrap();
+        assert_eq!(returned, snapshot);
     }
 }
 
