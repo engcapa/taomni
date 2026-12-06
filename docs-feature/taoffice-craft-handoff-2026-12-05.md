@@ -2,14 +2,16 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.35、0.4.53、0.3.44、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。候选 `1729ac48320a4638021b125bc2c4d1051a6b5fab` 包含 034 的操作定位修订。[034 三端验证](https://github.com/engcapa/taomni/actions/runs/47600474038)
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.35、0.4.53、0.3.44、0.3.32、0.4.8、0.6.5**。代码候选 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已发起 Linux、Windows、macOS 的 Browser 和 Native QA Release。选集覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。当前计划任务仍在等候 runner，分片回执待生成。[三端 GitHub 运行](https://github.com/engcapa/taomni/actions/runs/47606709102)
 
-- 评审 P1-5。Word、Excel、PPT 的 PDF 输出交给宿主的独立副本保存通道。核心许可 PDF 目标并写盘前核验文件信封，取消或失败时保留源文档的修订和关闭保护。DeckCraft 主菜单可收起和展开功能区，新增简繁体展开译文。177 检查菜单切换、三页 PDF 读回、原 PPTX 两页与草稿。固定 DeckCraft WASM 编译检查通过。Word、Excel 的 PDF 导出仍需独立桌面回验。
-- 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组，跨组复用相同字族的请求，并与语言初始化并行。每个脚本的回退顺序和首屏字体安装仍受 181/182 验证。17 项 Craft、PDF 和 Visio 专项单测通过，实际冷开增益需匹配样本测量。跨文档缓存、TTC 字重和 Excel/PDF 回退仍待实现。
-- 评审 P2-2。Project 0.6.4 给上传和转换结果分别保留 40 秒、15 分钟的空闲期。正在转换的请求持有租约。任务退出后的过期清理可回收对应会话。清单版本与宿主握手版本有单测，6 项宿主单测通过。Project 草稿和版本需要核心增加对 MSPDI XML 的租约和写入校验，流式分块仍待推进。
-- 评审 P1-3。Visio 0.4.5 导出 VSDX 时，按连接线的各段长度计算相对标签坐标，并保留垂直与显式偏移。122/123 的独立读回检查实际标签 PinX/PinY，3 项 Vitest 核对同时保留端点关系及折线标签位置。编辑器语言切换、重试与保存冲突仍待处理。当前解码 Worker 为每次请求创建独立 WASM 实例，解码全局结果在这一调用路径上无跨文档共享。
+该候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测和 Project 宿主的 6 项单测通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
+
+- 评审 P1-5。Word、Excel、PPT 的 PDF 输出走独立副本保存。核心写盘前核验 PDF 文件信封，导出保留源文档修订和关闭保护。DeckCraft 主菜单已支持收起和展开功能区。175～177 从实际文件菜单导出，独立读取 PDF 内容流，核对原文件与草稿。177 还核对导出三页、原 PPTX 两页和原有媒体。固定 DeckCraft WASM 编译检查已通过，三个导出路径待同源桌面回验。
+- 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组。桌面窗口内对同名字族合并读取并缓存成功结果，最多保留八个字族、32 MiB，五分钟后刷新。每个沙盒得到独立可转移的数据。181/182 核对首次及后续打开的安装字体、缺失对照字族和回退。冷开及重开增益还需同样本计时，TTC 字重和 Excel/PDF 回退仍待实现。
+- 评审 P2-2。Project 0.6.5 可自动保存和继续编辑 `.mppx` 草稿。核心校验 MSPDI 命名空间和完整 XML，根据模块清单登记草稿备份路径。保存副本后清理相应草稿，原件保留原始字节。027/028 覆盖排程、关闭保留、恢复及副本重开。上一版已拆分上传与转换结果的空闲期并校验清单版本。应用重启、备份恢复、原路径保存与版本历史、二进制传输仍待完成。
+- 评审 P1-3。Visio 0.4.8 在保存或撤销后切换画布语言。重试会重新加载编辑器。原路径冲突可查看只读磁盘版本或保存副本，关闭时保存遇到冲突会把焦点交给当前文档的同一对话框。122/123 核对实际菜单、原件字节、副本和关闭保护。VSDX 导出已保留连接线标签的相对坐标，当前 Worker 每次解码使用独立 WASM 实例。
 - 评审 P1-4。XLS 和 ODS 读取视口时，Calamine 会克隆工作表的值和公式。每个工作簿现在保留一张活动表，估算缓存上限为 64 MiB。050 增加 ODS 远端窗口和返回后的数值、公式核对。Excel 宿主 17 项单测通过。SDK 当前将业务请求送到单个 worker，跨工作簿并发仍需解除该串行点并测量延迟。
-- 评审 P2-1。空工作区保留可用的主菜单、打开文件和标题。Visio 0.4.6 在只读画布也挂载工作区菜单。124/125 核对打开按钮与默认工具栏。Craft 引擎菜单中仍需接入关闭文档和窗口切换。
+- 评审 P2-1。空工作区保留主菜单、打开文件和标题，只读 Visio 也挂载工作区菜单。124 已从旧 Word DOM 迁到 WordCraft，覆盖 File、阅读模式、打开取消及第二份文档的标签归属。Craft 菜单的关闭文档和窗口切换仍待接入。
 - 评审 P1-2。共享 PDF 启动失败后释放失败的 iframe、消息渠道和请求。重试可在工作区内重建运行时，各文档保留自己的标签。启动、切换、保存和运行错误各有对应操作。语言失败时保留画布，另存失败保留当前草稿，独立 PDF 继续使用其现有菜单。Browser 187 注入一次 WASM 启动故障后再用 Enter 重试，并检查可用画布和错误提示。Native 178 复验签名模块、多文档和系统另存。固定 PdfCraft WASM 编译检查及 13 项专项单测通过。[PDF 三端运行](https://github.com/engcapa/taomni/actions/runs/47597663827)
 
 - WordCraft 和 DeckCraft 以文档 ID 和引擎修订关联原路径保存、取消和自动草稿。Word 066/067 覆盖恢复，PPT 177/189 覆盖撤销解除关闭保护、保留后恢复在第二个文档中的编辑，以及独立读回保存件的页数和媒体。DeckCraft 固定源码通过 WASM `cargo check`，补丁重新应用后与生产构建读取的 diff 逐字节一致。共享 Craft 和 PDF 的 12 项前端单测通过。候选 `ed6597f498047318cf608fa868a4ce05bc3bcd78` 已提交三端验证。[Word 草稿提交](https://github.com/engcapa/taomni/commit/a8fcd1dd6) · [DeckCraft 三端运行](https://github.com/engcapa/taomni/actions/runs/47596064435)
@@ -100,9 +102,9 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 ## 上生产待办
 
-先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。034 已改为按画布文字命中批注、目标页及发布按钮，并通过页格的 Ctrl+[ 或 Cmd+[ 换序。仍需签名模块回验批注、页序及重开结果。124 中依赖旧版 Word DOM 功能区的检查仍待迁移。按下面的用例迁移与原应用兼容性清单补齐行为。签名安装、更新、回退及 G1～G11 仍需同源结果。
+先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。优先核对 027/028 的 Project 草稿、034 的批注与页序、122/123 的 Visio 语言和冲突、124 的工作区路由、175～177 的 PDF 输出，以及 187～189 的启动、草稿和恢复。每个分片记录选集、用例摘要、安装包与原始回执。继续迁移仍依赖旧控件的用例。签名安装、更新、回退及 G1～G11 均需同源结果。
 
-评审剩余事项包括 P1-1 的字重与跨文档字体缓存，P1-3 的 Visio 语言、重试与保存冲突，P1-4 的 SDK 请求并发，P1-5 的 Word、Excel 实际 PDF 导出回验与剩余 DeckCraft 汉化，P2-1 的 Craft 菜单动作，P2-2 的 Project 草稿与流式传输。完成旧用例迁移后收敛 P3-1 旧依赖，并按锁文件处理 P3-2 转换器与 Craft 的 WASM 工具链版本。
+评审剩余开发包括 P1-1 的 TTC 字重、P1-4 的 Excel SDK 请求并发、P1-5 的 DeckCraft 译文、P2-1 的 Craft 菜单动作，以及 P2-2 的 Project 二进制传输。完成旧用例迁移后收敛 P3-1 的旧依赖。P3-2 当前分别为转换器和 Craft 安装与各自锁文件匹配的 WASM 工具，统一版本需同时编译两种转换器与四个 Craft 引擎。
 
 ### 1. 跑通手测问题的专项
 
