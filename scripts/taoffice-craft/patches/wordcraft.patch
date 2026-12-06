@@ -716,6 +716,88 @@ index 4db9a10..d234a46 100644
                          // The room left of the account button and its space, less the spaces between the
                          // three controls and a gap from the Quick Access Toolbar.
                          let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
+diff --git a/crates/ui-egui/src/keytips.rs b/crates/ui-egui/src/keytips.rs
+index 239acd8..ef61129 100644
+--- a/crates/ui-egui/src/keytips.rs
++++ b/crates/ui-egui/src/keytips.rs
+@@ -815,7 +815,6 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+     let dragging = app.canvas.obj_drag.is_some() || ctx.input(|i| i.pointer.any_down());
+     let mut other_key = false;
+     let mut alt_released = false;
+-    let mut f10 = false;
+     for e in &events {
+         match e {
+             egui::Event::Key { key, pressed, modifiers, .. } => {
+@@ -827,9 +826,6 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+                 } else if *pressed {
+                     other_key = true;
+                     app.ui.alt_chord_used = true;
+-                    if *key == egui::Key::F10 && !modifiers.any() {
+-                        f10 = true;
+-                    }
+                 }
+             }
+             // Alt off while an Alt key is still down (AltGr on Linux turns Level 3 Shift on, not
+@@ -847,16 +843,15 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+             app.ui.alt_chord_used = true;
+         }
+     }
+-    // Route letter/navigation keys to the keytips while they are showing.
++    // Arm F10 before routing any later key from the same input frame.
+     let mut consumed = Vec::new();
+-    for e in &events {
+-        if let egui::Event::Key { key, pressed: true, modifiers, .. } = e
+-            && app.ui.keytips != Phase::Off
+-            && !is_alt(*key)
+-            && (*key != egui::Key::F10 || modifiers.any())
+-            && handle_key(app, *key)
+-        {
+-            consumed.push(*key);
++    for event in &events {
++        if let egui::Event::Key { key, pressed: true, modifiers, .. } = event {
++            if *key == egui::Key::F10 && !modifiers.any() {
++                activate(app);
++            } else if app.ui.keytips != Phase::Off && !is_alt(*key) && handle_key(app, *key) {
++                consumed.push(*key);
++            }
+         }
+     }
+     // A badge can turn the mode off before canvas_events runs. Consume both the key and its
+@@ -873,8 +868,6 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+     if ALT_ARMS && alt_released && !other_key {
+         app.ui.keytips = if app.ui.keytips == Phase::Tabs { Phase::Off } else { Phase::Tabs };
+         app.ui.keytip_prefix.clear();
+-    } else if f10 {
+-        activate(app);
+     }
+     if app.ui.keytips == Phase::Off {
+         app.ui.keytip_prefix.clear();
+diff --git a/crates/ui-egui/src/keytips/tests.rs b/crates/ui-egui/src/keytips/tests.rs
+index 918b98d..efda8ff 100644
+--- a/crates/ui-egui/src/keytips/tests.rs
++++ b/crates/ui-egui/src/keytips/tests.rs
+@@ -31,6 +31,21 @@ fn a_compact_buttons_badge_leaves_its_icon_visible() {
+     assert_eq!(badge_rect(big, 7.0), Rect::from_min_size(egui::pos2(102.0, 61.0), Vec2::new(15.0, 15.0)));
+ }
+ 
++#[test]
++fn f10_and_layout_letter_in_one_frame_select_layout_without_typing() {
++    let ctx = egui::Context::default();
++    let mut app = app();
++    app.canvas.focused = true;
++    input_frame(&ctx, &mut app, vec![
++        key_event(egui::Key::F10, true, egui::Modifiers::NONE),
++        key_event(egui::Key::F10, false, egui::Modifiers::NONE),
++        key_event(egui::Key::P, true, egui::Modifiers::NONE),
++        egui::Event::Text("p".into()),
++    ]);
++    assert_eq!((app.ui.tab.as_str(), app.ui.keytips), ("Layout", Phase::Commands));
++    assert!(!ctx.input(|input| input.events.iter().any(|event| matches!(event, egui::Event::Text(_)))));
++}
++
+ #[test]
+ fn native_alt_taps_toggle_once_in_either_event_order() {
+     let alt = egui::Modifiers { alt: true, ..Default::default() };
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
 index df78b73..73c4de3 100644
 --- a/crates/ui-egui/src/lib.rs
