@@ -1,11 +1,11 @@
 // Each save belongs to the document handle supplied by the host. A name from
 // the sandbox can select Save As, but never supplies a native write path.
-export function craftSaveTarget(source, editor, message) {
+export function craftSaveTarget(source, editor, message, copyOnly = false) {
   if (source.readOnly || !source.saveCopy) throw new Error("This document is read-only.");
   if (!message.name?.toLowerCase().endsWith("." + editor.extension) || message.exported) {
     throw new Error("Choose the current document format to save.");
   }
-  if (message.saveAs || message.name !== source.name || source.extension !== editor.extension || editor.extension === "pdf") {
+  if (copyOnly || message.saveAs || message.name !== source.name || source.extension !== editor.extension || editor.extension === "pdf") {
     return "copy";
   }
   if (!source.saveOriginal) throw new Error("Original save is unavailable. Use Save As to keep your edits.");

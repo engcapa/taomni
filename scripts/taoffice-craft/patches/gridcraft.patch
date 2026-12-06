@@ -9,7 +9,7 @@ index 2b27a5d..36d67e5 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
-index a59e39a..9ccd8f3 100644
+index a59e39a..bdfdeaf 100644
 --- a/apps/gridcraft-web/src/host.rs
 +++ b/apps/gridcraft-web/src/host.rs
 @@ -15,7 +15,7 @@
@@ -21,36 +21,89 @@ index a59e39a..9ccd8f3 100644
  //! - `gridcraft:dirty` whenever unsaved changes appear or go away, `gridcraft:failed` when the
  //!   app couldn't start.
  //!
-@@ -76,8 +76,10 @@ impl Bridge {
+@@ -23,7 +23,7 @@
+ //! exports are handed to the page rather than downloaded, and `?author=` names the user for new
+ //! notes and comments.
+ 
+-use std::cell::RefCell;
++use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+ 
+ use craft_web_host::web::{FileData, Host, Message};
+@@ -49,6 +49,7 @@ pub struct Bridge {
+     save_target: Rc<SaveTarget>,
+     /// Names of the files handed to the host since the last frame.
+     saved: Rc<RefCell<Vec<String>>>,
++    last_state: Rc<Cell<Option<(u64, u64, bool)>>>,
+ }
+ 
+ impl Bridge {
+@@ -68,7 +69,7 @@ impl Bridge {
+             }
+             Mode::Page => SaveTarget::Page(canvas.clone()),
+         };
+-        Some(Self { host: Rc::new(host), save_target: Rc::new(save_target), saved: Rc::default() })
++        Some(Self { host: Rc::new(host), save_target: Rc::new(save_target), saved: Rc::default(), last_state: Rc::default() })
+     }
+ 
+     /// Send saved and exported files to the host instead of downloading them, and hear files
+@@ -76,8 +77,12 @@ impl Bridge {
      pub fn connect(&self, services: &mut Services, inbox: Inbox, ctx: egui::Context) {
          self.listen(inbox, ctx);
          let bridge = self.clone();
-+        services.host_save = Some(Box::new(move |name, bytes, save_as| bridge.post_save(name, bytes, save_as)));
++        services.host_save = Some(Box::new(move |name, bytes, save_as, doc, revision| {
++            bridge.post_save(name, bytes, save_as, Some((doc, revision)))
++        }));
 +        let bridge = self.clone();
          services.download = Some(Box::new(move |name: &str, bytes: &[u8]| {
 -            if let Err(e) = bridge.post_save(name, bytes) {
-+            if let Err(e) = bridge.post_save(name, bytes, true) {
++            if let Err(e) = bridge.post_save(name, bytes, true, None) {
                  log::error!("couldn't hand {name} to the page: {e}");
              }
          }));
-@@ -108,9 +110,9 @@ impl Bridge {
+@@ -106,12 +111,33 @@ impl Bridge {
+         let saved = std::mem::take(&mut *self.saved.borrow_mut());
+         sync_saved(&saved, app);
          self.host.post_dirty(app.session.documents().iter().any(|d| d.is_dirty()));
++        if let SaveTarget::Page(canvas) = self.save_target.as_ref()
++            && let Some(doc) = app.session.active()
++        {
++            let state = (doc.uid, doc.revision, doc.is_dirty() || app.has_host_edit());
++            if self.last_state.replace(Some(state)) != Some(state) {
++                let payload = js_sys::Object::new();
++                let set = |key, value: JsValue| js_sys::Reflect::set(&payload, &JsValue::from_str(key), &value);
++                let _ = set("docUid", (state.0 as f64).into());
++                let _ = set("epoch", (state.1 as f64).into());
++                let _ = set("dirty", state.2.into());
++                let options = web_sys::CustomEventInit::new();
++                options.set_detail(&payload);
++                if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("gridcraft:document-state", &options) {
++                    let _ = canvas.dispatch_event(&event);
++                }
++            }
++        }
      }
  
 -    fn post_save(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
-+    fn post_save(&self, path: &str, bytes: &[u8], save_as: bool) -> Result<(), String> {
++    fn post_save(&self, path: &str, bytes: &[u8], save_as: bool, revision: Option<(u64, u64)>) -> Result<(), String> {
          let name = file_name(Some(path), "document");
 -        self.save_target.post(SaveMessage::new(&name, bytes)).map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
-+        self.save_target.post(SaveMessage::new(&name, bytes), save_as).map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
-         self.saved.borrow_mut().push(name);
+-        self.saved.borrow_mut().push(name);
++        self.save_target.post(SaveMessage::new(&name, bytes), save_as, revision)
++            .map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
++        // Page embedding acknowledges the exact written revision asynchronously.
++        if !matches!(self.save_target.as_ref(), SaveTarget::Page(_)) {
++            self.saved.borrow_mut().push(name);
++        }
          Ok(())
      }
-@@ -132,14 +134,14 @@ enum SaveTarget {
+ 
+@@ -132,15 +158,19 @@ enum SaveTarget {
  }
  
  impl SaveTarget {
 -    fn post(&self, save: SaveMessage<'_>) -> Result<(), JsValue> {
-+    fn post(&self, save: SaveMessage<'_>, save_as: bool) -> Result<(), JsValue> {
++    fn post(&self, save: SaveMessage<'_>, save_as: bool, revision: Option<(u64, u64)>) -> Result<(), JsValue> {
          let buffer = js_sys::Uint8Array::from(save.bytes).buffer();
          let kind = message_type(APP, Outgoing::Save.kind());
          let payload = js_sys::Object::new();
@@ -60,8 +113,13 @@ index a59e39a..9ccd8f3 100644
 -        set("saveAs", JsValue::FALSE)?;
 +        set("saveAs", JsValue::from_bool(save_as))?;
          set("export", JsValue::from_bool(save.export))?;
++        if let Some((doc, epoch)) = revision {
++            set("docUid", (doc as f64).into())?;
++            set("epoch", (epoch as f64).into())?;
++        }
          match self {
              Self::Parent { parent, origin } => {
+                 set("type", kind.as_str().into())?;
 diff --git a/apps/gridcraft-web/src/web.rs b/apps/gridcraft-web/src/web.rs
 index 428772f..10bbc40 100644
 --- a/apps/gridcraft-web/src/web.rs
@@ -90,10 +148,44 @@ index 428772f..10bbc40 100644
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 68694b0..5d3f7fd 100644
+index 68694b0..6aae84b 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
-@@ -46,6 +46,13 @@ impl SheetApp {
+@@ -4,6 +4,13 @@ use super::{
+ };
+ 
+ impl SheetApp {
++    /// An uncommitted edit belongs to the current workbook too, even before the model
++    /// revision advances. A disk receipt must never mark that input as saved.
++    pub fn has_host_edit(&self) -> bool {
++        self.editor.as_ref().is_some_and(|edit| edit.original.as_deref() != Some(edit.text.as_str()))
++            || self.text_box_editor.as_ref().is_some_and(|edit| edit.has_changes())
++    }
++
+     /// Runs an engine command (or a UI command) and handles UI requests it makes.
+     pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
+         let r = self.run_command(id, params);
+@@ -17,6 +24,19 @@ impl SheetApp {
+     }
+ 
+     pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
++        if id == "taoffice.confirmSave" && self.services.host_save.is_some() {
++            let clean = if !self.has_host_edit()
++                && let Some(doc) = self.session.active_mut()
++                && params["docUid"].as_u64() == Some(doc.uid)
++                && params["epoch"].as_u64() == Some(doc.revision)
++            {
++                doc.saved = doc.wb.clone();
++                true
++            } else {
++                false
++            };
++            return Ok(json!({"clean": clean}));
++        }
+         let switches_window = id.starts_with("window.")
+             || matches!(id, "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
+             || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
+@@ -46,6 +66,14 @@ impl SheetApp {
          ) {
              self.commit_text_box_edit()?;
          }
@@ -101,13 +193,14 @@ index 68694b0..5d3f7fd 100644
 +            let result = self.session.run("file.saveBytes", json!({"format": "xlsx"})).map_err(|error| error.to_string())?;
 +            let bytes = result["base64"].as_str().and_then(gridcraft_engine::io::base64_decode).ok_or("Invalid workbook bytes")?;
 +            let name = result["name"].as_str().ok_or("Workbook has no name")?;
-+            self.services.host_save.as_ref().unwrap()(name, &bytes, id == "file.saveAs")?;
++            let doc = self.session.active().ok_or("No workbook is open")?;
++            self.services.host_save.as_ref().unwrap()(name, &bytes, id == "file.saveAs", doc.uid, doc.revision)?;
 +            return Ok(json!({}));
 +        }
          if let Some(r) = self.run_ui_command(id, &params) {
              return r;
          }
-@@ -458,6 +465,7 @@ impl SheetApp {
+@@ -458,6 +486,7 @@ impl SheetApp {
                      self.open_path(&path);
                  }
              }
@@ -298,14 +391,14 @@ index e6de96f..94792da 100644
                  control_keytip(app, ui, &__k, "commandSearch");
                  if __k.clicked() {
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 20b8da8..b4796ff 100644
+index 20b8da8..c176bfb 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
 @@ -3,6 +3,7 @@ use super::printing;
  type PickSave = Box<dyn Fn(&str) -> Option<String>>;
  type OpenUrl = Box<dyn Fn(&str)>;
  type CopyHtml = Box<dyn FnMut(&str, &str) -> Result<(), String>>;
-+type HostSave = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
++type HostSave = Box<dyn Fn(&str, &[u8], bool, u64, u64) -> Result<(), String>>;
  type Download = Box<dyn Fn(&str, &[u8])>;
  type PrintPdf = Box<dyn Fn(&[u8])>;
  
@@ -318,6 +411,23 @@ index 20b8da8..b4796ff 100644
      /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
      pub open_async: Option<Box<dyn Fn()>>,
      /// Files delivered asynchronously (name, bytes), opened on the next frame.
+diff --git a/crates/ui-egui/src/text_box.rs b/crates/ui-egui/src/text_box.rs
+index 54ac872..183cd9b 100644
+--- a/crates/ui-egui/src/text_box.rs
++++ b/crates/ui-egui/src/text_box.rs
+@@ -17,6 +17,12 @@ pub struct EditState {
+     rect: Option<Rect>,
+ }
+ 
++impl EditState {
++    pub fn has_changes(&self) -> bool {
++        self.text != self.original
++    }
++}
++
+ /// Returns the stable id for the text-box editor.
+ pub(crate) fn editor_id() -> egui::Id {
+     egui::Id::unique("gridcraft.text_box_editor")
 diff --git a/crates/ui-egui/src/theme/font_setup.rs b/crates/ui-egui/src/theme/font_setup.rs
 index 72f5058..650254e 100644
 --- a/crates/ui-egui/src/theme/font_setup.rs

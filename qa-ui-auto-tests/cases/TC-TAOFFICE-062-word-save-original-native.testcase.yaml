@@ -105,6 +105,15 @@ steps:
     preserve_relationships: [word/document.xml]
 - assert_craft_canvas_text: {name: word-draft-after-copy, contains: Local draft kept}
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-save"]', key: Enter}
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -150,6 +159,17 @@ verification:
     - {step: 77, expectation: The original canvas keeps the current draft.}
     - {step: 78, expectation: The original document remains dirty after export.}
     results: [61, 63, 66, 71, 72, 74, 75, 76, 77, 78]
+  - id: close-save-conflict
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: Choosing Save while closing yields to the document's conflict dialog and restores editing focus after Escape.
+    actions: [79, 81, 84]
+    checkpoints:
+    - {step: 80, expectation: Cancel receives initial focus for the unsaved close decision.}
+    - {step: 82, expectation: The close dialog is removed before resolving the save conflict.}
+    - {step: 83, expectation: View disk version is focused in the sole conflict dialog.}
+    - {step: 86, expectation: Escape returns focus to the document canvas.}
+    - {step: 87, expectation: The draft remains open and dirty.}
+    results: [80, 82, 83, 86, 87]
   visual:
   - {check: Conflict dialog and both actions, method: automated, reason: The screenshot records the dialog while keyboard checks verify control ownership.}
   native:

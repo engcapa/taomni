@@ -95,12 +95,16 @@ export function connectCraft(app, init, fonts) {
     });
     canvas.addEventListener(app + ":failed", (e) => fail(e.detail.error));
     canvas.addEventListener(app + ":dirty", (e) => {
-      if (e.detail.dirty) port.postMessage({ type: "edited" });
+      if (app !== "gridcraft" && e.detail.dirty) port.postMessage({ type: "edited" });
+    });
+    canvas.addEventListener("gridcraft:document-state", (e) => {
+      const { docUid, epoch, dirty } = e.detail;
+      port.postMessage({ type: "documentState", docUid, epoch, dirty });
     });
     canvas.addEventListener(app + ":save", (e) => {
-      const { bytes, name, saveAs, export: exported } = e.detail;
+      const { bytes, name, saveAs, export: exported, docUid, epoch } = e.detail;
       const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
-      port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, bytes: buffer }, [buffer]);
+      port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, docUid, epoch, bytes: buffer }, [buffer]);
     });
     port.onmessage = async ({ data }) => {
       try {
@@ -119,6 +123,10 @@ export function connectCraft(app, init, fonts) {
         } else if (data.type === "language") {
           languages = data.languages;
           await updateLanguage();
+        } else if (data.type === "saveAck" && app === "gridcraft") {
+          const result = await window[app].execute("taoffice.confirmSave", { docUid: data.docUid, epoch: data.epoch })
+            .catch(() => null);
+          port.postMessage({ type: "saveConfirmed", id: data.id, clean: result?.clean === true });
         } else if (data.type === "save" && started && !serializing) {
           serializing = true;
           try { await window[app].execute("file.save", {}); } finally { serializing = false; }

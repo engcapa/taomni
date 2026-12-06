@@ -2,7 +2,10 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。旧格式转换这一批恢复了 Word DOC/ODT/RTF、PPT/ODP 的目标格式提示和保存副本入口。系统选择器取消后可再次保存，编辑过的标签在副本确认落盘后清除关闭保护。Word、Excel、PPT、PDF 的共享宿主候选版本依次为 **0.6.31、0.4.49、0.3.40、0.3.28**。
+在 `feat/taoffice-craft-embed` 接续。旧格式转换恢复了 Word DOC/ODT/RTF、PPT/ODP 的目标格式提示和保存副本入口。正在推进评审中的数据保护问题。Word、Excel、PPT、PDF 的共享宿主候选版本依次为 **0.6.32、0.4.50、0.3.41、0.3.29**。
+
+- 评审 P0-3 已接入核心关闭请求交接。关闭时保存遇到原件变化，显示当前文档的冲突对话框，Esc 返回画布并保留草稿。关闭保存遇到同时发生的编辑时，按最新修订最多再保存两次，用例 062/183 检查焦点和保留状态。
+- 评审 P0-2 的 GridCraft 固定源码已有 `settle_drafts()`，会提交格内输入和文本框。需要改的是 Web 桥在实际写盘前调用的 `sync_saved()`。现在完成写入后按工作簿 ID 和修订确认，并保留同时发生的编辑。GridCraft 的全量撤销接回关闭保护解除。检测到敏感度标签、SVG、表格或透视表部件时，保存导向独立 XLSX 副本，176/186 校验副本内容与原件摘要。184 用普通工作簿核对原路径冲突。已通过固定 GridCraft WASM 源码的 `cargo check` 及前端专项单测。
 
 - 053/054 和 059/060 已迁移到 Craft。Browser 校验实际下载的 OOXML，Native 使用签名模块、系统选择器、磁盘读回和重新打开。按 AC-12 和 UI-BTN-03、UI-FBK-02/03、UI-FND-03a/04/07a、UI-DLG-04/12、UI-FOC-02 和 UI-KEY-04/06 核对转换和另存。保留了原件摘要、表格及第二页或第二张幻灯片的断言。Word 转换稿内表格编辑和实际系统 IME 仍需补验证。[Word 054](../qa-ui-auto-tests/cases/TC-TAOFFICE-054-word-legacy-native.testcase.yaml) · [PPT 060](../qa-ui-auto-tests/cases/TC-TAOFFICE-060-ppt-legacy-native.testcase.yaml)
 - 转换提交 `f64e30b38519d1bfce3c000e5d47c64a8fb568ed` 的 12 项前端单测、三项 OOXML 读回工具测试、TypeScript 检查、`check:refactor` 和 QA 目录审查通过。构建修复提交 `a06cf1fdfffb2915e3a5ff494fa987bfd8d825e9` 的 15 项 CI 流水线契约通过，已发起三端同源验证并取消由其替代的转换候选运行。[已取消的运行](https://github.com/engcapa/taomni/actions/runs/47583810130)

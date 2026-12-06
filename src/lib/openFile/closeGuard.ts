@@ -1,4 +1,4 @@
-import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
+import { useDocumentStore, type ModuleDocumentDraft, type ViewerCloseRequest } from "../../stores/documentStore";
 import type { FileViewerTabInfo } from "../../types";
 import { alertAppDialog, formatUnknownError } from "../appDialogs";
 import { getLocale } from "../i18n";
@@ -23,10 +23,20 @@ export function viewerHasChanges(path: string, state = useDocumentStore.getState
   return Boolean(state.moduleDrafts?.[key] || state.documents[key]?.dirty);
 }
 
-export async function saveViewerChanges(path: string): Promise<boolean> {
+export async function saveViewerChanges(path: string, closing?: ViewerCloseRequest): Promise<boolean> {
   const state = useDocumentStore.getState();
   const draft = state.moduleDrafts?.[documentPathKey(path)];
-  if (draft) return draft.save();
+  if (draft) {
+    if (!closing) return draft.save();
+    return draft.save({
+      handOffConflict: () => {
+        if (useDocumentStore.getState().closeRequest !== closing) return false;
+        useDocumentStore.setState({ closeRequest: undefined });
+        closing.cancel?.();
+        return true;
+      },
+    });
+  }
   await state.save(path);
   return true;
 }

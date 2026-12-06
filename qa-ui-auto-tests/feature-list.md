@@ -17124,6 +17124,7 @@ TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、
 TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径，并检查另存和原文件。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
 TC-TAOFFICE-053/054 和 TC-TAOFFICE-059/060 使用 Craft 打开 DOC、ODT、RTF、PPT 和 ODP，检查转换目标与版式提示，读回 DOCX/PPTX 的实际文字、表格和页序并复核原件摘要。Native 用例走系统保存面板、取消后重试并重开磁盘副本。
+TC-TAOFFICE-176/186 验证含易损部件的 XLSX 保存到独立副本，检查正在输入的单元格、保存后的再次编辑与撤销，保留原件摘要。普通工作簿的原路径冲突见 184，关闭时的保存冲突见 062/183。
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
 TC-TAOFFICE-168 覆盖整行和整列清除内容、跨视口单元格、撤销及原件读回。
 TC-TAOFFICE-170 核对行列标题菜单的整行复制和整列剪切、屏外单元格、相对公式和跟随移动的依赖公式、撤销重做及原路径重开。
@@ -18906,6 +18907,10 @@ controls:
   - id: taoffice-craft-conversion
     selector: '[data-testid="taoffice-craft-conversion"]'
     description: Displays the source and target formats and the layout fidelity limit for imported files.
+    kind: display
+  - id: taoffice-craft-copy-only
+    selector: '[data-testid="taoffice-craft-copy-only"]'
+    description: Explains why a workbook with vulnerable package parts saves to an XLSX copy.
     kind: display
   - id: taoffice-craft-save-conversion
     selector: '[data-testid="taoffice-craft-save-conversion"]'

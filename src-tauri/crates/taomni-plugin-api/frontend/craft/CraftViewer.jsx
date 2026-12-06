@@ -34,11 +34,14 @@ function CraftDocument({ source, editor, active = true }) {
   const [status, setStatus] = useState({ phase: "opening" });
   const [openError, setOpenError] = useState("");
   const [saveConflict, setSaveConflict] = useState(null);
+  const [copyOnly, setCopyOnly] = useState(false);
   useEffect(() => {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
     const abort = new AbortController();
-    let port, releaseDraft, request, pending, writing;
+    let port, releaseDraft, request, pending, writing, closeSave;
+    let engineState, confirmation;
+    let needsConfirmation = false;
     let revision = source.recovered?.revision ?? 0;
     let serial = revision;
     let opened = false;
@@ -51,15 +54,54 @@ function CraftDocument({ source, editor, active = true }) {
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
-    const canSaveOriginal = Boolean(source.saveOriginal) && source.extension === editor.extension;
+    let canSaveOriginal = Boolean(source.saveOriginal) && source.extension === editor.extension;
+    let requiresCopy = false;
     function guard() {
-      if (writable && !releaseDraft) releaseDraft = source.trackDraft({ saveMode: canSaveOriginal ? "original" : "copy", save, discard: () => {} });
+      if (writable && !releaseDraft) releaseDraft = source.trackDraft({
+        saveMode: canSaveOriginal ? "original" : "copy",
+        save: saveTrackedDraft,
+        discard: () => {},
+      });
+    }
+    async function saveTrackedDraft(closing) {
+      if (!closing) return (await save()) === true;
+      closeSave = closing;
+      try {
+        let result = await save();
+        for (let retry = 0; result === "newer-edit" && retry < 2; retry++) result = await save();
+        if (result === "newer-edit") {
+          throw new Error(label("保存期间文档仍在修改，请再次保存。", "The document kept changing during save. Save again to close it."));
+        }
+        return result === true;
+      } finally {
+        if (closeSave === closing) closeSave = undefined;
+      }
     }
     function settle(ok) {
       if (!request) return;
       clearTimeout(request.timer);
       request.resolve(ok);
       request = undefined;
+    }
+    function observeGridRevision({ docUid, epoch, dirty }) {
+      if (!opened || editor.extension !== "xlsx" || !Number.isSafeInteger(docUid) || !Number.isSafeInteger(epoch)) return false;
+      if (engineState?.docUid === docUid && engineState.epoch > epoch) return false;
+      if (engineState?.docUid !== docUid || engineState.epoch !== epoch || dirty === true && !engineState.dirty) revision++;
+      engineState = { docUid, epoch, dirty: dirty ?? engineState?.dirty };
+      return true;
+    }
+    function confirmEngineSave(snapshot) {
+      if (!snapshot.engine) return true;
+      return new Promise((resolve) => {
+        const finish = (clean) => {
+          clearTimeout(timer);
+          confirmation = undefined;
+          resolve(clean);
+        };
+        const timer = setTimeout(() => finish(false), 6000);
+        confirmation = { id: snapshot.requestId, finish };
+        port.postMessage({ type: "saveAck", id: snapshot.requestId, ...snapshot.engine });
+      });
     }
     function save(copy = false) {
       if (!writable || !opened || !live()) return Promise.resolve(false);
@@ -85,18 +127,32 @@ function CraftDocument({ source, editor, active = true }) {
       const preserveDraft = snapshot.target === "copy" && canSaveOriginal && Boolean(releaseDraft);
       if (!converted) guard();
       update("saving");
-      const task = Promise.resolve().then(() => live() && writeCraftSnapshot(source, snapshot)).then((path) => {
+      const task = Promise.resolve().then(() => live() && writeCraftSnapshot(source, snapshot)).then(async (path) => {
         if (!live()) return false;
         if (!path) {
           if (releaseDraft) update("dirty");
           else update(savedCopy ? "saved" : "ready", savedCopy);
           return false;
         }
-        if (snapshot !== pending || snapshot.edit !== revision) { update("dirty"); return false; }
+        if (snapshot.target === "original" && snapshot.engine) needsConfirmation = true;
+        if (snapshot !== pending || snapshot.edit !== revision) {
+          update("dirty");
+          return "newer-edit";
+        }
         if (preserveDraft) {
           // A copy leaves the local document's baseline and close guard in place.
           update("dirty", path);
           return true;
+        }
+        if (!(await confirmEngineSave(snapshot))) {
+          if (pending === snapshot) pending = null;
+          update("dirty");
+          return "newer-edit";
+        }
+        needsConfirmation = false;
+        if (!live() || snapshot !== pending || snapshot.edit !== revision) {
+          update("dirty");
+          return "newer-edit";
         }
         releaseDraft?.();
         releaseDraft = undefined;
@@ -110,9 +166,11 @@ function CraftDocument({ source, editor, active = true }) {
         const message = error?.message ?? String(error);
         if (snapshot.target === "original" && source.openDiskVersion && message.startsWith("conflict:")) {
           const { activeElement, body } = el.ownerDocument;
+          const fromClose = closeSave?.handOffConflict();
+          if (fromClose) source.revealSaveConflict?.();
           const canFocus = activePane.current && (activeElement === focus || activeElement === body);
           const opener = focus?.isConnected && focus !== body ? focus : el;
-          setSaveConflict({ source, returnFocus: canFocus ? opener : null });
+          setSaveConflict({ source, returnFocus: fromClose ? el : canFocus ? opener : null });
           update("dirty");
         } else {
           update("error", message);
@@ -146,6 +204,11 @@ function CraftDocument({ source, editor, active = true }) {
                 label("请重试，或用原应用打开文件。", "Retry or open the file in its original application."),
               ].filter(Boolean).join(" "));
             }
+          }
+          if (writable && editor.needsCopy?.(new Uint8Array(bytes))) {
+            requiresCopy = true;
+            canSaveOriginal = false;
+            if (live()) setCopyOnly(true);
           }
           const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
           const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [] };
@@ -181,13 +244,29 @@ function CraftDocument({ source, editor, active = true }) {
           revision++;
           guard();
           update(writing ? "saving" : "dirty");
+        } else if (data.type === "documentState") {
+          if (!writable || !observeGridRevision(data)) return;
+          if (data.dirty) {
+            guard();
+            update(writing ? "saving" : "dirty");
+          } else if (releaseDraft && !writing && !request && !needsConfirmation && !source.recovered) {
+            pending = null;
+            releaseDraft();
+            releaseDraft = undefined;
+            setSaveConflict(null);
+            update("ready");
+          }
+        } else if (data.type === "saveConfirmed") {
+          if (confirmation?.id === data.id) confirmation.finish(data.clean === true);
         } else if (data.type === "saveDocument") {
           if (!writable) throw new Error(zh ? "此文件为只读。" : "This file is read-only.");
-          const target = craftSaveTarget(source, editor, request?.copy ? { ...data, saveAs: true } : data);
+          const target = craftSaveTarget(source, editor, request?.copy ? { ...data, saveAs: true } : data, requiresCopy);
           if (!(data.bytes instanceof ArrayBuffer) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
             throw new Error("Invalid document bytes.");
           }
-          pending = { target, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes };
+          const engine = observeGridRevision({ ...data, dirty: true }) ? { docUid: data.docUid, epoch: data.epoch } : undefined;
+          if (editor.extension === "xlsx" && !engine) throw new Error("The workbook save did not identify the current edit.");
+          pending = { target, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes, engine };
           if (request) clearTimeout(request.timer);
           settle(await write(pending, request?.focus ?? el));
         } else if (data.type === "error") {
@@ -206,8 +285,13 @@ function CraftDocument({ source, editor, active = true }) {
       port.onmessage = receive;
       el.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
     }
-    session.current = { language: (value) => port?.postMessage({ type: "language", languages: value }), save, saveCopy: () => save(true) };
+    session.current = {
+      language: (value) => port?.postMessage({ type: "language", languages: value }),
+      save,
+      saveCopy: async () => (await save(true)) === true,
+    };
     setSaveConflict(null);
+    setCopyOnly(false);
     update("opening");
     view.addEventListener("message", connect);
     el.src = asset("./craft-editor.sandbox.html");
@@ -217,6 +301,7 @@ function CraftDocument({ source, editor, active = true }) {
       view.removeEventListener("message", connect);
       port?.close();
       settle(false);
+      confirmation?.finish(false);
       releaseDraft?.();
       session.current = null;
     };
@@ -232,6 +317,11 @@ function CraftDocument({ source, editor, active = true }) {
     <WorkspaceFileSlot embedded />
     <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
       style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    {copyOnly && phase !== "opening" && phase !== "failed" && <p data-testid="taoffice-craft-copy-only" role="status"
+      className="px-2 py-1" style={{ color: "var(--taomni-warning-text)", background: "var(--taomni-warning-bg)" }}>
+      {label("此工作簿包含可能在保存时变化的内容。保存将生成 XLSX 副本，保留原文件。",
+        "This workbook contains content that may change on save. Save creates an XLSX copy and preserves the original file.")}
+    </p>}
     {showConversion && <CraftConversionNotice sourceFormat={source.extension} format={editor.extension}
       label={label} phase={phase} message={message} canSave={!source.readOnly && Boolean(source.trackDraft && source.saveCopy)}
       save={async (trigger) => {

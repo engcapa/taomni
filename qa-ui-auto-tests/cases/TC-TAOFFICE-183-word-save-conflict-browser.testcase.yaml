@@ -43,6 +43,15 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_external_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-save"]', key: Enter}
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -68,6 +77,17 @@ verification:
     - {step: 31, expectation: The original tab still has an unsaved draft.}
     - {step: 32, expectation: The original path still contains the external revision's exact bytes.}
     results: [29, 30, 31, 32]
+  - id: close-save-conflict
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: Choosing Save while closing yields to the document's conflict dialog and restores editing focus after Escape.
+    actions: [33, 35, 38]
+    checkpoints:
+    - {step: 34, expectation: Cancel receives initial focus for the unsaved close decision.}
+    - {step: 36, expectation: The close dialog is removed before resolving the save conflict.}
+    - {step: 37, expectation: View disk version is focused in the sole conflict dialog.}
+    - {step: 40, expectation: Escape returns focus to the document canvas.}
+    - {step: 41, expectation: The draft remains open and dirty.}
+    results: [34, 36, 37, 40, 41]
   visual:
   - {check: The modal exposes both actions, method: automated, reason: Forward Tab and wrap verify both actionable buttons.}
   native:

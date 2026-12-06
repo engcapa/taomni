@@ -16,6 +16,7 @@ import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { officeOpenBytes } from "../../lib/openFile/preferences";
 import { openFile } from "../../lib/openFile";
+import { activateDocumentWorkspaceTab } from "../../lib/openFile/openDocumentWorkspace";
 import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocument";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
@@ -42,6 +43,7 @@ export interface ModuleDocumentInput {
     chooseProjectWorkbook?: () => Promise<File | null>;
     saveOriginal?: DocumentEditLease["commit"];
     openDiskVersion?: () => Promise<void>;
+    revealSaveConflict?: () => void;
     openRecovery?: () => void;
     openDrafts?: () => void;
     drafts?: DocumentEditLease["drafts"];
@@ -173,6 +175,9 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
             const observed = await readModuleDocument(path, slug, version, maxBytes);
             ensureCurrent();
             await openReadOnlyDocument(name, new Uint8Array(await observed.arrayBuffer()), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
+          }),
+          revealSaveConflict: craftWorkspace && (() => {
+            if (!activePane.current) activateDocumentWorkspaceTab(craftWorkspace, path);
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
           saveCopy: readOnly ? undefined : async (bytes, options) => {

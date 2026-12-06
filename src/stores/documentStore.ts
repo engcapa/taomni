@@ -13,10 +13,13 @@ import { useNotepadPreferences } from "./notepadPreferences";
 import { useNotepadStore } from "./notepadStore";
 
 export interface ViewerCloseRequest { paths: string[]; proceed: () => void; cancel?: () => void }
+export interface ModuleDocumentCloseSave {
+  handOffConflict: () => boolean;
+}
 export interface ModuleDocumentDraft {
   path: string;
   saveMode?: "original" | "copy";
-  save: () => Promise<boolean>;
+  save: (closing?: ModuleDocumentCloseSave) => Promise<boolean>;
   discard: () => void | Promise<void>;
   keep?: () => Promise<boolean>;
 }

@@ -2,11 +2,11 @@ import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-let Viewer, LegacyViewer;
+let Viewer, LegacyViewer, GridViewer;
 
 class TestMessageChannel {
   port1 = { close: vi.fn(), postMessage: vi.fn() };
-  port2 = { postMessage: (data) => this.port1.onmessage({ data }) };
+  port2 = { postMessage: (data) => this.port1.onmessage({ data }), sent: this.port1.postMessage };
 }
 
 beforeAll(async () => {
@@ -15,6 +15,7 @@ beforeAll(async () => {
   const { craftViewer } = await import("./CraftViewer.jsx");
   Viewer = craftViewer({ name: "DeckCraft", extension: "pptx" });
   LegacyViewer = craftViewer({ name: "DeckCraft", extension: "pptx", convert: vi.fn() });
+  GridViewer = craftViewer({ name: "GridCraft", extension: "xlsx" });
 });
 
 afterAll(() => vi.unstubAllGlobals());
@@ -30,8 +31,46 @@ function mountViewer(source, DocumentViewer = Viewer) {
   }));
   const [, , [port]] = connect.mock.calls[0];
   const receive = (message) => act(async () => { port.postMessage(message); });
-  return { ...result, frame, phase, receive };
+  return { ...result, frame, phase, receive, sent: port.sent };
 }
+
+it("waits for the matching workbook acknowledgement and guards subsequent edits until save or full undo", async () => {
+  const release = vi.fn();
+  const source = {
+    extension: "xlsx", name: "ledger.xlsx",
+    trackDraft: vi.fn(() => release),
+    saveOriginal: vi.fn(async (request) => request),
+    saveCopy: vi.fn(),
+  };
+  const { phase, receive, sent } = mountViewer(source, GridViewer);
+  const state = (epoch, dirty) => receive({ type: "documentState", docUid: 10, epoch, dirty });
+  const save = (epoch) => receive({ type: "saveDocument", docUid: 10, epoch,
+    name: source.name, bytes: Uint8Array.of(epoch).buffer });
+  const confirm = async (epoch, clean) => {
+    const request = sent.mock.calls.findLast(([data]) => data.type === "saveAck")?.[0];
+    expect(request).toMatchObject({ epoch, docUid: 10 });
+    await receive({ type: "saveConfirmed", id: request.id, clean });
+  };
+  await receive({ type: "opened" });
+  await state(1, true);
+  await save(1);
+  expect(release).not.toHaveBeenCalled();
+  await state(2, true);
+  await confirm(1, false);
+  expect(phase()).toBe("dirty");
+  expect(release).not.toHaveBeenCalled();
+  await save(2);
+  await confirm(2, true);
+  expect(phase()).toBe("saved");
+  expect(release).toHaveBeenCalledOnce();
+
+  await state(3, false);
+  await state(4, true);
+  expect(source.trackDraft).toHaveBeenCalledTimes(2);
+  await state(5, false);
+  expect(phase()).toBe("ready");
+  expect(release).toHaveBeenCalledTimes(2);
+});
 
 it("keeps a cancelled pristine conversion clean and releases edited drafts only after a copy is written", async () => {
   const release = vi.fn();
@@ -177,4 +216,57 @@ it("leaves a delayed conflict in its tab without moving focus from another contr
     outside.remove();
     unmount();
   }
+});
+
+it("moves a close-save conflict to the editor and restores focus to the frame", async () => {
+  const source = {
+    extension: "pptx",
+    name: "review.pptx",
+    trackDraft: vi.fn(() => vi.fn()),
+    saveOriginal: vi.fn().mockRejectedValue(new Error("conflict: File changed")),
+    openDiskVersion: vi.fn(),
+    saveCopy: vi.fn(),
+    revealSaveConflict: vi.fn(),
+  };
+  const { frame, receive, findByRole, getByRole } = mountViewer(source);
+  await receive({ type: "opened" });
+  await receive({ type: "edited" });
+  const handOffConflict = vi.fn(() => true);
+  let saving;
+  act(() => { saving = source.trackDraft.mock.calls[0][0].save({ handOffConflict }); });
+  await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(80, 75).buffer });
+  expect(await saving).toBe(false);
+  expect(handOffConflict).toHaveBeenCalledOnce();
+  expect(source.revealSaveConflict).toHaveBeenCalledOnce();
+  const dialog = await findByRole("dialog", { name: "The disk version has changed" });
+  expect(document.activeElement).toBe(getByRole("button", { name: "View disk version" }));
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(document.activeElement).toBe(frame);
+});
+
+it("saves the newer edit before acknowledging a close requested during a write", async () => {
+  let confirm;
+  const release = vi.fn();
+  const source = {
+    extension: "pptx",
+    name: "review.pptx",
+    trackDraft: vi.fn(() => release),
+    saveOriginal: vi.fn(async (request) => request).mockImplementationOnce((request) =>
+      new Promise((resolve) => { confirm = () => resolve(request); })),
+    saveCopy: vi.fn(),
+  };
+  const { phase, receive } = mountViewer(source);
+  await receive({ type: "opened" });
+  await receive({ type: "edited" });
+  await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(1).buffer });
+  let closing;
+  act(() => { closing = source.trackDraft.mock.calls[0][0].save({ handOffConflict: vi.fn() }); });
+  await receive({ type: "edited" });
+  await act(async () => { confirm(); });
+  expect(phase()).toBe("saving");
+  expect(release).not.toHaveBeenCalled();
+  await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(2).buffer });
+  expect(await closing).toBe(true);
+  expect(source.saveOriginal.mock.calls.map(([request]) => request.bytes[0])).toEqual([1, 2]);
+  expect(release).toHaveBeenCalledOnce();
 });

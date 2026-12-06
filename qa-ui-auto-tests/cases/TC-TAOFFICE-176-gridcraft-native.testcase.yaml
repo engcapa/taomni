@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-176
-title: Open SalesTemplate.xlsx with the signed GridCraft editor and save edits through the toolbar and system shortcut
-description: Install the offline editor, open a real Office file, cancel Save As, save to the opened file and reopen the package from disk.
+title: Save copies of a protected Excel workbook and keep its source intact
+description: Install the offline editor, open the complex Office fixture, cancel the system chooser and verify two saved copies and the unchanged source.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-excel, craft, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05, UI-PNL-03, UI-TAB-03]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05, UI-PNL-03, UI-TAB-03, UI-FBK-02, UI-KEY-02]
 timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
@@ -27,6 +27,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="taoffice-craft-copy-only"]', contains: Save creates an XLSX copy}
 - craft_ribbon_menu: gridcraft
 - screenshot: GridCraft-installed.png
 - click: '[data-testid="taoffice-craft"] iframe'
@@ -45,32 +46,39 @@ steps:
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_source_sha}'}
 - craft_save: gridcraft
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/reviewed-SalesTemplate.xlsx'}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="saved"]'
 - assert_office_package:
     preserve_parts: [xl/media/image1.png]
-    file: SalesTemplate.xlsx
+    file: reviewed-SalesTemplate.xlsx
+    reference: SalesTemplate.xlsx
     attributes:
     - {part: xl/workbook.xml, xpath: './/x:sheet[2]', name: name, value: Output}
     xml:
     - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='q']", values: ['q']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:mergeCell[@ref="B2:F2"]', values: ['']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_source_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="reviewed-SalesTemplate.xlsx"]', timeout_sec: 12}
+- dblclick: '[data-testid="explorer-file-row"][data-name="reviewed-SalesTemplate.xlsx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - click: '[data-testid="taoffice-craft"] iframe'
 - craft_edit: gridcraft-second
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/updated-SalesTemplate.xlsx'}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="saved"]'
 - assert_office_package:
     preserve_parts: [xl/media/image1.png]
-    file: SalesTemplate.xlsx
+    file: updated-SalesTemplate.xlsx
+    reference: SalesTemplate.xlsx
     attributes:
     - {part: xl/workbook.xml, xpath: './/x:sheet[2]', name: name, value: Output}
     xml:
     - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='z']", values: ['z']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:mergeCell[@ref="B2:F2"]', values: ['']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_source_sha}'}
 - assert_not_visible: '[data-testid="taoffice-workspace-toolbar"]'
 - assert_not_visible: '[data-testid="document-original-save-notice"]'
 - click: '[data-testid="taoffice-craft"] iframe'
@@ -89,47 +97,65 @@ steps:
 - native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-SalesTemplate.xlsx'}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"]', contains: 'second-SalesTemplate.xlsx'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="false"]'
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_edit: gridcraft
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: save-original
+  - id: save-protected-copy
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
-    requirement: Cancel Save As, then save the active file by button and system shortcut.
-    actions: [18, 23, 33, 37, 40, 41, 42, 45, 47]
-    results: [20, 36, 39, 49]
+    requirement: Cancel Save As, then save two independent copies by button and system shortcut.
+    actions: [18, 24, 34, 38, 43, 44, 46, 49, 51]
+    results: [21, 37, 41, 54]
     checkpoints:
-    - {step: 20, expectation: File opens from the hamburger menu and Escape returns to the editor.}
-    - {step: 36, expectation: The cancelled chooser leaves the original bytes intact.}
-    - {step: 39, expectation: The original Office archive contains the toolbar edit.}
-    - {step: 49, expectation: The shortcut writes the reopened Office archive at its original path.}
+    - {step: 21, expectation: File opens from the hamburger menu and Escape returns to the editor.}
+    - {step: 37, expectation: The cancelled chooser leaves the original bytes intact.}
+    - {step: 41, expectation: The exported Office archive contains the toolbar edit.}
+    - {step: 54, expectation: The shortcut saves the reopened workbook as a separate XLSX.}
   - id: live-editor-language
     ui_standard: [UI-MNU-05]
     requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
-    actions: [25, 26, 29, 30]
-    results: [27, 28, 31]
+    actions: [26, 27, 30, 31]
+    results: [28, 29, 32]
     checkpoints:
-    - {step: 28, expectation: The selected file still has its pending edit.}
-    - {step: 27, expectation: The installed editor draws readable Chinese menu labels.}
-    - {step: 31, expectation: The same menu switches back to English before saving.}
+    - {step: 29, expectation: The selected file still has its pending edit.}
+    - {step: 28, expectation: The installed editor draws readable Chinese menu labels.}
+    - {step: 32, expectation: The same menu switches back to English before saving.}
   - id: ribbon-layout
     ui_standard: [UI-BTN-03, UI-PNL-03]
     requirement: Collapse is at the right edge of the ribbon. Expand reuses the upper-right title strip after the ribbon row is removed.
-    actions: [52]
-    results: [53]
+    actions: [58]
+    results: [59]
     checkpoints:
-    - {step: 53, expectation: The ribbon-right button frees worksheet space and the title-right button restores the command row and original grid height.}
+    - {step: 59, expectation: The ribbon-right button frees worksheet space and the title-right button restores the command row and original grid height.}
   - id: open-document-tabs
     ui_standard: [UI-DLG-04, UI-TAB-03]
     requirement: Open a second document in its own workspace tab and reactivate that tab when opening its path again.
-    actions: [54, 55, 57, 58, 62, 64, 65]
-    results: [56, 61, 63, 67]
+    actions: [60, 61, 63, 64, 68, 70, 71]
+    results: [62, 67, 69, 73]
     checkpoints:
-    - {step: 56, expectation: Cancelling Open leaves the current document and tab in place.}
-    - {step: 61, expectation: The second path adds a second workspace tab and opens its document.}
-    - {step: 63, expectation: Switching back restores the first editor and its saved state.}
-    - {step: 67, expectation: Opening the same path again selects its existing titled tab.}
+    - {step: 62, expectation: Cancelling Open leaves the current document and tab in place.}
+    - {step: 67, expectation: The second path adds a second workspace tab and opens its document.}
+    - {step: 69, expectation: Switching back restores the first editor and its saved state.}
+    - {step: 73, expectation: Opening the same path again selects its existing titled tab.}
+  - id: copy-protection-and-undo
+    ui_standard: [UI-FBK-02, UI-KEY-02]
+    requirement: A complex workbook retains its original bytes and full undo clears the latest unsaved edit.
+    actions: [39, 52, 76, 78]
+    checkpoints:
+    - {step: 20, expectation: The workbook advertises saving as an independent copy.}
+    - {step: 42, expectation: The toolbar save preserves the source checksum.}
+    - {step: 55, expectation: Saving the reopened copy still preserves the original workbook.}
+    - {step: 77, expectation: A subsequent edit re-registers the unsaved state.}
+    - {step: 80, expectation: Undoing that edit releases the close guard.}
+    results: [20, 42, 55, 77, 80]
   native:
-  - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
+  - {check: Protected source and independent outputs, method: automated, reason: Inspect both saved packages and compare the exact source bytes.}
   visual:
   - {check: Editor ribbon, method: manual, reason: Inspect the screenshot of the installed editor.}

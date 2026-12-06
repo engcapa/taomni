@@ -81,13 +81,16 @@ def setup(ctx: Any) -> None:
         if word:
             from .craft_system_font import implicit_word_sample
             files["implicit-font.docx"] = implicit_word_sample(TAOFFICE_ASSETS)
+    if ctx.case_id == "TC-TAOFFICE-186":
+        files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
+        ctx.values["craft_source_sha"] = hashlib.sha256(files["SalesTemplate.xlsx"]).hexdigest()
     if ctx.case_id in craft_samples:
         name = craft_samples[ctx.case_id]
         files[name] = (TAOFFICE_ASSETS / name).read_bytes()
         files["second-" + name] = files[name]
         ctx.values["craft_source_sha"] = hashlib.sha256(files[name]).hexdigest()
     conflict_samples = {
-        "TC-TAOFFICE-184": ("SalesTemplate.xlsx", "sales-analysis.xlsx"),
+        "TC-TAOFFICE-184": ("sales-analysis.xlsx", "forecast.xlsx"),
         "TC-TAOFFICE-185": ("54542_cropped_bitmap.pptx", "ppt-review.pptx"),
     }
     if ctx.case_id in conflict_samples:
