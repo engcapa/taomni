@@ -18003,9 +18003,13 @@ controls:
     kind: display
   - id: taoffice-diagram-menu
     selector: 'button.taoffice-diagram-menu'
+    aliases:
+    - '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu'
     kind: interactive
   - id: taoffice-drawio-editor
     selector: '[data-testid="taoffice-drawio-editor"]'
+    aliases:
+    - '[data-testid="taoffice-drawio-editor"][data-ready="true"][data-dirty="false"]'
     kind: display
   - id: taoffice-drawio-canvas
     selector: '[data-testid="taoffice-drawio-canvas"]'
@@ -18031,6 +18035,10 @@ controls:
   - id: taoffice-drawio-saved
     selector: '[data-testid="taoffice-drawio-saved"]'
     kind: display
+  - id: taoffice-drawio-language-pending
+    selector: '[data-testid="taoffice-drawio-language-pending"]'
+    kind: display
+    description: Explains when the current diagram will switch to the requested editor language.
   - id: taoffice-visio-drawio-error
     selector: '[data-testid="taoffice-visio-drawio-error"]'
     kind: display

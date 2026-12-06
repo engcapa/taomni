@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_visio]
-ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02, UI-FBK-02]
 timeout_sec: 315
 steps:
 - open: ${cfg.app.base_url}
@@ -58,6 +58,14 @@ steps:
 - press: {selector: '[data-testid="taoffice-drawio-save"]', key: Enter}
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="false"]'
 - assert_export_quality: {path: '${fixture.file_open_root}/visio-editable.drawio', kind: visio-drawio-shape}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- wait_for: '[data-testid="taoffice-drawio-canvas"][title="draw.io 图形编辑器"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"][data-dirty="false"]', timeout_sec: 45}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- wait_for: '[data-testid="taoffice-drawio-canvas"][title="draw.io diagram editor"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"][data-dirty="false"]', timeout_sec: 45}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="converted.vsdx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-page"]', timeout_sec: 45}
@@ -68,7 +76,7 @@ verification:
   - id: editable-drawio-native
     ui_standard: [UI-FND-03a, UI-PAT-15, UI-DLG-06, UI-FOC-02, UI-OTH-03]
     requirement: The signed editor saves a changed graph to the original draw.io file and supports explicit conversion through the system picker.
-    actions: [22, 24, 26, 28, 32, 33, 34, 37, 41]
+    actions: [22, 24, 26, 28, 32, 33, 34, 37, 49]
     checkpoints:
     - {step: 21, expectation: The Save action is legible.}
     - {step: 23, expectation: The D shortcut inserts a rectangle and marks the graph dirty.}
@@ -81,8 +89,18 @@ verification:
     - {step: 36, expectation: Converting keeps the draft dirty.}
     - {step: 38, expectation: Saving the original clears the dirty flag.}
     - {step: 39, expectation: Original file now contains the rectangle and both original pages.}
-    - {step: 42, expectation: The Visio viewer reopens the converted diagram.}
-    results: [21, 23, 25, 27, 29, 30, 31, 35, 36, 38, 39, 42]
+    - {step: 50, expectation: The Visio viewer reopens the converted diagram.}
+    results: [21, 23, 25, 27, 29, 30, 31, 35, 36, 38, 39, 50]
+  - id: saved-editor-language
+    ui_standard: [UI-FBK-02]
+    requirement: The installed editor reloads the saved diagram in the chosen language.
+    actions: [41, 45]
+    results: [42, 43, 46, 47]
+    checkpoints:
+    - {step: 42, expectation: The installed frame switches to the Chinese editor.}
+    - {step: 43, expectation: The loaded diagram is clean after the switch.}
+    - {step: 46, expectation: The installed frame switches back to English.}
+    - {step: 47, expectation: The same diagram reloads successfully.}
   visual:
   - {check: Classic diagram editor, method: automated, reason: The loaded palette handles a real pointer action and commits independent file evidence.}
   native:

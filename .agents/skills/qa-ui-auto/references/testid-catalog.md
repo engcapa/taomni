@@ -1762,7 +1762,9 @@
 - `[data-testid="taoffice-menu-reading"]` — interactive — F-FILEOPEN-1.taoffice-menu-reading
 - `[data-testid="taoffice-workspace-toolbar"]` — display — F-FILEOPEN-1.taoffice-workspace-toolbar
 - `button.taoffice-diagram-menu` — interactive — F-FILEOPEN-1.taoffice-diagram-menu
+  ↳ `[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu` — alias
 - `[data-testid="taoffice-drawio-editor"]` — display — F-FILEOPEN-1.taoffice-drawio-editor
+  ↳ `[data-testid="taoffice-drawio-editor"][data-ready="true"][data-dirty="false"]` — alias
 - `[data-testid="taoffice-drawio-canvas"]` — display — F-FILEOPEN-1.taoffice-drawio-canvas
 - `[data-testid="taoffice-drawio-save"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save
 - `[data-testid="taoffice-drawio-save-as"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save-as
@@ -1771,6 +1773,7 @@
 - `[data-testid="taoffice-drawio-save-confirm"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save-confirm
 - `[data-testid="taoffice-drawio-save-cancel"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save-cancel
 - `[data-testid="taoffice-drawio-saved"]` — display — F-FILEOPEN-1.taoffice-drawio-saved
+- `[data-testid="taoffice-drawio-language-pending"]` — display — F-FILEOPEN-1.taoffice-drawio-language-pending
 - `[data-testid="taoffice-visio-drawio-error"]` — display — F-FILEOPEN-1.taoffice-visio-drawio-error
 - `[data-testid="taoffice-visio-export-error"]` — display — F-FILEOPEN-1.taoffice-visio-export-error
 - `[data-testid="taoffice-visio-export-pending"]` — display — F-FILEOPEN-1.taoffice-visio-export-pending
