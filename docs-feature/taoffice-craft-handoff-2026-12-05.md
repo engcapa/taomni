@@ -2,7 +2,9 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。当前分支的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.37、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。已排队的三端完整运行使用 `cf9e630cd678c3887e4c60f962be30d627837586`。GitHub 已生成 21 个分片，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`，执行回执待收齐。[三端完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
+在 `feat/taoffice-craft-embed` 接续。当前候选 `d457d3b983f70689074dfc7e08356a3a163e8446` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.37、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 的完整 Browser 与 Release Native 验收已触发，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`，计划任务排队中。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47645753631)
+
+上一完整候选 `cf9e630cd678c3887e4c60f962be30d627837586` 的计划任务生成 21 个分片。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`，执行回执待收齐。[上一完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
 
 评审 P0-1 的连续编辑保护。WordCraft、GridCraft、DeckCraft 及共享 PdfCraft 在空闲 1.5 秒或连续修改累计 5 秒时通过模块草稿租约尝试捕获最新修订。保存、丢弃及关闭会取消待执行的定时捕获。067 以连续按键检查输入结束时已出现自动草稿，并验证全部撤销后删除草稿。066 在签名桌面中比对留稿前后的标题，并独立读回保存的 DOCX 和原始备份。17 项前端单测、31 项 QA 工具单测、TypeScript、重构契约和 QA 目录检查通过。三端需要重跑同源草稿验收并补强制退出恢复证据。[Browser 067](../qa-ui-auto-tests/cases/TC-TAOFFICE-067-word-recovery-browser.testcase.yaml) · [Native 066](../qa-ui-auto-tests/cases/TC-TAOFFICE-066-word-recovery-native.testcase.yaml)
 
