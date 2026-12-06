@@ -22,9 +22,9 @@ steps:
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
 - assert_wordcraft_paragraph: {index: 1, text: Baseline plan & owners}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
 - press: Escape
 - press: F10
 - screenshot: word-layout-keytips.png
@@ -45,12 +45,12 @@ steps:
 - press: h
 - assert_wordcraft_view: home-tab
 - press: Escape
-# The pinned Home ribbon places the indent actions next to the list controls.
-- click: {selector: *frame, position: &increase {x: 607, y: 55}}
+# Use the editor's registered paragraph shortcuts in the browser canvas.
+- press: Mod+m
 - assert_wordcraft_paragraph: {index: 1, left_indent_pt: 36}
-- click: {selector: *frame, position: {x: 582, y: 55}}
+- press: Mod+Shift+m
 - assert_wordcraft_paragraph: {index: 1, left_indent_pt: 0}
-- click: {selector: *frame, position: *increase}
+- press: Mod+m
 - assert_wordcraft_paragraph: {index: 1, left_indent_pt: 36}
 - assert_focus_on: *frame
 - press: Mod+s
@@ -92,7 +92,7 @@ verification:
     - {step: 53, expectation: Reopening the original restores the edited paragraph.}
   - id: word-section-layout
     ui_standard: [UI-TAB-01, UI-TAB-02, UI-BTN-03]
-    requirement: The keyboard selects Layout and applies landscape paper. The ribbon and spacing shortcut change the focused paragraph.
+    requirement: The keyboard selects Layout and applies landscape paper. The WordCraft paragraph shortcuts change spacing and indent in the focused canvas.
     actions: [17, 19, 22, 29, 36, 38, 40]
     results: [20, 23, 30, 37, 39, 46, 52, 53]
     checkpoints:
