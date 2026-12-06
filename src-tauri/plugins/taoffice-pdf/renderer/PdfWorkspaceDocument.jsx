@@ -1,6 +1,7 @@
 import { CircleAlert } from "lucide-react";
 import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { PdfPasswordDialog } from "./PdfPasswordDialog.jsx";
 import { pdfWorkspace } from "./pdfWorkspace.js";
 
 const { React, i18n } = globalThis.__taomniHost;
@@ -35,10 +36,13 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const label = (chinese, english) => locale === "zh-CN" ? chinese : english;
   const handle = React.useRef(null);
-  const [{ phase, message, openError, draftError, saveError, runtimeError, activationError }, setStatus] =
+  const [unlockButton, setUnlockButton] = React.useState(null);
+  const [passwordDismissed, dismissPassword] = React.useState(false);
+  const [{ phase, message, openError, draftError, saveError, runtimeError, activationError, passwordRejected }, setStatus] =
     React.useState({ phase: "opening" });
   React.useEffect(() => {
     setStatus({ phase: "opening" });
+    dismissPassword(false);
     const entry = pdfWorkspace(pdfSurface).attach(source, (status) => setStatus((previous) => ({ ...previous, ...status })));
     handle.current = entry;
     return () => { entry.close(); handle.current = null; };
@@ -52,6 +56,14 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
   return <div className="pdf-workspace-document">
     <WorkspaceFileSlot embedded />
     {phase === "opening" && <span role="status">{label("正在打开…", "Opening…")}</span>}
+    {phase === "locked" && <>
+      <Button ref={setUnlockButton} data-testid="taoffice-pdf-password-open" onClick={() => dismissPassword(false)}>
+        {label("输入密码…", "Enter password…")}
+      </Button>
+      {active && !passwordDismissed && unlockButton && <PdfPasswordDialog name={source.name} label={label}
+        rejected={passwordRejected} returnFocus={unlockButton}
+        unlock={(password) => handle.current?.unlock(password)} onCancel={() => dismissPassword(true)} />}
+    </>}
     {openError && <p role="alert">{openError}</p>}
     {draftError && <p role="status" className="text-ui-danger px-2 py-1">
       {label("未能自动保留草稿。", "Could not keep the recovery draft automatically.")} {draftError}

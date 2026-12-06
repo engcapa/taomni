@@ -56,7 +56,8 @@ function createWorkspace(surface) {
     entry.phase = phase;
     entry.notify({ phase, message });
     if (selected === entry) {
-      runtime?.present(phase === "failed" || entry.activeInFrame ? phase : "opening", !!entry.activeInFrame);
+      const visible = Boolean(entry.activeInFrame);
+      runtime?.present(visible || phase === "failed" || phase === "locked" ? phase : "opening", visible);
     }
   }
   function invalidateSelection() {
@@ -64,7 +65,8 @@ function createWorkspace(surface) {
     if (selected) {
       selected.activeInFrame = false;
     }
-    runtime?.present(selected?.phase === "failed" ? "failed" : "opening", false);
+    const phase = selected?.phase;
+    runtime?.present(phase === "failed" || phase === "locked" ? phase : "opening", false);
   }
   function activateSelected() {
     const target = selected;
@@ -255,23 +257,34 @@ function createWorkspace(surface) {
       });
       const [, bytes] = await Promise.all([instance.ready, read]);
       if (!records.has(entry.key)) return;
-      // Opening also selects the document in PdfCraft. Restore the workspace selection after pending opens.
-      opening++;
-      invalidateSelection();
-      try {
-        entry.doc = await instance.send({ type: "open", key: entry.key, name: source.name, bytes }, [bytes]);
-        if (!records.has(entry.key)) {
-          await instance.send({ type: "close", key: entry.key, doc: entry.doc });
-        } else {
-          if (entry.recovered) changed(entry);
-          status(entry, entry.recovered ? "dirty" : "ready");
-        }
-      } finally {
-        opening--;
-        activateSelected();
-      }
+      await finishOpen(entry, instance, { type: "open", key: entry.key, name: source.name, bytes }, [bytes]);
     } catch (error) {
       status(entry, "failed", errorText(error));
+    }
+  }
+
+  async function finishOpen(entry, instance, request, transfers) {
+    // Opening can select a new engine document. Reveal only the latest selected tab.
+    opening++;
+    invalidateSelection();
+    try {
+      const doc = await instance.send(request, transfers);
+      if (!records.has(entry.key)) {
+        await instance.send(doc === null ? { type: "cancelOpen", key: entry.key } : { type: "close", key: entry.key, doc });
+        return false;
+      }
+      if (doc === null) {
+        entry.notify({ passwordRejected: request.type === "unlock" });
+        status(entry, "locked");
+        return false;
+      }
+      entry.doc = doc;
+      if (entry.recovered) changed(entry);
+      status(entry, entry.recovered ? "dirty" : "ready");
+      return true;
+    } finally {
+      opening--;
+      activateSelected();
     }
   }
 
@@ -300,6 +313,15 @@ function createWorkspace(surface) {
         retryOpen() {
           if (records.has(entry.key) && entry.phase === "failed") void open(entry);
         },
+        async unlock(password) {
+          if (entry !== selected || entry.phase !== "locked") return false;
+          try {
+            return await finishOpen(entry, runtime, { type: "unlock", key: entry.key, password });
+          } catch (error) {
+            status(entry, "failed", errorText(error));
+            return false;
+          }
+        },
         retryActivation() {
           if (selected === entry) activateSelected();
         },
@@ -315,6 +337,7 @@ function createWorkspace(surface) {
           }
           if (records.size) {
             if (entry.doc !== undefined) void send({ type: "close", key: entry.key, doc: entry.doc }).catch(() => {});
+            else if (entry.phase === "locked") void send({ type: "cancelOpen", key: entry.key }).catch(() => {});
             return;
           }
           const instance = runtime;

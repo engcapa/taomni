@@ -185,6 +185,92 @@ dialogs:
       - *excel_workbook_open
       - wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
       - *excel_find_open
+  - slug: pdf-password-browser
+    title: Unlock an encrypted PDF and restore focus when cancelling its password dialog
+    covers: [F-FILEOPEN-1]
+    fixtures: [reset_db, file_open_files]
+    modes: [browser]
+    tags: [taoffice, taoffice-pdf]
+    native_evidence: TC-UIC-DLG-pdf-password-native opens the same encrypted file in the signed module.
+    timeout_sec: 240
+    panel: taoffice-pdf-password-dialog
+    heading: Open encrypted PDF
+    first: taoffice-pdf-password
+    last: taoffice-pdf-unlock
+    return_to: taoffice-pdf-password-open
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-ui-contract-pdf
+      - seed_storage: {key: taomni.preview.modules.taoffice-pdf.v1, value: '{"lifecycle":"enabled","values":[]}'}
+      - reload_window: null
+      - &pdf_password_language {click: '[data-testid="language-switcher"]'}
+      - &pdf_password_english {click: '[data-testid="language-option-en"]'}
+      - &pdf_password_explorer {click: '[data-testid="side-tab-explorer"]'}
+      - &pdf_password_address_ready {wait_for: '[data-testid="explorer-tab"][data-active="true"]'}
+      - &pdf_password_address_shortcut
+        press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+      - &pdf_password_address_fill {fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}}
+      - &pdf_password_address_enter {press: {selector: '[data-testid="explorer-address"]', key: Enter}}
+      - &pdf_password_file {dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'}
+      - &pdf_password_field {assert_focus_on: '[data-testid="taoffice-pdf-password"]'}
+      - &pdf_password_wrong {fill: {selector: '[data-testid="taoffice-pdf-password"]', value: invalid-password}}
+      - &pdf_password_submit {press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}}
+      - &pdf_password_rejected
+        assert_text: {selector: '[data-testid="taoffice-pdf-password-status"]', contains: Incorrect password}
+      - &pdf_password_locked
+        assert_count: {selector: '[data-testid="taoffice-craft"][data-phase="locked"][inert]', equal: 1}
+      - &pdf_password_correct {fill: {selector: '[data-testid="taoffice-pdf-password"]', value: open-order}}
+      - *pdf_password_submit
+      - &pdf_password_opened {wait_for: '[data-testid="taoffice-craft"][data-phase="ready"]:not([inert]) iframe'}
+      - &pdf_password_preserved
+        assert_file_open_bytes: {path: '${fixture.file_open_root}/locked-order-form.pdf', sha256: '${fixture.taoffice_locked_form_sha}'}
+      - &pdf_password_close {click: '[data-testid="explorer-workspace-tab"][data-tab-title="locked-order-form.pdf"] [data-testid="tab-close"]'}
+      - *pdf_password_explorer
+      - *pdf_password_file
+  - slug: pdf-password-native
+    title: Unlock an encrypted PDF in the signed module using its owning window's dialog
+    covers: [F-FILEOPEN-1, F-Modules-1]
+    fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+    modes: [native]
+    tags: [taoffice, taoffice-pdf]
+    timeout_sec: 240
+    panel: taoffice-pdf-password-dialog
+    heading: Open encrypted PDF
+    first: taoffice-pdf-password
+    last: taoffice-pdf-unlock
+    return_to: taoffice-pdf-password-open
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-ui-contract-pdf
+      - reload_window: null
+      - click: '[data-testid="ribbon-settings"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+      - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+      - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}', method: paste}
+      - press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+      - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 65}
+      - press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]:enabled', key: Enter}
+      - wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+      - *pdf_password_language
+      - *pdf_password_english
+      - *pdf_password_explorer
+      - *pdf_password_address_ready
+      - *pdf_password_address_shortcut
+      - *pdf_password_address_fill
+      - *pdf_password_address_enter
+      - *pdf_password_file
+      - *pdf_password_field
+      - *pdf_password_wrong
+      - *pdf_password_submit
+      - *pdf_password_rejected
+      - *pdf_password_locked
+      - *pdf_password_correct
+      - *pdf_password_submit
+      - *pdf_password_opened
+      - *pdf_password_preserved
+      - *pdf_password_close
+      - *pdf_password_explorer
+      - *pdf_password_file
   - slug: pdf-protection-native
     title: PDF protection confirmation focuses Cancel and returns to the active document
     covers: [F-FILEOPEN-1, F-Modules-1]

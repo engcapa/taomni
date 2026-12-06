@@ -17142,6 +17142,7 @@ TC-TAOFFICE-168 覆盖整行和整列清除内容、跨视口单元格、撤销�
 TC-TAOFFICE-170 核对行列标题菜单的整行复制和整列剪切、屏外单元格、相对公式和跟随移动的依赖公式、撤销重做及原路径重开。
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、工作表和结构化表的列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
 TC-TAOFFICE-074 覆盖加密 PDF 表单原路径保存、密码拒绝、权限保留和同路径读回。
+TC-UIC-DLG-pdf-password-browser/native 核对加密 PDF 在所属窗口的密码对话框、错密提示、正确密码打开、取消和焦点归还。通过原始文件摘要和仍需输入密码的重开记录核对源文件。
 TC-TAOFFICE-079/080 覆盖 PDF 涂黑与清理的权限提示、键盘标记、原件备份确认、完整重写后的页序和表单值，以及恢复上一版本。
 TC-TAOFFICE-075/076 覆盖 PPT 切换功能区、当前页效果预览、撤销重做和同路径重开。
 TC-TAOFFICE-077/078 覆盖 PowerPoint 画布形状的指针移动、键盘缩放、焦点返回及原路径重开。
@@ -19805,6 +19806,9 @@ controls:
   - id: taoffice-pdf-retry
     selector: '[data-testid="taoffice-pdf-retry"]'
     kind: interactive
+  - id: taoffice-pdf-password-dialog
+    selector: '[data-testid="taoffice-pdf-password-dialog"]'
+    kind: display
   - id: taoffice-pdf-password
     selector: '[data-testid="taoffice-pdf-password"]'
     kind: interactive

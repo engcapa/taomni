@@ -2353,6 +2353,7 @@
 - `[data-testid="taoffice-pdf-page-error"]` — display — F-FILEOPEN-1.taoffice-pdf-page-error
 - `[data-testid="taoffice-pdf-error"]` — display — F-FILEOPEN-1.taoffice-pdf-error
 - `[data-testid="taoffice-pdf-retry"]` — interactive — F-FILEOPEN-1.taoffice-pdf-retry
+- `[data-testid="taoffice-pdf-password-dialog"]` — display — F-FILEOPEN-1.taoffice-pdf-password-dialog
 - `[data-testid="taoffice-pdf-password"]` — interactive — F-FILEOPEN-1.taoffice-pdf-password
 - `[data-testid="taoffice-pdf-password-status"]` — display — F-FILEOPEN-1.taoffice-pdf-password-status
 - `[data-testid="taoffice-pdf-security"]` — display — F-FILEOPEN-1.taoffice-pdf-security

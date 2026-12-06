@@ -1,5 +1,5 @@
 // Dedicated channel for a PDF workspace. Native DocId is stable across tab reordering.
-export function connectPdfWorkspace(init) {
+export function connectPdfWorkspace(init, openWorkspacePdf) {
   const canvas = document.querySelector("canvas[data-host=page]");
   canvas.dataset.sharedTabs = "";
   function connect(event) {
@@ -8,10 +8,10 @@ export function connectPdfWorkspace(init) {
     const port = event.ports[0];
     const enableDocumentOpen = connectCraftDocumentOpen(port);
     const api = () => window.pdfcraft;
-    const delay = (ms) => new Promise((done) => setTimeout(done, ms));
     let ready, activeKey, queue = Promise.resolve();
     const started = new Promise((done) => { ready = done; });
     const ids = new Map();
+    const locked = new Map();
     const models = new Map();
     const fetch = window.fetch.bind(window);
     window.fetch = (input, options) => {
@@ -48,6 +48,16 @@ export function connectPdfWorkspace(init) {
         .filter((row) => row.key);
       if (docs.length) port.postMessage({ type: "states", docs });
     });
+    function open(key, { name, bytes }, password) {
+      const doc = openWorkspacePdf(name, new Uint8Array(bytes), password);
+      if (doc === undefined) {
+        locked.set(key, { name, bytes });
+        return null;
+      }
+      ids.set(doc, key);
+      activeKey = key;
+      return doc;
+    }
     async function perform(data) {
       if (data.type === "start") {
         await init({ module_or_path: data.wasm });
@@ -59,22 +69,16 @@ export function connectPdfWorkspace(init) {
         return;
       }
       const command = (name, doc) => api().request("taoffice." + name, { doc });
-      if (data.type === "open") {
-        const before = new Set((await api().docInspect()).documents.map(({ doc }) => doc));
-        canvas.dispatchEvent(new CustomEvent("pdfcraft:open", { detail: { name: data.name, bytes: data.bytes } }));
-        const deadline = performance.now() + 45000;
-        do {
-          const { documents } = await api().docInspect();
-          const added = documents.find((entry) => !before.has(entry.doc) && entry.name === data.name);
-          if (added) {
-            ids.set(added.doc, data.key);
-            activeKey = data.key;
-            port.postMessage({ type: "states", docs: [{ key: data.key, dirty: added.dirty, revision: added.revision }] });
-            return added.doc;
-          }
-          await delay(100);
-        } while (performance.now() < deadline);
-        throw new Error("Could not open " + data.name);
+      if (data.type === "open") return open(data.key, data);
+      if (data.type === "unlock") {
+        const file = locked.get(data.key);
+        if (!file) throw new Error("This password request is closed.");
+        locked.delete(data.key);
+        return open(data.key, file, data.password);
+      }
+      if (data.type === "cancelOpen") {
+        locked.delete(data.key);
+        return;
       }
       if (ids.get(data.doc) !== data.key) throw new Error("This PDF is closed.");
       if (data.type === "close") {

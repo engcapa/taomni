@@ -20,14 +20,26 @@ index 32d5875..56a7967 100644
          });
          if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
 diff --git a/apps/pdfcraft-web/src/main.rs b/apps/pdfcraft-web/src/main.rs
-index a1fe76c..5c774f7 100644
+index a1fe76c..d1b7790 100644
 --- a/apps/pdfcraft-web/src/main.rs
 +++ b/apps/pdfcraft-web/src/main.rs
-@@ -84,6 +84,11 @@ fn main() {
+@@ -17,7 +17,9 @@ fn main() {
+     let options = eframe::WebOptions { renderer: eframe::Renderer::Glow, ..Default::default() };
+     wasm_bindgen_futures::spawn_local(async move {
+         let Some(canvas) = app_canvas() else { return };
+-        let started = eframe::WebRunner::new()
++        let runner = eframe::WebRunner::new();
++        let workspace_runner = runner.clone();
++        let started = runner
+             .start(
+                 canvas,
+                 options,
+@@ -84,6 +86,12 @@ fn main() {
                          }
                          bridge.listen(opens.clone());
                          app.host_save = Some(bridge.save_fn());
 +                        if let Some(canvas) = app_canvas().filter(|canvas| canvas.has_attribute("data-shared-tabs")) {
++                            host::set_workspace(workspace_runner, cc.egui_ctx.clone());
 +                            cc.egui_ctx.data_mut(|data| data.insert_temp(eframe::egui::Id::new("taoffice-shared-tabs"), true));
 +                            app.host_documents = Some(bridge.document_states(canvas.clone()));
 +                            app.host_draft = Some(bridge.draft_snapshot(canvas));
@@ -35,7 +47,7 @@ index a1fe76c..5c774f7 100644
                          app.host_dirty = Some(bridge.dirty_fn());
                          bridge.post_ready();
                      } else if query_param("host").as_deref() == Some("parent") {
-@@ -93,10 +98,10 @@ fn main() {
+@@ -93,10 +101,10 @@ fn main() {
                      }
                      // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
                      // channel keeps the accessibility tree of every frame.
@@ -48,7 +60,43 @@ index a1fe76c..5c774f7 100644
                      }
                      Ok(Box::new(app))
                  }),
-@@ -228,7 +233,41 @@ mod host {
+@@ -183,11 +191,35 @@ mod host {
+     use std::sync::Arc;
+ 
+     use craft::platform::open::IntakeSender;
++    use eframe::wasm_bindgen;
+     use craft_web_host::web::{FileData, Host, Message};
+ 
+     /// The app id in the host messages (`pdfcraft:ready`).
+     const APP: &str = "pdfcraft";
+ 
++    thread_local! {
++        static WORKSPACE: std::cell::RefCell<Option<(eframe::WebRunner, egui::Context)>> =
++            const { std::cell::RefCell::new(None) };
++    }
++
++    pub(super) fn set_workspace(runner: eframe::WebRunner, ctx: egui::Context) {
++        WORKSPACE.replace(Some((runner, ctx)));
++    }
++
++    #[wasm_bindgen::prelude::wasm_bindgen(js_name = openWorkspacePdf)]
++    pub fn open_workspace_pdf(name: &str, bytes: Vec<u8>, password: Option<String>) -> Result<Option<f64>, String> {
++        WORKSPACE.with_borrow(|workspace| {
++            let (runner, ctx) = workspace.as_ref().ok_or("The PDF workspace has not started")?;
++            let mut app = runner.app_mut::<pdfcraft_ui_egui::PdfCraftApp>().ok_or("The PDF workspace is unavailable")?;
++            if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
++                return Err("File size is outside the PDF limit".into());
++            }
++            let doc = app.open_workspace_pdf(ctx, name, bytes, password)?;
++            ctx.request_repaint();
++            Ok(doc.map(|id| id.0 as f64))
++        })
++    }
++
+     /// The name a file gets when the host sent none (the crate says `document` for a blank name).
+     const DEFAULT_NAME: &str = "document.pdf";
+ 
+@@ -228,7 +260,41 @@ mod host {
  
          pub fn save_fn(&self) -> pdfcraft_ui_egui::HostSaveFn {
              let host = self.host.clone();
@@ -105,7 +153,7 @@ index eb9102e..9d72c33 100644
  [dev-dependencies]
  # The fixture and suite runner the component trials drive the app's components with.
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index d5ff9df..344f5bc 100644
+index d5ff9df..83d609a 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
 @@ -421,6 +421,9 @@ impl PdfCraftApp {
@@ -118,7 +166,19 @@ index d5ff9df..344f5bc 100644
              os_events: None,
              close_guard: None,
              close_guard_dialog: None,
-@@ -835,6 +838,11 @@ impl PdfCraftApp {
+@@ -719,6 +722,11 @@ impl PdfCraftApp {
+ }
+ 
+ impl eframe::App for PdfCraftApp {
++    #[cfg(target_arch = "wasm32")]
++    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
++        Some(self)
++    }
++
+     /// The runtime's fired commands and this frame's root values, before egui reads the input.
+     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+         self.prepare_raw_input(ctx, raw);
+@@ -835,6 +843,11 @@ impl PdfCraftApp {
                  report(dirty);
              }
          }
@@ -131,7 +191,7 @@ index d5ff9df..344f5bc 100644
          #[cfg(target_arch = "wasm32")]
          craft::quit::web::hold_leave(self.work_at_risk());
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
-index fffd09f..ee97a89 100644
+index fffd09f..1b7ef3d 100644
 --- a/crates/ui-egui/src/app/files.rs
 +++ b/crates/ui-egui/src/app/files.rs
 @@ -1063,6 +1063,10 @@ impl PdfCraftApp {
@@ -145,7 +205,7 @@ index fffd09f..ee97a89 100644
          self.startup_superseded = true;
          // The web answers `Picked::Contents`, the desktop `Picked::Paths`.
          self.pick_file(Self::open_request(), None, move |app, ctx, picked| match picked {
-@@ -1167,3 +1171,13 @@ impl PdfCraftApp {
+@@ -1167,3 +1171,16 @@ impl PdfCraftApp {
  fn looks_like_pdf(bytes: &[u8]) -> bool {
      bytes.get(..1024).unwrap_or(bytes).windows(5).any(|w| w == b"%PDF-")
  }
@@ -158,6 +218,45 @@ index fffd09f..ee97a89 100644
 +        return false;
 +    };
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
++
++#[cfg(target_arch = "wasm32")]
++mod taoffice;
+diff --git a/crates/ui-egui/src/app/files/taoffice.rs b/crates/ui-egui/src/app/files/taoffice.rs
+new file mode 100644
+index 0000000..5e66211
+--- /dev/null
++++ b/crates/ui-egui/src/app/files/taoffice.rs
+@@ -0,0 +1,30 @@
++use std::sync::Arc;
++
++use pdfcraft_render::OpenError;
++use zeroize::Zeroizing;
++
++use super::{DocId, PdfCraftApp, i18n};
++
++impl PdfCraftApp {
++    /// A shared workspace owns the prompt and associates it with the file tab.
++    pub fn open_workspace_pdf(
++        &mut self,
++        ctx: &egui::Context,
++        name: &str,
++        bytes: Vec<u8>,
++        password: Option<String>,
++    ) -> Result<Option<DocId>, String> {
++        self.startup_superseded = true;
++        let lang = i18n::Lang::from_pref(&self.language);
++        i18n::set_current(lang);
++        self.apply_status_captions(lang);
++        let size = bytes.len();
++        let password = password.map(Zeroizing::new);
++        let context = self.session.open_context().with_highlight(self.highlight_fields);
++        match context.prepare_open(name, None, Arc::new(bytes), password.as_ref().map(|pw| pw.as_str())) {
++            Ok(prepared) => self.finish_open(ctx, name, None, size, prepared, true).map(Some),
++            Err(OpenError::NeedsPassword | OpenError::WrongPassword) => Ok(None),
++            Err(error) => Err(error.to_string()),
++        }
++    }
 +}
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
 index babb1ef..50ff70c 100644

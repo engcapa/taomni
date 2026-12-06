@@ -227,7 +227,7 @@ def setup(ctx: Any) -> None:
     }:
         files["order-form.pdf"] = (TAOFFICE_ASSETS / "order-form.pdf").read_bytes()
         ctx.values["taoffice_pdf_form_sha"] = hashlib.sha256(files["order-form.pdf"]).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-074", "TC-TAOFFICE-092"}:
+    if ctx.case_id in {"TC-TAOFFICE-074", "TC-TAOFFICE-092", "TC-UIC-DLG-pdf-password-browser", "TC-UIC-DLG-pdf-password-native"}:
         files["locked-order-form.pdf"] = (TAOFFICE_ASSETS / "locked-order-form.pdf").read_bytes()
         ctx.values["taoffice_locked_form_sha"] = hashlib.sha256(files["locked-order-form.pdf"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-080":

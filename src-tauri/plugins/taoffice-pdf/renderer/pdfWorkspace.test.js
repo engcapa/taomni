@@ -74,6 +74,36 @@ it("keeps the canvas hidden until the latest same-named PDF activation has repli
   expect(onFirstStatus).toHaveBeenLastCalledWith({ phase: "ready", message: "" });
   expect(surface.querySelectorAll("iframe")).toHaveLength(1);
 
+  const onLockedStatus = vi.fn();
+  const locked = workspace.attach({ ...source(), name: "locked.pdf" }, onLockedStatus);
+  locked.select(true);
+  const lockedOpen = await nextRequest("open");
+  await reply(lockedOpen, null);
+  expect(onLockedStatus).toHaveBeenLastCalledWith({ phase: "locked", message: "" });
+  hidden();
+
+  first.select(true);
+  await reply(await nextRequest("activate", 11));
+  phase("ready");
+  await expect(locked.unlock("wrong tab")).resolves.toBe(false);
+  expect(requests).toHaveLength(0);
+
+  locked.select(true);
+  const wrong = locked.unlock("wrong password");
+  const attempt = await nextRequest("unlock");
+  expect(attempt).toMatchObject({ key: lockedOpen.key, password: "wrong password" });
+  await reply(attempt, null);
+  await expect(wrong).resolves.toBe(false);
+  expect(onLockedStatus).toHaveBeenCalledWith({ passwordRejected: true });
+  hidden();
+
+  const opened = locked.unlock("correct password");
+  await reply(await nextRequest("unlock"), 13);
+  await reply(await nextRequest("activate", 13));
+  await expect(opened).resolves.toBe(true);
+  phase("ready");
+  locked.close();
+  await reply(await nextRequest("close", 13));
   second.close();
   await reply(await nextRequest("close", 12));
   first.close();
