@@ -2,13 +2,25 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。当前验收源码 `acae29dfcaf7ed96fa862b9d95d642e1c19dd03b` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.49、0.3.33、0.4.9、0.6.6**。三端 Browser 和 Release Native 覆盖 TaOffice、关联 Notepad 和文件打开、`ui-contract` 与完整 `crash-regression`。选集规划为 18 个分片，三端 Browser 各 162 项，Linux 和 Windows Native 各 189 项，macOS Native 186 项。GitHub 的计划任务在排队，待收正式选集和分片回执。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47663872745)
+在 `feat/taoffice-craft-embed` 接续。最新产品提交 `45847a78e30dd92b57935726be65715e6d229e3d` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.49、0.3.33、0.4.9、0.6.7**。Project 专项覆盖 027、028、055、056 和完整 `crash-regression`，执行三端 Browser 与 Release Native。计划任务排队，待收选集和分片回执。[Project 三端验收](https://github.com/engcapa/taomni/actions/runs/47669254639)
+
+完整三端验收绑定 `acae29dfcaf7ed96fa862b9d95d642e1c19dd03b`，包含 Project 0.6.6、Word 119 的 macOS F10 修订、TaOffice、关联 Notepad 和文件打开、`ui-contract` 与完整 `crash-regression`。选集规划为 18 个分片，三端 Browser 各 162 项，Linux 和 Windows Native 各 189 项，macOS Native 186 项。GitHub 的计划任务仍在排队。发布验收需要包含 Project 0.6.7 的最终源码回执。[完整三端验收](https://github.com/engcapa/taomni/actions/runs/47663872745)
 
 此前 `2a817e197` 的完整验收与 `e24968ff1` 的三端专项在计划任务排队时提交取消，当前验收覆盖两轮选集并包含 macOS F10 发送修复。089、128 的独立 Browser 运行已完成前端构建，九个执行分片排队。[此前完整验收](https://github.com/engcapa/taomni/actions/runs/47656004327) · [此前三端专项](https://github.com/engcapa/taomni/actions/runs/47661905643) · [089、128 专项](https://github.com/engcapa/taomni/actions/runs/47638698813)
 
 WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继续同页，纸张尺寸变更时从新页排版，DOCX 保留原有连续分节类型。按 EXC-CRAFT-CANVAS、UI-FOC-02、UI-KEY-02、UI-PAT-15 和 UI-ZOOM-02 验收。118/119 已迁到实际画布，检查混合纸张、撤销重做、原路径保存和重开。118 覆盖浏览器中文组词，119 用签名模块覆盖缩放、中文粘贴与磁盘读回。固定源码上新分页用例先红后绿，布局单测修复前后均为 752 通过、3 失败、2 忽略，三个失败用例一致。WASM 编译检查、50 项 QA 工具单测、选集规划和静态门禁通过。三端执行待收。[118](../qa-ui-auto-tests/cases/TC-TAOFFICE-118-word-pagination-browser.testcase.yaml) · [119](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
 
 119 的 macOS 输入脚本已补 F10 的物理键码 109。脚本模拟检查确认按 F10、P、O 的顺序发送，`pnpm check:refactor` 通过。签名桌面的功能提示、页面转为横向、撤销重做和 DOCX 读回以本轮回执为准。[输入修订](https://github.com/engcapa/taomni/commit/acae29dfcaf7ed96fa862b9d95d642e1c19dd03b)
+
+Project 0.6.7 按转换目标应用上限，MPX 转成 MSPDI 可返回最多 512 MiB，MPP 导出上限为 32 MiB。056 动态生成一份笔记经 XML 转义后超过 32 MiB 的 MPX，打开后核对下游任务和原件摘要。8 项宿主单测、8 项前端单测、15 项发布流程契约、生产配置的前端编译和 055/056 用例契约通过。056 的大样本待签名桌面回执，二进制传输仍待开发。[修订](https://github.com/engcapa/taomni/commit/45847a78e30dd92b57935726be65715e6d229e3d) · [Native 056](../qa-ui-auto-tests/cases/TC-TAOFFICE-056-project-exchange-native.testcase.yaml)
+
+`ed6597f498047318cf608fa868a4ce05bc3bcd78` 的 21 个分片均已按选集和回执校验。普通 MPX 的 Browser 055 与签名 Native 056 在三端通过。选集摘要为 `17959324e445bcbcae28c9e43761869625293926d0486fbcf8834c5dada2ad10`。055 用例摘要为 `0990d2543128b0618fcf887e2c0f4347d6c0d1d68160c88314b0ca3371d7ef1b`，056 为 `023c4bcba7c809ed7e4162720a6a814f85a2292a96bda31652f3274a07a8fe4e`。旧 Browser 033 三端均等待已退役的 PDF 页面选择器，需迁到 PdfCraft。旧 Native 034 的 Linux 通过，Windows 停在批注提交，macOS 的保存件未旋转和改页序，现有 034 已更新操作步骤，等待新回执。[运行](https://github.com/engcapa/taomni/actions/runs/47596064435) · [选集](https://github.com/engcapa/taomni/actions/runs/47596064435/artifacts/15965788597)
+
+| Project Native 056 | Runner | 回执 | 原始资产 |
+| --- | --- | --- | --- |
+| Linux | ubuntu-24.04 / ubuntu24 20261129.29.1 X64 | `receipt-run-20261206-142851-366069132` | [分片 4](https://github.com/engcapa/taomni/actions/runs/47596064435/artifacts/15993617762) |
+| Windows | windows-2025 X64 | `receipt-run-20261206-143106-608178300` | [分片 4](https://github.com/engcapa/taomni/actions/runs/47596064435/artifacts/15993932677) |
+| macOS | macos-15 / macos15 20261130.0572.1 ARM64 | `receipt-run-20261206-143222-975305000` | [分片 4](https://github.com/engcapa/taomni/actions/runs/47596064435/artifacts/15992749212) |
 
 `1e18d5986dd0866b2e1ced31610eb5aa0404700b` 的 9 个 Browser 分片均已核验。Linux 109 通过、53 失败，Windows 108 通过、54 失败，macOS 107 通过、55 失败，三端均为 0 跳过。059、189 和文件打开 008 三端通过。053 在 Linux、Windows 通过，macOS 的 053 和 Windows、macOS 的 067 跨版本复验由 0.6.38 候选接续。选集摘要为 `5f6a3a368e3a3d9cc4626c56fafade7107b20c569bd014b4a7040f31719a3836`，源码身份为 `5815431df77ee6fea228fa89f623d7a42e72cc5aaca219078112d4307c2c6e51`。三端 QA 核心构建通过，签名模块和 Native 用例待回执。[运行](https://github.com/engcapa/taomni/actions/runs/47621378788) · [选集](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15978511927)
 
