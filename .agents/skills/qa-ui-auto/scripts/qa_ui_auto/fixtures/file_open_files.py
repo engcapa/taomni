@@ -278,6 +278,10 @@ def setup(ctx: Any) -> None:
         files["shift-plan.mppx"] = plan
         if native:
             files["shift-plan.xml"] = plan
+        else:
+            external = (TAOFFICE_ASSETS / "rollout.mppx").read_bytes()
+            files["external-plan.mppx"] = external
+            ctx.values["taoffice_external_schedule_sha"] = hashlib.sha256(external).hexdigest()
         ctx.values["taoffice_schedule_sha"] = hashlib.sha256(plan).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-037", "TC-TAOFFICE-038"}:
         plan = (TAOFFICE_ASSETS / "shift-work.mppx").read_bytes()

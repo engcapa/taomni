@@ -6,6 +6,9 @@ export function usesEditLease(slug: string, version: string, extension: string):
 }
 
 export function usesOriginalSave(slug: string, version: string, extension: string): boolean {
+  if (slug === "taoffice-project") {
+    return extension === "mppx" && compareRelease(version, "0.6.6") >= 0;
+  }
   if (!["docx", "xlsx", "pptx", "pdf", "drawio"].includes(extension)) return false;
   if (slug !== "taoffice-pdf") return true;
   return compareRelease(version, "0.3.20") < 0;

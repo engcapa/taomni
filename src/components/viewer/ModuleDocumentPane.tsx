@@ -68,7 +68,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
   const provider = documentProvider(viewer.path, isDocument, isDocument);
   const slug = provider?.slug ?? "";
   const craftWorkspace = slug === "taoffice-word" || slug === "taoffice-excel" || slug === "taoffice-ppt" || slug === "taoffice-pdf" ? slug : undefined;
-  const conflictWorkspace = slug === "taoffice-visio" ? slug : craftWorkspace;
+  const conflictWorkspace = slug === "taoffice-visio" || slug === "taoffice-project" ? slug : craftWorkspace;
   const state = usePluginFrontendRegistry(slug || undefined);
   const extension = fileExtension(viewer.path);
   const name = basename(viewer.path);

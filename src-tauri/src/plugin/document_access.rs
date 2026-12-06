@@ -67,7 +67,7 @@ mod tests {
     use std::sync::mpsc;
 
     #[test]
-    fn project_module_declares_draft_backup_without_original_write() {
+    fn project_module_declares_original_and_draft_backup() {
         let profile = tempfile::tempdir().unwrap();
         let registry = PluginRegistry::new(profile.path().join("plugins"));
         let manifest: ModuleManifest =
@@ -81,7 +81,7 @@ mod tests {
             registry.with_document_access(&manifest.slug, &manifest.version, Ok),
             Ok(DocumentAccess {
                 schema: manifest.data_schema_version,
-                original: false,
+                original: true,
                 drafts: true
             })
         );

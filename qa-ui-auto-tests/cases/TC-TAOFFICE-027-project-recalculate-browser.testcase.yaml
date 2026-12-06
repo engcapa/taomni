@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-027
 title: Project duration editing moves linked tasks past a calendar exception
-description: Cancel a duration edit, update the predecessor, recover the saved draft, and verify the exported schedule.
+description: Cancel a duration edit, update the predecessor, recover the saved draft, write the original, and check a close-time conflict.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-project]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
+ui_standard: [UI-BTN-03, UI-KEY-02, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
 timeout_sec: 235
 steps:
 - open: ${cfg.app.base_url}
@@ -65,11 +65,38 @@ steps:
     contains: ['<Duration>PT16H0M0S</Duration>', '<FinishDate>2026-12-04T12:00:00</FinishDate>', '<Baseline><Number>0</Number>']
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/shift-plan.mppx', sha256: '${fixture.taoffice_schedule_sha}'}
 - wait_for: '[data-testid="taoffice-project-output"]'
-- assert_disabled: '[data-testid="taoffice-project-save"]'
+- assert_enabled: '[data-testid="taoffice-project-save-original"]'
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage.getItem("taomni.preview.documentDrafts.${fixture.file_open_root}/shift-plan.mppx") || "[]").length === 1
+    timeout_sec: 20
+- press: {selector: '[data-testid="taoffice-project-save-original"]', key: Mod+s}
+- wait_for: '[data-testid="taoffice-project-original-saved"]'
+- assert_disabled: '[data-testid="taoffice-project-save-original"]'
 - eval_readonly:
     expression: >-
       JSON.parse(localStorage.getItem("taomni.preview.documentDrafts.${fixture.file_open_root}/shift-plan.mppx") || "[]").length === 0
     timeout_sec: 20
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="shift-plan.mppx"]'
+- wait_for: '[data-testid="taoffice-project-task"][data-uid="2"][data-finish="2026-12-04T12:00:00"]'
+- press: {selector: '[data-testid="taoffice-project-task"][data-uid="1"] [data-testid="taoffice-project-duration"]', key: Enter}
+- fill: {selector: '[data-testid="taoffice-project-duration-input"]', value: '8'}
+- press: Enter
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- replace_preview_file_fixture: {file: shift-plan.mppx, copy_from: external-plan.mppx}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- press: {selector: '[data-testid="viewer-close-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_count: {selector: '[data-testid="viewer-close-dialog"]', equal: 0}
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="taoffice-project-save-original"]'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/shift-plan.mppx', sha256: '${fixture.taoffice_external_schedule_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -85,7 +112,7 @@ verification:
     results: [15, 18, 24]
   - id: durable-schedule-draft
     ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
-    requirement: Recalculation creates a recovery draft. Keeping and resuming the draft preserves the schedule and saving its copy clears the draft.
+    requirement: Recalculation creates a recovery draft. Keeping and resuming the draft preserves the schedule. Saving a copy retains the pending revision.
     actions: [23, 30, 33, 36, 39, 41, 43, 47]
     results: [29, 32, 34, 38, 45, 46, 47, 48, 50, 51]
     checkpoints:
@@ -97,8 +124,31 @@ verification:
     - {step: 46, expectation: The dependent task retains its recalculated start.}
     - {step: 47, expectation: The copy contains the recalculated finish and the original baseline.}
     - {step: 48, expectation: The source has its original bytes.}
-    - {step: 50, expectation: Saving the copy clears the unsaved state.}
-    - {step: 51, expectation: The completed draft is removed.}
+    - {step: 50, expectation: The original still has a revision to save after the copy.}
+    - {step: 51, expectation: The recovery draft is still available after the copy.}
+  - id: save-original-revision
+    ui_standard: [UI-BTN-03, UI-KEY-02]
+    requirement: The focused Project editor saves its MPPX on the platform save shortcut. The original reopens with the recalculated schedule.
+    actions: [52, 56, 58]
+    results: [53, 54, 55, 59]
+    checkpoints:
+    - {step: 53, expectation: The original revision was saved.}
+    - {step: 54, expectation: The saved revision leaves the original save action disabled.}
+    - {step: 55, expectation: The committed recovery draft is removed.}
+    - {step: 59, expectation: The reopened original contains the recalculated finish.}
+  - id: close-save-conflict
+    ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
+    requirement: A save from the close confirmation hands off to the conflict dialog. Escape returns to the draft and the externally written file retains its bytes.
+    actions: [64, 65, 67, 71]
+    results: [68, 69, 70, 72, 73, 74, 75]
+    checkpoints:
+    - {step: 68, expectation: The original save reports that the disk version changed.}
+    - {step: 69, expectation: The conflict owns the decision after the close dialog clears.}
+    - {step: 70, expectation: The conflict focuses View disk version.}
+    - {step: 72, expectation: Escape dismisses the current conflict.}
+    - {step: 73, expectation: Focus returns to the original save action.}
+    - {step: 74, expectation: The current tab retains its unsaved schedule.}
+    - {step: 75, expectation: The external file retains its exact checksum.}
   visual:
   - {check: Critical task indicator, method: automated, reason: The linked task has a visible text label after recalculation.}
   native:

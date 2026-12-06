@@ -2211,6 +2211,11 @@
 - `[data-testid="taoffice-project-recalculate"]` — interactive — F-FILEOPEN-1.taoffice-project-recalculate
 - `[data-testid="taoffice-project-critical"]` — display — F-FILEOPEN-1.taoffice-project-critical
 - `[data-testid="taoffice-project-save"]` — interactive — F-FILEOPEN-1.taoffice-project-save
+- `[data-testid="taoffice-project-save-original"]` — interactive — F-FILEOPEN-1.taoffice-project-save-original
+- `[data-testid="taoffice-project-version-history"]` — interactive — F-FILEOPEN-1.taoffice-project-version-history
+  ↳ `[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-version-history"]` — alias
+- `[data-testid="taoffice-project-original-saved"]` — display — F-FILEOPEN-1.taoffice-project-original-saved
+- `[data-testid="taoffice-project-resolve-conflict"]` — interactive [optional] — F-FILEOPEN-1.taoffice-project-resolve-conflict
 - `[data-testid="taoffice-project-excel-export"]` — interactive — F-FILEOPEN-1.taoffice-project-excel-export
 - `[data-testid="taoffice-project-excel-import"]` — interactive — F-FILEOPEN-1.taoffice-project-excel-import
 - `[data-testid="taoffice-project-mpp-export"]` — interactive — F-FILEOPEN-1.taoffice-project-mpp-export
