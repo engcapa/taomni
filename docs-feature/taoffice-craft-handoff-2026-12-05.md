@@ -2,9 +2,13 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。当前候选 `2a817e19758b75b98669befa9041115a31b8c641` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 验收覆盖 061、118、119、TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`，Native 采用 Release QA。当前计划任务排队，等选集和分片回执。已提交取消上一候选 `aa6724b58d490647e6f30bb9352f401e1bf3ef51` 的待运行任务。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47656004327) · [上一候选](https://github.com/engcapa/taomni/actions/runs/47650309316)
+在 `feat/taoffice-craft-embed` 接续。当前验收源码 `acae29dfcaf7ed96fa862b9d95d642e1c19dd03b` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.39、0.4.56、0.3.49、0.3.33、0.4.9、0.6.6**。三端 Browser 和 Release Native 覆盖 TaOffice、关联 Notepad 和文件打开、`ui-contract` 与完整 `crash-regression`。选集规划为 18 个分片，三端 Browser 各 162 项，Linux 和 Windows Native 各 189 项，macOS Native 186 项。GitHub 的计划任务在排队，待收正式选集和分片回执。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47663872745)
+
+此前 `2a817e197` 的完整验收与 `e24968ff1` 的三端专项在计划任务排队时提交取消，当前验收覆盖两轮选集并包含 macOS F10 发送修复。089、128 的独立 Browser 运行已完成前端构建，九个执行分片排队。[此前完整验收](https://github.com/engcapa/taomni/actions/runs/47656004327) · [此前三端专项](https://github.com/engcapa/taomni/actions/runs/47661905643) · [089、128 专项](https://github.com/engcapa/taomni/actions/runs/47638698813)
 
 WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继续同页，纸张尺寸变更时从新页排版，DOCX 保留原有连续分节类型。按 EXC-CRAFT-CANVAS、UI-FOC-02、UI-KEY-02、UI-PAT-15 和 UI-ZOOM-02 验收。118/119 已迁到实际画布，检查混合纸张、撤销重做、原路径保存和重开。118 覆盖浏览器中文组词，119 用签名模块覆盖缩放、中文粘贴与磁盘读回。固定源码上新分页用例先红后绿，布局单测修复前后均为 752 通过、3 失败、2 忽略，三个失败用例一致。WASM 编译检查、50 项 QA 工具单测、选集规划和静态门禁通过。三端执行待收。[118](../qa-ui-auto-tests/cases/TC-TAOFFICE-118-word-pagination-browser.testcase.yaml) · [119](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
+
+119 的 macOS 输入脚本已补 F10 的物理键码 109。脚本模拟检查确认按 F10、P、O 的顺序发送，`pnpm check:refactor` 通过。签名桌面的功能提示、页面转为横向、撤销重做和 DOCX 读回以本轮回执为准。[输入修订](https://github.com/engcapa/taomni/commit/acae29dfcaf7ed96fa862b9d95d642e1c19dd03b)
 
 `1e18d5986dd0866b2e1ced31610eb5aa0404700b` 的 9 个 Browser 分片均已核验。Linux 109 通过、53 失败，Windows 108 通过、54 失败，macOS 107 通过、55 失败，三端均为 0 跳过。059、189 和文件打开 008 三端通过。053 在 Linux、Windows 通过，macOS 的 053 和 Windows、macOS 的 067 跨版本复验由 0.6.38 候选接续。选集摘要为 `5f6a3a368e3a3d9cc4626c56fafade7107b20c569bd014b4a7040f31719a3836`，源码身份为 `5815431df77ee6fea228fa89f623d7a42e72cc5aaca219078112d4307c2c6e51`。三端 QA 核心构建通过，签名模块和 Native 用例待回执。[运行](https://github.com/engcapa/taomni/actions/runs/47621378788) · [选集](https://github.com/engcapa/taomni/actions/runs/47621378788/artifacts/15978511927)
 
@@ -24,7 +28,9 @@ WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继
 | Windows | windows-2025 X64 | `receipt-run-20261206-130210-023554600` | [分片 2](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990187470) |
 | macOS | macos-15 / macos15 20261130.0572.1 ARM64 | `receipt-run-20261206-131346-992882000` | [分片 2](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990765840) |
 
-旧 Native 090 在 Linux、Windows 重启恢复后，独立读回 B2=17、C2=34 及原公式，随后旧坐标进入 Open。macOS 停在画布未取得焦点。用例现从实际网格定位与编辑，通过可见 Info 和 Version history 标签进入版本还原。184/185 在 macOS 从只读磁盘版回到原标签时，改用指针聚焦实际画布再送出系统保存快捷键，继续校验外部原件和副本。062 的 Windows 保存件已读回，旧点击在表格的 `Pilot` 单元格写入 `Original saved`。用例现由文档起点进入第二段段尾，并保留对表格、页眉、页脚和关系的独立断言。这批用例修订晚于 `2a817e197`，待后续同源三端回验。[062 Windows](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990307067) · [184 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15989962682) · [185 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990391187)
+同一 `3e41622a2` 候选的 176、178 在 Linux 和 Windows 通过。macOS 两项均在发出 ⌘Z 后仍显示修改，截图中 Excel 的单元格保留 `q`，PDF 仍有插入的空白页。故障采集时外层页面焦点位于 iframe。下一轮检查按键是否经过 AppKit Edit 菜单并交给画布，复验一次撤销和重做对应一次编辑。两个分片使用同一 Release QA 二进制，SHA-256 为 `0b62b95372eb7eb498acb52ed79a855e875ca714d2337341e2afbe10d008bf50`。176 在分片 2 的用例摘要为 `bdb63ce3d650d88b17cf5f99b2785d71be7d6c9fc0e1fc36675bc239b5512462`，178 在分片 4 的用例摘要为 `9b6755151d9002a8bcb835892dbf595e263353765fd554d06e6134692f8fc3ee`，分片 4 回执为 `receipt-run-20261206-130949-493915000`。[176 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990765840) · [178 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990391187)
+
+旧 Native 090 在 Linux、Windows 重启恢复后，独立读回 B2=17、C2=34 及原公式，随后旧坐标进入 Open。macOS 停在画布未取得焦点。用例现从实际网格定位与编辑，通过可见 Info 和 Version history 标签进入版本还原。184/185 在 macOS 从只读磁盘版回到原标签时，改用指针聚焦实际画布再送出系统保存快捷键，继续校验外部原件和副本。062 的 Windows 保存件已读回，旧点击在表格的 `Pilot` 单元格写入 `Original saved`。用例现由文档起点进入第二段段尾，并保留对表格、页眉、页脚和关系的独立断言。这批用例修订已纳入 `e24968ff1` 三端专项。[062 Windows](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990307067) · [184 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15989962682) · [185 macOS](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15990391187)
 
 上一完整候选 `cf9e630cd678c3887e4c60f962be30d627837586` 的计划任务生成 21 个分片。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`。当前候选覆盖上述全部用例，旧运行在构建和执行任务仍排队时提交取消。[上一完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
 
@@ -32,7 +38,7 @@ WordCraft 0.6.39 修复连续节换纸后的打印分页。两节纸张相同继
 
 WordCraft 0.6.38 使用 WebView 的运行时平台选择画布方向键默认绑定。macOS 聚焦正文时，⌘←／⌘→ 移至行首／行尾，Option 加左右键按词移动。Windows 和 Linux 的 Ctrl 加左右键按词移动，Home 和 End 移至行首和行尾。UI-KEY-05、UI-KEY-07 对应的 053/054 和 066/067 通过真实按键进入追加编辑，再读取完整标题、原文件摘要及后续内容。旧 macOS 导出件中，新增文字插到了标题的 `notes` 前面。引擎单测核对两个平台的默认绑定、命令键位显示及用户自定义键位优先级。固定源码的 WASM 编译检查通过。三端签名回验待收齐。[macOS 旧回执](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982008960) · [Native 054](../qa-ui-auto-tests/cases/TC-TAOFFICE-054-word-legacy-native.testcase.yaml) · [Browser 067](../qa-ui-auto-tests/cases/TC-TAOFFICE-067-word-recovery-browser.testcase.yaml)
 
-此前的 `893ccc8860ab70a0cccf6a10e56ef44c89313918` 覆盖 Project 原路径保存、DeckCraft 图标和统一转换工具链，三端选集已通过计划任务。更早的 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成三平台 QA 核心与 Browser 编辑器构建产物。9 个 Browser 分片回执已校验，Linux 108 通过、54 失败，Windows 106 通过、56 失败，macOS 104 通过、58 失败，均为 0 跳过。12 个 Native 分片待齐。多项失败仍在等待旧渲染器选择器。[工具链候选](https://github.com/engcapa/taomni/actions/runs/47622325109) · [上一轮运行](https://github.com/engcapa/taomni/actions/runs/47606709102)
+工具链候选 `893ccc8860ab70a0cccf6a10e56ef44c89313918` 的 9 个 Browser 分片已校验，共 324 通过、162 失败、0 跳过。复用统一工具链编译后，059、189 三端通过，053 在 Linux、Windows 通过。选集摘要为 `31dbda392794b9cb994a64af3a51618f779a1093e20883a1e01f23d2465ef3d2`。12 个 Native 分片待齐。更早的 `714b2bbdb` 各平台 Browser 失败为 54、56、58 项，多项停在旧渲染器选择器。[工具链候选](https://github.com/engcapa/taomni/actions/runs/47622325109) · [选集](https://github.com/engcapa/taomni/actions/runs/47622325109/artifacts/15978583490) · [上一轮运行](https://github.com/engcapa/taomni/actions/runs/47606709102)
 
 旧候选的 Linux 089 在重载后直接显示正确的草稿恢复对话框。macOS 089 在输入后未产生编辑记录。新用例用 F2 进入 B2，以引擎当前编辑内容核对提交前的值，再从重新打开的对话框恢复。128 的 Linux 和 macOS 截图显示旧步骤右击到了文件行，新步骤从过滤后的空白区打开文件夹菜单并保留九种格式和重名断言。`3dd54eff34ed18f05ff43e2aec3164b12486cf59` 的三端 Browser 计划生成 9 个分片，每平台 130 项，含 089 和 128。选集文件 SHA-256 为 `f50ae8dad9068001dc07d2cfd6ce6149380df32cd602b95b1e297d1ce2ba8574`，执行回执待收齐。[089/128 专项](https://github.com/engcapa/taomni/actions/runs/47638698813) · [选集](https://github.com/engcapa/taomni/actions/runs/47638698813/artifacts/15987455556)
 
@@ -45,6 +51,7 @@ WordCraft 0.6.38 使用 WebView 的运行时平台选择画布方向键默认绑
 上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测、Project 宿主的 6 项单测，以及 Project 与 Visio 的备份归属契约通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
 
 - DeckCraft 0.3.46。首行菜单、收起和展开按钮使用 DeckCraft 图标及本地化提示。UI-BTN-03、UI-MNU-05 和 UI-PNL-03 的验证覆盖点击图标、进入 File、Escape 回到同一文档及折叠后恢复功能区。缩略图选区的 Ctrl+D／⌘D 复用整页复制命令并选中副本。画布形状选区继续按同一快捷键复制形状。⌘⇧Z 与 Ctrl+Y 对应重做。版式、文本框、母版、放映和动画补齐 16 个简繁中文词条。068/069 核对版式、页序、备注、图表、文本框、撤销重做及保存重开。068 使用 Chromium 的组词会话，桌面系统 IME 待验。复制分派、egui 控件单测、固定源码 WASM 编译检查和独立 OOXML 读回通过，三端画布验收待回执。[Browser 068](../qa-ui-auto-tests/cases/TC-TAOFFICE-068-ppt-slide-structure-browser.testcase.yaml) · [Native 069](../qa-ui-auto-tests/cases/TC-TAOFFICE-069-ppt-slide-structure-native.testcase.yaml) · [Native 177](../qa-ui-auto-tests/cases/TC-TAOFFICE-177-deckcraft-native.testcase.yaml)
+- 评审 P1-5。DeckCraft 0.3.49 补齐母版、放映、审阅和常用动画的简繁中文词条，功能区组标题和动画条目使用当前文档界面语言。Native 177 按 UI-A11Y-02 和 EXC-CRAFT-CANVAS 切换简体中文与英文，核对放映设置的实际按钮文字、当前文稿仍为已修改及随后保存的内容。简繁中文的放映设置与新建批注可访问名称通过 Rust UI 单测，固定 WASM 源码编译及静态门禁通过。新步骤待三端签名模块回验。[Native 177](../qa-ui-auto-tests/cases/TC-TAOFFICE-177-deckcraft-native.testcase.yaml)
 - 评审 P1-5。Word、Excel、PPT 的 PDF 输出走独立副本保存。核心写盘前核验 PDF 文件信封，导出保留源文档修订和关闭保护。DeckCraft 主菜单已支持收起和展开功能区。175～177 从实际文件菜单导出，独立读取 PDF 内容流，核对原文件与草稿。177 还核对导出三页、原 PPTX 两页和原有媒体。固定 DeckCraft WASM 编译检查已通过，三个导出路径待同源桌面回验。
 - 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组。桌面窗口内对同名字族合并读取并缓存成功结果，最多保留八个字族、32 MiB，五分钟后刷新。每个沙盒得到独立可转移的数据。181/182 核对首次及后续打开的安装字体、缺失对照字族和回退。冷开及重开增益还需同样本计时，TTC 字重和 Excel/PDF 回退仍待实现。
 - 评审 P2-2。Project 0.6.6 对本地 `.mppx` 增加原路径保存与版本历史。核心沿用现有文档租约，校验 MSPDI XML 并保留写入前的版本。XML 和 MPX 沿用显式副本保存。原路径保存成功后确认草稿修订。另存后仍可继续保存原件。关闭时遇到写入冲突移交同一文档的冲突对话框。共享草稿保存分别等待原路径和副本的写入结果，Visio 0.4.9 随之更新。027/028 检查排程、保留和恢复草稿、原件与副本、关闭冲突及版本回退。028 增加保留草稿后完整退出和重启、重开原件恢复、原路径保存后清理草稿。备份契约同时检查 Project 和 Visio 的版本、草稿归属。Project 宿主 6 项和前端及共享流程 40 项单测已通过，使用生产配置完成 Project 与 Visio 前端编译。重启用例的三端回执、整库备份还原、原应用验证和二进制传输待完成。[Browser 027](../qa-ui-auto-tests/cases/TC-TAOFFICE-027-project-recalculate-browser.testcase.yaml) · [Native 028](../qa-ui-auto-tests/cases/TC-TAOFFICE-028-project-recalculate-native.testcase.yaml)
@@ -143,7 +150,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 ## 上生产待办
 
-先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。优先核对 027/028 的 Project 草稿、034 的批注与页序、049/050 的兼容工作簿并行、068/069 的幻灯片编辑、122/123 的 Visio 语言和冲突、124 的工作区路由、175～177 的 PDF 输出，以及 187～189 的启动、草稿和恢复。每个分片记录选集、用例摘要、安装包与原始回执。继续迁移仍依赖旧控件的用例。签名安装、更新、回退及 G1～G11 均需同源结果。
+先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。优先核对 027/028 的 Project 草稿、034 的批注与页序、049/050 的兼容工作簿并行、068/069 的幻灯片编辑、089/090 的 Excel 恢复、118/119 的连续节分页、122/123 的 Visio 语言与冲突、124/128 的工作区路由和模板、175～178 的导出与撤销，以及 187～189 的启动、草稿和恢复。每个分片记录选集、用例摘要、安装包与原始回执。继续迁移仍依赖旧控件的用例。签名安装、更新、回退及 G1～G11 均需同源结果。
 
 评审剩余开发包括 P1-1 的 TTC 字重和 Excel/PDF 字体回退、P1-5 的 DeckCraft 其余译文、P2-1 的 Craft 菜单动作，以及 P2-2 的 Project 二进制传输。Excel 兼容路径需用匹配的大型工作簿测量打开及滚动延迟。完成旧用例迁移后收敛 P3-1 的旧依赖。P3-2 待核对统一工具链产出的四个签名 Craft 模块，以及两种二进制转换器的 Browser 和 Native 回执。
 
@@ -151,7 +158,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 - [ ] 在 Windows、macOS 和下一轮最终候选复验 062、184、185，检查取消及复制后原件摘要、当前草稿、只读磁盘版、副本内容和画布焦点。补齐对应窗口的浅深主题、字号端点、IME 与 macOS 原生快捷键回执。
 - [ ] 用同一候选构建 QA release 核心和四个独立签名模块。确认包版本、源 SHA、平台、摘要和 detached 签名，使用隔离的 QA 配置走商店安装、启用，再从文件浏览器打开原件。
-- [ ] 在最终候选复跑已有 Windows、Linux 回执的 180，并补 macOS。启用 Vault 按需解锁及四个签名模块，确认退出并等待旧进程结束。重启后核对欢迎页的 Office 编辑器、签名资源请求均为零，再从文件浏览器打开 `VariousPictures.docx`，核对只加载 Word。保留 `native-application-restarts.jsonl` 与 `office-startup-*.json`。[冷启动用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-180-cold-first-use-native.testcase.yaml)
+- [ ] 在最终候选复跑已有三端回执的 180。启用 Vault 按需解锁及四个签名模块，确认退出并等待旧进程结束。重启后核对欢迎页的 Office 编辑器、签名资源请求均为零，再从文件浏览器打开 `VariousPictures.docx`，核对只加载 Word。保留 `native-application-restarts.jsonl` 与 `office-startup-*.json`。[冷启动用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-180-cold-first-use-native.testcase.yaml)
 - [ ] 在最终候选复跑 175～179、181～182。177 在首次展开和重开后各采集功能区截图与画布几何，并读回新增幻灯片。178 覆盖同名文档、快速切换、取消关闭及取消另存，保留原件和副本读回。181、182 在 Linux、Windows 保留字体截图和实际引擎缺失列表。
 - [ ] 运行生命周期 Rust 专项及并发 native 重现，核对保存租约和撤销。跟随系统语言与显式切换分开实测。配对比较启动、字体和 PDF 原始耗时，记录采样条件及 p50/p95。
 
