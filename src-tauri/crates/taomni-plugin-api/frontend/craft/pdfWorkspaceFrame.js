@@ -79,6 +79,17 @@ export function connectPdfWorkspace(init) {
       } else if (data.type === "saveAck") {
         const confirmed = await api().request("taoffice.confirmSave", { doc: data.doc, revision: data.revision });
         return confirmed?.clean === true;
+      } else if (data.type === "draftSnapshot") {
+        let bytes;
+        const capture = ({ detail }) => { if (detail.request === data.request) bytes = detail.bytes; };
+        canvas.addEventListener("pdfcraft:draft-snapshot", capture);
+        try {
+          await api().request("taoffice.draftSnapshot", { doc: data.doc, revision: data.revision, request: data.request });
+          if (!(bytes instanceof ArrayBuffer)) throw new Error("The editor did not return a PDF draft.");
+          return bytes;
+        } finally {
+          canvas.removeEventListener("pdfcraft:draft-snapshot", capture);
+        }
       } else if (data.type === "activate" || data.type === "save") {
         await command(data.type, data.doc);
         if (data.type === "activate") enableDocumentOpen(data.canOpen);
@@ -91,7 +102,7 @@ export function connectPdfWorkspace(init) {
         return;
       }
       queue = queue.then(() => perform(data)).then(
-        (doc) => port.postMessage({ type: "reply", request: data.request, doc }),
+        (doc) => port.postMessage({ type: "reply", request: data.request, doc }, doc instanceof ArrayBuffer ? [doc] : []),
         (error) => port.postMessage({ type: "reply", request: data.request, message: String(error.message ?? error) }),
       );
     };

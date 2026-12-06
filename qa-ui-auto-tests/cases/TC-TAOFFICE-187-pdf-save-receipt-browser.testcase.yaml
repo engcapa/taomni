@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [taoffice, taoffice-pdf, ui-contract, file-open]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-DLG-09, UI-KEY-02]
+ui_standard: [UI-DLG-06, UI-DLG-09, UI-KEY-02]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -36,6 +36,26 @@ steps:
 - wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - wait_for: {selector: '[data-testid="taoffice-craft"]', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- pdfcraft_insert_page: null
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: '[data-testid="document-draft-recovery"]'
+- assert_focus_on: '[data-testid="document-draft-preview"]'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_download:
+    trigger: '[data-testid="viewer-close-save"]'
+    filename: report - copy.pdf
+    artifact: pdfcraft-inserted-page
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -57,6 +77,16 @@ verification:
     - {step: 24, expectation: Acknowledging the exported revision closes the editor.}
     - {step: 25, expectation: Export leaves the original bytes intact.}
     results: [22, 24, 25]
+  - id: pdf-draft-recovery
+    ui_standard: [UI-DLG-06]
+    requirement: The close decision can retain the page edit for recovery and export in a later editor session.
+    actions: [29, 32, 38, 40]
+    results: [33, 37, 39, 41]
+    checkpoints:
+    - {step: 33, expectation: The first editor closes after receiving the draft acknowledgement.}
+    - {step: 37, expectation: The recovery prompt initially focuses read-only preview.}
+    - {step: 39, expectation: The recovered document retains unsaved changes.}
+    - {step: 41, expectation: The recovered copy contains the added page.}
   visual:
   - {check: Selected PDF and close decision, method: automated, reason: Tracks the visible editor and the actual download triggered from the active document.}
   native:

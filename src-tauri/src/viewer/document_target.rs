@@ -30,6 +30,7 @@ impl DocumentTarget {
         original: &Path,
         canonical: &Path,
         open_limit: u64,
+        original_write: bool,
     ) -> Result<(Self, Snapshot), String> {
         reject_links(original)?;
         crate::workspace::viewer_io::reject_private_document_target(canonical)?;
@@ -45,12 +46,14 @@ impl DocumentTarget {
             name: file_name(name)?.into(),
         };
         let snapshot = target.read_limited(open_limit)?;
-        if snapshot.permissions.readonly() {
-            return Err("read_only: The document is write-protected".into());
+        if original_write {
+            if snapshot.permissions.readonly() {
+                return Err("read_only: The document is write-protected".into());
+            }
+            // Verify access without modifying the file. The directory and opened
+            // source must still match before publishing a candidate.
+            target.check_writable(&snapshot)?;
         }
-        // Opening for write verifies access without modifying the file. The
-        // directory and opened source still need to match before publishing.
-        target.check_writable(&snapshot)?;
         Ok((target, snapshot))
     }
 

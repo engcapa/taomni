@@ -175,7 +175,7 @@ def setup(ctx: Any) -> None:
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
         files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {
-        "TC-TAOFFICE-178", "TC-TAOFFICE-187", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
+        "TC-TAOFFICE-178", "TC-TAOFFICE-187", "TC-TAOFFICE-188", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
         "TC-TAOFFICE-145", "TC-TAOFFICE-146", "TC-TAOFFICE-147", "TC-TAOFFICE-148",
     }:
         files["report.pdf"] = pdf_fixture()

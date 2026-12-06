@@ -6,6 +6,13 @@ use std::{
 
 const DOCUMENT_ACCESS_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct DocumentAccess {
+    pub schema: u32,
+    pub original: bool,
+    pub drafts: bool,
+}
+
 impl PluginRegistry {
     /// File publication and the enabled module version share the lifecycle
     /// gate. The SDK renderer never owns the native destination.
@@ -13,7 +20,7 @@ impl PluginRegistry {
         &self,
         slug: &str,
         version: &str,
-        operation: impl FnOnce(u32, bool) -> Result<T, String>,
+        operation: impl FnOnce(DocumentAccess) -> Result<T, String>,
     ) -> Result<T, String> {
         // Frontend activation and document discovery can arrive at startup together.
         let _lifecycle = lock_until(
@@ -27,21 +34,29 @@ impl PluginRegistry {
         {
             return Err("revoked: Module operations are suspended".into());
         }
-        let location = crate::viewer::document_backup::declared_location(slug);
         let record = self
             .get(slug)
             .filter(|record| {
                 record.state == LifecycleState::Enabled
                     && record.manifest.version == version
                     && record.manifest.permissions.contains("fs.readUserFile")
-                    && record.manifest.backup_paths.contains(&location)
             })
-            .ok_or("revoked: Module has no current document write permission")?;
+            .ok_or("revoked: Module has no current document access")?;
+        let location = crate::viewer::document_backup::declared_location(slug);
         let draft_location = crate::viewer::document_draft_store::declared_location(slug);
-        operation(
-            record.manifest.data_schema_version,
-            record.manifest.backup_paths.contains(&draft_location),
-        )
+        let original = record.manifest.backup_paths.contains(&location)
+            && (slug != "taoffice-pdf"
+                || super::verify::compare_versions(version, "0.3.20")
+                    .is_ok_and(|order| order.is_lt()));
+        let drafts = record.manifest.backup_paths.contains(&draft_location);
+        if !original && !drafts {
+            return Err("revoked: Module has no current document edit permission".into());
+        }
+        operation(DocumentAccess {
+            schema: record.manifest.data_schema_version,
+            original,
+            drafts,
+        })
     }
 }
 
@@ -71,8 +86,7 @@ mod tests {
             let registry = &registry;
             let worker = scope.spawn(move || {
                 started.send(()).unwrap();
-                let access = registry
-                    .with_document_access(slug, version, |schema, drafts| Ok((schema, drafts)));
+                let access = registry.with_document_access(slug, version, Ok);
                 settled.send(access).unwrap();
             });
             ready.recv().unwrap();
@@ -84,13 +98,17 @@ mod tests {
             worker.join().unwrap();
             assert_eq!(
                 result.recv().unwrap(),
-                Ok((manifest.data_schema_version, true))
+                Ok(DocumentAccess {
+                    schema: manifest.data_schema_version,
+                    original: true,
+                    drafts: true
+                })
             );
         });
         registry.set_enabled(slug, false).unwrap();
         assert!(
             registry
-                .with_document_access(slug, version, |_, _| Ok(()))
+                .with_document_access(slug, version, |_| Ok(()))
                 .unwrap_err()
                 .starts_with("revoked:")
         );

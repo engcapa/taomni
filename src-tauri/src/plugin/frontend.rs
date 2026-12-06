@@ -167,7 +167,7 @@ mod tests {
             });
             ready.recv_timeout(Duration::from_secs(5)).unwrap();
             registry
-                .with_document_access(slug, version, |_, _| Ok(()))
+                .with_document_access(slug, version, |_| Ok(()))
                 .unwrap();
             registry.set_enabled(slug, false).unwrap();
             finish.send(()).unwrap();

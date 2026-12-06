@@ -20,21 +20,22 @@ index 32d5875..56a7967 100644
          });
          if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
 diff --git a/apps/pdfcraft-web/src/main.rs b/apps/pdfcraft-web/src/main.rs
-index a1fe76c..105d322 100644
+index a1fe76c..5c774f7 100644
 --- a/apps/pdfcraft-web/src/main.rs
 +++ b/apps/pdfcraft-web/src/main.rs
-@@ -84,6 +84,10 @@ fn main() {
+@@ -84,6 +84,11 @@ fn main() {
                          }
                          bridge.listen(opens.clone());
                          app.host_save = Some(bridge.save_fn());
 +                        if let Some(canvas) = app_canvas().filter(|canvas| canvas.has_attribute("data-shared-tabs")) {
 +                            cc.egui_ctx.data_mut(|data| data.insert_temp(eframe::egui::Id::new("taoffice-shared-tabs"), true));
-+                            app.host_documents = Some(bridge.document_states(canvas));
++                            app.host_documents = Some(bridge.document_states(canvas.clone()));
++                            app.host_draft = Some(bridge.draft_snapshot(canvas));
 +                        }
                          app.host_dirty = Some(bridge.dirty_fn());
                          bridge.post_ready();
                      } else if query_param("host").as_deref() == Some("parent") {
-@@ -93,10 +97,10 @@ fn main() {
+@@ -93,10 +98,10 @@ fn main() {
                      }
                      // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
                      // channel keeps the accessibility tree of every frame.
@@ -47,7 +48,7 @@ index a1fe76c..105d322 100644
                      }
                      Ok(Box::new(app))
                  }),
-@@ -228,7 +232,23 @@ mod host {
+@@ -228,7 +233,41 @@ mod host {
  
          pub fn save_fn(&self) -> pdfcraft_ui_egui::HostSaveFn {
              let host = self.host.clone();
@@ -69,6 +70,24 @@ index a1fe76c..105d322 100644
 +                }
 +                previous = states;
 +            })
++        }
++
++        pub fn draft_snapshot(&self, canvas: web_sys::HtmlCanvasElement) -> pdfcraft_ui_egui::HostDraftFn {
++            Box::new(move |request, bytes| {
++                if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
++                    return Err("Draft size is outside the PDF limit".into());
++                }
++                let detail = js_sys::Object::new();
++                let event = (|| {
++                    js_sys::Reflect::set(&detail, &"request".into(), &(request as f64).into())?;
++                    js_sys::Reflect::set(&detail, &"bytes".into(), &js_sys::Uint8Array::from(bytes).buffer().into())?;
++                    let options = web_sys::CustomEventInit::new();
++                    options.set_detail(&detail);
++                    web_sys::CustomEvent::new_with_event_init_dict("pdfcraft:draft-snapshot", &options)
++                })().map_err(|error| format!("{error:?}"))?;
++                canvas.dispatch_event(&event).map_err(|error| format!("{error:?}"))?;
++                Ok(())
++            })
          }
  
          pub fn dirty_fn(&self) -> pdfcraft_ui_egui::HostDirtyFn {
@@ -86,19 +105,20 @@ index eb9102e..9d72c33 100644
  [dev-dependencies]
  # The fixture and suite runner the component trials drive the app's components with.
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index d5ff9df..65875fd 100644
+index d5ff9df..344f5bc 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
-@@ -421,6 +421,8 @@ impl PdfCraftApp {
+@@ -421,6 +421,9 @@ impl PdfCraftApp {
              screen_mode_before_full_screen: Default::default(),
              host_save: None,
              host_dirty: None,
 +            host_documents: None,
++            host_draft: None,
 +            taoffice_saves: Default::default(),
              os_events: None,
              close_guard: None,
              close_guard_dialog: None,
-@@ -835,6 +837,11 @@ impl PdfCraftApp {
+@@ -835,6 +838,11 @@ impl PdfCraftApp {
                  report(dirty);
              }
          }
@@ -246,13 +266,27 @@ index b489a0a..2844804 100644
              .collect();
          #[cfg(not(target_arch = "wasm32"))]
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
-index 3338b81..449fc72 100644
+index 3338b81..ca87c64 100644
 --- a/crates/ui-egui/src/control/requests.rs
 +++ b/crates/ui-egui/src/control/requests.rs
-@@ -39,6 +39,29 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
+@@ -39,6 +39,43 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
              }
              Ok(state)
          }
++        #[cfg(target_arch = "wasm32")]
++        "taoffice.draftSnapshot" if app.host_draft.is_some() => {
++            let doc = p.get("doc").and_then(Value::as_u64).ok_or("Missing document id")?;
++            let revision = p.get("revision").and_then(Value::as_u64).ok_or("Missing edit revision")?;
++            let request = p.get("request").and_then(Value::as_u64).ok_or("Missing draft request id")?;
++            let doc = pdfcraft_engine::DocId(doc);
++            if !app.session.get(doc).is_some_and(|current| current.edit_generation() == revision) {
++                return Err("The PDF revision changed before it could be retained".into());
++            }
++            let bytes = app.session.save_bytes(doc).map_err(|error| error.to_string())?;
++            app.session.check_save(doc, &bytes).map_err(|error| error.to_string())?;
++            app.host_draft.as_ref().unwrap()(request, &bytes)?;
++            Ok(json!({}))
++        }
 +        #[cfg(target_arch = "wasm32")]
 +        "taoffice.confirmSave" if app.host_documents.is_some() => {
 +            let doc = p.get("doc").and_then(Value::as_u64).ok_or("Missing document id")?;
@@ -368,15 +402,25 @@ index 4b80f08..a3cde99 100644
 -pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 +pub type HostSaveFn = Box<dyn Fn(u64, u64, &str, &[u8], bool) -> Result<(), String>>;
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index 8a35f51..6e78305 100644
+index 8a35f51..95e53ef 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
-@@ -544,6 +544,10 @@ pub struct PdfCraftApp {
+@@ -123,6 +123,7 @@ use dialogs::standards_ui;
+ use dialogs::word_count_ui;
+ pub use home::folders_ui;
+ pub use hooks::{HostDirtyFn, HostSaveFn};
++pub type HostDraftFn = Box<dyn Fn(u64, &[u8]) -> Result<(), String>>;
+ use menus::tab_context;
+ use panels::all_tools_ui;
+ use panels::comments_panel;
+@@ -544,6 +545,12 @@ pub struct PdfCraftApp {
      pub host_save: Option<HostSaveFn>,
      /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
      pub host_dirty: Option<HostDirtyFn>,
 +    /// Shared workspace document identities, revisions and dirty states.
 +    pub host_documents: Option<Box<dyn FnMut(Vec<(u64, u64, bool)>)>>,
++    /// Delivers a revision's recovery bytes without changing its saved baseline.
++    pub host_draft: Option<HostDraftFn>,
 +    // A shared workspace save owns these bytes until the matching receipt arrives.
 +    taoffice_saves: std::collections::HashMap<DocId, (u64, std::sync::Arc<Vec<u8>>)>,
      /// Requests from the operating system, polled at the start of every frame's logic (macOS Apple

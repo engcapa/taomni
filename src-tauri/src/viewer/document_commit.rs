@@ -35,6 +35,7 @@ struct Session {
     profile: PathBuf,
     schema: u32,
     kind: DocumentKind,
+    original_write: bool,
     active: AtomicBool,
     edit: Mutex<Edit>,
 }
@@ -67,6 +68,7 @@ pub(crate) struct EditInfo {
     mime: String,
     recovery_error: Option<String>,
     draft_id: Option<Uuid>,
+    original_write: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -155,7 +157,7 @@ impl DocumentEdits {
         registry: &PluginRegistry,
         request: DocumentOpen<'_>,
     ) -> Result<(EditInfo, Vec<u8>), String> {
-        registry.with_document_access(request.slug, request.version, |schema, drafts_enabled| {
+        registry.with_document_access(request.slug, request.version, |access| {
             let original = Path::new(request.path);
             let path = document_access::approved_path(
                 registry,
@@ -169,12 +171,18 @@ impl DocumentEdits {
             }
             let kind = DocumentKind::of(request.slug, &path)?;
             let _write = crate::workspace::viewer_io::serialize_file_write();
-            let (target, mut baseline) = DocumentTarget::open(original, &path, request.open_limit)?;
+            let (target, mut baseline) =
+                DocumentTarget::open(original, &path, request.open_limit, access.original)?;
             kind.verify(&baseline.bytes)?;
-            let mut backups = DocumentBackups::open(request.profile, request.slug, schema, &path)?;
-            let recovery_error = backups.reconcile(&baseline.digest).err();
+            let recovery_error = if access.original {
+                DocumentBackups::open(request.profile, request.slug, access.schema, &path)?
+                    .reconcile(&baseline.digest)
+                    .err()
+            } else {
+                None
+            };
             let lease = Uuid::new_v4();
-            let draft_id = drafts_enabled.then_some(lease);
+            let draft_id = access.drafts.then_some(lease);
             let info = EditInfo {
                 lease,
                 digest: baseline.digest.clone(),
@@ -182,6 +190,7 @@ impl DocumentEdits {
                 mime: filesystem::mime(&path, &baseline.bytes),
                 recovery_error,
                 draft_id,
+                original_write: access.original,
             };
             let bytes = std::mem::take(&mut baseline.bytes);
             let mut entries = self
@@ -199,8 +208,9 @@ impl DocumentEdits {
                     version: request.version.into(),
                     path,
                     profile: request.profile.to_owned(),
-                    schema,
+                    schema: access.schema,
                     kind,
+                    original_write: access.original,
                     active: AtomicBool::new(true),
                     edit: Mutex::new(Edit {
                         target,
@@ -330,8 +340,11 @@ impl DocumentEdits {
             .filter(|entry| entry.window == window)
             .cloned()
             .ok_or("revoked: Document session has ended")?;
-        registry.with_document_access(&entry.slug, &entry.version, |schema, _| {
-            if schema != entry.schema || !entry.active.load(Ordering::Acquire) {
+        registry.with_document_access(&entry.slug, &entry.version, |access| {
+            if access.schema != entry.schema
+                || (entry.original_write && !access.original)
+                || !entry.active.load(Ordering::Acquire)
+            {
                 return Err("revoked: Document session has ended".into());
             }
             let mut edit = entry
@@ -353,6 +366,9 @@ impl crate::plugin::ModuleCleanup for DocumentEdits {
 
 impl Session {
     fn backups(&self) -> Result<DocumentBackups, String> {
+        if !self.original_write {
+            return Err("read_only: This module saves copies of the original document".into());
+        }
         DocumentBackups::open(&self.profile, &self.slug, self.schema, &self.path)
     }
 

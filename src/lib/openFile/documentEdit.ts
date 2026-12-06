@@ -13,6 +13,7 @@ interface EditInfo {
   mime: string;
   recoveryError?: string | null;
   draftId?: string | null;
+  originalWrite?: boolean;
 }
 
 export interface DocumentSaveRequest {
@@ -80,6 +81,7 @@ export interface DocumentEditLease {
   initial: Blob;
   baseline: { digest: string; modifiedAt: number };
   recoveryError?: string | null;
+  originalWrite?: boolean;
   commit: (request: DocumentSaveRequest) => Promise<DocumentSaveReceipt>;
   backup?: DocumentBackupLease;
   drafts?: DocumentDraftLease;
@@ -117,6 +119,7 @@ export async function openModuleDocumentEdit(
     initial: new Blob([bytes], { type: mime }),
     baseline,
     recoveryError,
+    originalWrite: info.originalWrite,
     async commit(request) {
       active();
       checkBytes(request.bytes);
@@ -128,7 +131,7 @@ export async function openModuleDocumentEdit(
         },
       }).then(acknowledge);
     },
-    backup: {
+    backup: info.originalWrite !== false ? {
       async list() {
         active();
         return invoke<DocumentBackupList>("viewer_document_list_backups", { lease });
@@ -142,7 +145,7 @@ export async function openModuleDocumentEdit(
         return invoke<DocumentSaveReceipt>("viewer_document_restore_backup", { lease, backup, expected, requestId })
           .then(acknowledge);
       },
-    },
+    } : undefined,
     drafts: draftId ? {
       get id() { return draftId!; },
       async persist(revision, operations, bytes, protection) {

@@ -1,4 +1,5 @@
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
+import { createDocumentCheckpoint } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
 
 const asset = (name) => new URL(name, import.meta.url).href;
 // Each tab imports its own signed renderer URL. The workspace DOM node owns
@@ -83,14 +84,71 @@ function createWorkspace(surface) {
   }
   function changed(entry) {
     if (entry.source.readOnly || entry.release || !entry.source.trackDraft) return;
-    entry.release = entry.source.trackDraft({ saveMode: "copy", save: () => save(entry), discard: () => {} });
+    entry.release = entry.source.trackDraft({
+      saveMode: "copy",
+      save: () => save(entry),
+      keep: entry.checkpoint ? () => keep(entry) : undefined,
+      discard: () => discard(entry),
+    });
+  }
+  async function persist(entry) {
+    const revision = entry.draftRevision;
+    const generation = entry.generation;
+    return entry.checkpoint.persist(revision, revision === entry.source.recovered?.revision
+      ? entry.source.recovered.operations : 1, async () => {
+      const bytes = await send({ type: "draftSnapshot", key: entry.key, doc: entry.doc, revision: generation });
+      if (!(bytes instanceof ArrayBuffer) || !bytes.byteLength || bytes.byteLength > MAX_OFFICE_BYTES) {
+        throw new Error("Invalid PDF draft data.");
+      }
+      return new Uint8Array(bytes);
+    });
+  }
+  function reportDraft(entry, draftError) {
+    if (records.has(entry.key)) entry.notify({ draftError });
+  }
+  function scheduleDraft(entry) {
+    clearTimeout(entry.draftTimer);
+    if (!entry.checkpoint || !entry.release || !entry.engineDirty || entry.saving) return;
+    const generation = entry.generation;
+    entry.draftTimer = setTimeout(() => {
+      void persist(entry).then(() => reportDraft(entry, "")).catch((error) => {
+        if (generation === entry.generation) reportDraft(entry, error.message ?? String(error));
+      });
+    }, 1500);
+  }
+  async function keep(entry) {
+    if (entry.saving) await entry.saving;
+    clearTimeout(entry.draftTimer);
+    for (let attempt = 0; attempt < 3 && records.has(entry.key); attempt++) {
+      const revision = entry.draftRevision;
+      try {
+        if (!(await persist(entry))) return false;
+        if (revision === entry.draftRevision) {
+          reportDraft(entry, "");
+          return true;
+        }
+      } catch (error) {
+        if (revision === entry.draftRevision) throw error;
+      }
+    }
+    return false;
+  }
+  function discard(entry, current) {
+    clearTimeout(entry.draftTimer);
+    return entry.checkpoint?.discard({ discover: true, current });
   }
   function reconcileClean(entry) {
-    if (entry.engineDirty !== false || entry.saving || entry.requested || !entry.release) return;
-    entry.release();
-    entry.release = null;
-    entry.snapshot = null;
-    status(entry, "ready");
+    if (entry.engineDirty !== false || entry.saving || entry.requested || !entry.release || entry.recovered) return;
+    const generation = entry.generation;
+    const current = () => records.has(entry.key) && generation === entry.generation && !entry.engineDirty && !entry.saving;
+    void Promise.resolve(discard(entry, current)).then(() => {
+      if (!current()) return;
+      entry.release?.();
+      entry.release = null;
+      entry.snapshot = null;
+      reportDraft(entry, "");
+      status(entry, "ready");
+    }).catch((error) => { if (current()) reportDraft(entry, error.message ?? String(error)); });
   }
   async function save(entry) {
     if (entry.doc === undefined || !records.has(entry.key) || entry.source.readOnly) return false;
@@ -107,7 +165,9 @@ function createWorkspace(surface) {
   function write(entry, snapshot) {
     if (entry.saving) return entry.saving;
     status(entry, "saving");
-    entry.saving = Promise.resolve().then(() => entry.source.saveCopy(new Uint8Array(snapshot.bytes))).then(async (path) => {
+    clearTimeout(entry.draftTimer);
+    entry.saving = Promise.resolve(entry.checkpoint?.flush())
+      .then(() => records.has(entry.key) && entry.source.saveCopy(new Uint8Array(snapshot.bytes))).then(async (path) => {
       if (!records.has(entry.key)) return false;
       if (!path || entry.generation > snapshot.generation) {
         status(entry, entry.release ? "dirty" : "ready");
@@ -115,18 +175,26 @@ function createWorkspace(surface) {
       }
       const clean = await send({ type: "saveAck", key: entry.key, doc: entry.doc, revision: snapshot.generation });
       if (!records.has(entry.key)) return false;
-      if (!clean || entry.engineDirty && entry.generation > snapshot.generation) {
+      const savedRevision = () => records.has(entry.key) && !(entry.engineDirty && entry.generation > snapshot.generation);
+      if (!clean || !savedRevision()) {
         entry.snapshot = null;
         status(entry, entry.release ? "dirty" : "ready");
         return false;
       }
+      await discard(entry, savedRevision);
+      if (!savedRevision()) {
+        status(entry, "dirty");
+        return false;
+      }
+      entry.recovered = false;
       entry.release?.();
       entry.release = null;
       entry.snapshot = null;
+      reportDraft(entry, "");
       status(entry, "saved");
       return true;
     }).catch((error) => { status(entry, "error", String(error.message ?? error)); return false; })
-      .finally(() => { entry.saving = null; reconcileClean(entry); });
+      .finally(() => { entry.saving = null; reconcileClean(entry); scheduleDraft(entry); });
     return entry.saving;
   }
   async function receive({ data }) {
@@ -164,7 +232,9 @@ function createWorkspace(surface) {
         entry.engineDirty = dirty;
         if (entry.snapshot?.generation < revision) entry.snapshot = null;
         if (dirty && !entry.source.readOnly) {
+          entry.draftRevision++;
           changed(entry);
+          scheduleDraft(entry);
           status(entry, entry.saving ? "saving" : "dirty");
         } else reconcileClean(entry);
       }
@@ -201,7 +271,11 @@ function createWorkspace(surface) {
 
   return {
     attach(source, notify) {
-      const entry = { key: crypto.randomUUID(), source, notify, phase: "opening", generation: -1 };
+      const entry = {
+        key: crypto.randomUUID(), source, notify, phase: "opening", generation: -1,
+        recovered: Boolean(source.recovered), draftRevision: source.recovered?.revision ?? 0,
+        checkpoint: source.drafts && createDocumentCheckpoint({ lease: source.drafts, recovered: source.recovered }),
+      };
       records.set(entry.key, entry);
       const read = Promise.resolve().then(async () => {
         if (signal.aborted || !records.has(entry.key)) return;
@@ -220,7 +294,8 @@ function createWorkspace(surface) {
           if (!records.has(entry.key)) {
             await send({ type: "close", key: entry.key, doc: entry.doc });
           } else {
-            status(entry, "ready");
+            if (entry.recovered) changed(entry);
+            status(entry, entry.recovered ? "dirty" : "ready");
           }
         } finally {
           opening--;
@@ -244,6 +319,8 @@ function createWorkspace(surface) {
         retrySave: () => save(entry),
         close() {
           records.delete(entry.key);
+          clearTimeout(entry.draftTimer);
+          entry.checkpoint?.close();
           entry.release?.();
           if (entry === selected) {
             selected = null;
