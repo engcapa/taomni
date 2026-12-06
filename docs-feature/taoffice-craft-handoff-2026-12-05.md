@@ -1,14 +1,51 @@
 # TaOffice Craft 接手与生产验收清单 · 2026-12-05
 
-## 当前状态
+## 接手摘要 · 2026-12-07
+
+从 `feat/taoffice-craft-embed` 的最新交接提交接手。最近的产品源码是 `aea20265e0453a86cca0dde499135a0cd833f84f`，最新的 Browser 用例修订是 `70795989d4f4b302fddcf26748d7f48db2ae24b6`。Word、Excel、PPT、PDF、Visio、Project 当前版本依次为 **0.6.42、0.4.56、0.3.51、0.3.35、0.4.9、0.6.7**。生产发布仍需最终候选的同源三端回执、原应用兼容性验证，以及签名包的安装、升级、回退和 G1～G11 回执。[GitHub 分支](https://github.com/engcapa/taomni/tree/feat/taoffice-craft-embed) · [产品源码](https://github.com/engcapa/taomni/commit/aea20265e0453a86cca0dde499135a0cd833f84f) · [用例修订](https://github.com/engcapa/taomni/commit/70795989d4f4b302fddcf26748d7f48db2ae24b6)
+
+### 已提交的产品改动
+
+- Word 修复同一输入帧中 F10 与后续按键的处理顺序。27 项键提示单测和 WASM 编译检查通过。118 已在三端 Browser 通过。119 仍需签名桌面跑通横向连续节、撤销重做和 DOCX 读回。[Word 修复](https://github.com/engcapa/taomni/commit/13c50278d16b90a55af3226ba0505eaa8c2061b6) · [118 三端验收](https://github.com/engcapa/taomni/actions/runs/47694094882)
+- Word 和 PPT 按字族与样式读取系统字体，在 WASM 初始化时并行发出首批最多四项请求。9 项启动与字体单测通过。181/182 的真实粗体、缺失提示、签名包与首开延迟需从 Linux、Windows 回执和配对测量签收。[字体预取](https://github.com/engcapa/taomni/commit/aea20265e0453a86cca0dde499135a0cd833f84f)
+- PDF 以工作区标签管理密码提示。0.3.35 接入核心原路径提交、修订回执和冲突处理，显式另存保留原件编辑。用例 065/074/092 已迁至实际画布。TypeScript、15 项前端单测、3 项 Rust 租约单测、9 项读回工具单测与 WASM 编译检查通过。AES-128、受限用户密码、权限位、原件和草稿恢复等待签名桌面独立读回。[PDF 提交](https://github.com/engcapa/taomni/commit/6c1591e19692dee93d304df9cf0a01af8d402c7f) · [桌面契约](taomni-modular-frontend-contract.md)
+- Word、Excel、PPT、PDF 已接入自动草稿和关闭时保留或丢弃。原路径保存按文档修订确认，关闭冲突可回到原标签。旧基线的 062、184、185 已在三端通过原路径冲突与独立读回。最终候选仍需验证连续输入、强制退出、重启恢复和保存后清理。[恢复设计](taoffice-redesign-v2.md#43-原路径保存与本地恢复) · [旧基线回执](#完整基线的-native-回执)
+- Excel 兼容阅读已按工作簿隔离后台解码并缓存活动表，原生检查点保留公式和工作表状态。Visio 已接入动态语言、保存冲突处理和连线标签坐标修复。Project 0.6.7 已按转换目标区分 MPX 导入的 512 MiB MSPDI 上限和 MPP 导出的 32 MiB 上限，并保有本地 MPPX 原路径保存、版本和草稿。对应的大文件、重开和原应用结果仍需复验。[Project 转换](https://github.com/engcapa/taomni/commit/45847a78e30dd92b57935726be65715e6d229e3d) · [Excel 兼容用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-050-excel-legacy-native.testcase.yaml) · [评审进展](#实现与回执记录)
+
+### GitHub 验收快照
+
+| 源码 SHA | 已核验的结果 | 接手时查看 |
+| --- | --- | --- |
+| `aea20265e` | 已核验 9 个 Browser 分片。Linux 100/34、Windows 99/35、macOS 97/37 为通过/失败，均 0 跳过。027、055、118、128、189 三端通过，033、061、068、187 三端失败。 | 收取三端 Native，优先 028/056、065/074/092、119、181/182、178/188。Browser 失败用 `70795989d` 的修订结果接续。[三端验收](https://github.com/engcapa/taomni/actions/runs/47695607551) · [选集](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16007636257) |
+| `70795989d` | 三端 Browser 专项选集已生成，覆盖修订后的 033、061、068、128、187 和完整 `crash-regression`，执行回执待收。 | 核对新步骤和业务读回，优先排查 033 便签的间歇提交失败及 187 实际插页位置。[Browser 专项](https://github.com/engcapa/taomni/actions/runs/47697944432) · [选集](https://github.com/engcapa/taomni/actions/runs/47697944432/artifacts/16008602925) |
+| `6c1591e19` | 已核验 9 个 Browser 分片。Linux 97/35、Windows 98/34、macOS 97/35 为通过/失败，均 0 跳过。118、128、PDF 密码对话框三端通过。 | 收取 PDF 0.3.35 与 Word 0.6.41 的签名桌面回执。[三端验收](https://github.com/engcapa/taomni/actions/runs/47694094882) · [选集](https://github.com/engcapa/taomni/actions/runs/47694094882/artifacts/16007110169) |
+| `45847a78e` | 027 和 055 在三端 Browser 通过。Project 三目标签名任务通过，六个 Native 分片正在执行。 | 优先查 028 退出重启与 056 新大 MPX 的后段任务、原件摘要和读回结果。[Project 专项](https://github.com/engcapa/taomni/actions/runs/47669254639) · [选集](https://github.com/engcapa/taomni/actions/runs/47669254639/artifacts/15997083820) |
+| `acae29dfc` | 已核验旧完整基线的 9 个 Browser 与 9 个 Native 分片。062、180、184、185 三端 Native 通过。119、090、177、034 三端失败。 | 按下方平台分片对照失败步骤，并用新候选复跑。[完整基线](https://github.com/engcapa/taomni/actions/runs/47663872745) · [Native 分片](#完整基线的-native-回执) |
+
+### 上生产的接续顺序
+
+1. **先核验数据安全和原生输入。** 收取 065/074/092，对比两次原路径保存、外部修改、冲突后的草稿、错误密码、AES-128 和权限位。收取 119、090、178/188 与 Project 028/056，核对真实快捷键、撤销、退出重启、Vault 恢复和大 MPX。旧基线 034/090/177 遇到 OCR TSV 的 `KeyError: 'level'`。先看对应原始资产辨明 OCR 工具故障与产品失败，再复跑受影响用例。[Native 分片](#完整基线的-native-回执)
+2. **修复当前失败并完成评审余项。** 先用最新 Browser 专项收口 033、061、068、187，继续迁移仍引用旧控件的用例，保留真实输入与文件读回。随后按评审补齐 Excel/PDF 字体回退、DeckCraft 剩余译文、Craft 菜单关闭和切换文档、Project 大文件二进制传输。为 Excel 兼容大表和 Word/PPT 首开用同样本复测 p50/p95。用独立提交和用例记录每项实际结果。[历史失败清单](taoffice-research/craft-hosted-regressions-2026-12-05.md) · [逐项待办](#上生产待办)
+3. **以最终候选 SHA 跑完整验收。** 用签名 QA 核心及模块覆盖 Linux、Windows、macOS 的 Browser 和 Native，纳入 TaOffice、相关 Notepad/文件打开、`ui-contract` 和完整 `crash-regression`。补发版声明中的 macOS Intel 等目标。核对用例、选集、runner、构建和包摘要，再用 WPS、Microsoft 365、Project 和 Visio 等适用原应用打开、编辑、复存同一批实物，与 v2 的 AC/V 条目逐项对应。[验证手册](../qa-ui-auto-tests/ci/README.md) · [v2 验收](taoffice-redesign-v2.md#8-验收和证据)
+4. **用同一 SHA 走发布验收。** 生成各目标的签名候选，验证安装、升级、回退和数据恢复，逐项收齐 G1～G11 原始回执。所有引用包和签名资产通过核验后，再按变更归属发布 `modules.json` 和 `latest.json`。[Release Bundle](../.github/workflows/release.yml) · [签名候选](../.github/workflows/qa-release-candidate.yml) · [G1～G11](../.github/workflows/qa-modular-gates.yml)
+
+## 实现与回执记录
 
 当前验收候选为 `aea20265e0453a86cca0dde499135a0cd833f84f`，Word 0.6.42、PPT 0.3.51 在 WASM 初始化时发起首批最多四项系统字体读取，等引擎就绪后注册，再打开文档。仍按实际字族、样式和字节预算处理字体，保留缺失提示。启动顺序与字体读取的 9 项单测、QA 契约和静态门禁通过。三端选入 Word 118/119、字体 181/182、加密 PDF 065/074/092、草稿与页面操作 178/187/188、Project 027/028/055/056、相关 Office 用例、`ui-contract` 和完整 `crash-regression`。已核对 21 个分片的选集，摘要为 `214810f300737d2fc47d31a14bbacade3f11fd58cdd63e777e8a64038bb93757`。181/182 在 Linux 和 Windows 验证启动期请求、已注册粗体与缺失对照，真实首开耗时和签名回执待收。[字体启动修复](https://github.com/engcapa/taomni/commit/aea20265e0453a86cca0dde499135a0cd833f84f) · [当前三端验收](https://github.com/engcapa/taomni/actions/runs/47695607551) · [选集](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16007636257)
 
-候选 `6c1591e19692dee93d304df9cf0a01af8d402c7f` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.41、0.4.56、0.3.50、0.3.35、0.4.9、0.6.7**。Word 在同一输入帧按事件顺序开启 F10 键提示并处理下一按键。旧逻辑的回归单测停在 Home，修订后同一序列进入 Layout 并消费字母输入。27 项键提示单测和 WordCraft WASM 编译检查通过。Browser 118 增补了发送 F10 前的画布焦点断言，macOS 118/119 待同源回执。[Word 修复](https://github.com/engcapa/taomni/commit/13c50278d16b90a55af3226ba0505eaa8c2061b6)
+`aea20265e` 的 9 个 Browser 分片已核对回执、汇总和选集内的用例摘要，源码标识为 `95bf3398958b1bd82ce78b11ea28709ccd1c7570c29abd16e9a2088445beaf0a`。Excel 089 在 Linux、Windows 通过，macOS 在第 30 步草稿预览的焦点断言失败。下表按分片 1～3 链接原始回执和汇总。
+
+| Browser runner | 通过 / 失败 / 跳过 | 原始分片回执 |
+| --- | --- | --- |
+| ubuntu-24.04 / ubuntu24 20261129.29.1 X64 | 100 / 34 / 0 | [215914-352563531](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16011739171) · [214710-083181433](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16011907405) · [215335-508145339](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16011615694) |
+| windows-2025 X64 | 99 / 35 / 0 | [214703-813626400](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16012697771) · [220406-182749500](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16011913734) · [220843-461107700](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16011728544) |
+| macos-15 / macos15 20261130.0572.1 ARM64 | 97 / 37 / 0 | [220032-987726000](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16012396889) · [215548-437328000](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16011438396) · [213234-145686000](https://github.com/engcapa/taomni/actions/runs/47695607551/artifacts/16010711744) |
+
+Word 0.6.41 的旧逻辑回归单测在 F10 与字母同帧时停在 Home，修订后进入 Layout 并消费字母输入。Browser 118 增补了发送 F10 前的画布焦点断言。源码 `6c1591e19692dee93d304df9cf0a01af8d402c7f` 上三端通过，118 用例摘要为 `567ad54a9ea58800772d47277044c81690a6a58cb525b10d640e155b60b5c9fa`。Linux、Windows、macOS 回执依次为 `receipt-run-20261206-210446-686970573`、`receipt-run-20261206-205746-700335500`、`receipt-run-20261206-210816-031227000`。119 等待签名桌面回执。[Word 修复](https://github.com/engcapa/taomni/commit/13c50278d16b90a55af3226ba0505eaa8c2061b6) · [Linux 分片](https://github.com/engcapa/taomni/actions/runs/47694094882/artifacts/16009693039) · [Windows 分片](https://github.com/engcapa/taomni/actions/runs/47694094882/artifacts/16009043983) · [macOS 分片](https://github.com/engcapa/taomni/actions/runs/47694094882/artifacts/16009823132)
 
 PDF 0.3.35 通过核心文档租约写回本地原路径，按文档、请求和修订确认落盘。加密表单保留原密码与权限。显式另存仍保留原件修改，外部写入冲突交给共享对话框。065/074/092 改用实际画布，检查两次原路径保存、外部写入冲突、AES-128 与权限、Vault 锁定和恢复后的表单值。034/178 验证副本与源文件，187/188 验证浏览器下载和签名桌面原路径恢复。TypeScript、15 项前端单测、3 项核心 Rust 租约单测、9 项独立读回工具单测、PdfCraft WASM 编译检查、QA 契约和静态门禁通过。早一版 PDF 0.3.34 已通过生产 Vite 构建。当前版本的签名包和桌面结果待收。[PDF 保存提交](https://github.com/engcapa/taomni/commit/6c1591e19692dee93d304df9cf0a01af8d402c7f)
 
-已发起 `6c1591e19` 的三端 Browser / Native 验收，选入 033、034、065、074、092、118、119、128、178、187、188、`ui-contract` 和完整 `crash-regression`。已核对 21 个分片的选集，各平台 3 个 Browser、4 个 Native，选集摘要为 `6a5988eda0c016e8bbdb7156f93af54e547f6bd272532a23886a8db90110f75a`。优先收取 065/074/092 的独立读回、macOS 118/119 的原生输入与 Word 布局，以及签名 178/188 的未保存状态和原路径结果。完整候选仍需 WPS/Microsoft 365 文件交换、签名安装与升级回退、G1～G11 同源证据。[三端验收](https://github.com/engcapa/taomni/actions/runs/47694094882) · [选集](https://github.com/engcapa/taomni/actions/runs/47694094882/artifacts/16007110169)
+`6c1591e19` 选入 033、034、065、074、092、118、119、128、178、187、188、`ui-contract` 和完整 `crash-regression`。选集摘要为 `6a5988eda0c016e8bbdb7156f93af54e547f6bd272532a23886a8db90110f75a`，各平台 3 个 Browser、4 个 Native。签名桌面优先核对 065/074/092 的独立读回、119 的原生输入与 Word 布局，以及 178/188 的未保存状态和原路径结果。[三端验收](https://github.com/engcapa/taomni/actions/runs/47694094882) · [选集](https://github.com/engcapa/taomni/actions/runs/47694094882/artifacts/16007110169)
 
 在 `feat/taoffice-craft-embed` 接续。此前产品提交 `b4f7628630b474c03175c1f094977f7a340ec1a9` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.40、0.4.56、0.3.50、0.3.34、0.4.9、0.6.7**。PDF 以独立的工作区标签接收加密打开结果。需要密码时从宿主显示焦点受控的对话框，错误密码可重试，Esc 返回输入密码按钮，锁定标签允许切回其它文档。确认正确密码后才显示对应文档画布。固定 PdfCraft WASM 编译检查、生产 Vite 构建、11 项前端单测、QA 契约和静态门禁通过。三端运行包含两项密码用例、033、034、178、187、188、`ui-contract` 和完整 `crash-regression`。已核对 21 个分片的选集，摘要为 `ec007410ddf78c1d127832e2e05af621aa7bafd185a1c255e2b1bf215f07a304`。065/074/092 的原路径写回与恢复已在后续候选接入，桌面回执待收。[PDF 修复](https://github.com/engcapa/taomni/commit/b4f7628630b474c03175c1f094977f7a340ec1a9) · [三端专项](https://github.com/engcapa/taomni/actions/runs/47687256014) · [选集](https://github.com/engcapa/taomni/actions/runs/47687256014/artifacts/16004040711)
 
@@ -16,7 +53,7 @@ PDF 0.3.34 的密码对话框在三端 Browser 通过，用例摘要为 `05774dc
 
 模板 128 在三端通过，源码为 `07cef1fcf113f927d7553f8affed8cebc7fc55ce`，用例摘要为 `b85f0e48ba497f6217220d00d98ddfceb51b764ac66292fd13366970c1e3292e`，选集摘要为 `9bccaefd4206375345754d8b8d818274e159aa37dc3030887b6f020e56a13074`。Linux、Windows、macOS 的回执分别为 `receipt-run-20261206-200418-295108911`、`receipt-run-20261206-200607-946766500`、`receipt-run-20261206-200345-314121000`。对应平台为 Ubuntu 24.04 X64、Windows Server 2025 X64、macOS 15 ARM64。[Linux 分片](https://github.com/engcapa/taomni/actions/runs/47688812316/artifacts/16007925480) · [Windows 分片](https://github.com/engcapa/taomni/actions/runs/47688812316/artifacts/16007682367) · [macOS 分片](https://github.com/engcapa/taomni/actions/runs/47688812316/artifacts/16007755478)
 
-最新 Browser 专项绑定 `70795989d4f4b302fddcf26748d7f48db2ae24b6`，覆盖 033、061、068、128、187 和完整 `crash-regression`。061 在实际 WordCraft 画布用段落快捷键，保留数值断言、原路径和 OOXML 读回。068 的三端旧截图表明固定坐标会覆盖原有标题，修订版通过命令面板插入独立文本框并验证两段内容。033 检查页操作的实际目标，187 先用 Fit one full page 再用 Last page 后断言插页位置。Windows 033 在另一轮停在第二条便签提交，仍需复查新一轮结果。上一轮两用例专项在计划排队时请求取消，合并到本轮。受影响的 QA 契约、选集和静态检查通过。[旧 068 分片](https://github.com/engcapa/taomni/actions/runs/47687256014/artifacts/16007500550) · [合并后的三端 Browser 专项](https://github.com/engcapa/taomni/actions/runs/47697944432)
+最新 Browser 专项绑定 `70795989d4f4b302fddcf26748d7f48db2ae24b6`，覆盖 033、061、068、128、187 和完整 `crash-regression`。选集含 9 个分片，摘要为 `f925186834e57a2f55d9659a50910d2e6502bb901cd9b19229c8019e51e2d4b2`。061 在实际 WordCraft 画布用段落快捷键，保留数值断言、原路径和 OOXML 读回。068 的三端旧截图表明固定坐标会覆盖原有标题，修订版通过命令面板插入独立文本框并验证两段内容。033 检查页操作的实际目标，187 先用 Fit one full page 再用 Last page 后断言插页位置。Windows 033 在另一轮停在第二条便签提交，仍需复查新一轮结果。上一轮两用例专项在计划排队时请求取消，合并到本轮。受影响的 QA 契约、选集和静态检查通过。[旧 068 分片](https://github.com/engcapa/taomni/actions/runs/47687256014/artifacts/16007500550) · [合并后的三端 Browser 专项](https://github.com/engcapa/taomni/actions/runs/47697944432) · [选集](https://github.com/engcapa/taomni/actions/runs/47697944432/artifacts/16008602925)
 
 Word 与 PPT 按文档中的格式请求系统常规、粗体、斜体和粗斜体。系统字体集合返回匹配的单字面，缓存按字族与样式区分。缺少匹配样式时由引擎回退。固定源码的两项 WASM 编译检查、16 项前端单测、3 项字体读取检查、Windows 目标类型检查和 QA 契约通过。181/182 在 Linux、Windows 核对签名引擎注册真实粗体及缺失对照字体。三端专项还包含 053/054、059/060、118/119、175、177、`ui-contract` 和完整 `crash-regression`。[字体提交](https://github.com/engcapa/taomni/commit/ba8fe5678224e68b2401610a5a3406bae8a3b496) · [三端专项](https://github.com/engcapa/taomni/actions/runs/47676507449)
 
@@ -35,7 +72,21 @@ Project 0.6.7 专项绑定 `45847a78e30dd92b57935726be65715e6d229e3d`，覆盖 0
 | Linux | ubuntu-24.04 / ubuntu24 20261129.29.1 X64 | `receipt-run-20261206-165820-695456757` | [分片](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15998718127) |
 | macOS | macos-15 / macos15 20261130.0572.1 ARM64 | `receipt-run-20261206-165743-011270000` | [分片](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15998982712) |
 
-完整验收的 9 个 Browser 分片均已核验。Linux 110 通过、52 失败，Windows 111 通过、51 失败，macOS 107 通过、55 失败，均 0 跳过。Excel 089 在三端通过。128 在 Linux 和 macOS 停在 PDF 模板的共享画布定位，Windows 停在预览重载。118 在 Linux、Windows 通过，macOS 停在布局功能区选择。签名 Native 分片待收。[Linux 089/128](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15999709205) · [Windows 089/128](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15999819988) · [macOS 089/128](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16000331024) · [macOS 118](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15999282244)
+完整基线的 9 个 Browser 分片均已核验。Linux 110 通过、52 失败，Windows 111 通过、51 失败，macOS 107 通过、55 失败，均 0 跳过。Excel 089 在三端通过。128 在 Linux 和 macOS 停在 PDF 模板的共享画布定位，Windows 停在预览重载。118 在 Linux、Windows 通过，macOS 停在布局功能区选择。118、128 后来在较新候选均取得三端 Browser 通过回执。[Linux 089/128](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15999709205) · [Windows 089/128](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15999819988) · [macOS 089/128](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16000331024) · [macOS 118](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15999282244)
+
+### 完整基线的 Native 回执
+
+以下 9 片绑定 `acae29dfcaf7ed96fa862b9d95d642e1c19dd03b`，选集摘要 `b9f17c7cce3ac8b70daab383da71968f2cd0da23de0d98642487555922ade1c2`，QA 核心标识为 `com.taomni.app.qa`。每行按分片 1～3 列出回执，原始资产内可复核签名模块身份、用例摘要和失败步骤。[运行](https://github.com/engcapa/taomni/actions/runs/47663872745) · [选集](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/15996723543)
+
+| Runner | 通过 / 失败 / 跳过 | QA 核心 SHA-256 | 原始分片回执 |
+| --- | --- | --- | --- |
+| ubuntu-24.04 / ubuntu24 20261129.29.1 X64 | 118 / 71 / 0 | `0c75aaded9e4d817b3e2484031eb516fb61e190817dab132ee7394b7c773ab9f` | [212033-062293965](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16012620558) · [212243-641319069](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16011572830) · [211715-738932119](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16011730753) |
+| windows-2025 X64 | 116 / 73 / 0 | `0d5bfc874da8ab28ca8bc97e151bb4ab1c0c3c79f248862a4a979a3b4d9f1395` | [211418-658183300](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16012125546) · [211630-903663600](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16011842004) · [211441-207356400](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16011153740) |
+| macos-15 / macos15 20261130.0572.1 ARM64 | 106 / 80 / 0 | `923f396b7f0eb2fc565fcf4591adaedf1bdd1af3d5a22f4d6795715d53477d13` | [212456-087671000](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16011493418) · [212040-093533000](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16011461440) · [212853-193822000](https://github.com/engcapa/taomni/actions/runs/47663872745/artifacts/16011103863) |
+
+062、180、184、185 的三端通过用例摘要依次为 `b69e84ffa3e62577b69894c360150c5ea26e4680debc1ae869692fa0f7de3938`、`08a6f57a0d67ef6a2af55e263ebc915539fdfffd524565f1e0f46e8fb5a0657f`、`84e53500827e591d4190d240d28d95d9e2b44843479c933bc680774ce63034bb`、`051d92eea7f6820bdacef3f8095756ac536ca457e9c635da2b23d706ddd1d7bb`。Project 028 在 Linux、Windows 通过，macOS 的退出确认文案匹配失败。旧版 056 的普通样本三端通过，后续大样本仍待复验。
+
+119 在初始页数 OCR 断言失败，尚未到达 F10 步骤。090、177、034 在 `click_craft_canvas_text` 报 `KeyError: 'level'`。178 在 Linux、Windows 停在插页目标，macOS 读回发现空白页插入到原有两页之间。188 在 Linux、Windows 同样停在插页目标，macOS 停在保留草稿后的编辑器关闭等待。这些分片的日志、截图和读回结果可用于复现。
 
 此前 `2a817e197` 的完整验收与 `e24968ff1` 的三端专项在计划任务排队时取消，当前完整验收覆盖两轮选集并包含 macOS F10 发送修复。[此前完整验收](https://github.com/engcapa/taomni/actions/runs/47656004327) · [此前三端专项](https://github.com/engcapa/taomni/actions/runs/47661905643)
 
@@ -100,7 +151,7 @@ WordCraft 0.6.38 使用 WebView 的运行时平台选择画布方向键默认绑
 - DeckCraft 0.3.46。首行菜单、收起和展开按钮使用 DeckCraft 图标及本地化提示。UI-BTN-03、UI-MNU-05 和 UI-PNL-03 的验证覆盖点击图标、进入 File、Escape 回到同一文档及折叠后恢复功能区。缩略图选区的 Ctrl+D／⌘D 复用整页复制命令并选中副本。画布形状选区继续按同一快捷键复制形状。⌘⇧Z 与 Ctrl+Y 对应重做。版式、文本框、母版、放映和动画补齐 16 个简繁中文词条。068/069 核对版式、页序、备注、图表、文本框、撤销重做及保存重开。068 使用 Chromium 的组词会话，桌面系统 IME 待验。复制分派、egui 控件单测、固定源码 WASM 编译检查和独立 OOXML 读回通过，三端画布验收待回执。[Browser 068](../qa-ui-auto-tests/cases/TC-TAOFFICE-068-ppt-slide-structure-browser.testcase.yaml) · [Native 069](../qa-ui-auto-tests/cases/TC-TAOFFICE-069-ppt-slide-structure-native.testcase.yaml) · [Native 177](../qa-ui-auto-tests/cases/TC-TAOFFICE-177-deckcraft-native.testcase.yaml)
 - 评审 P1-5。DeckCraft 0.3.49 补齐母版、放映、审阅和常用动画的简繁中文词条，功能区组标题和动画条目使用当前文档界面语言。Native 177 按 UI-A11Y-02 和 EXC-CRAFT-CANVAS 切换简体中文与英文，核对放映设置的实际按钮文字、当前文稿仍为已修改及随后保存的内容。简繁中文的放映设置与新建批注可访问名称通过 Rust UI 单测，固定 WASM 源码编译及静态门禁通过。新步骤待三端签名模块回验。[Native 177](../qa-ui-auto-tests/cases/TC-TAOFFICE-177-deckcraft-native.testcase.yaml)
 - 评审 P1-5。Word、Excel、PPT 的 PDF 输出走独立副本保存。核心写盘前核验 PDF 文件信封，导出保留源文档修订和关闭保护。DeckCraft 主菜单已支持收起和展开功能区。175～177 从实际文件菜单导出，独立读取 PDF 内容流，核对原文件与草稿。177 还核对导出三页、原 PPTX 两页和原有媒体。固定 DeckCraft WASM 编译检查已通过，三个导出路径待同源桌面回验。
-- 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组。桌面窗口内对同名字族合并读取并缓存成功结果，最多保留八个字族、32 MiB，五分钟后刷新。每个沙盒得到独立可转移的数据。181/182 核对首次及后续打开的安装字体、缺失对照字族和回退。冷开及重开增益还需同样本计时，TTC 字重和 Excel/PDF 回退仍待实现。
+- 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组，当前版本按字族与样式读取和缓存，给每个沙盒独立可转移的数据。181/182 核对首次及后续打开的安装字体、缺失对照字族和回退。TTC 样式已接入，冷开及重开增益还需同样本计时，Excel/PDF 回退仍待实现。[样式查询](https://github.com/engcapa/taomni/commit/ba8fe5678224e68b2401610a5a3406bae8a3b496) · [启动期预取](https://github.com/engcapa/taomni/commit/aea20265e0453a86cca0dde499135a0cd833f84f)
 - 评审 P2-2。Project 0.6.6 对本地 `.mppx` 增加原路径保存与版本历史。核心沿用现有文档租约，校验 MSPDI XML 并保留写入前的版本。XML 和 MPX 沿用显式副本保存。原路径保存成功后确认草稿修订。另存后仍可继续保存原件。关闭时遇到写入冲突移交同一文档的冲突对话框。共享草稿保存分别等待原路径和副本的写入结果，Visio 0.4.9 随之更新。027/028 检查排程、保留和恢复草稿、原件与副本、关闭冲突及版本回退。028 增加保留草稿后完整退出和重启、重开原件恢复、原路径保存后清理草稿。备份契约同时检查 Project 和 Visio 的版本、草稿归属。Project 宿主 6 项和前端及共享流程 40 项单测已通过，使用生产配置完成 Project 与 Visio 前端编译。重启用例的三端回执、整库备份还原、原应用验证和二进制传输待完成。[Browser 027](../qa-ui-auto-tests/cases/TC-TAOFFICE-027-project-recalculate-browser.testcase.yaml) · [Native 028](../qa-ui-auto-tests/cases/TC-TAOFFICE-028-project-recalculate-native.testcase.yaml)
 - 评审 P1-3。Visio 0.4.8 在保存或撤销后切换画布语言。重试会重新加载编辑器。原路径冲突可查看只读磁盘版本或保存副本，关闭时保存遇到冲突会把焦点交给当前文档的同一对话框。122/123 核对实际菜单、原件字节、副本和关闭保护。VSDX 导出已保留连接线标签的相对坐标，当前 Worker 每次解码使用独立 WASM 实例。
 - 评审 P1-4。Excel 0.4.54 将 XLS、XLSB、ODS 的打开和视口解码交给各工作簿的后台任务，同时最多解码两份工作簿。XLS 和 ODS 缓存活动表的值和公式，估算上限为 64 MiB。RPC 用序号交付最新视口，关闭时取消会话。049/050 增加双标签、公式及远端视口检查。Excel 宿主 19 项、前端 34 项、SDK 27 项单测以及开发契约通过。三端签名运行和同样本延迟待回验。[Excel 提交](https://github.com/engcapa/taomni/commit/df904f316778bbd5c50aa07c86374fab1ef47b36)
@@ -154,7 +205,7 @@ WordCraft 0.6.38 使用 WebView 的运行时平台选择画布方向键默认绑
 - 已有三系统 GitHub 回执使用 `ffda56bc7`。Windows 的 Word 和 PPT 中文字体专项通过，三系统冷启动用例停在退出确认，macOS 的 PDF 另存停在系统保存面板。最终候选需取得同源回执。[GitHub 基线运行](https://github.com/engcapa/taomni/actions/runs/47465856602)
 - 发布前优先跑通冷启动和用户手测专项，随后恢复旧用例的业务覆盖，收齐完整回归、原应用兼容性、性能与 G1～G11 回执。签名资产校验和安装、升级、回退均通过后再完成生产发布。
 
-## 最近一轮 Windows 回执与阻塞
+## 早期 Windows 验收基线
 
 历史候选 `4ce1c2e48` 使用隔离 QA Release `com.taomni.app.qa` 和 QA 测试密钥签名包。核心二进制 SHA-256 为 `67fd6e253b0de45ecbbe0171e18d981947f560a97df87065a67d8663e172d15e`。原始报告未发布，后续用最终候选重跑以下选集。
 
@@ -199,7 +250,17 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。优先核对 027/028 的 Project 草稿、034 的批注与页序、049/050 的兼容工作簿并行、068/069 的幻灯片编辑、089/090 的 Excel 恢复、118/119 的连续节分页、122/123 的 Visio 语言与冲突、124/128 的工作区路由和模板、175～178 的导出与撤销，以及 187～189 的启动、草稿和恢复。每个分片记录选集、用例摘要、安装包与原始回执。继续迁移仍依赖旧控件的用例。签名安装、更新、回退及 G1～G11 均需同源结果。
 
-评审剩余开发包括 P1-1 的 Excel/PDF 字体回退与字重实测、P1-5 的 DeckCraft 其余译文、P2-1 的 Craft 菜单动作，以及 P2-2 的 Project 二进制传输。Excel 兼容路径需用匹配的大型工作簿测量打开及滚动延迟。完成旧用例迁移后收敛 P3-1 的旧依赖。P3-2 待核对统一工具链产出的四个签名 Craft 模块，以及两种二进制转换器的 Browser 和 Native 回执。
+### 评审剩余开发与验收
+
+| 评审事项 | 接续工作与完成条件 |
+| --- | --- |
+| P0-1～P0-4 保存、撤销与恢复 | 收齐签名候选的批量编辑、写入冲突、取消另存、全量撤销和强退恢复回执。核对文档修订、关闭保护及原件、备份和草稿的独立读回。优先 062、065/074/092、066/067、089/090、176～178、184/185、187～189。 |
+| P1-1 系统字体 | 为 GridCraft、PdfCraft 接入受预算约束的字体回退，复用按字族和样式的宿主读取。先核对固定源码的字体注入能力，再补含 CJK、实际粗体和确实缺字体的用例。Word、PPT 用 181/182 核对签名引擎并测首开和重开。 |
+| P1-2～P1-4 PDF、Visio、Excel | 复验 PDF 共享编辑器的失败重试和标签归属，Visio 语言、冲突对话框和连线标签，Excel 同时打开两个大型兼容工作簿及远端视口滚动。记录 049/050 的打开、滚动 p50/p95，检查关闭后的会话回收。 |
+| P1-5 DeckCraft 译文与 PDF 导出 | 补简繁中文剩余可见词条，在真实母版、动画、审阅及放映视图验收。复验 175～177 导出 PDF 后原文件、草稿、关闭提示和副本内容。 |
+| P2-1 Craft 菜单 | 将关闭文档和切换文档接到工作区现有动作，沿原标签的关闭保护处理保存、取消和焦点返回。用多标签和只读文档复验 124、175～178。 |
+| P2-2 Project 大文件传输 | 评估受模块租约控制的临时文件句柄或二进制分块，替换大文件 Base64 传输。保留 MPX→MSPDI 和 MPP 导出的独立容量边界，用 056 校验接近上限、取消清理和内存峰值，并复验 028 的重启恢复。 |
+| P3-1/P3-2 旧路径与工具链 | 完成旧用例迁移后，核对签名模块及兼容格式消费者再清理旧依赖和构建监听。用固定 `wasm-bindgen` 工具链核验四个 Craft 签名包，复跑 DOC/PPT 二进制转换的 053/054、059/060，保存真实输出及重开回执。 |
 
 ### 1. 跑通手测问题的专项
 
@@ -225,7 +286,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 | PPT | 文本和图片、缩放命中、形状及连接器、层级、页面重排及隐藏/取消隐藏、母版、版式、备注、切换、动画和放映。按 presentation 关系解析实际页序，验证撤销、保存、重开和放映。 |
 | PDF | 多文档、选择和标注、表单、页面操作、拆分、加密、涂黑/清理及离线 OCR。读回页序、字段、批注和保护状态，检查永久涂黑后的可提取内容，保留源文件与预期副本。 |
 | 工作区及格式边界 | 新建各支持模板、中文命名、同名冲突、禁用插件、双击首开、原件/副本与取消、只读来源、旧格式转换与宏/签名保留。按真实声明检查 DOC/RTF/ODT、XLS/XLSM、PPT/ODP 等兼容路径。 |
-| 数据与恢复 | 保存中外部修改、文件被锁、无写权限、空间不足、超限、连续保存、双窗口冲突、写入中断、重启后恢复、禁用/卸载/升级后数据所有权。用独立解析器核对原件、备份、草稿和副本。既有 Craft 的关闭保护和崩溃后自动草稿是两项能力，后者仍需交付并验收。 |
+| 数据与恢复 | 保存中外部修改、文件被锁、无写权限、空间不足、超限、连续保存、双窗口冲突、写入中断、重启后恢复、禁用/卸载/升级后数据所有权。用独立解析器核对原件、备份、草稿和副本。已接入 Craft 自动草稿，仍需验收强退后重启并恢复正确的文档修订。 |
 | 其它模块与桌面交互 | 复验 Visio 的真实图形及菜单、Project 的交换文件/甘特图、Image 和关联文件打开，按 v2 补原应用继续编辑证据。逐个新控件检查键盘、IME、焦点、忙/错/禁用、浅深主题、字号端点、独立窗口。通过平台原生入口检查 Ctrl/Cmd 快捷键及 macOS 应用菜单。 |
 
 - [ ] 对独立工作区和文件浏览器新建补足 native 对照。覆盖所有已声明模板的上下文菜单、命名/取消、中文输入、同名处理、实际写入目标目录、关联模块可打开并保存。130 已有 browser 用例，须核对对应 native 业务结果。
@@ -260,7 +321,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 | Word、Excel、PPT 修改原件后点保存或 Ctrl+S 弹出文件选择框 | `dc745b9ad`、`484015e29`。175～177 在 Linux、Windows、macOS 均已验证原路径保存。用例走工具栏、取消另存、关闭重开、Ctrl/Cmd+S，再解析磁盘上的 OOXML。 | 最终候选重跑三个入口。用只读、旧格式转换、权限失败、原件外部变化和保存冲突样本验证正确分流，核对原件、副本、备份及选区。 |
 | 每开一个 PDF 都有重复标签，打开也慢 | `57633feba`、`c3e3105dd` 改为一个编辑器、一排文档标签。`29b4fb411` 并行读取 PDF 和初始化编辑器，快速切换时仅采用当前标签的激活回执。178 覆盖同名文件、同路径重开、关闭及另存取消、保存读回。 | 在最终候选完成三系统验证。macOS 优先确认点击画布后 Cmd+Shift+S 打开系统保存面板。记录首份打开、第二份打开、已打开文档切换和连续关闭后的内存，并与改动前同样本比较。 |
 | Windows 上 Word、PPT 明明有中文字体，仍提示下载或安装 | `a36845a6c` 使用 DirectWrite 按本地化字族选择常规字面，并从 TTC 返回系统选中的单个字面。`7db9ba182` 使用 DOCX 主题的正文默认字体并按需加载系统中文回退字族。Word 用户样本及 181、182 的对照测试均有 Windows 原生回执。 | 在最终候选重跑 181、182，关联 Windows 原生截图和引擎字体列表。 |
-| Word、PPT 第一次打开到出现字体提示等待很久 | 已优化 Windows 字面选择。当前仍会提取文档和主题的字族，按需逐个请求。181、182 可记录编辑器就绪时的观测值。 | 分开测首次和再次打开、全字体齐全和确实缺字体。从用户打开动作计到首次可编辑及提示出现。分解模块读取、WASM 初始化、字体查找/传输、文档解析。现有就绪观测值不能单独给出首开提速结论。 |
+| Word、PPT 第一次打开到出现字体提示等待很久 | 按文档和主题的字族及样式读取系统字面，在 WASM 初始化期并行预取首批最多四项，并复用已加载字体。181、182 记录引擎就绪后的字体。 | 分开测首次和再次打开、全字体齐全和确实缺字体。从用户打开动作计到首次可编辑及提示出现。分解模块读取、WASM 初始化、字体查找/传输、文档解析，以同样本的 p50/p95 度量改动效果。 |
 | 视图底部多一排“打开”等宿主按钮 | `dc745b9ad` 移除了重复操作栏。175～178 含宿主工具栏不可见断言。 | 逐个核对四个编辑器的空视图、已开文件和窄窗口。保留文件浏览器、主菜单的打开入口，以及键盘访问。 |
 | 视图上方出现 `Original save status · busy: Module lifecycle timed out; retry the operation` | `b08789c69` 把大型已签名资源的校验和读取移出全局生命周期锁，返回前复核启用状态和版本。Rust 专项覆盖读取期间的文档访问及返回前的撤销。 | 运行 `reading_a_signed_frontend_allows_document_access_and_checks_revocation_before_returning`，再用 native 同时加载大模块及打开可写文件，验证初次保存租约、禁用/切换版本、失败提示和重试。 |
 | Word、Excel、PPT 收起按钮在工具栏右端，折叠后展开按钮在上一行最右端 | `4ce1c2e48` 调整位置，保留首行第一个「三」菜单。175～177 验证画布高度及恢复，177 保存重开后可继续新增幻灯片。 | 最终候选重跑 175～177，同时覆盖窄窗口、键盘和不同系统中的控件位置。 |
