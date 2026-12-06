@@ -80,6 +80,20 @@ function ellipse(w, h) {
     + cell("A", w) + cell("B", h / 2) + cell("C", w / 2) + cell("D", h) + "</Row></Section>";
 }
 
+function edgeLabelPosition(label, segments, length, start) {
+  const offset = point(label.shape?.querySelector(':scope > mxPoint[as="offset"]'));
+  const fraction = (Math.max(-1, Math.min(1, label.x)) + 1) / 2;
+  const distance = Math.round(fraction * length);
+  const segment = segments.find((segment) => distance < segment.end) ?? segments.at(-1);
+  if (!segment) return { x: start.x + offset.x, y: start.y + offset.y };
+  const { from, dx, dy, size, end } = segment;
+  const along = Math.min(1, (distance - (end - size)) / size);
+  return {
+    x: from.x + dx * along + (dy / size) * label.y + offset.x,
+    y: from.y + dy * along - (dx / size) * label.y + offset.y,
+  };
+}
+
 function convertPage(page, adjustments) {
   const { cells, layerIds } = readDrawioGraph(page.model);
   const layers = new Set(layerIds);
@@ -95,7 +109,7 @@ function convertPage(page, adjustments) {
     nodes.set(id, {
       id: nodes.size + 1, parent: node.getAttribute("parent"), edge, node, shape, label, style: styleOf(node),
       x: attr("x"), y: attr("y"), width: Math.max(attr("width", 1), 0.01), height: Math.max(attr("height", 1), 0.01),
-      relative: shape?.getAttribute("relative") === "1", children: [],
+      relative: shape?.getAttribute("relative") === "1", children: [], edgeLabels: [],
     });
   }
   const pageWidth = Math.max(1, numeric(page.model.getAttribute("pageWidth"), 827));
@@ -103,9 +117,10 @@ function convertPage(page, adjustments) {
   if (layers.size > 1) adjustments.add("layers");
   for (const node of nodes.values()) {
     const parent = nodes.get(node.parent);
-    if (parent && !parent.edge) parent.children.push(node);
+    if (parent?.edge && node.relative && !node.edge) parent.edgeLabels.push(node);
+    else if (parent && !parent.edge) parent.children.push(node);
     else roots.push(node);
-    if (node.relative && !node.edge && parent) {
+    if (node.relative && !node.edge && parent && !parent.edge) {
       node.x = parent.width * node.x + point(node.shape?.querySelector('mxPoint[as="offset"]')).x;
       node.y = parent.height * node.y + point(node.shape?.querySelector('mxPoint[as="offset"]')).y;
     }
@@ -157,11 +172,27 @@ function convertPage(page, adjustments) {
     };
     if (node.style.curved === "1" || node.style.edgeStyle && !steps.length) adjustments.add("routes");
     const arrow = (value) => (value && value !== "none") ? 4 : 0;
-    return '<Shape ID="' + node.id + '" Type="Shape">'
+    const shape = '<Shape ID="' + node.id + '" Type="Shape">'
       + transform((ax + bx) / 2, (ay + by) / 2, distance, 0, angle, node.style)
       + cell("OneD", 1) + xy("Begin", ax, ay, begin.target) + xy("End", bx, by, end.target)
       + cell("BeginArrow", arrow(node.style.startArrow)) + cell("EndArrow", arrow(node.style.endArrow ?? "classic"))
       + paint(node.style) + labelXml(node, node.style) + geometry(points, true) + "</Shape>";
+    if (node.edgeLabels.length === 0) return shape;
+    const route = [begin, ...steps, end];
+    const segments = [];
+    let length = 0;
+    for (let index = 1; index < route.length; index++) {
+      const from = route[index - 1];
+      const dx = route[index].x - from.x;
+      const dy = route[index].y - from.y;
+      const size = Math.hypot(dx, dy);
+      if (size === 0) continue;
+      length += size;
+      segments.push({ from, dx, dy, size, end: length });
+    }
+    return shape + node.edgeLabels.map((label) => render({
+      ...label, ...edgeLabelPosition(label, segments, length, begin),
+    }, boundsHeight)).join("");
   }
 
   function render(node, boundsHeight) {

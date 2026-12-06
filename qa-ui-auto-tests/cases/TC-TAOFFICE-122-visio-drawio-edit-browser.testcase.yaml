@@ -99,7 +99,7 @@ verification:
     - {step: 29, expectation: Escape returns focus to Save as.}
     - {step: 31, expectation: The default copy has the draw.io suffix and keeps the actual graph.}
     - {step: 32, expectation: Saving a copy preserves the source bytes.}
-    - {step: 35, expectation: Explicit VSDX export produces editable parts.}
+    - {step: 35, expectation: Explicit VSDX export produces editable parts and preserves the relative connector label position.}
     - {step: 36, expectation: Converting keeps the source edits dirty.}
     - {step: 38, expectation: The commit acknowledgement clears the dirty state.}
     - {step: 52, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}

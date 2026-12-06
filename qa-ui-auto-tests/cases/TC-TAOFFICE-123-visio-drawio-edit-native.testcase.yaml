@@ -77,7 +77,7 @@ verification:
     - {step: 29, expectation: Focus returns to the originating Save As button.}
     - {step: 30, expectation: The default draw.io copy contains the new rectangle.}
     - {step: 31, expectation: The original bytes survive the copy.}
-    - {step: 35, expectation: "VSDX output contains real shapes, pages and connectors."}
+    - {step: 35, expectation: "The VSDX preserves editable page shapes, connector endpoints and the position of the relative label."}
     - {step: 36, expectation: Converting keeps the draft dirty.}
     - {step: 38, expectation: Saving the original clears the dirty flag.}
     - {step: 39, expectation: Original file now contains the rectangle and both original pages.}

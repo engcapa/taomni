@@ -151,4 +151,11 @@ def inspect_vsdx(path):
         raise StepError("The VSDX connection points at the wrong objects.")
     if len(shapes) < 3 or len(second.findall(".//v:Shape", ns)) < 2:
         raise StepError("The VSDX has missing editable geometry.")
-    return {"pages": 2, "shapes": len(shapes), "connectedEndpoints": len(links)}
+    anchored = [shape for shape in shapes if shape.findtext("v:Text", namespaces=ns) == "Accepted"]
+    if len(anchored) != 1:
+        raise StepError("The VSDX lost the connector's relative label.")
+    cells = {cell.get("N"): cell.get("V") for cell in anchored[0].findall("v:Cell", ns)}
+    position = [float(cells.get(name, "nan")) * 96 for name in ("PinX", "PinY")]
+    if not all(isclose(value, expected, abs_tol=1) for value, expected in zip(position, (270.5, 370), strict=True)):
+        raise StepError(f"The connector's relative label moved to {position}.")
+    return {"pages": 2, "shapes": len(shapes), "connectedEndpoints": len(links), "labelPinPx": position}
