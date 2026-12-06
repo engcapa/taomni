@@ -2,8 +2,9 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.33、0.4.52、0.3.42、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.34、0.4.52、0.3.43、0.3.32**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。Excel、Visio 和 Project 修复已进入当前分支的候选运行。[三端验证](https://github.com/engcapa/taomni/actions/runs/47598795784)
 
+- 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组，跨组复用相同字族的请求，并与语言初始化并行。每个脚本的回退顺序和首屏字体安装仍受 181/182 验证。17 项 Craft、PDF 和 Visio 专项单测通过，实际冷开增益需匹配样本测量。跨文档缓存、TTC 字重和 Excel/PDF 回退仍待实现。
 - 评审 P2-2。Project 0.6.4 给上传和转换结果分别保留 40 秒、15 分钟的空闲期。正在转换的请求持有租约。任务退出后的过期清理可回收对应会话。清单版本与宿主握手版本有单测，6 项宿主单测通过。Project 草稿和版本需要核心增加对 MSPDI XML 的租约和写入校验，流式分块仍待推进。
 - 评审 P1-3。Visio 0.4.5 导出 VSDX 时，按连接线的各段长度计算相对标签坐标，并保留垂直与显式偏移。122/123 的独立读回检查实际标签 PinX/PinY，3 项 Vitest 核对同时保留端点关系及折线标签位置。编辑器语言切换、重试与保存冲突仍待处理。当前解码 Worker 为每次请求创建独立 WASM 实例，解码全局结果在这一调用路径上无跨文档共享。
 - 评审 P1-4。XLS 和 ODS 读取视口时，Calamine 会克隆工作表的值和公式。每个工作簿现在保留一张活动表，估算缓存上限为 64 MiB。050 增加 ODS 远端窗口和返回后的数值、公式核对。Excel 宿主 17 项单测通过。SDK 当前将业务请求送到单个 worker，跨工作簿并发仍需解除该串行点并测量延迟。

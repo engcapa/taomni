@@ -34,7 +34,7 @@ verification:
   review: reviewed
   requirements:
   - id: installed-font
-    requirement: After first open the editor distinguishes installed CJK and unavailable font families.
+    requirement: Before the first editable canvas the editor resolves installed CJK fonts and identifies unavailable families.
     actions: [18]
     results: [19, 21]
     checkpoints:

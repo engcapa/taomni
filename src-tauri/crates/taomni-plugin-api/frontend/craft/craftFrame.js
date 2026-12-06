@@ -1,3 +1,19 @@
+export async function loadCraftFonts({ families, fallbacks }, loadFamily) {
+  const groups = [...families.map((family) => [family]), ...fallbacks];
+  const loads = new Map();
+  let next = 0;
+  async function loadGroup() {
+    while (next < groups.length) {
+      const group = groups[next++];
+      for (const family of group) {
+        if (!loads.has(family)) loads.set(family, loadFamily(family));
+        if (await loads.get(family)) break;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, groups.length) }, loadGroup));
+}
+
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init, fonts) {
   const canvas = document.querySelector("canvas[data-host=page]");
@@ -37,24 +53,13 @@ export function connectCraft(app, init, fonts) {
       if (started && document.activeElement === document.body) canvas.focus({ preventScroll: true });
     });
     const fontRequests = new Map();
-    const attempted = new Set();
     async function loadFont(family) {
       if (fonts.hasDocumentFont(family)) return true;
-      if (attempted.has(family)) return false;
-      attempted.add(family);
       const bytes = await new Promise((resolve) => {
         fontRequests.set(family, resolve);
         port.postMessage({ type: "font", family });
       });
       return Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
-    }
-    async function loadFonts({ families, fallbacks }) {
-      for (const family of families) await loadFont(family);
-      for (const group of fallbacks) {
-        for (const family of group) {
-          if (await loadFont(family)) break;
-        }
-      }
     }
     let serializing = false;
     let saveCopy = false;
@@ -71,14 +76,13 @@ export function connectCraft(app, init, fonts) {
     }, true);
     function fail(error) { port.postMessage({ type: "error", message: String(error?.message ?? error) }); }
     canvas.addEventListener(app + ":ready", async () => {
-      const expected = file.name;
-      languageReady = true;
-      await updateLanguage();
-      if (fonts) await loadFonts(file.fontPlan);
-      canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
-      file = null;
-      // ready means that the engine accepts bytes. Wait for its active document to change.
       try {
+        const expected = file.name;
+        languageReady = true;
+        await Promise.all([updateLanguage(), fonts && loadCraftFonts(file.fontPlan, loadFont)]);
+        canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
+        file = null;
+        // ready means that the engine accepts bytes. Wait for its active document to change.
         const until = performance.now() + 45000;
         do {
           const api = window[app];
