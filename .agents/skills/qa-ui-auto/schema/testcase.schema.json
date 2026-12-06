@@ -693,6 +693,7 @@
             }
           }
         },
+        "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
         "pdfcraft_insert_page": {"type": "null"},
         "fail_next_craft_runtime": {"type": "null"},
         "drawio_add_rectangle": {"type": "null"},

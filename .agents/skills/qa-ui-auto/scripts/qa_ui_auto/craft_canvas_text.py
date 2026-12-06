@@ -1,4 +1,6 @@
 """Read visible text painted by the signed Craft editor."""
+from collections import defaultdict
+from csv import DictReader
 import json
 import subprocess
 import time
@@ -9,13 +11,40 @@ from .craft_menu_input import SELECTOR
 from .steps import StepError
 
 
-def verify(ctx, args):
+def text_center(tsv, expected):
+    lines = defaultdict(list)
+    for row in DictReader(tsv.splitlines(), delimiter="\t"):
+        if row["level"] == "5" and (row["text"] or "").strip():
+            key = (row["block_num"], row["par_num"], row["line_num"])
+            lines[key].append(row)
+    expected = expected.casefold().split()
+    matches = []
+    for words in lines.values():
+        tokens = [word["text"].strip().casefold().strip(".…:") for word in words]
+        for index in range(len(words) - len(expected) + 1):
+            end = index + len(expected)
+            if tokens[index:end] != expected:
+                continue
+            matched = words[index:end]
+            left = min(int(word["left"]) for word in matched)
+            top = min(int(word["top"]) for word in matched)
+            right = max(int(word["left"]) + int(word["width"]) for word in matched)
+            bottom = max(int(word["top"]) + int(word["height"]) for word in matched)
+            matches.append(((left + right) / 2, (top + bottom) / 2))
+    return matches[0] if len(matches) == 1 else None
+
+
+def click(ctx, args):
+    return verify(ctx, args, click_text=True)
+
+
+def verify(ctx, args, *, click_text=False):
     if not isinstance(args, dict) or set(args) - {"contains", "name", "language", "region"}:
         raise StepError("assert_craft_canvas_text expects contains, name and optional language and region")
     expected, name = args.get("contains"), args.get("name")
     language = args.get("language", "eng")
     region = args.get("region")
-    if not expected or not isinstance(expected, str) or not isinstance(name, str) or not name.replace("-", "").isalnum():
+    if not isinstance(expected, str) or not expected.strip() or not isinstance(name, str) or not name.replace("-", "").isalnum():
         raise StepError("Expected sample text and a simple artifact name")
     if language not in {"eng", "chi_sim"}:
         raise StepError("Unknown Craft OCR language")
@@ -53,13 +82,23 @@ def verify(ctx, args):
                 sample = sample.convert("L")
             crop = path.with_suffix(".crop.png")
             sample.resize((sample.width * 2, sample.height * 2), Image.Resampling.LANCZOS).save(crop)
-        text = subprocess.check_output(
-            ["tesseract", str(crop), "stdout", "-l", language, "--psm", "6" if region is not None else "11"],
-            encoding="utf-8", timeout=15,
-        )
-        path.with_suffix(".txt").write_text(text, encoding="utf-8")
-        if "".join(expected.split()).casefold() in "".join(text.split()).casefold():
+        command = ["tesseract", str(crop), "stdout", "-l", language, "--psm", "6" if region is not None else "11"]
+        if click_text:
+            command.append("tsv")
+        text = subprocess.check_output(command, encoding="utf-8", timeout=15)
+        path.with_suffix(".tsv" if click_text else ".txt").write_text(text, encoding="utf-8")
+        if click_text:
+            location = text_center(text, expected)
+            if location:
+                from .craft_canvas_input import point
+                x, y = location
+                point(ctx, {"x": round(left - bounds["left"] + x / (sx * 2)),
+                            "y": round(top - bounds["top"] + y / (sy * 2))})
+                return f"Clicked {expected!r} on the installed editor canvas"
+        elif "".join(expected.split()).casefold() in "".join(text.split()).casefold():
             return f"Read {expected!r} on the installed editor canvas"
         if attempt < 2:
             time.sleep(0.25)
+    if click_text:
+        raise StepError(f"Expected one visible {expected!r} on the installed editor canvas. See {name}.tsv.")
     raise StepError(f"Did not read {expected!r} on the installed editor canvas: {text.strip()}")

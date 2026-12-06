@@ -99,7 +99,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 ## 上生产待办
 
-先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。处理 034 的批注与换序命中，以及 124 中仍依赖旧版 Word DOM 功能区的检查。按下面的用例迁移与原应用兼容性清单补齐行为。签名安装、更新、回退及 G1～G11 仍需同源结果。
+先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。034 已改为按画布文字命中批注、目标页及发布按钮，并通过页格的 Ctrl+[ 或 Cmd+[ 换序。仍需签名模块回验批注、页序及重开结果。124 中依赖旧版 Word DOM 功能区的检查仍待迁移。按下面的用例迁移与原应用兼容性清单补齐行为。签名安装、更新、回退及 G1～G11 仍需同源结果。
 
 评审剩余事项包括 P1-1 的字重与跨文档字体缓存，P1-3 的 Visio 语言、重试与保存冲突，P1-4 的 SDK 请求并发，P1-5 的 PDF 独立导出通道和 DeckCraft 菜单翻译，P2-1 的 Craft 菜单动作，P2-2 的 Project 草稿与流式传输。完成旧用例迁移后收敛 P3-1 旧依赖，并按锁文件处理 P3-2 转换器与 Craft 的 WASM 工具链版本。
 

@@ -15,6 +15,12 @@ Format reminder: every step is a **single-key map**. Two valid forms:
 
 Placeholders: `${cfg.x.y}` resolves from `qa-ui-auto.config.yaml`; `${env.X}` from environment.
 
+`click_craft_canvas_text: {contains: Post, name: pdf-post-note}` uses native
+input on the unique matching label in a Craft canvas screenshot. It accepts the
+same language and optional region as `assert_craft_canvas_text`. The case
+directory retains the screenshot, crop and OCR data. Verify the result of the
+action in a following step.
+
 ## Navigation & timing
 
 `tao_real_provider_expanded: {scenario: images}` is native-only and requires
