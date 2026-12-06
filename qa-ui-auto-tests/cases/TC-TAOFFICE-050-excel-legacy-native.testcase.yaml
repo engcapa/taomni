@@ -64,6 +64,16 @@ steps:
 - click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
 - assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
 - screenshot: legacy-worksheet-native.png
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.xlsb"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="legacy-orders.xlsb"]'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="legacy-orders.ods"]'
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+End, macos_key: Meta+End}
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="M35"]', equals: Far corner}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="legacy-orders.xlsb"]'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -101,6 +111,17 @@ verification:
     - {step: 51, expectation: The distant cell is read from the ODS worksheet.}
     - {step: 53, expectation: Returning to the first window shows the original cached result.}
     - {step: 55, expectation: The selected cell still exposes its stored formula.}
+  - id: independent-workbook-tabs
+    ui_standard: [UI-KEY-02]
+    requirement: The signed host retains both sessions and reads a different viewport in the original workbook after changing tabs.
+    actions: [58, 61, 63, 65]
+    results: [59, 60, 62, 64, 66]
+    checkpoints:
+    - {step: 59, expectation: The XLSB opens as the second active workbook.}
+    - {step: 60, expectation: The active workbook shows the XLSB cell.}
+    - {step: 62, expectation: Returning to the ODS restores its selected formula.}
+    - {step: 64, expectation: The keyboard requests the far ODS window while the XLSB remains open.}
+    - {step: 66, expectation: The XLSB remains readable after the ODS request.}
   visual:
   - {check: Legacy workbook surface, method: manual, reason: The case saves a screenshot of the native worksheet and formula bar.}
   native:

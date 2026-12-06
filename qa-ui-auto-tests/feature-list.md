@@ -18452,6 +18452,7 @@ controls:
   - id: taoffice-excel-readonly
     selector: '[data-testid="taoffice-excel-readonly"]'
     kind: display
+    description: Marks legacy workbook tabs as read-only while their worksheet data loads independently.
   - id: taoffice-excel-ribbon
     selector: '[data-testid="taoffice-excel-ribbon"]'
     kind: display

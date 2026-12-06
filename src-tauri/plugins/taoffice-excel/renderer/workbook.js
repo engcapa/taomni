@@ -5,10 +5,21 @@ export const XLSX_ROWS = 1048576;
 export const XLSX_COLUMNS = 16384;
 const MAX_BYTES = MAX_OFFICE_BYTES;
 const CHUNK_BYTES = 768 * 1024;
+const PREVIEW_POLL_MS = 25;
 
 export function legacyWorkbookFormat(extension) {
   const format = extension?.toLowerCase();
   return format === "xls" || format === "xlsb" || format === "ods" ? format : undefined;
+}
+
+async function waitForPreview(api, command, request, signal) {
+  for (;;) {
+    signal.throwIfAborted();
+    const result = await api.invoke(command, request, { signal });
+    signal.throwIfAborted();
+    if (result?.pending !== true) return result;
+    await new Promise((resolve) => setTimeout(resolve, PREVIEW_POLL_MS));
+  }
 }
 
 export async function openWorkbook(api, source, id, signal) {
@@ -27,7 +38,15 @@ export async function openWorkbook(api, source, id, signal) {
     }
     await api.invoke("workbook/append", { id, offset, data: btoa(chunks.join("")) }, options);
   }
-  return api.invoke("workbook/open", { id }, options);
+  return format
+    ? waitForPreview(api, "workbook/open", { id, background: true }, signal)
+    : api.invoke("workbook/open", { id }, options);
+}
+
+export function readWorkbookWindow(api, request, signal) {
+  return request.sequence === undefined
+    ? api.invoke("workbook/sheet", request, { signal })
+    : waitForPreview(api, "workbook/sheet", request, signal);
 }
 
 export function columnName(column) {

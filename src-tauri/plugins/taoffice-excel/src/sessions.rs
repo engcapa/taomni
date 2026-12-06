@@ -1,3 +1,4 @@
+use crate::legacy_preview::{DecodeSlots, LegacyPreview, Viewport};
 use crate::legacy_workbook::{LegacyFormat, LegacyWorkbook};
 use crate::workbook::{MAX_INPUT_BYTES, Workbook};
 use crate::workbook_copy::{self, Edit};
@@ -23,6 +24,7 @@ const WORKBOOK_IDLE: Duration = Duration::from_secs(20 * 60);
 
 pub struct Workbooks {
     sessions: Arc<Mutex<HashMap<Uuid, Session>>>,
+    legacy_slots: Arc<DecodeSlots>,
 }
 
 struct Session {
@@ -59,6 +61,9 @@ impl Session {
                 State::Open(OpenWorkbook::Legacy(_)) => {
                     return Err(invalid("This workbook format is read-only"));
                 }
+                State::LegacyPreview(_) => {
+                    return Err(invalid("This workbook format is read-only"));
+                }
                 State::Upload { .. } => return Err(invalid("Workbook transfer is incomplete")),
             };
             let copy = workbook_copy::create(workbook, &edits, || operation.check_current())?;
@@ -81,6 +86,7 @@ enum State {
         format: Option<LegacyFormat>,
     },
     Open(OpenWorkbook),
+    LegacyPreview(LegacyPreview),
 }
 
 enum OpenWorkbook {
@@ -100,6 +106,13 @@ impl OpenWorkbook {
 #[derive(Deserialize)]
 struct Identity {
     id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct OpenRequest {
+    id: Uuid,
+    #[serde(default)]
+    background: bool,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +137,7 @@ struct View {
     column: u32,
     #[serde(default)]
     edits: Vec<Edit>,
+    sequence: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -197,15 +211,19 @@ impl Workbooks {
                         break;
                     };
                     sessions.retain(|_, session| {
-                        let idle = match session.state {
-                            State::Upload { .. } => TRANSFER_IDLE,
+                        let idle = match &session.state {
                             State::Open(_) => WORKBOOK_IDLE,
+                            State::LegacyPreview(preview) if preview.is_open() => WORKBOOK_IDLE,
+                            _ => TRANSFER_IDLE,
                         };
                         session.touched.elapsed() < idle
                     });
                 }
             })?;
-        Ok(Self { sessions })
+        Ok(Self {
+            sessions,
+            legacy_slots: Arc::default(),
+        })
     }
 }
 
@@ -253,7 +271,14 @@ impl PluginHandler for Workbooks {
                 append(&mut active(&mut sessions, upload.id)?.state, upload)?;
             }
             "workbook/open" => {
-                let Identity { id } = request(params)?;
+                let OpenRequest { id, background } = request(params)?;
+                if let State::LegacyPreview(preview) = &active(&mut sessions, id)?.state {
+                    return if background {
+                        preview.opened()
+                    } else {
+                        Err(invalid("Workbook is already open"))
+                    };
+                }
                 let session = sessions.remove(&id).ok_or_else(expired)?;
                 let State::Upload {
                     expected,
@@ -266,6 +291,21 @@ impl PluginHandler for Workbooks {
                 };
                 if bytes.len() != expected {
                     return Err(invalid("An incomplete workbook was received"));
+                }
+                if background && let Some(format) = format {
+                    let preview = LegacyPreview::open(bytes, format, self.legacy_slots.clone())
+                        .map_err(|_| RpcError::from_code(ErrorCode::InternalError))?;
+                    let result = preview.opened()?;
+                    sessions.insert(
+                        id,
+                        Session {
+                            touched: Instant::now(),
+                            state: State::LegacyPreview(preview),
+                            preview: None,
+                            copy: None,
+                        },
+                    );
+                    return Ok(result);
                 }
                 let workbook = match format {
                     Some(format) => {
@@ -295,8 +335,21 @@ impl PluginHandler for Workbooks {
                     row,
                     column,
                     edits,
+                    sequence,
                 } = request(params)?;
                 let session = active(&mut sessions, id)?;
+                if let State::LegacyPreview(preview) = &session.state {
+                    if !edits.is_empty() {
+                        return Err(invalid("This workbook format is read-only"));
+                    }
+                    return preview.read(Viewport {
+                        sequence: sequence
+                            .ok_or_else(|| invalid("Missing worksheet viewport sequence"))?,
+                        sheet,
+                        row,
+                        column,
+                    });
+                }
                 let State::Open(workbook) = &mut session.state else {
                     return Err(invalid("Workbook transfer is incomplete"));
                 };
