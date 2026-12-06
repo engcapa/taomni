@@ -59,7 +59,7 @@ function CraftDocument({ source, editor, active = true }) {
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
-    const revisioned = editor.extension === "xlsx" || editor.extension === "docx";
+    const revisioned = ["xlsx", "docx", "pptx"].includes(editor.extension);
     const reportDraft = (error) => { if (live()) setDraftError(error); };
     const drafts = writable && source.drafts && revisioned
       ? createCraftDrafts(source, (message) => port.postMessage(message), reportDraft) : null;
@@ -176,6 +176,7 @@ function CraftDocument({ source, editor, active = true }) {
       if (!converted) guard();
       update("saving");
       drafts?.cancel();
+      let confirmed = false;
       const task = Promise.resolve(drafts?.flush()).then(() => live() && writeCraftSnapshot(source, snapshot)).then(async (path) => {
         if (!live()) return false;
         if (!path) {
@@ -202,6 +203,7 @@ function CraftDocument({ source, editor, active = true }) {
           update("dirty");
           return "newer-edit";
         }
+        confirmed = true;
         needsConfirmation = false;
         if (!live() || snapshot !== pending || snapshot.edit !== revision) {
           update("dirty");
@@ -236,6 +238,9 @@ function CraftDocument({ source, editor, active = true }) {
         }
         return false;
       }).finally(() => {
+        if (!confirmed && live() && editor.extension === "pptx" && snapshot.engine) {
+          port.postMessage({ type: "saveCancelled", ...snapshot.engine });
+        }
         writing = undefined;
         scheduleDraft();
       });

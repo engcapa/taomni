@@ -2,7 +2,15 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。旧格式转换恢复了 Word DOC/ODT/RTF、PPT/ODP 的目标格式提示和保存副本入口。正在推进评审中的数据保护问题。Word、Excel、PPT、PDF 的共享宿主候选版本依次为 **0.6.32、0.4.50、0.3.41、0.3.29**。
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF 的共享宿主版本依次为 **0.6.33、0.4.51、0.3.42、0.3.31**。三端 Browser 和 Native QA Release 选集包含 TaOffice、关联 Notepad、`ui-contract` 和完整 `crash-regression`。
+
+- WordCraft 和 DeckCraft 以文档 ID 和引擎修订关联原路径保存、取消和自动草稿。Word 066/067 覆盖恢复，PPT 177/189 覆盖撤销解除关闭保护、保留后恢复在第二个文档中的编辑，以及独立读回保存件的页数和媒体。DeckCraft 固定源码通过 WASM `cargo check`，补丁重新应用后与生产构建读取的 diff 逐字节一致。共享 Craft 和 PDF 的 12 项前端单测通过。[Word 草稿提交](https://github.com/engcapa/taomni/commit/a8fcd1dd6)
+
+- `8d20b1a09` 使共享 PDF 按文档和引擎修订确认实际写入的副本。取消继续保留编辑，撤销回洁净版本释放关闭保护。引擎在文档状态变动时通知宿主，原先的全局键鼠轮询已移除。用例 178/187 检查系统另存、撤销及独立读回。GridCraft 和 PdfCraft 补丁均以固定上游重生成并复核。该候选的 Linux Native 在安装系统依赖时遇到 Ubuntu 镜像连接失败，35 分钟后超时。[PDF 保存回归](https://github.com/engcapa/taomni/actions/runs/47588941159) · [Linux 构建日志](https://github.com/engcapa/taomni/actions/runs/47588941159/job/145892208855)
+- `3e41622a2` 为 GridCraft 接入按工作簿和修订的自动草稿、保留和丢弃。关闭时保留会先提交活动单元格，后台在输入提交后序列化。File → Info 可打开版本历史和草稿；恢复受保护工作簿时继续依据原件识别副本保存要求。089/090 核对重载或重启、公式、备份还原与原件摘要。固定 GridCraft WASM 构建检查、48 项 Vitest、类型检查及 QA 审查通过。选集 SHA-256 为 `59e833a05d82ee49f43548e5c96265433193917f27a0f3561ba86cddc3d06f2d`。[Excel 草稿运行](https://github.com/engcapa/taomni/actions/runs/47591086746) · [选集](https://github.com/engcapa/taomni/actions/runs/47591086746/artifacts/15962612802)
+- `4650df2a7` 接入 PDF 加密草稿。后端按已安装模块授予草稿租约，PdfCraft 继续保存副本。共享工作区与独立预览复用同一写盘及恢复协议。187/188 验证保留草稿、Vault 锁定反馈、解锁后恢复及保存件读回。PDF 切换到真正的共享容器前只挂载宿主，独立窗口只挂载一次编辑器。固定 PdfCraft WASM 构建检查、16 项 Vitest、类型检查、`check:refactor` 和 QA 审查通过。仍需补 091/092 的表单与加密原文件覆盖。
+- `8a688114a` 根据原始回执修正转换用例。053 的 DOC 编辑被 Aptos 缺失提示遮挡，053/054 先按 Escape 回到画布。059 下载件保留两页原标题，第一形状是转换器生成的 `Slide 1`。059/060 现在直接核对每页指定文字、页数和原件摘要。[Word 失败原件](https://github.com/engcapa/taomni/actions/runs/47584223675/artifacts/15961633170) · [PPT 失败原件](https://github.com/engcapa/taomni/actions/runs/47584223675/artifacts/15962081212)
+- `a06cf1fdf` 的 Browser 183 在三端通过，三个分片回执分别为 `receipt-run-20261206-004000-586200767`、`receipt-run-20261206-002402-789230800`、`receipt-run-20261206-002750-049455000`，用例 SHA-256 为 `1db499a851bcadc61f161e6b6416b0b9e1d968bb9a9792e73fd4c3b8dc0d63b4`。这些分片还有其他失败。Native 034 的 Windows 回执停在批注后脏状态等待，macOS 截图显示窄窗口中的换序点击命中缩放滑块。[Linux](https://github.com/engcapa/taomni/actions/runs/47584223675/artifacts/15961569116) · [Windows](https://github.com/engcapa/taomni/actions/runs/47584223675/artifacts/15961930536) · [macOS](https://github.com/engcapa/taomni/actions/runs/47584223675/artifacts/15960699257) · [Windows 034](https://github.com/engcapa/taomni/actions/runs/47581696651/artifacts/15960983914) · [macOS 034](https://github.com/engcapa/taomni/actions/runs/47581696651/artifacts/15960552547)
 
 - 评审 P0-3 已接入核心关闭请求交接。关闭时保存遇到原件变化，显示当前文档的冲突对话框，Esc 返回画布并保留草稿。关闭保存遇到同时发生的编辑时，按最新修订最多再保存两次，用例 062/183 检查焦点和保留状态。
 - 评审 P0-2 的 GridCraft 固定源码已有 `settle_drafts()`，会提交格内输入和文本框。需要改的是 Web 桥在实际写盘前调用的 `sync_saved()`。现在完成写入后按工作簿 ID 和修订确认，并保留同时发生的编辑。GridCraft 的全量撤销接回关闭保护解除。检测到敏感度标签、SVG、表格或透视表部件时，保存导向独立 XLSX 副本，176/186 校验副本内容与原件摘要。184 用普通工作簿核对原路径冲突。已通过固定 GridCraft WASM 源码的 `cargo check` 及前端专项单测。
@@ -120,7 +128,7 @@ python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selecti
 - [ ] 对独立工作区和文件浏览器新建补足 native 对照。覆盖所有已声明模板的上下文菜单、命名/取消、中文输入、同名处理、实际写入目标目录、关联模块可打开并保存。130 已有 browser 用例，须核对对应 native 业务结果。
 - [ ] 按 v2 的 AC-07/08 核对归档和其它文件消费者受核心变更的影响。验证支持格式的列出/解压、新建或保存副本、密码错误、取消及恢复。复核 Image、Video 等共享宿主消费者的打开、关闭、禁用及主视图交互。AC-13/14/17 记录 Project 交换文件、Visio 和 diagrams.net 可继续编辑的范围及原应用证据。
 - [ ] 按 AC-09/10 复验 Vault 原件备份、时间线、恢复、跨窗口互斥及崩溃草稿。核对升级前创建的数据、禁用后重新启用、卸载保留数据及用户明确删除的边界。按 AC-11/12 检查旧格式的可编辑/只读提示、转换后的保存目标、含宏内容及签名状态。
-- [ ] 推进 066/067 的持久草稿。WordCraft 原生会话已有每次内容变化时递增的 `Session::rev()`，沙盒目前只传脏状态的变化。独立序列化应返回对应版本的 DOCX 字节，并沿用会话密码和现有 `createDocumentCheckpoint`。连续编辑期间须验证复用与更新回执，原件保存后仅清理已提交版本。用应用重启、另存取消、二次确认恢复与独立字节校验覆盖失败和重试。[恢复设计 §4.3](taoffice-redesign-v2.md#43-原路径保存与本地恢复) · [共享检查点](../src-tauri/crates/taomni-plugin-api/frontend/documentCheckpoint.js)
+- [ ] 收齐 Word 066/067、Excel 089/090、PPT 177/189 与 PDF 187/188 的同源跨端恢复回执。确认连续编辑期间会更新草稿，原件保存仅清理已提交版本。按恢复设计补应用强退、恢复失败和重试的结果。[恢复设计 §4.3](taoffice-redesign-v2.md#43-原路径保存与本地恢复) · [共享检查点](../src-tauri/crates/taomni-plugin-api/frontend/documentCheckpoint.js)
 
 ### 3. 完成最终候选的隔离 native 回归
 

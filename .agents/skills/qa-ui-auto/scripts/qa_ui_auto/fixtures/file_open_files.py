@@ -68,7 +68,7 @@ def setup(ctx: Any) -> None:
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
     craft_samples = {"TC-TAOFFICE-175": "VariousPictures.docx", "TC-TAOFFICE-176": "SalesTemplate.xlsx",
-                     "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx"}
+                     "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx", "TC-TAOFFICE-189": "54542_cropped_bitmap.pptx"}
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:
         files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
     if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182"}:

@@ -1,7 +1,7 @@
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init, fonts) {
   const canvas = document.querySelector("canvas[data-host=page]");
-  const revisioned = app === "gridcraft" || app === "wordcraft";
+  const revisioned = ["gridcraft", "wordcraft", "deckcraft"].includes(app);
   if (revisioned) canvas.dataset.taofficeDocument = "";
   function connect(event) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
@@ -112,7 +112,7 @@ export function connectCraft(app, init, fonts) {
     }
     canvas.addEventListener(app + ":save", (e) => {
       const { bytes, name, saveAs, export: exported } = e.detail;
-      const [docUid, epoch] = app === "wordcraft" && typeof e.detail.id === "string"
+      const [docUid, epoch] = revisioned && typeof e.detail.id === "string"
         ? e.detail.id.split(":").map(Number) : [e.detail.docUid, e.detail.epoch];
       const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
       port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, docUid, epoch, bytes: buffer }, [buffer]);
@@ -140,6 +140,8 @@ export function connectCraft(app, init, fonts) {
           const result = await window[app].execute("taoffice.confirmSave", { docUid: data.docUid, epoch: data.epoch })
             .catch(() => null);
           port.postMessage({ type: "saveConfirmed", id: data.id, clean: result?.clean === true });
+        } else if (data.type === "saveCancelled" && app === "deckcraft") {
+          await window[app].execute("taoffice.cancelSave", { docUid: data.docUid, epoch: data.epoch }).catch(() => {});
         } else if (data.type === "draftSnapshot" && started && revisioned) {
           const { requestId, docUid, epoch, settle } = data;
           try {

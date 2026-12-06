@@ -34,6 +34,20 @@ function mountViewer(source, DocumentViewer = Viewer) {
   return { ...result, frame, phase, receive, sent: port.sent };
 }
 
+function deckMessages({ receive, sent }) {
+  const docUid = 21;
+  return {
+    edit: (epoch) => receive({ type: "documentState", docUid, epoch, dirty: true }),
+    save: (epoch, bytes, options) => receive({ type: "saveDocument", docUid, epoch,
+      name: "review.pptx", bytes: bytes.buffer, ...options }),
+    confirm: async (epoch) => {
+      await waitFor(() => expect(sent.mock.calls.at(-1)?.[0]).toMatchObject({ type: "saveAck", docUid, epoch }));
+      const [{ id }] = sent.mock.calls.at(-1);
+      await receive({ type: "saveConfirmed", id, clean: true });
+    },
+  };
+}
+
 it("waits for the matching workbook acknowledgement and guards subsequent edits until save or full undo", async () => {
   const release = vi.fn();
   const source = {
@@ -81,22 +95,27 @@ it("keeps a cancelled pristine conversion clean and releases edited drafts only 
     saveCopy: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("/documents/review-copy.pptx"),
     saveOriginal: vi.fn(),
   };
-  const { phase, receive, getByRole, getByTestId } = mountViewer(source, LegacyViewer);
-  const save = (value) => receive({ type: "saveDocument", name: "review.pptx", bytes: Uint8Array.of(value).buffer });
+  const viewer = mountViewer(source, LegacyViewer);
+  const { phase, receive, sent, getByRole, getByTestId } = viewer;
+  const deck = deckMessages(viewer);
   await receive({ type: "opened" });
   expect(getByTestId("taoffice-craft-conversion").textContent).toContain("Imported ODP as PPTX");
   const copy = getByRole("button", { name: "Save PPTX copy…" });
   fireEvent.click(copy);
   expect(copy.disabled).toBe(true);
-  await save(1);
+  await deck.save(1, Uint8Array.of(1));
   expect(phase()).toBe("ready");
+  expect(sent).toHaveBeenLastCalledWith({ type: "saveCancelled", docUid: 21, epoch: 1 });
   expect(source.trackDraft).not.toHaveBeenCalled();
   expect(copy.disabled).toBe(false);
 
-  await receive({ type: "edited" });
+  await deck.edit(2);
   expect(phase()).toBe("dirty");
   fireEvent.click(copy);
-  await save(2);
+  await deck.save(2, Uint8Array.of(2));
+  expect(phase()).toBe("saving");
+  expect(release).not.toHaveBeenCalled();
+  await deck.confirm(2);
   expect(source.saveCopy.mock.calls).toEqual([[Uint8Array.of(1)], [Uint8Array.of(2)]]);
   expect(source.saveOriginal).not.toHaveBeenCalled();
   expect(release).toHaveBeenCalledOnce();
@@ -114,21 +133,25 @@ it("keeps an original's draft after writing a copy and commits the same snapshot
     saveCopy: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("revised.pptx"),
     saveOriginal: vi.fn(async ({ requestId, revision }) => ({ requestId, revision })),
   };
-  const { phase, receive, unmount } = mountViewer(source);
+  const viewer = mountViewer(source);
+  const { phase, receive, sent, unmount } = viewer;
+  const deck = deckMessages(viewer);
   try {
     await receive({ type: "opened" });
     await waitFor(() => expect(phase()).toBe("ready"));
-    await receive({ type: "edited" });
+    await deck.edit(1);
     await waitFor(() => expect(source.trackDraft).toHaveBeenCalledTimes(1));
     for (let copy = 1; copy <= 2; copy++) {
-      await receive({ type: "saveDocument", name: source.name, bytes: data.buffer, saveAs: true });
+      await deck.save(1, data, { saveAs: true });
       await waitFor(() => expect(source.saveCopy).toHaveBeenCalledTimes(copy));
       await waitFor(() => expect(phase()).toBe("dirty"));
     }
     expect(release).not.toHaveBeenCalled();
-    await act(async () => {
-      expect(await source.trackDraft.mock.calls[0][0].save()).toBe(true);
-    });
+    expect(sent.mock.calls.some(([message]) => message.type === "saveAck")).toBe(false);
+    let closing;
+    act(() => { closing = source.trackDraft.mock.calls[0][0].save(); });
+    await deck.confirm(1);
+    expect(await closing).toBe(true);
     expect(source.saveOriginal).toHaveBeenCalledWith(expect.objectContaining({ bytes: data }));
     expect(release).toHaveBeenCalledTimes(1);
     expect(phase()).toBe("saved");
@@ -149,11 +172,13 @@ it("opens the original save conflict dialog and keeps the draft through preview 
     saveCopy: vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("Disk full"))
       .mockResolvedValueOnce("revised.pptx"),
   };
-  const { frame, phase, receive, findByRole, getByRole, queryByRole, unmount } = mountViewer(source);
-  const save = () => receive({ type: "saveDocument", name: source.name, bytes: data.buffer });
+  const viewer = mountViewer(source);
+  const { frame, phase, receive, findByRole, getByRole, queryByRole, unmount } = viewer;
+  const deck = deckMessages(viewer);
+  const save = () => deck.save(1, data);
   try {
     await receive({ type: "opened" });
-    await receive({ type: "edited" });
+    await deck.edit(1);
     frame.focus();
     await save();
     const dialog = await findByRole("dialog", { name: "The disk version has changed" });
@@ -199,13 +224,15 @@ it("leaves a delayed conflict in its tab without moving focus from another contr
     openDiskVersion: vi.fn(),
     saveCopy: vi.fn(),
   };
-  const { frame, receive, getByRole, queryByRole, unmount } = mountViewer(source);
+  const viewer = mountViewer(source);
+  const { frame, receive, getByRole, queryByRole, unmount } = viewer;
+  const deck = deckMessages(viewer);
   const outside = document.createElement("button");
   document.body.appendChild(outside);
   try {
     await receive({ type: "opened" });
     frame.focus();
-    await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(80, 75).buffer });
+    await deck.save(1, Uint8Array.of(80, 75));
     outside.focus();
     await act(async () => { rejectSave(new Error("conflict: File changed")); });
     expect(document.activeElement).toBe(outside);
@@ -228,13 +255,15 @@ it("moves a close-save conflict to the editor and restores focus to the frame", 
     saveCopy: vi.fn(),
     revealSaveConflict: vi.fn(),
   };
-  const { frame, receive, findByRole, getByRole } = mountViewer(source);
+  const viewer = mountViewer(source);
+  const { frame, receive, findByRole, getByRole } = viewer;
+  const deck = deckMessages(viewer);
   await receive({ type: "opened" });
-  await receive({ type: "edited" });
+  await deck.edit(1);
   const handOffConflict = vi.fn(() => true);
   let saving;
   act(() => { saving = source.trackDraft.mock.calls[0][0].save({ handOffConflict }); });
-  await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(80, 75).buffer });
+  await deck.save(1, Uint8Array.of(80, 75));
   expect(await saving).toBe(false);
   expect(handOffConflict).toHaveBeenCalledOnce();
   expect(source.revealSaveConflict).toHaveBeenCalledOnce();
@@ -255,17 +284,21 @@ it("saves the newer edit before acknowledging a close requested during a write",
       new Promise((resolve) => { confirm = () => resolve(request); })),
     saveCopy: vi.fn(),
   };
-  const { phase, receive } = mountViewer(source);
+  const viewer = mountViewer(source);
+  const { phase, receive, sent } = viewer;
+  const deck = deckMessages(viewer);
   await receive({ type: "opened" });
-  await receive({ type: "edited" });
-  await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(1).buffer });
+  await deck.edit(1);
+  await deck.save(1, Uint8Array.of(1));
   let closing;
   act(() => { closing = source.trackDraft.mock.calls[0][0].save({ handOffConflict: vi.fn() }); });
-  await receive({ type: "edited" });
+  await deck.edit(2);
   await act(async () => { confirm(); });
   expect(phase()).toBe("saving");
   expect(release).not.toHaveBeenCalled();
-  await receive({ type: "saveDocument", name: source.name, bytes: Uint8Array.of(2).buffer });
+  expect(sent.mock.calls.some(([message]) => message.type === "saveAck")).toBe(false);
+  await deck.save(2, Uint8Array.of(2));
+  await deck.confirm(2);
   expect(await closing).toBe(true);
   expect(source.saveOriginal.mock.calls.map(([request]) => request.bytes[0])).toEqual([1, 2]);
   expect(release).toHaveBeenCalledOnce();

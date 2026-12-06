@@ -11,7 +11,7 @@ index 4f8d0f3..942afee 100644
   "eframe",
   "egui",
 diff --git a/apps/deckcraft-web/Cargo.toml b/apps/deckcraft-web/Cargo.toml
-index 9692c7c..7603a3a 100644
+index 9692c7c..4dae974 100644
 --- a/apps/deckcraft-web/Cargo.toml
 +++ b/apps/deckcraft-web/Cargo.toml
 @@ -16,6 +16,7 @@ path = "src/main.rs"
@@ -27,20 +27,133 @@ index 9692c7c..7603a3a 100644
  wasm-bindgen-futures = "0.4"
  js-sys = "0.3"
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
-+web-sys = { version = "0.3", features = ["Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
++web-sys = { version = "0.3", features = ["CustomEvent", "CustomEventInit", "Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
+diff --git a/apps/deckcraft-web/src/host.rs b/apps/deckcraft-web/src/host.rs
+index a844af1..a9e4ef9 100644
+--- a/apps/deckcraft-web/src/host.rs
++++ b/apps/deckcraft-web/src/host.rs
+@@ -34,10 +34,11 @@
+ //! for comments.
+ 
+ use std::cell::RefCell;
+-use std::rc::Rc;
++use std::{cell::Cell, rc::Rc};
+ 
+ use craft::web_host::web::{FileData, Host, Message};
+-use deckcraft_ui_egui::SlideApp;
++use deckcraft_ui_egui::{SlideApp, TaOfficeHost};
++use wasm_bindgen::JsValue;
+ 
+ /// The app id in the host messages (`deckcraft:ready`).
+ const APP: &str = "deckcraft";
+@@ -54,6 +55,7 @@ const MAX_AUTHOR_CHARS: usize = 256;
+ #[derive(Clone)]
+ pub struct Bridge {
+     host: Rc<Host>,
++    taoffice_canvas: Option<web_sys::HtmlCanvasElement>,
+     /// Files the host sent (the name, if it sent one), waiting for the next frame.
+     opened: Rc<RefCell<Vec<(Option<String>, Vec<u8>)>>>,
+ }
+@@ -63,7 +65,8 @@ impl Bridge {
+     /// `data-host="page"` on the canvas, an unframed `?host=parent` page (it stays the normal app
+     /// with downloads), or a parent on another origin.
+     pub fn detect(canvas: &web_sys::HtmlCanvasElement) -> Option<Self> {
+-        Host::connect(APP, canvas).map(|host| Self { host: Rc::new(host), opened: Rc::default() })
++        let taoffice_canvas = canvas.has_attribute("data-taoffice-document").then(|| canvas.clone());
++        Host::connect(APP, canvas).map(|host| Self { host: Rc::new(host), opened: Rc::default(), taoffice_canvas })
+     }
+ 
+     /// `?author=`: the host's name for the user signs new comments.
+@@ -96,6 +99,17 @@ impl Bridge {
+     /// repeat a state it already reported).
+     pub fn report_dirty(&self, app: &SlideApp) {
+         self.host.post_dirty(app.session.documents().iter().any(|d| d.is_dirty()));
++        if let Some(host) = &app.services.taoffice
++            && let Some(doc) = app.session.active()
++        {
++            (host.state)(doc.uid, doc.revision, doc.is_dirty());
++        }
++    }
++
++    pub fn configure_taoffice(&self, app: &mut SlideApp) {
++        if let Some(canvas) = &self.taoffice_canvas {
++            app.services.taoffice = Some(taoffice_host(self.host.clone(), canvas.clone()));
++        }
+     }
+ 
+     /// Hear `deckcraft:open` and queue the file for the next frame.
+@@ -119,3 +133,55 @@ impl Bridge {
+         });
+     }
+ }
++
++fn taoffice_host(host: Rc<Host>, canvas: web_sys::HtmlCanvasElement) -> TaOfficeHost {
++    let states = canvas.clone();
++    let snapshots = canvas.clone();
++    let last_state = Cell::new(None);
++    TaOfficeHost {
++        save: Box::new(move |name, bytes, save_as, doc, revision| {
++            host.post_save(name, bytes, Some(&format!("{doc}:{revision}")), save_as)
++        }),
++        draft: Box::new(move |request, bytes, doc, revision| {
++            if bytes.is_empty() || bytes.len() > 512 << 20 {
++                return Err("Draft size is outside the document limit".into());
++            }
++            canvas_event(&snapshots, "deckcraft:draft-snapshot", &[
++                ("requestId", request.into()),
++                ("bytes", js_sys::Uint8Array::from(bytes).buffer().into()),
++                ("docUid", (doc as f64).into()),
++                ("epoch", (revision as f64).into()),
++            ]).map_err(|error| format!("{error:?}"))
++        }),
++        state: Box::new(move |doc, revision, dirty| {
++            if last_state.replace(Some((doc, revision, dirty))) != Some((doc, revision, dirty)) {
++                let _ = canvas_event(&states, "deckcraft:document-state", &[
++                    ("docUid", (doc as f64).into()),
++                    ("epoch", (revision as f64).into()),
++                    ("dirty", dirty.into()),
++                ]);
++            }
++        }),
++        recovery: Box::new(move |view, open| {
++            if !canvas.has_attribute(&format!("data-recovery-{view}")) {
++                return false;
++            }
++            if open && let Ok(event) = web_sys::Event::new(&format!("taoffice:recovery-{view}")) {
++                let _ = canvas.dispatch_event(&event);
++            }
++            true
++        }),
++    }
++}
++
++fn canvas_event(canvas: &web_sys::HtmlCanvasElement, kind: &str, fields: &[(&str, JsValue)]) -> Result<(), JsValue> {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        js_sys::Reflect::set(&detail, &(*key).into(), value)?;
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_detail(&detail);
++    let event = web_sys::CustomEvent::new_with_event_init_dict(kind, &options)?;
++    canvas.dispatch_event(&event)?;
++    Ok(())
++}
 diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
-index 1a6dc0a..5dae2b4 100644
+index 1a6dc0a..1324d5f 100644
 --- a/apps/deckcraft-web/src/web.rs
 +++ b/apps/deckcraft-web/src/web.rs
-@@ -90,6 +90,7 @@ pub fn start() {
+@@ -90,6 +90,10 @@ pub fn start() {
                          bridge.listen(cc.egui_ctx.clone());
                      }
                      let mut app = SlideApp::new(&cc.egui_ctx, platform).map_err(|error| std::io::Error::other(error.to_string()))?;
 +                    app.services.choose_document = Some(choose_taoffice_document);
++                    if let Some(bridge) = &app_bridge {
++                        bridge.configure_taoffice(&mut app);
++                    }
                      app.services.presenter = crate::presenter::opener(&cc.egui_ctx);
                      // In host mode the parent sends the presentation to edit; no sample meanwhile.
                      if app_bridge.is_some() {
-@@ -215,3 +216,24 @@ impl eframe::App for WebShell {
+@@ -215,3 +219,24 @@ impl eframe::App for WebShell {
          self.app.ui(ui);
      }
  }
@@ -221,10 +334,18 @@ index 0000000..75a8c95
 +	Slides	投影片
 +	Presentation	簡報
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index 71d5d03..4f32d91 100644
+index 71d5d03..e1b204b 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
-@@ -431,7 +431,7 @@ impl SlideApp {
+@@ -24,6 +24,7 @@ mod frame;
+ mod input;
+ mod keys;
+ mod playback;
++mod taoffice;
+ 
+ pub(crate) use commands::GRID_SPACING_RANGE;
+ pub(crate) use files::FileOperation;
+@@ -431,7 +432,7 @@ impl SlideApp {
          let editor = !show_page && self.backstage.is_none() && self.session.active().is_some();
          AppShell::new(WindowKey::main())
              .title_bar(|_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
@@ -233,8 +354,22 @@ index 71d5d03..4f32d91 100644
              .status(editor, |_| None, |ui, _, app| status::status_bar(app, ui))
              .page(
                  show_page || self.backstage.is_some(),
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index 99ad5eb..01139bb 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -26,6 +26,9 @@ impl SlideApp {
+     /// Run a command by id (UI commands here, everything else in the engine). Errors show in the
+     /// status bar and are returned.
+     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
++        if let Some(result) = self.taoffice_command(id, &params) {
++            return result;
++        }
+         // The current slide by place and by id: a delete or an undo can put another slide at the same place.
+         let current = |d: &deckcraft_engine::DocState| (d.uid, d.selection.slide, d.current_slide().map(|slide| slide.id));
+         let before = self.session.active().map(current);
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
-index ff16797..159c797 100644
+index ff16797..e08eede 100644
 --- a/crates/ui-egui/src/app/files.rs
 +++ b/crates/ui-egui/src/app/files.rs
 @@ -306,6 +306,9 @@ impl SlideApp {
@@ -247,6 +382,95 @@ index ff16797..159c797 100644
          self.queue_file_pick("document", FileOperation::Apply(purpose_of("document")));
      }
  
+@@ -899,6 +902,16 @@ impl SlideApp {
+         if files.is_empty() {
+             return self.file_failure("There are no slides to export".into());
+         }
++        if let Some(host) = &self.services.taoffice
++            && snapshot.is_some()
++            && let Some(doc) = self.session.documents().iter().find(|doc| doc.uid == uid)
++            && let [(name, bytes)] = files.as_slice()
++        {
++            return match (host.save)(name, bytes, save_as, uid, doc.revision) {
++                Ok(()) => SaveOutcome::Pending,
++                Err(error) => self.file_failure(error),
++            };
++        }
+         let browser = self.host.files().browser_saves();
+         let batch = Rc::new(RefCell::new(SaveBatch {
+             uid,
+diff --git a/crates/ui-egui/src/app/taoffice.rs b/crates/ui-egui/src/app/taoffice.rs
+new file mode 100644
+index 0000000..b537da2
+--- /dev/null
++++ b/crates/ui-egui/src/app/taoffice.rs
+@@ -0,0 +1,48 @@
++use super::{SlideApp, Value, json};
++use super::files::SaveOutcome;
++use deckcraft_engine::cmd::file::save_bytes;
++
++impl SlideApp {
++    pub(super) fn taoffice_command(&mut self, id: &str, params: &Value) -> Option<Result<Value, String>> {
++        if !matches!(id, "taoffice.confirmSave" | "taoffice.cancelSave" | "taoffice.draftSnapshot") || self.services.taoffice.is_none() {
++            return None;
++        }
++        let Some(doc) = self.session.active() else { return Some(Err("No presentation is open".into())) };
++        let matches_revision = params["docUid"].as_u64() == Some(doc.uid) && params["epoch"].as_u64() == Some(doc.revision);
++        if id == "taoffice.cancelSave" {
++            if params["docUid"].as_u64() == Some(doc.uid) {
++                self.save_settled(doc.uid, SaveOutcome::Cancelled);
++            }
++            return Some(Ok(json!({})));
++        }
++        if id == "taoffice.confirmSave" {
++            if !matches_revision || doc.composition.is_some() {
++                return Some(Ok(json!({"clean": false})));
++            }
++            let uid = doc.uid;
++            let doc = self.session.active_mut().unwrap();
++            doc.saved_doc = doc.doc.clone();
++            self.save_settled(uid, SaveOutcome::Saved);
++            return Some(Ok(json!({"clean": true})));
++        }
++        if !matches_revision {
++            return Some(Ok(json!({"status": "stale"})));
++        }
++        if doc.composition.is_some() {
++            if params["settle"].as_bool() != Some(true) {
++                return Some(Ok(json!({"status": "editing"})));
++            }
++            self.session.settle_composition();
++        }
++        Some(self.taoffice_draft(params))
++    }
++
++    fn taoffice_draft(&self, params: &Value) -> Result<Value, String> {
++        let request = params["requestId"].as_str().ok_or("Missing draft request id")?;
++        let doc = self.session.active().ok_or("No presentation is open")?;
++        let bytes = save_bytes(&doc.doc, "pptx").map_err(|error| error.to_string())?;
++        let host = self.services.taoffice.as_ref().unwrap();
++        (host.draft)(request, &bytes, doc.uid, doc.revision)?;
++        Ok(json!({"status": "snapshot"}))
++    }
++}
+diff --git a/crates/ui-egui/src/backstage/info.rs b/crates/ui-egui/src/backstage/info.rs
+index 902fb9a..b35aedb 100644
+--- a/crates/ui-egui/src/backstage/info.rs
++++ b/crates/ui-egui/src/backstage/info.rs
+@@ -69,6 +69,13 @@ pub(super) fn info(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &m
+     let dirty = v.get("dirty").and_then(Value::as_bool).unwrap_or(false);
+     Text::new(title.to_string()).role(TypeRole::Display).tone(Tone::Accent).show(ui);
+     Text::new(path.as_deref().unwrap_or(tl!("Not saved yet")).to_string()).shade(Shade::Muted).show(ui);
++    if let Some(host) = &app.services.taoffice {
++        for (view, label) in [("versions", "Version history"), ("drafts", "Recover drafts")] {
++            if (host.recovery)(view, false) && Button::new(tl!(label)).show(ui).clicked() {
++                (host.recovery)(view, true);
++            }
++        }
++    }
+     if let Some(path) = &path {
+         Row::new().wrap(true).show(ui, |ui, _| {
+             if Button::new(tl!("Copy path")).show(ui).clicked() {
 diff --git a/crates/ui-egui/src/i18n.rs b/crates/ui-egui/src/i18n.rs
 index 2b0f80b..3510e89 100644
 --- a/crates/ui-egui/src/i18n.rs
@@ -260,6 +484,19 @@ index 2b0f80b..3510e89 100644
  
  /// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
  #[derive(Clone, Copy)]
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 1e6ca4c..3a60f72 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -74,7 +74,7 @@ pub use panels as panes;
+ pub use panels::{animtimeline, fillui, notes, selpane, thumbs};
+ pub use platform::Platform;
+ pub use ribbon::qat;
+-pub use services::Services;
++pub use services::{Services, TaOfficeHost};
+ use state::FilePlace;
+ pub use state::{Brightness, RECENT_MAX, UiState, ViewMode, ZOOM_RANGE};
+ 
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
 index 884254f..108bcc5 100644
 --- a/crates/ui-egui/src/ribbon.rs
@@ -388,18 +625,27 @@ index 04d4460..65e621d 100644
          let _ = app.run("view.dark", json!({}));
      }
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 65d1e0e..7773b1f 100644
+index 65d1e0e..89ebfb8 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
-@@ -1,6 +1,8 @@
+@@ -1,6 +1,17 @@
  /// The browser-owned connection to the presenter window.
  #[derive(Default)]
  pub struct Services {
 +    /// Lets an embedding desktop workspace own File Open.
 +    pub choose_document: Option<fn() -> bool>,
++    /// Revisioned document writes and drafts are owned by the embedding desktop.
++    pub taoffice: Option<TaOfficeHost>,
      /// Presenter popup link; absent on native hosts.
      pub presenter: Option<Box<dyn craft::web_host::link::WindowLink>>,
  }
++
++pub struct TaOfficeHost {
++    pub save: Box<dyn Fn(&str, &[u8], bool, u64, u64) -> Result<(), String>>,
++    pub draft: Box<dyn Fn(&str, &[u8], u64, u64) -> Result<(), String>>,
++    pub state: Box<dyn Fn(u64, u64, bool)>,
++    pub recovery: Box<dyn Fn(&str, bool) -> bool>,
++}
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 405196e..3e667ab 100644
 --- a/crates/ui-egui/src/theme.rs

@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-ppt, craft, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05, UI-PNL-03, UI-TAB-03]
+ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05, UI-PNL-03, UI-TAB-03, UI-DLG-06]
 timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
@@ -87,6 +87,28 @@ steps:
 - native_file_dialog: {kind: open, title: Open file, action: choose, path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx'}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"]', contains: 'second-54542_cropped_bitmap.pptx'}
+- craft_edit: deckcraft
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-workspace-tab"][title$="second-54542_cropped_bitmap.pptx"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/second-54542_cropped_bitmap.pptx', sha256: '${fixture.craft_source_sha}'}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="second-54542_cropped_bitmap.pptx"]'
+- wait_for: '[data-testid="document-draft-recovery"]'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- click: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe'
+- craft_save: shortcut
+- wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
+- assert_office_package:
+    file: second-54542_cropped_bitmap.pptx
+    reference: 54542_cropped_bitmap.pptx
+    preserve_parts: [ppt/media/image1.png]
+    slide_count: 2
+    slides:
+    - {index: 1, node_counts: [{xpath: './/p:pic', count: 6}]}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -130,6 +152,17 @@ verification:
     - {step: 62, expectation: The second path adds a second workspace tab and opens its document.}
     - {step: 64, expectation: Switching back restores the first editor and its saved state.}
     - {step: 68, expectation: Opening the same path again selects its existing titled tab.}
+  - id: retain-and-resume-slide
+    ui_standard: [UI-DLG-06]
+    requirement: Keeping a presentation retains the edited second document and can save its recovered slide to its own path.
+    actions: [69, 71, 73, 77, 79, 82]
+    results: [70, 72, 75, 80, 84]
+    checkpoints:
+    - {step: 70, expectation: Adding a slide marks the second document dirty.}
+    - {step: 72, expectation: The close dialog focuses Cancel.}
+    - {step: 75, expectation: Retaining the draft preserves the second original file.}
+    - {step: 80, expectation: The recovered presentation carries its unsaved slide.}
+    - {step: 84, expectation: Save writes the added slide into the second document.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:

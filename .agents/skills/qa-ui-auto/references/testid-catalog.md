@@ -2060,6 +2060,9 @@
 - `[data-testid="taoffice-craft"]` — display — F-FILEOPEN-1.taoffice-craft
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]` — alias
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]` — alias
+  ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]` — alias
+  ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"] iframe` — alias
+  ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe` — alias
 - `[data-testid="document-original-save-notice"]` — display — F-FILEOPEN-1.document-original-save-notice
 - `[data-testid="taoffice-craft-copy"]` — interactive — F-FILEOPEN-1.taoffice-craft-copy
 - `[data-testid="taoffice-craft-conversion"]` — display — F-FILEOPEN-1.taoffice-craft-conversion
