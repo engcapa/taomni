@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-056
 title: Import a German MPX schedule in the signed host and reopen its XML copy
-description: Read localized field names and dated links in a Project exchange file, reject an incomplete header, and reopen an edited XML copy alongside its original.
+description: Read localized field names and dated links in a Project exchange file, reject an incomplete header, reopen an edited XML copy, and open an MPX that converts to more than 32 MiB of XML.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-project, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_project]
 ui_standard: [UI-FOC-02, UI-OTH-03]
-timeout_sec: 250
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -67,6 +67,12 @@ steps:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-task"][data-uid="12"]'
     name: data-start
     equals: '2003-01-09T00:00:00'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="exchange-expanded.mpx"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="exchange-expanded.mpx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-schedule"]', timeout_sec: 90}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-task"][data-uid="12"]', contains: 'Related Task 2b'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/exchange-expanded.mpx', sha256: '${fixture.taoffice_expanded_mpx_sha}'}
 - assert_no_runtime_errors: null
 
 verification:
@@ -99,6 +105,15 @@ verification:
     - {step: 19, expectation: The damaged transfer is rejected.}
     - {step: 24, expectation: Opening the valid MPX after the rejection loads a schedule.}
     - {step: 25, expectation: The next conversion returns the actual dated task.}
+  - id: expanded-mspdi-import
+    requirement: An MPX whose notes expand beyond the 32 MiB MPP export limit opens as an editable schedule.
+    actions: [49]
+    results: [50, 51, 52, 53]
+    checkpoints:
+    - {step: 50, expectation: The expanded MPX owns the active document tab.}
+    - {step: 51, expectation: The renderer parses the complete MSPDI result returned by the signed host.}
+    - {step: 52, expectation: The schedule contains the task following the expanded notes.}
+    - {step: 53, expectation: The MPX input retains its original bytes.}
   visual:
   - {check: Imported timeline, method: automated, reason: The dated German MPX task has a visible Gantt bar and retains its start date in the reopened copy.}
   native:

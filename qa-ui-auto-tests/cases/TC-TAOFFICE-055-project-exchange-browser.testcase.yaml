@@ -42,6 +42,7 @@ steps:
     filename: exchange-de - copy.xml
     contains: ['<Name>Review imported lag</Name>', '<PredecessorUID>11</PredecessorUID>', '<LinkLag>4800</LinkLag>']
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/exchange-de.mpx', sha256: '${fixture.taoffice_mpx_sha}'}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-project-task"][data-uid="12"]', contains: 'Review imported lag'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -54,6 +55,14 @@ verification:
     - {step: 24, expectation: The task name input receives focus.}
     - {step: 27, expectation: The renamed task's button receives focus.}
     results: [24, 27]
+  - id: project-conversion-copy
+    requirement: Saving the edited MPX schedule produces an MSPDI copy with its original predecessor and lag.
+    actions: [28]
+    results: [28, 29, 30]
+    checkpoints:
+    - {step: 28, expectation: The downloaded XML contains the edited name and preserves the original predecessor and lag.}
+    - {step: 29, expectation: The original MPX retains its input digest.}
+    - {step: 30, expectation: The edited task remains visible in the opened schedule.}
   visual:
   - {check: Gantt task, method: automated, reason: The linked task has a visible timeline bar at its imported date.}
   native:

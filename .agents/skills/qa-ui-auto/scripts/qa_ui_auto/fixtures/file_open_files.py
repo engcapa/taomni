@@ -307,7 +307,14 @@ def setup(ctx: Any) -> None:
         files["exchange-de.mpx"] = data
         files["damaged.mpx"] = b"MPX"
         ctx.values["taoffice_mpx_sha"] = hashlib.sha256(data).hexdigest()
-        if not native:
+        if native:
+            note = b"71;Test Task Notes"
+            offset = data.index(note) + len(note)
+            # The note's ampersands expand to 35 MiB of XML during conversion.
+            expanded = data[:offset] + b"&" * (7 << 20) + data[offset:]
+            files["exchange-expanded.mpx"] = expanded
+            ctx.values["taoffice_expanded_mpx_sha"] = hashlib.sha256(expanded).hexdigest()
+        else:
             ctx.values["taoffice_mpx_preview"] = json.dumps({
                 "hash": ctx.values["taoffice_mpx_sha"],
                 "xml": (TAOFFICE_ASSETS / "exchange-preview.xml").read_text(encoding="utf-8"),

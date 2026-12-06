@@ -78,6 +78,14 @@ fn expired() -> RpcError {
     invalid("This Project import expired. Reopen the file to try again.")
 }
 
+fn check_output_size(size: usize, export: bool) -> Result<(), RpcError> {
+    let limit = if export { MAX_MPP_BYTES } else { MAX_BYTES };
+    if size > limit {
+        return Err(invalid("Project output is too large"));
+    }
+    Ok(())
+}
+
 impl Projects {
     fn sessions(&self) -> Result<MutexGuard<'_, HashMap<Uuid, Session>>, RpcError> {
         let mut sessions = self
@@ -118,17 +126,17 @@ impl Projects {
             .check_current()
             .and_then(|()| converted.map_err(invalid));
         match result {
-            Ok(xml) => {
+            Ok(bytes) => {
                 let session = sessions
                     .get_mut(&id)
                     .filter(|session| same_import(session))
                     .ok_or_else(expired)?;
-                let size = xml.len();
-                if size > MAX_MPP_BYTES {
+                let size = bytes.len();
+                if let Err(error) = check_output_size(size, export) {
                     sessions.remove(&id);
-                    return Err(invalid("Project output is too large"));
+                    return Err(error);
                 }
-                session.state = State::Ready(xml);
+                session.state = State::Ready(bytes);
                 session.touched = Instant::now();
                 Ok(json!({ "size": size }))
             }
@@ -145,6 +153,34 @@ impl Projects {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn import_and_export_enforce_their_own_result_limits() {
+        assert!(check_output_size(MAX_MPP_BYTES, true).is_ok());
+        assert!(check_output_size(MAX_MPP_BYTES + 1, true).is_err());
+        assert!(check_output_size(MAX_MPP_BYTES + 1, false).is_ok());
+        assert!(check_output_size(MAX_BYTES, false).is_ok());
+        assert!(check_output_size(MAX_BYTES + 1, false).is_err());
+    }
+
+    #[test]
+    fn imports_an_exchange_schedule_whose_notes_expand_past_32_mib() {
+        let template =
+            include_bytes!("../../../../qa-ui-auto-tests/fixtures/taoffice/exchange-de.mpx");
+        let note = b"71;Test Task Notes";
+        let offset = template
+            .windows(note.len())
+            .position(|bytes| bytes == note)
+            .unwrap()
+            + note.len();
+        let mut input = template[..offset].to_vec();
+        input.resize(offset + (7 << 20), b'&');
+        input.extend_from_slice(&template[offset..]);
+
+        let xml = import_to_mspdi(&input, || Ok(())).unwrap();
+        assert!(xml.len() > MAX_MPP_BYTES);
+        assert!(check_output_size(xml.len(), false).is_ok());
+    }
 
     #[test]
     fn expires_abandoned_uploads_and_retains_live_conversion_results() {
