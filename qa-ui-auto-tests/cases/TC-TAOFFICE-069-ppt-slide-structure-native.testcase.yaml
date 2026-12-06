@@ -75,7 +75,7 @@ steps:
 - assert_craft_canvas_text: {name: reopened-delivery-appendix, contains: Delivery appendix}
 - assert_craft_canvas_text: {name: reopened-speaker-notes, contains: speaker notes}
 - screenshot: saved-independent-slide.png
-- click_craft_canvas_text: {name: deckcraft-text-box, contains: Text Box, region: {x: 0, y: 32, width: 1020, height: 100}}
+- click_craft_canvas_text: {name: deckcraft-text-box, contains: Text Box, region: {x: -480, y: 32, width: 480, height: 100}}
 - craft_canvas_paste: 实机交付文本框
 - craft_canvas_keys: {keys: [Escape]}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'

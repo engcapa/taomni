@@ -155,7 +155,7 @@ verification:
     - {step: 32, expectation: The same menu switches back to English before saving.}
   - id: ribbon-layout
     ui_standard: [UI-BTN-03, UI-PNL-03]
-    requirement: Collapse is at the right edge of the ribbon. Expand reuses the upper-right title strip and restores working commands.
+    requirement: The right-edge Collapse icon releases canvas space. The Expand icon in the title strip restores working commands.
     actions: [22, 24, 53, 85, 86, 87, 88]
     results: [23, 25, 40, 54, 89]
     checkpoints:

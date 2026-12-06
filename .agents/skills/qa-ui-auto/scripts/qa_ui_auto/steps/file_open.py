@@ -39,6 +39,20 @@ def wordcraft_view(ctx: StepContext, args: Any) -> None:
     assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
 
 
+@verb("assert_deckcraft_file_view")
+def deckcraft_file_view(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if type(args) is not bool:
+        raise StepError("assert_deckcraft_file_view: expected a boolean")
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = "async (_, open) => Boolean((await window.deckcraft.uiInspect()).backstage) === open"
+    assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
+
+
 @verb("assert_deckcraft_slide")
 def deckcraft_slide(ctx: StepContext, args: Any) -> None:
     from .assertions import assert_readonly_result

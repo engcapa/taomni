@@ -19,12 +19,12 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- click: {selector: '[data-testid="taoffice-craft"] iframe', position: {x: 225, y: 64}}
+- click: {selector: '[data-testid="taoffice-craft"] iframe', position: &add-slide {x: 196, y: 64}}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - press: {key: Control+z, macos_key: Meta+z}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
-- click: {selector: '[data-testid="taoffice-craft"] iframe', position: {x: 225, y: 64}}
+- click: {selector: '[data-testid="taoffice-craft"] iframe', position: *add-slide}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'

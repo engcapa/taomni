@@ -77,7 +77,7 @@ def edit(ctx, app):
         return office_macos.edit(ctx, app, second)
     if app == "deckcraft":
         from .native_click import native_click
-        return native_click(ctx, {"selector": SELECTOR, "position": {"x": 225, "y": 64}})
+        return native_click(ctx, {"selector": SELECTOR, "position": {"x": 196, "y": 64}})
     from .native_steps import _do_native_keys
     marker = "z" if second else "q"
     keys = (["End", "Enter", marker] if second else ["End", marker]) if app == "wordcraft" else [marker, "Enter"]

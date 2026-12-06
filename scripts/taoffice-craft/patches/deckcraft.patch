@@ -636,16 +636,33 @@ index 1e6ca4c..3a60f72 100644
  pub use state::{Brightness, RECENT_MAX, UiState, ViewMode, ZOOM_RANGE};
  
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 884254f..5b9a1cf 100644
+index 884254f..1c6f1d0 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -185,6 +185,34 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
+@@ -2,7 +2,8 @@
+ 
+ use craft::menu::ribbon::{RibbonBody, RibbonFit, RibbonLook};
+ use craft::menu::{Ribbon, RibbonMenuRequest, RibbonTab};
+-use craft::ui::contract::{Bind, BodyCx, Show as _};
++use craft::ui::buttons::IconButton;
++use craft::ui::contract::{Bind, BodyCx, PopupKind, Props as _, Show as _, TooltipSpec};
+ use craft::ui::menu::MenuItem;
+ use craft::ui::runtime::commands;
+ use deckcraft_engine::Target;
+@@ -185,6 +186,39 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
      }
  }
  
 +fn tab_menu(app: &mut SlideApp, ui: &mut Ui) {
 +    let current = current_key(app);
-+    ui.menu_button("☰", |ui| {
++    let label = tl!("Menu");
++    let trigger = IconButton::new(Icon::List.id())
++        .label(label)
++        .tooltip(TooltipSpec::new(label))
++        .popup(PopupKind::Menu)
++        .show(ui)
++        .response;
++    egui::Popup::menu(&trigger).show(|ui| {
 +        for entry in tab_entries(app) {
 +            if ui.selectable_label(entry.key == current, tl!(entry.label)).clicked() {
 +                match entry.key {
@@ -666,15 +683,13 @@ index 884254f..5b9a1cf 100644
 +            ui.close();
 +            ui.ctx().request_repaint();
 +        }
-+    }).response
-+        .on_hover_text(tl!("Menu"))
-+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Menu")));
++    });
 +}
 +
  /// Tab row and the ribbon card.
  pub fn show(app: &mut SlideApp, ui: &mut Ui) {
      let current = current_key(app);
-@@ -193,15 +221,19 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+@@ -193,15 +227,19 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
      {
          app.ui.tab = id.into();
      }
@@ -698,7 +713,7 @@ index 884254f..5b9a1cf 100644
          .context_menu(&mut menu)
          .show(ui, |row, key| match key {
              TabKey::Tab("Home") => home(app, row),
-@@ -225,10 +257,8 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+@@ -225,10 +263,8 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
              TabKey::Tab("Handout Master") => handout_master(app, row),
              TabKey::Tab("Notes Master") => notes_master(app, row),
              TabKey::File | TabKey::Tab(_) => {}
@@ -711,7 +726,7 @@ index 884254f..5b9a1cf 100644
      if let Some(pick) = pick {
          if pick.remove {
              let _ = qat::command(app, &json!({"remove": pick.id, "params": pick.params}));
-@@ -350,3 +380,22 @@ mod feature_name_tests {
+@@ -350,3 +386,25 @@ mod feature_name_tests {
          assert_eq!(h.state().ui.tab, saved, "display words must not replace the saved key");
      }
  }
@@ -719,10 +734,13 @@ index 884254f..5b9a1cf 100644
 +pub(crate) fn disclosure(ui: &mut Ui, collapsed: bool) -> egui::Response {
 +    let label = if collapsed { tl!("Expand Ribbon") } else { tl!("Collapse Ribbon") };
 +    let id = ui.ctx().viewport_id().0.with("taoffice-ribbon-disclosure");
-+    let response = ui.scope_builder(egui::UiBuilder::new().id(id.with(collapsed)), |ui| {
-+        ui.add_sized([24.0, 24.0], egui::Button::new(if collapsed { "⌄" } else { "⌃" }))
-+    }).inner.on_hover_text(label);
-+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
++    let icon = if collapsed { Icon::ChevronDown } else { Icon::ChevronUp };
++    let response = IconButton::new(icon.id())
++        .label(label)
++        .tooltip(TooltipSpec::new(label))
++        .id_salt(id.with(collapsed))
++        .show(ui)
++        .response;
 +    // Both positions can be drawn in the pass that restores the ribbon.
 +    // Use separate widget ids so one click cannot activate both.
 +    let focus = id.with(("focus", collapsed));
@@ -806,6 +824,19 @@ index 65d1e0e..1f6f6be 100644
 +    pub state: Box<dyn Fn(u64, u64, bool)>,
 +    pub recovery: Box<dyn Fn(&str, bool) -> bool>,
 +}
+diff --git a/crates/ui-egui/src/show/tests.rs b/crates/ui-egui/src/show/tests.rs
+index d4bb0a0..72e3ffa 100644
+--- a/crates/ui-egui/src/show/tests.rs
++++ b/crates/ui-egui/src/show/tests.rs
+@@ -1436,7 +1436,7 @@ fn remote_presenter_uses_the_audience_state_and_closes_with_the_show() {
+     let mut session = deckcraft_engine::Session::with_new();
+     session.execute("slide.new", &json!({})).unwrap();
+     session.execute("slide.new", &json!({})).unwrap();
+-    let services = Services { presenter: Some(Box::new(Mock(bridge.clone()))) };
++    let services = Services { presenter: Some(Box::new(Mock(bridge.clone()))), ..Default::default() };
+     let mut h = harness_with(session, services, egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)), |_| {});
+     h.state_mut().ui.presenter_view = true;
+     h.run_steps(3);
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 405196e..3e667ab 100644
 --- a/crates/ui-egui/src/theme.rs
