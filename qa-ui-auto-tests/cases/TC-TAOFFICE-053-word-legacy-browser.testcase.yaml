@@ -38,6 +38,7 @@ steps:
 - assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', property: font-size, equals: 17px}
 - assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', minimum: 4.5, composite_ancestors: true}
 - click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
 - type: " DOC reviewed"
@@ -61,6 +62,7 @@ steps:
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported ODT as DOCX. Complex layouts may change."}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
 - click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
 - type: " ODT reviewed"
@@ -84,6 +86,7 @@ steps:
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported RTF as DOCX. Complex layouts may change."}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
 - click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
 - type: " RTF reviewed"
@@ -132,53 +135,53 @@ verification:
   - id: doc-copy
     ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
     requirement: Editing DOC can save a DOCX copy with the updated title and preserved source bytes.
-    actions: [15, 33, 37]
+    actions: [15, 34, 38]
     checkpoints:
     - {step: 17, expectation: "The notice identifies both formats and describes the layout limits."}
     - {step: 18, expectation: "The visible save action names DOCX."}
-    - {step: 34, expectation: "The body edit landed in the canvas that owns focus."}
-    - {step: 36, expectation: "The exported package contains the edit and retains the body and table content."}
-    - {step: 38, expectation: "The source file has the fixture checksum."}
-    results: [17, 18, 34, 36, 38]
+    - {step: 35, expectation: "The body edit landed in the canvas that owns focus."}
+    - {step: 37, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 39, expectation: "The source file has the fixture checksum."}
+    results: [17, 18, 35, 37, 39]
   - id: odt-copy
     ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
     requirement: Editing ODT can save a DOCX copy with the updated title and preserved source bytes.
-    actions: [41, 48, 52]
+    actions: [42, 50, 54]
     checkpoints:
-    - {step: 43, expectation: "The notice identifies both formats and describes the layout limits."}
-    - {step: 44, expectation: "The visible save action names DOCX."}
-    - {step: 49, expectation: "The body edit landed in the canvas that owns focus."}
-    - {step: 51, expectation: "The exported package contains the edit and retains the body and table content."}
-    - {step: 53, expectation: "The source file has the fixture checksum."}
-    results: [43, 44, 49, 51, 53]
+    - {step: 44, expectation: "The notice identifies both formats and describes the layout limits."}
+    - {step: 45, expectation: "The visible save action names DOCX."}
+    - {step: 51, expectation: "The body edit landed in the canvas that owns focus."}
+    - {step: 53, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 55, expectation: "The source file has the fixture checksum."}
+    results: [44, 45, 51, 53, 55]
   - id: rtf-copy
     ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
     requirement: Editing RTF can save a DOCX copy with the updated title and preserved source bytes.
-    actions: [56, 63, 67]
+    actions: [58, 66, 70]
     checkpoints:
-    - {step: 58, expectation: "The notice identifies both formats and describes the layout limits."}
-    - {step: 59, expectation: "The visible save action names DOCX."}
-    - {step: 64, expectation: "The body edit landed in the canvas that owns focus."}
-    - {step: 66, expectation: "The exported package contains the edit and retains the body and table content."}
-    - {step: 68, expectation: "The source file has the fixture checksum."}
-    results: [58, 59, 64, 66, 68]
+    - {step: 60, expectation: "The notice identifies both formats and describes the layout limits."}
+    - {step: 61, expectation: "The visible save action names DOCX."}
+    - {step: 67, expectation: "The body edit landed in the canvas that owns focus."}
+    - {step: 69, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 71, expectation: "The source file has the fixture checksum."}
+    results: [60, 61, 67, 69, 71]
   - id: conversion-error
     ui_standard: [UI-FBK-03]
     requirement: A damaged input provides recovery guidance and a retry action.
-    actions: [71, 73]
+    actions: [74, 76]
     checkpoints:
-    - {step: 72, expectation: "The conversion fails visibly."}
-    - {step: 74, expectation: "Retry reports how the user can proceed."}
-    results: [72, 74]
+    - {step: 75, expectation: "The conversion fails visibly."}
+    - {step: 77, expectation: "Retry reports how the user can proceed."}
+    results: [75, 77]
   - id: archive-preview
     ui_standard: [UI-KEY-06]
     requirement: Enter on the archive preview action opens the converted read-only member.
-    actions: [79]
+    actions: [82]
     checkpoints:
-    - {step: 80, expectation: "The archive member opens with read-only status."}
-    - {step: 82, expectation: "Craft opens the member with the RTF conversion notice."}
-    - {step: 83, expectation: "The read-only viewer has no save copy action."}
-    results: [80, 82, 83]
+    - {step: 83, expectation: "The archive member opens with read-only status."}
+    - {step: 85, expectation: "Craft opens the member with the RTF conversion notice."}
+    - {step: 86, expectation: "The read-only viewer has no save copy action."}
+    results: [83, 85, 86]
   visual:
   - {check: Converted text and layout guidance, method: automated, reason: The test checks rendered conversion guidance and saved package contents.}
   native:

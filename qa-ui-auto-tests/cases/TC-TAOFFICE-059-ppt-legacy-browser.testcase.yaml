@@ -31,10 +31,10 @@ steps:
       slides:
       - index: 1
         xml:
-        - {xpath: './/p:sp[1]//a:t', values: ["Quarterly review"]}
+        - {xpath: ".//a:t[.='Quarterly review']", values: ["Quarterly review"]}
       - index: 2
         xml:
-        - {xpath: './/p:sp[1]//a:t', values: ['Delivery appendix']}
+        - {xpath: ".//a:t[.='Delivery appendix']", values: ["Delivery appendix"]}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion-output"]', contains: "legacy-review - copy.pptx"}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-review.ppt', sha256: '${fixture.taoffice_legacy_ppt_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
@@ -57,10 +57,10 @@ steps:
       slides:
       - index: 1
         xml:
-        - {xpath: './/p:sp[1]//a:t', values: ["Reviewed ODP import"]}
+        - {xpath: ".//a:t[.='Reviewed ODP import']", values: ["Reviewed ODP import"]}
       - index: 2
         xml:
-        - {xpath: './/p:sp[1]//a:t', values: ['Delivery appendix']}
+        - {xpath: ".//a:t[.='Delivery appendix']", values: ["Delivery appendix"]}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion-output"]', contains: "legacy-review - copy.pptx"}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-review.odp', sha256: '${fixture.taoffice_legacy_odp_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'

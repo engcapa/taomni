@@ -32,7 +32,7 @@ steps:
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported DOC as DOCX. Complex layouts may change."}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
 - craft_canvas_point: {x: 325, y: 392}
-- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [Escape, Control+Home], macos_keys: [Escape, Meta+Home]}
 - craft_canvas_keys: {keys: [End], macos_keys: [Meta+ArrowRight]}
 - craft_canvas_paste: " DOC reviewed"
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
@@ -71,7 +71,7 @@ steps:
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported ODT as DOCX. Complex layouts may change."}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
 - craft_canvas_point: {x: 325, y: 392}
-- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [Escape, Control+Home], macos_keys: [Escape, Meta+Home]}
 - craft_canvas_keys: {keys: [End], macos_keys: [Meta+ArrowRight]}
 - craft_canvas_paste: " ODT reviewed"
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
@@ -104,7 +104,7 @@ steps:
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported RTF as DOCX. Complex layouts may change."}
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
 - craft_canvas_point: {x: 325, y: 392}
-- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [Escape, Control+Home], macos_keys: [Escape, Meta+Home]}
 - craft_canvas_keys: {keys: [End], macos_keys: [Meta+ArrowRight]}
 - craft_canvas_paste: " RTF reviewed"
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
