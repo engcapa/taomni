@@ -275,7 +275,9 @@ def setup(ctx: Any) -> None:
             ctx.values["taoffice_large_video_sha"] = hashlib.sha256(files["rollout-large.webm"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-027", "TC-TAOFFICE-028"}:
         plan = (TAOFFICE_ASSETS / "shift-plan.mppx").read_bytes()
-        files["shift-plan.xml" if native else "shift-plan.mppx"] = plan
+        files["shift-plan.mppx"] = plan
+        if native:
+            files["shift-plan.xml"] = plan
         ctx.values["taoffice_schedule_sha"] = hashlib.sha256(plan).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-037", "TC-TAOFFICE-038"}:
         plan = (TAOFFICE_ASSETS / "shift-work.mppx").read_bytes()

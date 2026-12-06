@@ -121,6 +121,35 @@ fn drawio_original_saves_require_the_visio_module_and_a_complete_xml_envelope() 
     }
 }
 
+#[test]
+fn project_drafts_require_a_complete_mspdi_document() {
+    let path = Path::new("schedule.MPPX");
+    let kind = DocumentKind::of("taoffice-project", path).unwrap();
+    assert!(DocumentKind::of("taoffice-word", path).is_err());
+    assert!(DocumentKind::of("taoffice-project", Path::new("schedule.mpx")).is_err());
+    assert!(
+        kind.verify(include_bytes!(
+            "../../../qa-ui-auto-tests/fixtures/taoffice/shift-plan.mppx"
+        ))
+        .is_ok()
+    );
+    assert!(
+        kind.verify(
+            b"<m:Project xmlns:m='http://schemas.microsoft.com/project'><m:Tasks/></m:Project>"
+        )
+        .is_ok()
+    );
+    for malformed in [
+        b"<Project/>".as_slice(),
+        b"<Project xmlns='urn:example'/>",
+        b"<Project xmlns='http://schemas.microsoft.com/project'><Tasks>",
+        b"<!DOCTYPE Project><Project xmlns='http://schemas.microsoft.com/project'/>",
+        b"<Project xmlns='http://schemas.microsoft.com/project'/><Project/>",
+    ] {
+        assert!(kind.verify(malformed).is_err(), "{malformed:?}");
+    }
+}
+
 fn session(root: &Path) -> (Session, PathBuf) {
     let profile = root.join("profile");
     fs::create_dir(&profile).unwrap();

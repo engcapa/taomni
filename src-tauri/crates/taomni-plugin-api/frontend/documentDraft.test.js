@@ -115,6 +115,31 @@ describe("document save snapshots", () => {
     expect(result.current.output).toBe("");
   });
 
+  it("retires a recovered copy-only draft before completing Save a copy", async () => {
+    const recovered = { draftId: "draft", revision: 2, operations: 1 };
+    const removal = Promise.withResolvers();
+    const source = {
+      recovered,
+      drafts: { id: recovered.draftId, discard: vi.fn(() => removal.promise) },
+      saveCopy: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("schedule-copy.mppx"),
+    };
+    const { result } = renderHook(() => useDocumentDraft(source, () => new Uint8Array([1])));
+    await act(async () => { await expect(result.current.save()).resolves.toBe(false); });
+    expect(result.current.dirty).toBe(true);
+    expect(source.drafts.discard).not.toHaveBeenCalled();
+
+    let saving;
+    await act(async () => { saving = result.current.save(); });
+    expect(source.drafts.discard).toHaveBeenCalledExactlyOnceWith("draft", 2);
+    expect(result.current.dirty).toBe(true);
+    await act(async () => {
+      removal.resolve(true);
+      await expect(saving).resolves.toBe(true);
+    });
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.output).toBe("schedule-copy.mppx");
+  });
+
   it("ignores a completed serializer after its viewer closes", async () => {
     let finish;
     const source = { saveCopy: vi.fn() };

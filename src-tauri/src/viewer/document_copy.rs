@@ -136,7 +136,7 @@ pub(crate) fn write(
     }
     if slug == "taoffice-visio" {
         if expected == "drawio" {
-            super::document_diagram::verify_drawio(bytes)?;
+            super::document_xml::DocumentXml::Drawio.verify(bytes)?;
         } else if output == Some("vsdx") {
             super::document_diagram::verify_vsdx(bytes)?;
         }

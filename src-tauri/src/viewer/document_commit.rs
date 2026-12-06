@@ -97,6 +97,7 @@ enum DocumentKind {
     PowerPoint,
     Pdf,
     Drawio,
+    Project,
 }
 
 impl DocumentKind {
@@ -108,6 +109,7 @@ impl DocumentKind {
             ("taoffice-ppt", Some("pptx")) => Ok(Self::PowerPoint),
             ("taoffice-pdf", Some("pdf")) => Ok(Self::Pdf),
             ("taoffice-visio", Some("drawio")) => Ok(Self::Drawio),
+            ("taoffice-project", Some("mppx")) => Ok(Self::Project),
             _ => Err("read_only: Original saving is unavailable for this format".into()),
         }
     }
@@ -117,7 +119,8 @@ impl DocumentKind {
             Self::Word => "word/document.xml",
             Self::Excel => "xl/workbook.xml",
             Self::PowerPoint => "ppt/presentation.xml",
-            Self::Drawio => return super::document_diagram::verify_drawio(bytes),
+            Self::Drawio => return super::document_xml::DocumentXml::Drawio.verify(bytes),
+            Self::Project => return super::document_xml::DocumentXml::Project.verify(bytes),
             // The signed PDF host checks the parsed document and reopens every
             // candidate. The core only checks the file envelope and target.
             Self::Pdf => {

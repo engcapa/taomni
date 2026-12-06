@@ -67,6 +67,27 @@ mod tests {
     use std::sync::mpsc;
 
     #[test]
+    fn project_module_declares_draft_backup_without_original_write() {
+        let profile = tempfile::tempdir().unwrap();
+        let registry = PluginRegistry::new(profile.path().join("plugins"));
+        let manifest: ModuleManifest =
+            serde_json::from_str(include_str!("../../plugins/taoffice-project/module.json"))
+                .unwrap();
+        registry
+            .install_verified(&verified_package(&manifest))
+            .unwrap();
+        registry.set_enabled(&manifest.slug, true).unwrap();
+        assert_eq!(
+            registry.with_document_access(&manifest.slug, &manifest.version, Ok),
+            Ok(DocumentAccess {
+                schema: manifest.data_schema_version,
+                original: false,
+                drafts: true
+            })
+        );
+    }
+
+    #[test]
     fn document_operations_wait_for_startup_and_recheck_module_state() {
         let profile = tempfile::tempdir().unwrap();
         let registry = PluginRegistry::new(profile.path().join("plugins"));

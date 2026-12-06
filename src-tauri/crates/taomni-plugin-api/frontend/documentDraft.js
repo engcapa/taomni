@@ -147,7 +147,24 @@ export function useDocumentDraft(source, createCopy, { concurrentEdits = false, 
       }
       const path = await source.saveCopy(bytes);
       if (scope.current !== session || !path) return false;
-      if (!source.saveOriginal) history.acknowledge(snapshot);
+      if (!source.saveOriginal) {
+        if (source.drafts) {
+          await pendingDraft.current?.task.catch(() => {});
+          if (scope.current !== session) return false;
+          const version = persistedDraft.current;
+          if (version && version.revision <= snapshot.revision) {
+            try {
+              await source.drafts.discard(version.draftId, version.revision);
+              if (persistedDraft.current === version) persistedDraft.current = null;
+            } catch (failure) {
+              if (scope.current === session) setDraftError(failure?.message ?? String(failure));
+            }
+          }
+        }
+        if (scope.current !== session) return false;
+        history.acknowledge(snapshot);
+        setRecovered(false);
+      }
       setOutput(path);
       return !!source.saveOriginal || !history.dirty;
     }).catch((failure) => {

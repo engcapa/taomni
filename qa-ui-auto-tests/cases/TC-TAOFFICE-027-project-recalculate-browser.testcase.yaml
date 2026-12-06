@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-027
 title: Project duration editing moves linked tasks past a calendar exception
-description: Cancel a duration edit, update the predecessor, and verify the critical path and exported schedule.
+description: Cancel a duration edit, update the predecessor, recover the saved draft, and verify the exported schedule.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-project]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02]
-timeout_sec: 170
+ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
+timeout_sec: 235
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -38,11 +38,38 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-project-task"][data-uid="2"]', name: data-start, equals: '2026-12-04T08:00:00'}
 - assert_visible: '[data-testid="taoffice-project-task"][data-uid="2"] [data-testid="taoffice-project-critical"]'
 - assert_attribute: {selector: '[data-testid="taoffice-project-task"][data-uid="3"]', name: data-critical, equals: 'false'}
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage.getItem("taomni.preview.documentDrafts.${fixture.file_open_root}/shift-plan.mppx") || "[]").length === 1
+    timeout_sec: 20
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-project-schedule"]', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="shift-plan.mppx"]'
+- wait_for: '[data-testid="document-draft-recovery"]'
+- assert_focus_on: '[data-testid="document-draft-preview"]'
+- press: Escape
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
+- press: {selector: '[data-testid="taoffice-document-open-drafts"]', key: Enter}
+- wait_for: '[data-testid="document-draft-recovery"]'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_attribute: {selector: '[data-testid="taoffice-project-task"][data-uid="2"]', name: data-start, equals: '2026-12-04T08:00:00'}
 - assert_download:
     trigger: '[data-testid="taoffice-project-save"]'
     filename: shift-plan - copy.mppx
     contains: ['<Duration>PT16H0M0S</Duration>', '<FinishDate>2026-12-04T12:00:00</FinishDate>', '<Baseline><Number>0</Number>']
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/shift-plan.mppx', sha256: '${fixture.taoffice_schedule_sha}'}
+- wait_for: '[data-testid="taoffice-project-output"]'
+- assert_disabled: '[data-testid="taoffice-project-save"]'
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage.getItem("taomni.preview.documentDrafts.${fixture.file_open_root}/shift-plan.mppx") || "[]").length === 0
+    timeout_sec: 20
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -56,6 +83,22 @@ verification:
     - {step: 18, expectation: Cancel returns focus to the same task duration.}
     - {step: 24, expectation: Apply returns focus to the same task duration.}
     results: [15, 18, 24]
+  - id: durable-schedule-draft
+    ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-FBK-03]
+    requirement: Recalculation creates a recovery draft. Keeping and resuming the draft preserves the schedule and saving its copy clears the draft.
+    actions: [23, 30, 33, 36, 39, 41, 43, 47]
+    results: [29, 32, 34, 38, 45, 46, 47, 48, 50, 51]
+    checkpoints:
+    - {step: 29, expectation: The changed schedule has an automatic checkpoint.}
+    - {step: 32, expectation: The unsaved changes dialog starts at Cancel.}
+    - {step: 34, expectation: Keeping the draft closes the original editor.}
+    - {step: 38, expectation: The recovered draft opens with the read-only preview action focused.}
+    - {step: 45, expectation: Resuming restores the dirty state.}
+    - {step: 46, expectation: The dependent task retains its recalculated start.}
+    - {step: 47, expectation: The copy contains the recalculated finish and the original baseline.}
+    - {step: 48, expectation: The source has its original bytes.}
+    - {step: 50, expectation: Saving the copy clears the unsaved state.}
+    - {step: 51, expectation: The completed draft is removed.}
   visual:
   - {check: Critical task indicator, method: automated, reason: The linked task has a visible text label after recalculation.}
   native:
