@@ -88,8 +88,10 @@ requires_plugin:
   TC-TAOFFICE-069: taoffice-ppt
   TC-TAOFFICE-070: taoffice-word
   TC-TAOFFICE-071: taoffice-word
+  TC-TAOFFICE-065: taoffice-pdf
   TC-TAOFFICE-072: taoffice-excel
   TC-TAOFFICE-073: taoffice-excel
+  TC-TAOFFICE-074: taoffice-pdf
   TC-TAOFFICE-075: taoffice-ppt
   TC-TAOFFICE-076: taoffice-ppt
   TC-TAOFFICE-077: taoffice-ppt

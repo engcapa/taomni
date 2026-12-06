@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-188
 title: Keep a PDF draft in the Vault and recover it after reopening
-description: Retain a page edit with the signed PDF module, check Vault-gated recovery, and verify the new copy and original independently.
+description: Retain a page edit with the signed PDF module, check Vault-gated recovery, and verify the original-path save independently.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract, native-boundary]
@@ -61,11 +61,15 @@ steps:
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="viewer-close-save"]', path: '${fixture.file_open_root}/recovered-report.pdf'}
-- assert_export_quality: {path: '${fixture.file_open_root}/recovered-report.pdf', kind: pdfcraft-inserted-page}
+- press: {selector: '[data-testid="viewer-close-save"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_export_quality: {path: '${fixture.file_open_root}/report.pdf', kind: pdfcraft-inserted-page}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]:not([inert]) iframe', timeout_sec: 75}
+- assert_not_visible: '[data-testid="document-draft-recovery"]'
 - assert_no_runtime_errors: null
+
 verification:
   review: reviewed
   requirements:
@@ -79,17 +83,17 @@ verification:
     - {step: 28, expectation: Keeping a draft preserves the source bytes.}
     - {step: 36, expectation: Reopening selects the read-only preview action.}
     - {step: 38, expectation: The locked Vault rejects the request to resume the PDF.}
-  - id: recover-and-save-pdf-copy
+  - id: recover-and-save-pdf-original
     ui_standard: [UI-DLG-04, UI-FBK-03]
-    requirement: Unlocking the Vault lets the user resume the stored revision and export the page edit to a selected copy.
+    requirement: Unlocking the Vault lets the user resume the stored revision and save the page edit to the original PDF.
     actions: [46, 51, 53, 54]
-    results: [52, 55, 56, 57]
+    results: [52, 55, 56, 60]
     checkpoints:
     - {step: 52, expectation: The restored PDF has unsaved changes relative to the original.}
-    - {step: 55, expectation: The exported copy retains the appended blank page and the original page order.}
-    - {step: 56, expectation: The saved copy closes the recovered editor.}
-    - {step: 57, expectation: The original PDF retains its digest.}
+    - {step: 55, expectation: The acknowledged original save closes the recovered editor.}
+    - {step: 56, expectation: Independent parsing finds the appended blank page and the original page order.}
+    - {step: 60, expectation: Reopening the original prompts for no recovery after the saved revision.}
   native:
-  - {check: Vault-gated recovery and copy readback, method: automated, reason: "The signed module keeps a draft, checks the actual Vault lock and writes a verified copy."}
+  - {check: Vault-gated recovery and original-path readback, method: automated, reason: "The signed module keeps a draft, checks the actual Vault lock and commits and verifies the original PDF."}
   visual:
   - {check: Recovery prompt and close decision, method: automated, reason: The case observes the initial dialog focus and the restored dirty canvas.}

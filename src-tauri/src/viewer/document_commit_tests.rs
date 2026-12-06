@@ -20,8 +20,9 @@ fn pdfcraft_lease_keeps_a_sealed_draft_and_refuses_original_writes() {
     let profile = root.path().join("profile");
     fs::create_dir(&profile).unwrap();
     let registry = PluginRegistry::new(profile.join("plugins"));
-    let manifest: ModuleManifest =
+    let mut manifest: ModuleManifest =
         serde_json::from_str(include_str!("../../plugins/taoffice-pdf/module.json")).unwrap();
+    manifest.version = "0.3.34".into();
     let (slug, version) = (manifest.slug.as_str(), manifest.version.as_str());
     registry
         .install_verified(&verified_package(&manifest))

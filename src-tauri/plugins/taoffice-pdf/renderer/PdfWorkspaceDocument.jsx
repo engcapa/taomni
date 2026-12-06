@@ -1,6 +1,7 @@
 import { CircleAlert } from "lucide-react";
 import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { DocumentSaveConflict } from "../../../crates/taomni-plugin-api/frontend/ui/DocumentSaveConflict.jsx";
 import { PdfPasswordDialog } from "./PdfPasswordDialog.jsx";
 import { pdfWorkspace } from "./pdfWorkspace.js";
 
@@ -31,14 +32,14 @@ function PdfNotice({ kind, title, detail, retry, retryLabel, dismiss, label }) {
   </div>;
 }
 
-export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true }) {
+export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true, recoveryOpen = false }) {
   const { locale } = i18n.useLocale();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const label = (chinese, english) => locale === "zh-CN" ? chinese : english;
   const handle = React.useRef(null);
   const [unlockButton, setUnlockButton] = React.useState(null);
   const [passwordDismissed, dismissPassword] = React.useState(false);
-  const [{ phase, message, openError, draftError, saveError, runtimeError, activationError, passwordRejected }, setStatus] =
+  const [{ phase, message, openError, draftError, saveError, saveConflict, runtimeError, activationError, passwordRejected }, setStatus] =
     React.useState({ phase: "opening" });
   React.useEffect(() => {
     setStatus({ phase: "opening" });
@@ -60,7 +61,7 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
       <Button ref={setUnlockButton} data-testid="taoffice-pdf-password-open" onClick={() => dismissPassword(false)}>
         {label("输入密码…", "Enter password…")}
       </Button>
-      {active && !passwordDismissed && unlockButton && <PdfPasswordDialog name={source.name} label={label}
+      {active && !recoveryOpen && !passwordDismissed && unlockButton && <PdfPasswordDialog name={source.name} label={label}
         rejected={passwordRejected} returnFocus={unlockButton}
         unlock={(password) => handle.current?.unlock(password)} onCancel={() => dismissPassword(true)} />}
     </>}
@@ -75,9 +76,13 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
       title={label("无法切换到此 PDF。", "Could not switch to this PDF.")}
       retry={() => handle.current?.retryActivation()} retryLabel={label("重试切换", "Retry switching")} />}
     {saveError && <PdfNotice kind="save" label={label} detail={saveError}
-      title={label("无法保存 PDF 副本。", "Could not save the PDF copy.")}
+      title={label("无法保存 PDF。", "Could not save the PDF.")}
       retry={() => void handle.current?.retrySave()} retryLabel={label("重试保存", "Retry saving")}
       dismiss={() => dismiss("saveError")} />}
+    {active && saveConflict && <DocumentSaveConflict label={label} source={source}
+      returnFocus={saveConflict.returnFocus ?? pdfSurface.querySelector("iframe")}
+      saveCopy={() => handle.current?.saveCopy()} saveError={saveError}
+      onDismiss={() => setStatus((previous) => ({ ...previous, saveConflict: null }))} />}
     {runtimeError && <PdfNotice kind="runtime" label={label} detail={runtimeError}
       title={label("PDF 编辑器未能完成操作。", "The PDF editor could not complete the action.")}
       dismiss={() => dismiss("runtimeError")} />}

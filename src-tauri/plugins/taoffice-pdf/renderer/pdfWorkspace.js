@@ -1,4 +1,5 @@
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
+import { writeCraftSnapshot } from "../../../crates/taomni-plugin-api/frontend/craft/craftSave.js";
 import { createDocumentCheckpoint, createDraftTimer } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
 import { startPdfWorkspace } from "./pdfWorkspaceRuntime.js";
 
@@ -85,8 +86,12 @@ function createWorkspace(surface) {
   function changed(entry) {
     if (entry.source.readOnly || entry.release || !entry.source.trackDraft) return;
     entry.release = entry.source.trackDraft({
-      saveMode: "copy",
-      save: () => save(entry),
+      saveMode: entry.source.saveOriginal ? "original" : "copy",
+      save: async (closing) => {
+        if (closing) entry.closeSave = closing;
+        try { return await save(entry, false) && (!closing || !entry.release); }
+        finally { if (entry.closeSave === closing) entry.closeSave = undefined; }
+      },
       keep: entry.checkpoint ? () => keep(entry) : undefined,
       discard: () => discard(entry),
     });
@@ -107,7 +112,7 @@ function createWorkspace(surface) {
     if (records.has(entry.key)) entry.notify({ draftError });
   }
   function scheduleDraft(entry) {
-    if (!entry.checkpoint || !entry.release || !entry.engineDirty || entry.saving) {
+    if (!entry.checkpoint || !entry.release || (!entry.engineDirty && !entry.needsConfirmation) || entry.saving) {
       entry.draftTimer?.cancel();
       return;
     }
@@ -140,9 +145,10 @@ function createWorkspace(surface) {
     return entry.checkpoint?.discard({ discover: true, current });
   }
   function reconcileClean(entry) {
-    if (entry.engineDirty !== false || entry.saving || entry.requested || !entry.release || entry.recovered) return;
+    if (entry.engineDirty !== false || entry.saving || entry.requested || !entry.release || entry.recovered || entry.needsConfirmation) return;
     const generation = entry.generation;
-    const current = () => records.has(entry.key) && generation === entry.generation && !entry.engineDirty && !entry.saving;
+    const current = () => records.has(entry.key) && generation === entry.generation
+      && !entry.engineDirty && !entry.saving && !entry.needsConfirmation;
     void Promise.resolve(discard(entry, current)).then(() => {
       if (!current()) return;
       entry.release?.();
@@ -152,35 +158,52 @@ function createWorkspace(surface) {
       status(entry, "ready");
     }).catch((error) => { if (current()) reportDraft(entry, error.message ?? String(error)); });
   }
-  async function save(entry) {
+  async function save(entry, copy) {
     if (entry.doc === undefined || !records.has(entry.key) || entry.source.readOnly) return false;
-    if (entry.saving) return entry.saving;
-    if (entry.snapshot) return write(entry, entry.snapshot);
-    if (!entry.requested) {
-      entry.lastWrite = null;
-      entry.notify({ saveError: "" });
-      entry.requested = send({ type: "save", key: entry.key, doc: entry.doc }).then(() => entry.lastWrite ?? false)
-        .catch((error) => { reportError(entry, "saveError", error); return false; })
-        .finally(() => { entry.requested = null; reconcileClean(entry); });
+    if (entry.saving || entry.requested) return copy ? false : entry.saving ?? entry.requested;
+    const snapshot = entry.snapshot;
+    if (snapshot && (copy !== false || !entry.source.saveOriginal || snapshot.target === "original")) {
+      return write(entry, snapshot, copy ? "copy" : snapshot.target);
     }
+    entry.lastWrite = null;
+    entry.notify({ saveError: "" });
+    entry.requested = send({ type: "save", key: entry.key, doc: entry.doc, copy: copy === true })
+      .then(() => entry.lastWrite ?? false)
+      .catch((error) => { reportError(entry, "saveError", error); return false; })
+      .finally(() => { entry.requested = null; reconcileClean(entry); });
     return entry.requested;
   }
-  function write(entry, snapshot) {
+  function write(entry, snapshot, target = snapshot.target) {
     if (entry.saving) return entry.saving;
+    const opener = surface.ownerDocument.activeElement;
+    const closing = entry.closeSave;
     entry.notify({ saveError: "" });
     status(entry, "saving");
     entry.draftTimer?.cancel();
     entry.saving = Promise.resolve(entry.checkpoint?.flush())
-      .then(() => records.has(entry.key) && entry.source.saveCopy(new Uint8Array(snapshot.bytes))).then(async (path) => {
+      .then(() => records.has(entry.key) && writeCraftSnapshot(entry.source, { ...snapshot, target })).then(async (path) => {
       if (!records.has(entry.key)) return false;
+      if (path && target === "original") {
+        entry.checkpoint?.acknowledge(snapshot.revision);
+        entry.draftRevision = Math.max(entry.draftRevision, snapshot.revision + 1);
+        entry.needsConfirmation = true;
+      }
       if (!path || entry.generation > snapshot.generation) {
+        if (entry.needsConfirmation) changed(entry);
         status(entry, entry.release ? "dirty" : "ready");
         return false;
       }
+      if (target === "copy" && entry.source.saveOriginal && !closing) {
+        entry.snapshot = null;
+        status(entry, entry.release ? "dirty" : "ready");
+        return true;
+      }
       const clean = await send({ type: "saveAck", key: entry.key, doc: entry.doc, revision: snapshot.generation });
       if (!records.has(entry.key)) return false;
+      if (clean) entry.needsConfirmation = false;
       const savedRevision = () => records.has(entry.key) && !(entry.engineDirty && entry.generation > snapshot.generation);
       if (!clean || !savedRevision()) {
+        if (entry.needsConfirmation) changed(entry);
         entry.snapshot = null;
         status(entry, entry.release ? "dirty" : "ready");
         return false;
@@ -195,10 +218,20 @@ function createWorkspace(surface) {
       entry.release = null;
       entry.snapshot = null;
       reportDraft(entry, "");
+      entry.notify({ saveConflict: null });
       status(entry, "saved");
       return true;
     }).catch((error) => {
-      reportError(entry, "saveError", error);
+      if (!records.has(entry.key)) return false;
+      if (entry.needsConfirmation) changed(entry);
+      const message = errorText(error);
+      if (target === "original" && entry.source.openDiskVersion && message.startsWith("conflict:")) {
+        const fromClose = entry.closeSave?.handOffConflict();
+        if (fromClose) entry.source.revealSaveConflict?.();
+        entry.notify({ saveConflict: {
+          returnFocus: !fromClose && selected === entry && opener?.isConnected ? opener : null,
+        } });
+      } else reportError(entry, "saveError", message);
       status(entry, entry.release ? "dirty" : "ready");
       return false;
     })
@@ -221,7 +254,7 @@ function createWorkspace(surface) {
         entry.generation = revision;
         entry.engineDirty = dirty;
         if (entry.snapshot?.generation < revision) entry.snapshot = null;
-        if (dirty && !entry.source.readOnly) {
+        if ((dirty || entry.needsConfirmation) && !entry.source.readOnly) {
           entry.draftRevision++;
           changed(entry);
           scheduleDraft(entry);
@@ -235,7 +268,11 @@ function createWorkspace(surface) {
         status(entry, "readonly");
       } else if (Number.isSafeInteger(data.revision) && data.bytes instanceof ArrayBuffer
         && data.bytes.byteLength && data.bytes.byteLength <= MAX_OFFICE_BYTES) {
-        entry.snapshot = { bytes: data.bytes, generation: data.revision };
+        const target = entry.source.saveOriginal && !data.copy ? "original" : "copy";
+        entry.snapshot = {
+          target, bytes: data.bytes, generation: data.revision, revision: ++entry.draftRevision,
+          requestId: crypto.randomUUID(),
+        };
         entry.lastWrite = write(entry, entry.snapshot);
       } else {
         reportError(entry, "saveError", "Invalid PDF save data.");
@@ -326,6 +363,7 @@ function createWorkspace(surface) {
           if (selected === entry) activateSelected();
         },
         retrySave: () => save(entry),
+        saveCopy: () => save(entry, true),
         close() {
           records.delete(entry.key);
           entry.draftTimer?.cancel();

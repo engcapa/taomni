@@ -379,10 +379,10 @@ index b489a0a..2844804 100644
              .collect();
          #[cfg(not(target_arch = "wasm32"))]
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
-index 3338b81..ca87c64 100644
+index 3338b81..8d5876c 100644
 --- a/crates/ui-egui/src/control/requests.rs
 +++ b/crates/ui-egui/src/control/requests.rs
-@@ -39,6 +39,43 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
+@@ -39,6 +39,48 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
              }
              Ok(state)
          }
@@ -413,7 +413,12 @@ index 3338b81..ca87c64 100644
 +            if method == "taoffice.close" {
 +                app.close_tab(index);
 +            } else if method == "taoffice.save" {
-+                if !app.save_view(ctx, index, crate::SaveTarget::InPlace) {
++                let target = if p.get("copy").and_then(Value::as_bool) == Some(true) {
++                    crate::SaveTarget::As
++                } else {
++                    crate::SaveTarget::InPlace
++                };
++                if !app.save_view(ctx, index, target) {
 +                    return Err("Could not save this PDF".into());
 +                }
 +            } else {

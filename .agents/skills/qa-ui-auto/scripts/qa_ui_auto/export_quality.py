@@ -14,6 +14,7 @@ VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-
 EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
     "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
     "pdfcraft-reordered-review", "pdfcraft-single-page-review",
+    "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions",
     "craft-document-pdf", "deckcraft-edited-pdf",
 }
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
@@ -101,6 +102,14 @@ def raster_grid_pixels(image):
 
 
 def inspect_quality(path, kind):
+    contacts = {
+        "pdfcraft-protected-form": "Protected contact",
+        "pdfcraft-recovered-form": "Contact from encrypted draft",
+        "pdfcraft-form-revisions": "Second revision",
+    }
+    if kind in contacts:
+        from .pdf_review_quality import inspect_form
+        return inspect_form(path, contacts[kind], protected=kind != "pdfcraft-form-revisions")
     if kind in {"pdfcraft-reordered-review", "pdfcraft-single-page-review"}:
         from .pdf_review_quality import inspect
         return inspect(path, reordered=kind == "pdfcraft-reordered-review")

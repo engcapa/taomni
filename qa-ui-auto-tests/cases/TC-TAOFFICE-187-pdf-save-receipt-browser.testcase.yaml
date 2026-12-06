@@ -56,6 +56,7 @@ steps:
     filename: report - copy.pdf
     artifact: pdfcraft-inserted-page
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_no_runtime_errors: null
 - click: '[data-testid="side-tab-explorer"]'
 - fail_next_craft_runtime: null
@@ -93,23 +94,24 @@ verification:
     ui_standard: [UI-DLG-06]
     requirement: The close decision can retain the page edit for recovery and export in a later editor session.
     actions: [29, 32, 38, 40]
-    results: [33, 37, 39, 41]
+    results: [33, 37, 39, 41, 43]
     checkpoints:
     - {step: 33, expectation: The first editor closes after receiving the draft acknowledgement.}
     - {step: 37, expectation: The recovery prompt initially focuses read-only preview.}
     - {step: 39, expectation: The recovered document retains unsaved changes.}
     - {step: 41, expectation: The recovered copy retains the appended blank page and the original page order.}
+    - {step: 43, expectation: Exporting the recovered draft leaves the source bytes unchanged.}
   - id: pdf-runtime-retry
     ui_standard: [UI-BTN-03, UI-FBK-02, UI-FBK-03]
     requirement: A failed shared PDF runtime reports the open error and starts a usable replacement with keyboard retry.
-    actions: [45, 46, 49, 51]
-    results: [48, 50, 52, 53, 54]
+    actions: [46, 47, 50, 52]
+    results: [49, 51, 53, 54, 55]
     checkpoints:
-    - {step: 48, expectation: The open error explains what failed.}
-    - {step: 50, expectation: Copy error details reports the clipboard result to the user.}
-    - {step: 52, expectation: Enter on Retry opens the original PDF in the replacement canvas.}
-    - {step: 53, expectation: There is one PDF canvas after retry.}
-    - {step: 54, expectation: Opening the PDF clears the failure notice.}
+    - {step: 49, expectation: The open error explains what failed.}
+    - {step: 51, expectation: Copy error details reports the clipboard result to the user.}
+    - {step: 53, expectation: Enter on Retry opens the original PDF in the replacement canvas.}
+    - {step: 54, expectation: There is one PDF canvas after retry.}
+    - {step: 55, expectation: Opening the PDF clears the failure notice.}
   visual:
   - {check: Selected PDF and close decision, method: automated, reason: Tracks the visible editor and the actual download triggered from the active document.}
   native:

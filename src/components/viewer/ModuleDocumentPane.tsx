@@ -29,6 +29,7 @@ import "./moduleDocument.css";
 /** The renderer receives operations bound to this document, never a general path reader. */
 export interface ModuleDocumentInput {
   pdfSurface?: HTMLDivElement | null;
+  recoveryOpen?: boolean;
   document: {
     name: string;
     extension: string;
@@ -279,7 +280,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
         setRecovery(undefined);
       }} />}
     {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
-      active={active} componentProps={pdfSurface !== undefined && slug === "taoffice-pdf" ? { ...input, pdfSurface } : input} unavailableActions={systemAction}
+      active={active} componentProps={slug === "taoffice-pdf" ? { ...input, pdfSurface, recoveryOpen: !!recovery } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
       : loading || enabled ? <span role="status">{label("正在打开文档…", "Opening document…")}</span>
       : <div className="module-document-empty" data-testid="document-module-state">

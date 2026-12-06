@@ -32,7 +32,7 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
       event.preventDefault();
       event.stopImmediatePropagation();
       const key = activeKey;
-      if (!event.repeat && key) api().execute("file.save", {}).catch((error) => {
+      if (!event.repeat && key) api().execute("file.save_as", {}).catch((error) => {
         port.postMessage({ type: "saveFailure", key, message: String(error) });
       });
     }, true);
@@ -40,7 +40,7 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
       const [doc, revision] = String(detail.id).split(":").map(Number);
       const key = ids.get(doc);
       if (key && Number.isSafeInteger(revision)) {
-        port.postMessage({ type: "savedBytes", key, revision, bytes: detail.bytes }, [detail.bytes]);
+        port.postMessage({ type: "savedBytes", key, revision, copy: detail.saveAs === true, bytes: detail.bytes }, [detail.bytes]);
       }
     });
     canvas.addEventListener("pdfcraft:document-states", ({ detail }) => {
@@ -68,7 +68,7 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
         await applyCraftLanguage("pdfcraft", api(), data.languages);
         return;
       }
-      const command = (name, doc) => api().request("taoffice." + name, { doc });
+      const command = (name, doc, options) => api().request("taoffice." + name, { doc, ...options });
       if (data.type === "open") return open(data.key, data);
       if (data.type === "unlock") {
         const file = locked.get(data.key);
@@ -100,7 +100,7 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
           canvas.removeEventListener("pdfcraft:draft-snapshot", capture);
         }
       } else if (data.type === "activate" || data.type === "save") {
-        await command(data.type, data.doc);
+        await command(data.type, data.doc, data.type === "save" ? { copy: data.copy === true } : undefined);
         if (data.type === "activate") {
           activeKey = data.key;
           enableDocumentOpen(data.canOpen);

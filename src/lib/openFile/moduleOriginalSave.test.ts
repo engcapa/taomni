@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { usesEditLease, usesOriginalSave } from "./moduleOriginalSave";
 
+describe("PDF document leases", () => {
+  it("enables PdfCraft original saves after the copy-only versions", () => {
+    expect(usesOriginalSave("taoffice-pdf", "0.3.19", "pdf")).toBe(true);
+    expect(usesOriginalSave("taoffice-pdf", "0.3.34", "pdf")).toBe(false);
+    expect(usesEditLease("taoffice-pdf", "0.3.34", "pdf")).toBe(true);
+    expect(usesOriginalSave("taoffice-pdf", "0.3.35", "pdf")).toBe(true);
+    expect(usesOriginalSave("taoffice-pdf", "0.3.35-rc.1", "pdf")).toBe(false);
+  });
+});
+
 describe("Project document leases", () => {
   it("enables original saves for MPPX with Project 0.6.6", () => {
     expect(usesOriginalSave("taoffice-project", "0.6.6", "mppx")).toBe(true);
