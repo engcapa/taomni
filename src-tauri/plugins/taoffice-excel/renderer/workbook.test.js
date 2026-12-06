@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
-import { cellKey, columnName, moveInSheet, openWorkbook, tsv } from "./workbook.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cellKey, columnName, moveInSheet, openWorkbook, readWorkbookWindow, tsv } from "./workbook.js";
+
+afterEach(() => vi.useRealTimers());
 
 describe("Excel workbook renderer", () => {
   it("addresses cells through XFD and clamps keyboard movement at the worksheet edge", () => {
@@ -34,6 +36,35 @@ describe("Excel workbook renderer", () => {
     await expect(openWorkbook(api, source, "id", signal)).resolves.toEqual({ sheets: ["Orders"] });
     const format = extension.length < 4 || extension === "xlsb" ? { format: extension.toLowerCase() } : {};
     expect(api.invoke.mock.calls[0]).toEqual(["workbook/begin", { id: "id", size: 8, ...format }, { signal }]);
-    expect(api.invoke.mock.calls.at(-1)).toEqual(["workbook/open", { id: "id" }, { signal }]);
+    expect(api.invoke.mock.calls.at(-1)).toEqual([
+      "workbook/open", { id: "id", ...(format.format ? { background: true } : {}) }, { signal },
+    ]);
+  });
+
+  it("polls the same viewport and returns the completed window", async () => {
+    vi.useFakeTimers();
+    const window = { cells: [{ value: "Far corner" }] };
+    const api = { invoke: vi.fn().mockResolvedValueOnce({ pending: true }).mockResolvedValueOnce(window) };
+    const request = { id: "book", sheet: "Orders", row: 32, column: 12, sequence: 4 };
+    const signal = new AbortController().signal;
+    const reading = readWorkbookWindow(api, request, signal);
+    await vi.runAllTimersAsync();
+    await expect(reading).resolves.toBe(window);
+    expect(api.invoke.mock.calls).toEqual([
+      ["workbook/sheet", request, { signal }],
+      ["workbook/sheet", request, { signal }],
+    ]);
+  });
+
+  it("stops polling an aborted viewport before issuing another RPC", async () => {
+    vi.useFakeTimers();
+    const api = { invoke: vi.fn().mockResolvedValue({ pending: true }) };
+    const controller = new AbortController();
+    const reading = readWorkbookWindow(api, { id: "book", sequence: 1 }, controller.signal);
+    const rejected = expect(reading).rejects.toMatchObject({ name: "AbortError" });
+    controller.abort();
+    await vi.runAllTimersAsync();
+    await rejected;
+    expect(api.invoke).toHaveBeenCalledOnce();
   });
 });

@@ -1,6 +1,8 @@
 """Provide the real QA workbook and its corresponding browser RPC fixture."""
 import hashlib
+from io import BytesIO
 import json
+from zipfile import ZipFile
 
 
 def fixtures(assets, values, forecast=False):
@@ -38,6 +40,29 @@ def fixtures(assets, values, forecast=False):
         "hash": digest, "sheets": {"Totals": sheet(35, 13, totals), "Inventory": sheet(2, 5 if forecast else 3, inventory)},
     }, ensure_ascii=False)
     return {name: data, "broken.xlsx": b"This is not an Excel workbook."}
+
+
+def recovery_fixture(assets, values):
+    """Retain the quarterly formulas in a workbook eligible for in-place saves."""
+    output = BytesIO()
+    omitted = {"xl/tables/table1.xml", "xl/worksheets/_rels/sheet1.xml.rels"}
+    with ZipFile(assets / "quarterly.xlsx") as source, ZipFile(output, "w") as target:
+        for part in source.infolist():
+            name = part.filename
+            if name in omitted:
+                continue
+            data = source.read(part)
+            if name == "xl/worksheets/sheet1.xml":
+                data = data.replace(b'<tableParts count="1"><tablePart r:id="rId1"/></tableParts>', b'')
+            elif name == "[Content_Types].xml":
+                data = data.replace(
+                    b'<Override PartName="/xl/tables/table1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>',
+                    b'',
+                )
+            target.writestr(part, data)
+    workbook = output.getvalue()
+    values["taoffice_workbook_sha"] = hashlib.sha256(workbook).hexdigest()
+    return {"quarterly.xlsx": workbook}
 
 
 def legacy_fixtures(assets, values):

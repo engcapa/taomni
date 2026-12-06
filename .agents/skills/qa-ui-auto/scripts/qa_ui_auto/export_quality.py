@@ -14,6 +14,7 @@ VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-
 EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
     "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
     "pdfcraft-reordered-review", "pdfcraft-single-page-review",
+    "craft-document-pdf", "deckcraft-edited-pdf",
 }
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
 EXPORT_KINDS |= RASTER_EDIT_KINDS
@@ -116,6 +117,18 @@ def inspect_quality(path, kind):
         if len(pages) != 3 or "Quarterly report" not in pages[0] or pages[1] or "Revenue by region" not in pages[2]:
             raise StepError(f"Unexpected PDF pages after insertion: {pages}")
         return {"pages": pages}
+    if kind in {"craft-document-pdf", "deckcraft-edited-pdf"}:
+        from pypdf import PdfReader
+        pages = PdfReader(path, strict=True).pages
+        has_content = []
+        for page in pages:
+            contents = page.get_contents()
+            has_content.append(contents is not None and bool(contents.get_data().strip()))
+        if kind == "deckcraft-edited-pdf" and (len(pages) != 3 or not has_content[0]):
+            raise StepError(f"Expected three slide pages and original slide content, found {len(pages)} pages.")
+        if not any(has_content):
+            raise StepError("The exported PDF has no page content.")
+        return {"pages": len(pages), "pagesWithContent": sum(has_content)}
     if kind in RASTER_EDIT_KINDS:
         return inspect_raster_copy(path, kind)
     if kind == "project-schedule-xlsx":

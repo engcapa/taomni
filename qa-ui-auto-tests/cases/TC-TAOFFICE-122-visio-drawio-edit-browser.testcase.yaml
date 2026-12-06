@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-visio, file-open, ui-contract, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-06, UI-FOC-02, UI-FND-14, UI-PAT-10]
+ui_standard: [UI-FND-03a, UI-PAT-15, UI-OTH-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02, UI-FND-14, UI-PAT-10, UI-FBK-02, UI-MNU-01]
 timeout_sec: 315
 steps:
 - open: ${cfg.app.base_url}
@@ -64,16 +64,60 @@ steps:
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
 - click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> [title^="Undo"]'
 - wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="false"]'
-- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="File"'
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu'
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> [role="menuitem"]:visible >> text="File"'
 - hover: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Export as"'
 - click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text=/^VSDX/'
 - eval_readonly:
     expression: document.querySelector('dialog[open] select')?.value === "vsdx"
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-drawio-canvas"]'
+- click: {selector: '[data-testid="taoffice-drawio-canvas"]', position: {x: 33, y: 195}}
+- wait_for: '[data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- assert_text: {selector: '[data-testid="taoffice-drawio-language-pending"]', contains: 保存或撤销当前更改}
+- assert_attribute: {selector: '[data-testid="taoffice-drawio-canvas"]', name: title, equals: draw.io diagram editor}
+- press: {selector: '[data-testid="taoffice-drawio-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-drawio-canvas"][title="draw.io 图形编辑器"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"][data-dirty="false"]', timeout_sec: 45}
+- assert_attribute: {selector: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu', name: aria-label, equals: 主菜单}
+- click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu'
+- assert_visible: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> [role="menuitem"] >> text="文件"'
+- press: {selector: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu', key: Escape}
+- assert_not_visible: '[data-testid="taoffice-drawio-language-pending"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- wait_for: {selector: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu[aria-label="Main menu"]', timeout_sec: 45}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-damaged.drawio"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-error"]', contains: Could not read this draw.io diagram}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="visio-conflict.drawio"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
+- dblclick: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Routing intake"'
+- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .mxCellEditor', value: Release intake}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .geDiagramContainer', position: {x: 520, y: 280}}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- replace_preview_file_fixture: {file: visio-conflict.drawio, copy_from: visio-external.drawio}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
+- press: Enter
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-readonly"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Disk intake"', timeout_sec: 45}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="visio-conflict.drawio"] [data-testid="viewer-tab-dirty"]'
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-save"]', key: Enter}
+- wait_for: '[data-testid="taoffice-document-save-conflict"]'
+- assert_download:
+    trigger: '[data-testid="taoffice-document-conflict-copy"]'
+    filename: visio-conflict - copy.drawio
+    artifact: visio-drawio-edit
+- wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-save"]'
+- assert_visible: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-dirty="true"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/visio-conflict.drawio', sha256: '${fixture.taoffice_drawio_external_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -93,18 +137,18 @@ verification:
   - id: document-formats
     ui_standard: [UI-DLG-06, UI-FOC-02, UI-OTH-03, UI-PAT-15]
     requirement: Save As defaults to draw.io, explicitly selected VSDX makes an editable copy, and the Save shortcut commits the original.
-    actions: [26, 28, 30, 33, 34, 37, 49, 50, 51, 53]
+    actions: [26, 28, 30, 33, 34, 37, 49, 50, 51, 52, 54]
     checkpoints:
     - {step: 27, expectation: Opening the format dialog moves focus to its selector.}
     - {step: 29, expectation: Escape returns focus to Save as.}
     - {step: 31, expectation: The default copy has the draw.io suffix and keeps the actual graph.}
     - {step: 32, expectation: Saving a copy preserves the source bytes.}
-    - {step: 35, expectation: Explicit VSDX export produces editable parts.}
+    - {step: 35, expectation: Explicit VSDX export produces editable parts and preserves the relative connector label position.}
     - {step: 36, expectation: Converting keeps the source edits dirty.}
     - {step: 38, expectation: The commit acknowledgement clears the dirty state.}
-    - {step: 52, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}
-    - {step: 54, expectation: Cancelling the export returns focus to the originating editor.}
-    results: [27, 29, 31, 32, 35, 36, 38, 52, 54]
+    - {step: 53, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}
+    - {step: 55, expectation: Cancelling the export returns focus to the originating editor.}
+    results: [27, 29, 31, 32, 35, 36, 38, 53, 55]
   - id: editor-appearance-and-undo
     ui_standard: [UI-FND-14, UI-FND-03a, UI-PAT-10]
     requirement: Theme changes keep the editor open, and undoing a new shape restores the saved state.
@@ -116,6 +160,33 @@ verification:
     - {step: 46, expectation: Clicking a palette shape changes the diagram.}
     - {step: 48, expectation: Undo returns to the saved graph and clears the dirty flag.}
     results: [41, 43, 44, 46, 48]
+  - id: language-after-save
+    ui_standard: [UI-FBK-02, UI-MNU-01]
+    requirement: A language change waits for the current edit to be saved and reopens the saved diagram in the selected language.
+    actions: [56, 59, 62, 66, 68, 71]
+    results: [60, 61, 64, 65, 67, 69, 72]
+    checkpoints:
+    - {step: 60, expectation: The requested language waits for the dirty draft.}
+    - {step: 61, expectation: The live draft retains its editor until save.}
+    - {step: 64, expectation: The saved diagram reloads.}
+    - {step: 65, expectation: The menu button uses the chosen Chinese language.}
+    - {step: 67, expectation: Opening the menu shows the translated File category.}
+    - {step: 69, expectation: The language notice clears after the switch.}
+    - {step: 72, expectation: The same diagram can switch back to English.}
+  - id: save-conflict
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
+    requirement: A save conflict offers the current disk diagram read-only and can write a separate copy of the still-dirty draft.
+    actions: [80, 84, 87, 90, 92, 94]
+    results: [86, 88, 89, 91, 94, 96, 97, 98]
+    checkpoints:
+    - {step: 86, expectation: The read-only action has initial focus.}
+    - {step: 88, expectation: The disk diagram opens read-only.}
+    - {step: 89, expectation: The disk diagram shows its distinct label.}
+    - {step: 91, expectation: Closing the disk view returns to the dirty original tab.}
+    - {step: 94, expectation: Independent parsing confirms the downloaded draft has the edit and both pages.}
+    - {step: 96, expectation: The conflict dialog restores focus to the originating Save button.}
+    - {step: 97, expectation: The source draft is still dirty.}
+    - {step: 98, expectation: The file at the original path still has the external bytes.}
   visual:
   - {check: Classic editor surface, method: automated, reason: Checks the shape library and two drawn pages in the opaque frame.}
   native:

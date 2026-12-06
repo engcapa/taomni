@@ -35,7 +35,8 @@ impl DocumentEdits {
                     operations: write.operations,
                     candidate: &write.bytes,
                 },
-                (matches!(session.kind, DocumentKind::Pdf) && !write.unencrypted_pdf)
+                (matches!(session.kind, DocumentKind::Pdf)
+                    && (!session.original_write || !write.unencrypted_pdf))
                     .then_some(vault),
                 || session.active.load(Ordering::Acquire),
             )

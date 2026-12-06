@@ -11,6 +11,7 @@ pub(crate) mod document_draft_store;
 pub(crate) mod document_picture;
 mod document_target;
 pub(crate) mod document_workbook;
+mod document_xml;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod drawio_frame;
 mod filesystem;

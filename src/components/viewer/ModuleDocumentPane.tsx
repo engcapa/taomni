@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
 import type { FileViewerTabInfo } from "../../types";
-import { readSystemFont } from "../../lib/ipc/application";
-import { usesOriginalSave } from "../../lib/openFile/moduleOriginalSave";
+import { readDocumentSystemFont } from "../../lib/openFile/documentSystemFont";
+import { usesEditLease, usesOriginalSave } from "../../lib/openFile/moduleOriginalSave";
 import { fileExtension } from "../../lib/openFile/classifyFile";
 import { documentProvider } from "../../lib/openFile/documentProvider";
 import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
@@ -16,6 +16,7 @@ import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { officeOpenBytes } from "../../lib/openFile/preferences";
 import { openFile } from "../../lib/openFile";
+import { activateDocumentWorkspaceTab } from "../../lib/openFile/openDocumentWorkspace";
 import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocument";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
@@ -35,6 +36,7 @@ export interface ModuleDocumentInput {
     readOnly: boolean;
     maxOpenBytes?: number;
     read: () => Promise<Blob>;
+    readOriginal?: () => Promise<Blob>;
     openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
     readSystemFont?: (family: string) => Promise<ArrayBuffer>;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
@@ -42,6 +44,7 @@ export interface ModuleDocumentInput {
     chooseProjectWorkbook?: () => Promise<File | null>;
     saveOriginal?: DocumentEditLease["commit"];
     openDiskVersion?: () => Promise<void>;
+    revealSaveConflict?: () => void;
     openRecovery?: () => void;
     openDrafts?: () => void;
     drafts?: DocumentEditLease["drafts"];
@@ -65,6 +68,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
   const provider = documentProvider(viewer.path, isDocument, isDocument);
   const slug = provider?.slug ?? "";
   const craftWorkspace = slug === "taoffice-word" || slug === "taoffice-excel" || slug === "taoffice-ppt" || slug === "taoffice-pdf" ? slug : undefined;
+  const conflictWorkspace = slug === "taoffice-visio" ? slug : craftWorkspace;
   const state = usePluginFrontendRegistry(slug || undefined);
   const extension = fileExtension(viewer.path);
   const name = basename(viewer.path);
@@ -119,8 +123,9 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       drafts.add(release);
       return () => { if (drafts.delete(release)) release(); };
     };
+    const canSaveOriginal = declaredWrite && usesOriginalSave(slug, version, extension);
     const initialize = async () => {
-      if (!readOnly && declaredWrite && usesOriginalSave(slug, version, extension)) {
+      if (!readOnly && (canSaveOriginal || declaredDrafts && usesEditLease(slug, version, extension))) {
         try {
           editLease = await openModuleDocumentEdit(originalPath, slug, version, declaredDrafts, maxBytes);
           if (!alive) { editLease.close(); return; }
@@ -132,6 +137,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       }
       if (!alive) return;
       const nativeEdit = editLease;
+      const original = canSaveOriginal && nativeEdit?.originalWrite !== false ? nativeEdit : undefined;
       setEditLease(nativeEdit);
       setInput({
         document: {
@@ -147,16 +153,16 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
           readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
             ? async (family) => {
               ensureCurrent();
-              const bytes = await readSystemFont(family);
+              const bytes = await readDocumentSystemFont(family);
               ensureCurrent();
               return bytes;
             } : undefined,
-          saveOriginal: nativeEdit && ((request) => {
+          saveOriginal: original && ((request) => {
             ensureCurrent();
-            return nativeEdit.commit(request);
+            return original.commit(request);
           }),
           drafts: nativeEdit?.drafts,
-          openRecovery: nativeEdit?.backup && (() => {
+          openRecovery: original?.backup && (() => {
             ensureCurrent();
             setRecovery({ view: "backups", returnFocus: document.activeElement as HTMLElement });
           }),
@@ -168,11 +174,14 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
               setRecovery({ view: "drafts", returnFocus, entries });
             }).catch((reason) => { if (alive) setEditNotice(editDocumentError(reason)); });
           }),
-          openDiskVersion: nativeEdit && (async () => {
+          openDiskVersion: original && (async () => {
             ensureCurrent();
             const observed = await readModuleDocument(path, slug, version, maxBytes);
             ensureCurrent();
             await openReadOnlyDocument(name, new Uint8Array(await observed.arrayBuffer()), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
+          }),
+          revealSaveConflict: conflictWorkspace && (() => {
+            if (!activePane.current) activateDocumentWorkspaceTab(conflictWorkspace, path);
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
           saveCopy: readOnly ? undefined : async (bytes, options) => {
@@ -221,7 +230,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       for (const release of drafts) release();
       drafts.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
 
   useEffect(() => {
     if (!active || !editLease?.drafts || discovered.current === editLease) return;
@@ -263,11 +272,14 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       openReadOnly={async (blob) => openReadOnlyDocument(name, new Uint8Array(await blob.arrayBuffer()),
         label("草稿，只读", "Draft, read only"))}
       resume={(blob, recovered) => {
-        setInput((current) => current && { document: { ...current.document, read: async () => blob, recovered } });
+        setInput((current) => current && { document: {
+          ...current.document, readOriginal: current.document.readOriginal ?? current.document.read,
+          read: async () => blob, recovered,
+        } });
         setRecovery(undefined);
       }} />}
     {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
-      active={active} componentProps={pdfSurface && slug === "taoffice-pdf" ? { ...input, pdfSurface } : input} unavailableActions={systemAction}
+      active={active} componentProps={pdfSurface !== undefined && slug === "taoffice-pdf" ? { ...input, pdfSurface } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
       : loading || enabled ? <span role="status">{label("正在打开文档…", "Opening document…")}</span>
       : <div className="module-document-empty" data-testid="document-module-state">

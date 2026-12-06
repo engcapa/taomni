@@ -1762,7 +1762,9 @@
 - `[data-testid="taoffice-menu-reading"]` — interactive — F-FILEOPEN-1.taoffice-menu-reading
 - `[data-testid="taoffice-workspace-toolbar"]` — display — F-FILEOPEN-1.taoffice-workspace-toolbar
 - `button.taoffice-diagram-menu` — interactive — F-FILEOPEN-1.taoffice-diagram-menu
+  ↳ `[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu` — alias
 - `[data-testid="taoffice-drawio-editor"]` — display — F-FILEOPEN-1.taoffice-drawio-editor
+  ↳ `[data-testid="taoffice-drawio-editor"][data-ready="true"][data-dirty="false"]` — alias
 - `[data-testid="taoffice-drawio-canvas"]` — display — F-FILEOPEN-1.taoffice-drawio-canvas
 - `[data-testid="taoffice-drawio-save"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save
 - `[data-testid="taoffice-drawio-save-as"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save-as
@@ -1771,6 +1773,8 @@
 - `[data-testid="taoffice-drawio-save-confirm"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save-confirm
 - `[data-testid="taoffice-drawio-save-cancel"]` — interactive — F-FILEOPEN-1.taoffice-drawio-save-cancel
 - `[data-testid="taoffice-drawio-saved"]` — display — F-FILEOPEN-1.taoffice-drawio-saved
+- `[data-testid="taoffice-drawio-language-pending"]` — display — F-FILEOPEN-1.taoffice-drawio-language-pending
+- `[data-testid="taoffice-drawio-resolve-conflict"]` — interactive [optional] — F-FILEOPEN-1.taoffice-drawio-resolve-conflict
 - `[data-testid="taoffice-visio-drawio-error"]` — display — F-FILEOPEN-1.taoffice-visio-drawio-error
 - `[data-testid="taoffice-visio-export-error"]` — display — F-FILEOPEN-1.taoffice-visio-export-error
 - `[data-testid="taoffice-visio-export-pending"]` — display — F-FILEOPEN-1.taoffice-visio-export-pending
@@ -2060,8 +2064,27 @@
 - `[data-testid="taoffice-craft"]` — display — F-FILEOPEN-1.taoffice-craft
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]` — alias
   ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]` — alias
+  ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]` — alias
+  ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"] iframe` — alias
+  ↳ `.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe` — alias
 - `[data-testid="document-original-save-notice"]` — display — F-FILEOPEN-1.document-original-save-notice
 - `[data-testid="taoffice-craft-copy"]` — interactive — F-FILEOPEN-1.taoffice-craft-copy
+- `[data-testid="taoffice-craft-conversion"]` — display — F-FILEOPEN-1.taoffice-craft-conversion
+- `[data-testid="taoffice-craft-copy-only"]` — display — F-FILEOPEN-1.taoffice-craft-copy-only
+- `[data-testid="taoffice-craft-save-conversion"]` — interactive — F-FILEOPEN-1.taoffice-craft-save-conversion
+- `[data-testid="taoffice-craft-conversion-output"]` — display — F-FILEOPEN-1.taoffice-craft-conversion-output
+- `[data-testid="taoffice-craft-retry"]` — interactive — F-FILEOPEN-1.taoffice-craft-retry
+- `[data-testid="taoffice-craft-status"]` — display — F-FILEOPEN-1.taoffice-craft-status
+- `[data-testid="taoffice-craft-draft-status"]` — display [optional] — F-FILEOPEN-1.taoffice-craft-draft-status
+- `[data-testid="taoffice-craft-export-error"]` — display [optional] — F-FILEOPEN-1.taoffice-craft-export-error
+- `[data-testid="taoffice-craft-copy-export-error"]` — interactive [optional] — F-FILEOPEN-1.taoffice-craft-copy-export-error
+- `[data-testid="taoffice-craft-dismiss-export-error"]` — interactive [optional] — F-FILEOPEN-1.taoffice-craft-dismiss-export-error
+- `[data-testid="taoffice-pdf-notice"]` — display — F-FILEOPEN-1.taoffice-pdf-notice
+  ↳ `[data-testid="taoffice-pdf-notice"][data-kind="open"]` — alias
+- `[data-testid="taoffice-pdf-notice"] [role="status"]` — display — F-FILEOPEN-1.taoffice-pdf-notice-copy-status
+- `[data-testid="taoffice-pdf-retry-action"]` — interactive — F-FILEOPEN-1.taoffice-pdf-retry-action
+- `[data-testid="taoffice-pdf-copy-error"]` — interactive — F-FILEOPEN-1.taoffice-pdf-copy-error
+- `[data-testid="taoffice-pdf-dismiss-error"]` — interactive [optional] — F-FILEOPEN-1.taoffice-pdf-dismiss-error
 - `[data-testid="taoffice-craft-resolve-conflict"]` — interactive — F-FILEOPEN-1.taoffice-craft-resolve-conflict
 - `[data-testid="taoffice-document-save"]` — interactive — F-FILEOPEN-1.taoffice-document-save
 - `[data-testid="taoffice-document-save-conflict"]` — display — F-FILEOPEN-1.taoffice-document-save-conflict

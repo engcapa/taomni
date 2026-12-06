@@ -1,6 +1,6 @@
 import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
 
-import { legacyWorkbookFormat, openWorkbook, ROWS, COLUMNS } from "./workbook.js";
+import { legacyWorkbookFormat, openWorkbook, readWorkbookWindow, ROWS, COLUMNS } from "./workbook.js";
 import { Worksheet } from "./Worksheet.jsx";
 import { useWorkbookEdits } from "./useWorkbookEdits.js";
 import styles from "./workbook.css?inline";
@@ -15,6 +15,7 @@ export default function CompatibilityWorkbook({ document: source, active, api, f
   const prefix = useId();
   const sheetButtons = useRef([]);
   const positions = useRef(new Map());
+  const viewportSequence = useRef(0);
   const [retry, setRetry] = useState(0);
   const [book, setBook] = useState(null);
   const [sheetIndex, setSheetIndex] = useState(0);
@@ -42,7 +43,7 @@ export default function CompatibilityWorkbook({ document: source, active, api, f
     setCursor(ORIGIN);
     positions.current.clear();
     void openWorkbook(api, source, id, controller.signal).then(({ sheets }) => {
-      if (!controller.signal.aborted) setBook({ id, sheets });
+      if (!controller.signal.aborted) setBook({ id, sheets, legacy: Boolean(legacyWorkbookFormat(source.extension)) });
     }).catch((error) => {
       if (!controller.signal.aborted) setFailure(error.message ?? String(error));
       close();
@@ -58,14 +59,16 @@ export default function CompatibilityWorkbook({ document: source, active, api, f
     const controller = new AbortController();
     const edits = editor.edits;
     setCalculationError("");
-    void api.invoke("workbook/sheet", { id: book.id, sheet, row, column, edits: [...edits.values()] }, { signal: controller.signal })
+    const request = { id: book.id, sheet, row, column };
+    if (book.legacy) request.sequence = ++viewportSequence.current;
+    void readWorkbookWindow(api, { ...request, edits: [...edits.values()] }, controller.signal)
       .then((window) => { if (!controller.signal.aborted) setRange({ sheet, edits, start: { row, column }, window }); })
       .catch(async (error) => {
         if (controller.signal.aborted) return;
         if (!edits.size) { setFailure(error.message ?? String(error)); return; }
         setCalculationError(error.message ?? String(error));
         try {
-          const window = await api.invoke("workbook/sheet", { id: book.id, sheet, row, column }, { signal: controller.signal });
+          const window = await readWorkbookWindow(api, request, controller.signal);
           if (!controller.signal.aborted) setRange({ sheet, edits, start: { row, column }, window });
         } catch (failure) {
           if (!controller.signal.aborted) setFailure(failure.message ?? String(failure));
@@ -113,7 +116,7 @@ export default function CompatibilityWorkbook({ document: source, active, api, f
         {label("用系统应用打开", "Open in system app")}
       </button>
     </div> : <>
-      {book && legacyWorkbookFormat(source.extension) && <p className="taoffice-excel-feedback" data-testid="taoffice-excel-readonly">
+      {book?.legacy && <p className="taoffice-excel-feedback" data-testid="taoffice-excel-readonly">
         {label("只读预览", "Read-only preview")}
       </p>}
       {book && <WorkspaceFileSlot />}

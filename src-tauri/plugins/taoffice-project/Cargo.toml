@@ -1,6 +1,6 @@
 [package]
 name = "taomni-plugin-taoffice-project"
-version = "0.6.3"
+version = "0.6.5"
 edition = "2024"
 rust-version = "1.94"
 publish = false

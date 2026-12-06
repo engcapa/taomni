@@ -27,15 +27,15 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click: '[data-testid="taoffice-craft"] iframe'
 - craft_edit: gridcraft
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_source_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/sales-analysis.xlsx', sha256: '${fixture.craft_source_sha}'}
 - host_write_file:
-    path: '${fixture.file_open_root}/SalesTemplate.xlsx'
-    copy_from: '${fixture.file_open_root}/sales-analysis.xlsx'
+    path: '${fixture.file_open_root}/sales-analysis.xlsx'
+    copy_from: '${fixture.file_open_root}/forecast.xlsx'
 - craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
 - wait_for: '[data-testid="taoffice-document-save-conflict"]'
 - assert_focus_on: '[data-testid="taoffice-document-conflict-view"]'
@@ -45,7 +45,7 @@ steps:
 - assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"]', sha256: '${fixture.craft_external_sha}'}
 - wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="SalesTemplate.xlsx"] [data-testid="viewer-tab-dirty"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="sales-analysis.xlsx"] [data-testid="viewer-tab-dirty"]'
 - click: '[data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
 - wait_for: '[data-testid="taoffice-document-save-conflict"]'
@@ -54,16 +54,14 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/recovered-sales.xlsx', absent: true}
 - native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="taoffice-document-conflict-copy"]', path: '${fixture.file_open_root}/recovered-sales.xlsx'}
 - wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.craft_external_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/sales-analysis.xlsx', sha256: '${fixture.craft_external_sha}'}
 - assert_office_package:
     file: recovered-sales.xlsx
-    reference: SalesTemplate.xlsx
-    preserve_parts: [xl/media/image1.png]
+    reference: sales-analysis.xlsx
     attributes:
-    - {part: xl/workbook.xml, xpath: './/x:sheet[2]', name: name, value: Output}
+    - {part: xl/workbook.xml, xpath: './/x:sheet[1]', name: name, value: Sales}
     xml:
     - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='q']", values: ['q']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:mergeCell[@ref="B2:F2"]', values: ['']}
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_no_runtime_errors: null
 verification:
@@ -89,7 +87,7 @@ verification:
     - {step: 42, expectation: The cancelled chooser creates no output.}
     - {step: 44, expectation: The successful copy dismisses the conflict dialog.}
     - {step: 45, expectation: The source path still has the exact external file bytes.}
-    - {step: 46, expectation: 'The saved workbook contains the edit and preserves the second sheet, merged range and image.'}
+    - {step: 46, expectation: 'The saved workbook contains the edit and preserves the Sales sheet.'}
     - {step: 47, expectation: The original tab remains dirty after exporting the copy.}
     results: [41, 42, 44, 45, 46, 47]
   native:

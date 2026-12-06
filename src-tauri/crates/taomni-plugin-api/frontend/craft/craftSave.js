@@ -1,11 +1,11 @@
 // Each save belongs to the document handle supplied by the host. A name from
 // the sandbox can select Save As, but never supplies a native write path.
-export function craftSaveTarget(source, editor, message) {
+export function craftSaveTarget(source, editor, message, copyOnly = false) {
   if (source.readOnly || !source.saveCopy) throw new Error("This document is read-only.");
   if (!message.name?.toLowerCase().endsWith("." + editor.extension) || message.exported) {
     throw new Error("Choose the current document format to save.");
   }
-  if (message.saveAs || message.name !== source.name || source.extension !== editor.extension || editor.extension === "pdf") {
+  if (copyOnly || message.saveAs || message.name !== source.name || source.extension !== editor.extension || editor.extension === "pdf") {
     return "copy";
   }
   if (!source.saveOriginal) throw new Error("Original save is unavailable. Use Save As to keep your edits.");
@@ -21,4 +21,18 @@ export async function writeCraftSnapshot(source, snapshot) {
     throw new Error("The host could not confirm this save.");
   }
   return source.name;
+}
+import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
+
+
+export async function writeCraftExport(source, { name, bytes }) {
+  if (source.readOnly || !source.saveCopy || !source.copyExtensions?.includes("pdf") ||
+    typeof name !== "string" || !/\.pdf$/i.test(name)) {
+    throw new Error("PDF export is unavailable for this document.");
+  }
+  if (!(bytes instanceof ArrayBuffer) || bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
+    new TextDecoder().decode(new Uint8Array(bytes, 0, 5)) !== "%PDF-") {
+    throw new Error("The editor did not return a valid PDF.");
+  }
+  return source.saveCopy(new Uint8Array(bytes), { extension: "pdf" });
 }

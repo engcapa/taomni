@@ -9,7 +9,7 @@ export function connectPdfWorkspace(init) {
     const enableDocumentOpen = connectCraftDocumentOpen(port);
     const api = () => window.pdfcraft;
     const delay = (ms) => new Promise((done) => setTimeout(done, ms));
-    let ready, queue = Promise.resolve();
+    let ready, activeKey, queue = Promise.resolve();
     const started = new Promise((done) => { ready = done; });
     const ids = new Map();
     const models = new Map();
@@ -26,39 +26,28 @@ export function connectPdfWorkspace(init) {
       return models.get(name).bytes.then((bytes) => new Response(bytes, { status: bytes ? 200 : 404 }));
     };
     canvas.addEventListener("pdfcraft:ready", () => ready());
-    canvas.addEventListener("pdfcraft:failed", (event) => port.postMessage({ type: "failure", message: event.detail.error }));
+    canvas.addEventListener("pdfcraft:failed", (event) => port.postMessage({ type: "startupFailure", message: event.detail.error }));
     window.addEventListener("keydown", (event) => {
       if (event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!event.repeat) api().execute("file.save", {}).catch((error) => port.postMessage({ type: "failure", message: String(error) }));
+      const key = activeKey;
+      if (!event.repeat && key) api().execute("file.save", {}).catch((error) => {
+        port.postMessage({ type: "saveFailure", key, message: String(error) });
+      });
     }, true);
     canvas.addEventListener("pdfcraft:save", ({ detail }) => {
-      const doc = Number(detail.id);
+      const [doc, revision] = String(detail.id).split(":").map(Number);
       const key = ids.get(doc);
-      if (key) port.postMessage({ type: "savedBytes", key, bytes: detail.bytes }, [detail.bytes]);
+      if (key && Number.isSafeInteger(revision)) {
+        port.postMessage({ type: "savedBytes", key, revision, bytes: detail.bytes }, [detail.bytes]);
+      }
     });
-    // PdfCraft emits one aggregate dirty transition. Inspect each document on
-    // edits too, so edits in a second tab acquire their own close guard.
-    let checking = false;
-    let lastState = "";
-    async function inspect() {
-      if (checking || !ids.size) return;
-      checking = true;
-      try {
-        const { documents } = await api().docInspect();
-        const docs = documents.map(({ doc, dirty, revision }) => ({ key: ids.get(doc), dirty, revision })).filter((row) => row.key);
-        const state = JSON.stringify(docs);
-        if (state !== lastState) {
-          lastState = state;
-          port.postMessage({ type: "states", docs });
-        }
-      } finally { checking = false; }
-    }
-    const changed = () => { setTimeout(() => inspect().catch(() => {}), 30); };
-    canvas.addEventListener("pdfcraft:dirty", changed);
-    window.addEventListener("keyup", changed, true);
-    window.addEventListener("pointerup", changed, true);
+    canvas.addEventListener("pdfcraft:document-states", ({ detail }) => {
+      const docs = JSON.parse(detail).map(([doc, revision, dirty]) => ({ key: ids.get(doc), dirty, revision }))
+        .filter((row) => row.key);
+      if (docs.length) port.postMessage({ type: "states", docs });
+    });
     async function perform(data) {
       if (data.type === "start") {
         await init({ module_or_path: data.wasm });
@@ -79,6 +68,8 @@ export function connectPdfWorkspace(init) {
           const added = documents.find((entry) => !before.has(entry.doc) && entry.name === data.name);
           if (added) {
             ids.set(added.doc, data.key);
+            activeKey = data.key;
+            port.postMessage({ type: "states", docs: [{ key: data.key, dirty: added.dirty, revision: added.revision }] });
             return added.doc;
           }
           await delay(100);
@@ -89,9 +80,27 @@ export function connectPdfWorkspace(init) {
       if (data.type === "close") {
         await command("close", data.doc);
         ids.delete(data.doc);
+        if (activeKey === data.key) activeKey = undefined;
+      } else if (data.type === "saveAck") {
+        const confirmed = await api().request("taoffice.confirmSave", { doc: data.doc, revision: data.revision });
+        return confirmed?.clean === true;
+      } else if (data.type === "draftSnapshot") {
+        let bytes;
+        const capture = ({ detail }) => { if (detail.request === data.request) bytes = detail.bytes; };
+        canvas.addEventListener("pdfcraft:draft-snapshot", capture);
+        try {
+          await api().request("taoffice.draftSnapshot", { doc: data.doc, revision: data.revision, request: data.request });
+          if (!(bytes instanceof ArrayBuffer)) throw new Error("The editor did not return a PDF draft.");
+          return bytes;
+        } finally {
+          canvas.removeEventListener("pdfcraft:draft-snapshot", capture);
+        }
       } else if (data.type === "activate" || data.type === "save") {
         await command(data.type, data.doc);
-        if (data.type === "activate") enableDocumentOpen(data.canOpen);
+        if (data.type === "activate") {
+          activeKey = data.key;
+          enableDocumentOpen(data.canOpen);
+        }
       }
     }
     port.onmessage = ({ data }) => {
@@ -101,7 +110,7 @@ export function connectPdfWorkspace(init) {
         return;
       }
       queue = queue.then(() => perform(data)).then(
-        (doc) => port.postMessage({ type: "reply", request: data.request, doc }),
+        (doc) => port.postMessage({ type: "reply", request: data.request, doc }, doc instanceof ArrayBuffer ? [doc] : []),
         (error) => port.postMessage({ type: "reply", request: data.request, message: String(error.message ?? error) }),
       );
     };

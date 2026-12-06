@@ -65,6 +65,14 @@ steps:
 - assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.ods', sha256: '${fixture.taoffice_ods_sha}'}
 - screenshot: legacy-worksheet-browser.png
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.xlsb"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="legacy-orders.xlsb"]'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="legacy-orders.ods"]'
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-title="legacy-orders.xlsb"]'
+- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -100,6 +108,15 @@ verification:
     - {step: 53, expectation: ODS displays the cached result.}
     - {step: 55, expectation: The formula bar displays the ODS formula.}
     results: [44, 49, 53, 55]
+  - id: independent-workbook-tabs
+    requirement: Two open legacy workbooks retain their own cells and selection when the active document changes.
+    actions: [59, 62, 64]
+    results: [60, 61, 63, 65]
+    checkpoints:
+    - {step: 60, expectation: The XLSB opens as the second active workbook.}
+    - {step: 61, expectation: The active workbook shows the XLSB cell.}
+    - {step: 63, expectation: Returning to the ODS restores its selected formula.}
+    - {step: 65, expectation: Returning to the XLSB shows its own value.}
   visual:
   - {check: Read-only status contrast and font size, method: automated, reason: Computed text styles are checked in both themes.}
   native:

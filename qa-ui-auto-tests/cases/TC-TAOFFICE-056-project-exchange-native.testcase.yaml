@@ -91,6 +91,14 @@ verification:
     - {step: 46, expectation: The reopened XML copy shows the edited name.}
     - {step: 47, expectation: The imported start date is preserved.}
     results: [34, 35, 38, 46, 47]
+  - id: signed-conversion-recovery
+    requirement: The signed host releases a rejected import and serves the next conversion and its result.
+    actions: [18, 23]
+    results: [19, 24, 25]
+    checkpoints:
+    - {step: 19, expectation: The damaged transfer is rejected.}
+    - {step: 24, expectation: Opening the valid MPX after the rejection loads a schedule.}
+    - {step: 25, expectation: The next conversion returns the actual dated task.}
   visual:
   - {check: Imported timeline, method: automated, reason: The dated German MPX task has a visible Gantt bar and retains its start date in the reopened copy.}
   native:

@@ -15,6 +15,12 @@ Format reminder: every step is a **single-key map**. Two valid forms:
 
 Placeholders: `${cfg.x.y}` resolves from `qa-ui-auto.config.yaml`; `${env.X}` from environment.
 
+`click_craft_canvas_text: {contains: Post, name: pdf-post-note}` uses native
+input on the unique matching label in a Craft canvas screenshot. It accepts the
+same language and optional region as `assert_craft_canvas_text`. The case
+directory retains the screenshot, crop and OCR data. Verify the result of the
+action in a following step.
+
 ## Navigation & timing
 
 `tao_real_provider_expanded: {scenario: images}` is native-only and requires
@@ -189,7 +195,8 @@ activation is still sent exactly once and all original frame budgets apply.
 | `assert_visible` | selector | Browser/native. Waits for a nonzero layout box and visible CSS visibility; attachment alone is insufficient. |
 | `assert_file_open_bytes` | `{path?\|selector?, remember?, equals?\|sha256?\|absent?, timeout_sec?}` | Browser/native. Requires `file_open_files`; exact UTF-8/SHA256/absence read-only oracle confined to its root or a DOM-observed controlled viewer temp. `remember` retains that observed path for post-close absence. Browser reads IndexedDB VFS; native independently reads host bytes, never viewer IPC. Retains file-open-byte-observations.jsonl. |
 | `replace_preview_file_fixture` | `{file, copy_from}` | Browser only. Replaces an existing file with the exact bytes of another file seeded by `file_open_files` in the same VFS fixture. Models a separate write while an editor holds the original revision. |
-| `assert_download` | `{trigger, filename, contains?: string[], artifact?: export kind}` | Browser only. Clicks the real export control once, waits for an actual Playwright download, retains the file, asserts filename/nonempty/required bytes and records SHA256. Optional artifact independently checks complete 300DPI PDF pages or portable SVG/600DPI Word media. The shared `visio-review-pdf` inspection renders the edited second page of visio-routing.vsdx and checks its size, node positions, fills and visible label width. The `visio-drawio-*` inspections check page sizes, editable cells, connector terminals and waypoints. |
+| `assert_wordcraft_view` | `editor\|file\|view-tab\|reading` | Browser only. Reads the active sandboxed WordCraft canvas state after input and waits for editing, File, the View tab, or reading mode. |
+| `assert_download` | `{trigger, filename, contains?: string[], artifact?: export kind, office?: {xml?, attributes?, slide_count?, slides?}}` | Browser only. Clicks the real export control once, waits for an actual Playwright download, retains the file, asserts filename/nonempty/required bytes and records SHA256. `office` applies the XML and slide checks from `assert_office_package` to the downloaded bytes. Optional `artifact` checks include PDF/Word media quality, the edited Visio PDF page and editable diagrams.net geometry. |
 | `assert_no_runtime_errors` | `null` | Browser/native, all platforms. Fails on uncaught exceptions, unhandled promise rejections, the production React root error diagnostic or `[data-testid="app-crash"]`. Ordinary console warnings and handled service errors remain diagnostic. Browser observations span the case including reloads; native observes the current document, so place a checkpoint before and after reload/navigation. Missing monitoring fails. Saves raw observations in `runtime-errors.jsonl` before asserting, including failures. Does not establish OS process survival by itself; retain functional postconditions and native lifecycle assertions. |
 | `assert_not_visible` | selector | Browser/native. Waits until hidden or absent, including mounted nodes with `display:none` or `visibility:hidden`. Use `wait_for` with `state: detached` when DOM removal is required. |
 | `assert_text` | `{selector, contains, timeout_sec?}` | Polls `text_content` and `data-terminal-text` (xterm canvas fallback). |
@@ -755,7 +762,7 @@ TC-MOBILE-007 also authenticates through real SSH direct-tcpip jump channels (OT
 and encrypted key), and HTTP/SOCKS5/application/independent proxies after locking
 the vault through desktop Settings; the peer independently records routing.
 
-| `assert_export_quality` | `{path, kind: pdf\|docx\|drawio\|drawio-png\|testing-pdf\|testing-docx\|visio-review-pdf\|visio-drawio-all\|visio-drawio-current\|visio-drawio-legacy}` | Native only. Parses the saved artifact. `drawio-png` checks the swimlane fixture's PNG dimensions, node fill and label pixels. `testing-*` checks the reported Markdown export including solid flowchart lines. `visio-review-pdf` applies the same page and shape inspection as the browser download. |
+| `assert_export_quality` | `{path, kind}` | Native only. Parses the saved artifact according to the testcase schema. `craft-document-pdf` checks for a readable PDF with page content. `deckcraft-edited-pdf` also requires three slides and first-page content. `drawio-png` checks PNG dimensions, node fill and label pixels. `testing-*` checks Markdown export including solid flowchart lines. `visio-review-pdf` applies the same page and shape inspection as the browser download. |
 | `assert_office_package` | `{file, xml?: [{part, xpath, values}], slide_count?, slides?: [{index, hidden?, notes?, object_order?, xml?, node_counts?}], attributes?, preserve_parts?, preserve_xml?}` | Native. Read the saved ZIP at the fixture path. Compare exact XML results, OPC relationship-ordered PPTX slides (`p:sldIdLst` + `.rels` for visibility, notes, back-to-front drawing IDs, XML and node counts), selected XML subtrees and streamed SHA-256 of untouched parts with the source document. |
 | `assert_illustrated_picture` | `null`, `metafiles`, `groups` | Browser/native. Verify the inline picture or slide ink, the five mixed-format POI illustrations, or rotated group positions. |
 | `assert_ppt_list_preview` | `null` | Browser/native. Reads the sandbox PNG for the numbered paragraph in the PowerPoint review fixture. Compares dark text pixels in right and left regions and records both counts. |

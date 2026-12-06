@@ -1,6 +1,24 @@
+export async function loadCraftFonts({ families, fallbacks }, loadFamily) {
+  const groups = [...families.map((family) => [family]), ...fallbacks];
+  const loads = new Map();
+  let next = 0;
+  async function loadGroup() {
+    while (next < groups.length) {
+      const group = groups[next++];
+      for (const family of group) {
+        if (!loads.has(family)) loads.set(family, loadFamily(family));
+        if (await loads.get(family)) break;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, groups.length) }, loadGroup));
+}
+
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init, fonts) {
   const canvas = document.querySelector("canvas[data-host=page]");
+  const revisioned = ["gridcraft", "wordcraft", "deckcraft"].includes(app);
+  if (revisioned) canvas.dataset.taofficeDocument = "";
   function connect(event) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
     window.removeEventListener("message", connect);
@@ -35,24 +53,13 @@ export function connectCraft(app, init, fonts) {
       if (started && document.activeElement === document.body) canvas.focus({ preventScroll: true });
     });
     const fontRequests = new Map();
-    const attempted = new Set();
     async function loadFont(family) {
       if (fonts.hasDocumentFont(family)) return true;
-      if (attempted.has(family)) return false;
-      attempted.add(family);
       const bytes = await new Promise((resolve) => {
         fontRequests.set(family, resolve);
         port.postMessage({ type: "font", family });
       });
       return Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
-    }
-    async function loadFonts({ families, fallbacks }) {
-      for (const family of families) await loadFont(family);
-      for (const group of fallbacks) {
-        for (const family of group) {
-          if (await loadFont(family)) break;
-        }
-      }
     }
     let serializing = false;
     let saveCopy = false;
@@ -69,14 +76,13 @@ export function connectCraft(app, init, fonts) {
     }, true);
     function fail(error) { port.postMessage({ type: "error", message: String(error?.message ?? error) }); }
     canvas.addEventListener(app + ":ready", async () => {
-      const expected = file.name;
-      languageReady = true;
-      await updateLanguage();
-      if (fonts) await loadFonts(file.fontPlan);
-      canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
-      file = null;
-      // ready means that the engine accepts bytes. Wait for its active document to change.
       try {
+        const expected = file.name;
+        languageReady = true;
+        await Promise.all([updateLanguage(), fonts && loadCraftFonts(file.fontPlan, loadFont)]);
+        canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
+        file = null;
+        // ready means that the engine accepts bytes. Wait for its active document to change.
         const until = performance.now() + 45000;
         do {
           const api = window[app];
@@ -95,12 +101,31 @@ export function connectCraft(app, init, fonts) {
     });
     canvas.addEventListener(app + ":failed", (e) => fail(e.detail.error));
     canvas.addEventListener(app + ":dirty", (e) => {
-      if (e.detail.dirty) port.postMessage({ type: "edited" });
+      if (!revisioned && e.detail.dirty) port.postMessage({ type: "edited" });
     });
+    canvas.addEventListener(app + ":document-state", (e) => {
+      const { docUid, epoch, dirty } = e.detail;
+      port.postMessage({ type: "documentState", docUid, epoch, dirty });
+    });
+    canvas.addEventListener(app + ":draft-snapshot", ({ detail }) => {
+      const { requestId, docUid, epoch, bytes } = detail;
+      port.postMessage({ type: "draftBytes", requestId, docUid, epoch, bytes }, [bytes]);
+    });
+    for (const view of ["versions", "drafts"]) {
+      canvas.addEventListener("taoffice:recovery-" + view, () => port.postMessage({ type: "recovery", view }));
+    }
     canvas.addEventListener(app + ":save", (e) => {
       const { bytes, name, saveAs, export: exported } = e.detail;
+      const [docUid, epoch] = revisioned && typeof e.detail.id === "string"
+        ? e.detail.id.split(":").map(Number) : [e.detail.docUid, e.detail.epoch];
       const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
-      port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, bytes: buffer }, [buffer]);
+      // A PDF from these editors is always a derived copy. The
+      // pinned hosts differ in whether they mark it as an export.
+      if (revisioned && (exported === true || (typeof name === "string" && /\.pdf$/i.test(name)))) {
+        port.postMessage({ type: "exportDocument", name, bytes: buffer }, [buffer]);
+        return;
+      }
+      port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, docUid, epoch, bytes: buffer }, [buffer]);
     });
     port.onmessage = async ({ data }) => {
       try {
@@ -113,12 +138,30 @@ export function connectCraft(app, init, fonts) {
         } else if (data.type === "start" && !started) {
           started = true;
           enableDocumentOpen(data.canOpen);
+          canvas.toggleAttribute("data-recovery-versions", data.canRestore === true);
+          canvas.toggleAttribute("data-recovery-drafts", data.canRecover === true);
           languages = data.languages;
           file = { name: data.name, bytes: data.bytes, fontPlan: data.fontPlan };
           await init({ module_or_path: data.wasm });
         } else if (data.type === "language") {
           languages = data.languages;
           await updateLanguage();
+        } else if (data.type === "saveAck" && revisioned) {
+          const result = await window[app].execute("taoffice.confirmSave", { docUid: data.docUid, epoch: data.epoch })
+            .catch(() => null);
+          port.postMessage({ type: "saveConfirmed", id: data.id, clean: result?.clean === true });
+        } else if (data.type === "saveCancelled" && app === "deckcraft") {
+          await window[app].execute("taoffice.cancelSave", { docUid: data.docUid, epoch: data.epoch }).catch(() => {});
+        } else if (data.type === "draftSnapshot" && started && revisioned) {
+          const { requestId, docUid, epoch, settle } = data;
+          try {
+            const result = await window[app].execute("taoffice.draftSnapshot", { requestId, docUid, epoch, settle });
+            if (result?.status !== "snapshot") {
+              port.postMessage({ type: "draftUnavailable", requestId, reason: result?.status });
+            }
+          } catch (error) {
+            port.postMessage({ type: "draftUnavailable", requestId, message: String(error?.message ?? error) });
+          }
         } else if (data.type === "save" && started && !serializing) {
           serializing = true;
           try { await window[app].execute("file.save", {}); } finally { serializing = false; }

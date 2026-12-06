@@ -107,6 +107,25 @@ describe("shared viewer lifecycle and close guard", () => {
     expect(save).toHaveBeenCalledTimes(2);
     expect(proceed).toHaveBeenCalledOnce();
   });
+
+  it("hands off a save conflict by dismissing the matching close request without closing the document", async () => {
+    const modulePath = "/document.docx";
+    const proceed = vi.fn();
+    const cancel = vi.fn();
+    const save = vi.fn<Parameters<typeof trackModuleDocumentDraft>[0]["save"]>(async (closing) => {
+      expect(closing?.handOffConflict()).toBe(true);
+      return false;
+    });
+    trackModuleDocumentDraft({ path: modulePath, save, discard: vi.fn() });
+    guardViewerClose([modulePath], proceed, cancel);
+    render(<ViewerCloseDialog />);
+
+    fireEvent.click(screen.getByTestId("viewer-close-save"));
+    await waitFor(() => expect(screen.queryByTestId("viewer-close-dialog")).toBeNull());
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(proceed).not.toHaveBeenCalled();
+    expect(useDocumentStore.getState().moduleDrafts[modulePath]).toBeDefined();
+  });
   it("keeps a recovery draft while closing without writing the host file", async () => {
     render(<><ViewerShell viewer={viewer} /><ViewerCloseDialog /></>);
     await screen.findByTestId("viewer-editor");

@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-pdf, native-boundary, crash-regression]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
-ui_standard: [UI-FOC-02, UI-OTH-03, UI-TAB-03]
+ui_standard: [UI-FOC-02, UI-OTH-03, UI-TAB-03, UI-KEY-02]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -32,22 +32,23 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 # Sticky note from the quick tools. The next click anchors it on page one.
 - craft_canvas_point: {x: 307, y: 224}
-- craft_canvas_point: {x: 546, y: 211}
-- craft_canvas_point: {x: 620, y: 290}
+- click_craft_canvas_text: {name: pdf-sticky-note-tool, contains: sticky note}
+- click_craft_canvas_text: {name: pdf-sticky-note-page, contains: Quarterly report}
 - craft_canvas_paste: Check contract totals
-- craft_canvas_keys: {keys: [Tab, Enter]}
+- click_craft_canvas_text: {name: pdf-post-note, contains: Post}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - screenshot: pdf-sticky-note.png
-# Organize pages, Rotate clockwise, then Move later.
-- craft_canvas_point: {x: 95, y: 277}
+# Organize pages, rotate, then focus the first tile and move it one place later.
+- click_craft_canvas_text: {name: pdf-organize-pages, contains: Organize pages}
 - craft_canvas_point: {x: 63, y: 234}
-- craft_canvas_point: {x: 365, y: 73}
+- craft_canvas_point: {x: 390, y: 230}
+- craft_canvas_keys: {keys: ["Control+["], macos_keys: ["Meta+["]}
 - screenshot: pdf-reordered-pages.png
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/reordered.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/reordered.pdf', kind: pdfcraft-reordered-review}
 # Delete the report appendix after moving it to the first position.
-- craft_canvas_point: {x: 374, y: 237}
+- craft_canvas_point: {x: 390, y: 230}
 - craft_canvas_point: {x: 99, y: 234}
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/reviewed.pdf'}
@@ -70,20 +71,20 @@ verification:
   review: reviewed
   requirements:
   - id: signed-page-and-annotation-commands
-    ui_standard: [UI-FOC-02, UI-OTH-03, UI-TAB-03]
+    ui_standard: [UI-FOC-02, UI-OTH-03, UI-TAB-03, UI-KEY-02]
     requirement: The signed PDF editor retains the sticky note through page assembly and saves both copies to the system-selected paths.
-    actions: [21, 23, 24, 25, 26, 27, 30, 31, 32, 34, 35, 37, 38, 39, 40, 43, 49]
-    results: [28, 36, 41, 42, 44, 50, 52, 53, 54]
+    actions: [21, 23, 24, 25, 26, 27, 30, 31, 32, 33, 35, 36, 38, 39, 40, 41, 44, 50]
+    results: [28, 37, 42, 43, 45, 51, 53, 54, 55]
     checkpoints:
-    - {step: 28, expectation: Posting the focused draft with Tab and Enter marks the PDF dirty.}
-    - {step: 36, expectation: The saved PDF shows the appendix before the annotated page and only the annotated page has intrinsic rotation.}
-    - {step: 41, expectation: The final copy contains the rotated report and its original sticky note.}
-    - {step: 42, expectation: The original retains its checksum.}
-    - {step: 44, expectation: Closing the saved tab releases the PDF canvas.}
-    - {step: 50, expectation: The reopened copy is active under its own filename.}
-    - {step: 52, expectation: Reopening the annotated PDF displays the Comments pane.}
-    - {step: 53, expectation: The reopened Comments pane paints the note text.}
-    - {step: 54, expectation: The route completes without runtime errors.}
+    - {step: 28, expectation: Posting the note anchored on the report page marks the PDF dirty.}
+    - {step: 37, expectation: The page-grid shortcut moves the annotated page after the appendix and only the annotated page has intrinsic rotation.}
+    - {step: 42, expectation: The final copy contains the rotated report and its original sticky note.}
+    - {step: 43, expectation: The original retains its checksum.}
+    - {step: 45, expectation: Closing the saved tab releases the PDF canvas.}
+    - {step: 51, expectation: The reopened copy is active under its own filename.}
+    - {step: 53, expectation: Reopening the annotated PDF displays the Comments pane.}
+    - {step: 54, expectation: The reopened Comments pane paints the note text.}
+    - {step: 55, expectation: The route completes without runtime errors.}
   visual:
   - {check: PDF note and reordered thumbnails, method: automated, reason: Records the canvas and reads the reopened sticky note through OCR.}
   native:

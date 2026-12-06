@@ -1,18 +1,20 @@
 id: TC-TAOFFICE-053
 title: Word converts DOC, ODT and RTF and downloads edited DOCX copies
-description: Preview DOC, ODT and RTF offline, check layout guidance, composition and focus, edit body and table text, and check conversion failure and read-only behavior.
+description: Open DOC, ODT and RTF in WordCraft, edit the body and verify converted DOCX, source bytes and the archive file boundary.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-word, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-BTN-05, UI-FBK-03, UI-FND-03a, UI-FND-04, UI-FND-07a, UI-FOC-02, UI-INP-06, UI-KEY-06]
-timeout_sec: 280
+ui_standard: [UI-BTN-03, UI-FBK-02, UI-FBK-03, UI-FND-03a, UI-FND-04, UI-FND-07a, UI-KEY-04, UI-KEY-06]
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - seed_storage: {key: taomni.uiFontSize, value: '10'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="theme-cycle"]'
 - wait_for: 'html[data-app-theme="light"]'
 - click: '[data-testid="side-tab-explorer"]'
@@ -21,15 +23,11 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-notes.doc"]'
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      /Baseline plan & owners[\s\S]*Keep the next page unchanged\./u.test(document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.textContent) &&
-      document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Ready'
-    timeout_sec: 20
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', contains: complex layouts may change}
-- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', property: font-size, equals: 9px}
-- assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', minimum: 4.5, composite_ancestors: true}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported DOC as DOCX. Complex layouts may change."}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', property: font-size, equals: 9px}
+- assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', minimum: 4.5, composite_ancestors: true}
 - click: '[data-testid="theme-cycle"]'
 - wait_for: 'html[data-app-theme="dark"]'
 - click: '[data-testid="ribbon-settings"]'
@@ -37,162 +35,154 @@ steps:
 - press: {selector: '#ui-font-size-slider', key: End}
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-word"]'
-- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', property: font-size, equals: 17px}
-- assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', minimum: 4.5, composite_ancestors: true}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]', contains: Save DOCX copy}
-- assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="0"]'
-- compose_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', text: 经审核, during_key: Escape}
-- eval_readonly:
-    expression: document.activeElement.matches("[data-word-paragraph]") && document.activeElement.textContent.includes("经审核")
-    expect_truthy: true
-- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', value: Converted DOC review}
-- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Reviewed}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', key: Escape}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]'
-- eval_readonly:
-    expression: >-
-      /Converted DOC review[\s\S]*Keep the next page unchanged\./u.test(document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.textContent) &&
-      document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Reviewed'
-    timeout_sec: 20
+- assert_computed_style: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', property: font-size, equals: 17px}
+- assert_solid_text_contrast: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', minimum: 4.5, composite_ancestors: true}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: {key: Control+Home, macos_key: Meta+Home}
+- press: {key: End, macos_key: Meta+ArrowRight}
+- type: " DOC reviewed"
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_download:
-    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]'
+    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]'
     filename: legacy-notes - copy.docx
-    contains: ['word/document.xml']
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-output"]'
+    office:
+      xml:
+      - {part: word/document.xml, xpath: './/w:body/w:p[1]', values: ["Planning notes DOC reviewed"]}
+      - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners']}
+      - {part: word/document.xml, xpath: './/w:tbl/w:tr[2]/w:tc[2]', values: [Ready]}
+      - {part: word/document.xml, xpath: './/w:body/w:p[last()]', values: ['Keep the next page unchanged.']}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion-output"]', contains: "legacy-notes - copy.docx"}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-notes.doc', sha256: '${fixture.taoffice_word_doc_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-notes.odt"]'
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      /Baseline plan & owners[\s\S]*Keep the next page unchanged\./u.test(document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.textContent) &&
-      document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Ready'
-    timeout_sec: 20
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', contains: complex layouts may change}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]', contains: Save DOCX copy}
-- assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="0"]'
-- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', value: Converted ODT review}
-- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Reviewed}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', key: Escape}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]'
-- eval_readonly:
-    expression: >-
-      /Converted ODT review[\s\S]*Keep the next page unchanged\./u.test(document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.textContent) &&
-      document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Reviewed'
-    timeout_sec: 20
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported ODT as DOCX. Complex layouts may change."}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: {key: Control+Home, macos_key: Meta+Home}
+- press: {key: End, macos_key: Meta+ArrowRight}
+- type: " ODT reviewed"
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_download:
-    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]'
+    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]'
     filename: legacy-notes - copy.docx
-    contains: ['word/document.xml']
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-output"]'
+    office:
+      xml:
+      - {part: word/document.xml, xpath: './/w:body/w:p[1]', values: ["Planning notes ODT reviewed"]}
+      - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners']}
+      - {part: word/document.xml, xpath: './/w:tbl/w:tr[2]/w:tc[2]', values: [Ready]}
+      - {part: word/document.xml, xpath: './/w:body/w:p[last()]', values: ['Keep the next page unchanged.']}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion-output"]', contains: "legacy-notes - copy.docx"}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-notes.odt', sha256: '${fixture.taoffice_word_odt_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-notes.rtf"]'
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      /Baseline plan & owners[\s\S]*Keep the next page unchanged\./u.test(document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.textContent) &&
-      document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Ready'
-    timeout_sec: 20
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-conversion"]', contains: complex layouts may change}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]', contains: Save DOCX copy}
-- assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]'
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', key: Enter}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="0"]'
-- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="1"]', value: Converted RTF review}
-- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Reviewed}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-paragraph"][data-index="6"]', key: Escape}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]'
-- eval_readonly:
-    expression: >-
-      /Converted RTF review[\s\S]*Keep the next page unchanged\./u.test(document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.textContent) &&
-      document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Reviewed'
-    timeout_sec: 20
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported RTF as DOCX. Complex layouts may change."}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save DOCX copy"}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: {key: Control+Home, macos_key: Meta+Home}
+- press: {key: End, macos_key: Meta+ArrowRight}
+- type: " RTF reviewed"
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_download:
-    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]'
+    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]'
     filename: legacy-notes - copy.docx
-    contains: ['word/document.xml']
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-output"]'
+    office:
+      xml:
+      - {part: word/document.xml, xpath: './/w:body/w:p[1]', values: ["Planning notes RTF reviewed"]}
+      - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners']}
+      - {part: word/document.xml, xpath: './/w:tbl/w:tr[2]/w:tc[2]', values: [Ready]}
+      - {part: word/document.xml, xpath: './/w:body/w:p[last()]', values: ['Keep the next page unchanged.']}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion-output"]', contains: "legacy-notes - copy.docx"}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-notes.rtf', sha256: '${fixture.taoffice_word_rtf_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-damaged.rtf"]'
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-error"]', contains: "Could not convert this Word document"}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-retry"]', key: Enter}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-error"]', contains: "Could not convert this Word document"}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Could not convert this file."}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-retry"]', key: Enter}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Retry or open the file in its original application."}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-readonly.zip"]'
 - wait_for: '[data-testid="archive-entry"][data-name="archive-notes.rtf"]'
 - press: {selector: '[data-testid="archive-entry"][data-name="archive-notes.rtf"] [data-testid="archive-preview"]', key: Enter}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-preview"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-readonly"]'
-- eval_readonly:
-    expression: >-
-      /Baseline plan & owners[\s\S]*Keep the next page unchanged\./u.test(document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.textContent) &&
-      document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Ready'
-    timeout_sec: 20
-- assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-edit"]', equal: 0}
-- assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-word-save"]', equal: 0}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported RTF as DOCX"}
+- assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: R1
+  - id: notice-tokens
     ui_standard: [UI-FND-03a, UI-FND-04, UI-FND-07a]
-    requirement: The layout notice is readable at both interface font endpoints and in both themes.
-    actions: [13, 19, 23]
+    requirement: The conversion notice remains legible in both themes at the two font endpoints.
+    actions: [15, 21, 25]
     checkpoints:
-    - {step: 16, expectation: The layout limits are visible.}
-    - {step: 17, expectation: The notice uses the small token at the lowest font size.}
-    - {step: 18, expectation: Light theme notice contrast is at least 4.5.}
-    - {step: 26, expectation: The notice uses the small token at the highest font size.}
-    - {step: 27, expectation: Dark theme notice contrast is at least 4.5.}
-    results: [16, 17, 18, 26, 27]
-  - id: R2
-    ui_standard: [UI-INP-06]
-    requirement: Escape during a composition keeps the paragraph editor open and the committed text visible.
-    actions: [32]
+    - {step: 19, expectation: "The notice uses the 9px small token."}
+    - {step: 20, expectation: "Rendered notice contrast reaches 4.5."}
+    - {step: 28, expectation: "The notice uses the 17px small token."}
+    - {step: 29, expectation: "Rendered notice contrast reaches 4.5."}
+    results: [19, 20, 28, 29]
+  - id: doc-copy
+    ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
+    requirement: Editing DOC can save a DOCX copy with the updated title and preserved source bytes.
+    actions: [15, 34, 38]
     checkpoints:
-    - {step: 33, expectation: The composing field remains visible with the committed text.}
-    results: [33]
-  - id: R3
-    ui_standard: [UI-FOC-02, UI-BTN-03, UI-BTN-05]
-    requirement: The editor preserves the input selection when focus moves into a cell and enables saving the edited DOCX copy.
-    actions: [30, 35, 36]
+    - {step: 17, expectation: "The notice identifies both formats and describes the layout limits."}
+    - {step: 18, expectation: "The visible save action names DOCX."}
+    - {step: 35, expectation: "The body edit landed in the canvas that owns focus."}
+    - {step: 37, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 39, expectation: "The source file has the fixture checksum."}
+    results: [17, 18, 35, 37, 39]
+  - id: odt-copy
+    ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
+    requirement: Editing ODT can save a DOCX copy with the updated title and preserved source bytes.
+    actions: [42, 50, 54]
     checkpoints:
-    - {step: 28, expectation: The button identifies the DOCX copy.}
-    - {step: 29, expectation: The save action starts disabled.}
-    - {step: 31, expectation: The first paragraph is focused.}
-    - {step: 37, expectation: Escape returns focus to Edit paragraphs.}
-    - {step: 38, expectation: The converted DOC preview shows Reviewed as the full cell value.}
-    - {step: 39, expectation: The edited DOC is available as a DOCX download.}
-    results: [28, 29, 31, 37, 38, 39]
-  - id: R4
+    - {step: 44, expectation: "The notice identifies both formats and describes the layout limits."}
+    - {step: 45, expectation: "The visible save action names DOCX."}
+    - {step: 51, expectation: "The body edit landed in the canvas that owns focus."}
+    - {step: 53, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 55, expectation: "The source file has the fixture checksum."}
+    results: [44, 45, 51, 53, 55]
+  - id: rtf-copy
+    ui_standard: [UI-BTN-03, UI-FBK-02, UI-KEY-04]
+    requirement: Editing RTF can save a DOCX copy with the updated title and preserved source bytes.
+    actions: [58, 66, 70]
+    checkpoints:
+    - {step: 60, expectation: "The notice identifies both formats and describes the layout limits."}
+    - {step: 61, expectation: "The visible save action names DOCX."}
+    - {step: 67, expectation: "The body edit landed in the canvas that owns focus."}
+    - {step: 69, expectation: "The exported package contains the edit and retains the body and table content."}
+    - {step: 71, expectation: "The source file has the fixture checksum."}
+    results: [60, 61, 67, 69, 71]
+  - id: conversion-error
     ui_standard: [UI-FBK-03]
-    requirement: A corrupted input reports recovery instructions and can be retried.
-    actions: [80, 82]
+    requirement: A damaged input provides recovery guidance and a retry action.
+    actions: [74, 76]
     checkpoints:
-    - {step: 81, expectation: The status explains the failed conversion.}
-    - {step: 83, expectation: Retry returns a stable conversion error.}
-    results: [81, 83]
-  - id: R5
+    - {step: 75, expectation: "The conversion fails visibly."}
+    - {step: 77, expectation: "Retry reports how the user can proceed."}
+    results: [75, 77]
+  - id: archive-preview
     ui_standard: [UI-KEY-06]
-    requirement: Enter on the selected archive member opens its converted Word preview read-only.
-    actions: [88]
+    requirement: Enter on the archive preview action opens the converted read-only member.
+    actions: [82]
     checkpoints:
-    - {step: 90, expectation: The active document displays the read-only notice.}
-    - {step: 91, expectation: The preview contains the member's paragraphs and table.}
-    - {step: 92, expectation: The active document has no paragraph editing action.}
-    - {step: 93, expectation: The active document has no save action.}
-    results: [90, 91, 92, 93]
+    - {step: 83, expectation: "The archive member opens with read-only status."}
+    - {step: 85, expectation: "Craft opens the member with the RTF conversion notice."}
+    - {step: 86, expectation: "The read-only viewer has no save copy action."}
+    results: [83, 85, 86]
   visual:
-  - {check: Document preview, method: automated, reason: Assertions inspect visible layout guidance and page content.}
+  - {check: Converted text and layout guidance, method: automated, reason: The test checks rendered conversion guidance and saved package contents.}
   native:
-  - {check: Native save and reopen, method: external, reason: TC-TAOFFICE-054 exercises the signed module and native Save dialog.}
+  - {check: Actual chooser and independent copy files, method: external, reason: TC-TAOFFICE-054 exercises the signed module and system chooser.}

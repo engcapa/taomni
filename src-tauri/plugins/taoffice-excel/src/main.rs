@@ -1,6 +1,7 @@
 use std::{io, sync::Arc, time::Duration};
 use taomni_plugin_sdk::{HostConfig, serve_stdio_with};
 
+mod legacy_preview;
 mod legacy_workbook;
 mod sessions;
 mod workbook;
@@ -8,6 +9,7 @@ mod workbook_copy;
 mod workbook_package;
 
 const ID: &str = "taomni-plugin-taoffice-excel";
+const OPERATION_TIMEOUT: Duration = Duration::from_secs(25);
 const COMMANDS: [&str; 8] = [
     "workbook/begin",
     "workbook/append",
@@ -27,7 +29,7 @@ fn main() -> io::Result<()> {
         permissions: ["fs.readUserFile".into()].into_iter().collect(),
         required_services: Default::default(),
         optional_services: Default::default(),
-        operation_timeout: Duration::from_secs(25),
+        operation_timeout: OPERATION_TIMEOUT,
         snapshot_timeout: Duration::from_secs(10),
     };
     serve_stdio_with(config, |storage| {

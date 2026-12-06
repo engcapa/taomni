@@ -1,103 +1,108 @@
 id: TC-TAOFFICE-059
 title: Import legacy PowerPoint and OpenDocument presentations
-description: Open two real decks, download the converted slides, edit a paragraph, verify keyboard focus and retry a damaged input.
+description: Open real PPT and ODP presentations, save PPTX copies and verify both slides, edits and source bytes.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-ppt, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-FBK-03]
+ui_standard: [UI-BTN-03, UI-FBK-02, UI-FBK-03, UI-FOC-02]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- seed_storage:
-    key: taomni.preview.modules.taoffice-ppt.v1
-    value: '{"lifecycle":"enabled","values":[]}'
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: '[data-testid="explorer-file-row"][data-name="legacy-review.ppt"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-review.ppt"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-conversion"]', contains: Imported as PPTX}
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-save"]', contains: Save PPTX copy}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported PPT as PPTX. Complex layouts may change."}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save PPTX copy"}
 - assert_download:
-    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-save"]'
+    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]'
     filename: legacy-review - copy.pptx
-    contains: [ppt/presentation.xml, ppt/slides/slide1.xml, ppt/slides/slide2.xml]
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-output"]'
-- assert_disabled: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-save"]'
+    office:
+      slide_count: 2
+      slides:
+      - index: 1
+        xml:
+        - {xpath: ".//a:t[.='Quarterly review']", values: ["Quarterly review"]}
+      - index: 2
+        xml:
+        - {xpath: ".//a:t[.='Delivery appendix']", values: ["Delivery appendix"]}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion-output"]', contains: "legacy-review - copy.pptx"}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-review.ppt', sha256: '${fixture.taoffice_legacy_ppt_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-file-row"][data-name="legacy-review.odp"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-review.odp"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-conversion"]', contains: Imported as PPTX}
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-position"]', equals: Slide 1 of 2}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-save"]', contains: Save PPTX copy}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-edit"]', key: Enter}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-paragraph"][value="Quarterly review"]'
-- fill: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-paragraph"][value="Quarterly review"]', value: Reviewed ODP import}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-paragraph"][value="Reviewed ODP import"]', key: Escape}
-- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-edit"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion"]', contains: "Imported ODP as PPTX. Complex layouts may change."}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]', contains: "Save PPTX copy"}
+- dblclick: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 215}}
+- press: {key: Control+a, macos_key: Meta+a}
+- type: "Reviewed ODP import"
+- press: Escape
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - assert_download:
-    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-save"]'
+    trigger: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-save-conversion"]'
     filename: legacy-review - copy.pptx
-    contains: [ppt/presentation.xml, ppt/slides/slide1.xml, ppt/slides/slide2.xml]
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-output"]'
+    office:
+      slide_count: 2
+      slides:
+      - index: 1
+        xml:
+        - {xpath: ".//a:t[.='Reviewed ODP import']", values: ["Reviewed ODP import"]}
+      - index: 2
+        xml:
+        - {xpath: ".//a:t[.='Delivery appendix']", values: ["Delivery appendix"]}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-conversion-output"]', contains: "legacy-review - copy.pptx"}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-review.odp', sha256: '${fixture.taoffice_legacy_odp_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-file-row"][data-name="legacy-damaged.ppt"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-damaged.ppt"]'
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-error"]', contains: Could not convert the presentation}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-retry"]', key: Enter}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-ppt-error"]', contains: Could not convert the presentation}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Could not convert this file."}
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-retry"]', key: Enter}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Retry or open the file in its original application."}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: R1
-    ui_standard: [UI-BTN-03]
-    requirement: The save action describes the new format and reflects pending changes.
-    actions: [14]
+  - id: ppt-copy
+    ui_standard: [UI-BTN-03, UI-FBK-02]
+    requirement: The PPT copy contains both slides and leaves the original checksummed file intact.
+    actions: [12]
     checkpoints:
-    - {step: 15, expectation: The save action names the PPTX format.}
-    - {step: 18, expectation: Saving a clean conversion disables the action until the next edit.}
-    - {step: 27, expectation: The save action names the PPTX format.}
-    results: [15, 18, 27]
-  - id: R2
-    ui_standard: [UI-FOC-02]
-    requirement: Keyboard editing focuses the first paragraph and returns focus on Escape.
-    actions: [28, 31]
+    - {step: 14, expectation: "The active editor shows the source format, target format and fidelity limit."}
+    - {step: 15, expectation: "The copy action names PPTX."}
+    - {step: 16, expectation: "The independent package has both titles in presentation order."}
+    - {step: 18, expectation: "The original presentation has the input checksum."}
+    results: [14, 15, 16, 18]
+  - id: odp-copy
+    ui_standard: [UI-BTN-03, UI-FBK-02, UI-FOC-02]
+    requirement: The ODP copy contains both slides and leaves the original checksummed file intact.
+    actions: [21, 27]
     checkpoints:
-    - {step: 29, expectation: The slide title receives keyboard focus.}
-    - {step: 32, expectation: Escape returns focus to Edit slide text.}
-    results: [29, 32]
-  - id: R3
-    ui_standard: [UI-BTN-03]
-    requirement: The independent PPTX retains both slides and preserves the source bytes.
-    actions: [15]
-    checkpoints:
-    - {step: 16, expectation: The browser downloads the two-slide PPTX before any edit.}
-    - {step: 19, expectation: The PPT source still has the fixture SHA-256.}
-    - {step: 33, expectation: The edited ODP presentation downloads as a two-slide PPTX.}
-    - {step: 35, expectation: The ODP source still has the fixture SHA-256.}
-    results: [16, 19, 33, 35]
-  - id: R4
+    - {step: 23, expectation: "The active editor shows the source format, target format and fidelity limit."}
+    - {step: 24, expectation: "The copy action names PPTX."}
+    - {step: 30, expectation: "Escape leaves focus in the presentation canvas."}
+    - {step: 31, expectation: "The independent package has both titles in presentation order."}
+    - {step: 33, expectation: "The original presentation has the input checksum."}
+    results: [23, 24, 30, 31, 33]
+  - id: conversion-error
     ui_standard: [UI-FBK-03]
-    requirement: Conversion failures have a visible recovery action.
-    actions: [41]
+    requirement: A damaged PPT provides an actionable conversion failure.
+    actions: [36, 38]
     checkpoints:
-    - {step: 40, expectation: A damaged PPT shows recovery guidance.}
-    - {step: 42, expectation: Retry repeats the visible conversion failure.}
-    results: [40, 42]
+    - {step: 37, expectation: "The damaged presentation reports a conversion failure."}
+    - {step: 39, expectation: "Retry keeps guidance visible."}
+    results: [37, 39]
   visual:
-  - {check: Converted slides display, method: automated, reason: The case waits for a decoded image and checks the slide count.}
+  - {check: Converted text and layout guidance, method: automated, reason: The test checks the visible conversion notice and independently parses the two saved slide titles.}
   native:
-  - {check: Native chooser and independent files, method: external, reason: TC-TAOFFICE-060 installs the signed module and reopens disk copies.}
+  - {check: Actual chooser and independent copy files, method: external, reason: TC-TAOFFICE-060 exercises the signed module and system chooser.}

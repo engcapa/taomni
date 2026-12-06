@@ -8,6 +8,9 @@ type CopyExtension = "mp4" | "webm" | "svg" | "pdf" | "xlsx" | "mpp" | "drawio" 
 export interface ModuleSaveCopyOptions { extension?: CopyExtension }
 
 const copyExtensions: Readonly<Record<string, readonly CopyExtension[]>> = Object.freeze({
+  "taoffice-word": Object.freeze(["pdf"] as const),
+  "taoffice-excel": Object.freeze(["pdf"] as const),
+  "taoffice-ppt": Object.freeze(["pdf"] as const),
   "taoffice-video": Object.freeze(["mp4", "webm"] as const),
   "taoffice-visio": Object.freeze(["svg", "pdf", "drawio", "vsdx"] as const),
   "taoffice-project": Object.freeze(["xlsx", "mpp"] as const),
@@ -58,6 +61,7 @@ export function saveModuleDocumentCopy(
     return invoke("viewer_document_save_copy_binary", bytes, { headers: { "x-document-copy": metadata } });
   }
   const filename = name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {
+    if (outputExtension !== undefined) return " - copy." + outputExtension;
     const defaultExtension = slug === "taoffice-project" && extension.toLowerCase() === "mpx" ? "xml" : extension;
     if (slug === "taoffice-ppt" && ["ppt", "odp"].includes(extension.toLowerCase())) {
       return " - copy.pptx";
@@ -65,7 +69,7 @@ export function saveModuleDocumentCopy(
     if (slug === "taoffice-word" && ["doc", "odt", "rtf"].includes(extension.toLowerCase())) {
       return " - copy.docx";
     }
-    return ` - copy.${outputExtension ?? defaultExtension}`;
+    return ` - copy.${defaultExtension}`;
   });
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }));
   const link = document.createElement("a");

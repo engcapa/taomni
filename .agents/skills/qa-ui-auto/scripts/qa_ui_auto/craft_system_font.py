@@ -14,7 +14,7 @@ SELECTOR = '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] if
 
 
 def verify(ctx, app):
-    if app not in {"wordcraft", "deckcraft", "wordcraft-implicit", "wordcraft-local-sample"}:
+    if app not in {"wordcraft", "deckcraft", "deckcraft-reopen", "wordcraft-implicit", "wordcraft-local-sample"}:
         raise StepError("Expected Word or PowerPoint")
     if getattr(ctx, "dry_run", False):
         return "dry-run installed Chinese font check"
@@ -67,9 +67,11 @@ def verify(ctx, app):
                 or not (re.search(r"[\u3400-\u9fff]{4}", text) if local else IMPLICIT_TEXT in text)):
             raise StepError(f"The Word page did not render its inherited Chinese text and theme font: {rows}")
         return "Read Chinese text from the rendered Word page and verified the inherited body family."
-    evidence = {"editor": app, "installed": family, "missingControl": MISSING,
+    reopened = app == "deckcraft-reopen"
+    evidence = {"editor": "deckcraft" if reopened else app, "reopened": reopened, "installed": family, "missingControl": MISSING,
                 "editorAgeAtReadyObservationMs": age, "result": result}
-    (Path(ctx.case_dir)/"document-font-families.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
+    name = "reopened-document-font-families.json" if reopened else "document-font-families.json"
+    (Path(ctx.case_dir) / name).write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
     names = result.get("missing", [])
     if not isinstance(names, list) or MISSING not in names or family in names:
         raise StepError(f"Opened document did not distinguish installed and missing fonts: {evidence}")

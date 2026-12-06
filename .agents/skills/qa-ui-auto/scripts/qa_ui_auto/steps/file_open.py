@@ -19,6 +19,26 @@ def file_bytes(ctx: StepContext, args: Any) -> None:
     run(ctx, args, mode="browser")
 
 
+@verb("assert_wordcraft_view")
+def wordcraft_view(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if args not in ("editor", "file", "view-tab", "reading"):
+        raise StepError("assert_wordcraft_view: expected editor, file, view-tab or reading")
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = """async (_, expected) => {
+        const { ui, view } = await window.wordcraft.uiInspect();
+        if (expected === "file") return ui.backstage === true;
+        if (expected === "reading") return view.readMode === true;
+        if (expected === "view-tab") return ui.tab === "View" && !ui.backstage;
+        return !ui.backstage && view.readMode === false;
+    }"""
+    assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
+
+
 @verb("replace_preview_file_fixture")
 def replace_preview_file_fixture(ctx: StepContext, args: Any) -> None:
     if not isinstance(args, dict) or set(args) != {"file", "copy_from"}:
@@ -45,8 +65,11 @@ def media_trace(ctx: StepContext, args: Any) -> None:
 def assert_download(ctx: StepContext, args: Any) -> None:
     from pathlib import Path
     import hashlib
-    if not isinstance(args, dict) or set(args) - {"trigger", "filename", "contains", "artifact"} or not args.get("trigger") or not args.get("filename"):
-        raise StepError("assert_download: expected trigger, filename and optional contains")
+    if not isinstance(args, dict) or set(args) - {"trigger", "filename", "contains", "artifact", "office"} or not args.get("trigger") or not args.get("filename"):
+        raise StepError("assert_download: expected trigger, filename and optional contains, artifact or office checks")
+    office = args.get("office")
+    if office is not None and (not isinstance(office, dict) or not office or set(office) - {"xml", "attributes", "slide_count", "slides"}):
+        raise StepError("assert_download: office expects XML, attribute or slide checks on the downloaded package")
     if ctx.dry_run:
         return
     record = {"mode": "browser", "trigger": args["trigger"], "passed": False}
@@ -66,6 +89,9 @@ def assert_download(ctx: StepContext, args: Any) -> None:
         if args.get("artifact"):
             from ..export_quality import inspect_quality
             record["quality"] = inspect_quality(target, args["artifact"])
+        if office:
+            from ..office_package import check_package
+            record["office"] = check_package(target, target, office)
         record.update(passed=True, path=str(target), size=len(data), sha256=hashlib.sha256(data).hexdigest())
     finally:
         with (ctx.case_dir / "file-open-downloads.jsonl").open("a", encoding="utf-8") as stream:
@@ -76,6 +102,28 @@ def assert_download(ctx: StepContext, args: Any) -> None:
 def raster(ctx: StepContext, args: Any) -> None:
     from ..viewer_raster import browser
     browser(ctx, args)
+
+
+@verb("pdfcraft_insert_page")
+def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
+    from ..office_frame_input import PDF_INSERT_PAGE_MENU
+    if args is not None:
+        raise StepError("No parameters expected for the PDF edit")
+    if ctx.dry_run:
+        return
+    frame = ctx.page.locator('[data-testid="taoffice-craft"] iframe')
+    for _, x, y, hover in PDF_INSERT_PAGE_MENU:
+        action = frame.hover if hover else frame.click
+        action(position={"x": x, "y": y})
+        ctx.page.wait_for_timeout(350)
+
+
+@verb("fail_next_craft_runtime")
+def fail_next_craft_runtime(ctx: StepContext, args: Any) -> None:
+    if args is not None:
+        raise StepError("fail_next_craft_runtime: no parameters expected")
+    if not ctx.dry_run:
+        ctx.page.route("**/craft-editor.wasm", lambda route: route.fulfill(body=b""), times=1)
 
 
 @verb("assert_illustrated_picture")

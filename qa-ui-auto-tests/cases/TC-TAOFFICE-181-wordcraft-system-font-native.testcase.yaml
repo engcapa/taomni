@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-181
 title: Open a DOCX using an installed Chinese font in the signed wordcraft editor
-description: Compare an installed localized family with a deliberately unavailable control family in the same document.
+description: Compare an installed localized family with an unavailable control family, then open a second document with the same family through theme inheritance.
 modes: [native]
 native_platforms: [Linux, Windows]
 covers: [F-FILEOPEN-1, F-Modules-1]
@@ -38,7 +38,7 @@ verification:
   review: reviewed
   requirements:
   - id: installed-font
-    requirement: After first open the editor distinguishes installed CJK and unavailable font families.
+    requirement: Before the first editable canvas the editor resolves installed CJK fonts and identifies unavailable families.
     actions: [18]
     results: [19, 21]
     checkpoints:

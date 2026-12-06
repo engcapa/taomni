@@ -18,7 +18,7 @@ from .taoffice_locked_pdf import document as locked_pdf_fixture
 from .taoffice_pdf import document as pdf_fixture
 from .taoffice_tar import archives as tar_fixtures, compressed_text
 from .taoffice_media_file import large_webm
-from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures, macro_fixture
+from .taoffice_workbook import fixtures as workbook_fixtures, legacy_fixtures, macro_fixture, recovery_fixture
 from .explorer_files import PNG
 
 TEXT = "File open original\nSecond line\n中文\n"
@@ -68,7 +68,7 @@ def setup(ctx: Any) -> None:
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
     craft_samples = {"TC-TAOFFICE-175": "VariousPictures.docx", "TC-TAOFFICE-176": "SalesTemplate.xlsx",
-                     "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx"}
+                     "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx", "TC-TAOFFICE-189": "54542_cropped_bitmap.pptx"}
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:
         files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
     if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182"}:
@@ -81,13 +81,16 @@ def setup(ctx: Any) -> None:
         if word:
             from .craft_system_font import implicit_word_sample
             files["implicit-font.docx"] = implicit_word_sample(TAOFFICE_ASSETS)
+    if ctx.case_id == "TC-TAOFFICE-186":
+        files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
+        ctx.values["craft_source_sha"] = hashlib.sha256(files["SalesTemplate.xlsx"]).hexdigest()
     if ctx.case_id in craft_samples:
         name = craft_samples[ctx.case_id]
         files[name] = (TAOFFICE_ASSETS / name).read_bytes()
         files["second-" + name] = files[name]
         ctx.values["craft_source_sha"] = hashlib.sha256(files[name]).hexdigest()
     conflict_samples = {
-        "TC-TAOFFICE-184": ("SalesTemplate.xlsx", "sales-analysis.xlsx"),
+        "TC-TAOFFICE-184": ("sales-analysis.xlsx", "forecast.xlsx"),
         "TC-TAOFFICE-185": ("54542_cropped_bitmap.pptx", "ppt-review.pptx"),
     }
     if ctx.case_id in conflict_samples:
@@ -172,7 +175,7 @@ def setup(ctx: Any) -> None:
         files["Build.mppx"] = b'<Project xmlns="http://schemas.microsoft.com/project"><Name>Build</Name></Project>'
         files["Review.mpx"] = (TAOFFICE_ASSETS / "linked-tasks.mpx").read_bytes()
     if ctx.case_id in {
-        "TC-TAOFFICE-178", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
+        "TC-TAOFFICE-178", "TC-TAOFFICE-187", "TC-TAOFFICE-188", "TC-TAOFFICE-007", "TC-TAOFFICE-008", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
         "TC-TAOFFICE-145", "TC-TAOFFICE-146", "TC-TAOFFICE-147", "TC-TAOFFICE-148",
     }:
         files["report.pdf"] = pdf_fixture()
@@ -185,7 +188,7 @@ def setup(ctx: Any) -> None:
     if ctx.case_id in {
         "TC-TAOFFICE-015", "TC-TAOFFICE-016", "TC-TAOFFICE-019", "TC-TAOFFICE-020",
         "TC-TAOFFICE-063", "TC-TAOFFICE-064", "TC-TAOFFICE-072", "TC-TAOFFICE-073",
-        "TC-TAOFFICE-089", "TC-TAOFFICE-090", "TC-TAOFFICE-093", "TC-TAOFFICE-094",
+        "TC-TAOFFICE-089", "TC-TAOFFICE-093", "TC-TAOFFICE-094",
         "TC-TAOFFICE-097", "TC-TAOFFICE-098", "TC-TAOFFICE-133", "TC-TAOFFICE-134",
         "TC-TAOFFICE-137", "TC-TAOFFICE-138",
         "TC-TAOFFICE-143", "TC-TAOFFICE-144",
@@ -194,6 +197,8 @@ def setup(ctx: Any) -> None:
         "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id == "TC-TAOFFICE-090":
+        files.update(recovery_fixture(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id in {"TC-TAOFFICE-035", "TC-TAOFFICE-036"}:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values, forecast=True))
     if ctx.case_id in {"TC-TAOFFICE-049", "TC-TAOFFICE-050"}:
@@ -231,7 +236,7 @@ def setup(ctx: Any) -> None:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."
         ctx.values["taoffice_word_sha"] = hashlib.sha256(files["planning-notes.docx"]).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-062", "TC-TAOFFICE-183"}:
+    if ctx.case_id in {"TC-TAOFFICE-062", "TC-TAOFFICE-124", "TC-TAOFFICE-183"}:
         files["planning-reading.docx"] = (TAOFFICE_ASSETS / "planning-reading.docx").read_bytes()
         ctx.values["taoffice_word_external_sha"] = hashlib.sha256(files["planning-reading.docx"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-070", "TC-TAOFFICE-071"}:
@@ -270,7 +275,9 @@ def setup(ctx: Any) -> None:
             ctx.values["taoffice_large_video_sha"] = hashlib.sha256(files["rollout-large.webm"]).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-027", "TC-TAOFFICE-028"}:
         plan = (TAOFFICE_ASSETS / "shift-plan.mppx").read_bytes()
-        files["shift-plan.xml" if native else "shift-plan.mppx"] = plan
+        files["shift-plan.mppx"] = plan
+        if native:
+            files["shift-plan.xml"] = plan
         ctx.values["taoffice_schedule_sha"] = hashlib.sha256(plan).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-037", "TC-TAOFFICE-038"}:
         plan = (TAOFFICE_ASSETS / "shift-work.mppx").read_bytes()
@@ -342,6 +349,11 @@ def setup(ctx: Any) -> None:
         files["visio-editable.drawio"] = data
         files["visio-damaged.drawio"] = b"<mxfile><diagram>incomplete"
         ctx.values["taoffice_drawio_sha"] = hashlib.sha256(data).hexdigest()
+        if ctx.case_id in {"TC-TAOFFICE-122", "TC-TAOFFICE-123"}:
+            changed = data.replace(b'label="Routing intake"', b'label="Disk intake"')
+            files["visio-conflict.drawio"] = data
+            files["visio-external.drawio"] = changed
+            ctx.values["taoffice_drawio_external_sha"] = hashlib.sha256(changed).hexdigest()
     if ctx.case_id in {"TC-TAOFFICE-120", "TC-TAOFFICE-121"}:
         for name, key in (("visio-glued-routing.vsdx", "glued"), ("visio-legacy.vsd", "legacy")):
             data = (TAOFFICE_ASSETS / name).read_bytes()

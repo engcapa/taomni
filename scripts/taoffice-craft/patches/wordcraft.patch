@@ -8,11 +8,126 @@ index 721ee5c..ae4378e 100644
  js-sys = "0.3"
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
+diff --git a/apps/wordcraft-web/src/host.rs b/apps/wordcraft-web/src/host.rs
+index 5977fd8..1e9762d 100644
+--- a/apps/wordcraft-web/src/host.rs
++++ b/apps/wordcraft-web/src/host.rs
+@@ -30,10 +30,11 @@
+ //! to the host rather than downloaded, the host guards leaving the page, and `?author=` names the
+ //! user for comments and tracked changes.
+ 
+-use std::rc::Rc;
++use std::{cell::Cell, rc::Rc};
+ 
+ use craft_web_host::web::{FileData, Host, Message};
+-use wordcraft_ui_egui::{Inbox, Services, WordApp};
++use wasm_bindgen::JsValue;
++use wordcraft_ui_egui::{Inbox, Services, TaOfficeHost, WordApp};
+ 
+ /// The app id in the host messages (`wordcraft:ready`).
+ const APP: &str = "wordcraft";
+@@ -50,6 +51,7 @@ const MAX_AUTHOR_CHARS: usize = 200;
+ #[derive(Clone)]
+ pub struct Bridge {
+     host: Rc<Host>,
++    taoffice_canvas: Option<web_sys::HtmlCanvasElement>,
+ }
+ 
+ impl Bridge {
+@@ -57,7 +59,8 @@ impl Bridge {
+     /// `data-host="page"` on the canvas, an unframed `?host=parent` page (it stays the normal app
+     /// with downloads), or a parent on another origin.
+     pub fn detect(canvas: &web_sys::HtmlCanvasElement) -> Option<Self> {
+-        Some(Self { host: Rc::new(Host::connect(APP, canvas)?) })
++        let taoffice_canvas = canvas.has_attribute("data-taoffice-document").then(|| canvas.clone());
++        Some(Self { host: Rc::new(Host::connect(APP, canvas)?), taoffice_canvas })
+     }
+ 
+     /// Hand saved and exported files to the host instead of downloading them, report unsaved
+@@ -74,6 +77,9 @@ impl Bridge {
+         // The crate does not repeat a state it already reported.
+         let host = self.host.clone();
+         services.on_dirty = Some(Box::new(move |dirty: bool| host.post_dirty(dirty)));
++        if let Some(canvas) = &self.taoffice_canvas {
++            services.taoffice = Some(taoffice_host(self.host.clone(), canvas.clone()));
++        }
+     }
+ 
+     /// `?author=`: the host's name for the user signs comments and tracked changes.
+@@ -108,6 +114,58 @@ impl Bridge {
+     }
+ }
+ 
++fn taoffice_host(host: Rc<Host>, canvas: web_sys::HtmlCanvasElement) -> TaOfficeHost {
++    let states = canvas.clone();
++    let snapshots = canvas.clone();
++    let last_state = Cell::new(None);
++    TaOfficeHost {
++        save: Box::new(move |name, bytes, save_as, doc, revision| {
++            host.post_save(name, bytes, Some(&format!("{doc}:{revision}")), save_as)
++        }),
++        draft: Box::new(move |request, bytes, doc, revision| {
++            if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
++                return Err("Draft size is outside the document limit".into());
++            }
++            canvas_event(&snapshots, "wordcraft:draft-snapshot", &[
++                ("requestId", request.into()),
++                ("bytes", js_sys::Uint8Array::from(bytes).buffer().into()),
++                ("docUid", (doc as f64).into()),
++                ("epoch", (revision as f64).into()),
++            ]).map_err(|error| format!("{error:?}"))
++        }),
++        state: Box::new(move |doc, revision, dirty| {
++            if last_state.replace(Some((doc, revision, dirty))) != Some((doc, revision, dirty)) {
++                let _ = canvas_event(&states, "wordcraft:document-state", &[
++                    ("docUid", (doc as f64).into()),
++                    ("epoch", (revision as f64).into()),
++                    ("dirty", dirty.into()),
++                ]);
++            }
++        }),
++        recovery: Box::new(move |view, open| {
++            if !canvas.has_attribute(&format!("data-recovery-{view}")) {
++                return false;
++            }
++            if open && let Ok(event) = web_sys::Event::new(&format!("taoffice:recovery-{view}")) {
++                let _ = canvas.dispatch_event(&event);
++            }
++            true
++        }),
++    }
++}
++
++fn canvas_event(canvas: &web_sys::HtmlCanvasElement, kind: &str, fields: &[(&str, JsValue)]) -> Result<(), JsValue> {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        js_sys::Reflect::set(&detail, &(*key).into(), value)?;
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_detail(&detail);
++    let event = web_sys::CustomEvent::new_with_event_init_dict(kind, &options)?;
++    canvas.dispatch_event(&event)?;
++    Ok(())
++}
++
+ /// The file an open message carries, pushed onto the inbox for the next frame, like a dropped
+ /// file. A host's file is untrusted input: an oversized one is refused before it is copied into
+ /// the app's memory (the data's own length, not the host's claim). The crate has cleaned the name
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index b6f765d..a641ad1 100644
+index b6f765d..c3875e3 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
-@@ -261,6 +261,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
+@@ -76,6 +76,9 @@ pub fn start() {
+                     if let Some(bridge) = &app_bridge {
+                         bridge.connect(&mut services, inbox.clone(), cc.egui_ctx.clone());
+                     }
++                    if services.taoffice.is_some() {
++                        session.enable_host_save_history();
++                    }
+                     let control = crate::api::install(cc.egui_ctx.clone());
+                     let mut app = WordApp::new(session, services).with_control(control);
+                     // Pasted pictures wait apart from dropped files: the app inserts one only when the page is the edit target (#1349).
+@@ -261,6 +264,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
      let font_messages = messages.clone();
      Services {
          open_async: Some(Box::new(move |purpose: &str| {
@@ -22,7 +137,7 @@ index b6f765d..a641ad1 100644
              let inbox = open_inbox.clone();
              let ctx = ctx.clone();
              let dialog = if purpose == "picture" {
-@@ -671,3 +674,24 @@ fn mime_for(name: &str) -> &'static str {
+@@ -671,3 +677,24 @@ fn mime_for(name: &str) -> &'static str {
          _ => "application/octet-stream",
      }
  }
@@ -66,6 +181,281 @@ index 41ba329..84648bc 100644
      from_shared_model(shared)
  }
  
+diff --git a/crates/engine/src/doc_state.rs b/crates/engine/src/doc_state.rs
+index c4543bc..a05ed7c 100644
+--- a/crates/engine/src/doc_state.rs
++++ b/crates/engine/src/doc_state.rs
+@@ -123,6 +123,7 @@ pub struct FindState {
+ pub(super) struct Undo {
+     pub(super) label: String,
+     pub(super) doc: Document,
++    pub(super) clean_host_epoch: Option<u64>,
+     pub(super) sel: Selection,
+     /// Formatting waiting at the caret (Bold with nothing selected), so Undo takes it back too.
+     pub(super) pending: Option<CharProps>,
+diff --git a/crates/engine/src/session.rs b/crates/engine/src/session.rs
+index d72beb9..5294c63 100644
+--- a/crates/engine/src/session.rs
++++ b/crates/engine/src/session.rs
+@@ -110,6 +110,7 @@ pub struct Session {
+     /// Undo steps dropped so far because of the undo limit.
+     undo_evicted: u64,
+     redo: Vec<Arc<Undo>>,
++    host_save_epoch: Option<u64>,
+     /// Typing is coalesced into one undo step until something else happens.
+     typing_open: bool,
+     /// The next mutating command joins the previous undo step (later frames of a drag).
+diff --git a/crates/engine/src/session/documents.rs b/crates/engine/src/session/documents.rs
+index 8c8d5bb..a1f7bf9 100644
+--- a/crates/engine/src/session/documents.rs
++++ b/crates/engine/src/session/documents.rs
+@@ -214,6 +214,7 @@ impl Session {
+             history: _,
+             undo_evicted: _,
+             redo: _,
++            host_save_epoch: _,
+             typing_open: _,
+             join_next: _,
+             equation_join_next: _,
+diff --git a/crates/engine/src/session/history.rs b/crates/engine/src/session/history.rs
+index be15c2c..53eba4d 100644
+--- a/crates/engine/src/session/history.rs
++++ b/crates/engine/src/session/history.rs
+@@ -2,6 +2,22 @@ use super::doc_state::{MAX_UNDO, Selection, UNDO_LIST_MAX, Undo, next_math_sessi
+ use super::{Arc, Document, Session};
+ 
+ impl Session {
++    pub fn enable_host_save_history(&mut self) {
++        self.host_save_epoch = Some(0);
++    }
++
++    pub fn confirm_host_save(&mut self) {
++        if let Some(epoch) = &mut self.host_save_epoch {
++            *epoch = epoch.saturating_add(1);
++            self.dirty = false;
++            self.typing_open = false;
++        }
++    }
++
++    fn clean_host_epoch(&self) -> Option<u64> {
++        self.host_save_epoch.filter(|_| !self.dirty)
++    }
++
+     /// Snapshot for undo before a change. Returns whether it took a step: typing that is
+     /// already in an open step is not a new one.
+     pub fn checkpoint(&mut self, label: &str) -> bool {
+@@ -12,6 +28,7 @@ impl Session {
+         self.history.push(Arc::new(Undo {
+             label: label.to_string(),
+             doc: self.doc.clone(),
++            clean_host_epoch: self.clean_host_epoch(),
+             sel: self.sel.clone(),
+             pending: self.pending.clone(),
+             column: self.column.clone(),
+@@ -34,7 +51,7 @@ impl Session {
+     /// Record `doc`/`sel` as their own undo step after the fact and close the typing group, so
+     /// Undo right after an automatic change (AutoFormat, AutoCorrect) reverts only that change.
+     pub fn push_undo(&mut self, label: &str, doc: Document, sel: Selection) {
+-        self.history.push(Arc::new(Undo { label: label.to_string(), doc, sel, pending: self.pending.clone(), column: None }));
++        self.history.push(Arc::new(Undo { label: label.to_string(), doc, clean_host_epoch: None, sel, pending: self.pending.clone(), column: None }));
+         if self.history.len() > MAX_UNDO {
+             self.history.remove(0);
+             self.undo_evicted += 1;
+@@ -191,6 +208,7 @@ impl Session {
+         let Some(u) = self.history.pop().map(Arc::unwrap_or_clone) else { return false };
+         let cur = Undo {
+             label: u.label.clone(),
++            clean_host_epoch: self.clean_host_epoch(),
+             doc: std::mem::replace(&mut self.doc, u.doc),
+             sel: std::mem::replace(&mut self.sel, u.sel),
+             pending: std::mem::replace(&mut self.pending, u.pending),
+@@ -201,6 +219,9 @@ impl Session {
+         self.note_body_replaced();
+         self.refresh_math_session();
+         self.touch();
++        if let Some(epoch) = self.host_save_epoch {
++            self.dirty = u.clean_host_epoch != Some(epoch);
++        }
+         true
+     }
+ 
+@@ -217,6 +238,7 @@ impl Session {
+         let Some(u) = self.redo.pop().map(Arc::unwrap_or_clone) else { return false };
+         let cur = Undo {
+             label: u.label.clone(),
++            clean_host_epoch: self.clean_host_epoch(),
+             doc: std::mem::replace(&mut self.doc, u.doc),
+             sel: std::mem::replace(&mut self.sel, u.sel),
+             pending: std::mem::replace(&mut self.pending, u.pending),
+@@ -226,6 +248,9 @@ impl Session {
+         self.note_body_replaced();
+         self.refresh_math_session();
+         self.touch();
++        if let Some(epoch) = self.host_save_epoch {
++            self.dirty = u.clean_host_epoch != Some(epoch);
++        }
+         true
+     }
+ 
+diff --git a/crates/engine/src/session/lifecycle.rs b/crates/engine/src/session/lifecycle.rs
+index 0b09db9..1804308 100644
+--- a/crates/engine/src/session/lifecycle.rs
++++ b/crates/engine/src/session/lifecycle.rs
+@@ -107,6 +107,7 @@ impl Session {
+             page_hint,
+             registry,
+             author: "WordCraft User".into(),
++            host_save_epoch: None,
+             initials: String::new(),
+             painter: None,
+             copied_format: None,
+diff --git a/crates/engine/src/session/snapshot.rs b/crates/engine/src/session/snapshot.rs
+index 282d12e..386c4dd 100644
+--- a/crates/engine/src/session/snapshot.rs
++++ b/crates/engine/src/session/snapshot.rs
+@@ -174,6 +174,7 @@ impl Session {
+             // Go Back's places, like the caret history: not part of the document.
+             edit_marks: _,
+             go_back_step: _,
++            host_save_epoch: _,
+         } = self;
+         let head = if history.len() + SNAPSHOT_HEAD > MAX_UNDO { history.iter().take(SNAPSHOT_HEAD).cloned().collect() } else { Vec::new() };
+         EditSnapshot {
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 96dba9b..b4dbf9a 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -20,6 +20,7 @@ mod frame;
+ mod input;
+ mod pictures;
+ mod prefs;
++mod taoffice;
+ 
+ pub(crate) use commands::works_without_document;
+ pub(crate) use frame::STATUS_MS;
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index 76d27fc..e46cb3d 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -112,6 +112,9 @@ impl WordApp {
+     /// Run a command for a script or an agent (control channel, MCP bridge): never asks first.
+     /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
+     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
++        if let Some(result) = self.taoffice_command(id, &params) {
++            return result;
++        }
+         self.clear_command_targets(id);
+         if let Some(error) = self.document_required_error(id) {
+             return Err(error);
+@@ -199,11 +202,14 @@ impl WordApp {
+             // an imported .doc saved as .docx) is a new file too, never an overwrite.
+             let opened_name = self.session.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string());
+             let new_file = id == "file.saveAs" || opened_name.as_deref() != Some(name.as_str());
+-            let delivered = match (&self.services.host_save, &self.services.download) {
++            let taoffice = self.services.taoffice.as_ref().filter(|_| marked_saved);
++            let delivered = if let Some(host) = taoffice {
++                (host.save)(&name, &bytes, new_file, self.session.document_id(), self.session.rev())
++            } else { match (&self.services.host_save, &self.services.download) {
+                 (Some(host), _) => host(&name, &bytes, marked_saved && new_file),
+                 (None, Some(download)) => download(&name, &bytes),
+                 (None, None) => Ok(()),
+-            };
++            } };
+             if let Err(e) = delivered {
+                 (
+                     self.session.doc.settings.zoom,
+@@ -217,7 +223,7 @@ impl WordApp {
+                 self.status(msg.clone());
+                 return Err(msg);
+             }
+-            if marked_saved {
++            if marked_saved && taoffice.is_none() {
+                 self.session.dirty = false;
+                 // The host page keeps the file under this name now, as a desktop save would.
+                 if self.services.host_save.is_some() {
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index 6ff9ad9..3050c19 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -70,8 +70,12 @@ impl WordApp {
+ 
+     /// Tell the host whether the document has unsaved changes ([`Services::on_dirty`]).
+     pub(super) fn report_dirty(&self) {
++        let dirty = self.session.dirty || panes::has_comment_drafts(self);
++        if let Some(host) = &self.services.taoffice {
++            (host.state)(self.session.document_id(), self.session.rev(), dirty);
++        }
+         if let Some(f) = &self.services.on_dirty {
+-            f(self.session.dirty || panes::has_comment_drafts(self));
++            f(dirty);
+         }
+     }
+ 
+diff --git a/crates/ui-egui/src/app/taoffice.rs b/crates/ui-egui/src/app/taoffice.rs
+new file mode 100644
+index 0000000..a8ae71a
+--- /dev/null
++++ b/crates/ui-egui/src/app/taoffice.rs
+@@ -0,0 +1,41 @@
++use super::{Value, WordApp, json, panes};
++
++impl WordApp {
++    pub(super) fn taoffice_command(&mut self, id: &str, params: &Value) -> Option<Result<Value, String>> {
++        if self.services.taoffice.is_none() {
++            return None;
++        }
++        let matches_revision = params["docUid"].as_u64() == Some(self.session.document_id())
++            && params["epoch"].as_u64() == Some(self.session.rev());
++        match id {
++            "taoffice.confirmSave" => {
++                let clean = matches_revision && !panes::has_comment_drafts(self);
++                if clean {
++                    self.session.confirm_host_save();
++                }
++                Some(Ok(json!({"clean": clean})))
++            }
++            "taoffice.draftSnapshot" => Some(self.taoffice_draft(params, matches_revision)),
++            _ => None,
++        }
++    }
++
++    fn taoffice_draft(&mut self, params: &Value, matches_revision: bool) -> Result<Value, String> {
++        if !matches_revision {
++            return Ok(json!({"status": "stale"}));
++        }
++        let request = params["requestId"].as_str().ok_or("Missing draft request id")?;
++        if panes::has_comment_drafts(self) {
++            if params["settle"].as_bool() != Some(true) {
++                return Ok(json!({"status": "editing"}));
++            }
++            panes::flush_comment_drafts(self)?;
++        }
++        let password = self.session.password.as_ref().map(wordcraft_engine::Password::as_str);
++        let opts = wordcraft_engine::cmd::file::export_options(&self.session, &json!({}));
++        let bytes = wordcraft_engine::io::save_bytes_with("draft.docx", &self.session.doc, password, &opts)?;
++        let host = self.services.taoffice.as_ref().unwrap();
++        (host.draft)(request, &bytes, self.session.document_id(), self.session.rev())?;
++        Ok(json!({"status": "snapshot"}))
++    }
++}
+diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
+index a49d2f7..2a456d4 100644
+--- a/crates/ui-egui/src/backstage.rs
++++ b/crates/ui-egui/src/backstage.rs
+@@ -859,6 +859,13 @@ fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
+ 
+ fn info_page(app: &mut WordApp, ui: &mut Ui) {
+     heading(ui, "Info");
++    if let Some(host) = &app.services.taoffice {
++        for (view, label) in [("versions", "Version history"), ("drafts", "Recover drafts")] {
++            if (host.recovery)(view, false) && ui.button(tl!(label)).clicked() {
++                (host.recovery)(view, true);
++            }
++        }
++    }
+     let info = app.session.run("file.info", &json!({})).unwrap_or_default();
+     // Properties at the reading start, so at the right in a mirrored interface, Statistics after.
+     let (first, second) = if crate::rtl::on() { (1, 0) } else { (0, 1) };
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
 index 4db9a10..d234a46 100644
 --- a/crates/ui-egui/src/chrome.rs
@@ -90,6 +480,19 @@ index 4db9a10..d234a46 100644
                          // The room left of the account button and its space, less the spaces between the
                          // three controls and a gap from the Quick Access Toolbar.
                          let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index df78b73..73c4de3 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -117,7 +117,7 @@ mod state;
+ use app::control_click_as_secondary;
+ pub(crate) use app::works_without_document;
+ pub use clock::now_ms;
+-pub use services::{HostSaveFn, Inbox, Services};
++pub use services::{HostSaveFn, Inbox, Services, TaOfficeHost};
+ pub use state::{AutoSaveBlock, DefaultApp, SaveChoice, keeps_everything};
+ 
+ /// Web: a save the browser's picker hasn't finished ([`async_saves`]).
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
 index 813d239..2580548 100644
 --- a/crates/ui-egui/src/ribbon.rs
@@ -481,6 +884,30 @@ index 813d239..2580548 100644
 +        ui.data_mut(|data| data.insert_temp(id.with(("focus", !collapsed)), true));
 +    }
 +    response
++}
+diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
+index baaff42..0b80d20 100644
+--- a/crates/ui-egui/src/services.rs
++++ b/crates/ui-egui/src/services.rs
+@@ -49,6 +49,8 @@ pub struct Services {
+     /// under its own name and format, as on the desktop, and a Save or Save As that keeps
+     /// everything makes that name the document's file, so the next Save goes to it.
+     pub host_save: Option<HostSaveFn>,
++    /// The desktop document owner acknowledges writes and owns recovered drafts.
++    pub taoffice: Option<TaOfficeHost>,
+     /// Web: told whether the document has unsaved changes after each pass, for the browser's
+     /// leave-page guard (`beforeunload` runs between frames and can't ask the app).
+     pub on_dirty: Option<Box<dyn Fn(bool)>>,
+@@ -119,3 +121,10 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+ /// [`Services::host_save`]: `(file name, bytes, save_as)`. An error means the page didn't get
+ /// the file, and the save failed.
+ pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
++
++pub struct TaOfficeHost {
++    pub save: Box<dyn Fn(&str, &[u8], bool, u64, u64) -> Result<(), String>>,
++    pub draft: Box<dyn Fn(&str, &[u8], u64, u64) -> Result<(), String>>,
++    pub state: Box<dyn Fn(u64, u64, bool)>,
++    pub recovery: Box<dyn Fn(&str, bool) -> bool>,
 +}
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 25a3421..3c5a567 100644

@@ -49,7 +49,7 @@ function CloseDecision({ request }: { request: ViewerCloseRequest }) {
         }
       } else {
         for (const path of request.paths) {
-          if (!(await saveViewerChanges(path))) return;
+          if (!(await saveViewerChanges(path, request))) return;
         }
       }
       finish();

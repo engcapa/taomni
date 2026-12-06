@@ -11,6 +11,91 @@ fn pdf_original_save_requires_the_pdf_module_and_a_bounded_file_envelope() {
 }
 
 #[test]
+fn pdfcraft_lease_keeps_a_sealed_draft_and_refuses_original_writes() {
+    use crate::{
+        plugin::{ModuleManifest, verify::test_support::verified_package},
+        vault::Vault,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let profile = root.path().join("profile");
+    fs::create_dir(&profile).unwrap();
+    let registry = PluginRegistry::new(profile.join("plugins"));
+    let manifest: ModuleManifest =
+        serde_json::from_str(include_str!("../../plugins/taoffice-pdf/module.json")).unwrap();
+    let (slug, version) = (manifest.slug.as_str(), manifest.version.as_str());
+    registry
+        .install_verified(&verified_package(&manifest))
+        .unwrap();
+    registry.set_enabled(slug, true).unwrap();
+    let original = b"%PDF-1.7\n%%EOF\n";
+    let edited = b"%PDF-1.7\n% edited\n%%EOF\n";
+    let path = root.path().join("review.pdf");
+    fs::write(&path, original).unwrap();
+    let edits = DocumentEdits::default();
+    let (info, bytes) = edits
+        .open(
+            &registry,
+            DocumentOpen {
+                open_limit: MAX_DOCUMENT_BYTES,
+                window: "main",
+                path: path.to_str().unwrap(),
+                slug,
+                version,
+                profile: &profile,
+                protected: &[&profile],
+            },
+        )
+        .unwrap();
+    assert_eq!(bytes, original);
+    assert!(!info.original_write);
+    assert!(
+        edits
+            .commit(
+                &registry,
+                "main",
+                info.lease,
+                Uuid::new_v4(),
+                1,
+                edited.to_vec()
+            )
+            .unwrap_err()
+            .starts_with("read_only:")
+    );
+    assert!(edits.list_backups(&registry, "main", info.lease).is_err());
+
+    let vault = Vault::open(&profile.join("vault.db")).unwrap();
+    vault.init("taoffice-test-vault").unwrap();
+    let draft = edits
+        .persist_draft(
+            &registry,
+            &vault,
+            "main",
+            DraftWrite {
+                lease: info.lease,
+                revision: 1,
+                operations: 1,
+                bytes: edited.to_vec(),
+                unencrypted_pdf: true,
+            },
+        )
+        .unwrap();
+    let draft_id = info.draft_id.unwrap();
+    assert_eq!(draft.draft_id, draft_id);
+    vault.lock().unwrap();
+    assert!(
+        edits
+            .read_draft(&registry, &vault, "main", info.lease, draft_id, 1, false)
+            .is_err()
+    );
+    vault.unlock("taoffice-test-vault").unwrap();
+    let (_, restored) = edits
+        .read_draft(&registry, &vault, "main", info.lease, draft_id, 1, true)
+        .unwrap();
+    assert_eq!(restored, edited);
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn drawio_original_saves_require_the_visio_module_and_a_complete_xml_envelope() {
     let path = Path::new("route.DRAWIO");
     let kind = DocumentKind::of("taoffice-visio", path).unwrap();
@@ -36,13 +121,42 @@ fn drawio_original_saves_require_the_visio_module_and_a_complete_xml_envelope() 
     }
 }
 
+#[test]
+fn project_drafts_require_a_complete_mspdi_document() {
+    let path = Path::new("schedule.MPPX");
+    let kind = DocumentKind::of("taoffice-project", path).unwrap();
+    assert!(DocumentKind::of("taoffice-word", path).is_err());
+    assert!(DocumentKind::of("taoffice-project", Path::new("schedule.mpx")).is_err());
+    assert!(
+        kind.verify(include_bytes!(
+            "../../../qa-ui-auto-tests/fixtures/taoffice/shift-plan.mppx"
+        ))
+        .is_ok()
+    );
+    assert!(
+        kind.verify(
+            b"<m:Project xmlns:m='http://schemas.microsoft.com/project'><m:Tasks/></m:Project>"
+        )
+        .is_ok()
+    );
+    for malformed in [
+        b"<Project/>".as_slice(),
+        b"<Project xmlns='urn:example'/>",
+        b"<Project xmlns='http://schemas.microsoft.com/project'><Tasks>",
+        b"<!DOCTYPE Project><Project xmlns='http://schemas.microsoft.com/project'/>",
+        b"<Project xmlns='http://schemas.microsoft.com/project'/><Project/>",
+    ] {
+        assert!(kind.verify(malformed).is_err(), "{malformed:?}");
+    }
+}
+
 fn session(root: &Path) -> (Session, PathBuf) {
     let profile = root.join("profile");
     fs::create_dir(&profile).unwrap();
     let path = root.join("notes.docx");
     fs::write(&path, b"first").unwrap();
     let path = path.canonicalize().unwrap();
-    let (target, baseline) = DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES).unwrap();
+    let (target, baseline) = DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES, true).unwrap();
     (
         Session {
             window: "main".into(),
@@ -52,6 +166,7 @@ fn session(root: &Path) -> (Session, PathBuf) {
             profile,
             schema: 1,
             kind: DocumentKind::Word,
+            original_write: true,
             active: AtomicBool::new(true),
             edit: Mutex::new(Edit {
                 target,
@@ -111,7 +226,7 @@ fn indexes_only_confirmed_backups_and_retries_the_same_request() {
 fn another_window_keeps_its_draft_when_the_first_changes_disk_bytes() {
     let temp = tempfile::tempdir().unwrap();
     let (session, path) = session(temp.path());
-    let (target, baseline) = DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES).unwrap();
+    let (target, baseline) = DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES, true).unwrap();
     let mut other = Edit {
         target,
         baseline,
@@ -185,7 +300,7 @@ fn hard_links_are_read_only_for_original_save() {
     let (_session, path) = session(temp.path());
     fs::hard_link(&path, path.with_file_name("alias.docx")).unwrap();
     assert!(
-        DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES)
+        DocumentTarget::open(&path, &path, MAX_DOCUMENT_BYTES, true)
             .unwrap_err()
             .starts_with("read_only:")
     );
@@ -213,12 +328,12 @@ fn document_open_budget_accepts_the_exact_size_and_rejects_growth() {
             .starts_with("too_large:")
     );
     assert!(
-        DocumentTarget::open(&path, &path, default)
+        DocumentTarget::open(&path, &path, default, true)
             .unwrap_err()
             .starts_with("too_large:")
     );
     file.set_len(1 << 20).unwrap();
-    assert!(DocumentTarget::open(&path, &path, 1 << 20).is_ok());
-    assert!(DocumentTarget::open(&path, &path, (1 << 20) - 1).is_err());
+    assert!(DocumentTarget::open(&path, &path, 1 << 20, true).is_ok());
+    assert!(DocumentTarget::open(&path, &path, (1 << 20) - 1, true).is_err());
     assert!(crate::viewer::document_open_limit(Some(MAX_DOCUMENT_BYTES + 1)).is_err());
 }

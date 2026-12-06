@@ -4,7 +4,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::collections::{HashMap, hash_map::Entry};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 use taomni_plugin_api::{ErrorCode, RpcError};
 use taomni_plugin_sdk::{Operation, PluginHandler};
@@ -13,6 +13,7 @@ use uuid::Uuid;
 const CHUNK_BYTES: usize = 768 * 1024;
 const MAX_OPEN: usize = 4;
 const TRANSFER_IDLE: Duration = Duration::from_secs(40);
+const RESULT_IDLE: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Default)]
 pub struct Projects {
@@ -26,8 +27,19 @@ struct Session {
 
 enum State {
     Upload { size: usize, bytes: Vec<u8> },
-    Converting(Arc<()>),
+    Converting(Weak<()>),
     Ready(Vec<u8>),
+}
+
+impl Session {
+    fn retained(&self, now: Instant) -> bool {
+        let idle = now.saturating_duration_since(self.touched);
+        match &self.state {
+            State::Upload { .. } => idle < TRANSFER_IDLE,
+            State::Converting(owner) => owner.strong_count() > 0,
+            State::Ready(_) => idle < RESULT_IDLE,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -72,7 +84,8 @@ impl Projects {
             .sessions
             .lock()
             .map_err(|_| RpcError::from_code(ErrorCode::InternalError))?;
-        sessions.retain(|_, session| session.touched.elapsed() < TRANSFER_IDLE);
+        let now = Instant::now();
+        sessions.retain(|_, session| session.retained(now));
         Ok(sessions)
     }
 
@@ -88,7 +101,7 @@ impl Projects {
                 return Err(invalid("An incomplete Project file was received"));
             }
             let bytes = std::mem::take(bytes);
-            session.state = State::Converting(generation.clone());
+            session.state = State::Converting(Arc::downgrade(&generation));
             session.touched = Instant::now();
             bytes
         };
@@ -99,10 +112,8 @@ impl Projects {
             import_to_mspdi(&bytes, check)
         };
         let mut sessions = self.sessions()?;
-        let same_import = |session: &Session| {
-            matches!(&session.state,
-            State::Converting(current) if Arc::ptr_eq(current, &generation))
-        };
+        let owner = Arc::downgrade(&generation);
+        let same_import = |session: &Session| matches!(&session.state, State::Converting(current) if Weak::ptr_eq(current, &owner));
         let result = operation
             .check_current()
             .and_then(|()| converted.map_err(invalid));
@@ -128,6 +139,34 @@ impl Projects {
                 Err(error)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expires_abandoned_uploads_and_retains_live_conversion_results() {
+        let now = Instant::now();
+        let mut session = Session {
+            touched: now,
+            state: State::Upload {
+                size: 1,
+                bytes: vec![1],
+            },
+        };
+        assert!(session.retained(now + TRANSFER_IDLE - Duration::from_secs(1)));
+        assert!(!session.retained(now + TRANSFER_IDLE));
+        let owner = Arc::new(());
+        session.state = State::Converting(Arc::downgrade(&owner));
+        assert!(session.retained(now + RESULT_IDLE));
+        drop(owner);
+        assert!(!session.retained(now));
+
+        session.state = State::Ready(vec![1]);
+        assert!(session.retained(now + TRANSFER_IDLE));
+        assert!(!session.retained(now + RESULT_IDLE));
     }
 }
 

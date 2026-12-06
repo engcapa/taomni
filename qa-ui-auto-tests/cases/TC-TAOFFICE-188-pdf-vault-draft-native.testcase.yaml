@@ -1,0 +1,95 @@
+id: TC-TAOFFICE-188
+title: Keep a PDF draft in the Vault and recover it after reopening
+description: Retain a page edit with the signed PDF module, check Vault-gated recovery, and verify the new copy and original independently.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-pdf, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
+ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+timeout_sec: 430
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
+- wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- pdfcraft_insert_page: null
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- press: {selector: '[data-testid="vault-lock-button"]', key: Enter}
+- wait_for: '[data-testid="vault-unlock-button"]:enabled'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: '[data-testid="document-draft-recovery"]'
+- assert_focus_on: '[data-testid="document-draft-preview"]'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- assert_text: {selector: '[data-testid="document-draft-error"]', contains: Unlock Vault in Settings}
+- press: Escape
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- press: {selector: '[data-testid="vault-unlock-button"]', key: Enter}
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: taoffice-document}
+- press: {selector: '[data-testid="vault-unlock-pw"]', key: Enter}
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
+- wait_for: '[data-testid="document-draft-recovery"]'
+- press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="viewer-close-save"]', path: '${fixture.file_open_root}/recovered-report.pdf'}
+- assert_export_quality: {path: '${fixture.file_open_root}/recovered-report.pdf', kind: pdfcraft-inserted-page}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: vault-backed-pdf-draft
+    ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-06]
+    requirement: Closing the edited PDF can keep the latest draft and restoring its contents requires an unlocked Vault.
+    actions: [22, 24, 26, 31, 37]
+    results: [25, 28, 36, 38]
+    checkpoints:
+    - {step: 25, expectation: The close decision starts with focus on Cancel.}
+    - {step: 28, expectation: Keeping a draft preserves the source bytes.}
+    - {step: 36, expectation: Reopening selects the read-only preview action.}
+    - {step: 38, expectation: The locked Vault rejects the request to resume the PDF.}
+  - id: recover-and-save-pdf-copy
+    ui_standard: [UI-DLG-04, UI-FBK-03]
+    requirement: Unlocking the Vault lets the user resume the stored revision and export the page edit to a selected copy.
+    actions: [46, 51, 53, 54]
+    results: [52, 55, 56, 57]
+    checkpoints:
+    - {step: 52, expectation: The restored PDF has unsaved changes relative to the original.}
+    - {step: 55, expectation: The exported copy contains the inserted page.}
+    - {step: 56, expectation: The saved copy closes the recovered editor.}
+    - {step: 57, expectation: The original PDF retains its digest.}
+  native:
+  - {check: Vault-gated recovery and copy readback, method: automated, reason: "The signed module keeps a draft, checks the actual Vault lock and writes a verified copy."}
+  visual:
+  - {check: Recovery prompt and close decision, method: automated, reason: The case observes the initial dialog focus and the restored dirty canvas.}

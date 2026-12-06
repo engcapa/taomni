@@ -17113,6 +17113,9 @@ TC-TAOFFICE-013 覆盖原生固实 RAR4/RAR5 解码、只读预览、准确解�
 TC-TAOFFICE-051 在首个归档成员实际写入后验证提取进度、键盘取消、查看器重开及恢复。052 覆盖真实磁盘上的取消及原生应用重启。`archive-compat` 选中两项，均校验同一个 ZIP 中 Stored 和 Deflate 成员以及源压缩包的字节。
 TC-TAOFFICE-015/016 覆盖独立 Excel 模块的工作表导航、选中单元格恢复、缓存值与原公式、隐藏工作表、输入文件散列以及原生签名安装和停用。
 TC-TAOFFICE-033/034 覆盖页面批注、撤销、旋转、排序、移除，以及另存后重开核对。
+TC-TAOFFICE-178/187 核对共享 PDF 编辑器中每份文档的撤销、系统另存取消、保存副本后关闭，以及磁盘或下载文件的页序和原始文件摘要。
+
+TC-TAOFFICE-187/188 核对保留草稿和恢复页编辑。188 使用签名模块检查 Vault 锁定时的反馈、解锁后恢复和保存件读回。
 TC-TAOFFICE-017/018 覆盖 PDF 表单填写、关闭守卫、保存副本和原生文件重新打开。
 TC-TAOFFICE-035/036 覆盖跨工作表重算、撤销输入和副本重开后的公式缓存。
 TC-TAOFFICE-019/020 覆盖 XLSX 表格列标题只读、数据行文字与数字编辑、输入校验、取消、保存副本、公式保留和原始文件摘要。
@@ -17123,6 +17126,14 @@ TC-TAOFFICE-025/026 覆盖 WebM 解码、键盘定位完成、真实播放、离
 TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、资源分配、任务删除和保存重开。
 TC-TAOFFICE-027/028 覆盖改工期、避开日历例外、更新后续任务及关键路径，并检查另存和原文件。
 TC-TAOFFICE-039/040 覆盖独立渲染文档的来源和隔离、PPTX 主画布与两张缩略图实际解码、缩略图键盘导航、文本编辑、关闭焦点、创建演示文稿与原生另存重开。
+TC-TAOFFICE-053/054 和 TC-TAOFFICE-059/060 使用 Craft 打开 DOC、ODT、RTF、PPT 和 ODP，检查转换目标与版式提示，读回 DOCX/PPTX 的实际文字、表格和页序并复核原件摘要。Native 用例走系统保存面板、取消后重试并重开磁盘副本。
+TC-TAOFFICE-176/186 验证含易损部件的 XLSX 保存到独立副本，检查正在输入的单元格、保存后的再次编辑与撤销，保留原件摘要。普通工作簿的原路径冲突见 184，关闭时的保存冲突见 062/183。
+
+TC-TAOFFICE-089/090 验证 GridCraft 草稿自动落盘、关闭时保留正在编辑的单元格、重载或重启后的恢复，以及原路径保存和版本还原。版本历史和草稿恢复位于 File → Info。
+
+TC-TAOFFICE-066/067 验证 WordCraft 的自动草稿、全量撤销、关闭保留、重启恢复及原件版本还原。
+
+TC-TAOFFICE-177/189 验证 DeckCraft 在撤销时解除关闭保护，保留草稿后恢复添加的幻灯片，并独立读回签名桌面模块写出的原件或 Browser 下载的副本。
 TC-TAOFFICE-068/069 覆盖按已登记版式新增页、缩略图复制和删除、撤销恢复页序、从画布双击编辑原有文本框、在「插入」功能区新增文本框以及同路径保存后重开核对页序、备注和文本框。
 TC-TAOFFICE-168 覆盖整行和整列清除内容、跨视口单元格、撤销及原件读回。
 TC-TAOFFICE-170 核对行列标题菜单的整行复制和整列剪切、屏外单元格、相对公式和跟随移动的依赖公式、撤销重做及原路径重开。
@@ -17992,9 +18003,13 @@ controls:
     kind: display
   - id: taoffice-diagram-menu
     selector: 'button.taoffice-diagram-menu'
+    aliases:
+    - '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu'
     kind: interactive
   - id: taoffice-drawio-editor
     selector: '[data-testid="taoffice-drawio-editor"]'
+    aliases:
+    - '[data-testid="taoffice-drawio-editor"][data-ready="true"][data-dirty="false"]'
     kind: display
   - id: taoffice-drawio-canvas
     selector: '[data-testid="taoffice-drawio-canvas"]'
@@ -18020,6 +18035,15 @@ controls:
   - id: taoffice-drawio-saved
     selector: '[data-testid="taoffice-drawio-saved"]'
     kind: display
+  - id: taoffice-drawio-language-pending
+    selector: '[data-testid="taoffice-drawio-language-pending"]'
+    kind: display
+    description: Explains when the current diagram will switch to the requested editor language.
+  - id: taoffice-drawio-resolve-conflict
+    selector: '[data-testid="taoffice-drawio-resolve-conflict"]'
+    kind: interactive
+    description: Opens a pending conflict after focus has moved away from the original save action.
+    optional: true
   - id: taoffice-visio-drawio-error
     selector: '[data-testid="taoffice-visio-drawio-error"]'
     kind: display
@@ -18428,6 +18452,7 @@ controls:
   - id: taoffice-excel-readonly
     selector: '[data-testid="taoffice-excel-readonly"]'
     kind: display
+    description: Marks legacy workbook tabs as read-only while their worksheet data loads independently.
   - id: taoffice-excel-ribbon
     selector: '[data-testid="taoffice-excel-ribbon"]'
     kind: display
@@ -18893,6 +18918,9 @@ controls:
     aliases:
     - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]'
     - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
+    - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+    - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+    - '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe'
     description: Hosts the signed Craft canvas. Word, Excel and PowerPoint expose the main menu at the start of the title strip, the Collapse button at the right edge of the ribbon and the Expand button at the right edge of the title strip. They save writable documents at their opened paths. File Open from any Craft editor uses the native picker and activates the workspace tab for the selected path. PDF tabs share one editor and keep edits during rapid switching. Word inherits the body's theme font when the DOCX leaves it implicit and uses installed CJK families to render East Asian text. All four editors follow the system’s language preferences until the user chooses the desktop language.
     kind: display
   - id: document-original-save-notice
@@ -18902,6 +18930,68 @@ controls:
   - id: taoffice-craft-copy
     selector: '[data-testid="taoffice-craft-copy"]'
     kind: interactive
+  - id: taoffice-craft-conversion
+    selector: '[data-testid="taoffice-craft-conversion"]'
+    description: Displays the source and target formats and the layout fidelity limit for imported files.
+    kind: display
+  - id: taoffice-craft-copy-only
+    selector: '[data-testid="taoffice-craft-copy-only"]'
+    description: Explains why a workbook with vulnerable package parts saves to an XLSX copy.
+    kind: display
+  - id: taoffice-craft-save-conversion
+    selector: '[data-testid="taoffice-craft-save-conversion"]'
+    description: Saves an imported document to a copy in the current Office format.
+    kind: interactive
+  - id: taoffice-craft-conversion-output
+    selector: '[data-testid="taoffice-craft-conversion-output"]'
+    description: Shows the name of the saved copy.
+    kind: display
+  - id: taoffice-craft-retry
+    selector: '[data-testid="taoffice-craft-retry"]'
+    description: Retries opening a file after a Craft startup or import error.
+    kind: interactive
+  - id: taoffice-craft-status
+    selector: '[data-testid="taoffice-craft-status"]'
+    kind: display
+  - id: taoffice-craft-draft-status
+    selector: '[data-testid="taoffice-craft-draft-status"]'
+    description: Reports when the editor cannot persist the recovery draft.
+    kind: display
+    optional: true
+  - id: taoffice-craft-export-error
+    selector: '[data-testid="taoffice-craft-export-error"]'
+    kind: display
+    optional: true
+    description: Reports failure to save the derived PDF.
+  - id: taoffice-craft-copy-export-error
+    selector: '[data-testid="taoffice-craft-copy-export-error"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-craft-dismiss-export-error
+    selector: '[data-testid="taoffice-craft-dismiss-export-error"]'
+    kind: interactive
+    optional: true
+  - id: taoffice-pdf-notice
+    selector: '[data-testid="taoffice-pdf-notice"]'
+    aliases:
+    - '[data-testid="taoffice-pdf-notice"][data-kind="open"]'
+    kind: display
+    description: The shared PDF editor reports open, activation, save and runtime failures.
+  - id: taoffice-pdf-notice-copy-status
+    selector: '[data-testid="taoffice-pdf-notice"] [role="status"]'
+    kind: display
+    description: Reports whether the error details were copied.
+  - id: taoffice-pdf-retry-action
+    selector: '[data-testid="taoffice-pdf-retry-action"]'
+    kind: interactive
+    description: Retries the PDF operation that failed.
+  - id: taoffice-pdf-copy-error
+    selector: '[data-testid="taoffice-pdf-copy-error"]'
+    kind: interactive
+  - id: taoffice-pdf-dismiss-error
+    selector: '[data-testid="taoffice-pdf-dismiss-error"]'
+    kind: interactive
+    optional: true
   - id: taoffice-craft-resolve-conflict
     selector: '[data-testid="taoffice-craft-resolve-conflict"]'
     description: Opens the pending save conflict when the editor no longer had focus at the time of the disk response.
@@ -18925,6 +19015,7 @@ controls:
   - id: taoffice-document-open-drafts
     selector: '[data-testid="taoffice-document-open-drafts"]'
     kind: interactive
+    description: Opens recovery drafts for the current document, including editable MPPX schedules in Project.
   - id: document-backup-recovery
     selector: '[data-testid="document-backup-recovery"]'
     kind: display

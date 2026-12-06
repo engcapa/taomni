@@ -1,4 +1,5 @@
 import { WorkspaceFileSlot } from "../../../crates/taomni-plugin-api/frontend/ui/WorkspaceFileSlot.js";
+import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 export { createDocument } from "./createDocument.js";
 
 import { MAX_TASK_NAME, parseProject, projectCopy } from "./projectXml.js";
@@ -192,6 +193,8 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
         disabled={draft.saving} onClick={() => calculate()}>{label("重算排程", "Recalculate schedule")}</button>}
       {source.saveCopy && <ProjectInterchange source={source} api={api} saving={draft.saving} dirty={draft.dirty}
         model={model} snapshot={snapshot} importProject={importProject} label={label} />}
+      {source.openDrafts && <Button data-testid="taoffice-document-open-drafts" disabled={draft.saving}
+        onClick={source.openDrafts}>{label("草稿…", "Drafts…")}</Button>}
       {source.saveCopy && <button type="button" className="taomni-btn" data-variant="primary"
         data-testid="taoffice-project-save" disabled={!draft.dirty || draft.saving}
         aria-busy={draft.saving} onClick={save}>{draft.saving ? label("正在保存…", "Saving…")
@@ -199,6 +202,7 @@ function ProjectSchedule({ source, api, project: original, model: originalModel,
     </div>
     {draft.output && <p role="status" data-testid="taoffice-project-output">{draft.output}</p>}
     {draft.error && <p role="alert">{draft.error}</p>}
+    {draft.draftError && <p role="alert">{label("未能更新恢复草稿。", "Could not update the recovery draft.")} {draft.draftError}</p>}
     {calculationError && <p role="alert" data-testid="taoffice-project-schedule-error">{calculationError}</p>}
     {source.saveCopy && modelError && !model && <p role="status" data-testid="taoffice-project-schedule-error">
       {label("排程无法重算。", "Schedule recalculation is unavailable.")} {modelError}

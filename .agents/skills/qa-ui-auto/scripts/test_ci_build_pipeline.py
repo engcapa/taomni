@@ -330,6 +330,26 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertIn("needs.taoffice-image-browser-frontend.result == 'success'", browser_job['if'])
         self.assertIn('execute-macos-browser', jobs['summarize']['needs'])
 
+    def test_craft_browser_shards_use_the_prebuilt_wasm_frontends(self):
+        jobs = self.platforms['jobs']
+        steps = self.entry['jobs']['entry']['steps']
+        for module in ('taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-ppt'):
+            with self.subTest(module=module):
+                producer_id = f'{module}-browser-frontend'
+                producer = jobs[producer_id]
+                self.assertEqual(producer['uses'], './.github/workflows/build-vnc-frontend.yml')
+                self.assertEqual(producer['with']['source'], '${{ needs.plan.outputs.head }}')
+                self.assertEqual(producer['with']['module'], module)
+                self.assertIn(producer_id, jobs['summarize']['needs'])
+                for job_id in ('execute-browser', 'execute-macos-browser'):
+                    self.assertIn(producer_id, jobs[job_id]['needs'])
+                    self.assertIn(f"needs.{producer_id}.result == 'success'", jobs[job_id]['if'])
+                download = next(step for step in steps
+                                if step.get('with', {}).get('name') == module + '-browser-${{ inputs.artifact_key }}')
+                self.assertEqual(download['uses'], './.github/actions/qa-download-artifact')
+                self.assertIn(f"contains(matrix.capabilities, '{module}')", download['if'])
+                self.assertEqual(download['with']['path'], f'src-tauri/plugins/{module}/dist/frontend')
+
     def test_trusted_default_branch_cargo_lookup_precedes_a_cold_build(self):
         steps = self.entry['jobs']['entry']['steps']
         key = self.step(self.entry, 'Cargo dependency archive key')
