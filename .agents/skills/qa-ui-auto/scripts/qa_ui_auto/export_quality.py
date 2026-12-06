@@ -113,10 +113,15 @@ def inspect_quality(path, kind):
         return {"label": intake.get("label")}
     if kind == "pdfcraft-inserted-page":
         from pypdf import PdfReader
-        pages = [page.extract_text().strip() for page in PdfReader(path).pages]
-        if len(pages) != 3 or "Quarterly report" not in pages[0] or pages[1] or "Revenue by region" not in pages[2]:
-            raise StepError(f"Unexpected PDF pages after insertion: {pages}")
-        return {"pages": pages}
+        pages = PdfReader(path, strict=True).pages
+        texts = [page.extract_text().strip() for page in pages]
+        if texts != ["Quarterly report", "Revenue by region\nReport notes", ""]:
+            raise StepError(f"Unexpected PDF pages after appending: {texts}")
+        last = pages[2]
+        contents = last.get_contents()
+        if last.cropbox != pages[1].cropbox or (contents is not None and contents.get_data().strip()):
+            raise StepError("The appended page must be blank and match the preceding page size")
+        return {"pages": texts}
     if kind in {"craft-document-pdf", "deckcraft-edited-pdf"}:
         from pypdf import PdfReader
         pages = PdfReader(path, strict=True).pages

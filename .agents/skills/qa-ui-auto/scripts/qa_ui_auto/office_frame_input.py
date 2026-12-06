@@ -23,6 +23,17 @@ PDF_INSERT_PAGE_MENU = [
     ("Menu", 25, 29, False), ("Edit", 39, 97, True),
     ("Pages", 317, 297, True), ("Insert blank page", 597, 323, False),
 ]
+PDF_LAST_PAGE_KEY = "Control+Shift+ArrowDown"
+PDF_LAST_PAGE_MACOS_KEY = "Meta+Shift+ArrowDown"
+
+
+def assert_pdf_insert_target(state):
+    active = state["active"]
+    document = next(doc for doc in state["documents"] if doc["active"])
+    targets = active["selected_pages"] or [active["page"]]
+    if targets != [document["pages"]]:
+        raise StepError(f"Expected the insert command to target the last page ({document['pages']}), observed {targets}")
+    return True
 
 
 def insert_pdf_page(ctx, args):
@@ -55,6 +66,12 @@ def insert_pdf_page(ctx, args):
 
     state = read("window.pdfcraft.docInspect()")
     scale = viewport["width"] / state["window"]["width"]
+    click_viewport_point(session, round(viewport["left"] + viewport["width"] / 2),
+                         round(viewport["top"] + viewport["height"] / 2))
+    from .steps.assertions import assert_readonly_result
+    session.press_combo(PDF_LAST_PAGE_KEY)
+    assert_readonly_result({"timeout_sec": 8},
+                           lambda: assert_pdf_insert_target(read("window.pdfcraft.docInspect()")))
     # Points are in the signed editor's logical coordinate system. The pinned
     # Canvas menu is drawn by egui. Its web backend exposes no AccessKit tree.
     # The saved PDF's page order independently verifies the selected command.
@@ -74,7 +91,7 @@ def insert_pdf_page(ctx, args):
         path.append(dict(label=label, x=px, y=py))
         time.sleep(0.5)
     (Path(ctx.case_dir) / "pdfcraft-menu.json").write_text(json.dumps(path, indent=2))
-    return "Inserted a PDF page using the toolbar menu and its Edit and Pages submenus"
+    return "Inserted a blank page after the last page using Edit → Pages"
 
 
 def drawio_geometry(ctx, args):

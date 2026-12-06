@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-187
 title: PDF recognizes full undo and closes after exporting the edited copy
-description: Insert a page in PdfCraft, undo to its clean baseline, insert again and export the current document through the close decision.
+description: Append a blank page in PdfCraft, undo to its clean baseline, insert again and export the current document through the close decision.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [taoffice, taoffice-pdf, ui-contract, file-open]
@@ -85,7 +85,7 @@ verification:
     requirement: Saving the copy from the close decision writes the current edit and closes only that PDF.
     actions: [19, 21]
     checkpoints:
-    - {step: 22, expectation: Independent PDF parsing finds the inserted blank page.}
+    - {step: 22, expectation: Independent PDF parsing finds the original pages in order before the appended blank page.}
     - {step: 24, expectation: Acknowledging the exported revision closes the editor.}
     - {step: 25, expectation: Export leaves the original bytes intact.}
     results: [22, 24, 25]
@@ -98,7 +98,7 @@ verification:
     - {step: 33, expectation: The first editor closes after receiving the draft acknowledgement.}
     - {step: 37, expectation: The recovery prompt initially focuses read-only preview.}
     - {step: 39, expectation: The recovered document retains unsaved changes.}
-    - {step: 41, expectation: The recovered copy contains the added page.}
+    - {step: 41, expectation: The recovered copy retains the appended blank page and the original page order.}
   - id: pdf-runtime-retry
     ui_standard: [UI-BTN-03, UI-FBK-02, UI-FBK-03]
     requirement: A failed shared PDF runtime reports the open error and starts a usable replacement with keyboard retry.

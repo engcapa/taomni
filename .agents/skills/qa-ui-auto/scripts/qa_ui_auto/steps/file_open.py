@@ -1,5 +1,6 @@
 """Browser file-open fixture operations and observations."""
 import json
+import platform
 from typing import Any
 
 from . import StepContext, StepError, verb
@@ -29,14 +30,24 @@ def wordcraft_view(ctx: StepContext, args: Any) -> None:
         return
     selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
     canvas = ctx.page.frame_locator(selector).locator("canvas").first
-    inspect = """async (_, expected) => {
-        const { ui, view } = await window.wordcraft.uiInspect();
-        if (expected === "file") return ui.backstage === true;
-        if (expected === "reading") return view.readMode === true;
-        if (expected === "view-tab") return ui.tab === "View" && !ui.backstage;
-        return !ui.backstage && view.readMode === false;
+    inspect = """async () => {
+        const { ui, view, dirty } = await window.wordcraft.uiInspect();
+        return {backstage: ui.backstage, tab: ui.tab, reading: view.readMode, dirty};
     }"""
-    assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
+    expected = {
+        "editor": {"backstage": False, "reading": False},
+        "file": {"backstage": True},
+        "view-tab": {"backstage": False, "tab": "View", "dirty": False},
+        "reading": {"backstage": False, "reading": True},
+    }[args]
+
+    def compare():
+        actual = canvas.evaluate(inspect, timeout=2500)
+        if any(actual.get(key) != value for key, value in expected.items()):
+            raise StepError(f"WordCraft expected {expected!r}, observed {actual!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
 
 
 @verb("assert_gridcraft_editor")
@@ -178,12 +189,22 @@ def raster(ctx: StepContext, args: Any) -> None:
 
 @verb("pdfcraft_insert_page")
 def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
-    from ..office_frame_input import PDF_INSERT_PAGE_MENU
+    from ..office_frame_input import (
+        PDF_INSERT_PAGE_MENU, PDF_LAST_PAGE_KEY, PDF_LAST_PAGE_MACOS_KEY, assert_pdf_insert_target,
+    )
+    from .assertions import assert_readonly_result
     if args is not None:
         raise StepError("No parameters expected for the PDF edit")
     if ctx.dry_run:
         return
-    frame = ctx.page.locator('[data-testid="taoffice-craft"] iframe')
+    selector = '[data-testid="taoffice-craft"] iframe'
+    frame = ctx.page.locator(selector)
+    frame.click()
+    chord = PDF_LAST_PAGE_MACOS_KEY if platform.system() == "Darwin" else PDF_LAST_PAGE_KEY
+    ctx.page.keyboard.press(chord)
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    assert_readonly_result({"timeout_sec": 8}, lambda: assert_pdf_insert_target(
+        canvas.evaluate("() => window.pdfcraft.docInspect()", timeout=2500)))
     for _, x, y, hover in PDF_INSERT_PAGE_MENU:
         action = frame.hover if hover else frame.click
         action(position={"x": x, "y": y})
