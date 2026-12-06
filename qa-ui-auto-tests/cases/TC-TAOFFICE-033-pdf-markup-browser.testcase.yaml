@@ -36,7 +36,9 @@ steps:
 - assert_focus_on: &frame '[data-testid="taoffice-craft"] iframe'
 - press: *commands
 - assert_pdfcraft_state: *palette
+# After the first note, Undo Add sticky note appears before the original command.
 - type: *note
+- press: ArrowDown
 - press: Enter
 - assert_pdfcraft_state: *note_tool
 - click_pdfcraft_page: {page: 1, x: 0.72, y: 0.65}
@@ -79,33 +81,33 @@ verification:
   - id: review-note-and-undo
     ui_standard: [UI-FOC-02, UI-KEY-02]
     requirement: Post notes with the keyboard on the active report page and undo the second note from the same canvas.
-    actions: [21, 24, 32, 35, 37]
-    results: [22, 25, 26, 33, 36, 38, 57]
+    actions: [21, 24, 33, 36, 38]
+    results: [22, 25, 26, 34, 37, 39, 58]
     checkpoints:
     - {step: 22, expectation: The first anchored note opens its composer on the report page.}
     - {step: 25, expectation: Posting the first note closes the composer and marks the report dirty.}
     - {step: 26, expectation: PdfCraft retains the keyboard focus after posting.}
-    - {step: 33, expectation: The second anchor opens a new note composer.}
-    - {step: 36, expectation: Posting the second note closes its composer.}
-    - {step: 38, expectation: The keyboard remains on the active canvas after Undo.}
-    - {step: 57, expectation: The saved page has exactly the first sticky note.}
+    - {step: 34, expectation: The second anchor opens a new note composer.}
+    - {step: 37, expectation: Posting the second note closes its composer.}
+    - {step: 39, expectation: The keyboard remains on the active canvas after Undo.}
+    - {step: 58, expectation: The saved page has exactly the first sticky note.}
   - id: assemble-and-save-review
     ui_standard: [UI-DLG-09]
     requirement: Rotate and move the report page before removing the appendix and saving a PDF copy from the close decision.
-    actions: [42, 46, 48, 53, 55, 57]
-    results: [43, 45, 49, 52, 54, 56, 57, 58, 59, 60, 61]
+    actions: [43, 47, 49, 54, 56, 58]
+    results: [44, 46, 50, 53, 55, 57, 58, 59, 60, 61, 62]
     checkpoints:
-    - {step: 43, expectation: Organize pages displays the two source pages.}
-    - {step: 45, expectation: Page one is selected for rotation and movement.}
-    - {step: 49, expectation: The selected report moves to slot two.}
-    - {step: 52, expectation: The appendix in slot one is selected for deletion.}
-    - {step: 54, expectation: One edited page remains.}
-    - {step: 56, expectation: The close dialog offers to save the current edit.}
-    - {step: 57, expectation: Independent PDF parsing finds only the rotated report page and its first sticky note.}
-    - {step: 58, expectation: The close dialog disappears after the export.}
-    - {step: 59, expectation: PdfCraft releases the saved document.}
-    - {step: 60, expectation: The original PDF retains its input digest.}
-    - {step: 61, expectation: The review completes without runtime errors.}
+    - {step: 44, expectation: Organize pages displays the two source pages.}
+    - {step: 46, expectation: Page one is selected for rotation and movement.}
+    - {step: 50, expectation: The selected report moves to slot two.}
+    - {step: 53, expectation: The appendix in slot one is selected for deletion.}
+    - {step: 55, expectation: One edited page remains.}
+    - {step: 57, expectation: The close dialog offers to save the current edit.}
+    - {step: 58, expectation: Independent PDF parsing finds only the rotated report page and its first sticky note.}
+    - {step: 59, expectation: The close dialog disappears after the export.}
+    - {step: 60, expectation: PdfCraft releases the saved document.}
+    - {step: 61, expectation: The original PDF retains its input digest.}
+    - {step: 62, expectation: The review completes without runtime errors.}
   visual:
   - {check: Reordered PDF pages, method: automated, reason: Retain the page grid at the point where the rotated report moves after the appendix.}
   native:

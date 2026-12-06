@@ -1,6 +1,5 @@
 """Browser file-open fixture operations and observations."""
 import json
-import platform
 from typing import Any
 
 from . import StepContext, StepError, verb
@@ -256,19 +255,16 @@ def raster(ctx: StepContext, args: Any) -> None:
 
 @verb("pdfcraft_insert_page")
 def pdfcraft_insert_page(ctx: StepContext, args: Any) -> None:
-    from ..office_frame_input import (
-        PDF_INSERT_PAGE_MENU, PDF_LAST_PAGE_KEY, PDF_LAST_PAGE_MACOS_KEY, assert_pdf_insert_target,
-    )
+    from ..office_frame_input import PDF_INSERT_PAGE_MENU, assert_pdf_insert_target
     from .assertions import assert_readonly_result
     if args is not None:
         raise StepError("No parameters expected for the PDF edit")
     if ctx.dry_run:
         return
-    selector = '[data-testid="taoffice-craft"] iframe'
+    selector = '[data-testid="taoffice-craft"]:not([inert]) iframe[title="PdfCraft"]:visible'
     frame = ctx.page.locator(selector)
     frame.click()
-    chord = PDF_LAST_PAGE_MACOS_KEY if platform.system() == "Darwin" else PDF_LAST_PAGE_KEY
-    ctx.page.keyboard.press(chord)
+    ctx.page.keyboard.press("End")
     canvas = ctx.page.frame_locator(selector).locator("canvas").first
     assert_readonly_result({"timeout_sec": 8}, lambda: assert_pdf_insert_target(
         canvas.evaluate("() => window.pdfcraft.docInspect()", timeout=2500)))
