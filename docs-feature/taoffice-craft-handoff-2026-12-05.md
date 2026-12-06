@@ -8,6 +8,7 @@
 - 评审 P2-2。Project 0.6.4 给上传和转换结果分别保留 40 秒、15 分钟的空闲期。正在转换的请求持有租约。任务退出后的过期清理可回收对应会话。清单版本与宿主握手版本有单测，6 项宿主单测通过。Project 草稿和版本需要核心增加对 MSPDI XML 的租约和写入校验，流式分块仍待推进。
 - 评审 P1-3。Visio 0.4.5 导出 VSDX 时，按连接线的各段长度计算相对标签坐标，并保留垂直与显式偏移。122/123 的独立读回检查实际标签 PinX/PinY，3 项 Vitest 核对同时保留端点关系及折线标签位置。编辑器语言切换、重试与保存冲突仍待处理。当前解码 Worker 为每次请求创建独立 WASM 实例，解码全局结果在这一调用路径上无跨文档共享。
 - 评审 P1-4。XLS 和 ODS 读取视口时，Calamine 会克隆工作表的值和公式。每个工作簿现在保留一张活动表，估算缓存上限为 64 MiB。050 增加 ODS 远端窗口和返回后的数值、公式核对。Excel 宿主 17 项单测通过。SDK 当前将业务请求送到单个 worker，跨工作簿并发仍需解除该串行点并测量延迟。
+- 评审 P2-1。空工作区保留可用的主菜单、打开文件和标题。Visio 0.4.6 在只读画布也挂载工作区菜单。124/125 核对打开按钮与默认工具栏。Craft 引擎菜单中仍需接入关闭文档和窗口切换。
 - 评审 P1-2。共享 PDF 启动失败后释放失败的 iframe、消息渠道和请求。重试可在工作区内重建运行时，各文档保留自己的标签。启动、切换、保存和运行错误各有对应操作。语言失败时保留画布，另存失败保留当前草稿，独立 PDF 继续使用其现有菜单。Browser 187 注入一次 WASM 启动故障后再用 Enter 重试，并检查可用画布和错误提示。Native 178 复验签名模块、多文档和系统另存。固定 PdfCraft WASM 编译检查及 13 项专项单测通过。[PDF 三端运行](https://github.com/engcapa/taomni/actions/runs/47597663827)
 
 - WordCraft 和 DeckCraft 以文档 ID 和引擎修订关联原路径保存、取消和自动草稿。Word 066/067 覆盖恢复，PPT 177/189 覆盖撤销解除关闭保护、保留后恢复在第二个文档中的编辑，以及独立读回保存件的页数和媒体。DeckCraft 固定源码通过 WASM `cargo check`，补丁重新应用后与生产构建读取的 diff 逐字节一致。共享 Craft 和 PDF 的 12 项前端单测通过。候选 `ed6597f498047318cf608fa868a4ce05bc3bcd78` 已提交三端验证。[Word 草稿提交](https://github.com/engcapa/taomni/commit/a8fcd1dd6) · [DeckCraft 三端运行](https://github.com/engcapa/taomni/actions/runs/47596064435)
@@ -82,27 +83,25 @@
 - Word、Excel、PPT、PDF 分别使用 WordCraft、GridCraft、DeckCraft、PdfCraft。模块入口在 `src-tauri/plugins/taoffice-*/renderer/`，共享宿主和沙盒适配在 `src-tauri/crates/taomni-plugin-api/frontend/craft/`。升级时核对源码 revision、发布 ZIP 摘要、配套词库、许可证、补丁和匹配的 WASM/JS，按受影响插件各自递增版本。旧格式转换、Excel 兼容阅读、Vault 和草稿恢复各有独立职责，清理旧 UI 前核对仍在使用的入口。[集成记录](taoffice-research/craft-web-embed-2026-12-04.md) · [源码固定与编译](../scripts/taoffice-craft/compile.py) · [打包](../scripts/taoffice-craft/build.mjs)
 - 文件浏览器已有“新建 → TaOffice”模板，见 `f569d5fae`、`9943914c7`。Project、Image 保持原产品范围。Visio 继续使用 diagrams.net，验证范围包括用户点名的编辑和菜单定位。Notepad 使用 Code Workspace 的语法能力。后续设计按“一个独立问题、一个可复现用例、一个可回退的 checkpoint”推进。
 
-### 换机器后恢复构建和测试
+### 构建和验证
 
-1. 拉取分支并记录完整 `HEAD`。安装 Node 22、pnpm 10、仓库所需 Rust、Python QA 依赖、`wasm32-unknown-unknown` 和 `wasm-bindgen-cli 0.2.129`。Windows 配置匹配 WebView2 的 EdgeDriver、`tauri-driver` 及 Tesseract 的 `eng`、`chi_sim`。给 Mobile 用例设置指向实际安装目录的 `PLAYWRIGHT_BROWSERS_PATH`，QA 重定向缓存后仍能找到 Chromium。GitHub 操作用 `gh`，按当前环境配置网络访问，循环地址走直连。[QA 工具与依赖](../qa-ui-auto-tests/README.md) · [Windows 运行手册](../qa-ui-auto-tests/native/runbooks/run-native-windows.ps1)
-2. 先构建 Word 的 DOC 转换器和 PPT 的旧格式转换器，再按各模块的生产 Vite 配置构建渲染器。独立编译 Excel 原生兼容宿主，其版本必须与签名清单一致。其他宿主及 fixture 按分片清单的 `capabilities` 准备。用 `scripts/stage-vnc-frontend.py` 生成 frontend 回执并装入 payload，再调用 `taomni-plugin-package`。跨机器的本地测试可在独立 QA checkout 生成测试密钥，让打包器和隔离核心使用同一测试公钥。按需设置 `QA_SIGNED_TAOFFICE_WORD_ROOT` 等到各模块包目录。根据包回执核对来源、平台、版本和 SHA-256，通过模块商店安装并验证签名。用 `native_build.py --release` 生成带 `.qa-identity.json` 的隔离核心，`--check --release` 通过后复用。GitHub 验收按仓库信任配置重建。[前端构建工作流](../.github/workflows/build-vnc-frontend.yml) · [打包与签名手册](../scripts/plugin-package/README.md)
-3. Windows 用可交互的解锁桌面跑 Native，单进程顺序执行。锁屏时可继续构建、单测和无头 Browser。系统键鼠、剪贴板和原生对话框需要可用前台。各分片用 `background_job.py` 启动，查看日志末尾的 `EXITCODE` 和 `summary.json`。运行目录数和步骤计时用于区分正在推进的用例和超时。
-4. 为 `TC-FILE-OPEN-008` 在 QA 配置提供 `ssh_posix`，密码通过 `QA_POSIX_SSH_PASSWORD` 注入。用隔离 Linux 服务或虚拟机提供 POSIX PTY 和 SFTP，使用 Bash 的常规 `$ ` 提示符。先验证登录、交互式提示符和 `/tmp` 的 SFTP 读写，再执行用例。[POSIX SSH fixture 说明](../qa-ui-auto-tests/ci/README.md)
-5. 062 的 Linux 证据见当前状态。新候选复跑 062、034、040、050、`TC-FILE-OPEN-007` 和 008。迁移 054、060、069、071 四个 Native 崩溃回归，补跑对应 Browser 风险用例。每项保留原文件、焦点、权限和读回断言，缺少的功能补实现。随后处理 066 等恢复用例，完成 §2 的其余场景。新回执要绑定当次的源码、包、用例和执行环境。
+1. 从当前分支记录完整源码 SHA。使用 Node 22、pnpm 10、仓库所需 Rust 和 Python QA 依赖。本机执行单测、静态、契约和构建检查。Browser、Native、安装、升级、回退及签名验收通过 GitHub 工作流执行。[仓库验证规则](../AGENTS.md) · [QA 运行手册](../qa-ui-auto-tests/ci/README.md)
+2. 生产构建按模块固定源码、词库、补丁和 WASM/JS 工具链。Excel 与 Project 的原生宿主版本与各自签名清单一致。签名包、QA Release 核心及分片均按同一候选 SHA 复核。[Craft 编译入口](../scripts/taoffice-craft/compile.py) · [签名前端工作流](../.github/workflows/build-vnc-frontend.yml)
+3. 用 `gh` 发起三端运行。对完成的分片保留 GitHub 原始资产位置、`runner_receipt.json`、`summary.json`、选集摘要、受影响用例摘要、运行环境与包身份。及时清理查验后的下载压缩包、构建输出和临时测试目录。[分片证据采集](../qa-ui-auto-tests/ci/README.md)
 
-Windows 生成既有范围的选集，并从已配置的隔离环境按分片运行。以下为 PowerShell，示例选集在 `42dce663c` 生成四片共 186 项。
-
-```powershell
-$env:PYTHONPATH = '.agents/skills/qa-ui-auto/scripts'
-python -m qa_ui_auto.ci plan --scope selected --head HEAD --platforms windows --modes native --native-release --shards 4 `
-  --tags taoffice,ui-contract,crash-regression --case-ids TC-NP-108,TC-NP-109,TC-NP-110 --output qa-ui-auto-report/taoffice-selection.json
-python -m qa_ui_auto run --mode native --config path/to/qa-native.yaml --selection qa-ui-auto-report/taoffice-selection.json `
-  --selection-entry windows-native-shard-1 --report-dir qa-ui-auto-report/taoffice-windows-shard-1 --require-pass --keep-runs 0
+```bash
+gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
+  -f scope=selected -f head="$(git rev-parse HEAD)" \
+  -f platforms=linux,windows,macos -f modes=browser,native \
+  -f native_release=true -f tags=taoffice,ui-contract,crash-regression \
+  -f case_ids=TC-NP-108,TC-NP-109,TC-NP-110,TC-FILE-OPEN-008
 ```
 
-其余分片使用各自的 `entry.id` 和报告目录。保留选集 JSON、`summary.json`、`runner_receipt.json`、包回执、失败截图和保存件读回，在新运行结束后更新分片状态。跨机器复跑使用版本库中的 fixtures。
-
 ## 上生产待办
+
+先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。处理 034 的批注与换序命中，以及 124 中仍依赖旧版 Word DOM 功能区的检查。按下面的用例迁移与原应用兼容性清单补齐行为。签名安装、更新、回退及 G1～G11 仍需同源结果。
+
+评审剩余事项包括 P1-1 的字重与跨文档字体缓存，P1-3 的 Visio 语言、重试与保存冲突，P1-4 的 SDK 请求并发，P1-5 的 PDF 独立导出通道和 DeckCraft 菜单翻译，P2-1 的 Craft 菜单动作，P2-2 的 Project 草稿与流式传输。完成旧用例迁移后收敛 P3-1 旧依赖，并按锁文件处理 P3-2 转换器与 Craft 的 WASM 工具链版本。
 
 ### 1. 跑通手测问题的专项
 

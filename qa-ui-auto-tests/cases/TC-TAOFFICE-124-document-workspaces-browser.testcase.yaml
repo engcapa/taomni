@@ -93,7 +93,7 @@ steps:
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-word"]'
 - assert_count: {selector: '[data-testid="taoffice-open-file"]:visible', equal: 1}
-- assert_visible: '[data-testid="taoffice-workspace-toolbar"] button:disabled'
+- assert_count: {selector: '[data-testid="taoffice-workspace-toolbar"] button', equal: 2}
 - eval_readonly:
     expression: >-
       document.querySelector('[data-workspace] > [role] button')?.textContent.trim() === '' &&
@@ -142,7 +142,7 @@ verification:
   requirements:
   - id: document-surfaces
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15]
-    requirement: The keyboard opens and dismisses the drawer and each document workspace retains its active file. Empty TaOffice views expose the picker alongside disabled document actions.
+    requirement: The keyboard opens and dismisses the drawer and each document workspace retains its active file. Empty TaOffice views expose the menu and file picker.
     actions: [7, 9, 58, 66, 73, 76, 77, 78, 79]
     checkpoints:
     - {step: 8, expectation: The drawer button reports its menu expanded.}

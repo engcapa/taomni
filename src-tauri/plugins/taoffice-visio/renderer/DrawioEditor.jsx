@@ -101,6 +101,7 @@ function DrawioWorkspace({ xml, source, label, locale }) {
   }
 
   return <>
+    {!canWrite && <WorkspaceFileSlot />}
     {canWrite && <div className="taoffice-drawio-toolbar taoffice-drawio-file-actions" role="group" aria-label={label("图形文件操作", "Diagram file actions")}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.key.toLowerCase() !== "s" || event.altKey
