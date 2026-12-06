@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。当前候选 `d457d3b983f70689074dfc7e08356a3a163e8446` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.37、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 的完整 Browser 与 Release Native 验收已触发，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。静态计划为 24 个分片，各平台 182 项 Browser，Linux 和 Windows 各 204 项 Native，macOS 201 项 Native。GitHub 计划任务仍在排队。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47645753631)
+在 `feat/taoffice-craft-embed` 接续。当前候选 `aa6724b58d490647e6f30bb9352f401e1bf3ef51` 的 Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.38、0.4.56、0.3.48、0.3.33、0.4.9、0.6.6**。Linux、Windows、macOS 的完整 Browser 与 Release Native 验收已触发，覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。上次以相同标签生成 24 个分片，各平台 182 项 Browser，Linux 和 Windows 各 204 项 Native，macOS 201 项 Native。当前 GitHub 计划任务正在排队，待核对同源选集和执行回执。[当前三端验收](https://github.com/engcapa/taomni/actions/runs/47650309316)
 
 上一完整候选 `cf9e630cd678c3887e4c60f962be30d627837586` 的计划任务生成 21 个分片。各平台有 162 项 Browser，Linux 和 Windows 各有 189 项 Native，macOS 有 186 项 Native。选集文件 SHA-256 为 `7c6a415cb8fb27ec268964aa75e3def369926507a010f68d20a295da13b8172d`。当前候选覆盖上述全部用例，旧运行在构建和执行任务仍排队时提交取消。[上一完整运行](https://github.com/engcapa/taomni/actions/runs/47625103643) · [选集](https://github.com/engcapa/taomni/actions/runs/47625103643/artifacts/15982875856)
 
@@ -16,7 +16,7 @@ WordCraft 0.6.38 使用 WebView 的运行时平台选择画布方向键默认绑
 
 124 的 Linux 截图显示旧序列把 `w` 输入了正文。用例现通过 F10、W 打开 View 并断言文档仍为洁净，再关闭命令提示、进入阅读模式和用 Escape 退出。187 的三端旧运行均生成了按原顺序保留两页并在末尾添加空白页的副本。178、187、188 先用页面快捷键前往末页，再从 Edit 菜单插页。导出后独立核对原页序、末页尺寸及空白内容。三端旧导出件的独立读回、错误页序拒绝、28 项 QA 单测、重构契约和目录检查通过。新步骤待同源 Browser 和签名 Native 回执。[Linux 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [macOS 124](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704) · [Linux 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982576784) · [Windows 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982943507) · [macOS 187](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982008960)
 
-`384bd84e6c9ae39ca246921a8bae48ed488d3d56` 的三端专项覆盖 068、089、124、128、177、178、187、188、189 与完整 `crash-regression`。按该源码生成的静态选集为每平台 44 项 Browser、46 项 Native，共 18 个分片。Native 使用签名模块和 Release QA 核心。GitHub 计划任务正在排队，旧的 `166b2b209` 专项在取得回执前已提交取消请求。[三端专项](https://github.com/engcapa/taomni/actions/runs/47643889791) · [被替换的专项](https://github.com/engcapa/taomni/actions/runs/47642734162)
+`aa6724b58` 的完整运行包含 068、089、124、128、177、178、187、188、189。上一完整候选 `d457d3b98` 和专项候选 `384bd84e6` 均在计划任务排队时提交取消，验收由当前运行接续。[上一完整候选](https://github.com/engcapa/taomni/actions/runs/47645753631) · [上一专项](https://github.com/engcapa/taomni/actions/runs/47643889791)
 
 189 的旧回执在三端都停于功能区坐标点击后的脏状态等待。新用例从缩略图面板的「+ New Slide」进入，并在新增、撤销、恢复后检查实际页数。保留草稿副本的 OOXML 读回和原件摘要。三端专项还包含 177，由 Native 验证功能区入口。[Linux 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982147148) · [Windows 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15983655024) · [macOS 189](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15982615704)
 
