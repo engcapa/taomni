@@ -59,8 +59,9 @@ function CraftDocument({ source, editor, active = true }) {
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
+    const revisioned = editor.extension === "xlsx" || editor.extension === "docx";
     const reportDraft = (error) => { if (live()) setDraftError(error); };
-    const drafts = writable && source.drafts && editor.extension === "xlsx"
+    const drafts = writable && source.drafts && revisioned
       ? createCraftDrafts(source, (message) => port.postMessage(message), reportDraft) : null;
     let canSaveOriginal = Boolean(source.saveOriginal) && source.extension === editor.extension;
     let requiresCopy = false;
@@ -92,7 +93,7 @@ function CraftDocument({ source, editor, active = true }) {
       }
       throw new Error(label("草稿在保留期间发生修改，请重试。", "The draft changed while being kept. Retry to keep the latest edits."));
     }
-    function clearCleanGrid() {
+    function clearCleanDraft() {
       if (!releaseDraft || writing || request || recovered || needsConfirmation || engineState?.dirty !== false) return;
       const cleanRevision = revision;
       const current = () => live() && revision === cleanRevision && engineState?.dirty === false && !writing && !request;
@@ -126,8 +127,8 @@ function CraftDocument({ source, editor, active = true }) {
       request.resolve(ok);
       request = undefined;
     }
-    function observeGridRevision({ docUid, epoch, dirty }) {
-      if (!opened || editor.extension !== "xlsx" || !Number.isSafeInteger(docUid) || !Number.isSafeInteger(epoch)) return false;
+    function observeRevision({ docUid, epoch, dirty }) {
+      if (!opened || !revisioned || !Number.isSafeInteger(docUid) || !Number.isSafeInteger(epoch)) return false;
       if (engineState && (engineState.docUid !== docUid || engineState.epoch > epoch)) return false;
       if (engineState?.docUid !== docUid || engineState.epoch !== epoch || dirty === true && !engineState.dirty) revision++;
       engineState = { docUid, epoch, dirty: dirty ?? engineState?.dirty };
@@ -312,15 +313,15 @@ function CraftDocument({ source, editor, active = true }) {
           guard();
           update(writing ? "saving" : "dirty");
         } else if (data.type === "documentState") {
-          if (!writable || !observeGridRevision(data)) return;
+          if (!writable || !observeRevision(data)) return;
           if (data.dirty) {
             guard();
             scheduleDraft();
             update(writing ? "saving" : "dirty");
-          } else clearCleanGrid();
+          } else clearCleanDraft();
         } else if (data.type === "draftBytes" || data.type === "draftUnavailable") {
           if (data.type === "draftBytes" && engineState?.docUid === data.docUid && data.epoch > engineState.epoch) {
-            if (observeGridRevision({ ...data, dirty: true })) scheduleDraft();
+            if (observeRevision({ ...data, dirty: true })) scheduleDraft();
           }
           drafts?.receive(data);
         } else if (data.type === "saveConfirmed") {
@@ -331,12 +332,12 @@ function CraftDocument({ source, editor, active = true }) {
           if (!(data.bytes instanceof ArrayBuffer) || !data.bytes.byteLength || data.bytes.byteLength > MAX_OFFICE_BYTES) {
             throw new Error("Invalid document bytes.");
           }
-          const engine = observeGridRevision({ ...data, dirty: true }) ? { docUid: data.docUid, epoch: data.epoch } : undefined;
-          if (editor.extension === "xlsx" && !engine) throw new Error("The workbook save did not identify the current edit.");
+          const engine = observeRevision({ ...data, dirty: true }) ? { docUid: data.docUid, epoch: data.epoch } : undefined;
+          if (revisioned && !engine) throw new Error("The editor save did not identify the current revision.");
           pending = { target, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes, engine };
           if (request) clearTimeout(request.timer);
           settle(await write(pending, request?.focus ?? el));
-          clearCleanGrid();
+          clearCleanDraft();
         } else if (data.type === "error") {
           throw new Error(data.message);
         }

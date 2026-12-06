@@ -1,6 +1,8 @@
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init, fonts) {
   const canvas = document.querySelector("canvas[data-host=page]");
+  const revisioned = app === "gridcraft" || app === "wordcraft";
+  if (revisioned) canvas.dataset.taofficeDocument = "";
   function connect(event) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
     window.removeEventListener("message", connect);
@@ -95,13 +97,13 @@ export function connectCraft(app, init, fonts) {
     });
     canvas.addEventListener(app + ":failed", (e) => fail(e.detail.error));
     canvas.addEventListener(app + ":dirty", (e) => {
-      if (app !== "gridcraft" && e.detail.dirty) port.postMessage({ type: "edited" });
+      if (!revisioned && e.detail.dirty) port.postMessage({ type: "edited" });
     });
-    canvas.addEventListener("gridcraft:document-state", (e) => {
+    canvas.addEventListener(app + ":document-state", (e) => {
       const { docUid, epoch, dirty } = e.detail;
       port.postMessage({ type: "documentState", docUid, epoch, dirty });
     });
-    canvas.addEventListener("gridcraft:draft-snapshot", ({ detail }) => {
+    canvas.addEventListener(app + ":draft-snapshot", ({ detail }) => {
       const { requestId, docUid, epoch, bytes } = detail;
       port.postMessage({ type: "draftBytes", requestId, docUid, epoch, bytes }, [bytes]);
     });
@@ -109,7 +111,9 @@ export function connectCraft(app, init, fonts) {
       canvas.addEventListener("taoffice:recovery-" + view, () => port.postMessage({ type: "recovery", view }));
     }
     canvas.addEventListener(app + ":save", (e) => {
-      const { bytes, name, saveAs, export: exported, docUid, epoch } = e.detail;
+      const { bytes, name, saveAs, export: exported } = e.detail;
+      const [docUid, epoch] = app === "wordcraft" && typeof e.detail.id === "string"
+        ? e.detail.id.split(":").map(Number) : [e.detail.docUid, e.detail.epoch];
       const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
       port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, docUid, epoch, bytes: buffer }, [buffer]);
     });
@@ -132,11 +136,11 @@ export function connectCraft(app, init, fonts) {
         } else if (data.type === "language") {
           languages = data.languages;
           await updateLanguage();
-        } else if (data.type === "saveAck" && app === "gridcraft") {
+        } else if (data.type === "saveAck" && revisioned) {
           const result = await window[app].execute("taoffice.confirmSave", { docUid: data.docUid, epoch: data.epoch })
             .catch(() => null);
           port.postMessage({ type: "saveConfirmed", id: data.id, clean: result?.clean === true });
-        } else if (data.type === "draftSnapshot" && started && app === "gridcraft") {
+        } else if (data.type === "draftSnapshot" && started && revisioned) {
           const { requestId, docUid, epoch, settle } = data;
           try {
             const result = await window[app].execute("taoffice.draftSnapshot", { requestId, docUid, epoch, settle });
