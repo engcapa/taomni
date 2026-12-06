@@ -39,6 +39,45 @@ def wordcraft_view(ctx: StepContext, args: Any) -> None:
     assert_readonly_result({"timeout_sec": 8}, lambda: canvas.evaluate(inspect, args, timeout=2500))
 
 
+@verb("assert_deckcraft_slide")
+def deckcraft_slide(ctx: StepContext, args: Any) -> None:
+    from .assertions import assert_readonly_result
+
+    if ctx.dry_run:
+        return
+    selector = '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+    canvas = ctx.page.frame_locator(selector).locator("canvas").first
+    inspect = """async (_, expected) => {
+        const api = window.deckcraft;
+        const doc = await api.docInspect();
+        const selected = doc.selection.slide;
+        const slide = doc.slides[selected];
+        const actual = {
+            count: doc.slides.length,
+            selected: selected + 1,
+            layout: slide?.layout,
+            notes: slide?.notes,
+            editing: doc.selection.text != null,
+        };
+        if (expected.texts) {
+            const current = await api.execute("slide.inspect", {index: selected});
+            actual.texts = current.shapes.map(shape => shape.text).filter(Boolean);
+        }
+        return actual;
+    }"""
+
+    def compare():
+        actual = canvas.evaluate(inspect, args, timeout=2500)
+        for key, expected in args.items():
+            value = actual.get(key)
+            matches = all(item in (value or []) for item in expected) if key == "texts" else value == expected
+            if not matches:
+                raise StepError(f"DeckCraft {key}: expected {expected!r}, observed {value!r}")
+        return True
+
+    assert_readonly_result({"timeout_sec": 8}, compare)
+
+
 @verb("replace_preview_file_fixture")
 def replace_preview_file_fixture(ctx: StepContext, args: Any) -> None:
     if not isinstance(args, dict) or set(args) != {"file", "copy_from"}:

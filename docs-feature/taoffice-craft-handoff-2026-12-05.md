@@ -2,15 +2,16 @@
 
 ## 当前状态
 
-在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.35、0.4.53、0.3.44、0.3.32、0.4.8、0.6.5**。代码候选 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已发起 Linux、Windows、macOS 的 Browser 和 Native QA Release。选集覆盖 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。当前计划任务仍在等候 runner，分片回执待生成。[三端 GitHub 运行](https://github.com/engcapa/taomni/actions/runs/47606709102)
+在 `feat/taoffice-craft-embed` 接续。Word、Excel、PPT、PDF、Visio、Project 版本依次为 **0.6.35、0.4.54、0.3.45、0.3.32、0.4.8、0.6.5**。Linux、Windows、macOS 的验收覆盖 Browser 和 Native QA Release，选集包含 TaOffice、关联 Notepad 和文件浏览器、`ui-contract` 与完整 `crash-regression`。Excel 候选 `df904f316778bbd5c50aa07c86374fab1ef47b36` 在等待 runner 执行计划。上一候选 `714b2bbdbc8189c6ae6d0900d8c56d34741802ec` 已生成选集，各平台 162 项 Browser，Linux 和 Windows 各 189 项 Native，macOS 186 项 Native。选集 SHA-256 为 `6d0123905ca46c67b624795036d3e83299252eb8ba4b6de2b7837cbedb88bdb7`，执行分片待生成。[Excel 候选](https://github.com/engcapa/taomni/actions/runs/47613681040) · [上一候选](https://github.com/engcapa/taomni/actions/runs/47606709102) · [选集](https://github.com/engcapa/taomni/actions/runs/47606709102/artifacts/15971418828)
 
-该候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测和 Project 宿主的 6 项单测通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
+上一候选的 Visio、Project、共享草稿、Craft 和字体缓存专项单测已通过。核心文档提交的 10 项单测和 Project 宿主的 6 项单测通过。Visio 与 Project 的生产前端构建、TypeScript、Rust 格式检查、重构契约及 QA 目录检查通过。
 
+- DeckCraft 0.3.45 修复缩略图选区的 Ctrl+D／⌘D。快捷键复用整页复制命令，复制后选中副本。画布形状选区仍可执行形状复制。加入 ⌘⇧Z 重做绑定并补齐版式、文本框、母版、放映和动画相关的 16 个简繁中文词条。068/069 已迁到实际 DeckCraft 画布，核对版式、页序、备注、图表、文本框、撤销重做及保存重开。068 使用 Chromium 的组词会话，桌面系统 IME 待验。复制分派单测、重构检查和 QA 目录检查通过。 [Browser 068](../qa-ui-auto-tests/cases/TC-TAOFFICE-068-ppt-slide-structure-browser.testcase.yaml) · [Native 069](../qa-ui-auto-tests/cases/TC-TAOFFICE-069-ppt-slide-structure-native.testcase.yaml)
 - 评审 P1-5。Word、Excel、PPT 的 PDF 输出走独立副本保存。核心写盘前核验 PDF 文件信封，导出保留源文档修订和关闭保护。DeckCraft 主菜单已支持收起和展开功能区。175～177 从实际文件菜单导出，独立读取 PDF 内容流，核对原文件与草稿。177 还核对导出三页、原 PPTX 两页和原有媒体。固定 DeckCraft WASM 编译检查已通过，三个导出路径待同源桌面回验。
 - 评审 P1-1。WordCraft 和 DeckCraft 启动时并发请求最多四个字体组。桌面窗口内对同名字族合并读取并缓存成功结果，最多保留八个字族、32 MiB，五分钟后刷新。每个沙盒得到独立可转移的数据。181/182 核对首次及后续打开的安装字体、缺失对照字族和回退。冷开及重开增益还需同样本计时，TTC 字重和 Excel/PDF 回退仍待实现。
 - 评审 P2-2。Project 0.6.5 可自动保存和继续编辑 `.mppx` 草稿。核心校验 MSPDI 命名空间和完整 XML，根据模块清单登记草稿备份路径。保存副本后清理相应草稿，原件保留原始字节。027/028 覆盖排程、关闭保留、恢复及副本重开。上一版已拆分上传与转换结果的空闲期并校验清单版本。应用重启、备份恢复、原路径保存与版本历史、二进制传输仍待完成。
 - 评审 P1-3。Visio 0.4.8 在保存或撤销后切换画布语言。重试会重新加载编辑器。原路径冲突可查看只读磁盘版本或保存副本，关闭时保存遇到冲突会把焦点交给当前文档的同一对话框。122/123 核对实际菜单、原件字节、副本和关闭保护。VSDX 导出已保留连接线标签的相对坐标，当前 Worker 每次解码使用独立 WASM 实例。
-- 评审 P1-4。XLS 和 ODS 读取视口时，Calamine 会克隆工作表的值和公式。每个工作簿现在保留一张活动表，估算缓存上限为 64 MiB。050 增加 ODS 远端窗口和返回后的数值、公式核对。Excel 宿主 17 项单测通过。SDK 当前将业务请求送到单个 worker，跨工作簿并发仍需解除该串行点并测量延迟。
+- 评审 P1-4。Excel 0.4.54 将 XLS、XLSB、ODS 的打开和视口解码交给各工作簿的后台任务，同时最多解码两份工作簿。XLS 和 ODS 缓存活动表的值和公式，估算上限为 64 MiB。RPC 用序号交付最新视口，关闭时取消会话。049/050 增加双标签、公式及远端视口检查。Excel 宿主 19 项、前端 34 项、SDK 27 项单测以及开发契约通过。三端签名运行和同样本延迟待回验。[Excel 提交](https://github.com/engcapa/taomni/commit/df904f316778bbd5c50aa07c86374fab1ef47b36)
 - 评审 P2-1。空工作区保留主菜单、打开文件和标题，只读 Visio 也挂载工作区菜单。124 已从旧 Word DOM 迁到 WordCraft，覆盖 File、阅读模式、打开取消及第二份文档的标签归属。Craft 菜单的关闭文档和窗口切换仍待接入。
 - 评审 P1-2。共享 PDF 启动失败后释放失败的 iframe、消息渠道和请求。重试可在工作区内重建运行时，各文档保留自己的标签。启动、切换、保存和运行错误各有对应操作。语言失败时保留画布，另存失败保留当前草稿，独立 PDF 继续使用其现有菜单。Browser 187 注入一次 WASM 启动故障后再用 Enter 重试，并检查可用画布和错误提示。Native 178 复验签名模块、多文档和系统另存。固定 PdfCraft WASM 编译检查及 13 项专项单测通过。[PDF 三端运行](https://github.com/engcapa/taomni/actions/runs/47597663827)
 
@@ -102,9 +103,9 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 ## 上生产待办
 
-先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。优先核对 027/028 的 Project 草稿、034 的批注与页序、122/123 的 Visio 语言和冲突、124 的工作区路由、175～177 的 PDF 输出，以及 187～189 的启动、草稿和恢复。每个分片记录选集、用例摘要、安装包与原始回执。继续迁移仍依赖旧控件的用例。签名安装、更新、回退及 G1～G11 均需同源结果。
+先收齐当前候选 Linux、Windows、macOS 的 Browser 与 Native 回执。优先核对 027/028 的 Project 草稿、034 的批注与页序、049/050 的兼容工作簿并行、068/069 的幻灯片编辑、122/123 的 Visio 语言和冲突、124 的工作区路由、175～177 的 PDF 输出，以及 187～189 的启动、草稿和恢复。每个分片记录选集、用例摘要、安装包与原始回执。继续迁移仍依赖旧控件的用例。签名安装、更新、回退及 G1～G11 均需同源结果。
 
-评审剩余开发包括 P1-1 的 TTC 字重、P1-4 的 Excel SDK 请求并发、P1-5 的 DeckCraft 译文、P2-1 的 Craft 菜单动作，以及 P2-2 的 Project 二进制传输。完成旧用例迁移后收敛 P3-1 的旧依赖。P3-2 当前分别为转换器和 Craft 安装与各自锁文件匹配的 WASM 工具，统一版本需同时编译两种转换器与四个 Craft 引擎。
+评审剩余开发包括 P1-1 的 TTC 字重和 Excel/PDF 字体回退、P1-5 的 DeckCraft 其余译文、P2-1 的 Craft 菜单动作，以及 P2-2 的 Project 原路径保存、版本历史与二进制传输。Excel 兼容路径需用匹配的大型工作簿测量打开及滚动延迟。完成旧用例迁移后收敛 P3-1 的旧依赖。P3-2 当前分别为转换器和 Craft 安装与各自锁文件匹配的 WASM 工具，统一版本需同时编译两种转换器与四个 Craft 引擎。
 
 ### 1. 跑通手测问题的专项
 
@@ -118,7 +119,7 @@ gh workflow run qa-ui-auto-platforms.yml --ref feat/taoffice-craft-embed \
 
 - [x] 核对前两次 GitHub 运行的 16 个分片摘要 SHA-256。43 个用例至少失败过一次，各分片均报告 0 跳过。已登记失败步骤、预期业务结果和原始截图位置。[历史回执复核](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 - [x] 将 Native 034 和 040 迁到 Craft，并在 `322632fde` 验证 PDF 批注和页树、PPT 内容及页序、系统另存、原路径读回和重开。
-- [ ] 收齐 034、040 和已迁移的 053/054、059/060 的同源 GitHub 回执。继续迁移 068/069、070/071，补 Word 旧格式的表格编辑与 IME，保留画布操作、独立读回及保留内容的断言。
+- [ ] 收齐 034、040 和已迁移的 053/054、059/060、068/069 的同源 GitHub 回执。继续迁移 070/071，补 Word 旧格式的表格编辑与 IME，保留画布操作、独立读回及保留内容的断言。
 - [ ] 迁移 Browser 061 和 Native 119 时恢复原 062 的 Word 布局行为。核对功能区键盘导航及当前标签指示、横向纸面、1.5 倍行距、增加及减少缩进。从保存的 DOCX 读回节及段落属性，再重开检查画布。[061 用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-061-word-save-original-browser.testcase.yaml) · [119 用例](../qa-ui-auto-tests/cases/TC-TAOFFICE-119-word-pagination-native.testcase.yaml)
 - [ ] 对照历史 Windows/macOS 共同失败的选集。034、040、102、112、125 已迁移并有 Windows 专项回执，仍须在最终候选复跑和完成跨平台验收。其余待核对用例包括 Word 054、071、104、114、119、140、150，Excel 073、090、094、098、106 和 `TC-UIC-DLG-excel-find-native`，PPT 060、069、076、078、082、084、086、088、096、142 及 Picture Align、Slide Show 两个 native 对话框用例，PDF 074、080、092、100 及 Protection、Split 两个 native 对话框用例。macOS 的 `TC-EXPLORER-013` 和 `TC-MOBILE-013` 分别核查编辑器多一行和控制状态偏差。[历史失败清单](taoffice-research/craft-hosted-regressions-2026-12-05.md)
 - [ ] 按 v2 §6/§8 和各原型建立“设计条目 → 参照截图/操作 → 当前用例 → native 回执 → 缺口”对照。固定源文件、窗口尺寸、缩放、字体和选区，分别保存参照与 TaOffice 的操作前后截图。对下表每个场景登记已有 case ID，缺项新增 native case；逐项核对完整的 AC 和 V 清单。对每条缺口记录负责模块、修复提交、对应平台和可重复验证的完成条件。[Word 原型](taoffice-prototype-word.html) · [Excel 原型](taoffice-prototype-excel.html) · [PPT 原型](taoffice-prototype-ppt.html) · [PDF 原型](taoffice-prototype-pdf.html) · [恢复原型](taoffice-prototype-recovery.html)

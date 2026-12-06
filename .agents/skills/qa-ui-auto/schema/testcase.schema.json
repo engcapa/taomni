@@ -696,6 +696,19 @@
         "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
         "pdfcraft_insert_page": {"type": "null"},
         "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "reading"]},
+        "assert_deckcraft_slide": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "count": {"type": "integer", "minimum": 1},
+            "selected": {"type": "integer", "minimum": 1},
+            "layout": {"type": "string", "minLength": 1},
+            "notes": {"type": "string"},
+            "texts": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+            "editing": {"type": "boolean"}
+          }
+        },
         "fail_next_craft_runtime": {"type": "null"},
         "drawio_add_rectangle": {"type": "null"},
         "assert_html_network": {"type": "object","additionalProperties": false,"required": ["state"],"properties": {"state": {"enum": ["blocked","app","custom","none","invalid","slow-started","cancelled","external-cancelled","scripts-off"]}}},
