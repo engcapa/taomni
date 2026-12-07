@@ -35,6 +35,26 @@ def text_center(tsv, expected):
             right = max(int(word["left"]) + int(word["width"]) for word in matched)
             bottom = max(int(word["top"]) + int(word["height"]) for word in matched)
             matches.append(((left + right) / 2, (top + bottom) / 2))
+    compact = "".join(expected)
+    if not matches and compact:
+        for words in lines.values():
+            tokens = [word["text"].strip().casefold().strip(".…:") for word in words]
+            for start in range(len(words)):
+                if not tokens[start]:
+                    continue
+                joined = ""
+                for end in range(start + 1, len(words) + 1):
+                    joined += tokens[end - 1]
+                    if joined == compact:
+                        matched = words[start:end]
+                        left = min(int(word["left"]) for word in matched)
+                        top = min(int(word["top"]) for word in matched)
+                        right = max(int(word["left"]) + int(word["width"]) for word in matched)
+                        bottom = max(int(word["top"]) + int(word["height"]) for word in matched)
+                        matches.append(((left + right) / 2, (top + bottom) / 2))
+                        break
+                    if not compact.startswith(joined):
+                        break
     return matches[0] if len(matches) == 1 else None
 
 

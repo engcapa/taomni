@@ -28,6 +28,18 @@ class CraftCanvasTextTests(unittest.TestCase):
         ])
         self.assertEqual(craft_canvas_text.text_center(tsv, "Slide Show"), (170.0, 50.0))
 
+    def test_text_center_joins_split_cjk_character_tokens(self) -> None:
+        tsv = "\n".join([
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "5\t1\t1\t1\t1\t1\t40\t80\t16\t18\t92\t关",
+            "5\t1\t1\t1\t1\t2\t58\t80\t16\t18\t92\t闭",
+            "5\t1\t1\t1\t1\t3\t76\t80\t16\t18\t92\t母",
+            "5\t1\t1\t1\t1\t4\t94\t80\t16\t18\t92\t版",
+            "5\t1\t1\t1\t1\t5\t112\t80\t16\t18\t92\t视",
+            "5\t1\t1\t1\t1\t6\t130\t80\t16\t18\t92\t图",
+        ])
+        self.assertEqual(craft_canvas_text.text_center(tsv, "关闭母版视图"), (93.0, 89.0))
+
     def test_click_uses_explicit_tsv_config_flags_and_maps_padded_region_coords(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case_dir = Path(tmp)
