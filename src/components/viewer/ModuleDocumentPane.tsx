@@ -222,7 +222,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
               const target = store.tabs.find((tab) => tab.id === tabId && tab.fileWorkspace === workspaceScope);
               if (target) store.setActiveTab(target.id);
             } : undefined,
-          readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
+          readSystemFont: craftWorkspace && isTauriRuntime()
             ? async (family, style) => {
               ensureCurrent();
               const bytes = await readDocumentSystemFont(family, style);

@@ -368,3 +368,57 @@ it("syncs workspace documents and routes close and switch requests for the activ
     entry.close();
   }
 });
+
+it("extracts a PDF font plan on open and serves budgeted host system fonts", async () => {
+  const sample = new TextEncoder().encode("%PDF-1.7\n1 0 obj << /Type /Font /Subtype /Type0 /BaseFont /SimSun /CIDSystemInfo << /Ordering (GB1) >> >> endobj\n");
+  const readSystemFont = vi.fn(async (family, style) => {
+    if (family === "SimSun" && style === "regular") return Uint8Array.of(1, 2, 3, 4).buffer;
+    if (family === "HugeFont") return new ArrayBuffer(96 << 20);
+    return new ArrayBuffer(0);
+  });
+  const requests = [];
+  const port = { postMessage: (message) => requests.push(message), close: vi.fn() };
+  vi.stubGlobal("MessageChannel", class {
+    port1 = port;
+    port2 = {};
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) })));
+  const surface = document.body.appendChild(document.createElement("div"));
+  const workspace = pdfWorkspace(surface);
+  const entry = workspace.attach({
+    name: "cjk.pdf",
+    read: async () => ({ size: sample.byteLength, arrayBuffer: async () => sample.slice().buffer }),
+    readSystemFont,
+  }, vi.fn());
+  const frame = surface.querySelector("iframe");
+  try {
+    entry.select(true);
+    window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready" }));
+    void port.onmessage({ data: { type: "connected" } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "start")).toBe(true));
+    const startReq = requests.shift();
+    port.onmessage({ data: { type: "reply", request: startReq.request } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "open")).toBe(true));
+    const openReq = requests.shift();
+    expect(openReq.fontPlan.families).toEqual(["SimSun"]);
+    expect(openReq.fontPlan.fallbacks).toHaveLength(1);
+    port.onmessage({ data: { type: "reply", request: openReq.request, doc: 21 } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "activate")).toBe(true));
+    const actReq = requests.shift();
+    port.onmessage({ data: { type: "reply", request: actReq.request } });
+
+    await port.onmessage({ data: { type: "font", id: 1, family: "SimSun", style: "regular" } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "font" && m.id === 1)).toBe(true));
+    const okFont = requests.shift();
+    expect(okFont.bytes).toBeInstanceOf(ArrayBuffer);
+    expect(okFont.bytes.byteLength).toBe(4);
+
+    // Oversized face exceeding remaining budget (96 MiB - 4 bytes) is rejected with null.
+    await port.onmessage({ data: { type: "font", id: 2, family: "HugeFont", style: "regular" } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "font" && m.id === 2)).toBe(true));
+    const dropped = requests.shift();
+    expect(dropped.bytes).toBeNull();
+  } finally {
+    entry.close();
+  }
+});

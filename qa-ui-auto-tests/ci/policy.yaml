@@ -206,6 +206,8 @@ requires_plugin:
   TC-TAOFFICE-187: taoffice-pdf
   TC-TAOFFICE-188: taoffice-pdf
   TC-TAOFFICE-189: taoffice-ppt
+  TC-TAOFFICE-190: taoffice-excel
+  TC-TAOFFICE-191: taoffice-pdf
   TC-UIC-DLG-pdf-password-browser: taoffice-pdf
   TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -394,6 +396,8 @@ cases:
 - TC-TAOFFICE-187
 - TC-TAOFFICE-188
 - TC-TAOFFICE-189
+- TC-TAOFFICE-190
+- TC-TAOFFICE-191
 - TC-UIC-DLG-taoffice-image-crop-browser
 - TC-UIC-DLG-taoffice-image-crop-native
 - TC-UIC-DLG-project-excel-export-native

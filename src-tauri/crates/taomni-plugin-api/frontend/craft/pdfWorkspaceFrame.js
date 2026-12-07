@@ -1,7 +1,13 @@
 // Dedicated channel for a PDF workspace. Native DocId is stable across tab reordering.
-export function connectPdfWorkspace(init, openWorkspacePdf) {
+export function connectPdfWorkspace(init, openWorkspacePdf, fonts = null) {
   const canvas = document.querySelector("canvas[data-host=page]");
   canvas.dataset.sharedTabs = "";
+  const PDF_ORDERING_FALLBACKS = {
+    GB1: ["SimSun", "Microsoft YaHei", "Songti SC", "PingFang SC", "Noto Serif CJK SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei"],
+    CNS1: ["SimSun", "Microsoft YaHei", "Songti SC", "PingFang SC", "Noto Serif CJK SC", "Noto Sans CJK SC", "WenQuanYi Zen Hei"],
+    Japan1: ["Yu Mincho", "MS Mincho", "Hiragino Mincho ProN", "Hiragino Sans", "Noto Serif CJK JP", "Noto Sans CJK JP"],
+    Korea1: ["Malgun Gothic", "Batang", "Apple SD Gothic Neo", "Noto Serif CJK KR", "Noto Sans CJK KR"],
+  };
   function connect(event) {
     if (event.source !== parent || event.data !== "taoffice-craft-connect" || event.ports.length !== 1) return;
     window.removeEventListener("message", connect);
@@ -16,6 +22,59 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
     const ids = new Map();
     const locked = new Map();
     const models = new Map();
+    const fontRequests = new Map();
+    let fontRequestId = 0;
+    let addedFontCount = 0;
+    async function loadFont(family, style) {
+      if (!fonts) return false;
+      if (fonts.hasDocumentFont(family, fontStyleNames[style])) return true;
+      const bytes = await new Promise((resolve) => {
+        const id = ++fontRequestId;
+        fontRequests.set(id, resolve);
+        port.postMessage({ type: "font", id, family, style });
+      });
+      if (!bytes) return false;
+      const added = Boolean(fonts.addDocumentFont(family, new Uint8Array(bytes)));
+      if (added) {
+        addedFontCount++;
+        performance.mark("taoffice-document-font", { detail: { family, style } });
+      }
+      return added;
+    }
+    async function ensureDocumentFonts(doc) {
+      if (!fonts || doc === null || doc === undefined) return;
+      const report = await api().request("taoffice.fontReport", { doc }).catch(() => null);
+      if (!report || !Array.isArray(report.fonts)) return;
+      const families = [];
+      const fallbackGroups = [];
+      const seenOrderings = new Set();
+      let bold = false;
+      let italic = false;
+      for (const font of report.fonts) {
+        if (font.embedded || font.hostResolved) continue;
+        const raw = String(font.name ?? "").replace(/^[A-Z]{6}\+/, "").trim();
+        if (raw && !font.substitute) {
+          if (/bold/i.test(raw)) bold = true;
+          if (/italic|oblique/i.test(raw)) italic = true;
+          const base = raw.replace(/[-,](?:BoldItalic|BoldOblique|Bold|Italic|Oblique|Regular|Roman|Medium|Light|PSMT|MT|PS)$/i, "").trim();
+          if (base && !families.includes(base)) families.push(base);
+        }
+        if (font.ordering && PDF_ORDERING_FALLBACKS[font.ordering] && !seenOrderings.has(font.ordering)) {
+          seenOrderings.add(font.ordering);
+          fallbackGroups.push(PDF_ORDERING_FALLBACKS[font.ordering]);
+        }
+      }
+      if (!families.length && !fallbackGroups.length) return;
+      const styles = [];
+      if (bold) styles.push("bold");
+      if (italic) styles.push("italic");
+      if (bold && italic) styles.push("boldItalic");
+      const before = addedFontCount;
+      await loadCraftFonts({ families, fallbacks: fallbackGroups, styles }, loadFont);
+      if (addedFontCount > before) {
+        await api().request("taoffice.fontsUpdated", {}).catch(() => {});
+      }
+    }
     const fetch = window.fetch.bind(window);
     window.fetch = (input, options) => {
       const name = typeof input === "string" && /^models\/(text-detection\.onnx|text-recognition\.onnx)$/.exec(input)?.[1];
@@ -51,7 +110,10 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
         .filter((row) => row.key);
       if (docs.length) port.postMessage({ type: "states", docs });
     });
-    function open(key, { name, bytes }, password) {
+    async function open(key, { name, bytes, fontPlan }, password) {
+      if (fonts && fontPlan && (fontPlan.families?.length || fontPlan.fallbacks?.length)) {
+        await loadCraftFonts(fontPlan, loadFont);
+      }
       const doc = openWorkspacePdf(name, new Uint8Array(bytes), password);
       if (doc === undefined) {
         locked.set(key, { name, bytes });
@@ -59,6 +121,7 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
       }
       ids.set(doc, key);
       activeKey = key;
+      await ensureDocumentFonts(doc);
       return doc;
     }
     async function perform(data) {
@@ -124,6 +187,11 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
       }
     }
     port.onmessage = ({ data }) => {
+      if (data.type === "font" && fontRequests.has(data.id)) {
+        fontRequests.get(data.id)(data.bytes);
+        fontRequests.delete(data.id);
+        return;
+      }
       if (data.type === "model") {
         models.get(data.name)?.resolve(data.bytes);
         models.delete(data.name);

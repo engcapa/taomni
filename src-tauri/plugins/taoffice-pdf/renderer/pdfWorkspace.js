@@ -1,4 +1,5 @@
 import { MAX_OFFICE_BYTES } from "../../../crates/taomni-plugin-api/frontend/taofficeLimits.ts";
+import { documentFonts } from "../../../crates/taomni-plugin-api/frontend/craft/documentFonts.js";
 import { writeCraftSnapshot } from "../../../crates/taomni-plugin-api/frontend/craft/craftSave.js";
 import { createDocumentCheckpoint, createDraftTimer } from "../../../crates/taomni-plugin-api/frontend/documentCheckpoint.js";
 import { startPdfWorkspace } from "./pdfWorkspaceRuntime.js";
@@ -17,12 +18,16 @@ function createWorkspace(surface) {
   let workspaceDocuments = [];
   let selectionVersion = 0;
   let opening = 0;
+  let remainingFontBytes = 96 << 20;
+  let remainingFontRequests = 128;
   const errorText = (error) => String(error?.message ?? error);
 
   function start() {
     if (runtime) return runtime;
+    remainingFontBytes = 96 << 20;
+    remainingFontRequests = 128;
     const instance = startPdfWorkspace(surface, (data, frame) => {
-      void receive(data, frame).catch((error) => {
+      void receive(data, frame, instance).catch((error) => {
         if (runtime === instance && selected) reportError(selected, "runtimeError", error);
       });
     });
@@ -259,7 +264,24 @@ function createWorkspace(surface) {
       .finally(() => { entry.saving = null; reconcileClean(entry); scheduleDraft(entry); });
     return entry.saving;
   }
-  async function receive(data, frame) {
+  async function receive(data, frame, instance) {
+    if (data.type === "font") {
+      let bytes = null;
+      const validStyle = ["regular", "bold", "italic", "boldItalic"].includes(data.style);
+      const validFamily = typeof data.family === "string" && data.family.trim().length > 0 && data.family.length <= 128;
+      const reader = selected?.source.readSystemFont
+        ?? [...records.values()].find((entry) => entry.source.readSystemFont)?.source.readSystemFont;
+      if (runtime === instance && validStyle && validFamily && reader && remainingFontRequests > 0 && remainingFontBytes > 0) {
+        remainingFontRequests--;
+        const candidate = await reader(data.family, data.style).catch(() => null);
+        if (runtime === instance && candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
+          bytes = candidate;
+          remainingFontBytes -= bytes.byteLength;
+        }
+      }
+      if (runtime === instance) instance.replyFont(data.id, bytes);
+      return;
+    }
     if (data.type === "chooseDocument") {
       const target = selected;
       if (!target?.activeInFrame || !target.source.openDocument) return;
@@ -323,7 +345,8 @@ function createWorkspace(surface) {
       });
       const [, bytes] = await Promise.all([instance.ready, read]);
       if (!records.has(entry.key)) return;
-      await finishOpen(entry, instance, { type: "open", key: entry.key, name: source.name, bytes }, [bytes]);
+      const fontPlan = source.readSystemFont ? documentFonts(bytes, "pdf") : { families: [], fallbacks: [], styles: [] };
+      await finishOpen(entry, instance, { type: "open", key: entry.key, name: source.name, bytes, fontPlan }, [bytes]);
     } catch (error) {
       status(entry, "failed", errorText(error));
     }

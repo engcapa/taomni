@@ -91,11 +91,15 @@ export function startPdfWorkspace(surface, receive) {
     frame.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
   }
 
+  function replyFont(id, bytes) {
+    if (!signal.aborted && port) port.postMessage({ type: "font", id, bytes }, bytes ? [bytes] : []);
+  }
+
   show(false);
   view.addEventListener("message", connect, { signal });
   frame.src = asset("./craft-editor.sandbox.html") + "#workspace";
   return {
-    ready, send, present,
+    ready, send, present, replyFont,
     close() {
       clearTimeout(timeout);
       controller.abort();

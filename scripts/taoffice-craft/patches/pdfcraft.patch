@@ -20,7 +20,7 @@ index 32d5875..56a7967 100644
          });
          if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
 diff --git a/apps/pdfcraft-web/src/main.rs b/apps/pdfcraft-web/src/main.rs
-index a1fe76c..d1b7790 100644
+index a1fe76c..97e091a 100644
 --- a/apps/pdfcraft-web/src/main.rs
 +++ b/apps/pdfcraft-web/src/main.rs
 @@ -17,7 +17,9 @@ fn main() {
@@ -60,7 +60,7 @@ index a1fe76c..d1b7790 100644
                      }
                      Ok(Box::new(app))
                  }),
-@@ -183,11 +191,35 @@ mod host {
+@@ -183,11 +191,45 @@ mod host {
      use std::sync::Arc;
  
      use craft::platform::open::IntakeSender;
@@ -77,6 +77,16 @@ index a1fe76c..d1b7790 100644
 +
 +    pub(super) fn set_workspace(runner: eframe::WebRunner, ctx: egui::Context) {
 +        WORKSPACE.replace(Some((runner, ctx)));
++    }
++
++    #[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
++    pub fn has_document_font(family: &str, style: &str) -> bool {
++        pdfcraft_ui_egui::has_document_font(family, style)
++    }
++
++    #[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]
++    pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++        pdfcraft_ui_egui::add_document_font(family, bytes)
 +    }
 +
 +    #[wasm_bindgen::prelude::wasm_bindgen(js_name = openWorkspacePdf)]
@@ -96,7 +106,7 @@ index a1fe76c..d1b7790 100644
      /// The name a file gets when the host sent none (the crate says `document` for a blank name).
      const DEFAULT_NAME: &str = "document.pdf";
  
-@@ -228,7 +260,41 @@ mod host {
+@@ -228,7 +270,41 @@ mod host {
  
          pub fn save_fn(&self) -> pdfcraft_ui_egui::HostSaveFn {
              let host = self.host.clone();
@@ -139,6 +149,343 @@ index a1fe76c..d1b7790 100644
          }
  
          pub fn dirty_fn(&self) -> pdfcraft_ui_egui::HostDirtyFn {
+diff --git a/crates/render/src/inspect/resources.rs b/crates/render/src/inspect/resources.rs
+index 6d90f71..771a116 100644
+--- a/crates/render/src/inspect/resources.rs
++++ b/crates/render/src/inspect/resources.rs
+@@ -332,14 +332,23 @@ impl<'a> Inspector<'a> {
+                     flags,
+                     ordering: ordering.as_deref(),
+                 });
++                let host_substitute = (!embedded
++                    && !matches!(chosen.why, pdfcraft_fonts::fallback::Why::NamedStandard14))
++                    .then(|| crate::system_font::host_substitute_name(&name, flags, ordering.as_deref()))
++                    .flatten();
++                let (substitute, substitution) = if let Some(host_face) = host_substitute {
++                    (Some(host_face), Some("substituted by an installed host font".to_owned()))
++                } else {
++                    (chosen.face_name(), (!chosen.why.is_faithful()).then(|| chosen.why.note().to_owned()))
++                };
+                 let info = FontInfo {
+                     name,
+                     kind,
+                     embedded,
+                     subset,
+                     encoding,
+-                    substitute: chosen.face_name(),
+-                    substitution: (!chosen.why.is_faithful()).then(|| chosen.why.note().to_owned()),
++                    substitute,
++                    substitution,
+                 };
+                 if seen.insert((info.name.clone(), info.kind.clone(), info.embedded)) {
+                     out.push(info);
+diff --git a/crates/render/src/lib.rs b/crates/render/src/lib.rs
+index 2efc276..52bd245 100644
+--- a/crates/render/src/lib.rs
++++ b/crates/render/src/lib.rs
+@@ -31,6 +31,7 @@ pub use raster::{
+     Retiring, Tile, device_pixels, effective_scale,
+ };
+ pub use reading::{ReadingColors, ReadingParams};
++pub use system_font::{add_document_font, has_document_font, host_substitute_name};
+ pub use text::{PageText, TextGlyph};
+ 
+ /// Errors surfaced to the user when a document cannot be opened.
+diff --git a/crates/render/src/system_font.rs b/crates/render/src/system_font.rs
+index 3779c2d..fe05b14 100644
+--- a/crates/render/src/system_font.rs
++++ b/crates/render/src/system_font.rs
+@@ -13,7 +13,7 @@
+ use std::collections::HashMap;
+ use std::io::Read as _;
+ use std::path::{Path, PathBuf};
+-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
++use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+ 
+ use craft_pdf::interpret::font::{FallbackFontQuery, FontData};
+ use craft_pdf::interpret::hayro_cmap::CidFamily;
+@@ -111,14 +111,256 @@ impl ChineseFamily {
+     }
+ }
+ 
++/// A face registered at runtime by the embedding host (used on wasm32 where the sandbox has no
++/// filesystem font access, and in tests).
++struct HostFont {
++    requested: String,
++    family: String,
++    names: Vec<String>,
++    bytes: Arc<Vec<u8>>,
++    index: u32,
++    bold: bool,
++    italic: bool,
++}
++
++static HOST_FONTS: OnceLock<RwLock<Vec<HostFont>>> = OnceLock::new();
++
++fn host_fonts() -> &'static RwLock<Vec<HostFont>> {
++    HOST_FONTS.get_or_init(|| RwLock::new(Vec::new()))
++}
++
++fn normalize_font_key(raw: &str) -> String {
++    let trimmed = raw.trim();
++    let without_subset = match trimmed.split_once('+') {
++        Some((tag, rest)) if tag.len() == 6 && tag.bytes().all(|b| b.is_ascii_uppercase()) => rest,
++        _ => trimmed,
++    };
++    let mut base = without_subset;
++    for _ in 0..2 {
++        let lower = base.to_ascii_lowercase();
++        let suffix = [
++            "-bolditalic",
++            "-boldoblique",
++            ",bolditalic",
++            ",boldoblique",
++            "-bold",
++            ",bold",
++            "-italic",
++            "-oblique",
++            ",italic",
++            "-regular",
++            "-roman",
++            "-medium",
++            "-light",
++            "-normal",
++            "psmt",
++            "mt",
++        ]
++        .iter()
++        .find(|s| lower.ends_with(*s));
++        if let Some(s) = suffix {
++            if base.len() > s.len() {
++                base = &base[..base.len() - s.len()];
++                continue;
++            }
++        }
++        break;
++    }
++    base.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
++}
++
++fn style_flags(style: &str) -> (bool, bool) {
++    let lower = style.trim().to_ascii_lowercase();
++    let bold = lower.contains("bold") || lower.contains("semibold") || lower.contains("demibold") || lower.contains("heavy") || lower.contains("black");
++    let italic = lower.contains("italic") || lower.contains("oblique");
++    (bold, italic)
++}
++
++fn host_matches_style(face: &HostFont, style: &str) -> bool {
++    let lower = style.trim().to_ascii_lowercase();
++    if lower.is_empty() || lower == "regular" {
++        return true;
++    }
++    let (want_bold, want_italic) = style_flags(&lower);
++    face.bold == want_bold && face.italic == want_italic
++}
++
++/// Whether the host font store already holds a face matching `family` and `style`.
++pub fn has_document_font(family: &str, style: &str) -> bool {
++    let key = normalize_font_key(family);
++    if key.is_empty() {
++        return false;
++    }
++    let store = host_fonts().read().unwrap_or_else(PoisonError::into_inner);
++    let mut matching = store.iter().filter(|face| {
++        normalize_font_key(&face.requested) == key
++            || face.names.iter().any(|name| normalize_font_key(name) == key)
++    });
++    if style.trim().eq_ignore_ascii_case("regular") {
++        matching.next().is_some()
++    } else {
++        matching.any(|face| host_matches_style(face, style))
++    }
++}
++
++/// Register font bytes supplied by the embedding host under `family` and return the number of
++/// parseable faces added. Corrupt or unparseable data returns `0`.
++pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++    if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
++        return 0;
++    }
++    let mut parsed = Vec::new();
++    for index in 0..MAX_FACES {
++        let Ok(font) = skrifa::FontRef::from_index(&bytes, index) else {
++            if index == 0 {
++                return 0;
++            }
++            break;
++        };
++        if !font.charmap().has_map() {
++            continue;
++        }
++        let mut names = Vec::new();
++        for id in [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME, StringId::POSTSCRIPT_NAME] {
++            for s in font.localized_strings(id) {
++                let text: String = s.chars().collect();
++                if !text.is_empty() && !names.iter().any(|n: &String| n.eq_ignore_ascii_case(&text)) && names.len() < 24 {
++                    names.push(text);
++                }
++            }
++        }
++        let primary = names.first().cloned().unwrap_or_else(|| family.trim().to_owned());
++        let style_text: String = [StringId::TYPOGRAPHIC_SUBFAMILY_NAME, StringId::SUBFAMILY_NAME]
++            .into_iter()
++            .flat_map(|id| font.localized_strings(id))
++            .map(|s| s.chars().collect::<String>())
++            .collect::<Vec<_>>()
++            .join(" ");
++        let (bold, italic) = style_flags(&style_text);
++        parsed.push((index, primary, names, bold, italic));
++    }
++    if parsed.is_empty() {
++        return 0;
++    }
++    let requested = family.trim().to_owned();
++    let req_key = normalize_font_key(&requested);
++    let already_named = !req_key.is_empty()
++        && parsed.iter().any(|(_, _, names, _, _)| names.iter().any(|n| normalize_font_key(n) == req_key));
++    let shared = Arc::new(bytes);
++    let mut store = host_fonts().write().unwrap_or_else(PoisonError::into_inner);
++    let mut added = 0usize;
++    for (index, primary, mut names, bold, italic) in parsed {
++        if !requested.is_empty() && !already_named && !names.iter().any(|n| n.eq_ignore_ascii_case(&requested)) {
++            names.push(requested.clone());
++        }
++        store.push(HostFont {
++            requested: requested.clone(),
++            family: primary,
++            names,
++            bytes: Arc::clone(&shared),
++            index,
++            bold,
++            italic,
++        });
++        added += 1;
++    }
++    added
++}
++
++fn host_fallback_face(post_script_name: Option<&str>, script: Option<Script>, bold: bool, italic: bool) -> Option<(Arc<Vec<u8>>, u32, String)> {
++    let store = host_fonts().read().unwrap_or_else(PoisonError::into_inner);
++    if store.is_empty() {
++        return None;
++    }
++    // Priority 1: exact normalized family or PostScript name match.
++    if let Some(ps_name) = post_script_name {
++        let key = normalize_font_key(ps_name);
++        if !key.is_empty() {
++            let mut best: Option<(&HostFont, u32)> = None;
++            for face in store.iter() {
++                let matched = normalize_font_key(&face.requested) == key
++                    || face.names.iter().any(|name| normalize_font_key(name) == key);
++                if !matched {
++                    continue;
++                }
++                let mut score = 10;
++                if face.bold == bold {
++                    score += 4;
++                }
++                if face.italic == italic {
++                    score += 2;
++                }
++                if best.is_none_or(|(_, s)| score > s) {
++                    best = Some((face, score));
++                }
++            }
++            if let Some((face, _)) = best {
++                return Some((Arc::clone(&face.bytes), face.index, face.family.clone()));
++            }
++        }
++    }
++    // Priority 2: script coverage fallback (Adobe CID CJK collections or CJK PostScript hints).
++    let ps = post_script_name.unwrap_or_default();
++    let cn_family = ChineseFamily::of(ps);
++    let target_script = script.or_else(|| (cn_family != ChineseFamily::Default).then_some(Script::SimplifiedChinese))?;
++    let probe = target_script.probe();
++    let mut best: Option<(&HostFont, u32)> = None;
++    for face in store.iter() {
++        let Ok(font) = skrifa::FontRef::from_index(face.bytes.as_ref(), face.index) else {
++            continue;
++        };
++        if font.charmap().map(probe).is_none() {
++            continue;
++        }
++        let mut score = 1;
++        if cn_family != ChineseFamily::Default
++            && (ChineseFamily::of(&face.family) == cn_family
++                || face.names.iter().any(|name| ChineseFamily::of(name) == cn_family))
++        {
++            score += 8;
++        }
++        if face.bold == bold {
++            score += 4;
++        }
++        if face.italic == italic {
++            score += 2;
++        }
++        if best.is_none_or(|(_, s)| score > s) {
++            best = Some((face, score));
++        }
++    }
++    best.map(|(face, _)| (Arc::clone(&face.bytes), face.index, face.family.clone()))
++}
++
++/// The name of the host-provided face that can stand in for an unembedded PDF font, if any.
++pub fn host_substitute_name(base_font: &str, flags: u32, ordering: Option<&str>) -> Option<String> {
++    let script = ordering.and_then(|ord| match ord {
++        "Japan1" => Some(Script::Japanese),
++        "GB1" => Some(Script::SimplifiedChinese),
++        "CNS1" => Some(Script::TraditionalChinese),
++        "Korea1" | "KR" => Some(Script::Korean),
++        _ => None,
++    });
++    let bold = (flags & 0x4_0000 != 0) || style_flags(base_font).0;
++    let italic = (flags & 0x40 != 0) || style_flags(base_font).1;
++    host_fallback_face(Some(base_font), script, bold, italic).map(|(_, _, family)| family)
++}
++
+ /// The installed face to draw a CID font of `query`'s collection with, as `(data, face index)`.
+ /// `None` when it is turned off, the collection isn't one of the four, or nothing fits.
+ pub(crate) fn fallback(query: &FallbackFontQuery) -> Option<(FontData, u32)> {
+-    if cfg!(target_arch = "wasm32") || std::env::var_os("PDFCRAFT_SYSTEM_FONTS").is_some_and(|v| v == "0") {
++    if std::env::var_os("PDFCRAFT_SYSTEM_FONTS").is_some_and(|v| v == "0") {
+         return None;
+     }
+-    let script = Script::of(&query.character_collection.as_ref()?.family)?;
++    let script = query.character_collection.as_ref().and_then(|c| Script::of(&c.family));
+     let bold = query.is_bold || query.font_weight >= 600;
++    if let Some((bytes, index, _)) = host_fallback_face(query.post_script_name.as_deref(), script, bold, query.is_italic) {
++        return Some((bytes as FontData, index));
++    }
++    if cfg!(target_arch = "wasm32") {
++        return None;
++    }
++    let script = script?;
+     let family = ChineseFamily::of(query.post_script_name.as_deref().unwrap_or_default());
+     /// A face file and the index of the chosen face in it, or `None` when nothing fits.
+     type Face = Option<(Arc<Vec<u8>>, u32)>;
+@@ -428,6 +670,22 @@ mod tests {
+         assert_eq!(Script::of(&CidFamily::AdobeIdentity), None);
+     }
+ 
++    #[test]
++    fn host_document_fonts_resolve_and_reject_corrupt_bytes() {
++        assert_eq!(add_document_font("Corrupt Pdf Face", b"not a font".to_vec()), 0);
++        assert!(!has_document_font("Corrupt Pdf Face", "Regular"));
++        let added = add_document_font("Taomni Pdf Alias", pdfcraft_fonts::INTER_REGULAR.to_vec());
++        assert_eq!(added, 1);
++        assert!(has_document_font("Taomni Pdf Alias", "Regular"));
++        assert!(!has_document_font("Taomni Pdf Alias", "Bold"));
++        let query = FallbackFontQuery {
++            post_script_name: Some("ABCDEF+TaomniPdfAlias-Regular".into()),
++            ..FallbackFontQuery::default()
++        };
++        assert!(fallback(&query).is_some());
++        assert!(host_substitute_name("Taomni Pdf Alias", 0, None).is_some());
++    }
++
+     /// A real Windows GBK book names these faces. Replacing both with YaHei hides the
+     /// distinction between serif body text and sans headings even when the exact face exists.
+     #[cfg(windows)]
 diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
 index eb9102e..06968f3 100644
 --- a/crates/ui-egui/Cargo.toml
@@ -499,13 +846,63 @@ index b489a0a..2844804 100644
              .collect();
          #[cfg(not(target_arch = "wasm32"))]
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
-index 3338b81..2b4df90 100644
+index 3338b81..f387ebd 100644
 --- a/crates/ui-egui/src/control/requests.rs
 +++ b/crates/ui-egui/src/control/requests.rs
-@@ -39,6 +39,71 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
+@@ -39,6 +39,121 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
              }
              Ok(state)
          }
++        "taoffice.fontsUpdated" => {
++            for view in &mut app.views {
++                view.invalidate_content();
++            }
++            ctx.request_repaint();
++            Ok(json!({ "views": app.views.len() }))
++        }
++        "taoffice.fontReport" => {
++            let doc_id = p
++                .get("doc")
++                .and_then(Value::as_u64)
++                .map(pdfcraft_engine::DocId)
++                .or_else(|| app.active.and_then(|i| app.views.get(i)).map(|v| v.id));
++            let Some(doc) = doc_id.and_then(|id| app.session.get(id)) else {
++                return Ok(json!({ "fonts": [], "missing": [] }));
++            };
++            let mut rows = Vec::new();
++            let mut missing = Vec::new();
++            for font in &doc.info.fonts {
++                let ordering = font.encoding.as_deref().and_then(|enc| {
++                    if enc.starts_with("UniGB") || enc.starts_with("GB") {
++                        Some("GB1")
++                    } else if enc.starts_with("UniCNS") || enc.starts_with("B5") || enc.starts_with("ETen-B5") {
++                        Some("CNS1")
++                    } else if enc.starts_with("UniJIS") || enc.contains("RKSJ") {
++                        Some("Japan1")
++                    } else if enc.starts_with("UniKS") || enc.starts_with("KSC") {
++                        Some("Korea1")
++                    } else {
++                        None
++                    }
++                });
++                let host = (!font.embedded).then(|| crate::host_substitute_name(&font.name, 0, ordering)).flatten();
++                let resolved = font.embedded || host.is_some() || font.substitute.is_some();
++                if !font.embedded && host.is_none() && pdfcraft_fonts::Std14::recognise(&font.name).is_none() {
++                    missing.push(font.name.clone());
++                }
++                rows.push(json!({
++                    "name": font.name,
++                    "kind": font.kind,
++                    "embedded": font.embedded,
++                    "encoding": font.encoding,
++                    "ordering": ordering,
++                    "substitute": host.as_ref().or(font.substitute.as_ref()),
++                    "hostResolved": host.is_some(),
++                    "resolved": resolved,
++                }));
++            }
++            Ok(json!({ "fonts": rows, "missing": missing }))
++        }
 +        "taoffice.workspaceDocuments" => {
 +            app.taoffice_workspace.can_close = p.get("canClose").and_then(Value::as_bool).unwrap_or(false);
 +            app.taoffice_workspace.can_switch = p.get("canSwitch").and_then(Value::as_bool).unwrap_or(false);
@@ -663,10 +1060,18 @@ index 4b80f08..a3cde99 100644
 -pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 +pub type HostSaveFn = Box<dyn Fn(u64, u64, &str, &[u8], bool) -> Result<(), String>>;
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index 8a35f51..bdd88b9 100644
+index 8a35f51..5415b36 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
-@@ -123,6 +123,22 @@ use dialogs::standards_ui;
+@@ -38,6 +38,7 @@ macro_rules! tl_ctx {
+ pub mod canvas;
+ mod chrome;
+ pub use combine_ui::{CombineView, Lock as CombineLock, SortKey};
++pub use pdfcraft_render::{add_document_font, has_document_font, host_substitute_name};
+ mod commands;
+ pub mod control;
+ mod menus;
+@@ -123,6 +124,22 @@ use dialogs::standards_ui;
  use dialogs::word_count_ui;
  pub use home::folders_ui;
  pub use hooks::{HostDirtyFn, HostSaveFn};
@@ -689,7 +1094,7 @@ index 8a35f51..bdd88b9 100644
  use menus::tab_context;
  use panels::all_tools_ui;
  use panels::comments_panel;
-@@ -544,6 +560,13 @@ pub struct PdfCraftApp {
+@@ -544,6 +561,13 @@ pub struct PdfCraftApp {
      pub host_save: Option<HostSaveFn>,
      /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
      pub host_dirty: Option<HostDirtyFn>,

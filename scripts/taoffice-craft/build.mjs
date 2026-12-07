@@ -55,12 +55,13 @@ export function craftConfig(app, moduleUrl) {
           const adapter = ["craftLocale.js", "craftDocumentOpen.js", "craftFrame.js"]
             .map((file) => readFileSync(join(shared, file), "utf8")).join("\n");
           const main = join(bindings, "frame.js");
-          const usesFonts = ["wordcraft", "deckcraft"].includes(app);
-          const exports = usesFonts ? ", { hasDocumentFont, addDocumentFont }"
-            : app === "pdfcraft" ? ", { openWorkspacePdf }" : "";
+          const usesFonts = ["wordcraft", "deckcraft", "gridcraft", "pdfcraft"].includes(app);
+          const exports = app === "pdfcraft"
+            ? ", { openWorkspacePdf, hasDocumentFont, addDocumentFont }"
+            : usesFonts ? ", { hasDocumentFont, addDocumentFont }" : "";
           const fonts = usesFonts ? "{ hasDocumentFont, addDocumentFont }" : "null";
           const workspace = app === "pdfcraft" ? readFileSync(join(shared, "pdfWorkspaceFrame.js"), "utf8") : "";
-          const start = app === "pdfcraft" ? 'if (location.hash === "#workspace") connectPdfWorkspace(init, openWorkspacePdf); else ' : "";
+          const start = app === "pdfcraft" ? `if (location.hash === "#workspace") connectPdfWorkspace(init, openWorkspacePdf, ${fonts}); else ` : "";
           writeFileSync(main, `import init${exports} from "./${glue}";\n${adapter}\n${workspace}\n${start}connectCraft("${app}", init, ${fonts});`);
           const compiled = await build({
             configFile: false, publicDir: false, logLevel: "warn",
