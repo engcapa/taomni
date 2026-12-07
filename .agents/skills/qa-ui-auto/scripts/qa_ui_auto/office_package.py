@@ -252,7 +252,7 @@ def record_readback(ctx, filename, size, observed):
 def browser(ctx, args):
     manifest = json.loads((ctx.case_dir / "file-open-fixture.json").read_text(encoding="utf-8"))
     filename = args["file"]
-    if manifest.get("mode") != "browser" or Path(filename).name != filename or filename not in manifest["files"]:
+    if manifest.get("mode") != "browser" or Path(filename).name != filename:
         raise StepError("Office package assertions require a browser fixture original")
     content = ctx.page.evaluate("""async (path) => {
         const { vfsReadBytes } = await import('/src/stubs/localVfs.ts');

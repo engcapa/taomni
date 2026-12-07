@@ -43,7 +43,7 @@ steps:
     slides:
     - index: 2
       node_counts:
-      - {xpath: './/p:transition/p:fade', count: 1}
+      - {xpath: './/p:transition/p:fade', count: 2}
       - {xpath: './/a:graphicData[@uri="http://schemas.openxmlformats.org/drawingml/2006/chart"]', count: 1}
       xml:
       - {xpath: ".//a:t[.='Delivery appendix']", values: [Delivery appendix]}
@@ -53,7 +53,7 @@ verification:
   requirements:
   - id: ppt-transition-apply-undo-save
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
-    requirement: Applying Fade on Slide 2 from the Transitions tab updates slide transition state with Undo and reapply, and saves p:transition/p:fade while keeping the embedded chart intact.
+    requirement: Applying Fade on Slide 2 from the Transitions tab updates slide transition state with Undo and reapply, and saves the fade transition in Choice and Fallback elements while keeping the embedded chart intact.
     actions: [15, 16, 18, 20, 22, 24, 28]
     results: [17, 19, 21, 23, 25, 27, 29, 30]
     checkpoints:
@@ -64,7 +64,7 @@ verification:
     - {step: 25, expectation: Reapplying Fade restores the fade transition.}
     - {step: 27, expectation: Original ppt-review.pptx stays intact prior to Save.}
     - {step: 29, expectation: Saving acknowledges the committed revision.}
-    - {step: 30, expectation: Saved PPTX contains p:transition/p:fade and preserves the appendix chart.}
+    - {step: 30, expectation: Saved PPTX contains the Choice and Fallback fade transitions and preserves the appendix chart.}
   visual:
   - {check: Transitions ribbon with Fade selected on Slide 2, method: automated, reason: Screenshot captures Slide 2 with the Fade transition active.}
   native:

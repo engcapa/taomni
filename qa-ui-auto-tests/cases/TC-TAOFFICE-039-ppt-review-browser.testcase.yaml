@@ -36,7 +36,7 @@ steps:
 - type: {text: Last Slide, delay_ms: 20}
 - press: Enter
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
-- click: {selector: *frame, position: {x: 430, y: 675}}
+- dblclick: {selector: *frame, position: {x: 430, y: 690}}
 - press: Mod+a
 - type: Updated review notes
 - click: {selector: *frame, position: {x: 123, y: 175}}
@@ -58,7 +58,9 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-cmd-new"]'
+- wait_for: '[data-testid="explorer-new-taoffice-types"]'
 - click: '[data-testid="explorer-new-taoffice-types"]'
+- wait_for: '[data-testid="explorer-new-office-pptx"]'
 - click: '[data-testid="explorer-new-office-pptx"]'
 - wait_for: '[data-testid="explorer-new-file-dialog"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: launch-deck.pptx}
@@ -101,16 +103,16 @@ verification:
   - id: ppt-create-new-presentation
     ui_standard: [UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: Creating a new .pptx file from Explorer opens in DeckCraft, inserts text via Command Palette, and saves a valid single-slide PPTX package.
-    actions: [40, 42, 43, 47, 48, 51, 52, 53, 54, 55, 57]
-    results: [41, 46, 49, 50, 56, 58, 59]
+    actions: [40, 42, 43, 49, 50, 53, 54, 55, 56, 57, 59]
+    results: [41, 48, 51, 52, 58, 60, 61]
     checkpoints:
     - {step: 41, expectation: Closing detaches the first DeckCraft editor cleanly.}
-    - {step: 46, expectation: New file dialog opens from Explorer.}
-    - {step: 49, expectation: Creating launch-deck.pptx opens cleanly in DeckCraft.}
-    - {step: 50, expectation: New presentation starts with 1 slide selected.}
-    - {step: 56, expectation: Text Box command inserts Launch deck created onto Slide 1.}
-    - {step: 58, expectation: Saving commits the new presentation.}
-    - {step: 59, expectation: Saved launch-deck.pptx package contains Launch deck created on Slide 1.}
+    - {step: 48, expectation: New file dialog opens from Explorer.}
+    - {step: 51, expectation: Creating launch-deck.pptx opens cleanly in DeckCraft.}
+    - {step: 52, expectation: New presentation starts with 1 slide selected.}
+    - {step: 58, expectation: Text Box command inserts Launch deck created onto Slide 1.}
+    - {step: 60, expectation: Saving commits the new presentation.}
+    - {step: 61, expectation: Saved launch-deck.pptx package contains Launch deck created on Slide 1.}
   visual:
   - {check: "Navigation, editing, and new presentation creation", method: automated, reason: "Automated DeckCraft state and OOXML package checks verify both existing and newly created presentations."}
   native:

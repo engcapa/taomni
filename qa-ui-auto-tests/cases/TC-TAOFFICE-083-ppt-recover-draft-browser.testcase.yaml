@@ -23,15 +23,17 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- press: Escape
 - press: {key: Mod+Shift+p, delay_ms: 60}
 - type: {text: Last Slide, delay_ms: 20}
 - press: Enter
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
-- click: {selector: *frame, position: {x: 430, y: 675}}
+- dblclick: {selector: *frame, position: {x: 430, y: 690}}
 - press: Mod+a
 - type: Retained speaker notes
 - assert_deckcraft_slide: {notes: Retained speaker notes}
 - click: {selector: *frame, position: {x: 123, y: 175}}
+- press: Escape
 - press: {key: Mod+Shift+p, delay_ms: 60}
 - type: {text: Last Slide, delay_ms: 20}
 - press: Enter
@@ -73,22 +75,22 @@ verification:
   - id: ppt-draft-retain-and-recover
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
     requirement: Retaining edited speaker notes and a duplicated slide keeps the original PPTX intact across reload, focuses preview in the recovery dialog, resumes the dirty draft, and saves the recovered presentation cleanly.
-    actions: [15, 16, 20, 21, 22, 24, 25, 28, 32, 34, 36, 42, 46, 49]
-    results: [19, 29, 30, 31, 33, 35, 43, 44, 45, 47, 48, 50, 51]
+    actions: [15, 17, 21, 22, 23, 25, 27, 30, 34, 36, 38, 44, 48, 51]
+    results: [20, 31, 32, 33, 35, 37, 45, 46, 47, 49, 50, 52, 53]
     checkpoints:
-    - {step: 19, expectation: Slide 2 Delivery appendix is selected.}
-    - {step: 29, expectation: Duplicating Slide 2 creates Slide 3 with Retained speaker notes.}
-    - {step: 30, expectation: Editing notes and duplicating marks the presentation dirty.}
-    - {step: 31, expectation: Original ppt-review.pptx retains its initial digest.}
-    - {step: 33, expectation: Close confirmation focuses Cancel.}
-    - {step: 35, expectation: Keeping the draft closes the DeckCraft editor cleanly.}
-    - {step: 43, expectation: Reopening after reload displays the draft recovery dialog.}
-    - {step: 44, expectation: Recovery dialog identifies ppt-review.pptx.}
-    - {step: 45, expectation: Recovery dialog focuses read-only preview.}
-    - {step: 47, expectation: Resuming reopens DeckCraft in the dirty state.}
-    - {step: 48, expectation: Resumed presentation retains all 3 slides and Retained speaker notes.}
-    - {step: 50, expectation: Saving commits the resumed presentation.}
-    - {step: 51, expectation: "Saved PPTX contains 3 slides, Retained speaker notes, and the preserved chart."}
+    - {step: 20, expectation: Slide 2 Delivery appendix is selected.}
+    - {step: 31, expectation: Duplicating Slide 2 creates Slide 3 with Retained speaker notes.}
+    - {step: 32, expectation: Editing notes and duplicating marks the presentation dirty.}
+    - {step: 33, expectation: Original ppt-review.pptx retains its initial digest.}
+    - {step: 35, expectation: Close confirmation focuses Cancel.}
+    - {step: 37, expectation: Keeping the draft closes the DeckCraft editor cleanly.}
+    - {step: 45, expectation: Reopening after reload displays the draft recovery dialog.}
+    - {step: 46, expectation: Recovery dialog identifies ppt-review.pptx.}
+    - {step: 47, expectation: Recovery dialog focuses read-only preview.}
+    - {step: 49, expectation: Resuming reopens DeckCraft in the dirty state.}
+    - {step: 50, expectation: Resumed presentation retains all 3 slides and Retained speaker notes.}
+    - {step: 52, expectation: Saving commits the resumed presentation.}
+    - {step: 53, expectation: "Saved PPTX contains 3 slides, Retained speaker notes, and the preserved chart."}
   visual:
   - {check: "Draft recovery dialog and resumed slide state", method: automated, reason: "Automated focus and DeckCraft assertions verify recovery dialog focus and resumed notes."}
   native:

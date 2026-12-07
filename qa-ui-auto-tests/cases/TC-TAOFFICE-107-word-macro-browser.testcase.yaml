@@ -23,7 +23,7 @@ steps:
 - assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: Read-only preview for macro-enabled files}
 - assert_computed_style: {selector: '[data-testid="document-readonly"]', property: font-size, equals: '10px'}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_wordcraft_state: {part_texts: ['This is a macro word processing document']}
+- assert_wordcraft_state: {block_texts: [This is a macro word processing document]}
 - click: '[data-testid="taoffice-craft"] iframe'
 - press: F10
 - press: q

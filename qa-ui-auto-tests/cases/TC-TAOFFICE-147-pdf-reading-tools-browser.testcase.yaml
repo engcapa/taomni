@@ -24,35 +24,35 @@ steps:
 - assert_pdfcraft_state: {page_count: 2, page: 1, quick_tool: select, dirty: false}
 - click: '[data-testid="taoffice-craft"] iframe'
 - press: Mod+k
-- wait: 0.3
-- type: {text: Hand, delay_ms: 30}
+- wait: 1
+- type: {text: Hand, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {quick_tool: hand}
 - press: Mod+k
-- wait: 0.3
-- type: {text: Actual size, delay_ms: 30}
+- wait: 1
+- type: {text: Actual size, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {zoom_percent: 100}
 - drag_pdfcraft_page: {page: 1, from: {x: 0.3, y: 0.3}, to: {x: 0.45, y: 0.42}}
 - assert_pdfcraft_state: {quick_tool: hand, dirty: false, page: 1}
 - press: Mod+k
-- wait: 0.3
-- type: {text: Select, delay_ms: 30}
+- wait: 1
+- type: {text: Select, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {quick_tool: select}
 - press: Mod+k
-- wait: 0.3
-- type: {text: Fit one full page, delay_ms: 30}
+- wait: 1
+- type: {text: Fit one full page, delay_ms: 60}
 - press: Enter
 - press: Mod+k
-- wait: 0.3
-- type: {text: Last page, delay_ms: 30}
+- wait: 1
+- type: {text: Last page, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {page: 2}
 - drag_pdfcraft_page: {page: 2, from: {x: 0.06, y: 0.37}, to: {x: 0.42, y: 0.52}}
 - press: Mod+k
-- wait: 0.3
-- type: {text: Underline text, delay_ms: 30}
+- wait: 1
+- type: {text: Underline text, delay_ms: 60}
 - press: Enter
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_download:

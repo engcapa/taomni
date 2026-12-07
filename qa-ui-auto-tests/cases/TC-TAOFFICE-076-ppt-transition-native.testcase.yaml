@@ -48,7 +48,7 @@ steps:
     slides:
     - index: 2
       node_counts:
-      - {xpath: './/p:transition/p:fade', count: 1}
+      - {xpath: './/p:transition/p:fade', count: 2}
       - {xpath: './/a:graphicData[@uri="http://schemas.openxmlformats.org/drawingml/2006/chart"]', count: 1}
       xml:
       - {xpath: ".//a:t[.='Delivery appendix']", values: [Delivery appendix]}

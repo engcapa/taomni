@@ -24,25 +24,25 @@ steps:
 - assert_pdfcraft_state: {page_count: 2, dirty: false, quick_tool: select}
 - click: '[data-testid="taoffice-craft"] iframe'
 - press: Mod+k
-- wait: 0.3
+- wait: 1
 - assert_pdfcraft_state: {palette_open: true}
-- type: {text: Protect using password, delay_ms: 30}
+- type: {text: Protect using password, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Escape
 - assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Mod+k
-- wait: 0.3
+- wait: 1
 - assert_pdfcraft_state: {palette_open: true}
-- type: {text: Remove hidden information, delay_ms: 30}
+- type: {text: Remove hidden information, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Escape
 - assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Mod+k
-- wait: 0.3
+- wait: 1
 - assert_pdfcraft_state: {palette_open: true}
-- type: {text: Redact text and images, delay_ms: 30}
+- type: {text: Redact text and images, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {quick_tool: redact, dirty: false}
 - press: Escape

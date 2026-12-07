@@ -38,9 +38,15 @@ steps:
 - assert_focus_on: *frame
 - click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 215}}
 - press: Escape
-- press: Mod+z
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- wait: 1
+- type: {text: Undo, delay_ms: 60}
+- press: Enter
 - assert_deckcraft_state: {animations_count: 0, dirty: false}
-- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- wait: 1
+- type: {text: Redo, delay_ms: 60}
+- press: Enter
 - assert_deckcraft_state: {animations_count: 1, animation_effects: [appear], dirty: true}
 - screenshot: ppt-object-animations.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
@@ -62,8 +68,8 @@ verification:
   - id: ppt-animation-apply-playback-and-save
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Applying Appear on a selected shape adds an entrance animation, plays step 0 to step 1 in Slide Show before returning focus on Escape, supports Undo/Redo, and writes p:timing into slide1.xml.
-    actions: [15, 16, 18, 20, 22, 24, 26, 31, 33, 37]
-    results: [17, 19, 21, 23, 25, 27, 28, 32, 34, 36, 38, 39]
+    actions: [15, 16, 18, 20, 22, 24, 26, 31, 36, 43]
+    results: [17, 19, 21, 23, 25, 27, 28, 35, 40, 42, 44, 45]
     checkpoints:
     - {step: 17, expectation: Tab selects one shape on Slide 1 with zero initial animations.}
     - {step: 19, expectation: Animations ribbon tab opens.}
@@ -72,11 +78,11 @@ verification:
     - {step: 25, expectation: Space advances Slide Show to animation step 1.}
     - {step: 27, expectation: Escape closes Slide Show.}
     - {step: 28, expectation: Focus returns to the DeckCraft frame.}
-    - {step: 32, expectation: Undo removes the animation and clears dirty state.}
-    - {step: 34, expectation: Redo restores the Appear animation.}
-    - {step: 36, expectation: Original ppt-review.pptx bytes stay intact before Save.}
-    - {step: 38, expectation: Saving acknowledges the committed revision.}
-    - {step: 39, expectation: Saved slide1.xml contains p:timing and preserves Quarterly review.}
+    - {step: 35, expectation: Undo removes the animation and clears dirty state.}
+    - {step: 40, expectation: Redo restores the Appear animation.}
+    - {step: 42, expectation: Original ppt-review.pptx bytes stay intact before Save.}
+    - {step: 44, expectation: Saving acknowledges the committed revision.}
+    - {step: 45, expectation: Saved slide1.xml contains p:timing and preserves Quarterly review.}
   visual:
   - {check: "Animations ribbon and animated shape on Slide 1", method: automated, reason: "Screenshot captures Slide 1 with the Appear animation attached."}
   native:

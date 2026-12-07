@@ -839,6 +839,7 @@
             "revisions_count": {"type": "integer", "minimum": 0},
             "revision_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
             "part_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "block_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
             "table_cells": {
               "type": "array",
               "items": {"type": "array", "items": {"type": "string"}}

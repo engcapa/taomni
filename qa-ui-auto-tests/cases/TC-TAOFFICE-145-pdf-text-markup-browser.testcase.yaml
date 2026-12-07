@@ -23,26 +23,26 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click: '[data-testid="taoffice-craft"] iframe'
 - press: Mod+k
-- wait: 0.3
-- type: {text: Fit one full page, delay_ms: 30}
+- wait: 1
+- type: {text: Fit one full page, delay_ms: 60}
 - press: Enter
 - press: Mod+k
-- wait: 0.3
-- type: {text: Last page, delay_ms: 30}
+- wait: 1
+- type: {text: Last page, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {page_count: 2, page: 2, dirty: false}
 - drag_pdfcraft_page: {page: 2, from: {x: 0.06, y: 0.37}, to: {x: 0.42, y: 0.52}}
 - press: Mod+k
-- wait: 0.3
-- type: {text: Underline text, delay_ms: 30}
+- wait: 1
+- type: {text: Underline text, delay_ms: 60}
 - press: Enter
 - press: Mod+k
-- wait: 0.3
-- type: {text: Highlight text, delay_ms: 30}
+- wait: 1
+- type: {text: Highlight text, delay_ms: 60}
 - press: Enter
 - press: Mod+k
-- wait: 0.3
-- type: {text: Strikethrough text, delay_ms: 30}
+- wait: 1
+- type: {text: Strikethrough text, delay_ms: 60}
 - press: Enter
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - press: Mod+z

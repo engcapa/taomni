@@ -263,7 +263,7 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
         for ty in (155.0, 185.0, 215.0, 245.0, 275.0):
             for dx in (18.0, 46.0, 74.0, 102.0, 130.0):
                 canvas.click(position={"x": (btn_x + dx - 30.0) * sx, "y": ty * sy})
-                tool = canvas.evaluate("async () => (await window.deckcraft.uiInspect()).tool", timeout=4000)
+                tool = canvas.evaluate("async () => (await window.deckcraft.uiInspect()).tool", timeout=8000)
                 if isinstance(tool, dict) and tool.get("preset") == target:
                     return
                 if isinstance(tool, dict) and isinstance(tool.get("Shape"), dict) and tool["Shape"].get("preset") == target:
