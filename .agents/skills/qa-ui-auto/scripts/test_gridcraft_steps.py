@@ -73,6 +73,15 @@ class GridCraftStepsTest(unittest.TestCase):
             )
         self.assertTrue(canvas.calls[0][1])
 
+    def test_state_matches_modal_message_text(self):
+        canvas = _FakeCanvas([
+            {"message_text": "macros (VBA project) were kept but not executed"}
+        ])
+        ctx = _FakeCtx(canvas)
+        with patch("qa_ui_auto.steps.gridcraft.assert_readonly_result", side_effect=lambda _o, fn: fn()):
+            gridcraft_state(ctx, {"message_text": "macros (VBA project) were kept but not executed"})
+        self.assertIn("ui.message", canvas.calls[0][0])
+
     def test_state_fails_on_mismatch(self):
         canvas = _FakeCanvas([{"active_sheet": "Totals", "charts_count": 0}])
         ctx = _FakeCtx(canvas)

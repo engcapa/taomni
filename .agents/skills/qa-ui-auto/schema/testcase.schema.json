@@ -868,6 +868,7 @@
             "dialog_tab": {"type": ["string", "null"]},
             "find_what": {"type": "string"},
             "find_with": {"type": "string"},
+            "message_text": {"type": ["string", "null"]},
             "dirty": {"type": "boolean"}
           }
         },
@@ -1848,7 +1849,8 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "ready_selector": { "type": "string", "minLength": 1 }
+                "ready_selector": { "type": "string", "minLength": 1 },
+                "timeout_sec": { "type": "number", "exclusiveMinimum": 0 }
               }
             }
           ],

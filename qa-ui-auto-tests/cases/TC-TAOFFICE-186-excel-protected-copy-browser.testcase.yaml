@@ -42,6 +42,8 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_text: {selector: '[data-testid="taoffice-craft-copy-only"]', contains: Save creates an XLSX copy}
 - click: '[data-testid="taoffice-craft"] iframe'
+- assert_gridcraft_state: {message_text: macros (VBA project) were kept but not executed}
+- press: Escape
 - press: Mod+Home
 - press: ArrowDown
 - press: F2
@@ -82,14 +84,15 @@ verification:
   - id: embedded-vba-copy
     ui_standard: [UI-FBK-02, UI-DLG-09]
     requirement: Saving on close detects the VBA project by package contents and writes a separate workbook.
-    actions: [23, 29, 30, 33, 34]
-    results: [25, 31, 34, 35, 36]
+    actions: [23, 31, 32, 35, 36]
+    results: [25, 27, 33, 36, 37, 38]
     checkpoints:
     - {step: 25, expectation: The workbook with an XLSX name receives the copy-only notice.}
-    - {step: 31, expectation: The active cell editor holds the uncommitted edit.}
-    - {step: 34, expectation: The downloaded copy contains the active cell edit.}
-    - {step: 35, expectation: The workbook closes after publishing the copy.}
-    - {step: 36, expectation: The source with the VBA project keeps its input checksum.}
+    - {step: 27, expectation: 'GridCraft warns that the VBA project was kept but not executed, and the warning is dismissed before editing.'}
+    - {step: 33, expectation: The active cell editor holds the uncommitted edit.}
+    - {step: 36, expectation: The downloaded copy contains the active cell edit.}
+    - {step: 37, expectation: The workbook closes after publishing the copy.}
+    - {step: 38, expectation: The source with the VBA project keeps its input checksum.}
   visual:
   - {check: Workbook copy notice and close decision, method: automated, reason: The case reads the live notice and checks the initial dialog focus.}
   native:

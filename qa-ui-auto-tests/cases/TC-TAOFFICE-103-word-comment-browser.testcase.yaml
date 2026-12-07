@@ -33,12 +33,14 @@ steps:
 - assert_wordcraft_state: {selection_text: Owner}
 - press: F10
 - press: q
-- type: review.newComment
+- wait: 0.3
+- type: {text: review.newComment, delay_ms: 30}
 - press: Enter
 - assert_wordcraft_state: {comments_count: 1}
 - press: F10
 - press: q
-- type: view.commentsPane
+- wait: 0.3
+- type: {text: view.commentsPane, delay_ms: 30}
 - press: Enter
 - click_wordcraft_page: {balloon: 0}
 - compose_text:
@@ -60,7 +62,8 @@ steps:
 - assert_wordcraft_paragraph: {index: 0, text: Planning notes approved}
 - press: F10
 - press: q
-- type: review.acceptAll
+- wait: 0.3
+- type: {text: review.acceptAll, delay_ms: 30}
 - press: Enter
 - assert_wordcraft_state: {revisions_count: 0}
 - assert_wordcraft_paragraph: {index: 0, text: Planning notes approved}
@@ -72,7 +75,8 @@ steps:
 - assert_wordcraft_state: {revisions_count: 1, revision_texts: [B]}
 - press: F10
 - press: q
-- type: review.rejectAll
+- wait: 0.3
+- type: {text: review.rejectAll, delay_ms: 30}
 - press: Enter
 - assert_wordcraft_state: {revisions_count: 0}
 - assert_wordcraft_paragraph: {index: 1, text: Baseline plan & owners}
@@ -97,34 +101,34 @@ verification:
   - id: comment-entry-and-history
     ui_standard: [UI-BTN-03, UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Adding a comment anchors to the selected text, Chinese composition updates its balloon as one undoable edit, and Save persists word/comments.xml.
-    actions: [24, 27, 33, 34, 35, 38, 40, 72]
+    actions: [24, 28, 35, 36, 37, 40, 42, 76]
     checkpoints:
     - {step: 23, expectation: Keyboard selection covers Owner before adding the comment.}
-    - {step: 28, expectation: Creating a comment attaches one comment to the document.}
-    - {step: 36, expectation: Leaving the balloon commits the composed Chinese comment text.}
-    - {step: 37, expectation: Focus remains on the WordCraft editor frame.}
-    - {step: 39, expectation: Undo reverts the committed comment text.}
-    - {step: 41, expectation: Redo restores the composed comment text.}
-    - {step: 71, expectation: Source bytes remain intact prior to Save.}
-    - {step: 73, expectation: Save confirms persistence.}
-    - {step: 74, expectation: Independent OOXML readback finds word/comments.xml with the Chinese comment and both updated paragraphs.}
-    results: [23, 28, 36, 37, 39, 41, 71, 73, 74]
+    - {step: 29, expectation: Creating a comment attaches one comment to the document.}
+    - {step: 38, expectation: Leaving the balloon commits the composed Chinese comment text.}
+    - {step: 39, expectation: Focus remains on the WordCraft editor frame.}
+    - {step: 41, expectation: Undo reverts the committed comment text.}
+    - {step: 43, expectation: Redo restores the composed comment text.}
+    - {step: 75, expectation: Source bytes remain intact prior to Save.}
+    - {step: 77, expectation: Save confirms persistence.}
+    - {step: 78, expectation: Independent OOXML readback finds word/comments.xml with the Chinese comment and both updated paragraphs.}
+    results: [23, 29, 38, 39, 41, 43, 75, 77, 78]
   - id: tracked-text-history
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Track Changes records insertions and deletions, Accept and Reject resolve them, and resolution decisions are undoable.
-    actions: [42, 46, 49, 52, 59, 61, 64, 67, 69]
+    actions: [44, 48, 51, 55, 62, 64, 68, 71, 73]
     checkpoints:
-    - {step: 43, expectation: Track Changes turns on via its keyboard shortcut.}
-    - {step: 47, expectation: One composition commit records a single pending tracked insertion.}
-    - {step: 48, expectation: The title displays the inserted text.}
-    - {step: 53, expectation: Accepting all changes clears the pending insertion.}
-    - {step: 54, expectation: Accepted text remains in the title paragraph.}
-    - {step: 60, expectation: Deleting the leading character records a pending tracked deletion.}
-    - {step: 65, expectation: Rejecting all changes clears the pending deletion.}
-    - {step: 66, expectation: Rejecting restores the original paragraph text.}
-    - {step: 68, expectation: Undo brings back the pending deletion.}
-    - {step: 70, expectation: Redo resolves the deletion again.}
-    results: [43, 47, 48, 53, 54, 60, 65, 66, 68, 70]
+    - {step: 45, expectation: Track Changes turns on via its keyboard shortcut.}
+    - {step: 49, expectation: One composition commit records a single pending tracked insertion.}
+    - {step: 50, expectation: The title displays the inserted text.}
+    - {step: 56, expectation: Accepting all changes clears the pending insertion.}
+    - {step: 57, expectation: Accepted text remains in the title paragraph.}
+    - {step: 63, expectation: Deleting the leading character records a pending tracked deletion.}
+    - {step: 69, expectation: Rejecting all changes clears the pending deletion.}
+    - {step: 70, expectation: Rejecting restores the original paragraph text.}
+    - {step: 72, expectation: Undo brings back the pending deletion.}
+    - {step: 74, expectation: Redo resolves the deletion again.}
+    results: [45, 49, 50, 56, 57, 63, 69, 70, 72, 74]
   visual:
   - {check: WordCraft comment balloon and tracked document, method: automated, reason: The screenshot captures the rendered WordCraft page and comment markup.}
   native:

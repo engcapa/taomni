@@ -41,7 +41,9 @@ steps:
 - press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
-- type: " DOC reviewed"
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: ' DOC reviewed'
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_download:
@@ -65,7 +67,9 @@ steps:
 - press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
-- type: " ODT reviewed"
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: ' ODT reviewed'
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_download:
@@ -89,7 +93,9 @@ steps:
 - press: Escape
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: {key: End, macos_key: Meta+ArrowRight}
-- type: " RTF reviewed"
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: ' RTF reviewed'
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_download:

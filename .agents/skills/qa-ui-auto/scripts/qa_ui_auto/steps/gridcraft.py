@@ -26,6 +26,7 @@ _STATE_FIELDS = {
     "dialog_tab",
     "find_what",
     "find_with",
+    "message_text",
     "dirty",
 }
 _CELL_FIELDS = {"cell", "sheet", "text", "value", "formula"}
@@ -90,6 +91,7 @@ def gridcraft_state(ctx: StepContext, args: Any) -> None:
             dialog_tab: ui.dialog?.tab ?? null,
             find_what: ui.dialog?.values?.what ?? "",
             find_with: ui.dialog?.values?.with ?? "",
+            message_text: ui.message?.text ?? null,
             dirty: Boolean(doc.dirty),
         };
         if (wantPivots) {

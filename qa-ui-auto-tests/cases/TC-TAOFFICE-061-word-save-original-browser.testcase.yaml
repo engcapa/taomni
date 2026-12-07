@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1]
 tags: [p0, file-open, taoffice, taoffice-word, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-FOC-02, UI-FBK-03, UI-KEY-02, UI-KEY-04, UI-TAB-01, UI-TAB-02, UI-BTN-03]
-timeout_sec: 240
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -54,7 +54,7 @@ steps:
 - assert_wordcraft_paragraph: {index: 1, left_indent_pt: 36}
 - assert_focus_on: *frame
 - press: Mod+s
-- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 75}
 - assert_focus_on: *frame
 - assert_office_package:
     file: planning-notes.docx

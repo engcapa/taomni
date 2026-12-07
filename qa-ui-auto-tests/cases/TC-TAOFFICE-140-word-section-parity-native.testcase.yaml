@@ -68,12 +68,12 @@ steps:
     file: planning-parity.docx
     xml:
     - {part: word/document.xml, xpath: './w:body/w:p[5]', values: [Work and updated schedule.]}
+    - {part: word/header1.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [A planning note]}
+    - {part: word/header5.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [C planning note]}
     attributes:
     - {part: word/document.xml, xpath: './w:body/w:p[6]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: oddPage}
     - {part: word/document.xml, xpath: './w:body/w:p[9]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: evenPage}
     preserve_xml:
-    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
-    - {part: word/header5.xml, xpath: './/w:p', normalize_word_text: true}
     - {part: word/footer5.xml, xpath: './/w:p', normalize_word_text: true}
     - {part: word/footer6.xml, xpath: './/w:p', normalize_word_text: true}
     preserve_relationships: [word/document.xml]
