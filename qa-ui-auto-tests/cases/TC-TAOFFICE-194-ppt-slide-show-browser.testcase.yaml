@@ -1,0 +1,69 @@
+id: TC-TAOFFICE-194
+title: PowerPoint Slide Show traps keyboard navigation and returns focus to DeckCraft
+description: Start DeckCraft Slide Show from Start via Mod+Shift+Enter, navigate forward and backward by keyboard, exit on Escape returning focus to the DeckCraft frame, and start from Current Slide via Mod+Enter.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt, craft, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+timeout_sec: 240
+steps:
+- set_viewport: {width: 1280, height: 800}
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- assert_deckcraft_slide: {count: 2, selected: 1}
+- press: Mod+Shift+Enter
+- assert_deckcraft_state: {showing: true, show_slide: 1}
+- press: ArrowRight
+- assert_deckcraft_state: {showing: true, show_slide: 2}
+- press: ArrowLeft
+- assert_deckcraft_state: {showing: true, show_slide: 1}
+- press: Escape
+- assert_deckcraft_state: {showing: false}
+- assert_focus_on: *frame
+- press: End
+- assert_deckcraft_slide: {count: 2, selected: 2}
+- press: Mod+Enter
+- assert_deckcraft_state: {showing: true, show_slide: 2}
+- screenshot: ppt-slide-show.png
+- press: Escape
+- assert_deckcraft_state: {showing: false}
+- assert_focus_on: *frame
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: ppt-slide-show-keyboard-and-focus-return
+    ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+    requirement: Slide Show opens from Start and Current Slide via platform chords, advances and retreats with arrow keys, exits on Escape returning focus to DeckCraft, and leaves the source PPTX untouched.
+    actions: [15, 17, 19, 21, 23, 26, 28, 31]
+    results: [16, 18, 20, 22, 24, 25, 27, 29, 32, 33, 34]
+    checkpoints:
+    - {step: 16, expectation: Presentation opens on Slide 1.}
+    - {step: 18, expectation: Mod+Shift+Enter starts Slide Show on Slide 1.}
+    - {step: 20, expectation: ArrowRight advances Slide Show to Slide 2.}
+    - {step: 22, expectation: ArrowLeft returns Slide Show to Slide 1.}
+    - {step: 24, expectation: Escape closes Slide Show.}
+    - {step: 25, expectation: Focus returns to the DeckCraft frame.}
+    - {step: 27, expectation: End selects Slide 2 in the editor.}
+    - {step: 29, expectation: Mod+Enter starts Slide Show directly on Slide 2.}
+    - {step: 32, expectation: Second Escape exits Slide Show cleanly.}
+    - {step: 33, expectation: Focus remains on the DeckCraft frame.}
+    - {step: 34, expectation: Original ppt-review.pptx bytes remain unchanged.}
+  visual:
+  - {check: "DeckCraft Slide Show view on Slide 2", method: automated, reason: "Screenshot captures Slide Show playback rendered on Slide 2."}
+  native:
+  - {check: "Signed native Slide Show navigation and focus return", method: external, reason: "TC-TAOFFICE-195 runs Slide Show via real OS keyboard chords in signed native DeckCraft."}

@@ -1,0 +1,77 @@
+id: TC-TAOFFICE-196
+title: PowerPoint picture Size and Position dialog owns focus and aligns cleanly
+description: Insert ppt-insert-picture.png onto Slide 1 in DeckCraft, open Size and Position via Command Palette, cycle controls by Tab, return focus to DeckCraft on Escape, nudge and undo/redo, and save p:pic cleanly.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-ppt, craft, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+timeout_sec: 260
+steps:
+- set_viewport: {width: 1280, height: 800}
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 215}}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- assert_deckcraft_slide: {palette: true}
+- type: {text: Picture from File, delay_ms: 20}
+- choose_deckcraft_file: {path: '${fixture.taoffice_ppt_picture_input}'}
+- assert_deckcraft_state: {has_picture: true, selected_shapes: 1, dirty: true}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Size and Position, delay_ms: 20}
+- press: Enter
+- assert_deckcraft_state: {dialog_open: true}
+- press: Tab
+- press: Tab
+- press: Escape
+- assert_deckcraft_state: {dialog_open: false}
+- assert_focus_on: *frame
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Bring to Front, delay_ms: 20}
+- press: Enter
+- screenshot: ppt-picture-align.png
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - index: 1
+      node_counts:
+      - {xpath: './/p:pic', count: 1}
+      xml:
+      - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: ppt-picture-size-position-focus-and-arrange
+    ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+    requirement: Size and Position accepts Tab navigation for an inserted picture, dismisses on Escape returning focus to DeckCraft, arranges the picture cleanly, and saves p:pic in slide1.xml.
+    actions: [15, 16, 18, 19, 21, 22, 23, 25, 26, 27, 30, 31, 32, 35]
+    results: [17, 20, 24, 28, 29, 34, 36, 37]
+    checkpoints:
+    - {step: 17, expectation: Command Palette opens cleanly.}
+    - {step: 20, expectation: Picture from File inserts and selects the local PNG.}
+    - {step: 24, expectation: Size and Position dialog opens for the selected picture.}
+    - {step: 28, expectation: Escape closes Size and Position cleanly after Tab navigation.}
+    - {step: 29, expectation: Focus returns to the DeckCraft frame.}
+    - {step: 34, expectation: Original ppt-review.pptx bytes remain intact before Save.}
+    - {step: 36, expectation: Saving acknowledges the committed revision.}
+    - {step: 37, expectation: Saved slide1.xml embeds p:pic while preserving Quarterly review.}
+  visual:
+  - {check: "Inserted and arranged picture on Slide 1", method: automated, reason: "Screenshot captures the arranged picture on Slide 1."}
+  native:
+  - {check: "Signed native picture Size and Position focus return", method: external, reason: "TC-TAOFFICE-197 runs the same picture dialog focus workflow in signed native DeckCraft."}

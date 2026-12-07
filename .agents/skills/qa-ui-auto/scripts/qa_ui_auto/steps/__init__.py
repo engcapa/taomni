@@ -87,6 +87,7 @@ from . import language_startup  # noqa: E402,F401
 from . import file_open  # noqa: E402,F401
 from . import wordcraft  # noqa: E402,F401
 from . import gridcraft  # noqa: E402,F401
+from . import deckcraft  # noqa: E402,F401
 from . import pdfcraft  # noqa: E402,F401
 from . import mobile_browser  # noqa: E402,F401
 from . import terminal_rendering  # noqa: E402,F401

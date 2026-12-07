@@ -72,7 +72,7 @@ def click(ctx, args):
 
 
 def verify(ctx, args, *, click_text=False):
-    allowed = {"contains", "name", "language", "region", "action", "occurrence"} if click_text else {"contains", "pattern", "name", "language", "region"}
+    allowed = {"contains", "name", "language", "region", "action", "occurrence", "offset"} if click_text else {"contains", "pattern", "name", "language", "region"}
     if not isinstance(args, dict) or set(args) - allowed:
         raise StepError("assert_craft_canvas_text expects contains or pattern, name and optional language and region")
     expected, pattern_text, name = args.get("contains"), args.get("pattern"), args.get("name")
@@ -80,6 +80,7 @@ def verify(ctx, args, *, click_text=False):
     region = args.get("region")
     action = args.get("action", "click")
     occurrence = args.get("occurrence", "unique")
+    offset = args.get("offset")
     if click_text:
         if not isinstance(expected, str) or not expected.strip():
             raise StepError("click_craft_canvas_text expects non-empty contains text")
@@ -87,6 +88,9 @@ def verify(ctx, args, *, click_text=False):
             raise StepError("click_craft_canvas_text action must be click or double")
         if occurrence not in {"unique", "first", "last"}:
             raise StepError("click_craft_canvas_text occurrence must be unique, first or last")
+        if offset is not None and (not isinstance(offset, dict) or set(offset) != {"dx", "dy"}
+                or any(type(value) is not int for value in offset.values())):
+            raise StepError("click_craft_canvas_text offset expects integer dx and dy")
         compiled = None
     else:
         has_contains = isinstance(expected, str) and bool(expected.strip())
@@ -184,8 +188,9 @@ def verify(ctx, args, *, click_text=False):
             from .craft_canvas_input import point
 
             x, y = found
-            point_args = {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)),
-                          "y": round(top - bounds["top"] + (y - pad) / (sy * scale))}
+            dx, dy = (offset["dx"], offset["dy"]) if offset is not None else (0, 0)
+            point_args = {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)) + dx,
+                          "y": round(top - bounds["top"] + (y - pad) / (sy * scale)) + dy}
             if action != "click":
                 point_args["action"] = action
             point(ctx, point_args)

@@ -1,0 +1,75 @@
+id: TC-TAOFFICE-197
+title: Signed PowerPoint picture Size and Position dialog restores focus
+description: Install the signed PowerPoint module, insert ppt-insert-picture.png via native file dialog, open Size and Position via Command Palette, Tab and dismiss on Escape returning focus, align via Arrange, save in place, and verify p:pic on disk.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-ppt, craft, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04]
+timeout_sec: 430
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 490, y: 215}
+- craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
+- craft_canvas_paste: Picture from File
+- craft_canvas_keys: {keys: [Enter]}
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/ppt-insert-picture.png'}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
+- craft_canvas_paste: Size and Position
+- craft_canvas_keys: {keys: [Enter, Tab, Tab, Escape]}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
+- craft_canvas_paste: Bring to Front
+- craft_canvas_keys: {keys: [Enter]}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- craft_save: shortcut
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - index: 1
+      node_counts:
+      - {xpath: './/p:pic', count: 1}
+      xml:
+      - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: native-ppt-picture-align-dialog-focus
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04]
+    requirement: Signed native DeckCraft inserts ppt-insert-picture.png via the OS open dialog, cycles Size and Position by Tab, returns focus to the editor on Escape, arranges the picture, and writes p:pic to disk.
+    actions: [22, 23, 24, 25, 26, 28, 29, 30, 32, 33, 34, 36]
+    results: [27, 31, 35, 37, 38]
+    checkpoints:
+    - {step: 27, expectation: Choosing ppt-insert-picture.png marks the presentation dirty.}
+    - {step: 31, expectation: Escape closes Size and Position after Tab navigation and keeps focus in DeckCraft.}
+    - {step: 35, expectation: Original ppt-review.pptx bytes remain intact before Save.}
+    - {step: 37, expectation: Shortcut save commits the arranged picture.}
+    - {step: 38, expectation: Independent OOXML inspection verifies p:pic on Slide 1.}
+  visual:
+  - {check: "Picture dialog focus and arrangement in native DeckCraft", method: automated, reason: "Focus and OOXML assertions confirm keyboard dialog dismissal and persisted p:pic."}
+  native:
+  - {check: "Signed DeckCraft picture open dialog and disk persistence", method: automated, reason: "Native OS file dialog supplies ppt-insert-picture.png and OOXML readback verifies p:pic on disk."}

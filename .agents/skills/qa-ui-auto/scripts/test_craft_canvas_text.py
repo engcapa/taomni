@@ -124,6 +124,33 @@ class CraftCanvasTextTests(unittest.TestCase):
                 })
             click_point.assert_called_once_with(ctx, {"x": 145, "y": 115, "action": "double"})
 
+    def test_click_applies_optional_pixel_offset_to_located_text(self) -> None:
+        tsv = "\n".join([
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "5\t1\t1\t1\t1\t1\t200\t100\t80\t20\t95\tLines",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = MagicMock(case_dir=Path(tmp), dry_run=False)
+            ctx.session.execute.return_value = {
+                "left": 0.0, "top": 0.0, "right": 800.0, "bottom": 600.0,
+                "width": 800.0, "height": 600.0,
+            }
+            ctx.session.screenshot.side_effect = lambda p: Image.new("RGB", (800, 600), color="white").save(p)
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", return_value=tsv), \
+                 patch("qa_ui_auto.craft_canvas_input.point") as click_point:
+                craft_canvas_text.click(ctx, {
+                    "name": "ppt-shapes-lines",
+                    "contains": "Lines",
+                    "offset": {"dx": 22, "dy": 24},
+                })
+            click_point.assert_called_once_with(ctx, {"x": 142, "y": 79})
+            with self.assertRaises(StepError):
+                craft_canvas_text.click(ctx, {
+                    "name": "bad-offset",
+                    "contains": "Lines",
+                    "offset": {"dx": "22", "dy": 24},
+                })
+
     def test_reopened_form_reads_tinted_field_value_with_secondary_ocr(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             case_dir = Path(directory)

@@ -1,63 +1,71 @@
 id: TC-TAOFFICE-075
 title: PowerPoint previews and saves the selected slide transition
-description: Verify a single slide transition edit, preview, undo, and readback.
+description: Open ppt-review.pptx in DeckCraft, switch to Transitions on Slide 2, apply the Fade transition, verify Undo and Redo, and save while preserving slide content and embedded charts.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-ppt, ui-contract]
+tags: [p0, file-open, taoffice, taoffice-ppt, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-FND-11, UI-PAT-15]
-timeout_sec: 250
+ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+timeout_sec: 260
 steps:
+- set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Enter}
-- assert_disabled: '[data-testid="taoffice-ppt-transition-preview"]'
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]'
-- select_option: {selector: '[data-testid="taoffice-ppt-transition-effect"]', value: push}
-- press: {selector: '[data-testid="taoffice-ppt-transition-preview"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][data-transition-preview="push"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-transition-preview"]'
-- press: {selector: '[data-testid="taoffice-ppt-transition-preview"]', key: Control+z, macos_key: Meta+z}
-- assert_disabled: '[data-testid="taoffice-ppt-transition-preview"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-transition"]', key: Control+y, macos_key: Meta+Shift+z}
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: push}
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-transition-effect"]', name: data-effect, equals: none}
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- press: End
+- assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
+- select_deckcraft_tab: {tab: Transitions}
+- assert_deckcraft_state: {tab: Transitions, transition: null}
+- click_deckcraft_gallery: {kind: transition, target: fade}
+- assert_deckcraft_state: {transition: fade, dirty: true}
+- press: Mod+z
+- assert_deckcraft_state: {transition: null, dirty: false}
+- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
+- assert_deckcraft_state: {transition: fade, dirty: true}
+- screenshot: ppt-slide-transition.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-home"]', key: Enter}
-- assert_download:
-    trigger: '[data-testid="taoffice-ppt-save"]'
-    filename: ppt-review - copy.pptx
-    contains: ['ppt/slides/slide2.xml']
-- screenshot: slide-transition.png
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - index: 2
+      node_counts:
+      - {xpath: './/p:transition/p:fade', count: 1}
+      - {xpath: './/a:graphicData[@uri="http://schemas.openxmlformats.org/drawingml/2006/chart"]', count: 1}
+      xml:
+      - {xpath: ".//a:t[.='Delivery appendix']", values: [Delivery appendix]}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: selected-slide-effect
-    ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-FND-11, UI-PAT-15]
-    requirement: The Transitions ribbon changes the selected slide, previews it in the current canvas and supports undo and redo.
-    actions: [12, 14, 16, 17, 20, 22, 24]
+  - id: ppt-transition-apply-undo-save
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Applying Fade on Slide 2 from the Transitions tab updates slide transition state with Undo/Redo and saves p:transition/p:fade while keeping the embedded chart intact.
+    actions: [15, 16, 18, 20, 22, 24, 28]
+    results: [17, 19, 21, 23, 25, 27, 29, 30]
     checkpoints:
-    - {step: 13, expectation: The Preview command is disabled for a slide with no transition.}
-    - {step: 18, expectation: The decoded slide renders the Push preview.}
-    - {step: 19, expectation: Focus remains on Preview.}
-    - {step: 21, expectation: Undo restores the original None transition.}
-    - {step: 23, expectation: Redo restores Push.}
-    - {step: 25, expectation: The first slide keeps its original effect.}
-    results: [13, 18, 19, 21, 23, 25]
+    - {step: 17, expectation: Slide 2 Delivery appendix is selected.}
+    - {step: 19, expectation: Transitions tab opens with no transition initially applied.}
+    - {step: 21, expectation: Selecting Fade applies the fade transition and marks the deck dirty.}
+    - {step: 23, expectation: Undo removes the transition and clears dirty state.}
+    - {step: 25, expectation: Redo restores the fade transition.}
+    - {step: 27, expectation: Original ppt-review.pptx stays intact prior to Save.}
+    - {step: 29, expectation: Saving acknowledges the committed revision.}
+    - {step: 30, expectation: Saved PPTX contains p:transition/p:fade and preserves the appendix chart.}
   visual:
-  - {check: The transition ribbon shows the current effect and allows preview of the current slide., method: automated, reason: The case checks the viewport and captures the selected effect.}
+  - {check: Transitions ribbon with Fade selected on Slide 2, method: automated, reason: Screenshot captures Slide 2 with the Fade transition active.}
   native:
-  - {check: Read back the transition from the original file., method: external, reason: TC-TAOFFICE-076 opens the original saved presentation through the installed signed module.}
+  - {check: Signed PowerPoint transition persistence on disk, method: external, reason: TC-TAOFFICE-076 saves the transition in the signed native DeckCraft module and reopens cleanly.}
