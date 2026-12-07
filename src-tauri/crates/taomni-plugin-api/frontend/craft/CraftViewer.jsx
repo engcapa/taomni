@@ -396,13 +396,22 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     setDraftError("");
     setExportError("");
     setCopiedExportError(null);
+    function forwardEditCommand(event) {
+      const command = event.detail?.command;
+      if (!port || !opened || !activePane.current || el.ownerDocument.activeElement !== el
+        || !["undo", "redo", "selectAll"].includes(command)) return;
+      event.preventDefault();
+      port.postMessage({ type: "editCommand", command });
+    }
     update("opening");
     view.addEventListener("message", connect);
+    view.addEventListener("taoffice:craft-edit-command", forwardEditCommand);
     el.src = asset("./craft-editor.sandbox.html");
     return () => {
       abort.abort();
       clearTimeout(timer);
       view.removeEventListener("message", connect);
+      view.removeEventListener("taoffice:craft-edit-command", forwardEditCommand);
       port?.close();
       settle(false);
       confirmation?.finish(false);

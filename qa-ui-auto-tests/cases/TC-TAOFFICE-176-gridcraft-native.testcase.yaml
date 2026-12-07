@@ -107,7 +107,7 @@ steps:
 - craft_edit: gridcraft
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: gridcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 220, height: 160}}
+- click_craft_canvas_text: {name: gridcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 120, height: 160}}
 - click_craft_canvas_text: {name: gridcraft-export-page, contains: Export, region: {x: 0, y: 0, width: 210, height: 500}}
 - click_craft_canvas_text: {name: gridcraft-create-pdf, contains: Create PDF, region: {x: 170, y: 0, width: 640, height: 380}}
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/draft-sales.pdf'}

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { connectCraft, loadCraftFonts } from "./craftFrame.js";
+import { connectCraft, dispatchCraftEditCommand, loadCraftFonts } from "./craftFrame.js";
 import { connectCraftDocumentOpen } from "./craftDocumentOpen.js";
 
 it("shares font requests across groups and loads up to four together", async () => {
@@ -130,5 +130,36 @@ it("routes workspace close and switch events and syncs workspace documents to Cr
     canvas.remove();
     postMessage.mockRestore();
     vi.unstubAllGlobals();
+  }
+});
+
+it("dispatches macOS Edit Undo/Redo/SelectAll commands to the focused Craft target", () => {
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  const input = document.body.appendChild(document.createElement("input"));
+  const events = [];
+  const record = (target) => (event) => events.push({
+    target, type: event.type, key: event.key, code: event.code, metaKey: event.metaKey, shiftKey: event.shiftKey,
+  });
+  canvas.addEventListener("keydown", record("canvas"));
+  canvas.addEventListener("keyup", record("canvas"));
+  input.addEventListener("keydown", record("input"));
+  input.addEventListener("keyup", record("input"));
+  try {
+    expect(dispatchCraftEditCommand(canvas, "undo")).toBe(true);
+    input.focus();
+    expect(dispatchCraftEditCommand(canvas, "selectAll")).toBe(true);
+    expect(dispatchCraftEditCommand(canvas, "redo")).toBe(true);
+    expect(dispatchCraftEditCommand(canvas, "unknown")).toBe(false);
+    expect(events).toEqual([
+      { target: "canvas", type: "keydown", key: "z", code: "KeyZ", metaKey: true, shiftKey: false },
+      { target: "canvas", type: "keyup", key: "z", code: "KeyZ", metaKey: true, shiftKey: false },
+      { target: "input", type: "keydown", key: "a", code: "KeyA", metaKey: true, shiftKey: false },
+      { target: "input", type: "keyup", key: "a", code: "KeyA", metaKey: true, shiftKey: false },
+      { target: "input", type: "keydown", key: "z", code: "KeyZ", metaKey: true, shiftKey: true },
+      { target: "input", type: "keyup", key: "z", code: "KeyZ", metaKey: true, shiftKey: true },
+    ]);
+  } finally {
+    input.remove();
+    canvas.remove();
   }
 });

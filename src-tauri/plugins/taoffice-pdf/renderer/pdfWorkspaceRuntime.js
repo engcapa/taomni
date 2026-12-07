@@ -95,8 +95,17 @@ export function startPdfWorkspace(surface, receive) {
     if (!signal.aborted && port) port.postMessage({ type: "font", id, bytes }, bytes ? [bytes] : []);
   }
 
+  function forwardEditCommand(event) {
+    const command = event.detail?.command;
+    if (!port || wrapper.inert || doc.activeElement !== frame
+      || !["undo", "redo", "selectAll"].includes(command)) return;
+    event.preventDefault();
+    port.postMessage({ type: "editCommand", command });
+  }
+
   show(false);
   view.addEventListener("message", connect, { signal });
+  view.addEventListener("taoffice:craft-edit-command", forwardEditCommand, { signal });
   frame.src = asset("./craft-editor.sandbox.html") + "#workspace";
   return {
     ready, send, present, replyFont,

@@ -62,6 +62,25 @@ class CraftCanvasTextTests(unittest.TestCase):
             self.assertIn("tessedit_create_txt=0", cmd)
             click_point.assert_called_once_with(ctx, {"x": 60, "y": 35})
 
+    def test_click_retries_with_secondary_ocr_pass_for_tinted_form_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp)
+            ctx = MagicMock(case_dir=case_dir, dry_run=False)
+            ctx.session.execute.return_value = {
+                "left": 0.0, "top": 0.0, "right": 800.0, "bottom": 600.0,
+                "width": 800.0, "height": 600.0,
+            }
+            ctx.session.screenshot.side_effect = lambda p: Image.new("RGB", (800, 600), color=(213, 226, 245)).save(p)
+            empty_tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+            hit_tsv = empty_tsv + "5\t1\t1\t1\t1\t1\t400\t200\t80\t20\t95\tRowan\n"
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", side_effect=[empty_tsv, hit_tsv]) as run_ocr, \
+                 patch("qa_ui_auto.craft_canvas_input.point") as click_point:
+                result = craft_canvas_text.click(ctx, {"name": "original-contact", "contains": "Rowan"})
+            self.assertIn("Rowan", result)
+            self.assertEqual(run_ocr.call_count, 2)
+            self.assertTrue(run_ocr.call_args_list[1].args[0][1].endswith(".ink.png"))
+            click_point.assert_called_once_with(ctx, {"x": 220, "y": 105})
+
     def test_verify_supports_regex_pattern_with_backreference(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case_dir = Path(tmp)

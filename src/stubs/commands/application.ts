@@ -73,6 +73,10 @@ export async function invokeApplication<T>(cmd: string, args?: any): Promise<T> 
       return undefined as T;
     }
 
+    case "macos_perform_edit_action": {
+      return undefined as T;
+    }
+
     case "open_sftp_window": {
       const sessionId = args?.sessionId as string;
       const url = new URL(window.location.href);

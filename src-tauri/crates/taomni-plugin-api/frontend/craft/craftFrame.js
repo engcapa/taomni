@@ -26,6 +26,23 @@ export async function loadCraftFonts({ families, fallbacks, styles = [] }, loadF
 
 const fontStyleNames = { regular: "Regular", bold: "Bold", italic: "Italic", boldItalic: "Bold Italic" };
 
+const craftEditChords = {
+  undo: { key: "z", code: "KeyZ", shiftKey: false },
+  redo: { key: "z", code: "KeyZ", shiftKey: true },
+  selectAll: { key: "a", code: "KeyA", shiftKey: false },
+};
+
+export function dispatchCraftEditCommand(canvas, command) {
+  const spec = craftEditChords[command];
+  if (!spec || !canvas) return false;
+  const active = document.activeElement;
+  const target = active && active !== document.body && active !== document.documentElement ? active : canvas;
+  const init = { ...spec, metaKey: true, bubbles: true, cancelable: true };
+  target.dispatchEvent(new KeyboardEvent("keydown", init));
+  target.dispatchEvent(new KeyboardEvent("keyup", init));
+  return true;
+}
+
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
 export function connectCraft(app, init, fonts) {
   const canvas = document.querySelector("canvas[data-host=page]");
@@ -176,6 +193,8 @@ export function connectCraft(app, init, fonts) {
         if (data.type === "font" && fontRequests.has(data.id)) {
           fontRequests.get(data.id)(data.bytes);
           fontRequests.delete(data.id);
+        } else if (data.type === "editCommand" && started) {
+          dispatchCraftEditCommand(canvas, data.command);
         } else if (data.type === "model" && models.has(data.name)) {
           models.get(data.name).resolve(data.bytes);
           models.delete(data.name);

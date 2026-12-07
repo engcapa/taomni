@@ -12,6 +12,9 @@ export type MenuActionId =
   | "export-moba"
   | "export-csv"
   | "export-html"
+  | "edit-undo"
+  | "edit-redo"
+  | "edit-select-all"
   | `workspace-command:${string}`;
 
 /** Predefined (OS-provided) menu item kinds we use. */

@@ -44,7 +44,7 @@ steps:
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
 - assert_craft_menu_language: {editor: deckcraft, language: en}
-- assert_craft_canvas_text: {name: deckcraft-en-show-setup, contains: Set Up Slide Show, region: {x: 0, y: 55, width: 840, height: 100}}
+- assert_craft_canvas_text: {name: deckcraft-en-show-setup, pattern: 'Presenter.*Set\s*Up.*Hide', region: {x: 0, y: 55, width: 840, height: 100}}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: deckcraft-home-tab, contains: Home, region: {x: 0, y: 24, width: 130, height: 125}}
 - click: '[data-testid="taoffice-craft"] iframe'

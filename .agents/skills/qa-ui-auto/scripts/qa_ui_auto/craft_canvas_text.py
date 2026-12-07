@@ -112,6 +112,27 @@ def verify(ctx, args, *, click_text=False):
         path.with_suffix(".tsv" if click_text else ".txt").write_text(text, encoding="utf-8")
         if click_text:
             location = text_center(text, expected)
+            if not location:
+                # Secondary OCR pass: sparse mode avoids merging menu columns with
+                # adjacent ribbon text; high-contrast ink binarization removes tinted
+                # PDF form-field fills/borders that cause Tesseract to skip field values.
+                if region is not None:
+                    fallback_crop = crop
+                    fallback_psm = "11"
+                else:
+                    fallback_crop = path.with_suffix(".ink.png")
+                    ink = sample.convert("L").point(lambda p: 0 if p < 110 else 255)
+                    ink.resize((ink.width * scale, ink.height * scale), Image.Resampling.LANCZOS).save(fallback_crop)
+                    fallback_psm = "11"
+                fallback_cmd = [
+                    "tesseract", str(fallback_crop), "stdout", "-l", language, "--psm", fallback_psm,
+                    "-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0",
+                ]
+                fallback_text = subprocess.check_output(fallback_cmd, encoding="utf-8", timeout=15)
+                location = text_center(fallback_text, expected)
+                if location:
+                    text = fallback_text
+                    path.with_suffix(".tsv").write_text(text, encoding="utf-8")
             if location:
                 from .craft_canvas_input import point
                 x, y = location

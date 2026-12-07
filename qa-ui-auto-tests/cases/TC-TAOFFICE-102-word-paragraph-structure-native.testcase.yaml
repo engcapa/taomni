@@ -30,7 +30,7 @@ steps:
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 320, y: 449}
+- click_craft_canvas_text: {name: word-owner-line, contains: Owner}
 - craft_canvas_keys: {keys: [Home, ArrowRight, Enter], macos_keys: [Meta+ArrowLeft, ArrowRight, Enter]}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
 - assert_craft_canvas_text: {name: word-paragraph-split, contains: wner approval is required.}
@@ -60,7 +60,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_craft_canvas_text: {name: word-paragraph-reopened, contains: wner approval is required.}
 - assert_craft_canvas_text: {name: word-paragraph-reopened-table, contains: Pilot}
-- craft_canvas_point: {x: 320, y: 449}
+- click_craft_canvas_text: {name: word-reopened-focus, contains: Planning}
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
 - assert_craft_canvas_text: {name: word-paragraph-second-page, contains: Keep the next page unchanged}
 - assert_no_runtime_errors: null

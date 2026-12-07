@@ -187,6 +187,10 @@ export function connectPdfWorkspace(init, openWorkspacePdf, fonts = null) {
       }
     }
     port.onmessage = ({ data }) => {
+      if (data.type === "editCommand") {
+        dispatchCraftEditCommand(canvas, data.command);
+        return;
+      }
       if (data.type === "font" && fontRequests.has(data.id)) {
         fontRequests.get(data.id)(data.bytes);
         fontRequests.delete(data.id);

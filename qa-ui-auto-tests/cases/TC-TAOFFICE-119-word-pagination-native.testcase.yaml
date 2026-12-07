@@ -27,7 +27,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: &contract '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
 - wait_for: &ready {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: word-contract-first-page, pattern: 'Page 1 of [4-9]', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- assert_craft_canvas_text: {name: word-contract-first-page, pattern: 'Page\s*[1lI]\s*of\s*[4-9]', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
 - craft_canvas_point: &body {x: 325, y: 352}
 - craft_canvas_keys: {keys: [F10, w]}
 - click_craft_canvas_text: {name: word-view-100, contains: '100%', region: {x: 0, y: 36, width: 850, height: 115}}
@@ -36,7 +36,7 @@ steps:
 - assert_craft_canvas_text: {name: word-contract-zoom-in, contains: '110%', region: *zoom_status}
 - craft_canvas_point: *body
 - craft_canvas_keys: {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
-- assert_craft_canvas_text: {name: word-contract-final-page, pattern: 'Page ([4-9]) of \1', region: *page_status}
+- assert_craft_canvas_text: {name: word-contract-final-page, pattern: 'Page\s*([4-9])\s*of\s*\1', region: *page_status}
 - craft_canvas_paste: '验收记录已更新。'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_focus_on: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
@@ -58,7 +58,7 @@ steps:
 - wait_for: *ready
 - craft_canvas_point: *body
 - craft_canvas_keys: {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
-- assert_craft_canvas_text: {name: word-contract-reopened-page, pattern: 'Page ([4-9]) of \1', region: *page_status}
+- assert_craft_canvas_text: {name: word-contract-reopened-page, pattern: 'Page\s*([4-9])\s*of\s*\1', region: *page_status}
 - assert_craft_canvas_text: {name: word-contract-reopened-text, contains: '验收记录已更新', language: chi_sim}
 - click: *close
 - wait_for: *closed
@@ -67,17 +67,17 @@ steps:
 - wait_for: *ready
 - craft_canvas_point: *body
 - craft_canvas_keys: &document_end {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
-- assert_craft_canvas_text: {name: word-continuous-page, contains: Page 1 of 1, region: *page_status}
+- assert_craft_canvas_text: {name: word-continuous-page, pattern: 'Page\s*[1lI]\s*of\s*[1lI]', region: *page_status}
 - assert_craft_canvas_text: {name: word-section-b-original, contains: Section B}
 - craft_canvas_keys: {keys: [F10, p, o]}
-- assert_craft_canvas_text: {name: word-landscape-page, contains: Page 2 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-landscape-page, pattern: 'Page\s*2\s*of\s*2', region: *page_status}
 - assert_focus_on: *frame
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-sections.docx', sha256: '${fixture.taoffice_word_sections_sha}'}
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
-- assert_craft_canvas_text: {name: word-orientation-undo, contains: Page 1 of 1, region: *page_status}
+- assert_craft_canvas_text: {name: word-orientation-undo, pattern: 'Page\s*[1lI]\s*of\s*[1lI]', region: *page_status}
 - assert_focus_on: *frame
 - craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
-- assert_craft_canvas_text: {name: word-orientation-redo, contains: Page 2 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-orientation-redo, pattern: 'Page\s*2\s*of\s*2', region: *page_status}
 - assert_focus_on: *frame
 - craft_canvas_keys: *save
 - wait_for: *saved
@@ -100,10 +100,10 @@ steps:
 - click: *explorer
 - dblclick: *sections
 - wait_for: *ready
-- assert_craft_canvas_text: {name: word-section-a-reopened, contains: Page 1 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-section-a-reopened, pattern: 'Page\s*[1lI]\s*of\s*2', region: *page_status}
 - craft_canvas_point: *body
 - craft_canvas_keys: *document_end
-- assert_craft_canvas_text: {name: word-section-b-reopened, contains: Page 2 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-section-b-reopened, pattern: 'Page\s*2\s*of\s*2', region: *page_status}
 - assert_craft_canvas_text: {name: word-section-header-reopened, contains: Quarterly planning}
 - assert_no_runtime_errors: null
 verification:

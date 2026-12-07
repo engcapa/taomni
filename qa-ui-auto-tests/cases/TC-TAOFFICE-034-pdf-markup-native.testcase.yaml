@@ -30,10 +30,10 @@ steps:
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-# Sticky note from the quick tools. The next click anchors it on page one.
+# Sticky note from the quick tools opens the note composer anchored on page one.
 - craft_canvas_point: {x: 307, y: 224}
 - click_craft_canvas_text: {name: pdf-sticky-note-tool, contains: sticky note}
-- click_craft_canvas_text: {name: pdf-sticky-note-page, contains: Quarterly report}
+- click_craft_canvas_text: {name: pdf-sticky-note-page, contains: Add a comment}
 - craft_canvas_paste: Check contract totals
 - click_craft_canvas_text: {name: pdf-post-note, contains: Post}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'

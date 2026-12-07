@@ -364,6 +364,13 @@ it("syncs workspace documents and routes close and switch requests for the activ
     expect(switchDocument).toHaveBeenCalledWith("pdf-2");
     expect(closeDocument).toHaveBeenNthCalledWith(1, frame, false);
     expect(closeDocument).toHaveBeenNthCalledWith(2, frame, true);
+
+    frame.tabIndex = 0;
+    frame.focus();
+    const routed = new CustomEvent("taoffice:craft-edit-command", { detail: { command: "undo" }, cancelable: true });
+    window.dispatchEvent(routed);
+    expect(routed.defaultPrevented).toBe(true);
+    expect(await next("editCommand")).toEqual({ type: "editCommand", command: "undo" });
   } finally {
     entry.close();
   }
