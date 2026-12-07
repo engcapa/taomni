@@ -21,7 +21,8 @@
 | --- | --- | --- | --- |
 | [47861885116](https://github.com/engcapa/taomni/actions/runs/47861885116) | `e1b912e53` | Browser selected 132/平台（含 crash-regression）：Linux 118 过/14 败、Win 114/18、macOS 55/11（shard2/3 取消 infra）。任务 1 中 053/061/089/183/186 在 Linux/Win 通过；113/139/070/103/111 残余失败已在 `cbfdcce06` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47861885116/artifacts/16084587981) |
 | [47877848454](https://github.com/engcapa/taomni/actions/runs/47877848454) | `c5b981d37` | Browser Linux 119/13、Win 117/15、macOS 114/17（仅 FILE-OPEN-008 infra 缺失）。任务 1 的 053/061/070/089/103/111/183 三端全过；186 仅 Win/macOS 失败（已定因修复）；批次 C 首次 CI 失败（039/075/083/085/087/095/141）与批次 D 浏览器失败（079/091/099/145/147）已在 `cbfdcce06` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47877848454/artifacts/16090998887) |
-| [47894044401](https://github.com/engcapa/taomni/actions/runs/47894044401) | `cbfdcce06` | 进行中：Browser selected（任务 1 十例 + 批次 D 浏览器六例 + 批次 C 失败七例 + 021/107/163，含 crash-regression 选集） | 待收 |
+| [47894044401](https://github.com/engcapa/taomni/actions/runs/47894044401) | `cbfdcce06` | Browser 132/平台：Linux 119/13、Win 117/15、macOS 114/17（无 infra 缺失）。任务 1 的 053/061/070/089/103/111/113/141/163/183/186/198 三端全过；021（缩放/表格首字丢失）、039（新文件菜单）、053 macOS（`DOC reviewed` 落到文首）、070 macOS（文本框点位不可见）、075（双 Fade 节点）、079/099/145/147（PdfCraft 面板首字丢失）、083/087（DeckCraft 焦点）、107（`part_texts` 空）、139（ET 谓词语法）、085（画廊搜索超时）已在 `7a9e28cbe` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47894044401/artifacts/16097552945) |
+| [47905111131](https://github.com/engcapa/taomni/actions/runs/47905111131) | `7a9e28cbe` | 进行中：Browser selected（任务 1 + 批次 C/D 浏览器 + 021/107/163，含 crash-regression 选集） | 待收 |
 
 关键定因（均有失败截图/汇总为据）：186 是 GridCraft 宏模态消息框吞掉全部导航键；113 是 `Ctrl+Down` 在修改后文档中落点漂移；PdfCraft `Mod+k` 后立即键入会丢首字符（执行错误命令或面板不关）；139 的 header5/footer5-6 同样被 WordCraft 重写；075 的双 Fade 节点来自 Redo 重应用；141 标题本就粗体需切换两次；039 的 End/PageDown 落在备注区不导航。
 
