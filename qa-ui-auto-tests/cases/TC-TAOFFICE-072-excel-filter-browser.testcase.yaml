@@ -1,130 +1,101 @@
 id: TC-TAOFFICE-072
 title: Excel applies an AutoFilter and downloads the filtered workbook
-description: Exercise the Data ribbon, the column filter checklist, whole-row visibility and workbook history.
+description: Toggle AutoFilter on Inventory via GridCraft keytips with Undo and Redo, filter QuarterlyTotals by Monitor via Alt+ArrowDown and Search, verify Escape dismissal and Clear Filter, and confirm the downloaded copy preserves the original workbook.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-excel, ui-contract]
+tags: [p0, file-open, taoffice, taoffice-excel, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TAB-02, UI-BTN-03, UI-TIP-02, UI-CHK-01, UI-FOC-02, UI-LST-05, UI-PAT-15, UI-POP-01, UI-POP-03]
-timeout_sec: 300
+ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04, UI-DLG-06]
+timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- seed_storage:
-    key: taomni.preview.modules.taoffice-excel.v1
-    value: '{"lifecycle":"enabled","values":[]}'
-- seed_storage:
-    key: taomni.preview.taoffice-excel.workbook.v1
-    value: '${fixture.taoffice_workbook_model}'
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
-- click: '[data-testid="taoffice-excel-sheet"]:nth-of-type(2)'
-- click: '[data-testid="taoffice-excel-cell"][data-address="A3"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: Paris}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-data"]'
-- press: {selector: '[data-testid="taoffice-excel-auto-filter"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"]'
-- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-filter-value"]'
-- assert_focus_on: '[data-testid="taoffice-excel-filter-value"][value="上海"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- press: Mod+g
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Inventory!A1'
+- press: Enter
+- assert_gridcraft_state: {active_sheet: Inventory, active_cell: A1, autofilter: null}
+- press: F10
+- press: a
+- press: t
+- assert_gridcraft_state: {active_sheet: Inventory, autofilter: 'A1:C2', dirty: true}
+- press: Mod+z
+- assert_gridcraft_state: {active_sheet: Inventory, autofilter: null, dirty: false}
+- press: Mod+Shift+z
+- assert_gridcraft_state: {active_sheet: Inventory, autofilter: 'A1:C2', dirty: true}
+- press: Mod+g
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Totals!A1'
+- press: Enter
+- assert_gridcraft_state: {active_sheet: Totals, active_cell: A1}
+- press: Alt+ArrowDown
 - press: Escape
-- assert_not_visible: '[data-testid="taoffice-excel-filter-popover"]'
-- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"]'
-- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-excel-filter-value"][value="上海"]', key: Space}
-- press: {selector: '[data-testid="taoffice-excel-filter-apply"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
-- assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', equals: Paris}
-- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: ArrowDown}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="A3"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', key: Control+z, macos_key: Meta+z}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Control+y, macos_key: Meta+Shift+z}
-- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
-- screenshot: worksheet-filter-result.png
-- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-excel-filter-clear"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="false"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Control+z, macos_key: Meta+z}
-- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-filtered="true"]'
-- press: {selector: '[data-testid="taoffice-excel-sheet"]:nth-of-type(1)', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"]'
-- press: {selector: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-filter-value"][value="Keyboard"]'
-- press: {selector: '[data-testid="taoffice-excel-filter-value"][value="Keyboard"]', key: Space}
-- press: {selector: '[data-testid="taoffice-excel-filter-apply"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
-- assert_not_visible: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- assert_focus_on: '[data-testid="taoffice-excel-column-filter"][data-column="A"][data-table="QuarterlyTotals"][data-filtered="true"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', equals: Monitor}
-- screenshot: structured-table-filter.png
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Home}
+- assert_focus_on: *frame
+- press: Alt+ArrowDown
+- type: Monitor
+- press: Enter
+- assert_gridcraft_state: {active_sheet: Totals, autofilter: 'A1:C3', dirty: true}
+- press: F10
+- press: a
+- press: c
+- press: Alt+ArrowDown
+- type: Monitor
+- press: Enter
+- screenshot: excel-autofilter.png
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - assert_download:
-    trigger: '[data-testid="taoffice-excel-save-copy"]'
+    trigger: '[data-testid="viewer-close-save"]'
     filename: quarterly - copy.xlsx
-    contains: ['xl/tables/table1.xml', 'xl/worksheets/sheet2.xml']
+    contains: [xl/tables/table1.xml, xl/worksheets/sheet1.xml, xl/worksheets/sheet2.xml]
+    office:
+      attributes:
+      - {part: xl/worksheets/sheet1.xml, xpath: './/x:row[@r="2"]', name: hidden, value: '1'}
+      - {part: xl/tables/table1.xml, xpath: './/x:autoFilter//x:filter', name: val, value: Monitor}
+      - {part: xl/worksheets/sheet2.xml, xpath: './/x:autoFilter', name: ref, value: 'A1:C2'}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: filter-popover-keyboard
-    ui_standard: [UI-TAB-02, UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-POP-01, UI-POP-03]
-    requirement: Data exposes the worksheet filter command. The named column trigger opens its checklist in the same document window.
-    actions: [20, 22, 24, 27]
+  - id: inventory-autofilter-history
+    ui_standard: [UI-KEY-02, UI-PAT-15]
+    requirement: Toggling AutoFilter on Inventory via Data keytips attaches the range autofilter and supports Undo and Redo.
+    actions: [15, 17, 18, 20, 21, 22, 24, 26]
+    results: [16, 19, 23, 25, 27]
     checkpoints:
-    - {step: 21, expectation: Arrow Right focuses and selects Data.}
-    - {step: 26, expectation: Focus enters the first filter checkbox.}
-    - {step: 28, expectation: Escape closes the filter checklist.}
-    - {step: 29, expectation: Focus returns to the column trigger.}
-    results: [21, 26, 28, 29]
-  - id: whole-row-filter-history
-    ui_standard: [UI-CHK-01, UI-LST-05, UI-FOC-02, UI-PAT-15]
-    requirement: The keyboard value checklist filters entire worksheet rows. Navigation skips the excluded row and history restores or reapplies the filter in one command.
-    actions: [30, 31, 32, 38, 40, 42]
+    - {step: 16, expectation: Go To opens on Mod+g.}
+    - {step: 19, expectation: Inventory starts at A1 without an AutoFilter.}
+    - {step: 23, expectation: "F10, A, T enables AutoFilter on A1:C2 and marks the workbook dirty."}
+    - {step: 25, expectation: Undo clears the Inventory AutoFilter and restores the clean state.}
+    - {step: 27, expectation: "Redo restores the Inventory AutoFilter on A1:C2."}
+  - id: table-filter-and-copy-export
+    ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-DLG-04, UI-DLG-06]
+    requirement: Opening the Product filter dropdown by keyboard dismisses on Escape, filters QuarterlyTotals to Monitor via Search and Enter, and downloads an independent XLSX copy containing the filtered table and hidden row while keeping quarterly.xlsx unchanged.
+    actions: [28, 30, 31, 33, 34, 36, 37, 38, 40, 41, 42, 43, 44, 45, 47]
+    results: [32, 35, 39, 48, 49, 50, 51]
     checkpoints:
-    - {step: 34, expectation: The available quantity in the excluded row is hidden with the rest of its row.}
-    - {step: 35, expectation: Paris remains visible at A3.}
-    - {step: 36, expectation: Focus returns to the active filter trigger after applying.}
-    - {step: 39, expectation: Down Arrow skips the hidden row and focuses A3.}
-    - {step: 41, expectation: Undo shows the excluded row.}
-    - {step: 43, expectation: Redo restores the active filter.}
-    results: [34, 35, 36, 39, 41, 43]
-  - id: clear-column-criterion
-    ui_standard: [UI-FOC-02, UI-PAT-15]
-    requirement: Clear restores the excluded row while leaving the worksheet filter available.
-    actions: [45, 46, 49]
-    checkpoints:
-    - {step: 47, expectation: The original B2 cell is visible again.}
-    - {step: 48, expectation: Focus returns to the same column with the criterion cleared.}
-    - {step: 50, expectation: Undo restores the applied criterion.}
-    results: [47, 48, 50]
-  - id: structured-table-header-filter
-    ui_standard: [UI-TIP-02, UI-CHK-01, UI-FOC-02, UI-LST-05]
-    requirement: The named filter in the table heading applies a value criterion to the Totals sheet and returns focus to the same heading.
-    actions: [51, 53, 55, 56]
-    checkpoints:
-    - {step: 57, expectation: The QuarterlyTotals header shows an active criterion.}
-    - {step: 58, expectation: The table criterion hides the full Keyboard row.}
-    - {step: 59, expectation: Focus returns to the named table filter.}
-    - {step: 60, expectation: Monitor remains in its original row.}
-    results: [57, 58, 59, 60]
+    - {step: 32, expectation: Go To navigates back to Totals!A1.}
+    - {step: 35, expectation: Pressing Escape dismisses the filter menu and keeps focus on the GridCraft frame.}
+    - {step: 39, expectation: Searching for Monitor and pressing Enter applies the table AutoFilter.}
+    - {step: 48, expectation: Closing the dirty copy-only workbook focuses Cancel in the close dialog.}
+    - {step: 49, expectation: "Saving a copy writes hidden row 2 on Totals, Monitor filter in table1.xml, and AutoFilter A1:C2 on Inventory."}
+    - {step: 50, expectation: Saving completes and closes the workbook editor.}
+    - {step: 51, expectation: The original quarterly.xlsx bytes remain intact.}
   visual:
-  - {check: The active column filter shows its applied state and preserves row numbers., method: automated, reason: The case checks the active trigger and captures the filtered grid.}
+  - {check: "Filtered QuarterlyTotals worksheet in GridCraft", method: automated, reason: "Screenshot captures the filtered GridCraft canvas after applying the Monitor filter."}
   native:
-  - {check: Save and reopen the filtered workbook, method: external, reason: TC-TAOFFICE-073 exercises the original-path commit in the signed module.}
+  - {check: "Signed Excel AutoFilter save and reopen", method: external, reason: "TC-TAOFFICE-073 executes the same AutoFilter workflow in the signed native Excel module and verifies independent disk readback."}

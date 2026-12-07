@@ -1,0 +1,89 @@
+id: TC-TAOFFICE-193
+title: Signed Excel Find and Replace updates worksheet text and restores focus
+description: Install the signed Excel plugin, search and dismiss Find via real OS keyboard chords, open Replace via Control+h or Meta+Shift+h, paste Chinese replacement text into Replace with, execute Replace All by keyboard, verify Undo/Redo, and save an independent XLSX copy while preserving quarterly.xlsx.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-excel, craft, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-BTN-03, UI-INP-03, UI-INP-06, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-05, UI-PAT-15, UI-DLG-04]
+timeout_sec: 430
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_visible: '[data-testid="taoffice-craft-copy-only"]'
+- craft_canvas_point: {x: 55, y: 190}
+- craft_canvas_keys: {keys: [Control+f], macos_keys: [Meta+f]}
+- craft_canvas_keys: {keys: [M, o, n, i, t, o, r, Enter, Escape]}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [Control+h], macos_keys: [Meta+Shift+h]}
+- craft_canvas_keys: {keys: [K, e, y, b, o, a, r, d, Tab]}
+- craft_canvas_paste: '键盘'
+- craft_canvas_keys: {keys: [Tab, Tab, Tab, Tab, Space, Escape]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- craft_canvas_keys: {keys: [Control+Shift+z], macos_keys: [Meta+Shift+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/quarterly-replaced.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: quarterly-replaced.xlsx
+    reference: quarterly.xlsx
+    xml:
+    - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='键盘']", values: ['键盘']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly-replaced.xlsx"]', timeout_sec: 12}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly-replaced.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: excel-replaced-reopen, contains: '键盘', language: chi_sim}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: native-excel-find-replace-roundtrip
+    ui_standard: [UI-BTN-03, UI-INP-03, UI-INP-06, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-05, UI-PAT-15, UI-DLG-04]
+    requirement: Signed native GridCraft opens Find and dismisses on Escape, opens Replace, replaces Keyboard with pasted Chinese text by keyboard with Undo/Redo, saves an independent copy containing 键盘 while preserving quarterly.xlsx, and reopens cleanly.
+    actions: [23, 24, 25, 27, 28, 29, 30, 33, 35, 38, 39, 43, 47]
+    results: [22, 26, 31, 32, 34, 36, 37, 40, 41, 42, 48, 49]
+    checkpoints:
+    - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection.}
+    - {step: 26, expectation: Escape closes Find and keeps focus on the GridCraft frame.}
+    - {step: 31, expectation: Keyboard Replace All marks the workbook dirty.}
+    - {step: 32, expectation: Escape closes Replace while keeping focus on the GridCraft frame.}
+    - {step: 34, expectation: Undo restores the clean workbook state.}
+    - {step: 36, expectation: Redo reapplies the replacement.}
+    - {step: 37, expectation: Original quarterly.xlsx remains untouched before Save.}
+    - {step: 40, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
+    - {step: 41, expectation: Independent OOXML readback confirms 键盘 in xl/sharedStrings.xml.}
+    - {step: 42, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
+    - {step: 48, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
+    - {step: 49, expectation: Reopened canvas displays 键盘.}
+  visual:
+  - {check: "Reopened replaced workbook with CJK cell text", method: automated, reason: "Chinese OCR artifact verifies 键盘 renders cleanly after reopen."}
+  native:
+  - {check: "Signed Excel Find and Replace disk persistence", method: automated, reason: "Independent OOXML inspection verifies 键盘 in sharedStrings.xml and intact original bytes."}

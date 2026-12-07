@@ -208,6 +208,8 @@ requires_plugin:
   TC-TAOFFICE-189: taoffice-ppt
   TC-TAOFFICE-190: taoffice-excel
   TC-TAOFFICE-191: taoffice-pdf
+  TC-TAOFFICE-192: taoffice-excel
+  TC-TAOFFICE-193: taoffice-excel
   TC-UIC-DLG-pdf-password-browser: taoffice-pdf
   TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -398,6 +400,8 @@ cases:
 - TC-TAOFFICE-189
 - TC-TAOFFICE-190
 - TC-TAOFFICE-191
+- TC-TAOFFICE-192
+- TC-TAOFFICE-193
 - TC-UIC-DLG-taoffice-image-crop-browser
 - TC-UIC-DLG-taoffice-image-crop-native
 - TC-UIC-DLG-project-excel-export-native
@@ -726,8 +730,6 @@ cases:
 - TC-UIC-036-screenshot-keyboard-controls
 - TC-UIC-037-workspace-keymap-layers
 - TC-UIC-DLG-explorer-new-file
-- TC-UIC-DLG-excel-find-browser
-- TC-UIC-DLG-excel-find-native
 - TC-UIC-DLG-pdf-password-browser
 - TC-UIC-DLG-pdf-password-native
 - TC-UIC-DLG-pdf-protection-native

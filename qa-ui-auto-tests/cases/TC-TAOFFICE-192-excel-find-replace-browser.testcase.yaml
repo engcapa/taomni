@@ -1,0 +1,99 @@
+id: TC-TAOFFICE-192
+title: Find and replace GridCraft worksheet text with keyboard navigation
+description: Open GridCraft Find via Mod+f, locate Monitor and return focus on Escape, open Replace via Control+h or Meta+Shift+h, commit Chinese IME replacement text into Replace with, execute Replace All by keyboard, verify single-step Undo/Redo, and verify the downloaded copy preserves quarterly.xlsx.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel, craft, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-INP-03, UI-INP-06, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-05, UI-PAT-15, UI-DLG-04, UI-DLG-06]
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- press: Mod+f
+- assert_gridcraft_state: {dialog: find, dialog_tab: Find}
+- type: Monitor
+- press: Enter
+- assert_gridcraft_state: {active_cell: A3}
+- press: Escape
+- assert_gridcraft_state: {dialog: null}
+- assert_focus_on: *frame
+- press: {key: Control+h, macos_key: Meta+Shift+h}
+- assert_gridcraft_state: {dialog: find, dialog_tab: Replace}
+- type: Keyboard
+- press: Tab
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: '键盘'
+- assert_gridcraft_state: {dialog: find, dialog_tab: Replace, find_what: Keyboard, find_with: '键盘'}
+- press: &next_control {key: Tab, delay_ms: 50}
+- press: *next_control
+- press: *next_control
+- press: *next_control
+- press: Space
+- assert_gridcraft_cell: {cell: A2, sheet: Totals, text: '键盘'}
+- screenshot: excel-find-replace.png
+- press: Escape
+- assert_gridcraft_state: {dialog: null}
+- assert_focus_on: *frame
+- press: Mod+z
+- assert_gridcraft_cell: {cell: A2, sheet: Totals, text: Keyboard}
+- assert_gridcraft_state: {dirty: false}
+- press: Mod+Shift+z
+- assert_gridcraft_cell: {cell: A2, sheet: Totals, text: '键盘'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- assert_download:
+    trigger: '[data-testid="viewer-close-save"]'
+    filename: quarterly - copy.xlsx
+    contains: [xl/sharedStrings.xml, xl/worksheets/sheet1.xml]
+    office:
+      xml:
+      - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='键盘']", values: ['键盘']}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: excel-find-and-dismiss
+    ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-01, UI-PAT-05, UI-PAT-15]
+    requirement: Mod+f opens GridCraft Find with Find what focused, Enter jumps to the matching cell A3, and Escape dismisses the dialog while returning focus to the GridCraft frame.
+    actions: [15, 17, 18, 20]
+    results: [16, 19, 21, 22]
+    checkpoints:
+    - {step: 16, expectation: Mod+f opens the Find tab of Find and Replace.}
+    - {step: 19, expectation: Pressing Enter moves active cell selection to Monitor at A3.}
+    - {step: 21, expectation: Escape closes the Find dialog.}
+    - {step: 22, expectation: Focus returns to the GridCraft frame.}
+  - id: excel-replace-ime-history-and-copy
+    ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-DLG-04, UI-DLG-06]
+    requirement: Replace accepts Chinese IME text via Tab into Replace with, executes Replace All by keyboard, supports Undo/Redo, and exports an independent XLSX copy containing the Chinese replacement while preserving quarterly.xlsx.
+    actions: [23, 25, 26, 27, 29, 30, 31, 32, 33, 36, 39, 42, 44]
+    results: [24, 28, 34, 38, 40, 43, 45, 46, 48]
+    checkpoints:
+    - {step: 24, expectation: Platform Replace shortcut opens the Replace tab.}
+    - {step: 28, expectation: Tab focuses Replace with and commits Chinese IME text 键盘.}
+    - {step: 34, expectation: Pressing Space on Replace All updates A2 to 键盘.}
+    - {step: 38, expectation: Escape closes Replace and keeps focus on the GridCraft frame.}
+    - {step: 40, expectation: Undo restores Keyboard in A2.}
+    - {step: 43, expectation: Redo restores 键盘 in A2.}
+    - {step: 45, expectation: Close dialog focuses Cancel.}
+    - {step: 46, expectation: Downloaded copy stores 键盘 in sharedStrings.xml.}
+    - {step: 48, expectation: Original quarterly.xlsx bytes remain intact.}
+  visual:
+  - {check: "GridCraft Find and Replace dialog and updated sheet", method: automated, reason: "Screenshot captures the Replace dialog after replacing Keyboard with 键盘."}
+  native:
+  - {check: "Signed native Excel Find and Replace save and readback", method: external, reason: "TC-TAOFFICE-193 executes Find and Replace in the signed native Excel module and verifies independent OOXML readback."}

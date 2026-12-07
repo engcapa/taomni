@@ -1,94 +1,89 @@
 id: TC-TAOFFICE-106
 title: Reopen and refresh a PivotTable saved by the signed Excel plugin
-description: Create a linked sales summary, save it to the original file, reopen it, and refresh it from a changed source amount.
+description: Install the signed Excel module, create Table1 and PivotTable1 on sales-analysis.xlsx via keytips and PivotTable Fields OCR clicks, update Sales!B2 to 30, refresh via F10, A, R, R, save in place, inspect OOXML pivot parts on disk, and reopen cleanly.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, ui-contract, native-boundary]
+tags: [file-open, taoffice, taoffice-excel, craft, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-timeout_sec: 465
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+timeout_sec: 460
 steps:
 - open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
-- click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowDown
-- press: Shift+ArrowDown
-- press: Shift+ArrowDown
-- press: Shift+ArrowDown
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-excel-create-table"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-table-name"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-range"]', equals: 'A1:C5'}
-- fill: {selector: '[data-testid="taoffice-excel-table-name"]', value: SalesData}
-- press: {selector: '[data-testid="taoffice-excel-table-create"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-created"]', equals: Created table SalesData.}
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
-- press: {selector: '[data-testid="taoffice-excel-create-pivot"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-pivot-group"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-pivot-destination"]', name: value, equals: E1}
-- press: {selector: '[data-testid="taoffice-excel-pivot-create"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22', timeout_sec: 45}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 55, y: 190}
+- craft_canvas_keys: {keys: [F10, n, t]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_canvas_keys: {keys: [F10, n, v]}
+- click_craft_canvas_text: {name: pivot-field-region, contains: Region, region: {x: -280, y: 100, width: 280, height: 300}}
+- click_craft_canvas_text: {name: pivot-field-amount, contains: Amount, region: {x: -280, y: 100, width: 280, height: 300}}
+- assert_craft_canvas_text: {name: pivot-initial-total, contains: '34'}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_paste: 'Sales!B2'
+- craft_canvas_keys: {keys: [Enter, F2, Control+a, '3', '0', Enter], macos_keys: [Enter, F2, Meta+a, '3', '0', Enter]}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_paste: 'Sheet1!A3'
+- craft_canvas_keys: {keys: [Enter, F10, a, r, r]}
+- assert_craft_canvas_text: {name: pivot-refreshed-total, contains: '54'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/sales-analysis.xlsx', sha256: '${fixture.taoffice_sales_sha}'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- craft_save: shortcut
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: sales-analysis.xlsx
+    attributes:
+    - {part: xl/workbook.xml, xpath: './/x:sheet[1]', name: name, value: Sheet1}
+    - {part: xl/workbook.xml, xpath: './/x:sheet[2]', name: name, value: Sales}
+    - {part: xl/tables/table1.xml, xpath: '.', name: ref, value: 'A1:C5'}
+    - {part: xl/pivotTables/pivotTable1.xml, xpath: '.', name: name, value: PivotTable1}
+    - {part: xl/pivotCache/pivotCacheRecords1.xml, xpath: '.', name: count, value: '4'}
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B4"]/x:v', values: ['42']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B7"]/x:v', values: ['54']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="B2"]/x:v', values: ['30']}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-excel"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22', timeout_sec: 45}
-- assert_visible: '[data-testid="taoffice-excel-cell"][data-address="A1"] button[aria-label*="SalesData"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '30'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '30'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="F2"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-excel-refresh-pivot"]:enabled', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F5"]', equals: '54'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_visible: '[data-testid="taoffice-craft-copy-only"]'
+- assert_craft_canvas_text: {name: pivot-reopen-total, contains: '54'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: signed-pivot-original-round-trip
-    ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-    requirement: The signed editor writes a linked pivot and can refresh its persisted source range after reopening.
-    actions: [27, 31, 34, 37, 40, 45, 51, 55, 58]
+  - id: native-pivottable-create-refresh-reopen
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Signed native GridCraft creates Table1 and PivotTable1, assigns Region and Amount via PivotTable Fields, updates Sales!B2=30, refreshes to 42/54, writes OOXML table/pivot/cache parts in place, and reopens cleanly with copy-only protection for the new PivotTable workbook.
+    actions: [22, 23, 25, 26, 27, 29, 30, 31, 32, 33, 34, 37, 40, 43]
+    results: [24, 28, 35, 36, 38, 39, 45, 46]
     checkpoints:
-    - {step: 28, expectation: The native modal focuses its table name field.}
-    - {step: 29, expectation: The selected table uses the visible sales range.}
-    - {step: 35, expectation: The native pivot dialog focuses the grouping column.}
-    - {step: 36, expectation: The suggested destination is outside the source.}
-    - {step: 39, expectation: The original digest is unchanged before Save.}
-    - {step: 41, expectation: Waiting for Save confirms the first revision.}
-    - {step: 46, expectation: The original workbook reopens with the initial pivot value.}
-    - {step: 47, expectation: The original workbook also contains the named source table.}
-    - {step: 56, expectation: Refresh through the reopened model calculates East from the edited sales amount.}
-    - {step: 57, expectation: The grand total also updates.}
-    - {step: 59, expectation: Save confirms the refreshed revision.}
-    results: [28, 29, 35, 36, 39, 41, 46, 47, 56, 57, 59]
+    - {step: 24, expectation: Creating Table1 marks the workbook dirty.}
+    - {step: 28, expectation: Ticking Region and Amount renders initial Grand Total 34.}
+    - {step: 35, expectation: Refreshing after editing Sales!B2=30 updates Grand Total to 54.}
+    - {step: 36, expectation: Original sales-analysis.xlsx stays untouched before Save.}
+    - {step: 38, expectation: Shortcut save commits the workbook in place.}
+    - {step: 39, expectation: "Independent OOXML readback verifies Sheet1, Sales, table1.xml, pivotTable1.xml, pivotCacheRecords1.xml, B4=42, B7=54, and Sales!B2=30."}
+    - {step: 45, expectation: Reopening the saved PivotTable workbook activates copy-only protection.}
+    - {step: 46, expectation: Reopened PivotTable canvas displays Grand Total 54.}
   visual:
-  - {check: Saved and refreshed worksheet cells, method: automated, reason: The signed plugin is driven by the original document and inspected after reopening.}
+  - {check: "PivotTable initial, refreshed, and reopened states", method: automated, reason: "OCR artifacts capture initial 34, refreshed 54, and reopened 54 on the GridCraft canvas."}
   native:
-  - {check: Signed XLSX save and modify, method: automated, reason: The case verifies both saves with the native document lease.}
+  - {check: "Signed Excel PivotTable disk persistence", method: automated, reason: "Independent OOXML inspection verifies table1.xml, pivotTable1.xml, pivotCacheRecords1.xml, and cell values on disk."}

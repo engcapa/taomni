@@ -844,6 +844,50 @@
           "type": "object", "additionalProperties": false, "required": ["cell", "text"],
           "properties": {"cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}, "text": {"type": "string"}}
         },
+        "assert_gridcraft_state": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "active_sheet": {"type": "string", "minLength": 1},
+            "sheet_count": {"type": "integer", "minimum": 1},
+            "active_cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
+            "selection": {"type": "string", "minLength": 1},
+            "autofilter": {"type": ["string", "null"]},
+            "charts_count": {"type": "integer", "minimum": 0},
+            "chart_kinds": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "tables_count": {"type": "integer", "minimum": 0},
+            "table_names": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "pivots_count": {"type": "integer", "minimum": 0},
+            "pivot_ranges": {"type": "array", "items": {"type": "string"}},
+            "dialog": {"type": ["string", "null"]},
+            "dialog_tab": {"type": ["string", "null"]},
+            "find_what": {"type": "string"},
+            "find_with": {"type": "string"},
+            "dirty": {"type": "boolean"}
+          }
+        },
+        "assert_gridcraft_cell": {
+          "type": "object",
+          "minProperties": 2,
+          "additionalProperties": false,
+          "required": ["cell"],
+          "properties": {
+            "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
+            "sheet": {"type": "string", "minLength": 1},
+            "text": {"type": "string"},
+            "value": {"type": ["string", "number", "boolean", "null"]},
+            "formula": {"type": ["string", "null"]}
+          }
+        },
+        "click_gridcraft_pivot_field": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field"],
+          "properties": {
+            "field": {"type": "string", "minLength": 1}
+          }
+        },
         "assert_deckcraft_file_view": {"type": "boolean"},
         "assert_deckcraft_slide": {
           "type": "object",
