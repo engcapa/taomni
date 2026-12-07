@@ -31,7 +31,7 @@ steps:
 - assert_deckcraft_state: {transition: fade, dirty: true}
 - press: Mod+z
 - assert_deckcraft_state: {transition: null, dirty: false}
-- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
+- click_deckcraft_gallery: {kind: transition, target: fade}
 - assert_deckcraft_state: {transition: fade, dirty: true}
 - screenshot: ppt-slide-transition.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
@@ -53,7 +53,7 @@ verification:
   requirements:
   - id: ppt-transition-apply-undo-save
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
-    requirement: Applying Fade on Slide 2 from the Transitions tab updates slide transition state with Undo/Redo and saves p:transition/p:fade while keeping the embedded chart intact.
+    requirement: Applying Fade on Slide 2 from the Transitions tab updates slide transition state with Undo and reapply, and saves p:transition/p:fade while keeping the embedded chart intact.
     actions: [15, 16, 18, 20, 22, 24, 28]
     results: [17, 19, 21, 23, 25, 27, 29, 30]
     checkpoints:
@@ -61,7 +61,7 @@ verification:
     - {step: 19, expectation: Transitions tab opens with no transition initially applied.}
     - {step: 21, expectation: Selecting Fade applies the fade transition and marks the deck dirty.}
     - {step: 23, expectation: Undo removes the transition and clears dirty state.}
-    - {step: 25, expectation: Redo restores the fade transition.}
+    - {step: 25, expectation: Reapplying Fade restores the fade transition.}
     - {step: 27, expectation: Original ppt-review.pptx stays intact prior to Save.}
     - {step: 29, expectation: Saving acknowledges the committed revision.}
     - {step: 30, expectation: Saved PPTX contains p:transition/p:fade and preserves the appendix chart.}

@@ -23,20 +23,25 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click: '[data-testid="taoffice-craft"] iframe'
 - press: Mod+k
+- wait: 0.3
 - type: {text: Fit one full page, delay_ms: 30}
 - press: Enter
 - press: Mod+k
+- wait: 0.3
 - type: {text: Last page, delay_ms: 30}
 - press: Enter
 - assert_pdfcraft_state: {page_count: 2, page: 2, dirty: false}
 - drag_pdfcraft_page: {page: 2, from: {x: 0.06, y: 0.37}, to: {x: 0.42, y: 0.52}}
 - press: Mod+k
+- wait: 0.3
 - type: {text: Underline text, delay_ms: 30}
 - press: Enter
 - press: Mod+k
+- wait: 0.3
 - type: {text: Highlight text, delay_ms: 30}
 - press: Enter
 - press: Mod+k
+- wait: 0.3
 - type: {text: Strikethrough text, delay_ms: 30}
 - press: Enter
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
@@ -54,12 +59,12 @@ verification:
   - id: selection-markup
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-02]
     requirement: A drag selection across two lines receives Underline, Highlight and Strikethrough from the command palette; Undo removes only the strikethrough, and the saved copy carries the remaining two marks on both lines.
-    actions: [22, 25, 28, 31, 33, 34]
+    actions: [24, 28, 32, 36, 38, 39]
     checkpoints:
-    - {step: 32, expectation: Applying the three marks registers the edit.}
-    - {step: 34, expectation: Independent PDF readback finds Highlight and Underline annotations (no Strikethrough after Undo) covering the selected lines in the downloaded copy.}
-    - {step: 35, expectation: Export preserves the original bytes.}
-    results: [32, 34, 35]
+    - {step: 37, expectation: Applying the three marks registers the edit.}
+    - {step: 39, expectation: Independent PDF readback finds Highlight and Underline annotations (no Strikethrough after Undo) covering the selected lines in the downloaded copy.}
+    - {step: 40, expectation: Export preserves the original bytes.}
+    results: [37, 39, 40]
   visual:
   - {check: Text markup on the fitted second page, method: automated, reason: The case screenshots are captured by the runner and the saved annotations are read back independently.}
   native:

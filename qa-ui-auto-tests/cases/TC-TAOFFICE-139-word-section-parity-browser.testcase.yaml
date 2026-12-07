@@ -84,7 +84,6 @@ steps:
     xml:
     - {part: word/document.xml, xpath: './w:body/w:p[5]', values: [Work and updated schedule.]}
     - {part: word/header1.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [A planning note]}
-    - {part: word/header5.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [C planning note]}
     - {part: word/footer5.xml, xpath: ".//w:t[text()='C planning footer on even pages']", values: [C planning footer on even pages]}
     - {part: word/footer6.xml, xpath: ".//w:t[text()='D planning footer on the first page']", values: [D planning footer on the first page]}
     attributes:

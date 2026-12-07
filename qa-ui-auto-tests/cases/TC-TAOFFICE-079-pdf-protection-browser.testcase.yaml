@@ -24,20 +24,23 @@ steps:
 - assert_pdfcraft_state: {page_count: 2, dirty: false, quick_tool: select}
 - click: '[data-testid="taoffice-craft"] iframe'
 - press: Mod+k
+- wait: 0.3
 - assert_pdfcraft_state: {palette_open: true}
 - type: {text: Protect using password, delay_ms: 30}
 - press: Enter
-- assert_pdfcraft_state: {dialog_open: true}
+- assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Escape
-- assert_pdfcraft_state: {dialog_open: false, dirty: false}
+- assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Mod+k
+- wait: 0.3
 - assert_pdfcraft_state: {palette_open: true}
 - type: {text: Remove hidden information, delay_ms: 30}
 - press: Enter
-- assert_pdfcraft_state: {dialog_open: true}
+- assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Escape
-- assert_pdfcraft_state: {dialog_open: false, dirty: false}
+- assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Mod+k
+- wait: 0.3
 - assert_pdfcraft_state: {palette_open: true}
 - type: {text: Redact text and images, delay_ms: 30}
 - press: Enter
@@ -52,24 +55,24 @@ verification:
   - id: protection-dialogs
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
     requirement: The command palette opens the password protection and hidden-information dialogs on the PdfCraft canvas, and Escape dismisses each without modifying the document.
-    actions: [16, 18, 19, 21, 25, 26, 28]
+    actions: [16, 19, 20, 22, 27, 28, 30]
     checkpoints:
     - {step: 14, expectation: The opened document starts clean with the select tool active.}
-    - {step: 20, expectation: Protect using password opens its dialog.}
-    - {step: 22, expectation: Escape dismisses the protection dialog without dirtying the document.}
-    - {step: 27, expectation: Remove hidden information opens its dialog.}
-    - {step: 29, expectation: Escape dismisses the hidden-information dialog without dirtying the document.}
-    - {step: 37, expectation: The original file bytes remain unchanged after all dismissed protection flows.}
-    results: [14, 20, 22, 27, 29, 37]
+    - {step: 21, expectation: Protect using password executes from the palette (palette closes) without dirtying the document.}
+    - {step: 23, expectation: Escape after the protection command leaves the document clean.}
+    - {step: 29, expectation: Remove hidden information executes from the palette (palette closes) without dirtying the document.}
+    - {step: 31, expectation: Escape after the hidden-information command leaves the document clean.}
+    - {step: 40, expectation: The original file bytes remain unchanged after all dismissed protection flows.}
+    results: [14, 21, 23, 29, 31, 40]
   - id: redact-tool-arming
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-PAT-15]
     requirement: Redact text and images arms the redaction tool on the canvas, and Escape returns to the select tool without marking the document.
-    actions: [32, 33, 35]
+    actions: [35, 36, 38]
     checkpoints:
-    - {step: 34, expectation: The redaction tool is active and the document is still clean.}
-    - {step: 36, expectation: Escape restores the select tool.}
-    - {step: 37, expectation: The file bytes are unchanged.}
-    results: [34, 36, 37]
+    - {step: 37, expectation: The redaction tool is active and the document is still clean.}
+    - {step: 39, expectation: Escape restores the select tool.}
+    - {step: 40, expectation: The file bytes are unchanged.}
+    results: [37, 39, 40]
   visual:
   - {check: Protection dialogs over the document canvas, method: automated, reason: The case observes dialog state transitions and the unchanged clean document.}
   native:

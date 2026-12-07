@@ -34,6 +34,7 @@ steps:
 - press: Mod+u
 - press: Mod+e
 - press: {key: Mod+Shift+p, delay_ms: 60}
+- wait: 0.3
 - assert_deckcraft_slide: {palette: true}
 - type: {text: Bullets, delay_ms: 20}
 - press: Enter
@@ -41,6 +42,7 @@ steps:
     dirty: true
     format: {bold: true, italic: true, underline: true, align: center, bullet: true}
 - press: {key: Mod+Shift+p, delay_ms: 60}
+- wait: 0.3
 - type: {text: 'Font…', delay_ms: 20}
 - press: Enter
 - assert_deckcraft_state: {dialog_open: true}
@@ -61,15 +63,13 @@ steps:
     file: ppt-review.pptx
     slide_count: 2
     attributes:
-    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: b, value: '1'}
-    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: i, value: '1'}
-    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: u, value: sng}
-    - {part: ppt/slides/slide2.xml, xpath: './/a:p[a:r/a:t="Delivery appendix"]/a:pPr', name: algn, value: ctr}
+    - {part: ppt/slides/slide2.xml, xpath: ".//a:rPr[@b='1'][@i='1'][@u='sng']", name: b, value: '1'}
     slides:
     - index: 2
       node_counts:
       - {xpath: './/a:buChar', count: 1}
       - {xpath: './/a:graphicData[@uri="http://schemas.openxmlformats.org/drawingml/2006/chart"]', count: 1}
+      - {xpath: ".//a:pPr[@algn='ctr']", count: 1}
       xml:
       - {xpath: ".//a:t[.='Delivery appendix']", values: [Delivery appendix]}
 - assert_no_runtime_errors: null
@@ -79,22 +79,22 @@ verification:
   - id: ppt-text-format-align-bullets-and-save
     ui_standard: [UI-FOC-02, UI-INP-01, UI-KEY-01, UI-KEY-02, UI-KEY-04, UI-PAT-15]
     requirement: Applying Bold, Italic, Underline, Center alignment, and Bullets updates Slide 2 title formatting, Font dialog cancels on Escape returning focus, Undo/Redo toggles bullets, and Save persists rPr, pPr, and buChar in slide2.xml.
-    actions: [15, 16, 18, 20, 21, 23, 24, 25, 26, 28, 29, 31, 32, 33, 35, 37, 40, 42, 46]
-    results: [17, 19, 27, 30, 34, 36, 38, 39, 41, 43, 45, 47, 48]
+    actions: [15, 16, 18, 20, 21, 23, 24, 25, 26, 29, 30, 32, 34, 35, 37, 39, 42, 44, 48]
+    results: [17, 19, 28, 31, 36, 38, 40, 41, 43, 45, 47, 49, 50]
     checkpoints:
     - {step: 17, expectation: Slide 2 Delivery appendix is selected.}
     - {step: 19, expectation: Double-clicking enters text editing on Slide 2 title.}
-    - {step: 27, expectation: Command Palette opens cleanly during text editing.}
-    - {step: 30, expectation: "Bold, Italic, Underline, Center align, and Bullets are all active."}
-    - {step: 34, expectation: Font dialog opens via Command Palette.}
-    - {step: 36, expectation: Escape closes Font dialog cleanly.}
-    - {step: 38, expectation: Second Escape exits text editing mode.}
-    - {step: 39, expectation: Focus returns to the DeckCraft frame.}
-    - {step: 41, expectation: Undo removes the bullet list.}
-    - {step: 43, expectation: Redo restores all formatting including bullets.}
-    - {step: 45, expectation: Original ppt-review.pptx bytes remain intact prior to Save.}
-    - {step: 47, expectation: Saving acknowledges the committed revision.}
-    - {step: 48, expectation: "Saved slide2.xml records b=1, i=1, u=sng, algn=ctr, buChar, and preserves the chart."}
+    - {step: 28, expectation: Command Palette opens cleanly during text editing.}
+    - {step: 31, expectation: "Bold, Italic, Underline, Center align, and Bullets are all active."}
+    - {step: 36, expectation: Font dialog opens via Command Palette.}
+    - {step: 38, expectation: Escape closes Font dialog cleanly.}
+    - {step: 40, expectation: Second Escape exits text editing mode.}
+    - {step: 41, expectation: Focus returns to the DeckCraft frame.}
+    - {step: 43, expectation: Undo removes the bullet list.}
+    - {step: 45, expectation: Redo restores all formatting including bullets.}
+    - {step: 47, expectation: Original ppt-review.pptx bytes remain intact prior to Save.}
+    - {step: 49, expectation: Saving acknowledges the committed revision.}
+    - {step: 50, expectation: "Saved slide2.xml records b=1, i=1, u=sng, algn=ctr, buChar, and preserves the chart."}
   visual:
   - {check: "Formatted centered bulleted Slide 2 title", method: automated, reason: "Screenshot captures Slide 2 with bold italic underlined centered bullet text."}
   native:

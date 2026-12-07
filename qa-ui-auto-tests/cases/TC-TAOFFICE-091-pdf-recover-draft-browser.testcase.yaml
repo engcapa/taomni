@@ -25,8 +25,10 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click_pdfcraft_page: {page: 1, x: 0.37, y: 0.4}
+- wait: 0.3
 - press: Mod+a
 - type: Contact from draft
+- press: Enter
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
@@ -61,17 +63,17 @@ verification:
   - id: retain-pdf-form
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
     requirement: The recovery prompt can be dismissed and offered again on reopen, then restores the edited field without changing the original file until the recovered draft is saved.
-    actions: [15, 17, 22, 29, 38, 42]
+    actions: [15, 18, 24, 31, 40, 44]
     checkpoints:
-    - {step: 19, expectation: The unsaved Contact edit leaves the original bytes unchanged.}
-    - {step: 21, expectation: Keep uses a close confirmation focused on Cancel.}
-    - {step: 24, expectation: Keeping the draft leaves the original bytes unchanged.}
-    - {step: 28, expectation: Recovery initially focuses read-only preview.}
-    - {step: 30, expectation: Escape closes the recovery prompt.}
-    - {step: 37, expectation: Reopening the file offers the retained draft again with preview focused.}
-    - {step: 39, expectation: The recovered document retains the unsaved edit.}
-    - {step: 44, expectation: Independent form readback finds the recovered Contact value on the unchanged original pages.}
-    results: [19, 21, 24, 28, 30, 37, 39, 44]
+    - {step: 21, expectation: The unsaved Contact edit leaves the original bytes unchanged.}
+    - {step: 23, expectation: Keep uses a close confirmation focused on Cancel.}
+    - {step: 26, expectation: Keeping the draft leaves the original bytes unchanged.}
+    - {step: 30, expectation: Recovery initially focuses read-only preview.}
+    - {step: 32, expectation: Escape closes the recovery prompt.}
+    - {step: 39, expectation: Reopening the file offers the retained draft again with preview focused.}
+    - {step: 41, expectation: The recovered document retains the unsaved edit.}
+    - {step: 46, expectation: Independent form readback finds the recovered Contact value on the unchanged original pages.}
+    results: [21, 23, 26, 30, 32, 39, 41, 46]
   visual:
   - {check: Draft prompt and recovered field, method: automated, reason: 'The case observes prompt focus, resumes the draft on the canvas, and reads the saved form independently.'}
   native:
