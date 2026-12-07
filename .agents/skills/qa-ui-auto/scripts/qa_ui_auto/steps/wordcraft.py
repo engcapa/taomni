@@ -25,6 +25,7 @@ _STATE_FIELDS = {
     "story_kind",
     "selection_text",
     "dialog",
+    "find_replacement",
     "comments_count",
     "comment_texts",
     "comment_absent",
@@ -254,6 +255,7 @@ def wordcraft_state(ctx: StepContext, args: Any) -> None:
             story_kind: storyKind,
             selection_text: doc.selection?.text ?? "",
             dialog: ui.dialog?.dialog ?? null,
+            find_replacement: ui.dialog?.dialog === "find" ? ui.dialog.replace : null,
             track_changes: Boolean(doc.trackChanges),
             part_texts: (doc.parts || []).map(p => String(p.text ?? "")),
             table_cells: tableBlock?.cells ?? null,
@@ -338,14 +340,22 @@ def click_wordcraft_page(ctx: StepContext, args: Any) -> None:
         return
     position = canvas.evaluate(
         """async (el, point) => {
-            const state = await window.wordcraft.uiInspect();
+            const [state, layout] = await Promise.all([
+                window.wordcraft.uiInspect(),
+                window.wordcraft.execute("document.layout", {}),
+            ]);
             const page = state.pages?.[point.page - 1];
-            const scale = state.scale;
+            const sheet = layout.pages?.[point.page - 1];
+            const clip = state.canvasRect;
             const winW = state.window?.[0], winH = state.window?.[1];
-            if (!page || !scale || !winW || !winH) return null;
+            if (!page || !sheet?.w || !clip || !winW || !winH) return null;
+            if (point.x_pt >= sheet.w || point.y_pt >= sheet.h) return null;
+            const scale = page[2] / sheet.w;
             const x = page[0] + point.x_pt * scale;
             const y = page[1] + point.y_pt * scale;
-            if (x <= 0 || x >= winW || y <= 0 || y >= winH) return null;
+            const [left, top, width, height] = clip;
+            if (x <= Math.max(0, left) || x >= Math.min(winW, left + width)
+                || y <= Math.max(0, top) || y >= Math.min(winH, top + height)) return null;
             const bounds = el.getBoundingClientRect();
             return {x: x * bounds.width / winW, y: y * bounds.height / winH};
         }""",

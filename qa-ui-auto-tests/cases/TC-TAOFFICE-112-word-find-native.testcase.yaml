@@ -39,6 +39,7 @@ steps:
 - assert_craft_canvas_text: {name: word-second-match, contains: Match 2 of 2}
 - craft_canvas_keys: {keys: [Tab]}
 - craft_canvas_paste: Reviewer
+- assert_craft_canvas_text: {name: word-replacement-entry, contains: Reviewer}
 - click_craft_canvas_text: {name: word-replace-button, contains: Replace, occurrence: last}
 - craft_canvas_keys: {keys: [Escape]}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
@@ -73,20 +74,21 @@ verification:
   - id: word-find-signed-save
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-PAT-15]
     requirement: Use the signed editor's keyboard search to choose one match and save only that replacement.
-    actions: [22, 23, 25, 26, 28, 30, 31, 32, 33, 38, 45]
+    actions: [22, 23, 25, 26, 28, 30, 31, 33, 34, 39, 46]
     checkpoints:
     - {step: 24, expectation: The ribbon keytip sequence opens the Find and Replace dialog.}
     - {step: 27, expectation: Typing in the focused Find field and pressing Enter selects the first of two matches.}
     - {step: 29, expectation: Enter advances to the second match.}
-    - {step: 34, expectation: Closing the dialog keeps focus in the Word editor.}
-    - {step: 35, expectation: The first matched paragraph still contains its original text.}
-    - {step: 36, expectation: The second matched paragraph contains the replacement.}
-    - {step: 37, expectation: The original digest remains intact before saving.}
-    - {step: 39, expectation: The signed editor confirms that it saved the original.}
-    - {step: 40, expectation: 'The saved package preserves the two paragraph values, formatting, table and header.'}
-    - {step: 47, expectation: The first match still reads correctly after reopening.}
-    - {step: 48, expectation: The reopened document displays the selected replacement.}
-    results: [24, 27, 29, 34, 35, 36, 37, 39, 40, 47, 48]
+    - {step: 32, expectation: 'After Find Next, Tab reaches the replacement field and it displays the pasted text.'}
+    - {step: 35, expectation: Closing the dialog keeps focus in the Word editor.}
+    - {step: 36, expectation: The first matched paragraph still contains its original text.}
+    - {step: 37, expectation: The second matched paragraph contains the replacement.}
+    - {step: 38, expectation: The original digest remains intact before saving.}
+    - {step: 40, expectation: The signed editor confirms that it saved the original.}
+    - {step: 41, expectation: 'The saved package preserves the two paragraph values, formatting, table and header.'}
+    - {step: 48, expectation: The first match still reads correctly after reopening.}
+    - {step: 49, expectation: The reopened document displays the selected replacement.}
+    results: [24, 27, 29, 32, 35, 36, 37, 38, 40, 41, 48, 49]
   visual:
   - {check: Word Find position and match count, method: automated, reason: The case reads the painted dialog and both selected match counts.}
   native:

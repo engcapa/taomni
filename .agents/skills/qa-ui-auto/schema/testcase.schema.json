@@ -802,6 +802,7 @@
             "story_kind": {"enum": ["body", "header", "footer", "textBox", "footnote", "endnote", "comment"]},
             "selection_text": {"type": "string"},
             "dialog": {"type": ["string", "null"]},
+            "find_replacement": {"type": "string"},
             "comments_count": {"type": "integer", "minimum": 0},
             "comment_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
             "comment_absent": {"type": "array", "items": {"type": "string", "minLength": 1}},

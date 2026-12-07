@@ -19,6 +19,12 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click_wordcraft_page: {page: 1, x_pt: 150, y_pt: 100}
+- press: Escape
+- press: F10
+- press: q
+- type: view.onePage
+- press: Enter
 - click_wordcraft_page: {page: 1, x_pt: 246, y_pt: 366}
 - assert_wordcraft_state: {story_kind: textBox}
 - press: Mod+a
@@ -57,19 +63,19 @@ verification:
   - id: anchored-box-edit
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Clicking an anchored text box enters its story, Chinese composition updates the box without disturbing the neighbor, Undo/Redo toggle the edit, and Save persists the DOCX package.
-    actions: [12, 14, 15, 18, 19, 22, 24, 27]
+    actions: [12, 14, 15, 16, 17, 18, 20, 21, 24, 25, 28, 30, 33]
     checkpoints:
-    - {step: 13, expectation: Clicking the body text box moves the caret into the textBox story.}
-    - {step: 16, expectation: A committed Chinese composition marks the active tab dirty.}
-    - {step: 17, expectation: The edited text box updates while the separate text box keeps its original text.}
-    - {step: 20, expectation: Returning to the body restores the body story.}
-    - {step: 21, expectation: The WordCraft editor frame retains keyboard focus.}
-    - {step: 23, expectation: Undo restores the original body text box note.}
-    - {step: 25, expectation: Redo restores the composed Chinese text while keeping the separate box intact.}
-    - {step: 26, expectation: The source file remains byte-identical before Save.}
-    - {step: 28, expectation: Save acknowledges the saved state.}
-    - {step: 29, expectation: "Independent OOXML readback finds the updated text, the untouched text boxes and the original anchor geometry, table and relationships."}
-    results: [13, 16, 17, 20, 21, 23, 25, 26, 28, 29]
+    - {step: 19, expectation: 'After fitting the page, clicking the body text box moves the caret into the textBox story.'}
+    - {step: 22, expectation: A committed Chinese composition marks the active tab dirty.}
+    - {step: 23, expectation: The edited text box updates while the separate text box keeps its original text.}
+    - {step: 26, expectation: Returning to the body restores the body story.}
+    - {step: 27, expectation: The WordCraft editor frame retains keyboard focus.}
+    - {step: 29, expectation: Undo restores the original body text box note.}
+    - {step: 31, expectation: Redo restores the composed Chinese text while keeping the separate box intact.}
+    - {step: 32, expectation: The source file remains byte-identical before Save.}
+    - {step: 34, expectation: Save acknowledges the saved state.}
+    - {step: 35, expectation: "Independent OOXML readback finds the updated text, the untouched text boxes and the original anchor geometry, table and relationships."}
+    results: [19, 22, 23, 26, 27, 29, 31, 32, 34, 35]
   visual:
   - {check: The edited text box renders on the WordCraft page, method: automated, reason: The case clicks the measured box geometry and captures the saved page.}
   native:

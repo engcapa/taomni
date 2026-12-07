@@ -857,6 +857,32 @@ index 4db9a10..d234a46 100644
                          // The room left of the account button and its space, less the spaces between the
                          // three controls and a gap from the Quick Access Toolbar.
                          let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
+diff --git a/crates/ui-egui/src/dialogs/dispatch.rs b/crates/ui-egui/src/dialogs/dispatch.rs
+index fa08d11..ad88242 100644
+--- a/crates/ui-egui/src/dialogs/dispatch.rs
++++ b/crates/ui-egui/src/dialogs/dispatch.rs
+@@ -403,7 +403,11 @@ fn find_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
+     let replace_mode = *tab == FindTab::Replace;
+     ui.horizontal(|ui| {
+         let find_label = ui.label(tl!("Find what:"));
+-        let r = ui.add(egui::TextEdit::singleline(query).id(egui::Id::unique("find_what")).desired_width(240.0)).labelled_by(find_label.id);
++        // The dialog handles Enter as Find Next. Keep the query focused so
++        // another Enter repeats the search and Tab reaches Replace with.
++        let r = ui
++            .add(egui::TextEdit::singleline(query).return_key(None).id(egui::Id::unique("find_what")).desired_width(240.0))
++            .labelled_by(find_label.id);
+         if std::mem::take(focus) {
+             r.request_focus();
+         }
+@@ -414,7 +418,7 @@ fn find_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
+     if replace_mode {
+         ui.horizontal(|ui| {
+             let replace_label = ui.label(tl!("Replace with:"));
+-            if ui.add(egui::TextEdit::singleline(replace).desired_width(228.0)).labelled_by(replace_label.id).gained_focus() {
++            if ui.add(egui::TextEdit::singleline(replace).return_key(None).desired_width(228.0)).labelled_by(replace_label.id).gained_focus() {
+                 extra.to_replace = true;
+             }
+         });
 diff --git a/crates/ui-egui/src/documents.rs b/crates/ui-egui/src/documents.rs
 index 61fe3e4..acd0dec 100644
 --- a/crates/ui-egui/src/documents.rs

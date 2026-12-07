@@ -42,7 +42,7 @@ steps:
 - press: Enter
 - click_wordcraft_page: {balloon: 0}
 - compose_text:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    selector: &ime '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
     text: 复核条款
 - click_wordcraft_page: {page: 1, x_pt: 150, y_pt: 100}
 - assert_wordcraft_state: {comments_count: 1, comment_texts: [复核条款]}
@@ -55,7 +55,7 @@ steps:
 - assert_wordcraft_state: {track_changes: true}
 - press: Mod+Home
 - press: {key: End, macos_key: Meta+ArrowRight}
-- type: ' approved'
+- compose_text: {selector: *ime, text: ' approved'}
 - assert_wordcraft_state: {revisions_count: 1, revision_texts: [approved]}
 - assert_wordcraft_paragraph: {index: 0, text: Planning notes approved}
 - press: F10
@@ -113,7 +113,7 @@ verification:
     actions: [42, 46, 49, 52, 57, 59, 62, 65, 67]
     checkpoints:
     - {step: 43, expectation: Track Changes turns on via its keyboard shortcut.}
-    - {step: 47, expectation: Typing records a pending tracked insertion.}
+    - {step: 47, expectation: One composition commit records a single pending tracked insertion.}
     - {step: 48, expectation: The title displays the inserted text.}
     - {step: 53, expectation: Accepting all changes clears the pending insertion.}
     - {step: 54, expectation: Accepted text remains in the title paragraph.}

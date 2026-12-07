@@ -45,11 +45,12 @@ steps:
 - compose_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
     text: '审核人'
-- press: Tab
-- press: Tab
-- press: Tab
-- press: Tab
-- press: Tab
+- assert_wordcraft_state: {find_replacement: '审核人'}
+- press: &next_control {key: Tab, delay_ms: 50}
+- press: *next_control
+- press: *next_control
+- press: *next_control
+- press: *next_control
 - press: Space
 - assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & 审核人s'}
 - assert_wordcraft_paragraph: {index: 2, text: '审核人 approval is required.'}
@@ -78,19 +79,20 @@ verification:
   - id: word-find-replace-history
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-05]
     requirement: Replace cycles through matches, commits Chinese IME text into Replace with, replaces all occurrences by keyboard, and undoes the batch in one operation.
-    actions: [24, 25, 26, 29, 30, 32, 35, 41, 45, 48]
+    actions: [24, 25, 26, 29, 30, 32, 34, 35, 42, 46, 49]
     checkpoints:
     - {step: 27, expectation: The Replace keytip sequence opens the Find and Replace dialog.}
     - {step: 31, expectation: The first Enter selects the first occurrence.}
     - {step: 33, expectation: The second Enter advances to the capitalized Owner match.}
-    - {step: 42, expectation: Replace All updates the first matched paragraph with the composed Chinese text.}
-    - {step: 43, expectation: Replace All updates the second matched paragraph.}
-    - {step: 46, expectation: Escape dismisses the Replace dialog.}
-    - {step: 47, expectation: Focus remains on the WordCraft editor frame.}
-    - {step: 49, expectation: One Undo restores the first paragraph.}
-    - {step: 50, expectation: The same Undo restores the second paragraph.}
-    - {step: 51, expectation: Source file bytes remain untouched before saving.}
-    results: [27, 31, 33, 42, 43, 46, 47, 49, 50, 51]
+    - {step: 36, expectation: Tab after Find Next reaches Replace with and commits the composed Chinese text there.}
+    - {step: 43, expectation: Replace All updates the first matched paragraph with the composed Chinese text.}
+    - {step: 44, expectation: Replace All updates the second matched paragraph.}
+    - {step: 47, expectation: Escape dismisses the Replace dialog.}
+    - {step: 48, expectation: Focus remains on the WordCraft editor frame.}
+    - {step: 50, expectation: One Undo restores the first paragraph.}
+    - {step: 51, expectation: The same Undo restores the second paragraph.}
+    - {step: 52, expectation: Source file bytes remain untouched before saving.}
+    results: [27, 31, 33, 36, 43, 44, 47, 48, 50, 51, 52]
   visual:
   - {check: WordCraft Find and Replace dialog and updated canvas, method: automated, reason: The screenshot captures the Replace dialog and updated document text.}
   native:
