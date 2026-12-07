@@ -140,6 +140,17 @@ function DraftRecovery({ name, lease, entries: initial, returnFocus, onClose, sa
     }).catch((error) => { if (alive) action.report(error); });
     return () => { alive = false; };
   }, [drafts, initial, action.report]);
+  // The initial-focus selector can only fall back to Cancel while the draft
+  // list is still loading (Preview is disabled without a version). Once the
+  // selected version arrives, move focus to Preview if it is still resting
+  // on that fallback, without stealing focus the user has since moved.
+  useEffect(() => {
+    if (!version) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.dataset.testid === "document-recovery-cancel") {
+      document.querySelector<HTMLElement>('[data-testid="document-draft-preview"]')?.focus();
+    }
+  }, [version]);
 
   return <Modal title={label("恢复草稿", "Recover draft")} testId="document-draft-recovery"
     initialFocus='[data-testid="document-draft-preview"]:not(:disabled), [data-testid="document-recovery-cancel"]'
