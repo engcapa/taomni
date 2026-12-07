@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-091
 title: PDF keeps form changes in a recoverable draft
-description: Keep an unsaved PDF form, reopen the original, and recover the field through the PDF toolbar.
+description: Edit the Contact field on the PdfCraft canvas, keep the edit as a draft on close, reopen the original, dismiss and resume the recovery prompt across a reopen, then save the recovered value to the original PDF.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
-timeout_sec: 270
+timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,6 +14,8 @@ steps:
     key: taomni.preview.modules.taoffice-pdf.v1
     value: '{"lifecycle":"enabled","values":[]}'
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -21,14 +23,16 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
-- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Contact from draft}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click_pdfcraft_page: {page: 1, x: 0.37, y: 0.4}
+- press: Mod+a
+- type: Contact from draft
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-pdf"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
@@ -36,28 +40,39 @@ steps:
 - assert_focus_on: '[data-testid="document-draft-preview"]'
 - press: Escape
 - wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
-- press: {selector: '[data-testid="taoffice-document-open-drafts"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', timeout_sec: 30}
+- assert_focus_on: '[data-testid="document-draft-preview"]'
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="1"][data-ready="true"]'
-- press: {selector: '[data-testid="taoffice-pdf-form-toggle"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Contact from draft}
-- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-save"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- assert_export_quality: {path: '${fixture.file_open_root}/order-form.pdf', kind: pdfcraft-draft-form}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: retain-pdf-form
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
-    requirement: The recovery prompt can be dismissed and reopened, then restores the edited field without changing the original file.
-    actions: [18, 28, 25]
+    requirement: The recovery prompt can be dismissed and offered again on reopen, then restores the edited field without changing the original file until the recovered draft is saved.
+    actions: [15, 17, 22, 29, 38, 42]
     checkpoints:
-    - {step: 17, expectation: Keep uses a close confirmation focused on Cancel.}
-    - {step: 20, expectation: The original bytes match its initial digest.}
-    - {step: 24, expectation: Recovery initially focuses read-only preview.}
-    - {step: 26, expectation: Escape closes the recovery prompt.}
-    - {step: 31, expectation: The edited field is recovered with its value.}
-    results: [17, 20, 24, 26, 31]
+    - {step: 19, expectation: The unsaved Contact edit leaves the original bytes unchanged.}
+    - {step: 21, expectation: Keep uses a close confirmation focused on Cancel.}
+    - {step: 24, expectation: Keeping the draft leaves the original bytes unchanged.}
+    - {step: 28, expectation: Recovery initially focuses read-only preview.}
+    - {step: 30, expectation: Escape closes the recovery prompt.}
+    - {step: 37, expectation: Reopening the file offers the retained draft again with preview focused.}
+    - {step: 39, expectation: The recovered document retains the unsaved edit.}
+    - {step: 44, expectation: Independent form readback finds the recovered Contact value on the unchanged original pages.}
+    results: [19, 21, 24, 28, 30, 37, 39, 44]
   visual:
-  - {check: Draft prompt and recovered field, method: automated, reason: The case observes prompt focus and reads the visible input after recovery.}
+  - {check: Draft prompt and recovered field, method: automated, reason: 'The case observes prompt focus, resumes the draft on the canvas, and reads the saved form independently.'}
   native:
   - {check: Vault-protected PDF checkpoint, method: external, reason: TC-TAOFFICE-092 uses the signed plugin and real Vault.}

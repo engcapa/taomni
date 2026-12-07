@@ -15,6 +15,8 @@ EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
     "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
     "pdfcraft-reordered-review", "pdfcraft-single-page-review",
     "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions",
+    "pdfcraft-draft-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review",
+    "pdfcraft-split-part", "pdfcraft-extracted-part",
     "craft-document-pdf", "deckcraft-edited-pdf",
 }
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
@@ -110,6 +112,22 @@ def inspect_quality(path, kind):
     if kind in contacts:
         from .pdf_review_quality import inspect_form
         return inspect_form(path, contacts[kind], protected=kind != "pdfcraft-form-revisions")
+    if kind == "pdfcraft-draft-form":
+        from .pdf_review_quality import inspect_draft_form
+        return inspect_draft_form(path)
+    if kind in {"pdfcraft-text-markup", "pdfcraft-text-markup-single"}:
+        from .pdf_review_quality import inspect_markup
+        expected = ["/Highlight", "/Underline"] if kind == "pdfcraft-text-markup" else ["/Underline"]
+        return inspect_markup(path, expected)
+    if kind == "pdfcraft-redacted-review":
+        from .pdf_review_quality import inspect_redacted_review
+        return inspect_redacted_review(path)
+    if kind == "pdfcraft-split-part":
+        from .pdf_review_quality import inspect_split_part
+        return inspect_split_part(path)
+    if kind == "pdfcraft-extracted-part":
+        from .pdf_review_quality import inspect_extracted_part
+        return inspect_extracted_part(path)
     if kind in {"pdfcraft-reordered-review", "pdfcraft-single-page-review"}:
         from .pdf_review_quality import inspect
         return inspect(path, reordered=kind == "pdfcraft-reordered-review")

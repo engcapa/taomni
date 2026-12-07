@@ -1,0 +1,57 @@
+id: TC-TAOFFICE-198
+title: PDF split dialog opens from the palette and closes without moving pages
+description: Open Split document from the PdfCraft command palette, verify the dialog over the intact document, dismiss it with Escape, and confirm both pages remain clean.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-pdf, craft, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage:
+    key: taomni.preview.modules.taoffice-pdf.v1
+    value: '{"lifecycle":"enabled","values":[]}'
+- reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="taoffice-craft"] iframe'
+- press: Mod+k
+- assert_pdfcraft_state: {palette_open: true}
+- type: {text: Split document, delay_ms: 30}
+- press: Enter
+- assert_pdfcraft_state: {dialog_open: true, page_count: 2, dirty: false}
+- press: Escape
+- assert_pdfcraft_state: {dialog_open: false, page_count: 2, dirty: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: open
+    ui_standard: [UI-DLG-03, UI-DLG-06]
+    requirement: The palette entry opens the Split document dialog over the intact canvas document.
+    actions: [15, 17, 18]
+    checkpoints:
+    - {step: 19, expectation: The split dialog is open while both pages remain present and clean.}
+    results: [19]
+  - id: focus-cycle
+    ui_standard: [UI-DLG-04, UI-DLG-07]
+    requirement: Escape closes the split dialog and returns to the document without moving pages or dirtying it.
+    actions: [20]
+    checkpoints:
+    - {step: 21, expectation: 'The dialog is closed, both pages remain, and the document is clean.'}
+    - {step: 22, expectation: The source file bytes are unchanged.}
+    results: [21, 22]
+  visual:
+  - {check: Split dialog over the canvas, method: automated, reason: The case observes dialog state transitions on the live PdfCraft canvas.}
+  native:
+  - {check: Signed split dialog, method: external, reason: TC-TAOFFICE-199 verifies the same dialog in the signed PDF module.}

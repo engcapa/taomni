@@ -1,133 +1,66 @@
 id: TC-TAOFFICE-145
-title: Mark a PDF text selection with the ribbon and choose its highlight color
-description: Use the palette by keyboard, mark a two-line text selection, undo only the last mark and save a copy.
+title: Mark a PDF text selection from the command palette and undo the last mark
+description: Fit the page, drag across two text lines on page two, apply Underline, Highlight and Strikethrough from the PdfCraft palette, undo the strikethrough, and verify the saved copy annotations.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-MNU-02, UI-POP-01]
-timeout_sec: 240
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-02]
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-pdf.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]'
-- press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-text-markup-highlight"]', name: aria-disabled, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-pdf-highlight-color"]', key: ArrowDown}
-- assert_focus_on: '[data-testid="taoffice-pdf-highlight-color-menu"]:has([data-testid="taoffice-pdf-highlight-color-yellow"][data-active="true"])'
-- assert_visible: '[data-testid="taoffice-pdf-highlight-color-menu"]'
-- assert_visible: '[data-testid="taoffice-pdf-highlight-color-pink"]'
-- press: Escape
-- assert_focus_on: '[data-testid="taoffice-pdf-highlight-color"]'
-- press: {selector: '[data-testid="taoffice-pdf-highlight-color"]', key: ArrowDown}
-- press: ArrowDown
-- assert_focus_on: '[data-testid="taoffice-pdf-highlight-color-menu"]:has([data-testid="taoffice-pdf-highlight-color-green"][data-active="true"])'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="taoffice-craft"] iframe'
+- press: Mod+k
+- type: {text: Fit one full page, delay_ms: 30}
 - press: Enter
-- assert_focus_on: '[data-testid="taoffice-pdf-highlight-color"]'
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-highlight-color"]', name: aria-label, equals: 'Highlight color · Green'}
-- click: '[data-testid="taoffice-pdf-next"]'
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-ready="true"]'
-- drag_to:
-    from: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(1)'
-    to: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(2)'
-- eval_readonly:
-    expression: getSelection().toString().includes("regio") && getSelection().toString().includes("Repo")
-- wait_for: '[data-testid="taoffice-pdf-text-markup-underline"][aria-disabled="false"]'
-- press: {selector: '[data-testid="taoffice-pdf-text-markup-underline"]', key: Enter}
-- assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="underline"] line', equal: 2}
-- click: '[data-testid="taoffice-pdf-text-markup-highlight"]'
-- assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="highlight"][data-color="#B9FBC0"] polygon', equal: 2}
-- click: '[data-testid="taoffice-pdf-text-markup-strikeout"]'
-- assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="strikeout"] line', equal: 2}
-- press: {selector: '[data-testid="taoffice-pdf-edit-undo"]', key: Space}
-- assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="strikeout"]', equal: 0}
-- click: '[data-testid="taoffice-pdf-edit-toggle"]'
-- screenshot: pdf-text-markup.png
+- press: Mod+k
+- type: {text: Last page, delay_ms: 30}
+- press: Enter
+- assert_pdfcraft_state: {page_count: 2, page: 2, dirty: false}
+- drag_pdfcraft_page: {page: 2, from: {x: 0.06, y: 0.37}, to: {x: 0.42, y: 0.52}}
+- press: Mod+k
+- type: {text: Underline text, delay_ms: 30}
+- press: Enter
+- press: Mod+k
+- type: {text: Highlight text, delay_ms: 30}
+- press: Enter
+- press: Mod+k
+- type: {text: Strikethrough text, delay_ms: 30}
+- press: Enter
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- press: Mod+z
 - assert_download:
-    trigger: '[data-testid="taoffice-pdf-edit-save"]'
+    key: Mod+Shift+s
+    delay_ms: 60
     filename: report - copy.pdf
-    contains: ['%PDF-']
+    artifact: pdfcraft-text-markup
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
-- press: {selector: '[data-testid="taoffice-pdf-ribbon-annotate"]', key: Enter}
-- click: '[data-testid="taoffice-pdf-highlight-color"]'
-- click: '[data-testid="taoffice-pdf-highlight-color-pink"]'
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-highlight-color"]', name: aria-label, equals: 'Highlight color · Pink'}
-- click: '[data-testid="taoffice-pdf-highlight-color"]'
-- click: '[data-testid="taoffice-pdf-highlight-color-yellow"]'
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-highlight-color"]', name: aria-label, equals: 'Highlight color · Yellow'}
-- drag_to:
-    from: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(1)'
-    to: '[data-testid="taoffice-pdf-page"][data-page="2"] .textLayer > span:nth-of-type(2)'
-- right_click: '[data-testid="taoffice-pdf-viewport"]'
-- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
-- assert_visible: '[data-testid="taoffice-pdf-context-copy"]'
-- assert_visible: '[data-testid="taoffice-pdf-context-strikeout"]'
-- screenshot: pdf-text-context.png
-- press: {selector: '[data-testid="taoffice-pdf-context-menu"]', key: Escape}
-- wait_for: {selector: '[data-testid="taoffice-pdf-context-menu"]', state: detached}
-- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
-- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
-- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
-- click: '[data-testid="taoffice-pdf-context-copy"]'
-- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
-- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: Shift+F10}
-- assert_visible: '[data-testid="taoffice-pdf-context-menu"]'
-- click: '[data-testid="taoffice-pdf-context-strikeout"]'
-- assert_count: {selector: '[data-testid="taoffice-pdf-markup"][data-kind="strikeout"] line', equal: 2}
-- assert_focus_on: '[data-testid="taoffice-pdf-viewport"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: highlight-palette
-    ui_standard: [UI-MNU-02, UI-FOC-02]
-    requirement: The highlight color menu accepts directional keys, remembers the chosen color and returns focus to its trigger when dismissed or used.
-    actions: [14, 18, 20, 21, 23, 44, 45, 47, 48]
-    checkpoints:
-    - {step: 15, expectation: The menu owns keyboard focus and the first preset is active.}
-    - {step: 19, expectation: Escape closes the menu and restores its trigger.}
-    - {step: 22, expectation: Down reaches the green preset.}
-    - {step: 24, expectation: Enter returns focus to the trigger.}
-    - {step: 25, expectation: The trigger announces the chosen preset.}
-    - {step: 46, expectation: Clicking pink updates the current color.}
-    - {step: 49, expectation: Clicking yellow restores that preset.}
-    results: [15, 19, 22, 24, 25, 46, 49]
   - id: selection-markup
-    ui_standard: [UI-BTN-03, UI-KEY-06]
-    requirement: Text markup targets the active page selection. Keyboard and pointer commands add marks to each selected line, and undo removes the last mark.
-    actions: [12, 26, 28, 31, 33, 35, 37, 41]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-02]
+    requirement: A drag selection across two lines receives Underline, Highlight and Strikethrough from the command palette; Undo removes only the strikethrough, and the saved copy carries the remaining two marks on both lines.
+    actions: [22, 25, 28, 31, 33, 34]
     checkpoints:
-    - {step: 13, expectation: Highlight is unavailable until text is selected.}
-    - {step: 29, expectation: The range spans the two actual text lines.}
-    - {step: 32, expectation: Enter adds two underline segments.}
-    - {step: 34, expectation: The highlight uses the chosen green preset on both lines.}
-    - {step: 36, expectation: The strikethrough follows both selected lines.}
-    - {step: 38, expectation: Undo removes the strikethrough.}
-    - {step: 42, expectation: Export preserves the original bytes.}
-    results: [13, 29, 32, 34, 36, 38, 42]
-  - id: selection-context-menu
-    ui_standard: [UI-POP-01, UI-FOC-02]
-    requirement: Right-clicking or pressing Shift+F10 on selected PDF text preserves the selection, returns focus to the viewport on Escape, copies the selected text, and applies strikethrough from the context menu.
-    actions: [50, 51, 56, 59, 61, 63, 65]
-    checkpoints:
-    - {step: 52, expectation: Right-clicking selected PDF text opens the context menu.}
-    - {step: 53, expectation: The selected-text context menu exposes Copy.}
-    - {step: 54, expectation: The selected-text context menu exposes Strikethrough.}
-    - {step: 58, expectation: Escape closes the menu and restores focus to the PDF viewport.}
-    - {step: 60, expectation: Shift+F10 reopens the selected-text context menu.}
-    - {step: 62, expectation: Clicking Copy returns focus to the PDF viewport.}
-    - {step: 66, expectation: Context-menu Strikethrough marks both selected text lines.}
-    - {step: 67, expectation: Focus returns to the PDF viewport after applying the markup.}
-    results: [52, 53, 54, 58, 60, 62, 66, 67]
+    - {step: 32, expectation: Applying the three marks registers the edit.}
+    - {step: 34, expectation: Independent PDF readback finds Highlight and Underline annotations (no Strikethrough after Undo) covering the selected lines in the downloaded copy.}
+    - {step: 35, expectation: Export preserves the original bytes.}
+    results: [32, 34, 35]
   visual:
-  - {check: Separate text markup per line, method: automated, reason: Checks two polygons or lines for the actual text range and captures the PDF.}
+  - {check: Text markup on the fitted second page, method: automated, reason: The case screenshots are captured by the runner and the saved annotations are read back independently.}
   native:
   - {check: File write and reopen, method: external, reason: TC-TAOFFICE-146 uses the signed module.}

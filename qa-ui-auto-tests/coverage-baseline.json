@@ -4,7 +4,7 @@
     "features_with_controls": 114,
     "required": 2313,
     "covered_required": 2030,
-    "shallow": 61,
+    "shallow": 62,
     "orphans": 10
   },
   "features": {
@@ -556,7 +556,7 @@
     "F-FILEOPEN-1": {
       "required": 242,
       "covered_required": 167,
-      "shallow": 1
+      "shallow": 2
     },
     "F-NOTEPAD-1": {
       "required": 65,

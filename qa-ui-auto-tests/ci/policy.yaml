@@ -210,6 +210,9 @@ requires_plugin:
   TC-TAOFFICE-195: taoffice-ppt
   TC-TAOFFICE-196: taoffice-ppt
   TC-TAOFFICE-197: taoffice-ppt
+  TC-TAOFFICE-198: taoffice-pdf
+  TC-TAOFFICE-199: taoffice-pdf
+  TC-TAOFFICE-200: taoffice-pdf
   TC-UIC-DLG-pdf-password-browser: taoffice-pdf
   TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -736,9 +739,9 @@ cases:
 - TC-UIC-DLG-explorer-new-file
 - TC-UIC-DLG-pdf-password-browser
 - TC-UIC-DLG-pdf-password-native
-- TC-UIC-DLG-pdf-protection-native
-- TC-UIC-DLG-pdf-split-browser
-- TC-UIC-DLG-pdf-split-native
+- TC-TAOFFICE-198
+- TC-TAOFFICE-199
+- TC-TAOFFICE-200
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001
