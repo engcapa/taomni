@@ -38,6 +38,24 @@ it("loads styles only for resolved families after reserving the regular font bud
   ]);
 });
 
+it("prioritizes explicit document family emphasis styles ahead of generic fallback styles", async () => {
+  const order = [];
+  const load = vi.fn(async (family, style) => {
+    if (family === "DocBold" && style === "regular") {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    order.push(`${family}:${style}`);
+    return true;
+  });
+  await loadCraftFonts({
+    families: ["DocBold"],
+    fallbacks: [["FallbackSans"]],
+    styles: ["bold"],
+  }, load);
+  const boldCalls = order.filter((entry) => entry.endsWith(":bold"));
+  expect(boldCalls).toEqual(["DocBold:bold", "FallbackSans:bold"]);
+});
+
 it("requests the first fonts during WASM startup and registers them before opening the file", async () => {
   const canvas = document.body.appendChild(document.createElement("canvas"));
   canvas.dataset.host = "page";

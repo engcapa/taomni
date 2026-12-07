@@ -11,6 +11,24 @@ const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useRef, useState } = React;
 const asset = (name) => new URL(name, import.meta.url).href;
 
+function fontPayloadKey(buffer) {
+  const view = new Uint8Array(buffer);
+  const len = view.byteLength;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  const sample = (start, count) => {
+    const end = Math.min(len, start + count);
+    for (let i = start; i < end; i++) {
+      h1 = Math.imul(h1 ^ view[i], 0x01000193);
+      h2 = Math.imul(h2 ^ view[i], 0x85ebca6b);
+    }
+  };
+  sample(0, 512);
+  if (len > 1024) sample(len >> 1, 512);
+  if (len > 512) sample(len - 512, 512);
+  return `${len}:${h1 >>> 0}:${h2 >>> 0}`;
+}
+
 export function craftViewer(editor) {
   return function DocumentViewer(props) {
     const Compatibility = editor.compatibility;
@@ -32,6 +50,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
   const converted = Boolean(editor.convert && ![editor.extension, "docm"].includes(source.extension));
   const frame = useRef(null);
   const session = useRef(null);
+  const conversionFocus = useRef(null);
   const activePane = useRef(active);
   activePane.current = active;
   const [retry, restart] = useState(0);
@@ -58,6 +77,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     let savedCopy;
     let fontRequests = new Set();
     const loadedFallbackScripts = new Set();
+    const chargedFontPayloads = new Set();
     let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
     const update = (phase, message = "") => { if (live()) setStatus({ phase, message }); };
@@ -157,12 +177,12 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
         port.postMessage({ type: "saveAck", id: snapshot.requestId, ...snapshot.engine });
       });
     }
-    function save(copy = false) {
+    function save(copy = false, focusTarget = el.ownerDocument.activeElement) {
       if (!writable || !opened || !live()) return Promise.resolve(false);
-      if (exporting) return exporting.then(() => save(copy));
+      if (exporting) return exporting.then(() => save(copy, focusTarget));
       if (writing) return writing;
       if (request) return request.promise;
-      const focus = el.ownerDocument.activeElement;
+      const focus = focusTarget ?? el.ownerDocument.activeElement;
       if (pending && pending.edit === revision) {
         const target = !copy && canSaveOriginal ? "original" : "copy";
         if (pending.target !== target) pending = { ...pending, target };
@@ -310,9 +330,15 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           let bytes = null;
           if (live() && remainingFontBytes > 0) {
             const candidate = await source.readSystemFont(data.family, data.style).catch(() => null);
-            if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
-              bytes = candidate;
-              remainingFontBytes -= bytes.byteLength;
+            if (candidate?.byteLength) {
+              const payloadKey = fontPayloadKey(candidate);
+              if (chargedFontPayloads.has(payloadKey)) {
+                bytes = candidate;
+              } else if (candidate.byteLength <= remainingFontBytes) {
+                chargedFontPayloads.add(payloadKey);
+                bytes = candidate;
+                remainingFontBytes -= bytes.byteLength;
+              }
             }
           }
           if (live()) port.postMessage({ type: "font", id: data.id, bytes }, bytes ? [bytes] : []);
@@ -324,8 +350,13 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
             for (const family of candidates) {
               if (!live() || remainingFontBytes <= 0) break;
               const candidate = await source.readSystemFont(family, "regular").catch(() => null);
-              if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
-                remainingFontBytes -= candidate.byteLength;
+              if (candidate?.byteLength) {
+                const payloadKey = fontPayloadKey(candidate);
+                if (!chargedFontPayloads.has(payloadKey)) {
+                  if (candidate.byteLength > remainingFontBytes) continue;
+                  chargedFontPayloads.add(payloadKey);
+                  remainingFontBytes -= candidate.byteLength;
+                }
                 if (live()) port.postMessage({ type: "scriptFallback", family, bytes: candidate }, [candidate]);
                 break;
               }
@@ -405,7 +436,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
       language: (value) => port?.postMessage({ type: "language", languages: value }),
       documents: (value) => port?.postMessage({ type: "documents", documents: value }),
       save,
-      saveCopy: async () => (await save(true)) === true,
+      saveCopy: async (trigger) => (await save(true, trigger)) === true,
     };
     setSaveConflict(null);
     setCopyOnly(false);
@@ -433,6 +464,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
       confirmation?.finish(false);
       drafts?.close();
       releaseDraft?.();
+      conversionFocus.current = null;
       session.current = null;
     };
   }, [source, editor, converted, retry]);
@@ -441,6 +473,29 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
   useEffect(() => { session.current?.documents(workspaceDocuments ?? []); }, [workspaceDocuments]);
 
   const { phase, message } = status;
+  const wasSavingConversion = useRef(false);
+  useEffect(() => {
+    if (phase === "saving") {
+      if (conversionFocus.current) wasSavingConversion.current = true;
+      return;
+    }
+    if (!wasSavingConversion.current) return;
+    wasSavingConversion.current = false;
+    const trigger = conversionFocus.current;
+    conversionFocus.current = null;
+    if (!trigger) return;
+    const { ownerDocument } = trigger;
+    const restore = () => {
+      if (!activePane.current || !trigger.isConnected || trigger.disabled) return;
+      const activeEl = ownerDocument.activeElement;
+      if (!activeEl || activeEl === ownerDocument.body || activeEl === frame.current || activeEl === trigger) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+    restore();
+    const raf = ownerDocument.defaultView?.requestAnimationFrame(restore);
+    return () => { if (raf) ownerDocument.defaultView?.cancelAnimationFrame(raf); };
+  }, [phase]);
   const conflict = saveConflict?.source === source ? saveConflict : null;
   const showConversion = converted && phase !== "opening" && phase !== "failed";
   return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
@@ -456,13 +511,8 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     {showConversion && <CraftConversionNotice sourceFormat={source.extension} format={editor.extension}
       label={label} phase={phase} message={message} canSave={!source.readOnly && Boolean(source.trackDraft && source.saveCopy)}
       save={async (trigger) => {
-        await session.current?.saveCopy();
-        const { ownerDocument } = trigger;
-        ownerDocument.defaultView.requestAnimationFrame(() => {
-          if (activePane.current && trigger.isConnected && ownerDocument.activeElement === ownerDocument.body) {
-            trigger.focus({ preventScroll: true });
-          }
-        });
+        conversionFocus.current = trigger;
+        await session.current?.saveCopy(trigger);
       }} />}
     {openError && <p role="alert">{openError}</p>}
     {exportError && <div className="fv-banner flex flex-wrap items-center gap-2"

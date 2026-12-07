@@ -168,6 +168,39 @@ class CraftCanvasTextTests(unittest.TestCase):
                         "region": {"x": 0, "y": -28, "width": 135, "height": 28},
                     })
 
+    def test_click_region_retries_with_automatic_segmentation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp)
+            ctx = MagicMock(case_dir=case_dir, dry_run=False)
+            ctx.session.execute.return_value = {
+                "left": 0.0, "top": 0.0, "right": 800.0, "bottom": 600.0,
+                "width": 800.0, "height": 600.0,
+            }
+            ctx.session.screenshot.side_effect = lambda p: Image.new("RGB", (800, 600), color="white").save(p)
+            empty_tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+            hit_tsv = empty_tsv + "5\t1\t1\t1\t1\t1\t200\t120\t80\t24\t95\t审阅\n"
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", side_effect=[empty_tsv, empty_tsv, hit_tsv]) as run_ocr, \
+                 patch("qa_ui_auto.craft_canvas_input.point") as click_point:
+                result = craft_canvas_text.click(ctx, {
+                    "name": "deckcraft-zh-review-tab",
+                    "contains": "审阅",
+                    "language": "chi_sim",
+                    "region": {"x": 0, "y": 24, "width": 130, "height": 390},
+                })
+            self.assertIn("审阅", result)
+            self.assertEqual(run_ocr.call_count, 3)
+            self.assertEqual(run_ocr.call_args.args[0][6], "3")
+            click_point.assert_called_once()
+
+    def test_craft_menu_input_prefers_active_visible_workspace_iframe(self) -> None:
+        from qa_ui_auto import craft_menu_input
+
+        session = MagicMock()
+        session.execute.return_value = True
+        self.assertEqual(craft_menu_input._visible_selector(session), craft_menu_input.ACTIVE_SELECTOR)
+        session.execute.return_value = False
+        self.assertEqual(craft_menu_input._visible_selector(session), craft_menu_input.SELECTOR)
+
 
 class MacosKeycodeCoverageTests(unittest.TestCase):
     def test_all_yaml_craft_canvas_keys_are_supported_on_macos(self) -> None:

@@ -172,8 +172,8 @@ def verify(ctx, args, *, click_text=False):
                 ink.resize((ink.width * scale, ink.height * scale), Image.Resampling.LANCZOS).save(fallback_crop)
             fallback_text = recognize(fallback_crop, "11")
             found = match(fallback_text)
-            if found is None and click_text and region is None:
-                # Automatic segmentation can separate a form value that sparse OCR joins to its field border.
+            if found is None and click_text:
+                # Automatic segmentation can separate a form value or menu item that sparse OCR joins to adjacent chrome.
                 fallback_text = recognize(fallback_crop, "3")
                 found = match(fallback_text)
             if found is not None:

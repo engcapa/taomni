@@ -404,3 +404,87 @@ it("serves allowlisted on-demand CJK script fallback fonts once per script", asy
     unmount();
   }
 });
+
+it("returns focus to the conversion save action after cancel even when the editor frame holds focus", async () => {
+  const source = {
+    extension: "odp",
+    name: "review.odp",
+    trackDraft: vi.fn(() => vi.fn()),
+    saveCopy: vi.fn().mockResolvedValueOnce(null),
+    saveOriginal: vi.fn(),
+  };
+  const viewer = mountViewer(source, LegacyViewer);
+  const { container, frame, receive, unmount } = viewer;
+  const deck = deckMessages(viewer);
+  try {
+    await receive({ type: "opened" });
+    const copy = container.querySelector('[data-testid="taoffice-craft-save-conversion"]');
+    expect(copy).not.toBeNull();
+    copy.focus();
+    fireEvent.click(copy);
+    expect(copy.disabled).toBe(true);
+    // macOS WKWebView can leave focus on the editor frame after a native save sheet is dismissed.
+    frame.focus();
+    expect(document.activeElement).toBe(frame);
+    await deck.save(1, Uint8Array.of(1));
+    await waitFor(() => expect(copy.disabled).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(copy));
+  } finally {
+    unmount();
+  }
+});
+
+it("charges identical TTC font payloads only once against the 96 MiB document font budget", async () => {
+  const sharedTtc = new Uint8Array(40 << 20);
+  sharedTtc[0] = 0x74;
+  sharedTtc[sharedTtc.length >> 1] = 0x55;
+  sharedTtc[sharedTtc.length - 1] = 0x99;
+  const boldFace = new Uint8Array(30 << 20);
+  boldFace[0] = 0x42;
+  const readSystemFont = vi.fn(async (family, style) => {
+    if (family === "SimSun" || family === "NSimSun") return sharedTtc.slice().buffer;
+    if (family === "Microsoft YaHei" && style === "regular") {
+      const regular = new Uint8Array(25 << 20);
+      regular[0] = 0x52;
+      return regular.buffer;
+    }
+    if (family === "Microsoft YaHei" && style === "bold") return boldFace.slice().buffer;
+    return null;
+  });
+  const docZip = (await import("fflate")).zipSync({
+    "ppt/slides/slide1.xml": (await import("fflate")).strToU8(
+      `<a:p xmlns:a="urn:slide"><a:r><a:rPr b="1"><a:ea typeface="NSimSun"/></a:rPr><a:t>中文</a:t></a:r><a:r><a:rPr b="1"><a:ea typeface="Microsoft YaHei"/></a:rPr><a:t>粗体</a:t></a:r></a:p>`,
+    ),
+    "ppt/theme/theme1.xml": (await import("fflate")).strToU8(
+      `<a:theme xmlns:a="urn:draw"><a:fontScheme><a:minorFont><a:font script="Hans" typeface="SimSun"/></a:minorFont></a:fontScheme></a:theme>`,
+    ),
+  });
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(4),
+  });
+  const source = {
+    extension: "pptx",
+    name: "bold.pptx",
+    readOnly: true,
+    read: async () => ({ size: docZip.byteLength, arrayBuffer: async () => docZip.slice().buffer }),
+    readSystemFont,
+  };
+  const { receive, sent, unmount } = mountViewer(source);
+  try {
+    await receive({ type: "connected" });
+    await waitFor(() => expect(sent.mock.calls.some(([msg]) => msg.type === "start")).toBe(true));
+    await receive({ type: "font", id: 1, family: "NSimSun", style: "regular" });
+    await receive({ type: "font", id: 2, family: "SimSun", style: "regular" });
+    await receive({ type: "font", id: 3, family: "Microsoft YaHei", style: "regular" });
+    await receive({ type: "font", id: 4, family: "Microsoft YaHei", style: "bold" });
+    const responses = sent.mock.calls.filter(([msg]) => msg.type === "font").map(([msg]) => msg);
+    expect(responses.find((msg) => msg.id === 1)?.bytes?.byteLength).toBe(40 << 20);
+    expect(responses.find((msg) => msg.id === 2)?.bytes?.byteLength).toBe(40 << 20);
+    expect(responses.find((msg) => msg.id === 3)?.bytes?.byteLength).toBe(25 << 20);
+    expect(responses.find((msg) => msg.id === 4)?.bytes?.byteLength).toBe(30 << 20);
+  } finally {
+    fetchSpy.mockRestore();
+    unmount();
+  }
+});

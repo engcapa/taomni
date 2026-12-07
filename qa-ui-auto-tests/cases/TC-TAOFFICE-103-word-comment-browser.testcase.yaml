@@ -60,17 +60,19 @@ steps:
 - assert_wordcraft_paragraph: {index: 0, text: Planning notes approved}
 - press: F10
 - press: q
-- type: Accept All Changes
+- type: review.acceptAll
 - press: Enter
 - assert_wordcraft_state: {revisions_count: 0}
 - assert_wordcraft_paragraph: {index: 0, text: Planning notes approved}
+- click_wordcraft_page: {page: 1, x_pt: 150, y_pt: 100}
+- press: Mod+Home
 - press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
 - press: {key: Home, macos_key: Meta+ArrowLeft}
 - press: Delete
 - assert_wordcraft_state: {revisions_count: 1, revision_texts: [B]}
 - press: F10
 - press: q
-- type: Reject All Changes
+- type: review.rejectAll
 - press: Enter
 - assert_wordcraft_state: {revisions_count: 0}
 - assert_wordcraft_paragraph: {index: 1, text: Baseline plan & owners}
@@ -95,7 +97,7 @@ verification:
   - id: comment-entry-and-history
     ui_standard: [UI-BTN-03, UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Adding a comment anchors to the selected text, Chinese composition updates its balloon as one undoable edit, and Save persists word/comments.xml.
-    actions: [24, 27, 33, 34, 35, 38, 40, 70]
+    actions: [24, 27, 33, 34, 35, 38, 40, 72]
     checkpoints:
     - {step: 23, expectation: Keyboard selection covers Owner before adding the comment.}
     - {step: 28, expectation: Creating a comment attaches one comment to the document.}
@@ -103,26 +105,26 @@ verification:
     - {step: 37, expectation: Focus remains on the WordCraft editor frame.}
     - {step: 39, expectation: Undo reverts the committed comment text.}
     - {step: 41, expectation: Redo restores the composed comment text.}
-    - {step: 69, expectation: Source bytes remain intact prior to Save.}
-    - {step: 71, expectation: Save confirms persistence.}
-    - {step: 72, expectation: Independent OOXML readback finds word/comments.xml with the Chinese comment and both updated paragraphs.}
-    results: [23, 28, 36, 37, 39, 41, 69, 71, 72]
+    - {step: 71, expectation: Source bytes remain intact prior to Save.}
+    - {step: 73, expectation: Save confirms persistence.}
+    - {step: 74, expectation: Independent OOXML readback finds word/comments.xml with the Chinese comment and both updated paragraphs.}
+    results: [23, 28, 36, 37, 39, 41, 71, 73, 74]
   - id: tracked-text-history
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Track Changes records insertions and deletions, Accept and Reject resolve them, and resolution decisions are undoable.
-    actions: [42, 46, 49, 52, 57, 59, 62, 65, 67]
+    actions: [42, 46, 49, 52, 59, 61, 64, 67, 69]
     checkpoints:
     - {step: 43, expectation: Track Changes turns on via its keyboard shortcut.}
     - {step: 47, expectation: One composition commit records a single pending tracked insertion.}
     - {step: 48, expectation: The title displays the inserted text.}
     - {step: 53, expectation: Accepting all changes clears the pending insertion.}
     - {step: 54, expectation: Accepted text remains in the title paragraph.}
-    - {step: 58, expectation: Deleting the leading character records a pending tracked deletion.}
-    - {step: 63, expectation: Rejecting all changes clears the pending deletion.}
-    - {step: 64, expectation: Rejecting restores the original paragraph text.}
-    - {step: 66, expectation: Undo brings back the pending deletion.}
-    - {step: 68, expectation: Redo resolves the deletion again.}
-    results: [43, 47, 48, 53, 54, 58, 63, 64, 66, 68]
+    - {step: 60, expectation: Deleting the leading character records a pending tracked deletion.}
+    - {step: 65, expectation: Rejecting all changes clears the pending deletion.}
+    - {step: 66, expectation: Rejecting restores the original paragraph text.}
+    - {step: 68, expectation: Undo brings back the pending deletion.}
+    - {step: 70, expectation: Redo resolves the deletion again.}
+    results: [43, 47, 48, 53, 54, 60, 65, 66, 68, 70]
   visual:
   - {check: WordCraft comment balloon and tracked document, method: automated, reason: The screenshot captures the rendered WordCraft page and comment markup.}
   native:

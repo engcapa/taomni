@@ -29,8 +29,7 @@ steps:
 - wait_for: &ready {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_craft_canvas_text: {name: word-contract-first-page, pattern: 'Page\s*[1lI]\s*of\s*[4-9]', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
 - craft_canvas_point: &body {x: 325, y: 352}
-- craft_canvas_keys: {keys: [F10, w]}
-- click_craft_canvas_text: {name: word-view-100, contains: '100%', region: {x: 0, y: 36, width: 850, height: 115}}
+- craft_canvas_keys: {keys: [F10, w, '1']}
 - assert_craft_canvas_text: {name: word-contract-default-zoom, contains: '100%', region: &zoom_status {x: -64, y: -28, width: 64, height: 28}}
 - craft_canvas_point: {x: -53, y: -13}
 - assert_craft_canvas_text: {name: word-contract-zoom-in, contains: '110%', region: *zoom_status}
@@ -112,40 +111,40 @@ verification:
   - id: word-native-pagination
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
     requirement: The signed editor sets 100% zoom, steps to 110%, and saves Chinese text in the final section through the platform shortcut.
-    actions: [18, 23, 25, 28, 30, 34, 40]
-    results: [20, 24, 26, 29, 32, 33, 35, 36, 44, 45]
+    actions: [18, 22, 24, 27, 29, 33, 39]
+    results: [20, 23, 25, 28, 31, 32, 34, 35, 43, 44]
     checkpoints:
     - {step: 20, expectation: The original contract opens on the first of at least four measured pages.}
-    - {step: 24, expectation: View 100% sets the canvas zoom to 100 percent.}
-    - {step: 26, expectation: The canvas zoom changes from 100 to 110 percent.}
-    - {step: 29, expectation: The keyboard reaches the last page before inserting Chinese text.}
-    - {step: 32, expectation: The active canvas retains keyboard focus.}
-    - {step: 33, expectation: The original bytes stay intact until Save.}
-    - {step: 35, expectation: The current edit becomes clean after the disk acknowledgement.}
-    - {step: 36, expectation: Independent DOCX readback finds the new text at the final paragraph and the original headings and header.}
-    - {step: 44, expectation: The reopened canvas reaches its final measured page via the keyboard.}
-    - {step: 45, expectation: The signed canvas displays the saved Chinese text.}
+    - {step: 23, expectation: View 100% sets the canvas zoom to 100 percent.}
+    - {step: 25, expectation: The canvas zoom changes from 100 to 110 percent.}
+    - {step: 28, expectation: The keyboard reaches the last page before inserting Chinese text.}
+    - {step: 31, expectation: The active canvas retains keyboard focus.}
+    - {step: 32, expectation: The original bytes stay intact until Save.}
+    - {step: 34, expectation: The current edit becomes clean after the disk acknowledgement.}
+    - {step: 35, expectation: Independent DOCX readback finds the new text at the final paragraph and the original headings and header.}
+    - {step: 43, expectation: The reopened canvas reaches its final measured page via the keyboard.}
+    - {step: 44, expectation: The signed canvas displays the saved Chinese text.}
   - id: word-section-orientation
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Change the active continuous section to landscape and preserve the two sections, table and header on disk.
-    actions: [49, 52, 55, 59, 62, 65, 71, 75]
-    results: [53, 54, 56, 57, 58, 60, 61, 63, 64, 66, 67, 73, 76, 77, 78]
+    actions: [48, 51, 54, 58, 61, 64, 70, 74]
+    results: [52, 53, 55, 56, 57, 59, 60, 62, 63, 65, 66, 72, 75, 76, 77]
     checkpoints:
-    - {step: 53, expectation: Equal-sized sections fit on one sheet.}
-    - {step: 54, expectation: The second section is visible on that sheet.}
-    - {step: 56, expectation: Layout Orientation moves the selected section to a second sheet.}
-    - {step: 57, expectation: Keyboard focus remains on the canvas after the ribbon command.}
-    - {step: 58, expectation: Orientation changes leave the original path intact before Save.}
-    - {step: 60, expectation: Undo restores the shared sheet.}
-    - {step: 61, expectation: The canvas retains focus after undo.}
-    - {step: 63, expectation: Redo restores the second sheet.}
-    - {step: 64, expectation: The canvas retains focus for the following Save.}
-    - {step: 66, expectation: The saved revision receives its acknowledgement.}
-    - {step: 67, expectation: "ZIP readback finds distinct sheet sizes, the continuous break, both headings, the table and header."}
-    - {step: 73, expectation: Reopening begins on the first of two sheets.}
-    - {step: 76, expectation: The reopened second section still occupies its own sheet.}
-    - {step: 77, expectation: The reopened sheet displays the inherited header.}
-    - {step: 78, expectation: The installed editor reports no runtime errors.}
+    - {step: 52, expectation: Equal-sized sections fit on one sheet.}
+    - {step: 53, expectation: The second section is visible on that sheet.}
+    - {step: 55, expectation: Layout Orientation moves the selected section to a second sheet.}
+    - {step: 56, expectation: Keyboard focus remains on the canvas after the ribbon command.}
+    - {step: 57, expectation: Orientation changes leave the original path intact before Save.}
+    - {step: 59, expectation: Undo restores the shared sheet.}
+    - {step: 60, expectation: The canvas retains focus after undo.}
+    - {step: 62, expectation: Redo restores the second sheet.}
+    - {step: 63, expectation: The canvas retains focus for the following Save.}
+    - {step: 65, expectation: The saved revision receives its acknowledgement.}
+    - {step: 66, expectation: "ZIP readback finds distinct sheet sizes, the continuous break, both headings, the table and header."}
+    - {step: 72, expectation: Reopening begins on the first of two sheets.}
+    - {step: 75, expectation: The reopened second section still occupies its own sheet.}
+    - {step: 76, expectation: The reopened sheet displays the inherited header.}
+    - {step: 77, expectation: The installed editor reports no runtime errors.}
   visual:
   - {check: Signed canvas pagination, method: automated, reason: Observe and retain screenshots of page counts and zoom on the installed editor.}
   native:

@@ -19,8 +19,13 @@ export async function loadCraftFonts({ families, fallbacks, styles = [] }, loadF
       }
     }
   });
-  // Reserve the document's byte budget for the regular faces and script fallbacks first.
-  const variants = [...available].flatMap((family) => styles.map((style) => ({ family, style })));
+  // Reserve the document's byte budget for the regular faces and script fallbacks first,
+  // then load emphasis variants for explicit document families ahead of generic fallbacks.
+  const ordered = [
+    ...families.filter((family) => available.has(family)),
+    ...[...available].filter((family) => !families.includes(family)),
+  ];
+  const variants = ordered.flatMap((family) => styles.map((style) => ({ family, style })));
   await loadFontsConcurrently(variants, ({ family, style }) => loadFamily(family, style));
 }
 
