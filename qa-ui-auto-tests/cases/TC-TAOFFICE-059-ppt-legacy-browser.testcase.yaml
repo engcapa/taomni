@@ -68,6 +68,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-damaged.ppt"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Could not convert this file."}
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-retry"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="failed"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Retry or open the file in its original application."}
 - assert_no_runtime_errors: null
 verification:
@@ -100,8 +101,8 @@ verification:
     actions: [36, 38]
     checkpoints:
     - {step: 37, expectation: "The damaged presentation reports a conversion failure."}
-    - {step: 39, expectation: "Retry keeps guidance visible."}
-    results: [37, 39]
+    - {step: 40, expectation: "Retry keeps guidance visible."}
+    results: [37, 40]
   visual:
   - {check: Converted text and layout guidance, method: automated, reason: The test checks the visible conversion notice and independently parses the two saved slide titles.}
   native:

@@ -1,4 +1,4 @@
-import { documentFonts } from "./documentFonts.js";
+import { documentFonts, scriptFallbackFamilies } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftExport, writeCraftSnapshot } from "./craftSave.js";
 import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
 import { createCraftDrafts } from "./craftDrafts.js";
@@ -57,6 +57,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     let opened = false;
     let savedCopy;
     let fontRequests = new Set();
+    const loadedFallbackScripts = new Set();
     let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
     const update = (phase, message = "") => { if (live()) setStatus({ phase, message }); };
@@ -315,6 +316,21 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
             }
           }
           if (live()) port.postMessage({ type: "font", id: data.id, bytes }, bytes ? [bytes] : []);
+        } else if (data.type === "scriptFallback" && source.readSystemFont && typeof data.script === "string"
+          && !loadedFallbackScripts.has(data.script)) {
+          const candidates = scriptFallbackFamilies(data.script);
+          if (candidates.length) {
+            loadedFallbackScripts.add(data.script);
+            for (const family of candidates) {
+              if (!live() || remainingFontBytes <= 0) break;
+              const candidate = await source.readSystemFont(family, "regular").catch(() => null);
+              if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
+                remainingFontBytes -= candidate.byteLength;
+                if (live()) port.postMessage({ type: "scriptFallback", family, bytes: candidate }, [candidate]);
+                break;
+              }
+            }
+          }
         } else if (data.type === "model" && editor.extension === "pdf") {
           if (!["text-detection.onnx", "text-recognition.onnx"].includes(data.name)) return;
           const response = await fetch(asset("./" + data.name), { signal: abort.signal });

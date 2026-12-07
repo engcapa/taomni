@@ -212,6 +212,7 @@ dialogs:
       - &pdf_password_address_fill {fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}}
       - &pdf_password_address_enter {press: {selector: '[data-testid="explorer-address"]', key: Enter}}
       - &pdf_password_file {dblclick: '[data-testid="explorer-file-row"][data-name="locked-order-form.pdf"]'}
+      - &pdf_password_ready {wait_for: {selector: '[data-testid="taoffice-pdf-password"]', timeout_sec: 45}}
       - &pdf_password_field {assert_focus_on: '[data-testid="taoffice-pdf-password"]'}
       - &pdf_password_wrong {fill: {selector: '[data-testid="taoffice-pdf-password"]', value: invalid-password}}
       - &pdf_password_submit {press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}}
@@ -227,6 +228,7 @@ dialogs:
       - &pdf_password_close {click: '[data-testid="explorer-workspace-tab"][data-tab-title="locked-order-form.pdf"] [data-testid="tab-close"]'}
       - *pdf_password_explorer
       - *pdf_password_file
+      - *pdf_password_ready
   - slug: pdf-password-native
     title: Unlock an encrypted PDF in the signed module using its owning window's dialog
     covers: [F-FILEOPEN-1, F-Modules-1]
@@ -259,6 +261,7 @@ dialogs:
       - *pdf_password_address_fill
       - *pdf_password_address_enter
       - *pdf_password_file
+      - *pdf_password_ready
       - *pdf_password_field
       - *pdf_password_wrong
       - *pdf_password_submit
@@ -271,6 +274,7 @@ dialogs:
       - *pdf_password_close
       - *pdf_password_explorer
       - *pdf_password_file
+      - *pdf_password_ready
   - slug: pdf-protection-native
     title: PDF protection confirmation focuses Cancel and returns to the active document
     covers: [F-FILEOPEN-1, F-Modules-1]

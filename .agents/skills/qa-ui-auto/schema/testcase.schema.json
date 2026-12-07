@@ -701,7 +701,9 @@
             "contains": {"type": "string", "minLength": 1},
             "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
             "language": {"enum": ["eng", "chi_sim"]},
-            "region": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/region"}
+            "region": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/region"},
+            "action": {"enum": ["click", "double"]},
+            "occurrence": {"enum": ["unique", "first", "last"]}
           }
         },
         "pdfcraft_insert_page": {"type": "null"},

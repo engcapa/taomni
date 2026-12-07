@@ -26,6 +26,21 @@ export async function loadCraftFonts({ families, fallbacks, styles = [] }, loadF
 
 const fontStyleNames = { regular: "Regular", bold: "Bold", italic: "Italic", boldItalic: "Bold Italic" };
 
+const craftInputScriptPatterns = [
+  ["korean", /\p{Script=Hangul}/u],
+  ["japanese", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+  ["chinese", /[\p{Script=Han}\p{Script=Bopomofo}]/u],
+];
+
+export function detectCraftInputScripts(text) {
+  if (typeof text !== "string" || !text) return [];
+  const scripts = [];
+  for (const [script, pattern] of craftInputScriptPatterns) {
+    if (pattern.test(text)) scripts.push(script);
+  }
+  return scripts;
+}
+
 const craftEditChords = {
   undo: { key: "z", code: "KeyZ", shiftKey: false },
   redo: { key: "z", code: "KeyZ", shiftKey: true },
@@ -95,6 +110,7 @@ export function connectCraft(app, init, fonts) {
       if (started && document.activeElement === document.body) canvas.focus({ preventScroll: true });
     });
     const fontRequests = new Map();
+    const scriptFallbacks = new Set();
     let fontRequestId = 0;
     let fontEngineReady, resolveFontEngine, preparedFonts;
     const fontEngine = new Promise((resolve) => { resolveFontEngine = resolve; });
@@ -118,6 +134,23 @@ export function connectCraft(app, init, fonts) {
       if (added) performance.mark("taoffice-document-font", { detail: { family, style } });
       return added;
     }
+    function ensureInputScriptFonts(text) {
+      if (!started || !fonts || !text) return;
+      for (const script of detectCraftInputScripts(text)) {
+        if (scriptFallbacks.has(script)) continue;
+        scriptFallbacks.add(script);
+        port.postMessage({ type: "scriptFallback", script });
+      }
+    }
+    window.addEventListener("paste", (event) => {
+      ensureInputScriptFonts(event.clipboardData?.getData("text/plain") ?? "");
+    }, true);
+    window.addEventListener("compositionend", (event) => {
+      ensureInputScriptFonts(event.data ?? "");
+    }, true);
+    window.addEventListener("input", (event) => {
+      ensureInputScriptFonts(event.data ?? "");
+    }, true);
     let serializing = false;
     let saveCopy = false;
     // Save As uses the desktop chooser even when the editor's web UI offers a download.
@@ -193,6 +226,14 @@ export function connectCraft(app, init, fonts) {
         if (data.type === "font" && fontRequests.has(data.id)) {
           fontRequests.get(data.id)(data.bytes);
           fontRequests.delete(data.id);
+        } else if (data.type === "scriptFallback" && fonts && data.family && data.bytes) {
+          if (await fontEngine) {
+            const added = Boolean(fonts.addDocumentFont(data.family, new Uint8Array(data.bytes)));
+            if (added) {
+              performance.mark("taoffice-document-font", { detail: { family: data.family, style: "regular", onDemand: true } });
+              window.dispatchEvent(new Event("resize"));
+            }
+          }
         } else if (data.type === "editCommand" && started) {
           dispatchCraftEditCommand(canvas, data.command);
         } else if (data.type === "model" && models.has(data.name)) {

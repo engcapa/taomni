@@ -12,7 +12,7 @@ from .craft_menu_input import SELECTOR
 from .steps import StepError
 
 
-def text_center(tsv, expected):
+def text_center(tsv, expected, *, occurrence="unique"):
     reader = DictReader(tsv.splitlines(), delimiter="\t")
     if not reader.fieldnames or "level" not in reader.fieldnames:
         raise StepError("Tesseract did not return TSV output with a level column")
@@ -55,7 +55,16 @@ def text_center(tsv, expected):
                         break
                     if not compact.startswith(joined):
                         break
-    return matches[0] if len(matches) == 1 else None
+    if not matches:
+        return None
+    if occurrence == "unique":
+        return matches[0] if len(matches) == 1 else None
+    ordered = sorted(matches, key=lambda pt: (round(pt[1] / 12), pt[0]))
+    if occurrence == "first":
+        return ordered[0]
+    if occurrence == "last":
+        return ordered[-1]
+    raise StepError("click_craft_canvas_text occurrence must be unique, first or last")
 
 
 def click(ctx, args):
@@ -63,15 +72,21 @@ def click(ctx, args):
 
 
 def verify(ctx, args, *, click_text=False):
-    allowed = {"contains", "name", "language", "region"} if click_text else {"contains", "pattern", "name", "language", "region"}
+    allowed = {"contains", "name", "language", "region", "action", "occurrence"} if click_text else {"contains", "pattern", "name", "language", "region"}
     if not isinstance(args, dict) or set(args) - allowed:
         raise StepError("assert_craft_canvas_text expects contains or pattern, name and optional language and region")
     expected, pattern_text, name = args.get("contains"), args.get("pattern"), args.get("name")
     language = args.get("language", "eng")
     region = args.get("region")
+    action = args.get("action", "click")
+    occurrence = args.get("occurrence", "unique")
     if click_text:
         if not isinstance(expected, str) or not expected.strip():
             raise StepError("click_craft_canvas_text expects non-empty contains text")
+        if action not in {"click", "double"}:
+            raise StepError("click_craft_canvas_text action must be click or double")
+        if occurrence not in {"unique", "first", "last"}:
+            raise StepError("click_craft_canvas_text occurrence must be unique, first or last")
         compiled = None
     else:
         has_contains = isinstance(expected, str) and bool(expected.strip())
@@ -131,7 +146,7 @@ def verify(ctx, args, *, click_text=False):
         text = subprocess.check_output(command, encoding="utf-8", timeout=15)
         path.with_suffix(".tsv" if click_text else ".txt").write_text(text, encoding="utf-8")
         if click_text:
-            location = text_center(text, expected)
+            location = text_center(text, expected, occurrence=occurrence)
             if not location:
                 # Secondary OCR pass: sparse mode avoids merging menu columns with
                 # adjacent ribbon text; high-contrast ink binarization removes tinted
@@ -149,15 +164,18 @@ def verify(ctx, args, *, click_text=False):
                     "-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0",
                 ]
                 fallback_text = subprocess.check_output(fallback_cmd, encoding="utf-8", timeout=15)
-                location = text_center(fallback_text, expected)
+                location = text_center(fallback_text, expected, occurrence=occurrence)
                 if location:
                     text = fallback_text
                     path.with_suffix(".tsv").write_text(text, encoding="utf-8")
             if location:
                 from .craft_canvas_input import point
                 x, y = location
-                point(ctx, {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)),
-                            "y": round(top - bounds["top"] + (y - pad) / (sy * scale))})
+                point_args = {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)),
+                              "y": round(top - bounds["top"] + (y - pad) / (sy * scale))}
+                if action != "click":
+                    point_args["action"] = action
+                point(ctx, point_args)
                 return f"Clicked {expected!r} on the installed editor canvas"
         elif compiled is not None:
             normalized = " ".join(text.split())

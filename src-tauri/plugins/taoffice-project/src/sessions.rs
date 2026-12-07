@@ -167,10 +167,7 @@ fn convert_transfer_files(
     let input_path = dir.join(format!("{token}.in"));
     let output_path = dir.join(format!("{token}.out"));
     let file = open_transfer_input(&input_path).map_err(|error| error.to_string())?;
-    let meta_len = file
-        .metadata()
-        .map_err(|error| error.to_string())?
-        .len();
+    let meta_len = file.metadata().map_err(|error| error.to_string())?.len();
     if meta_len == 0 || meta_len > MAX_BYTES as u64 {
         return Err("Project previews are limited to 512 MiB".into());
     }
@@ -236,8 +233,12 @@ impl Projects {
             .as_ref()
             .ok_or_else(|| invalid("Binary transfer storage is unavailable"))?;
         let mut check = || operation.check_current().map_err(|error| error.message);
-        let written = convert_transfer_files(dir, token, export, &mut check)
-            .map_err(|error| operation.check_current().err().unwrap_or_else(|| invalid(error)))?;
+        let written = convert_transfer_files(dir, token, export, &mut check).map_err(|error| {
+            operation
+                .check_current()
+                .err()
+                .unwrap_or_else(|| invalid(error))
+        })?;
         Ok(json!({ "size": written }))
     }
 

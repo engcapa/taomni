@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { connectCraft, dispatchCraftEditCommand, loadCraftFonts } from "./craftFrame.js";
+import { connectCraft, detectCraftInputScripts, dispatchCraftEditCommand, loadCraftFonts } from "./craftFrame.js";
 import { connectCraftDocumentOpen } from "./craftDocumentOpen.js";
 
 it("shares font requests across groups and loads up to four together", async () => {
@@ -161,5 +161,56 @@ it("dispatches macOS Edit Undo/Redo/SelectAll commands to the focused Craft targ
   } finally {
     input.remove();
     canvas.remove();
+  }
+});
+
+it("requests on-demand CJK script fallback fonts once per script on paste/IME input and triggers repaint", async () => {
+  expect(detectCraftInputScripts("Ready after review")).toEqual([]);
+  expect(detectCraftInputScripts("已审阅")).toEqual(["chinese"]);
+  expect(detectCraftInputScripts("テスト한글")).toEqual(["korean", "japanese"]);
+
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.dataset.host = "page";
+  const postMessage = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const port = { postMessage: vi.fn() };
+  const fonts = {
+    hasDocumentFont: vi.fn(() => false),
+    addDocumentFont: vi.fn(() => 1),
+  };
+  const resize = vi.fn();
+  window.addEventListener("resize", resize);
+  vi.stubGlobal("connectCraftDocumentOpen", () => () => {});
+  vi.stubGlobal("deckcraft", { docInspect: async () => ({ name: "review.pptx" }) });
+  try {
+    connectCraft("deckcraft", async () => {}, fonts);
+    window.dispatchEvent(new MessageEvent("message", {
+      source: window, data: "taoffice-craft-connect", ports: [port],
+    }));
+    await port.onmessage({ data: {
+      type: "start", name: "review.pptx", bytes: new ArrayBuffer(1), wasm: new ArrayBuffer(1),
+      fontPlan: { families: ["Arial"], fallbacks: [] },
+    } });
+    await port.onmessage({ data: { type: "font", id: 1, bytes: null } });
+    canvas.dispatchEvent(new Event("deckcraft:ready"));
+    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith({ type: "opened" }));
+
+    const paste = new Event("paste");
+    Object.defineProperty(paste, "clipboardData", { value: { getData: () => "已审阅" } });
+    window.dispatchEvent(paste);
+    window.dispatchEvent(new CompositionEvent("compositionend", { data: "发言提纲" }));
+    expect(port.postMessage.mock.calls.filter(([msg]) => msg.type === "scriptFallback")).toEqual([
+      [{ type: "scriptFallback", script: "chinese" }],
+    ]);
+
+    const fontBytes = Uint8Array.of(9, 8, 7);
+    await port.onmessage({ data: { type: "scriptFallback", family: "Noto Sans CJK SC", bytes: fontBytes.buffer } });
+    expect(fonts.addDocumentFont).toHaveBeenCalledWith("Noto Sans CJK SC", fontBytes);
+    expect(resize).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener("resize", resize);
+    canvas.remove();
+    performance.clearMarks("taoffice-document-font");
+    postMessage.mockRestore();
+    vi.unstubAllGlobals();
   }
 });

@@ -44,6 +44,11 @@ const PDF_FAMILY_ALIASES = new Map([
   ["couriernewpsmt", "Courier New"],
 ]);
 
+export function scriptFallbackFamilies(script) {
+  const list = fallbackFamilies[script];
+  return list ? [...list] : [];
+}
+
 function detectScripts(text, scripts) {
   if (!text) return;
   if (HANGUL.test(text)) scripts.add("korean");

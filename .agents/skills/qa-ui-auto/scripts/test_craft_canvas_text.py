@@ -93,6 +93,36 @@ class CraftCanvasTextTests(unittest.TestCase):
             self.assertTrue(run_ocr.call_args_list[1].args[0][1].endswith(".ink.png"))
             click_point.assert_called_once_with(ctx, {"x": 220, "y": 105})
 
+    def test_click_supports_double_action_and_occurrence_selection(self) -> None:
+        tsv = "\n".join([
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "5\t1\t1\t1\t1\t1\t100\t40\t60\t20\t95\tReplace",
+            "5\t1\t2\t1\t1\t1\t120\t220\t60\t20\t95\tReplace",
+            "5\t1\t2\t1\t1\t2\t190\t220\t30\t20\t95\tAll",
+            "5\t1\t2\t1\t1\t3\t260\t220\t60\t20\t95\tReplace",
+        ])
+        self.assertIsNone(craft_canvas_text.text_center(tsv, "Replace"))
+        self.assertEqual(craft_canvas_text.text_center(tsv, "Replace", occurrence="first"), (130.0, 50.0))
+        self.assertEqual(craft_canvas_text.text_center(tsv, "Replace", occurrence="last"), (290.0, 230.0))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp)
+            ctx = MagicMock(case_dir=case_dir, dry_run=False)
+            ctx.session.execute.return_value = {
+                "left": 0.0, "top": 0.0, "right": 800.0, "bottom": 600.0,
+                "width": 800.0, "height": 600.0,
+            }
+            ctx.session.screenshot.side_effect = lambda p: Image.new("RGB", (800, 600), color="white").save(p)
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", return_value=tsv), \
+                 patch("qa_ui_auto.craft_canvas_input.point") as click_point:
+                craft_canvas_text.click(ctx, {
+                    "name": "replace-btn",
+                    "contains": "Replace",
+                    "occurrence": "last",
+                    "action": "double",
+                })
+            click_point.assert_called_once_with(ctx, {"x": 145, "y": 115, "action": "double"})
+
     def test_verify_supports_regex_pattern_with_backreference(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case_dir = Path(tmp)

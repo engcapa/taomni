@@ -75,6 +75,22 @@ class NativeResetBoundariesTest(unittest.TestCase):
         self.assertLess(script.index("localStorage.setItem("), script.index("window.location.reload()"))
         self.assertIn("'taomni.codeWorkspace.lspJavaHome.v1', toolingJavaHome", script)
 
+    def test_renderer_reset_removes_pre_reset_notepad_backups_before_reload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / QA_APP_ID
+            backup = profile / "notepad" / "backups" / "untitled-1.json"
+            backup.parent.mkdir(parents=True)
+            backup.write_text('{"content":"Total 14"}', encoding="utf-8")
+            db = profile / "taomni.db"
+            db.write_bytes(b"sqlite")
+            session = Mock()
+            session.execute.side_effect = [True, True]
+            with patch.object(reset_db, "_native_profile_targets", return_value=[profile]):
+                reset_db.reset_native_renderer(SimpleNamespace(), session)
+            self.assertFalse((profile / "notepad").exists())
+            self.assertTrue(db.exists())
+            session.install_console_hook.assert_called_once()
+
     def test_case_renderer_resets_only_macos_cases_that_declare_reset_db(self):
         with patch.object(reset_db.platform, "system", return_value="Linux"), \
                 patch.object(reset_db, "reset_native_renderer") as reset:

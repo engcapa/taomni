@@ -282,10 +282,10 @@ index b8cf737..6eb26f9 100644
  fn ctrl_arrows_stop_where_powerpoint_does() {
      let t = "Hello, world!  Foo...bar baz-qux it's 3.14 e.g. a_b x@y.com (end) \"q\" end.";
 diff --git a/crates/fonts/src/fontdb.rs b/crates/fonts/src/fontdb.rs
-index e019785..55d3e78 100644
+index e019785..465f3da 100644
 --- a/crates/fonts/src/fontdb.rs
 +++ b/crates/fonts/src/fontdb.rs
-@@ -814,7 +814,11 @@ impl FontDb {
+@@ -814,7 +814,15 @@ impl FontDb {
      /// Add a user font (TTF/OTF/TTC bytes). Returns the number of faces added (0 if unparseable or
      /// every face was already present).
      pub fn add_font(&self, bytes: Vec<u8>) -> usize {
@@ -293,12 +293,16 @@ index e019785..55d3e78 100644
 +        self.add_named_font(bytes, "")
 +    }
 +
++    pub fn face_count(&self) -> usize {
++        self.read_faces().len()
++    }
++
 +    pub fn add_named_font(&self, bytes: Vec<u8>, requested: &str) -> usize {
 +        let added = self.add_fonts_named(vec![bytes.clone()], requested);
          if added > 0 {
              let _ = self.catalog.add_bytes(bytes, Source::User, &Limits::default());
          }
-@@ -824,6 +828,10 @@ impl FontDb {
+@@ -824,6 +832,10 @@ impl FontDb {
      /// Add font files together: lookups see all of their faces or none, never part of a family.
      /// Returns the number of faces added.
      fn add_fonts(&self, files: Vec<Vec<u8>>) -> usize {
@@ -309,7 +313,7 @@ index e019785..55d3e78 100644
          let present = |faces: &[Arc<FontFace>], family: &str, style: &str| {
              faces.iter().any(|f| f.family.eq_ignore_ascii_case(family) && f.style.eq_ignore_ascii_case(style))
          };
-@@ -831,6 +839,7 @@ impl FontDb {
+@@ -831,6 +843,7 @@ impl FontDb {
          for bytes in files {
              let data: Arc<[u8]> = bytes.into();
              for (i, family, style, coords) in enumerate_faces(&data) {
@@ -3478,6 +3482,19 @@ index fa5ad0a..b756f25 100644
                      .icon(Icon::SaveAs.id())
                      .arrangement(Arrangement::Stacked)
                      .enabled(types.iter().any(|entry| entry.0 == bs.file_type))
+diff --git a/crates/ui-egui/src/canvas/picture.rs b/crates/ui-egui/src/canvas/picture.rs
+index c6a780d..da8397e 100644
+--- a/crates/ui-egui/src/canvas/picture.rs
++++ b/crates/ui-egui/src/canvas/picture.rs
+@@ -131,7 +131,7 @@ pub(crate) fn show(app: &mut SlideApp, ui: &mut egui::Ui, space: &CanvasSpace) {
+     let revision_of = |region| {
+         Revision::of(&(
+             (uid, page, dimensions, source.slide.as_ref().map(|s| Arc::as_ptr(s) as usize), source.master.as_ref().map(|m| Arc::as_ptr(m) as usize)),
+-            (size, scale.to_bits(), region, editing_text, crate::media::gif_key(&gifs), anim_key(anim), app.ui.grayscale),
++            (size, scale.to_bits(), region, editing_text, crate::media::gif_key(&gifs), anim_key(anim), app.ui.grayscale, deckcraft_fonts::FontDb::global().face_count()),
+         ))
+     };
+     let store = TextureStore::in_context(ui.ctx(), "slide-canvas", TextureStoreOptions::pages().filter(crate::textures::editor_texture_options()));
 diff --git a/crates/ui-egui/src/dialogs/font.rs b/crates/ui-egui/src/dialogs/font.rs
 index beb12ab..006d5ac 100644
 --- a/crates/ui-egui/src/dialogs/font.rs

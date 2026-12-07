@@ -376,3 +376,31 @@ it("syncs workspace documents without restarting and routes close and switch req
   expect(switchDocument).toHaveBeenCalledTimes(1);
   expect(closeDocument).toHaveBeenCalledTimes(1);
 });
+
+it("serves allowlisted on-demand CJK script fallback fonts once per script", async () => {
+  const fontBytes = Uint8Array.of(1, 2, 3, 4).buffer;
+  const readSystemFont = vi.fn(async (family) => (family === "Noto Sans CJK SC" ? fontBytes : null));
+  const source = {
+    extension: "pptx",
+    name: "english-only.pptx",
+    readOnly: true,
+    readSystemFont,
+  };
+  const { receive, sent, unmount } = mountViewer(source);
+  try {
+    await receive({ type: "opened" });
+    await receive({ type: "scriptFallback", script: "evil-probe" });
+    expect(readSystemFont).not.toHaveBeenCalled();
+
+    await receive({ type: "scriptFallback", script: "chinese" });
+    expect(sent).toHaveBeenLastCalledWith(
+      { type: "scriptFallback", family: "Noto Sans CJK SC", bytes: fontBytes },
+      [fontBytes],
+    );
+    const callCount = readSystemFont.mock.calls.length;
+    await receive({ type: "scriptFallback", script: "chinese" });
+    expect(readSystemFont).toHaveBeenCalledTimes(callCount);
+  } finally {
+    unmount();
+  }
+});

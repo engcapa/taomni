@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { strToU8, zipSync } from "fflate";
 import { expect, it } from "vitest";
-import { documentFonts } from "./documentFonts.js";
+import { documentFonts, scriptFallbackFamilies } from "./documentFonts.js";
 
 it("includes style variants inherited from separate DOCX run properties", () => {
   const bytes = zipSync({
@@ -88,4 +88,11 @@ it("extracts non-Base14 fonts, bold styles, and CJK orderings from PDF bytes", (
   expect(plan.styles).toEqual(["bold"]);
   expect(plan.fallbacks).toHaveLength(1);
   expect(plan.fallbacks[0]).toContain("SimSun");
+});
+
+it("exposes allowlisted CJK fallback chains by script name", () => {
+  expect(scriptFallbackFamilies("chinese")).toContain("Noto Sans CJK SC");
+  expect(scriptFallbackFamilies("japanese")).toContain("Noto Sans CJK JP");
+  expect(scriptFallbackFamilies("korean")).toContain("Noto Sans CJK KR");
+  expect(scriptFallbackFamilies("unknown")).toEqual([]);
 });

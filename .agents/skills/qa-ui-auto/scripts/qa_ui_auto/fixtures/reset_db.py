@@ -177,7 +177,14 @@ def reset_native_renderer(ctx: Any, session: Any, timeout_sec: float = 20.0,
     restore the current case's tooling JDK, then reload renderer singletons.
     Later reloads in the case must retain state for persistence assertions.
     """
-    _native_profile_targets(ctx)
+    targets = _native_profile_targets(ctx)
+    # Remove any Notepad disk backups/sessions written during the pre-reset
+    # WKWebView boot window before reloading, otherwise startup recovery
+    # restores the previous case's unsaved tab from disk back into localStorage.
+    for target in targets:
+        notepad_dir = target / "notepad"
+        if notepad_dir.exists():
+            _remove_native_profile(notepad_dir)
     session.execute(
         "const keys = " + json.dumps(LOCAL_STORAGE_KEYS) + ";"
         "const prefixes = " + json.dumps(["taomni."]) + ";"
