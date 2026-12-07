@@ -9,7 +9,7 @@ index 2b27a5d..36d67e5 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
-index a59e39a..1ef9d6f 100644
+index a59e39a..554b7df 100644
 --- a/apps/gridcraft-web/src/host.rs
 +++ b/apps/gridcraft-web/src/host.rs
 @@ -15,7 +15,7 @@
@@ -47,7 +47,7 @@ index a59e39a..1ef9d6f 100644
      }
  
      /// Send saved and exported files to the host instead of downloading them, and hear files
-@@ -76,8 +77,28 @@ impl Bridge {
+@@ -76,8 +77,35 @@ impl Bridge {
      pub fn connect(&self, services: &mut Services, inbox: Inbox, ctx: egui::Context) {
          self.listen(inbox, ctx);
          let bridge = self.clone();
@@ -57,6 +57,8 @@ index a59e39a..1ef9d6f 100644
 +        if let SaveTarget::Page(canvas) = self.save_target.as_ref() {
 +            let canvas = canvas.clone();
 +            let recovery_canvas = canvas.clone();
++            let state_canvas = canvas.clone();
++            let last_state = self.last_state.clone();
 +            services.document_recovery = Some(Box::new(move |view, open| {
 +                if !recovery_canvas.has_attribute(&format!("data-recovery-{view}")) {
 +                    return false;
@@ -69,6 +71,11 @@ index a59e39a..1ef9d6f 100644
 +            services.host_draft = Some(Box::new(move |request, bytes, doc, revision| {
 +                post_draft(&canvas, request, bytes, doc, revision).map_err(|error| format!("{error:?}"))
 +            }));
++            services.host_state = Some(Box::new(move |doc, revision, dirty| {
++                emit_document_state(&state_canvas, &last_state, (doc, revision, dirty));
++            }));
++            services.host_close = Some(Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])));
++            services.host_switch = Some(Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])));
 +        }
 +        let bridge = self.clone();
          services.download = Some(Box::new(move |name: &str, bytes: &[u8]| {
@@ -77,26 +84,14 @@ index a59e39a..1ef9d6f 100644
                  log::error!("couldn't hand {name} to the page: {e}");
              }
          }));
-@@ -106,12 +127,33 @@ impl Bridge {
+@@ -106,12 +134,21 @@ impl Bridge {
          let saved = std::mem::take(&mut *self.saved.borrow_mut());
          sync_saved(&saved, app);
          self.host.post_dirty(app.session.documents().iter().any(|d| d.is_dirty()));
 +        if let SaveTarget::Page(canvas) = self.save_target.as_ref()
 +            && let Some(doc) = app.session.active()
 +        {
-+            let state = (doc.uid, doc.revision, doc.is_dirty() || app.has_host_edit());
-+            if self.last_state.replace(Some(state)) != Some(state) {
-+                let payload = js_sys::Object::new();
-+                let set = |key, value: JsValue| js_sys::Reflect::set(&payload, &JsValue::from_str(key), &value);
-+                let _ = set("docUid", (state.0 as f64).into());
-+                let _ = set("epoch", (state.1 as f64).into());
-+                let _ = set("dirty", state.2.into());
-+                let options = web_sys::CustomEventInit::new();
-+                options.set_detail(&payload);
-+                if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("gridcraft:document-state", &options) {
-+                    let _ = canvas.dispatch_event(&event);
-+                }
-+            }
++            emit_document_state(canvas, &self.last_state, (doc.uid, doc.revision, doc.is_dirty() || app.has_host_edit()));
 +        }
      }
  
@@ -114,10 +109,41 @@ index a59e39a..1ef9d6f 100644
          Ok(())
      }
  
-@@ -124,6 +166,26 @@ impl Bridge {
+@@ -124,6 +161,57 @@ impl Bridge {
      }
  }
  
++fn emit_document_state(canvas: &web_sys::HtmlCanvasElement, last_state: &Cell<Option<(u64, u64, bool)>>, state: (u64, u64, bool)) {
++    if last_state.replace(Some(state)) != Some(state) {
++        let payload = js_sys::Object::new();
++        let set = |key, value: JsValue| js_sys::Reflect::set(&payload, &JsValue::from_str(key), &value);
++        let _ = set("docUid", (state.0 as f64).into());
++        let _ = set("epoch", (state.1 as f64).into());
++        let _ = set("dirty", state.2.into());
++        let options = web_sys::CustomEventInit::new();
++        options.set_detail(&payload);
++        if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("gridcraft:document-state", &options) {
++            let _ = canvas.dispatch_event(&event);
++        }
++    }
++}
++
++fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
++            return false;
++        }
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_cancelable(true);
++    options.set_detail(&detail);
++    let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict(kind, &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
++
 +fn post_draft(canvas: &web_sys::HtmlCanvasElement, request: &str, bytes: &[u8], doc: u64, revision: u64) -> Result<(), JsValue> {
 +    if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
 +        return Err(JsValue::from_str("Draft size is outside the workbook limit"));
@@ -141,7 +167,7 @@ index a59e39a..1ef9d6f 100644
  /// A save-only adapter: the pinned host crate's `post_save` cannot add app-specific fields.
  /// All other messages and transport detection still go through `Host`.
  enum SaveTarget {
-@@ -132,15 +194,19 @@ enum SaveTarget {
+@@ -132,15 +220,19 @@ enum SaveTarget {
  }
  
  impl SaveTarget {
@@ -190,8 +216,20 @@ index 428772f..10bbc40 100644
 +    };
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index e5480eb..c567e66 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -41,6 +41,7 @@ impl SheetApp {
+             toast: None,
+             notice: None,
+             services,
++            taoffice_workspace: Default::default(),
+             printing: Default::default(),
+             print_feedback_seen: None,
+             synthetic: Default::default(),
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 68694b0..d250811 100644
+index 68694b0..33908a9 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
 @@ -4,6 +4,13 @@ use super::{
@@ -208,10 +246,31 @@ index 68694b0..d250811 100644
      /// Runs an engine command (or a UI command) and handles UI requests it makes.
      pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
          let r = self.run_command(id, params);
-@@ -17,6 +24,22 @@ impl SheetApp {
+@@ -17,12 +24,52 @@ impl SheetApp {
      }
  
      pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
++        if id == "taoffice.workspaceDocuments" {
++            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.documents = params["documents"]
++                .as_array()
++                .map(|items| {
++                    items
++                        .iter()
++                        .filter_map(|item| {
++                            Some(crate::services::TaOfficeDocument {
++                                id: item["id"].as_str()?.to_string(),
++                                title: item["title"].as_str()?.to_string(),
++                                active: item["active"].as_bool().unwrap_or(false),
++                                dirty: item["dirty"].as_bool().unwrap_or(false),
++                            })
++                        })
++                        .collect()
++                })
++                .unwrap_or_default();
++            return Ok(json!({ "count": self.taoffice_workspace.documents.len() }));
++        }
 +        if id == "taoffice.draftSnapshot" && self.services.host_draft.is_some() {
 +            return self.host_draft_snapshot(&params);
 +        }
@@ -231,7 +290,16 @@ index 68694b0..d250811 100644
          let switches_window = id.starts_with("window.")
              || matches!(id, "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
              || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
-@@ -46,6 +69,14 @@ impl SheetApp {
+         if id.starts_with("file.") || switches_window {
+             self.settle_drafts()?;
+         }
++        if matches!(id, "file.close" | "window.close") && self.taoffice_close() {
++            return Ok(json!({"delegated": true}));
++        }
+         if matches!(id, "file.save" | "file.saveAs" | "file.saveBytes") {
+             self.store_view_state();
+         }
+@@ -46,6 +93,14 @@ impl SheetApp {
          ) {
              self.commit_text_box_edit()?;
          }
@@ -246,10 +314,33 @@ index 68694b0..d250811 100644
          if let Some(r) = self.run_ui_command(id, &params) {
              return r;
          }
-@@ -117,6 +148,26 @@ impl SheetApp {
+@@ -117,6 +172,49 @@ impl SheetApp {
          r
      }
  
++    pub(crate) fn taoffice_close(&mut self) -> bool {
++        if !self.taoffice_workspace.can_close {
++            return false;
++        }
++        if let Some(report) = &self.services.host_state
++            && let Some(doc) = self.session.active()
++        {
++            report(doc.uid, doc.revision, doc.is_dirty() || self.has_host_edit());
++        }
++        let delegated = self.services.host_close.as_ref().is_some_and(|close| close());
++        if delegated {
++            self.backstage = None;
++        }
++        delegated
++    }
++
++    pub(crate) fn taoffice_switch(&mut self, id: &str) -> bool {
++        if !self.taoffice_workspace.can_switch {
++            return false;
++        }
++        self.services.host_switch.as_ref().is_some_and(|switch| switch(id))
++    }
++
 +    fn host_draft_snapshot(&mut self, params: &Json) -> Result<Json, String> {
 +        let request = params["requestId"].as_str().ok_or("No draft request id")?;
 +        let doc = self.session.active().ok_or("No workbook is open")?;
@@ -273,7 +364,7 @@ index 68694b0..d250811 100644
      pub fn run_or_alert(&mut self, id: &str, params: Json) {
          // A menu/shortcut opens the settings first; the Print page's button submits explicitly.
          if id == "file.print" {
-@@ -458,6 +509,7 @@ impl SheetApp {
+@@ -458,6 +556,7 @@ impl SheetApp {
                      self.open_path(&path);
                  }
              }
@@ -311,11 +402,36 @@ index 0148442..d68b4a4 100644
      section(ui, lang, "Properties");
      egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
          ui.label(RichText::new(lang.tr("Location")).color(t.text_dim));
+diff --git a/crates/ui-egui/src/i18n/zh.rs b/crates/ui-egui/src/i18n/zh.rs
+index 738c19d..70a511d 100644
+--- a/crates/ui-egui/src/i18n/zh.rs
++++ b/crates/ui-egui/src/i18n/zh.rs
+@@ -376,6 +376,8 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
+         "Maximize" => "最大化",
+         "Restore Down" => "向下还原",
+         "Close" => "关闭",
++        "Window" => "窗口",
++        "Switch Windows" => "切换窗口",
+         "Options" => "选项",
+         "Account" => "账户",
+         "Product Information" => "产品信息",
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index cee822b..f7f3237 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -260,6 +260,7 @@ pub struct SheetApp {
+     /// Dismissible info bar under the ribbon (open-time notices).
+     pub notice: Option<Notice>,
+     pub services: Services,
++    pub(crate) taoffice_workspace: services::TaOfficeWorkspace,
+     pub printing: printing::State,
+     print_feedback_seen: Option<printing::Feedback>,
+     /// Synthetic input from agents, one batch per step (drags need several steps).
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index d42f912..72919dd 100644
+index d42f912..e9d0d12 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -46,83 +46,55 @@ use view::view;
+@@ -46,83 +46,75 @@ use view::view;
  pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
  const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
  
@@ -338,6 +454,26 @@ index d42f912..72919dd 100644
 +        ui.separator();
 +        if ui.selectable_label(collapsed, app.ui.language.tr(if collapsed { "Expand Ribbon" } else { "Collapse Ribbon" })).clicked() {
 +            app.ui.ribbon_collapsed = !collapsed;
++            ui.close();
++        }
++        let has_windows = !app.taoffice_workspace.documents.is_empty() && app.taoffice_workspace.can_switch;
++        if has_windows || app.taoffice_workspace.can_close {
++            ui.separator();
++        }
++        if has_windows {
++            let docs = app.taoffice_workspace.documents.clone();
++            ui.menu_button(app.ui.language.tr("Window"), |ui| {
++                for doc in &docs {
++                    let label = if doc.dirty { format!("{} •", doc.title) } else { doc.title.clone() };
++                    if ui.selectable_label(doc.active, label).clicked() {
++                        app.taoffice_switch(&doc.id);
++                        ui.close();
++                    }
++                }
++            });
++        }
++        if app.taoffice_workspace.can_close && ui.button(app.ui.language.tr("Close")).clicked() {
++            app.run_or_alert("file.close", json!({}));
 +            ui.close();
 +        }
 +    }).response
@@ -436,7 +572,7 @@ index d42f912..72919dd 100644
              ui.painter().rect_filled(card, 10.0, t.ribbon);
              ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
              let inner = card.shrink2(vec2(10.0, 6.0));
-@@ -322,3 +294,21 @@ mod tooltip_tests {
+@@ -322,3 +314,21 @@ mod tooltip_tests {
          assert!(mac_only.is_empty(), "Command-key glyph in ribbon text: {mac_only:?}");
      }
  }
@@ -480,8 +616,31 @@ index e6de96f..94792da 100644
                  let __k = icon_button(ui, Icon::Search, t.text_dim, "Search commands", vec2(28.0, ch));
                  control_keytip(app, ui, &__k, "commandSearch");
                  if __k.clicked() {
+diff --git a/crates/ui-egui/src/ribbon/view.rs b/crates/ui-egui/src/ribbon/view.rs
+index e803d11..f4be3a3 100644
+--- a/crates/ui-egui/src/ribbon/view.rs
++++ b/crates/ui-egui/src/ribbon/view.rs
+@@ -171,6 +171,18 @@ fn switch_windows(app: &mut SheetApp, ui: &mut Ui) {
+     control_keytip(app, ui, &anchor, "view.switchWindows");
+     let forced = std::mem::take(&mut app.open_switch_windows) | invoke(app, "view.switchWindows");
+     egui::Popup::menu(&anchor).open_memory(popup_command(forced, anchor.clicked())).show(|ui| {
++        if !app.taoffice_workspace.documents.is_empty() && app.taoffice_workspace.can_switch {
++            let docs = app.taoffice_workspace.documents.clone();
++            for doc in docs {
++                let text = format!("{}{}{}", if doc.active { "✓ " } else { "    " }, doc.title, if doc.dirty { " •" } else { "" });
++                let label = theme::available_text(ui, &text);
++                if ui.add(egui::Button::selectable(doc.active, label).min_size(vec2(220.0, 22.0))).clicked() {
++                    app.taoffice_switch(&doc.id);
++                    ui.close();
++                }
++            }
++            return;
++        }
+         for w in app.open_windows() {
+             let label = theme::available_text(ui, &format!("{}{}", if w.active { "✓ " } else { "    " }, w.label()));
+             if ui.add(egui::Button::selectable(w.active, label).min_size(vec2(220.0, 22.0))).clicked() {
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 20b8da8..bb5aa31 100644
+index 20b8da8..cc79efb 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
 @@ -3,6 +3,8 @@ use super::printing;
@@ -493,7 +652,7 @@ index 20b8da8..bb5aa31 100644
  type Download = Box<dyn Fn(&str, &[u8])>;
  type PrintPdf = Box<dyn Fn(&[u8])>;
  
-@@ -37,6 +39,12 @@ pub struct Services {
+@@ -37,6 +39,18 @@ pub struct Services {
      pub paste_image: Option<Box<dyn FnMut() -> Option<image::RgbaImage>>>,
      /// Web: deliver a file to the user (name, bytes).
      pub download: Option<Download>,
@@ -501,11 +660,40 @@ index 20b8da8..bb5aa31 100644
 +    pub host_save: Option<HostSave>,
 +    /// Transfer a recovery snapshot to the embedding page without marking a save.
 +    pub host_draft: Option<HostDraft>,
++    /// Report the active workbook's identity, revision, and dirty state before delegating close.
++    pub host_state: Option<Box<dyn Fn(u64, u64, bool)>>,
++    /// Delegate closing the workbook tab to the embedding workspace.
++    pub host_close: Option<Box<dyn Fn() -> bool>>,
++    /// Delegate switching workspace tabs to the embedding workspace.
++    pub host_switch: Option<Box<dyn Fn(&str) -> bool>>,
 +    /// Available recovery views and the action that opens each in the embedding window.
 +    pub document_recovery: Option<Box<dyn Fn(&str, bool) -> bool>>,
      /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
      pub open_async: Option<Box<dyn Fn()>>,
      /// Files delivered asynchronously (name, bytes), opened on the next frame.
+@@ -46,6 +60,22 @@ pub struct Services {
+     pub print: Option<PrintPdf>,
+ }
+ 
++/// Open document entry mirrored from the embedding Taomni workspace.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct TaOfficeDocument {
++    pub id: String,
++    pub title: String,
++    pub active: bool,
++    pub dirty: bool,
++}
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct TaOfficeWorkspace {
++    pub documents: Vec<TaOfficeDocument>,
++    pub can_close: bool,
++    pub can_switch: bool,
++}
++
+ /// Shared queue of files read asynchronously (browser file picker, drag and drop).
+ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+ 
 diff --git a/crates/ui-egui/src/text_box.rs b/crates/ui-egui/src/text_box.rs
 index 54ac872..183cd9b 100644
 --- a/crates/ui-egui/src/text_box.rs

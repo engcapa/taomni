@@ -32,7 +32,7 @@ function PdfNotice({ kind, title, detail, retry, retryLabel, dismiss, label }) {
   </div>;
 }
 
-export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true, recoveryOpen = false }) {
+export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true, recoveryOpen = false, workspaceDocuments }) {
   const { locale } = i18n.useLocale();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const label = (chinese, english) => locale === "zh-CN" ? chinese : english;
@@ -50,6 +50,7 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
   }, [pdfSurface, source]);
   React.useEffect(() => { handle.current?.language(languages); }, [languages, pdfSurface, source]);
   React.useEffect(() => { handle.current?.select(active); }, [active, pdfSurface, source]);
+  React.useEffect(() => { handle.current?.documents(workspaceDocuments ?? []); }, [workspaceDocuments, pdfSurface, source]);
   const dismiss = (kind) => {
     if (active) pdfSurface.querySelector("section:not([inert]) iframe")?.focus({ preventScroll: true });
     setStatus((previous) => ({ ...previous, [kind]: "" }));

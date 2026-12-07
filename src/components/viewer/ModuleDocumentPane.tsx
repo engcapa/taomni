@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileText, Package, Shield } from "lucide-react";
-import type { FileViewerTabInfo } from "../../types";
+import type { FileViewerTabInfo, Tab } from "../../types";
+import type { DocumentWorkspace } from "../../lib/documentWorkspaces";
 import { readDocumentSystemFont } from "../../lib/openFile/documentSystemFont";
 import { usesEditLease, usesOriginalSave } from "../../lib/openFile/moduleOriginalSave";
 import { fileExtension } from "../../lib/openFile/classifyFile";
@@ -12,7 +13,7 @@ import { openSettingsSection } from "../../lib/settingsNavigation";
 import { getAppPlatform, isTauriRuntime, type AppPlatform } from "../../lib/runtime";
 import { basename, sftpOpenPath } from "../../lib/sftp";
 import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, selectModuleDocumentPicture, selectModuleProjectWorkbook, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
-import { trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
+import { trackModuleDocumentDraft, viewerHasChanges } from "../../lib/openFile/closeGuard";
 import { editDocumentError, openModuleDocumentEdit, type DocumentDraftEntry, type DocumentDraftVersion, type DocumentEditLease } from "../../lib/openFile/documentEdit";
 import { officeOpenBytes } from "../../lib/openFile/preferences";
 import { openFile } from "../../lib/openFile";
@@ -20,16 +21,29 @@ import { activateDocumentWorkspaceTab } from "../../lib/openFile/openDocumentWor
 import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocument";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
+import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
 import { documentPathKey } from "../../lib/openFile/pathIdentity";
 import { PluginTabPane } from "../plugins/PluginTabPane";
 import { DocumentRecoveryDialogs } from "./DocumentRecoveryDialogs";
 import { useViewerLabels } from "./viewerLabels";
 import "./moduleDocument.css";
 
+export interface WorkspaceDocumentEntry {
+  id: string;
+  title: string;
+  active: boolean;
+  dirty: boolean;
+}
+
+const EMPTY_TABS: Tab[] = [];
+const EMPTY_MODULE_DRAFTS: Record<string, ModuleDocumentDraft> = {};
+const EMPTY_TEXT_DOCUMENTS: ReturnType<typeof useDocumentStore.getState>["documents"] = {};
+
 /** The renderer receives operations bound to this document, never a general path reader. */
 export interface ModuleDocumentInput {
   pdfSurface?: HTMLDivElement | null;
   recoveryOpen?: boolean;
+  workspaceDocuments?: readonly WorkspaceDocumentEntry[];
   document: {
     name: string;
     extension: string;
@@ -39,6 +53,8 @@ export interface ModuleDocumentInput {
     read: () => Promise<Blob>;
     readOriginal?: () => Promise<Blob>;
     openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
+    closeDocument?: (trigger: HTMLIFrameElement, all?: boolean) => void;
+    switchDocument?: (tabId: string) => void;
     readSystemFont?: typeof readDocumentSystemFont;
     saveCopy?: (bytes: Uint8Array, options?: ModuleSaveCopyOptions) => Promise<string | null>;
     choosePicture?: () => Promise<File | null>;
@@ -57,7 +73,12 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: FileViewerTabInfo; active: boolean; pdfSurface?: HTMLDivElement | null }) {
+export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }: {
+  viewer: FileViewerTabInfo;
+  active: boolean;
+  pdfSurface?: HTMLDivElement | null;
+  workspaceTab?: { id: string; workspace: DocumentWorkspace };
+}) {
   const label = useViewerLabels();
   const activePane = useRef(active);
   activePane.current = active;
@@ -98,6 +119,32 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
   const originalPath = viewer.originalPath ?? path;
   const declaredWrite = record?.manifest?.backupPaths.includes(`plugins/${slug}/data/document-versions`) === true;
   const declaredDrafts = record?.manifest?.backupPaths.includes(`plugins/${slug}/data/document-drafts`) === true;
+  const workspaceTabId = workspaceTab?.id;
+  const workspaceScope = workspaceTab?.workspace;
+  const explorerTabs = useExplorerStore((store) => workspaceScope && craftWorkspace ? store.tabs : EMPTY_TABS);
+  const activeWorkspaceTabId = useExplorerStore((store) => workspaceScope && craftWorkspace ? activeFileWorkspaceTab(store, workspaceScope) : null);
+  const moduleDrafts = useDocumentStore((store) => workspaceScope && craftWorkspace ? store.moduleDrafts : EMPTY_MODULE_DRAFTS);
+  const textDocuments = useDocumentStore((store) => workspaceScope && craftWorkspace ? store.documents : EMPTY_TEXT_DOCUMENTS);
+  const previousDocuments = useRef<readonly WorkspaceDocumentEntry[]>([]);
+  const workspaceDocuments = useMemo(() => {
+    if (!workspaceScope || !craftWorkspace) return undefined;
+    const snapshot = { moduleDrafts, documents: textDocuments } as ReturnType<typeof useDocumentStore.getState>;
+    const next = explorerTabs
+      .filter((tab) => tab.fileWorkspace === workspaceScope)
+      .map((tab) => ({
+        id: tab.id,
+        title: tab.title,
+        active: tab.id === activeWorkspaceTabId,
+        dirty: Boolean(tab.fileViewer && viewerHasChanges(tab.fileViewer.path, snapshot)),
+      }));
+    const prev = previousDocuments.current;
+    if (prev.length === next.length && prev.every((item, index) => item.id === next[index].id
+      && item.title === next[index].title && item.active === next[index].active && item.dirty === next[index].dirty)) {
+      return prev;
+    }
+    previousDocuments.current = next;
+    return next;
+  }, [workspaceScope, craftWorkspace, explorerTabs, activeWorkspaceTabId, moduleDrafts, textDocuments]);
 
   useEffect(() => {
     setError("");
@@ -150,6 +197,30 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
                 try { ensureCurrent(); return true; } catch { return false; }
               };
               await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current);
+            } : undefined,
+          closeDocument: craftWorkspace && workspaceTabId && workspaceScope
+            ? (trigger, all = false) => {
+              if (!activePane.current || !trigger.isConnected) return;
+              try { ensureCurrent(); } catch { return; }
+              const store = useExplorerStore.getState();
+              if (all) {
+                const ids = store.tabs
+                  .filter((tab) => tab.fileWorkspace === workspaceScope)
+                  .map((tab) => tab.id);
+                if (ids.length) store.closeTabs(ids, trigger);
+                return;
+              }
+              if (store.tabs.some((tab) => tab.id === workspaceTabId && tab.fileWorkspace === workspaceScope)) {
+                store.closeTab(workspaceTabId, trigger);
+              }
+            } : undefined,
+          switchDocument: craftWorkspace && workspaceTabId && workspaceScope
+            ? (tabId) => {
+              if (!activePane.current) return;
+              try { ensureCurrent(); } catch { return; }
+              const store = useExplorerStore.getState();
+              const target = store.tabs.find((tab) => tab.id === tabId && tab.fileWorkspace === workspaceScope);
+              if (target) store.setActiveTab(target.id);
             } : undefined,
           readSystemFont: (slug === "taoffice-word" || slug === "taoffice-ppt") && isTauriRuntime()
             ? async (family, style) => {
@@ -231,7 +302,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
       for (const release of drafts) release();
       drafts.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, workspaceTabId, workspaceScope, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
 
   useEffect(() => {
     if (!active || !editLease?.drafts || discovered.current === editLease) return;
@@ -280,7 +351,9 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface }: { viewer: Fil
         setRecovery(undefined);
       }} />}
     {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
-      active={active} componentProps={slug === "taoffice-pdf" ? { ...input, pdfSurface, recoveryOpen: !!recovery } : input} unavailableActions={systemAction}
+      active={active} componentProps={slug === "taoffice-pdf"
+        ? { ...input, pdfSurface, recoveryOpen: !!recovery, workspaceDocuments }
+        : workspaceDocuments ? { ...input, workspaceDocuments } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
       : loading || enabled ? <span role="status">{label("正在打开文档…", "Opening document…")}</span>
       : <div className="module-document-empty" data-testid="document-module-state">

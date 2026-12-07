@@ -54,10 +54,23 @@ export function connectCraft(app, init, fonts) {
     let file;
     let languages, languageReady = false;
     let languageChange = Promise.resolve();
+    let workspaceDocuments = [], canClose = false, canSwitch = false;
+    let documentsChange = Promise.resolve();
     function updateLanguage() {
       if (!languageReady || !languages) return;
       languageChange = languageChange.then(() => applyCraftLanguage(app, window[app], languages)).catch(fail);
       return languageChange;
+    }
+    function updateDocuments() {
+      if (!languageReady) return;
+      const api = window[app];
+      const payload = { documents: workspaceDocuments, canClose, canSwitch };
+      if (revisioned && typeof api?.execute === "function") {
+        documentsChange = documentsChange.then(() => api.execute("taoffice.workspaceDocuments", payload)).catch(() => {});
+      } else if (app === "pdfcraft" && typeof api?.request === "function") {
+        documentsChange = documentsChange.then(() => api.request("taoffice.workspaceDocuments", payload)).catch(() => {});
+      }
+      return documentsChange;
     }
     let started = false;
     // Returning focus to the iframe can leave its body as the focused DOM node.
@@ -107,7 +120,7 @@ export function connectCraft(app, init, fonts) {
         const expected = file.name;
         languageReady = true;
         finishFontEngine(true);
-        await Promise.all([updateLanguage(), preparedFonts]);
+        await Promise.all([updateLanguage(), updateDocuments(), preparedFonts]);
         canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
         file = null;
         // ready means that the engine accepts bytes. Wait for its active document to change.
@@ -168,7 +181,10 @@ export function connectCraft(app, init, fonts) {
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
-          enableDocumentOpen(data.canOpen);
+          canClose = data.canClose === true;
+          canSwitch = data.canSwitch === true;
+          workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];
+          enableDocumentOpen({ open: data.canOpen, close: canClose, switch: canSwitch });
           canvas.toggleAttribute("data-recovery-versions", data.canRestore === true);
           canvas.toggleAttribute("data-recovery-drafts", data.canRecover === true);
           languages = data.languages;
@@ -182,6 +198,9 @@ export function connectCraft(app, init, fonts) {
             finishFontEngine(false);
             throw error;
           }
+        } else if (data.type === "documents") {
+          workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];
+          await updateDocuments();
         } else if (data.type === "language") {
           languages = data.languages;
           await updateLanguage();

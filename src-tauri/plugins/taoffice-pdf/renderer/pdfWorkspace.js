@@ -14,6 +14,7 @@ export function pdfWorkspace(surface) {
 function createWorkspace(surface) {
   const records = new Map();
   let runtime, selected, languages;
+  let workspaceDocuments = [];
   let selectionVersion = 0;
   let opening = 0;
   const errorText = (error) => String(error?.message ?? error);
@@ -52,6 +53,18 @@ function createWorkspace(surface) {
     }, () => {});
   }
 
+  function applyDocuments(instance, documents, source = selected?.source) {
+    void instance.ready.then(() => {
+      if (runtime !== instance || workspaceDocuments !== documents) return;
+      return instance.send({
+        type: "documents",
+        documents,
+        canClose: Boolean(source?.closeDocument),
+        canSwitch: Boolean(source?.switchDocument),
+      }).catch(() => {});
+    }, () => {});
+  }
+
   function status(entry, phase, message = "") {
     if (!records.has(entry.key)) return;
     entry.phase = phase;
@@ -75,7 +88,15 @@ function createWorkspace(surface) {
     const version = selectionVersion;
     const current = () => version === selectionVersion && selected === target;
     target.notify({ activationError: "" });
-    void send({ type: "activate", key: target.key, doc: target.doc, canOpen: Boolean(target.source.openDocument) }).then(() => {
+    void send({
+      type: "activate",
+      key: target.key,
+      doc: target.doc,
+      canOpen: Boolean(target.source.openDocument),
+      canClose: Boolean(target.source.closeDocument),
+      canSwitch: Boolean(target.source.switchDocument),
+      documents: workspaceDocuments,
+    }).then(() => {
       if (!current()) return;
       target.activeInFrame = true;
       status(target, target.phase);
@@ -247,6 +268,14 @@ function createWorkspace(surface) {
       catch (error) {
         if (records.has(target.key)) target.notify({ openError: String(error.message ?? error) });
       }
+    } else if (data.type === "closeDocument") {
+      const target = selected;
+      if (!target?.activeInFrame || !target.source.closeDocument) return;
+      target.source.closeDocument(frame, data.all === true);
+    } else if (data.type === "switchDocument") {
+      const target = selected;
+      if (!target?.activeInFrame || !target.source.switchDocument || typeof data.id !== "string") return;
+      target.source.switchDocument(data.id);
     } else if (data.type === "states") {
       for (const { key, dirty, revision } of data.docs) {
         const entry = records.get(key);
@@ -340,6 +369,11 @@ function createWorkspace(surface) {
           if (preferences === languages) return;
           languages = preferences;
           if (runtime) applyLanguage(runtime, preferences);
+        },
+        documents(next) {
+          if (!Array.isArray(next) || next === workspaceDocuments) return;
+          workspaceDocuments = next;
+          if (runtime) applyDocuments(runtime, next, selected?.source ?? entry.source);
         },
         select(active) {
           if (Boolean(active) === (selected === entry)) return;

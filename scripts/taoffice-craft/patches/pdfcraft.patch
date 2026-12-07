@@ -140,7 +140,7 @@ index a1fe76c..d1b7790 100644
  
          pub fn dirty_fn(&self) -> pdfcraft_ui_egui::HostDirtyFn {
 diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
-index eb9102e..9d72c33 100644
+index eb9102e..06968f3 100644
 --- a/crates/ui-egui/Cargo.toml
 +++ b/crates/ui-egui/Cargo.toml
 @@ -89,7 +89,7 @@ rfd = { workspace = true, features = ["file-handle-inner"] }
@@ -148,25 +148,26 @@ index eb9102e..9d72c33 100644
  wasm-bindgen = "0.2"
  js-sys = "0.3"
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
-+web-sys = { version = "0.3", features = ["Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
++web-sys = { version = "0.3", features = ["CustomEvent", "CustomEventInit", "Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
  
  [dev-dependencies]
  # The fixture and suite runner the component trials drive the app's components with.
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index d5ff9df..83d609a 100644
+index d5ff9df..089d156 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
-@@ -421,6 +421,9 @@ impl PdfCraftApp {
+@@ -421,6 +421,10 @@ impl PdfCraftApp {
              screen_mode_before_full_screen: Default::default(),
              host_save: None,
              host_dirty: None,
 +            host_documents: None,
 +            host_draft: None,
 +            taoffice_saves: Default::default(),
++            taoffice_workspace: Default::default(),
              os_events: None,
              close_guard: None,
              close_guard_dialog: None,
-@@ -719,6 +722,11 @@ impl PdfCraftApp {
+@@ -719,6 +723,11 @@ impl PdfCraftApp {
  }
  
  impl eframe::App for PdfCraftApp {
@@ -178,7 +179,7 @@ index d5ff9df..83d609a 100644
      /// The runtime's fired commands and this frame's root values, before egui reads the input.
      fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
          self.prepare_raw_input(ctx, raw);
-@@ -835,6 +843,11 @@ impl PdfCraftApp {
+@@ -835,6 +844,11 @@ impl PdfCraftApp {
                  report(dirty);
              }
          }
@@ -191,7 +192,7 @@ index d5ff9df..83d609a 100644
          #[cfg(target_arch = "wasm32")]
          craft::quit::web::hold_leave(self.work_at_risk());
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
-index fffd09f..1b7ef3d 100644
+index fffd09f..fc18a3a 100644
 --- a/crates/ui-egui/src/app/files.rs
 +++ b/crates/ui-egui/src/app/files.rs
 @@ -1063,6 +1063,10 @@ impl PdfCraftApp {
@@ -205,10 +206,69 @@ index fffd09f..1b7ef3d 100644
          self.startup_superseded = true;
          // The web answers `Picked::Contents`, the desktop `Picked::Paths`.
          self.pick_file(Self::open_request(), None, move |app, ctx, picked| match picked {
-@@ -1167,3 +1171,16 @@ impl PdfCraftApp {
+@@ -1161,9 +1165,75 @@ impl PdfCraftApp {
+             self.active = self.views.iter().position(|v| v.id == id);
+         }
+     }
++    pub(crate) fn close_taoffice_document(&mut self, all: bool) -> bool {
++        if !self.taoffice_workspace.can_close {
++            return false;
++        }
++        if let Some(report) = self.host_documents.as_mut() {
++            report(self.session.docs().iter().map(|doc| (doc.id.0, doc.edit_generation(), doc.dirty)).collect());
++        }
++        #[cfg(target_arch = "wasm32")]
++        return dispatch_taoffice_event("taoffice:close-document", &[("all", all.into())]);
++        #[cfg(not(target_arch = "wasm32"))]
++        {
++            let _ = all;
++            false
++        }
++    }
++
++    pub(crate) fn switch_taoffice_document(&self, id: &str) -> bool {
++        if !self.taoffice_workspace.can_switch {
++            return false;
++        }
++        #[cfg(target_arch = "wasm32")]
++        return dispatch_taoffice_event("taoffice:switch-document", &[("id", id.into())]);
++        #[cfg(not(target_arch = "wasm32"))]
++        {
++            let _ = id;
++            false
++        }
++    }
++
++    pub(crate) fn menu_document_count(&self) -> usize {
++        if !self.taoffice_workspace.documents.is_empty() && self.taoffice_workspace.can_switch {
++            self.taoffice_workspace.documents.len()
++        } else {
++            self.views.len()
++        }
++    }
+ }
+ 
+ /// Whether `bytes` are a PDF: a `%PDF-` header within the first 1024 bytes, as readers accept.
  fn looks_like_pdf(bytes: &[u8]) -> bool {
      bytes.get(..1024).unwrap_or(bytes).windows(5).any(|w| w == b"%PDF-")
  }
++
++#[cfg(target_arch = "wasm32")]
++fn dispatch_taoffice_event(kind: &str, fields: &[(&str, wasm_bindgen::JsValue)]) -> bool {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
++            return false;
++        }
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_cancelable(true);
++    options.set_detail(&detail);
++    let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict(kind, &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
 +
 +#[cfg(target_arch = "wasm32")]
 +fn choose_taoffice_document() -> bool {
@@ -365,6 +425,66 @@ index c22a375..ae5ec99 100644
          // Production replaces the search field with its icon when the field cannot keep its minimum width.
          let compact_search = ui.available_width() < 140.0 + 116.0;
          // Below room for the current mode, the search icon and the three document buttons, the buttons give way
+diff --git a/crates/ui-egui/src/commands.rs b/crates/ui-egui/src/commands.rs
+index 76729bd..c1822f3 100644
+--- a/crates/ui-egui/src/commands.rs
++++ b/crates/ui-egui/src/commands.rs
+@@ -246,8 +246,14 @@ impl PdfCraftApp {
+             }
+             crate::menus::PANEL => self.choose_right_panel(crate::menus::panel(&fired.command)),
+             crate::menus::DOCUMENT => {
+-                if let Some(i) = crate::menus::param_index(&fired.command).filter(|&i| i < self.views.len()) {
+-                    self.active = Some(i);
++                if let Some(i) = crate::menus::param_index(&fired.command) {
++                    if !self.taoffice_workspace.documents.is_empty() && self.taoffice_workspace.can_switch {
++                        if let Some(id) = self.taoffice_workspace.documents.get(i).map(|doc| doc.id.clone()) {
++                            let _ = self.switch_taoffice_document(&id);
++                        }
++                    } else if i < self.views.len() {
++                        self.active = Some(i);
++                    }
+                 }
+             }
+             "file.open_recent" if crate::menus::param_index(&fired.command).is_some() => {
+@@ -424,6 +430,7 @@ impl PdfCraftApp {
+             "file.save_as" => {
+                 self.save_active(ctx, SaveTarget::As);
+             }
++            "file.close" if self.close_taoffice_document(false) => {}
+             "file.close" => match active {
+                 Some(i) => self.request_close_tab(ctx, i),
+                 // macOS ⌘W closes the window when no document is open (#869), through the quit guard.
+@@ -432,6 +439,7 @@ impl PdfCraftApp {
+                 }
+                 None => {}
+             },
++            "file.close_all" if self.close_taoffice_document(true) => {}
+             "file.close_all" => self.close_all(ctx),
+             // PLAN: assumed the dialog openers are `PdfCraftApp` methods named as the sheet gives them (dialogs A-3..A-10), taking no argument unless the sheet names one.
+             "file.revert" => self.ask_revert(),
+diff --git a/crates/ui-egui/src/commands/catalog.rs b/crates/ui-egui/src/commands/catalog.rs
+index d646a5d..1055127 100644
+--- a/crates/ui-egui/src/commands/catalog.rs
++++ b/crates/ui-egui/src/commands/catalog.rs
+@@ -146,7 +146,7 @@ pub(crate) fn command_input(app: &mut PdfCraftApp, ctx: &egui::Context) -> Comma
+     let mut commands: Vec<CommandRef> = engine::COMMANDS.iter().map(|s| CommandRef::new(s.id)).collect();
+     commands.extend(EXTRA.iter().map(|(id, ..)| CommandRef::new(*id)));
+     commands.extend((0..app.recent.len()).map(|index| CommandRef::with_params("file.open_recent", serde_json::json!({ "index": index }))));
+-    commands.extend((0..app.views.len()).map(|index| CommandRef::with_params(DOCUMENT, serde_json::json!({ "index": index }))));
++    commands.extend((0..app.menu_document_count()).map(|index| CommandRef::with_params(DOCUMENT, serde_json::json!({ "index": index }))));
+     commands.extend(PANELS.iter().map(|(_, name, _)| CommandRef::with_params(PANEL, serde_json::json!({ "panel": name }))));
+     let mut states = CommandStates::new();
+     for command in commands {
+@@ -207,7 +207,8 @@ fn enabled(app: &PdfCraftApp, ctx: &egui::Context, command: &CommandRef) -> bool
+         NO_RECENT => false,
+         "file.open_recent" => index.is_none_or(|i| i < app.recent.len()),
+         "file.clear_recent" => !app.recent.is_empty(),
+-        DOCUMENT => index.is_some_and(|i| i < app.views.len()),
++        DOCUMENT => index.is_some_and(|i| i < app.menu_document_count()),
++        "file.close" | "file.close_all" if app.taoffice_workspace.can_close && !app.taoffice_workspace.documents.is_empty() => true,
+         // macOS ⌘W closes the window when no document is open (#869).
+         "file.close" if !has_doc && super::mac_shortcuts(ctx) && !cfg!(target_arch = "wasm32") => true,
+         "edit.copy" if organize => enabled_id("page.copy"),
 diff --git a/crates/ui-egui/src/control/host.rs b/crates/ui-egui/src/control/host.rs
 index b489a0a..2844804 100644
 --- a/crates/ui-egui/src/control/host.rs
@@ -379,13 +499,36 @@ index b489a0a..2844804 100644
              .collect();
          #[cfg(not(target_arch = "wasm32"))]
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
-index 3338b81..8d5876c 100644
+index 3338b81..2b4df90 100644
 --- a/crates/ui-egui/src/control/requests.rs
 +++ b/crates/ui-egui/src/control/requests.rs
-@@ -39,6 +39,48 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
+@@ -39,6 +39,71 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
              }
              Ok(state)
          }
++        "taoffice.workspaceDocuments" => {
++            app.taoffice_workspace.can_close = p.get("canClose").and_then(Value::as_bool).unwrap_or(false);
++            app.taoffice_workspace.can_switch = p.get("canSwitch").and_then(Value::as_bool).unwrap_or(false);
++            app.taoffice_workspace.documents = p
++                .get("documents")
++                .and_then(Value::as_array)
++                .map(|items| {
++                    items
++                        .iter()
++                        .filter_map(|item| {
++                            Some(crate::TaOfficeDocument {
++                                id: item.get("id")?.as_str()?.to_string(),
++                                title: item.get("title")?.as_str()?.to_string(),
++                                active: item.get("active").and_then(Value::as_bool).unwrap_or(false),
++                                dirty: item.get("dirty").and_then(Value::as_bool).unwrap_or(false),
++                            })
++                        })
++                        .collect()
++                })
++                .unwrap_or_default();
++            ctx.request_repaint();
++            Ok(json!({ "count": app.taoffice_workspace.documents.len() }))
++        }
 +        #[cfg(target_arch = "wasm32")]
 +        "taoffice.draftSnapshot" if app.host_draft.is_some() => {
 +            let doc = p.get("doc").and_then(Value::as_u64).ok_or("Missing document id")?;
@@ -520,18 +663,33 @@ index 4b80f08..a3cde99 100644
 -pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 +pub type HostSaveFn = Box<dyn Fn(u64, u64, &str, &[u8], bool) -> Result<(), String>>;
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index 8a35f51..95e53ef 100644
+index 8a35f51..bdd88b9 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
-@@ -123,6 +123,7 @@ use dialogs::standards_ui;
+@@ -123,6 +123,22 @@ use dialogs::standards_ui;
  use dialogs::word_count_ui;
  pub use home::folders_ui;
  pub use hooks::{HostDirtyFn, HostSaveFn};
 +pub type HostDraftFn = Box<dyn Fn(u64, &[u8]) -> Result<(), String>>;
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct TaOfficeDocument {
++    pub id: String,
++    pub title: String,
++    pub active: bool,
++    pub dirty: bool,
++}
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct TaOfficeWorkspace {
++    pub documents: Vec<TaOfficeDocument>,
++    pub can_close: bool,
++    pub can_switch: bool,
++}
  use menus::tab_context;
  use panels::all_tools_ui;
  use panels::comments_panel;
-@@ -544,6 +545,12 @@ pub struct PdfCraftApp {
+@@ -544,6 +560,13 @@ pub struct PdfCraftApp {
      pub host_save: Option<HostSaveFn>,
      /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
      pub host_dirty: Option<HostDirtyFn>,
@@ -541,14 +699,34 @@ index 8a35f51..95e53ef 100644
 +    pub host_draft: Option<HostDraftFn>,
 +    // A shared workspace save owns these bytes until the matching receipt arrives.
 +    taoffice_saves: std::collections::HashMap<DocId, (u64, std::sync::Arc<Vec<u8>>)>,
++    pub(crate) taoffice_workspace: TaOfficeWorkspace,
      /// Requests from the operating system, polled at the start of every frame's logic (macOS Apple
      /// events: files opened from the Finder, Open With or the Dock, and quit).
      pub os_events: Option<Box<dyn Fn()>>,
 diff --git a/crates/ui-egui/src/menus.rs b/crates/ui-egui/src/menus.rs
-index 45b2f02..ebd727e 100644
+index 45b2f02..76f9c78 100644
 --- a/crates/ui-egui/src/menus.rs
 +++ b/crates/ui-egui/src/menus.rs
-@@ -529,7 +529,9 @@ impl PdfCraftApp {
+@@ -502,6 +502,18 @@ impl PdfCraftApp {
+ 
+     /// The open documents, in tab order, for the Window menu.
+     fn menu_documents(&self) -> Vec<Document> {
++        if !self.taoffice_workspace.documents.is_empty() && self.taoffice_workspace.can_switch {
++            return self
++                .taoffice_workspace
++                .documents
++                .iter()
++                .enumerate()
++                .map(|(index, doc)| {
++                    let name = if doc.dirty { format!("{} •", doc.title) } else { doc.title.clone() };
++                    Document::new(CommandRef::with_params(DOCUMENT, serde_json::json!({ "index": index })), name).active(doc.active)
++                })
++                .collect();
++        }
+         (0..self.views.len())
+             .filter_map(|index| {
+                 let name = crate::canvas::tab_label(self, index)?;
+@@ -529,7 +541,9 @@ impl PdfCraftApp {
      pub(crate) fn menu_bar_ui(&mut self, ui: &mut egui::Ui) {
          let ctx = ui.ctx().clone();
          let target = shell_target(&ctx);

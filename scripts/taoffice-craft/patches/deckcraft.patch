@@ -29,7 +29,7 @@ index 9692c7c..4dae974 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
 +web-sys = { version = "0.3", features = ["CustomEvent", "CustomEventInit", "Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
 diff --git a/apps/deckcraft-web/src/host.rs b/apps/deckcraft-web/src/host.rs
-index a844af1..f03c7b0 100644
+index a844af1..6cf10ef 100644
 --- a/apps/deckcraft-web/src/host.rs
 +++ b/apps/deckcraft-web/src/host.rs
 @@ -34,10 +34,11 @@
@@ -82,7 +82,7 @@ index a844af1..f03c7b0 100644
      }
  
      /// Hear `deckcraft:open` and queue the file for the next frame.
-@@ -119,3 +133,57 @@ impl Bridge {
+@@ -119,3 +133,75 @@ impl Bridge {
          });
      }
  }
@@ -126,7 +126,25 @@ index a844af1..f03c7b0 100644
 +            }
 +            true
 +        }),
++        close: Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])),
++        switch: Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])),
 +    }
++}
++
++fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
++            return false;
++        }
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_cancelable(true);
++    options.set_detail(&detail);
++    let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict(kind, &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
 +
 +fn canvas_event(canvas: &web_sys::HtmlCanvasElement, kind: &str, fields: &[(&str, JsValue)]) -> Result<(), JsValue> {
@@ -542,7 +560,7 @@ index 0000000..e3fd22d
 +	Grow/Shrink	放大/縮小
 +	Fly Out	飛出
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index 71d5d03..e1b204b 100644
+index 71d5d03..4d81115 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
 @@ -24,6 +24,7 @@ mod frame;
@@ -553,7 +571,15 @@ index 71d5d03..e1b204b 100644
  
  pub(crate) use commands::GRID_SPACING_RANGE;
  pub(crate) use files::FileOperation;
-@@ -431,7 +432,7 @@ impl SlideApp {
+@@ -176,6 +177,7 @@ impl SlideApp {
+             table_pen: json!({"width": 1.0}),
+             session,
+             services: Services::default(),
++            taoffice_workspace: Default::default(),
+             ui: saved.ui,
+             squiggles,
+             thesaurus_query: String::new(),
+@@ -431,7 +433,7 @@ impl SlideApp {
          let editor = !show_page && self.backstage.is_none() && self.session.active().is_some();
          AppShell::new(WindowKey::main())
              .title_bar(|_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
@@ -591,10 +617,20 @@ index 99ad5eb..01139bb 100644
          let current = |d: &deckcraft_engine::DocState| (d.uid, d.selection.slide, d.current_slide().map(|slide| slide.id));
          let before = self.session.active().map(current);
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
-index ff16797..2ff6d42 100644
+index ff16797..f6fdb96 100644
 --- a/crates/ui-egui/src/app/files.rs
 +++ b/crates/ui-egui/src/app/files.rs
-@@ -254,6 +254,15 @@ impl SlideApp {
+@@ -197,6 +197,9 @@ impl SlideApp {
+     /// File › Close and Ctrl+W: closes the active presentation, asking first when it has unsaved
+     /// changes (Save, Don't Save, Cancel), as PowerPoint does.
+     pub fn close_presentation(&mut self) {
++        if self.taoffice_close() {
++            return;
++        }
+         match self.session.active() {
+             None => {}
+             Some(d) if d.is_dirty() => self.start_closing(craft::quit::CloseScope::Close, vec![d.uid]),
+@@ -254,6 +257,15 @@ impl SlideApp {
                  }
              }
          };
@@ -610,7 +646,7 @@ index ff16797..2ff6d42 100644
          self.submit_save(uid, None, files, &suggested, false, instance)
      }
  
-@@ -306,6 +315,9 @@ impl SlideApp {
+@@ -306,6 +318,9 @@ impl SlideApp {
  
      /// Pick a document or outline without borrowing a platform picker closure.
      pub(crate) fn pick_and_open(&mut self) {
@@ -620,7 +656,7 @@ index ff16797..2ff6d42 100644
          self.queue_file_pick("document", FileOperation::Apply(purpose_of("document")));
      }
  
-@@ -899,6 +911,16 @@ impl SlideApp {
+@@ -899,6 +914,16 @@ impl SlideApp {
          if files.is_empty() {
              return self.file_failure("There are no slides to export".into());
          }
@@ -639,16 +675,41 @@ index ff16797..2ff6d42 100644
              uid,
 diff --git a/crates/ui-egui/src/app/taoffice.rs b/crates/ui-egui/src/app/taoffice.rs
 new file mode 100644
-index 0000000..b537da2
+index 0000000..54c3c6c
 --- /dev/null
 +++ b/crates/ui-egui/src/app/taoffice.rs
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,97 @@
 +use super::{SlideApp, Value, json};
 +use super::files::SaveOutcome;
++use crate::services::TaOfficeDocument;
 +use deckcraft_engine::cmd::file::save_bytes;
 +
 +impl SlideApp {
 +    pub(super) fn taoffice_command(&mut self, id: &str, params: &Value) -> Option<Result<Value, String>> {
++        if id == "taoffice.workspaceDocuments" {
++            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.documents = params["documents"]
++                .as_array()
++                .map(|items| {
++                    items
++                        .iter()
++                        .filter_map(|item| {
++                            Some(TaOfficeDocument {
++                                id: item["id"].as_str()?.to_string(),
++                                title: item["title"].as_str()?.to_string(),
++                                active: item["active"].as_bool().unwrap_or(false),
++                                dirty: item["dirty"].as_bool().unwrap_or(false),
++                            })
++                        })
++                        .collect()
++                })
++                .unwrap_or_default();
++            return Some(Ok(json!({ "count": self.taoffice_workspace.documents.len() })));
++        }
++        if id == "file.close" && self.taoffice_close() {
++            return Some(Ok(json!({"delegated": true})));
++        }
 +        if !matches!(id, "taoffice.confirmSave" | "taoffice.cancelSave" | "taoffice.draftSnapshot") || self.services.taoffice.is_none() {
 +            return None;
 +        }
@@ -680,6 +741,30 @@ index 0000000..b537da2
 +            self.session.settle_composition();
 +        }
 +        Some(self.taoffice_draft(params))
++    }
++
++    pub(crate) fn taoffice_close(&mut self) -> bool {
++        if !self.taoffice_workspace.can_close {
++            return false;
++        }
++        self.session.settle_composition();
++        if let Some(host) = &self.services.taoffice
++            && let Some(doc) = self.session.active()
++        {
++            (host.state)(doc.uid, doc.revision, doc.is_dirty());
++        }
++        let delegated = self.services.taoffice.as_ref().is_some_and(|host| (host.close)());
++        if delegated {
++            self.close_backstage();
++        }
++        delegated
++    }
++
++    pub(crate) fn taoffice_switch(&mut self, id: &str) -> bool {
++        if !self.taoffice_workspace.can_switch {
++            return false;
++        }
++        self.services.taoffice.as_ref().is_some_and(|host| (host.switch)(id))
 +    }
 +
 +    fn taoffice_draft(&self, params: &Value) -> Result<Value, String> {
@@ -754,7 +839,7 @@ index 15fcb6d..3e8f1c4 100644
  #[test]
  fn preferences_cancel_restores_the_language() {
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index 1e6ca4c..3a60f72 100644
+index 1e6ca4c..a356dc4 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
 @@ -74,7 +74,7 @@ pub use panels as panes;
@@ -766,8 +851,16 @@ index 1e6ca4c..3a60f72 100644
  use state::FilePlace;
  pub use state::{Brightness, RECENT_MAX, UiState, ViewMode, ZOOM_RANGE};
  
+@@ -201,6 +201,7 @@ pub struct SlideApp {
+     pub session: Session,
+     /// The browser presenter connection.
+     pub services: Services,
++    pub(crate) taoffice_workspace: services::TaOfficeWorkspace,
+     /// Persisted window preferences.
+     pub ui: UiState,
+     /// Spelling marks checked through the installed host's job service.
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 884254f..1c6f1d0 100644
+index 884254f..5f70231 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
 @@ -2,7 +2,8 @@
@@ -780,7 +873,7 @@ index 884254f..1c6f1d0 100644
  use craft::ui::menu::MenuItem;
  use craft::ui::runtime::commands;
  use deckcraft_engine::Target;
-@@ -185,6 +186,39 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
+@@ -185,6 +186,59 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
      }
  }
  
@@ -814,13 +907,33 @@ index 884254f..1c6f1d0 100644
 +            ui.close();
 +            ui.ctx().request_repaint();
 +        }
++        let has_windows = !app.taoffice_workspace.documents.is_empty() && app.taoffice_workspace.can_switch;
++        if has_windows || app.taoffice_workspace.can_close {
++            ui.separator();
++        }
++        if has_windows {
++            let docs = app.taoffice_workspace.documents.clone();
++            ui.menu_button(tl!("Window"), |ui| {
++                for doc in &docs {
++                    let label = if doc.dirty { format!("{} •", doc.title) } else { doc.title.clone() };
++                    if ui.selectable_label(doc.active, label).clicked() {
++                        app.taoffice_switch(&doc.id);
++                        ui.close();
++                    }
++                }
++            });
++        }
++        if app.taoffice_workspace.can_close && ui.button(tl!("Close")).clicked() {
++            app.close_presentation();
++            ui.close();
++        }
 +    });
 +}
 +
  /// Tab row and the ribbon card.
  pub fn show(app: &mut SlideApp, ui: &mut Ui) {
      let current = current_key(app);
-@@ -193,15 +227,19 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+@@ -193,15 +247,19 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
      {
          app.ui.tab = id.into();
      }
@@ -844,7 +957,7 @@ index 884254f..1c6f1d0 100644
          .context_menu(&mut menu)
          .show(ui, |row, key| match key {
              TabKey::Tab("Home") => home(app, row),
-@@ -225,10 +263,8 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
+@@ -225,10 +283,8 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
              TabKey::Tab("Handout Master") => handout_master(app, row),
              TabKey::Tab("Notes Master") => notes_master(app, row),
              TabKey::File | TabKey::Tab(_) => {}
@@ -857,7 +970,7 @@ index 884254f..1c6f1d0 100644
      if let Some(pick) = pick {
          if pick.remove {
              let _ = qat::command(app, &json!({"remove": pick.id, "params": pick.params}));
-@@ -350,3 +386,25 @@ mod feature_name_tests {
+@@ -350,3 +406,25 @@ mod feature_name_tests {
          assert_eq!(h.state().ui.tab, saved, "display words must not replace the saved key");
      }
  }
@@ -1091,10 +1204,10 @@ index 04d4460..65e621d 100644
          let _ = app.run("view.dark", json!({}));
      }
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 65d1e0e..1f6f6be 100644
+index 65d1e0e..d684584 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
-@@ -1,6 +1,18 @@
+@@ -1,6 +1,35 @@
  /// The browser-owned connection to the presenter window.
  #[derive(Default)]
  pub struct Services {
@@ -1106,12 +1219,29 @@ index 65d1e0e..1f6f6be 100644
      pub presenter: Option<Box<dyn craft::web_host::link::WindowLink>>,
  }
 +
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct TaOfficeDocument {
++    pub id: String,
++    pub title: String,
++    pub active: bool,
++    pub dirty: bool,
++}
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct TaOfficeWorkspace {
++    pub documents: Vec<TaOfficeDocument>,
++    pub can_close: bool,
++    pub can_switch: bool,
++}
++
 +pub struct TaOfficeHost {
 +    pub save: Box<dyn Fn(&str, &[u8], bool, u64, u64) -> Result<(), String>>,
 +    pub export_pdf: Box<dyn Fn(&str, &[u8]) -> Result<(), String>>,
 +    pub draft: Box<dyn Fn(&str, &[u8], u64, u64) -> Result<(), String>>,
 +    pub state: Box<dyn Fn(u64, u64, bool)>,
 +    pub recovery: Box<dyn Fn(&str, bool) -> bool>,
++    pub close: Box<dyn Fn() -> bool>,
++    pub switch: Box<dyn Fn(&str) -> bool>,
 +}
 diff --git a/crates/ui-egui/src/show/tests.rs b/crates/ui-egui/src/show/tests.rs
 index d4bb0a0..72e3ffa 100644

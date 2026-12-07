@@ -10,6 +10,9 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
     const api = () => window.pdfcraft;
     let ready, activeKey, queue = Promise.resolve();
     const started = new Promise((done) => { ready = done; });
+    window.addEventListener("focus", () => {
+      if (document.activeElement === document.body) canvas.focus({ preventScroll: true });
+    });
     const ids = new Map();
     const locked = new Map();
     const models = new Map();
@@ -68,6 +71,14 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
         await applyCraftLanguage("pdfcraft", api(), data.languages);
         return;
       }
+      if (data.type === "documents") {
+        await api().request("taoffice.workspaceDocuments", {
+          documents: Array.isArray(data.documents) ? data.documents : [],
+          canClose: data.canClose === true,
+          canSwitch: data.canSwitch === true,
+        });
+        return;
+      }
       const command = (name, doc, options) => api().request("taoffice." + name, { doc, ...options });
       if (data.type === "open") return open(data.key, data);
       if (data.type === "unlock") {
@@ -103,7 +114,12 @@ export function connectPdfWorkspace(init, openWorkspacePdf) {
         await command(data.type, data.doc, data.type === "save" ? { copy: data.copy === true } : undefined);
         if (data.type === "activate") {
           activeKey = data.key;
-          enableDocumentOpen(data.canOpen);
+          enableDocumentOpen({ open: data.canOpen, close: data.canClose, switch: data.canSwitch });
+          await api().request("taoffice.workspaceDocuments", {
+            documents: Array.isArray(data.documents) ? data.documents : [],
+            canClose: data.canClose === true,
+            canSwitch: data.canSwitch === true,
+          });
         }
       }
     }

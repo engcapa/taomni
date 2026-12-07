@@ -12,7 +12,12 @@ import { recoveryDraftName, writeRecoveryDraft } from "../lib/notepad/persistenc
 import { useNotepadPreferences } from "./notepadPreferences";
 import { useNotepadStore } from "./notepadStore";
 
-export interface ViewerCloseRequest { paths: string[]; proceed: () => void; cancel?: () => void }
+export interface ViewerCloseRequest {
+  paths: string[];
+  proceed: () => void;
+  cancel?: () => void;
+  returnFocus?: HTMLElement | null;
+}
 export interface ModuleDocumentCloseSave {
   handOffConflict: () => boolean;
 }

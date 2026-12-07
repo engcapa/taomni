@@ -335,3 +335,44 @@ it("keeps the presentation revision and close guard through PDF export, cancella
   expect(phase()).toBe("dirty");
   expect(sent.mock.calls.some(([message]) => message.type === "saveAck")).toBe(false);
 });
+
+it("syncs workspace documents without restarting and routes close and switch requests only while active", async () => {
+  const closeDocument = vi.fn();
+  const switchDocument = vi.fn();
+  const source = {
+    extension: "pptx",
+    name: "first.pptx",
+    readOnly: true,
+    closeDocument,
+    switchDocument,
+  };
+  const initialDocs = [{ id: "tab-1", title: "first.pptx", active: true, dirty: false }];
+  const updatedDocs = [
+    { id: "tab-1", title: "first.pptx", active: true, dirty: false },
+    { id: "tab-2", title: "second.pptx", active: false, dirty: true },
+  ];
+  const result = render(<Viewer document={source} active workspaceDocuments={initialDocs} />);
+  const frame = result.container.querySelector("iframe");
+  const connect = vi.spyOn(frame.contentWindow, "postMessage").mockImplementation(() => {});
+  window.dispatchEvent(new MessageEvent("message", {
+    source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready",
+  }));
+  const [, , [port]] = connect.mock.calls[0];
+  const receive = (message) => act(async () => { port.postMessage(message); });
+  await receive({ type: "opened" });
+
+  result.rerender(<Viewer document={source} active workspaceDocuments={updatedDocs} />);
+  expect(result.container.querySelector("iframe")).toBe(frame);
+  expect(port.sent).toHaveBeenCalledWith({ type: "documents", documents: updatedDocs });
+
+  await receive({ type: "switchDocument", id: "tab-2" });
+  await receive({ type: "closeDocument", all: false });
+  expect(switchDocument).toHaveBeenCalledWith("tab-2");
+  expect(closeDocument).toHaveBeenCalledWith(frame, false);
+
+  result.rerender(<Viewer document={source} active={false} workspaceDocuments={updatedDocs} />);
+  await receive({ type: "switchDocument", id: "tab-1" });
+  await receive({ type: "closeDocument", all: false });
+  expect(switchDocument).toHaveBeenCalledTimes(1);
+  expect(closeDocument).toHaveBeenCalledTimes(1);
+});

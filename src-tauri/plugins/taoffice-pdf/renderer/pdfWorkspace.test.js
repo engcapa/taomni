@@ -213,7 +213,7 @@ async function openPdf(overrides) {
   await reply(open, 11);
   await reply(await next("activate"));
   return {
-    requests, next, reply, receive, open, source, entry, notify, release,
+    requests, next, reply, receive, open, source, entry, notify, release, port, frame,
     phase: () => surface.firstElementChild.dataset.phase,
     state: (dirty, revision) => receive({ type: "states", docs: [{ key: open.key, dirty, revision }] }),
     deliver: (revision, bytes, copy = false) => receive({ type: "savedBytes", key: open.key, revision, bytes, copy }),
@@ -339,6 +339,31 @@ it("keeps a draft when an edit returns to the old baseline during an original sa
     await reply(await next("saveAck"), true);
     await expect(saved).resolves.toBe(true);
     expect(release).toHaveBeenCalledOnce();
+  } finally {
+    entry.close();
+  }
+});
+
+it("syncs workspace documents and routes close and switch requests for the active PDF tab", async () => {
+  const closeDocument = vi.fn();
+  const switchDocument = vi.fn();
+  const { entry, port, next, reply, frame } = await openPdf({ closeDocument, switchDocument });
+  try {
+    const docs = [
+      { id: "pdf-1", title: "report.pdf", active: true, dirty: false },
+      { id: "pdf-2", title: "other.pdf", active: false, dirty: true },
+    ];
+    entry.documents(docs);
+    const sync = await next("documents");
+    expect(sync).toMatchObject({ type: "documents", documents: docs, canClose: true, canSwitch: true });
+    await reply(sync);
+
+    await port.onmessage({ data: { type: "switchDocument", id: "pdf-2" } });
+    await port.onmessage({ data: { type: "closeDocument", all: false } });
+    await port.onmessage({ data: { type: "closeDocument", all: true } });
+    expect(switchDocument).toHaveBeenCalledWith("pdf-2");
+    expect(closeDocument).toHaveBeenNthCalledWith(1, frame, false);
+    expect(closeDocument).toHaveBeenNthCalledWith(2, frame, true);
   } finally {
     entry.close();
   }

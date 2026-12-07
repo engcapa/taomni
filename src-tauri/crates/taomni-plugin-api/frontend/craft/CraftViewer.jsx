@@ -15,15 +15,18 @@ export function craftViewer(editor) {
   return function DocumentViewer(props) {
     const Compatibility = editor.compatibility;
     if (Compatibility && props.document.extension !== editor.extension) return <Compatibility {...props} />;
-    return <CraftDocument source={props.document} editor={editor} active={props.active} />;
+    return <CraftDocument source={props.document} editor={editor} active={props.active}
+      workspaceDocuments={props.workspaceDocuments} />;
   };
 }
 
-function CraftDocument({ source, editor, active = true }) {
+function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
   const { locale } = i18n.useLocale();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const preferredLanguages = useRef(languages);
   preferredLanguages.current = languages;
+  const currentDocuments = useRef(workspaceDocuments ?? []);
+  currentDocuments.current = workspaceDocuments ?? [];
   const zh = locale === "zh-CN";
   const label = (chinese, english) => zh ? chinese : english;
   const converted = Boolean(editor.convert && ![editor.extension, "docm"].includes(source.extension));
@@ -288,11 +291,17 @@ function CraftDocument({ source, editor, active = true }) {
             .flatMap((family) => ["regular", ...fontPlan.styles].map((style) => `${style}:${family}`)));
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
+            canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
+            documents: currentDocuments.current,
             canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, [wasm, bytes]);
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }
           catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
+        } else if (data.type === "closeDocument" && opened && activePane.current && source.closeDocument) {
+          source.closeDocument(el, data.all === true);
+        } else if (data.type === "switchDocument" && opened && activePane.current && source.switchDocument && typeof data.id === "string") {
+          source.switchDocument(data.id);
         } else if (data.type === "recovery" && opened && activePane.current && drafts) {
           if (data.view === "versions") source.openRecovery?.();
           if (data.view === "drafts") source.openDrafts?.();
@@ -378,6 +387,7 @@ function CraftDocument({ source, editor, active = true }) {
     }
     session.current = {
       language: (value) => port?.postMessage({ type: "language", languages: value }),
+      documents: (value) => port?.postMessage({ type: "documents", documents: value }),
       save,
       saveCopy: async () => (await save(true)) === true,
     };
@@ -403,6 +413,7 @@ function CraftDocument({ source, editor, active = true }) {
   }, [source, editor, converted, retry]);
 
   useEffect(() => { session.current?.language(languages); }, [languages]);
+  useEffect(() => { session.current?.documents(workspaceDocuments ?? []); }, [workspaceDocuments]);
 
   const { phase, message } = status;
   const conflict = saveConflict?.source === source ? saveConflict : null;

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { connectCraft, loadCraftFonts } from "./craftFrame.js";
+import { connectCraftDocumentOpen } from "./craftDocumentOpen.js";
 
 it("shares font requests across groups and loads up to four together", async () => {
   const pending = new Map();
@@ -79,6 +80,54 @@ it("requests the first fonts during WASM startup and registers them before openi
     canvas.remove();
     performance.clearMarks("taoffice-document-font-prefetch");
     performance.clearMarks("taoffice-document-font");
+    postMessage.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("routes workspace close and switch events and syncs workspace documents to Craft", async () => {
+  const port = { postMessage: vi.fn() };
+  const update = connectCraftDocumentOpen(port);
+  const ignoredClose = new CustomEvent("taoffice:close-document", { cancelable: true, detail: { all: false } });
+  expect(window.dispatchEvent(ignoredClose)).toBe(true);
+  expect(port.postMessage).not.toHaveBeenCalled();
+
+  update({ open: true, close: true, switch: true });
+  const closeEvent = new CustomEvent("taoffice:close-document", { cancelable: true, detail: { all: true } });
+  expect(window.dispatchEvent(closeEvent)).toBe(false);
+  const switchEvent = new CustomEvent("taoffice:switch-document", { cancelable: true, detail: { id: "doc-2" } });
+  expect(window.dispatchEvent(switchEvent)).toBe(false);
+  expect(port.postMessage.mock.calls).toEqual([
+    [{ type: "closeDocument", all: true }],
+    [{ type: "switchDocument", id: "doc-2" }],
+  ]);
+
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.dataset.host = "page";
+  const postMessage = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const framePort = { postMessage: vi.fn() };
+  const execute = vi.fn(async () => ({}));
+  vi.stubGlobal("connectCraftDocumentOpen", () => () => {});
+  vi.stubGlobal("wordcraft", { uiInspect: async () => ({ name: "sample.docx" }), docInspect: async () => ({ name: "sample.docx" }), execute });
+  try {
+    connectCraft("wordcraft", async () => {}, null);
+    window.dispatchEvent(new MessageEvent("message", { source: window, data: "taoffice-craft-connect", ports: [framePort] }));
+    const initial = [{ id: "doc-1", title: "sample.docx", active: true, dirty: false }];
+    await framePort.onmessage({ data: {
+      type: "start", name: "sample.docx", bytes: new ArrayBuffer(1), wasm: new ArrayBuffer(1),
+      fontPlan: { families: [], fallbacks: [] }, canClose: true, canSwitch: true, documents: initial,
+    } });
+    canvas.dispatchEvent(new Event("wordcraft:ready"));
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledWith("taoffice.workspaceDocuments", {
+      documents: initial, canClose: true, canSwitch: true,
+    }));
+    const next = [...initial, { id: "doc-2", title: "other.docx", active: false, dirty: true }];
+    await framePort.onmessage({ data: { type: "documents", documents: next } });
+    expect(execute).toHaveBeenLastCalledWith("taoffice.workspaceDocuments", {
+      documents: next, canClose: true, canSwitch: true,
+    });
+  } finally {
+    canvas.remove();
     postMessage.mockRestore();
     vi.unstubAllGlobals();
   }

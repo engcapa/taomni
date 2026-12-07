@@ -67,7 +67,7 @@ function CloseDecision({ request }: { request: ViewerCloseRequest }) {
   useEffect(() => setError(null), [request]);
   const external = request.paths.some((path) => useDocumentStore.getState().documents[documentPathKey(path)]?.external);
   return <Modal title={label("保存未保存的更改？", "Save unsaved changes?")} testId="viewer-close-dialog"
-    initialFocus='[data-testid="viewer-close-cancel"]' onCancel={cancel}
+    initialFocus='[data-testid="viewer-close-cancel"]' returnFocus={request.returnFocus} onCancel={cancel}
     footer={<>
       <Button variant="danger" data-testid="viewer-close-discard" disabled={!!pending} busy={pending === "discard"}
         onClick={() => void persist("discard")}>{label("放弃更改", "Discard changes")}</Button>

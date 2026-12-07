@@ -72,6 +72,7 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
         <WorkspaceToolbarContext.Provider value={workspace !== "notepad" && fileWorkspace === workspace && id === active ? actions : null}>
           <ViewerShell viewer={fileViewer} active={fileWorkspace === workspace && id === active}
             pdfSurface={fileWorkspace === "taoffice-pdf" ? pdfSurface : null}
+            workspaceTab={fileWorkspace && fileWorkspace !== "notepad" ? { id, workspace: fileWorkspace } : undefined}
             host={fileWorkspace === "notepad" ? "notepad" : undefined} />
         </WorkspaceToolbarContext.Provider>
       </div>)}
