@@ -123,6 +123,24 @@ class CraftCanvasTextTests(unittest.TestCase):
                 })
             click_point.assert_called_once_with(ctx, {"x": 145, "y": 115, "action": "double"})
 
+    def test_reopened_form_reads_tinted_field_value_with_secondary_ocr(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            case_dir = Path(directory)
+            ctx = MagicMock(case_dir=case_dir, dry_run=False)
+            ctx.session.execute.return_value = {
+                "left": 0, "top": 0, "right": 800, "bottom": 600,
+                "width": 800, "height": 600,
+            }
+            ctx.session.screenshot.side_effect = lambda path: Image.new("RGB", (800, 600), (213, 226, 245)).save(path)
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", side_effect=["Contact\n", "Protected contact\n"]) as ocr, \
+                 patch("qa_ui_auto.craft_canvas_input.point") as pointer:
+                result = craft_canvas_text.verify(ctx, {"name": "reopened-form", "contains": "Protected contact"})
+            self.assertIn("Protected contact", result)
+            self.assertEqual(ocr.call_count, 2)
+            self.assertTrue(ocr.call_args.args[0][1].endswith(".ink.png"))
+            self.assertEqual((case_dir / "reopened-form.txt").read_text(encoding="utf-8"), "Protected contact\n")
+            pointer.assert_not_called()
+
     def test_verify_supports_regex_pattern_with_backreference(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case_dir = Path(tmp)

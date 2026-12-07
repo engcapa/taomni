@@ -125,6 +125,27 @@ def verify(ctx, args, *, click_text=False):
     scale = 4 if region is not None else 2
     pad = 16 if region is not None else 0
     path = ctx.case_dir / f"{name}.png"
+    report = path.with_suffix(".tsv" if click_text else ".txt")
+
+    def recognize(crop_path, psm):
+        command = ["tesseract", str(crop_path), "stdout", "-l", language, "--psm", psm]
+        if click_text:
+            # Do not depend on an installed tessdata/configs/tsv file.
+            command.extend(["-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0"])
+        return subprocess.check_output(command, encoding="utf-8", timeout=15)
+
+    def read_text(text):
+        if compiled is not None:
+            normalized = " ".join(text.split())
+            if compiled.search(normalized):
+                return f"Matched {pattern_text!r} on the installed editor canvas: {normalized}"
+        elif "".join(expected.split()).casefold() in "".join(text.split()).casefold():
+            return f"Read {expected!r} on the installed editor canvas"
+        return None
+
+    def match(text):
+        return text_center(text, expected, occurrence=occurrence) if click_text else read_text(text)
+
     for attempt in range(3):
         session.screenshot(path)
         with Image.open(path) as image:
@@ -138,51 +159,33 @@ def verify(ctx, args, *, click_text=False):
                 fill = resized.getpixel((0, 0)) if resized.width and resized.height else 255
                 resized = ImageOps.expand(resized, border=pad, fill=fill)
             resized.save(crop)
-        command = ["tesseract", str(crop), "stdout", "-l", language, "--psm", "6" if region is not None else "11"]
-        if click_text:
-            # Explicit config variables avoid depending on external tessdata/configs/tsv
-            # when hosted runners point TESSDATA_PREFIX at pinned .traineddata files.
-            command.extend(["-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0"])
-        text = subprocess.check_output(command, encoding="utf-8", timeout=15)
-        path.with_suffix(".tsv" if click_text else ".txt").write_text(text, encoding="utf-8")
-        if click_text:
-            location = text_center(text, expected, occurrence=occurrence)
-            if not location:
-                # Secondary OCR pass: sparse mode avoids merging menu columns with
-                # adjacent ribbon text; high-contrast ink binarization removes tinted
-                # PDF form-field fills/borders that cause Tesseract to skip field values.
-                if region is not None:
-                    fallback_crop = crop
-                    fallback_psm = "11"
-                else:
-                    fallback_crop = path.with_suffix(".ink.png")
-                    ink = sample.convert("L").point(lambda p: 0 if p < 110 else 255)
-                    ink.resize((ink.width * scale, ink.height * scale), Image.Resampling.LANCZOS).save(fallback_crop)
-                    fallback_psm = "11"
-                fallback_cmd = [
-                    "tesseract", str(fallback_crop), "stdout", "-l", language, "--psm", fallback_psm,
-                    "-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0",
-                ]
-                fallback_text = subprocess.check_output(fallback_cmd, encoding="utf-8", timeout=15)
-                location = text_center(fallback_text, expected, occurrence=occurrence)
-                if location:
-                    text = fallback_text
-                    path.with_suffix(".tsv").write_text(text, encoding="utf-8")
-            if location:
-                from .craft_canvas_input import point
-                x, y = location
-                point_args = {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)),
-                              "y": round(top - bounds["top"] + (y - pad) / (sy * scale))}
-                if action != "click":
-                    point_args["action"] = action
-                point(ctx, point_args)
-                return f"Clicked {expected!r} on the installed editor canvas"
-        elif compiled is not None:
-            normalized = " ".join(text.split())
-            if compiled.search(normalized):
-                return f"Matched {pattern_text!r} on the installed editor canvas: {normalized}"
-        elif "".join(expected.split()).casefold() in "".join(text.split()).casefold():
-            return f"Read {expected!r} on the installed editor canvas"
+        text = recognize(crop, "6" if region is not None else "11")
+        report.write_text(text, encoding="utf-8")
+        found = match(text)
+        if found is None:
+            # Sparse OCR on a crop avoids joining adjacent labels. For the
+            # whole frame, remove tinted fills so form values remain legible.
+            fallback_crop = crop
+            if region is None:
+                fallback_crop = path.with_suffix(".ink.png")
+                ink = sample.convert("L").point(lambda value: 0 if value < 110 else 255)
+                ink.resize((ink.width * scale, ink.height * scale), Image.Resampling.LANCZOS).save(fallback_crop)
+            fallback_text = recognize(fallback_crop, "11")
+            found = match(fallback_text)
+            if found is not None:
+                report.write_text(fallback_text, encoding="utf-8")
+        if found is not None:
+            if not click_text:
+                return found
+            from .craft_canvas_input import point
+
+            x, y = found
+            point_args = {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)),
+                          "y": round(top - bounds["top"] + (y - pad) / (sy * scale))}
+            if action != "click":
+                point_args["action"] = action
+            point(ctx, point_args)
+            return f"Clicked {expected!r} on the installed editor canvas"
         if attempt < 2:
             time.sleep(0.25)
     if click_text:
