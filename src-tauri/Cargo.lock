@@ -11891,10 +11891,11 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-taoffice-project"
-version = "0.6.7"
+version = "0.6.8"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "libc",
  "mpxj-rs",
  "quick-xml 0.42.0",
  "serde",

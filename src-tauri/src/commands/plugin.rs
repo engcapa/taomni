@@ -520,6 +520,10 @@ pub(super) fn handles(command: &str) -> bool {
             | "plugin_refresh"
             | "plugin_invoke"
             | "plugin_cancel_request"
+            | "plugin_transfer_stage_document"
+            | "plugin_transfer_write_binary"
+            | "plugin_transfer_read_binary"
+            | "plugin_transfer_release"
             | "plugin_download_start"
             | "plugin_download_status"
             | "plugin_download_cancel"
@@ -554,6 +558,10 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::plugin::plugin_refresh,
         crate::commands::plugin::plugin_invoke,
         crate::commands::plugin::plugin_cancel_request,
+        crate::commands::plugin_transfer::plugin_transfer_stage_document,
+        crate::commands::plugin_transfer::plugin_transfer_write_binary,
+        crate::commands::plugin_transfer::plugin_transfer_read_binary,
+        crate::commands::plugin_transfer::plugin_transfer_release,
         crate::commands::plugin::plugin_download_start,
         crate::commands::plugin::plugin_download_status,
         crate::commands::plugin::plugin_download_cancel,

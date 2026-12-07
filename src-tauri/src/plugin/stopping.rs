@@ -104,6 +104,7 @@ impl PluginRegistry {
             .get(slug)
             .cloned();
         let Some(runtime) = runtime else {
+            super::transfer::clear_for_plugin(slug, self.root());
             return Ok(());
         };
         let mut process = loop {
@@ -136,6 +137,7 @@ impl PluginRegistry {
         {
             hosts.remove(slug);
         }
+        super::transfer::clear_for_plugin(slug, self.root());
         Ok(())
     }
 

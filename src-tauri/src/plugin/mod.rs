@@ -46,6 +46,7 @@ pub(crate) use snapshots::HostSnapshot;
 mod stopping;
 #[cfg(test)]
 pub(crate) mod test_services;
+pub(crate) mod transfer;
 mod uninstallation;
 mod vault_lifecycle;
 pub mod verify;

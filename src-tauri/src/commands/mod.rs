@@ -34,6 +34,7 @@ mod plugin;
 mod plugin_marketplace;
 mod plugin_network;
 mod plugin_rates;
+mod plugin_transfer;
 mod proxy;
 mod rdp;
 mod screenshot;

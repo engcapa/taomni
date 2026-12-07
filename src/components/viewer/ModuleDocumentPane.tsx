@@ -10,6 +10,7 @@ import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
 import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
 import { useModuleMarketplaceStore } from "../../stores/moduleMarketplaceStore";
 import { openSettingsSection } from "../../lib/settingsNavigation";
+import { releasePluginTransfer, stagePluginDocumentTransfer } from "../../lib/ipc/plugin";
 import { getAppPlatform, isTauriRuntime, type AppPlatform } from "../../lib/runtime";
 import { basename, sftpOpenPath } from "../../lib/sftp";
 import { moduleCopyExtensions, openDocumentMedia, readModuleDocument, saveModuleDocumentCopy, selectModuleDocumentPicture, selectModuleProjectWorkbook, type MediaSourceLease, type ModuleSaveCopyOptions } from "../../lib/openFile/mediaStream";
@@ -51,6 +52,7 @@ export interface ModuleDocumentInput {
     readOnly: boolean;
     maxOpenBytes?: number;
     read: () => Promise<Blob>;
+    stageTransferInput?: () => Promise<{ token: string; size: number; release: () => void }>;
     readOriginal?: () => Promise<Blob>;
     openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
     closeDocument?: (trigger: HTMLIFrameElement, all?: boolean) => void;
@@ -164,6 +166,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
     };
     const leases = new Set<MediaSourceLease>();
     const drafts = new Set<() => void>();
+    const transfers = new Set<string>();
     let editLease: DocumentEditLease | undefined;
     const trackDraft = readOnly ? undefined : (draft: Omit<ModuleDocumentDraft, "path">) => {
       ensureCurrent();
@@ -290,6 +293,22 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
             ensureCurrent();
             return data;
           },
+          stageTransferInput: slug === "taoffice-project" && isTauriRuntime() ? async () => {
+            ensureCurrent();
+            const staged = await stagePluginDocumentTransfer(path, slug, version, maxBytes);
+            try { ensureCurrent(); } catch (error) {
+              void releasePluginTransfer(slug, staged.token).catch(() => {});
+              throw error;
+            }
+            transfers.add(staged.token);
+            return {
+              token: staged.token,
+              size: staged.size,
+              release: () => {
+                if (transfers.delete(staged.token)) void releasePluginTransfer(slug, staged.token).catch(() => {});
+              },
+            };
+          } : undefined,
         },
       });
     };
@@ -301,6 +320,8 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
       leases.clear();
       for (const release of drafts) release();
       drafts.clear();
+      for (const token of transfers) void releasePluginTransfer(slug, token).catch(() => {});
+      transfers.clear();
     };
   }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, workspaceTabId, workspaceScope, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
 
