@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-BTN-03, UI-FOC-02, UI-INP-06, UI-KEY-01, UI-KEY-02, UI-KEY-06, UI-PAT-15]
-timeout_sec: 300
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document

@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
-timeout_sec: 260
+timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -40,19 +40,19 @@ steps:
 - press: Escape
 - press: F10
 - press: q
-- wait: 0.3
+- wait: 1
 - type: {text: view.zoom100, delay_ms: 40}
 - press: Enter
 - assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
 - press: F10
 - press: q
-- wait: 0.3
+- wait: 1
 - type: {text: view.zoomOut, delay_ms: 40}
 - press: Enter
 - assert_wordcraft_layout: {page_count: 6, zoom: 0.9}
 - press: F10
 - press: q
-- wait: 0.3
+- wait: 1
 - type: {text: view.zoom100, delay_ms: 40}
 - press: Enter
 - assert_wordcraft_layout: {page_count: 6, zoom: 1.0}

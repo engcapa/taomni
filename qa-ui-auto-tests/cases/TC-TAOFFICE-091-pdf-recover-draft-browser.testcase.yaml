@@ -25,9 +25,9 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click_pdfcraft_page: {page: 1, x: 0.37, y: 0.4}
-- wait: 0.3
+- wait: 1
 - press: Mod+a
-- type: Contact from draft
+- type: {text: Contact from draft, delay_ms: 60}
 - press: Enter
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}

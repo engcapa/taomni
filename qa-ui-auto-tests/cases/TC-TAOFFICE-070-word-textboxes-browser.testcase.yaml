@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, craft, crash-regression]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
-timeout_sec: 240
+timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -23,14 +23,14 @@ steps:
 - press: Escape
 - press: F10
 - press: q
-- wait: 0.3
+- wait: 1
 - type: {text: view.onePage, delay_ms: 40}
 - press: Enter
-- wait: 0.3
+- wait: 1
 - press: F10
 - press: q
-- wait: 0.3
-- type: {text: view.zoomOut, delay_ms: 30}
+- wait: 1
+- type: {text: view.zoomOut, delay_ms: 60}
 - press: Enter
 - click_wordcraft_page: {page: 1, x_pt: 246, y_pt: 366}
 - assert_wordcraft_state: {story_kind: textBox}

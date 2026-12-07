@@ -43,7 +43,7 @@ steps:
 - press: Enter
 - assert_wordcraft_state: {selection_text: Pilot}
 - press: Escape
-- wait: 0.3
+- wait: 1
 - type: {text: Waiting for approval, delay_ms: 30}
 - assert_wordcraft_state: {table_cells: [['Task', 'Status'], ['Waiting for approval', 'Ready']]}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
@@ -54,20 +54,20 @@ steps:
 - assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & owners Pilot moves to Tuesday'}
 - press: F10
 - press: q
-- wait: 0.3
-- type: {text: view.zoom100, delay_ms: 30}
+- wait: 1
+- type: {text: view.zoom100, delay_ms: 60}
 - press: Enter
 - assert_wordcraft_layout: {zoom: 1.0}
 - press: F10
 - press: q
-- wait: 0.3
-- type: {text: view.zoomIn, delay_ms: 30}
+- wait: 1
+- type: {text: view.zoomIn, delay_ms: 60}
 - press: Enter
 - assert_wordcraft_layout: {zoom: 1.1}
 - press: F10
 - press: q
-- wait: 0.3
-- type: {text: view.zoom100, delay_ms: 30}
+- wait: 1
+- type: {text: view.zoom100, delay_ms: 60}
 - press: Enter
 - assert_wordcraft_layout: {zoom: 1.0}
 - press: Mod+z

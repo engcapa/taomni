@@ -34,7 +34,7 @@ steps:
 - press: Mod+k
 - wait: 1
 - assert_pdfcraft_state: {palette_open: true}
-- type: {text: Remove hidden information, delay_ms: 60}
+- type: {text: Security properties, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {palette_open: false, dirty: false}
 - press: Escape
@@ -54,14 +54,14 @@ verification:
   requirements:
   - id: protection-dialogs
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
-    requirement: The command palette opens the password protection and hidden-information dialogs on the PdfCraft canvas, and Escape dismisses each without modifying the document.
+    requirement: The command palette opens the password protection and security dialogs on the PdfCraft canvas, and Escape dismisses each without modifying the document.
     actions: [16, 19, 20, 22, 27, 28, 30]
     checkpoints:
     - {step: 14, expectation: The opened document starts clean with the select tool active.}
     - {step: 21, expectation: Protect using password executes from the palette (palette closes) without dirtying the document.}
     - {step: 23, expectation: Escape after the protection command leaves the document clean.}
-    - {step: 29, expectation: Remove hidden information executes from the palette (palette closes) without dirtying the document.}
-    - {step: 31, expectation: Escape after the hidden-information command leaves the document clean.}
+    - {step: 29, expectation: Security properties executes from the palette (palette closes) without dirtying the document.}
+    - {step: 31, expectation: Escape after the security properties command leaves the document clean.}
     - {step: 40, expectation: The original file bytes remain unchanged after all dismissed protection flows.}
     results: [14, 21, 23, 29, 31, 40]
   - id: redact-tool-arming

@@ -28,7 +28,7 @@ steps:
 - type: {text: Last Slide, delay_ms: 20}
 - press: Enter
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
-- dblclick: {selector: *frame, position: {x: 430, y: 690}}
+- dblclick: {selector: *frame, position: {x: 430, y: 665}}
 - press: Mod+a
 - type: Retained speaker notes
 - assert_deckcraft_slide: {notes: Retained speaker notes}

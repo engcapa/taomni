@@ -25,6 +25,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_pdfcraft_state: {page_count: 2, page: 1, dirty: false}
 - click: '[data-testid="taoffice-craft"] iframe'
+- press: Escape
 - press: Mod+k
 - wait: 1
 - assert_pdfcraft_state: {palette_open: true}
@@ -39,11 +40,6 @@ steps:
 - type: {text: Split document, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {dialog_open: true}
-- press: Tab
-- press: Tab
-- press: Tab
-- press: Tab
-- press: Tab
 - assert_download:
     key: Enter
     filename: order-form (page 1).pdf
@@ -59,16 +55,16 @@ verification:
   - id: split-and-return
     ui_standard: [UI-BTN-03, UI-DLG-06, UI-PAT-15, UI-FBK-02]
     requirement: The split dialog can be cancelled without moving pages; confirming it downloads one-page parts while the current document and the source file stay unchanged.
-    actions: [16, 20, 22, 28, 35]
+    actions: [17, 21, 23, 29, 31]
     checkpoints:
     - {step: 14, expectation: The opened document starts clean with both pages.}
-    - {step: 21, expectation: Split document opens its dialog over the intact two-page document.}
-    - {step: 23, expectation: Escape closes the dialog with both pages still present and the document clean.}
-    - {step: 29, expectation: The split dialog reopens for confirmation.}
-    - {step: 35, expectation: Independent PDF readback finds only page one (with its Contact field) in the first downloaded part.}
-    - {step: 36, expectation: The current document still holds both pages and stays clean after splitting.}
-    - {step: 37, expectation: The source file retains its original digest.}
-    results: [14, 21, 23, 29, 35, 36, 37]
+    - {step: 22, expectation: Split document opens its dialog over the intact two-page document.}
+    - {step: 24, expectation: Escape closes the dialog with both pages still present and the document clean.}
+    - {step: 30, expectation: The split dialog reopens for confirmation.}
+    - {step: 31, expectation: Independent PDF readback finds only page one (with its Contact field) in the first downloaded part.}
+    - {step: 32, expectation: The current document still holds both pages and stays clean after splitting.}
+    - {step: 33, expectation: The source file retains its original digest.}
+    results: [14, 22, 24, 30, 31, 32, 33]
   visual:
   - {check: Split dialog over the document, method: automated, reason: The case observes the dialog state and reads the downloaded part independently.}
   native:

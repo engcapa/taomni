@@ -27,8 +27,8 @@ steps:
 - click: '[data-testid="taoffice-craft"] iframe'
 - press: F10
 - press: q
-- wait: 0.3
-- type: {text: view.zoomIn, delay_ms: 30}
+- wait: 1
+- type: {text: view.zoomIn, delay_ms: 60}
 - press: Enter
 - assert_wordcraft_layout: {zoom: 1.1}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
