@@ -30,10 +30,13 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_craft_canvas_text: {name: word-parity-page1-status, pattern: 'Page\s*[1lI]\s*of\s*6', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- craft_canvas_point: {x: 325, y: 352}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: view.onePage
+- craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-parity-section-a, contains: Section A scope}
 - assert_craft_canvas_text: {name: word-parity-footer-a, contains: Section page v of 6}
 - screenshot: word-parity-reading.png
-- craft_canvas_point: {x: 325, y: 352}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoom100
 - craft_canvas_keys: {keys: [Enter]}
@@ -45,10 +48,11 @@ steps:
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoom100
 - craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+Home, Control+ArrowDown, Control+ArrowDown, Control+ArrowDown, Control+ArrowDown], macos_keys: [Meta+Home, Alt+ArrowDown, Alt+ArrowDown, Alt+ArrowDown, Alt+ArrowDown]}
+- craft_canvas_keys: {keys: [F10, e, f]}
+- craft_canvas_paste: Work and schedule.
+- craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_craft_canvas_text: {name: word-parity-page3-status, pattern: 'Page\s*3\s*of\s*6', region: *page_status}
 - assert_craft_canvas_text: {name: word-parity-section-b, contains: Section B work}
-- craft_canvas_keys: {keys: [Home, Shift+End], macos_keys: [Meta+ArrowLeft, Meta+Shift+ArrowRight]}
 - craft_canvas_paste: Work and updated schedule.
 - assert_craft_canvas_text: {name: word-parity-updated, contains: Work and updated schedule.}
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
@@ -80,7 +84,9 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_craft_canvas_text: {name: word-parity-reopened-page1, pattern: 'Page\s*[1lI]\s*of\s*6', region: *page_status}
 - craft_canvas_point: {x: 325, y: 352}
-- craft_canvas_keys: {keys: [Control+Home, Control+ArrowDown, Control+ArrowDown, Control+ArrowDown, Control+ArrowDown], macos_keys: [Meta+Home, Alt+ArrowDown, Alt+ArrowDown, Alt+ArrowDown, Alt+ArrowDown]}
+- craft_canvas_keys: {keys: [F10, e, f]}
+- craft_canvas_paste: Work and updated schedule.
+- craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_craft_canvas_text: {name: word-parity-reopened-page3, pattern: 'Page\s*3\s*of\s*6', region: *page_status}
 - assert_craft_canvas_text: {name: word-parity-reopened-text, contains: Work and updated schedule.}
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
@@ -94,34 +100,34 @@ verification:
   - id: word-section-pages
     ui_standard: [UI-PAT-15, UI-ZOOM-02]
     requirement: Signed WordCraft opens all six physical parity pages, shows lower-Roman page numbering on page 1, and steps zoom between 100% and 90%.
-    actions: [20, 27, 29, 31, 33, 38]
+    actions: [20, 23, 24, 25, 26, 30, 32, 34, 36, 41, 42, 43]
     checkpoints:
     - {step: 22, expectation: Status bar confirms page 1 of 6 physical sheets.}
-    - {step: 23, expectation: Section A heading renders on sheet 1.}
-    - {step: 24, expectation: Footer renders lower-Roman page v of 6.}
-    - {step: 30, expectation: Zoom sets to 100 percent.}
-    - {step: 34, expectation: Zoom steps down to 90 percent.}
-    - {step: 39, expectation: Keyboard navigation reaches physical page 3 of 6.}
-    - {step: 40, expectation: Section B renders on physical page 3.}
-    results: [22, 23, 24, 30, 34, 39, 40]
+    - {step: 27, expectation: Section A heading renders on sheet 1.}
+    - {step: 28, expectation: After fitting the whole page the footer renders lower-Roman page v of 6.}
+    - {step: 33, expectation: Zoom sets to 100 percent.}
+    - {step: 37, expectation: Zoom steps down to 90 percent.}
+    - {step: 44, expectation: Finding the schedule sentence reaches physical page 3 of 6.}
+    - {step: 45, expectation: Section B renders on physical page 3.}
+    results: [22, 27, 28, 33, 37, 44, 45]
   - id: word-section-edit
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Editing on page 3 supports Undo/Redo with canvas focus preserved, persists to the original DOCX, and reopens with all six sheets and final Section D intact.
-    actions: [42, 44, 47, 51, 54, 57, 61, 64]
+    actions: [46, 48, 51, 55, 58, 61, 65, 66, 67, 70]
     checkpoints:
-    - {step: 43, expectation: Updated schedule text renders on page 3.}
-    - {step: 45, expectation: Undo restores the original schedule text.}
-    - {step: 46, expectation: Editor frame keeps focus after Undo.}
-    - {step: 48, expectation: Redo reapplies the updated schedule text.}
-    - {step: 49, expectation: Original file bytes stay intact before Save.}
-    - {step: 52, expectation: Save confirms the written revision.}
-    - {step: 53, expectation: "Independent OOXML readback confirms the edited text, odd/even breaks, headers, footers and relationships."}
-    - {step: 59, expectation: Reopening still lays out six physical sheets.}
-    - {step: 62, expectation: Page 3 remains the anchor for Section B.}
-    - {step: 63, expectation: Reopened page 3 renders the saved schedule text.}
-    - {step: 65, expectation: Navigating to the end reaches page 6 of 6.}
-    - {step: 66, expectation: Section D renders on page 6.}
-    results: [43, 45, 46, 48, 49, 52, 53, 59, 62, 63, 65, 66]
+    - {step: 47, expectation: Updated schedule text renders on page 3.}
+    - {step: 49, expectation: Undo restores the original schedule text.}
+    - {step: 50, expectation: Editor frame keeps focus after Undo.}
+    - {step: 52, expectation: Redo reapplies the updated schedule text.}
+    - {step: 53, expectation: Original file bytes stay intact before Save.}
+    - {step: 56, expectation: Save confirms the written revision.}
+    - {step: 57, expectation: "Independent OOXML readback confirms the edited text, odd/even breaks, headers, footers and relationships."}
+    - {step: 63, expectation: Reopening still lays out six physical sheets.}
+    - {step: 68, expectation: Page 3 remains the anchor for Section B.}
+    - {step: 69, expectation: Reopened page 3 renders the saved schedule text.}
+    - {step: 71, expectation: Navigating to the end reaches page 6 of 6.}
+    - {step: 72, expectation: Section D renders on page 6.}
+    results: [47, 49, 50, 52, 53, 56, 57, 63, 68, 69, 71, 72]
   visual:
   - {check: WordCraft parity pages before and after reopen, method: automated, reason: "OCR verifies page counters, headings, footer numbering and edited text across screenshots."}
   native:

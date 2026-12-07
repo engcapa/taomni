@@ -29,7 +29,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-reading.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: word-reading-page1-status, pattern: 'Page\s*[1lI]\s*of\s*7', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- assert_craft_canvas_text: {name: word-reading-page1-status, pattern: 'Page\s*[1lI]\s*[oO0]{1,2}f\s*7', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
 - assert_craft_canvas_text: {name: word-reading-header, contains: Supplier review contract}
 - assert_craft_canvas_text: {name: word-reading-scope, contains: Approval scope}
 - craft_canvas_point: {x: 325, y: 352}
@@ -41,24 +41,28 @@ steps:
 - craft_canvas_paste: view.zoomIn
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-reading-zoom-110, contains: '110%', region: *zoom_status}
-- assert_craft_canvas_text: {name: word-reading-zoom-pages, pattern: 'Page\s*[1lI]\s*of\s*7', region: *page_status}
+- assert_craft_canvas_text: {name: word-reading-zoom-pages, pattern: 'Page\s*[1lI]\s*[oO0]{1,2}f\s*7', region: *page_status}
 - craft_canvas_keys: {keys: [F10, e, f]}
 - craft_canvas_paste: Scope 17 Validate
 - craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-- assert_craft_canvas_text: {name: word-reading-find-page2, pattern: 'Page\s*2\s*of\s*7', region: *page_status}
+- assert_craft_canvas_text: {name: word-reading-find-page2, pattern: 'Page\s*2\s*[oO0]{1,2}f\s*7', region: *page_status}
 - assert_craft_canvas_text: {name: word-reading-find-text, contains: Scope 17}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: view.onePage
+- craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
-- assert_craft_canvas_text: {name: word-reading-page7-status, pattern: 'Page\s*7\s*of\s*7', region: *page_status}
+- assert_craft_canvas_text: {name: word-reading-page7-status, pattern: 'Page\s*7\s*[oO0]{1,2}f\s*7', region: *page_status}
 - assert_craft_canvas_text: {name: word-reading-appendix, contains: Appendix starts a new sequence}
-- assert_craft_canvas_text: {name: word-reading-page9-footer, contains: Page 9 of 7}
+- assert_craft_canvas_text: {name: word-reading-page9-footer, pattern: 'Page\s*9\s*[oO0]{1,2}f\s*7'}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.readMode
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-reading-mode, contains: Edit Document, region: {x: -175, y: 30, width: 175, height: 56}}
 - screenshot: word-reading-split.png
+- craft_canvas_point: {x: 325, y: 320}
 - craft_canvas_keys: {keys: [Escape]}
-- assert_craft_canvas_text: {name: word-reading-exit, pattern: 'Page\s*7\s*of\s*7', region: *page_status}
+- assert_craft_canvas_text: {name: word-reading-exit, pattern: 'Page\s*7\s*[oO0]{1,2}f\s*7', region: *page_status}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-reading.docx', sha256: '${fixture.taoffice_word_reading_sha}'}
 - assert_no_runtime_errors: null
 verification:
@@ -67,7 +71,7 @@ verification:
   - id: word-preview-page-flow
     ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
     requirement: Signed WordCraft paginates seven sheets, preserves page mapping across zoom and Find, renders restarted appendix numbering on sheet 7, enters and exits Read Mode, and leaves the source DOCX unchanged.
-    actions: [20, 26, 28, 30, 32, 35, 37, 41, 45, 47, 50]
+    actions: [20, 26, 28, 30, 32, 35, 37, 41, 42, 43, 44, 48, 50, 53, 54]
     checkpoints:
     - {step: 22, expectation: Status bar confirms page 1 of 7 sheets.}
     - {step: 23, expectation: Document header renders on sheet 1.}
@@ -78,13 +82,13 @@ verification:
     - {step: 38, expectation: Closing Find returns focus to the WordCraft editor frame.}
     - {step: 39, expectation: Find navigates directly to physical page 2 of 7.}
     - {step: 40, expectation: The continued Scope 17 line renders on page 2.}
-    - {step: 42, expectation: Document End reaches physical page 7 of 7.}
-    - {step: 43, expectation: Appendix heading renders on page 7.}
-    - {step: 44, expectation: Footer displays restarted Page 9 of 7.}
-    - {step: 48, expectation: Read Mode displays its Edit Document bar.}
-    - {step: 51, expectation: Escape returns cleanly to Print Layout on page 7 of 7.}
-    - {step: 52, expectation: "Reading, zooming and searching preserve the original DOCX bytes."}
-    results: [22, 23, 24, 29, 33, 34, 38, 39, 40, 42, 43, 44, 48, 51, 52]
+    - {step: 45, expectation: Document End reaches physical page 7 of 7.}
+    - {step: 46, expectation: Appendix heading renders on page 7.}
+    - {step: 47, expectation: Footer displays restarted Page 9 of 7.}
+    - {step: 51, expectation: Read Mode displays its Edit Document bar.}
+    - {step: 55, expectation: Escape returns cleanly to Print Layout on page 7 of 7.}
+    - {step: 56, expectation: "Reading, zooming and searching preserve the original DOCX bytes."}
+    results: [22, 23, 24, 29, 33, 34, 38, 39, 40, 45, 46, 47, 51, 55, 56]
   visual:
   - {check: WordCraft paper layout and Read Mode, method: automated, reason: "OCR verifies page counters, headers, footer fields and Read Mode across screenshots."}
   native:

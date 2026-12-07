@@ -29,6 +29,10 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 325, y: 325}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: view.onePage
+- craft_canvas_keys: {keys: [Enter]}
 - click_craft_canvas_text: {name: word-body-textbox-select, contains: Body textbox note}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '正文合同备注'
@@ -63,6 +67,10 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 325, y: 325}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: view.onePage
+- craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-reopened-body-textbox, contains: '正文合同备注', language: chi_sim}
 - assert_craft_canvas_text: {name: word-reopened-header-textbox, contains: '页眉合同备注', language: chi_sim}
 - assert_craft_canvas_text: {name: word-reopened-separate-textbox, contains: Separate textbox note}
@@ -73,25 +81,25 @@ verification:
   requirements:
   - id: edit-page-and-header-boxes
     ui_standard: [UI-FOC-02, UI-PAT-15]
-    requirement: Clicking the body box and double-clicking into the header edit their respective text boxes while keeping keyboard focus on the WordCraft frame.
-    actions: [22, 24, 26, 27, 29, 30, 32, 33]
+    requirement: Fitting the page brings the boxes into view. Clicking the body box and double-clicking into the header edit their respective text boxes while keeping keyboard focus on the WordCraft frame.
+    actions: [22, 23, 24, 25, 26, 28, 30, 31, 33, 34, 36, 37]
     checkpoints:
-    - {step: 25, expectation: Editing the body box marks the document tab dirty.}
-    - {step: 28, expectation: Returning to the body preserves WordCraft frame focus.}
-    - {step: 37, expectation: Both edits are written into their respective DOCX stories.}
-    results: [25, 28, 37]
+    - {step: 29, expectation: Editing the body box marks the document tab dirty.}
+    - {step: 32, expectation: Returning to the body preserves WordCraft frame focus.}
+    - {step: 41, expectation: Both edits are written into their respective DOCX stories.}
+    results: [29, 32, 41]
   - id: saved-textbox-contents
     ui_standard: [UI-KEY-02, UI-FBK-03]
     requirement: The original remains byte-identical until Save. Independent package inspection and reopening confirm both edited boxes and the untouched neighbor.
-    actions: [35, 38, 41]
+    actions: [39, 42, 45, 47, 48, 49, 50]
     checkpoints:
-    - {step: 34, expectation: Unsaved edits leave the original byte digest intact.}
-    - {step: 36, expectation: Saving through the platform shortcut acknowledges the saved state.}
-    - {step: 37, expectation: "Independent OOXML readback finds the updated body and header text boxes and preserves their anchor geometry, the separate box, the table and relationships."}
-    - {step: 43, expectation: The reopened canvas renders the updated Chinese body text box.}
-    - {step: 44, expectation: The reopened canvas renders the updated Chinese header text box.}
-    - {step: 45, expectation: The unrelated separate text box remains visible.}
-    results: [34, 36, 37, 43, 44, 45]
+    - {step: 38, expectation: Unsaved edits leave the original byte digest intact.}
+    - {step: 40, expectation: Saving through the platform shortcut acknowledges the saved state.}
+    - {step: 41, expectation: "Independent OOXML readback finds the updated body and header text boxes and preserves their anchor geometry, the separate box, the table and relationships."}
+    - {step: 51, expectation: The reopened canvas renders the updated Chinese body text box.}
+    - {step: 52, expectation: The reopened canvas renders the updated Chinese header text box.}
+    - {step: 53, expectation: The unrelated separate text box remains visible.}
+    results: [38, 40, 41, 51, 52, 53]
   visual:
   - {check: Body and header text boxes render after saving, method: automated, reason: OCR verifies all three text boxes on the reopened canvas and captures the page.}
   native:

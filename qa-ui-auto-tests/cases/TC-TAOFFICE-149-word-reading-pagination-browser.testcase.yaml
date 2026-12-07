@@ -53,6 +53,7 @@ steps:
 - press: Enter
 - assert_wordcraft_view: reading
 - screenshot: word-reading-split.png
+- click: {selector: *frame, position: {x: 325, y: 320}}
 - press: Escape
 - assert_wordcraft_view: editor
 - assert_wordcraft_layout: {page_count: 7, blank_pages: [4]}
@@ -64,7 +65,7 @@ verification:
   - id: word-preview-page-flow
     ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
     requirement: Wrapping, explicit breaks, odd/even parity filler, restarted appendix numbering, zoom, Find, and Read Mode stay consistent without altering the source DOCX.
-    actions: [10, 16, 19, 20, 23, 25, 29, 30, 33, 36, 39, 42]
+    actions: [10, 16, 19, 20, 23, 25, 29, 30, 33, 36, 39, 42, 43]
     checkpoints:
     - {step: 12, expectation: Seven square sheets preserve blank parity sheet 4 and restarted appendix page number 9.}
     - {step: 13, expectation: The document header text is loaded.}
@@ -75,10 +76,10 @@ verification:
     - {step: 34, expectation: Escape closes the Find dialog.}
     - {step: 35, expectation: Focus returns to the WordCraft editor frame.}
     - {step: 40, expectation: Read Mode activates via interactive command search.}
-    - {step: 43, expectation: Escape returns from Read Mode to Print Layout.}
-    - {step: 44, expectation: Print Layout retains all seven sheets and blank page 4.}
-    - {step: 45, expectation: Source DOCX bytes remain untouched.}
-    results: [12, 13, 24, 28, 31, 32, 34, 35, 40, 43, 44, 45]
+    - {step: 44, expectation: Escape returns from Read Mode to Print Layout.}
+    - {step: 45, expectation: Print Layout retains all seven sheets and blank page 4.}
+    - {step: 46, expectation: Source DOCX bytes remain untouched.}
+    results: [12, 13, 24, 28, 31, 32, 34, 35, 40, 44, 45, 46]
   visual:
   - {check: WordCraft Read Mode and paginated layout, method: automated, reason: Captures Read Mode and verifies seven-page layout geometry.}
   native:

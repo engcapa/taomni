@@ -52,6 +52,7 @@ steps:
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
 - craft_canvas_paste: ' with counsel'
+- assert_craft_canvas_text: {name: word-pending-insertion, contains: with counsel}
 - craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
 - assert_office_package:
@@ -79,24 +80,25 @@ verification:
   - id: signed-comment-round-trip
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: The signed WordCraft editor anchors a new comment, commits its text on focus change, saves to the original DOCX, and restores it on reopen.
-    actions: [22, 24, 26, 27, 29, 45, 48, 51]
+    actions: [22, 24, 26, 27, 29, 46, 49, 52]
     checkpoints:
     - {step: 30, expectation: The committed comment text is visible on the canvas.}
     - {step: 31, expectation: Focus returns to the WordCraft editor frame.}
     - {step: 32, expectation: Source bytes stay intact before Save.}
-    - {step: 46, expectation: Platform Save acknowledges the saved state.}
-    - {step: 47, expectation: Independent OOXML readback finds word/comments.xml and preserves the table and header.}
-    - {step: 53, expectation: Reopening the original DOCX displays the persisted comment.}
-    results: [30, 31, 32, 46, 47, 53]
+    - {step: 47, expectation: Platform Save acknowledges the saved state.}
+    - {step: 48, expectation: Independent OOXML readback finds word/comments.xml and preserves the table and header.}
+    - {step: 54, expectation: Reopening the original DOCX displays the persisted comment.}
+    results: [30, 31, 32, 47, 48, 54]
   - id: signed-tracked-changes
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-PAT-15]
     requirement: Accept one insertion, reject one deletion, and leave a distinct tracked insertion pending across original-path save and reopen.
-    actions: [33, 35, 36, 38, 39, 40, 42, 44, 45]
+    actions: [33, 35, 36, 38, 39, 40, 42, 44, 46]
     checkpoints:
-    - {step: 47, expectation: "Independent OOXML readback confirms the accepted title, restored second paragraph, and single pending w:ins element."}
-    - {step: 54, expectation: The reopened document displays the accepted title.}
-    - {step: 55, expectation: The reopened document retains the restored second paragraph.}
-    results: [47, 54, 55]
+    - {step: 45, expectation: The pending insertion is visible before saving.}
+    - {step: 48, expectation: "Independent OOXML readback confirms the accepted title, restored second paragraph, and single pending w:ins element."}
+    - {step: 55, expectation: The reopened document displays the accepted title.}
+    - {step: 56, expectation: The reopened document retains the restored second paragraph.}
+    results: [45, 48, 55, 56]
   visual:
   - {check: Visible retained comment and accepted title, method: automated, reason: OCR verifies the persisted comment and body text after reopening the file.}
   native:

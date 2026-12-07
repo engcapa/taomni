@@ -38,7 +38,7 @@ steps:
 - craft_canvas_keys: {keys: ['Control+]', 'Control+]', 'Control+]', 'Control+]', 'Control+]', 'Control+]', 'Control+]'], macos_keys: ['Meta+]', 'Meta+]', 'Meta+]', 'Meta+]', 'Meta+]', 'Meta+]', 'Meta+]']}
 - craft_canvas_keys: {keys: [Control+e], macos_keys: [Meta+e]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-- craft_canvas_keys: {keys: [Control+ArrowUp], macos_keys: [Alt+ArrowUp]}
+- craft_canvas_keys: {keys: [Control+Home, Control+ArrowDown], macos_keys: [Meta+Home, Alt+ArrowDown]}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: para.heading2
 - craft_canvas_keys: {keys: [Enter]}

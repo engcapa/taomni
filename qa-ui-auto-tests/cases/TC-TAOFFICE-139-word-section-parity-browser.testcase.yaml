@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
+ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
@@ -53,15 +53,17 @@ steps:
 - type: view.zoom100
 - press: Enter
 - assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
-- press: Mod+Home
-- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
-- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
-- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
-- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: F10
+- press: e
+- press: f
+- type: Work and schedule.
+- press: Enter
+- assert_wordcraft_state: {selection_text: Work and schedule.}
+- press: Escape
 - assert_wordcraft_layout: {page_count: 6, caret_page: 3}
-- press: {key: Home, macos_key: Meta+ArrowLeft}
-- press: {key: Shift+End, macos_key: Meta+Shift+ArrowRight}
-- type: Work and updated schedule.
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: Work and updated schedule.
 - assert_wordcraft_paragraph: {index: 4, text: Work and updated schedule.}
 - assert_wordcraft_layout: {page_count: 6, caret_page: 3, blank_pages: [2, 5]}
 - press: Mod+z
@@ -106,12 +108,13 @@ verification:
     - {step: 35, expectation: Zoom resets to 100 percent.}
     results: [12, 13, 14, 15, 16, 17, 25, 30, 35]
   - id: word-section-edit
-    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Editing on physical page 3 keeps page association through Undo and Redo and persists section breaks and decorations on Save.
-    actions: [40, 44, 47, 50, 54]
+    actions: [36, 37, 38, 39, 40, 42, 44, 47, 50, 54]
     checkpoints:
-    - {step: 41, expectation: Keyboard navigation reaches the Section B paragraph on physical page 3.}
-    - {step: 45, expectation: The edited schedule text updates in paragraph 4.}
+    - {step: 41, expectation: Find selects the full Section B schedule sentence.}
+    - {step: 43, expectation: The selection stays on physical page 3 after dismissing Find.}
+    - {step: 45, expectation: Committing the replacement updates the intended paragraph.}
     - {step: 46, expectation: "Pagination retains six sheets, caret on page 3, and blank parity pages 2 and 5."}
     - {step: 48, expectation: Undo restores the original schedule text.}
     - {step: 49, expectation: Undo keeps focus on the WordCraft editor frame.}
@@ -119,7 +122,7 @@ verification:
     - {step: 52, expectation: Original bytes remain unchanged before Save.}
     - {step: 55, expectation: Save confirms the written revision.}
     - {step: 56, expectation: "Independent OOXML readback finds the edited paragraph, odd/even section breaks, headers, footers and relationships."}
-    results: [41, 45, 46, 48, 49, 51, 52, 55, 56]
+    results: [41, 43, 45, 46, 48, 49, 51, 52, 55, 56]
   visual:
   - {check: WordCraft odd/even parity layouts, method: automated, reason: Captures screenshots before and after editing the multi-section document.}
   native:

@@ -21,6 +21,11 @@ same language and optional region as `assert_craft_canvas_text`. The case
 directory retains the screenshot, crop and OCR data. Verify the result of the
 action in a following step.
 
+`craft_canvas_paste: text` verifies the isolated runner's OS clipboard and
+sends one Paste shortcut to the focused Craft iframe. The fixture stays on the
+clipboard for the WebView's asynchronous read. The case verifies the resulting
+canvas text or saved document.
+
 ## Navigation & timing
 
 `tao_real_provider_expanded: {scenario: images}` is native-only and requires
