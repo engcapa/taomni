@@ -108,6 +108,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-damaged.rtf"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Could not convert this file."}
 - press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-retry"]', key: Enter}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="failed"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: "Retry or open the file in its original application."}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
@@ -171,17 +172,17 @@ verification:
     actions: [74, 76]
     checkpoints:
     - {step: 75, expectation: "The conversion fails visibly."}
-    - {step: 77, expectation: "Retry reports how the user can proceed."}
-    results: [75, 77]
+    - {step: 78, expectation: "Retry reports how the user can proceed."}
+    results: [75, 78]
   - id: archive-preview
     ui_standard: [UI-KEY-06]
     requirement: Enter on the archive preview action opens the converted read-only member.
-    actions: [82]
+    actions: [83]
     checkpoints:
-    - {step: 83, expectation: "The archive member opens with read-only status."}
-    - {step: 85, expectation: "Craft opens the member with the RTF conversion notice."}
-    - {step: 86, expectation: "The read-only viewer has no save copy action."}
-    results: [83, 85, 86]
+    - {step: 84, expectation: "The archive member opens with read-only status."}
+    - {step: 86, expectation: "Craft opens the member with the RTF conversion notice."}
+    - {step: 87, expectation: "The read-only viewer has no save copy action."}
+    results: [84, 86, 87]
   visual:
   - {check: Converted text and layout guidance, method: automated, reason: The test checks rendered conversion guidance and saved package contents.}
   native:

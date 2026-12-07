@@ -14,6 +14,7 @@ VISIO_DRAWIO_KINDS = {"visio-drawio-all", "visio-drawio-current", "visio-drawio-
 EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
     "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
     "pdfcraft-reordered-review", "pdfcraft-single-page-review",
+    "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions",
     "craft-document-pdf", "deckcraft-edited-pdf",
 }
 RASTER_EDIT_KINDS = {"taoffice-raster-png", "taoffice-raster-jpeg"}
@@ -101,6 +102,14 @@ def raster_grid_pixels(image):
 
 
 def inspect_quality(path, kind):
+    contacts = {
+        "pdfcraft-protected-form": "Protected contact",
+        "pdfcraft-recovered-form": "Contact from encrypted draft",
+        "pdfcraft-form-revisions": "Second revision",
+    }
+    if kind in contacts:
+        from .pdf_review_quality import inspect_form
+        return inspect_form(path, contacts[kind], protected=kind != "pdfcraft-form-revisions")
     if kind in {"pdfcraft-reordered-review", "pdfcraft-single-page-review"}:
         from .pdf_review_quality import inspect
         return inspect(path, reordered=kind == "pdfcraft-reordered-review")
@@ -249,3 +258,23 @@ def native(ctx, args):
     result = inspect_quality(path, args["kind"])
     (ctx.case_dir / (args["kind"] + "-quality.json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return "Independent export quality matched: " + args["kind"]
+
+
+def browser(ctx, args):
+    if not isinstance(args, dict) or set(args) != {"path", "kind"} or args["kind"] not in EXPORT_KINDS:
+        raise StepError("assert_export_quality expects a path and a supported artifact kind")
+    if getattr(ctx, "dry_run", False):
+        return
+    manifest = json.loads((ctx.case_dir / "file-open-fixture.json").read_text(encoding="utf-8"))
+    root = manifest.get("root", "").rstrip("/")
+    target = str(args["path"])
+    if manifest.get("mode") != "browser" or not root or not target.startswith(root + "/"):
+        raise StepError("Browser export quality assertions require a path under the browser fixture root")
+    content = ctx.page.evaluate("""async (path) => {
+        const { vfsReadBytes } = await import('/src/stubs/localVfs.ts');
+        return Array.from(new Uint8Array(await vfsReadBytes(path)));
+    }""", target)
+    temp = ctx.case_dir / f"vfs-{ctx.step_index}-{Path(target).name}"
+    temp.write_bytes(bytes(content))
+    result = inspect_quality(temp, args["kind"])
+    (ctx.case_dir / (args["kind"] + "-quality.json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

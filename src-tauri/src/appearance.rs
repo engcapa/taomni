@@ -4,6 +4,8 @@ use font_kit::source::SystemSource;
 
 mod document_face;
 
+use document_face::DocumentFontStyle;
+
 #[tauri::command]
 pub async fn list_system_fonts() -> Result<Vec<String>, String> {
     let families = tokio::task::spawn_blocking(|| {
@@ -26,10 +28,13 @@ pub async fn list_system_fonts() -> Result<Vec<String>, String> {
     Ok(unique.into_values().collect())
 }
 
-/// Resolve a family through the OS font collection. The renderer supplies a
-/// family name. Collections supply the single face selected by the system.
+/// Resolve a family and style through the OS font collection and return the
+/// selected face. Callers that omit the style receive the regular match.
 #[tauri::command]
-pub async fn read_system_font(family: String) -> Result<tauri::ipc::Response, String> {
+pub async fn read_system_font(
+    family: String,
+    style: Option<DocumentFontStyle>,
+) -> Result<tauri::ipc::Response, String> {
     if family.is_empty()
         || family.len() > 256
         || family
@@ -39,7 +44,7 @@ pub async fn read_system_font(family: String) -> Result<tauri::ipc::Response, St
         return Err("Invalid font family".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        document_face::read(&family).map(tauri::ipc::Response::new)
+        document_face::read(&family, style.unwrap_or_default()).map(tauri::ipc::Response::new)
     })
     .await
     .map_err(|error| error.to_string())?

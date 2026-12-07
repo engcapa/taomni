@@ -72,19 +72,20 @@ describe("buildAppMenuSpec", () => {
     expect(allActions).not.toContain("toggle-compact");
   });
 
-  it("includes a standard Edit menu of predefined items", () => {
+  it("includes a standard Edit menu with routed Undo/Redo/SelectAll and predefined clipboard items", () => {
     const spec = buildAppMenuSpec(baseParams);
     const edit = submenu(spec, "edit");
     const predefined = edit.items
       .filter((n): n is Extract<MenuNodeSpec, { type: "predefined" }> => n.type === "predefined")
       .map((n) => n.item);
-    expect(predefined).toEqual([
-      "Undo",
-      "Redo",
-      "Cut",
-      "Copy",
-      "Paste",
-      "SelectAll",
+    expect(predefined).toEqual(["Cut", "Copy", "Paste"]);
+    const routed = edit.items
+      .filter((n): n is Extract<MenuNodeSpec, { type: "item" }> => n.type === "item")
+      .map((n) => ({ id: n.id, action: n.action, accelerator: n.accelerator }));
+    expect(routed).toEqual([
+      { id: "edit-undo", action: "edit-undo", accelerator: "CmdOrCtrl+Z" },
+      { id: "edit-redo", action: "edit-redo", accelerator: "CmdOrCtrl+Shift+Z" },
+      { id: "edit-select-all", action: "edit-select-all", accelerator: "CmdOrCtrl+A" },
     ]);
   });
 

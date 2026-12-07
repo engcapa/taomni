@@ -35,6 +35,10 @@ steps:
 - type: {selector: '[data-testid="viewer-editor"] .cm-content', text: 'Total '}
 - press: {selector: '[data-testid="viewer-editor"] .cm-content', key: Control+v, macos_key: Meta+v}
 - assert_text_equals: {selector: '[data-testid="viewer-editor"] .cm-content', equals: Total 14}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', state: detached}
 - press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
 - press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
 - select_option: {selector: '[data-testid="calculator-mode"]', value: advanced}
@@ -70,28 +74,30 @@ verification:
   requirements:
   - id: signed-tools-clipboard
     ui_standard: [UI-KEY-06]
-    requirement: The real Tools entry loads the signed calculator and copies its evaluated result to the desktop clipboard and into an open Tao Notepad document.
-    actions: [4, 6, 10, 12, 15, 18, 21, 23, 24, 25, 26]
+    requirement: The real Tools entry loads the signed calculator and copies its evaluated result into a temporary Tao Notepad document that can be discarded.
+    actions: [4, 6, 10, 12, 15, 18, 21, 23, 24, 25, 26, 28, 30]
     checkpoints:
     - {step: 5, expectation: A missing package exposes the module availability view.}
     - {step: 11, expectation: The current signed package finishes installation.}
     - {step: 19, expectation: Evaluating the expression yields 14.}
     - {step: 22, expectation: An independent host read finds 14 on the clipboard.}
     - {step: 27, expectation: Pasting appends 14 to the unsaved document text.}
-    results: [5, 11, 19, 22, 27]
+    - {step: 29, expectation: Attempting to close the temporary document opens the unsaved changes dialog.}
+    - {step: 31, expectation: Enter confirms Discard and closes the temporary document.}
+    results: [5, 11, 19, 22, 27, 29, 31]
   - id: detached-lifecycle
     ui_standard: [UI-FOC-02, UI-PNL-08, UI-WIN-03]
     requirement: A separate calculator window persists preferences and follows registry changes, and Tools reactivates its existing instance.
-    actions: [30, 32, 33, 38, 42, 48, 53]
+    actions: [34, 36, 37, 42, 46, 52, 57]
     checkpoints:
-    - {step: 34, expectation: The separate view loads the persisted Advanced preference.}
-    - {step: 35, expectation: The independent window focuses its expression.}
-    - {step: 39, expectation: Reactivating Tools creates no second tab in the main window.}
-    - {step: 45, expectation: Disabling the module replaces the detached renderer.}
-    - {step: 51, expectation: Enabling it restores the saved mode in the same window.}
-    - {step: 55, expectation: Reattaching activates the original tab in the main Sessions strip.}
-    - {step: 56, expectation: The reattached expression receives focus.}
-    results: [34, 35, 39, 45, 51, 55, 56]
+    - {step: 38, expectation: The separate view loads the persisted Advanced preference.}
+    - {step: 39, expectation: The independent window focuses its expression.}
+    - {step: 43, expectation: Reactivating Tools creates no second tab in the main window.}
+    - {step: 49, expectation: Disabling the module replaces the detached renderer.}
+    - {step: 55, expectation: Enabling it restores the saved mode in the same window.}
+    - {step: 59, expectation: Reattaching activates the original tab in the main Sessions strip.}
+    - {step: 60, expectation: The reattached expression receives focus.}
+    results: [38, 39, 43, 49, 55, 59, 60]
   visual:
   - {check: Visible calculator in both windows, method: automated, reason: Actual window switches verify the active renderer and focus.}
   native:

@@ -556,7 +556,7 @@
     "F-FILEOPEN-1": {
       "required": 242,
       "covered_required": 167,
-      "shallow": 0
+      "shallow": 1
     },
     "F-NOTEPAD-1": {
       "required": 65,

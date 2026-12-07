@@ -62,13 +62,12 @@ def paste(ctx, text):
     if getattr(ctx, "dry_run", False):
         return "dry-run Craft canvas paste"
     from . import host_clipboard, native_paste
-    # Restore the text clipboard even if the native input or the following assertion fails.
-    previous = host_clipboard.get_text()
-    try:
-        host_clipboard.set_text(text)
-        return native_paste.run(ctx, {"selector": SELECTOR})
-    finally:
-        host_clipboard.set_text(previous)
+
+    # The WebView may read the clipboard after the OS has delivered the shortcut.
+    host_clipboard.set_text(text)
+    if host_clipboard.get_text() != text:
+        raise StepError("Craft canvas paste: OS clipboard read-back differs from the requested text")
+    return native_paste.run(ctx, {"selector": SELECTOR})
 
 
 def keys(ctx, args):

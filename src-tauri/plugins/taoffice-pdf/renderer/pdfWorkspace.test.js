@@ -74,6 +74,36 @@ it("keeps the canvas hidden until the latest same-named PDF activation has repli
   expect(onFirstStatus).toHaveBeenLastCalledWith({ phase: "ready", message: "" });
   expect(surface.querySelectorAll("iframe")).toHaveLength(1);
 
+  const onLockedStatus = vi.fn();
+  const locked = workspace.attach({ ...source(), name: "locked.pdf" }, onLockedStatus);
+  locked.select(true);
+  const lockedOpen = await nextRequest("open");
+  await reply(lockedOpen, null);
+  expect(onLockedStatus).toHaveBeenLastCalledWith({ phase: "locked", message: "" });
+  hidden();
+
+  first.select(true);
+  await reply(await nextRequest("activate", 11));
+  phase("ready");
+  await expect(locked.unlock("wrong tab")).resolves.toBe(false);
+  expect(requests).toHaveLength(0);
+
+  locked.select(true);
+  const wrong = locked.unlock("wrong password");
+  const attempt = await nextRequest("unlock");
+  expect(attempt).toMatchObject({ key: lockedOpen.key, password: "wrong password" });
+  await reply(attempt, null);
+  await expect(wrong).resolves.toBe(false);
+  expect(onLockedStatus).toHaveBeenCalledWith({ passwordRejected: true });
+  hidden();
+
+  const opened = locked.unlock("correct password");
+  await reply(await nextRequest("unlock"), 13);
+  await reply(await nextRequest("activate", 13));
+  await expect(opened).resolves.toBe(true);
+  phase("ready");
+  locked.close();
+  await reply(await nextRequest("close", 13));
   second.close();
   await reply(await nextRequest("close", 12));
   first.close();
@@ -148,7 +178,7 @@ it("rebuilds a failed shared runtime without closing either attachment and keeps
   }
 });
 
-it("acknowledges only the saved PDF revision and removes the guard after a later full undo", async () => {
+async function openPdf(overrides) {
   const requests = [];
   const port = { postMessage: (message) => requests.push(message), close: vi.fn() };
   vi.stubGlobal("MessageChannel", class { port1 = port; port2 = {}; });
@@ -159,9 +189,11 @@ it("acknowledges only the saved PDF revision and removes the guard after a later
     read: async () => ({ size: 1, arrayBuffer: async () => new ArrayBuffer(1) }),
     trackDraft: vi.fn(() => release),
     saveCopy: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("edited.pdf"),
+    ...overrides,
   };
   const surface = document.body.appendChild(document.createElement("div"));
-  const entry = pdfWorkspace(surface).attach(source, vi.fn());
+  const notify = vi.fn();
+  const entry = pdfWorkspace(surface).attach(source, notify);
   entry.select(true);
   const frame = surface.querySelector("iframe");
   const receive = (data) => port.onmessage({ data });
@@ -172,19 +204,28 @@ it("acknowledges only the saved PDF revision and removes the guard after a later
     return request;
   };
   const reply = (request, doc) => receive({ type: "reply", request: request.request, doc });
+  window.dispatchEvent(new MessageEvent("message", {
+    source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready",
+  }));
+  void receive({ type: "connected" });
+  await reply(await next("start"));
+  const open = await next("open");
+  await reply(open, 11);
+  await reply(await next("activate"));
+  return {
+    requests, next, reply, receive, open, source, entry, notify, release, port, frame,
+    phase: () => surface.firstElementChild.dataset.phase,
+    state: (dirty, revision) => receive({ type: "states", docs: [{ key: open.key, dirty, revision }] }),
+    deliver: (revision, bytes, copy = false) => receive({ type: "savedBytes", key: open.key, revision, bytes, copy }),
+  };
+}
+
+it("acknowledges only the saved PDF revision and removes the guard after a later full undo", async () => {
+  const { entry, source, release, next, reply, requests, state, deliver, phase } = await openPdf();
   try {
-    window.dispatchEvent(new MessageEvent("message", {
-      source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready",
-    }));
-    void receive({ type: "connected" });
-    await reply(await next("start"));
-    const open = await next("open");
-    await reply(open, 11);
-    await reply(await next("activate"));
-    const state = (dirty, revision) => receive({ type: "states", docs: [{ key: open.key, dirty, revision }] });
     await state(true, 1);
-    await receive({ type: "savedBytes", key: open.key, revision: 1, bytes: Uint8Array.of(1).buffer });
-    await vi.waitFor(() => expect(surface.firstElementChild.dataset.phase).toBe("dirty"));
+    await deliver(1, Uint8Array.of(1).buffer);
+    await vi.waitFor(() => expect(phase()).toBe("dirty"));
     expect(release).not.toHaveBeenCalled();
     expect(requests).toHaveLength(0);
 
@@ -201,14 +242,189 @@ it("acknowledges only the saved PDF revision and removes the guard after a later
     expect(source.trackDraft).toHaveBeenCalledTimes(2);
     let cancel;
     source.saveCopy.mockImplementationOnce(() => new Promise((resolve) => { cancel = () => resolve(null); }));
-    await receive({ type: "savedBytes", key: open.key, revision: 3, bytes: Uint8Array.of(2).buffer });
+    await deliver(3, Uint8Array.of(2).buffer);
     await vi.waitFor(() => expect(cancel).toBeTypeOf("function"));
     await state(false, 4);
     expect(release).toHaveBeenCalledOnce();
     cancel();
-    await vi.waitFor(() => expect(surface.firstElementChild.dataset.phase).toBe("ready"));
+    await vi.waitFor(() => expect(phase()).toBe("ready"));
     expect(release).toHaveBeenCalledTimes(2);
     expect(requests).toHaveLength(0);
+  } finally {
+    entry.close();
+  }
+});
+
+it("writes the original through its lease and preserves edits when explicitly saving a copy", async () => {
+  const saveOriginal = vi.fn(async ({ revision, requestId }) => ({ revision, requestId }));
+  const saveCopy = vi.fn().mockResolvedValue("edited.pdf");
+  const { entry, source, release, next, reply, requests, state, deliver, phase } = await openPdf({ saveOriginal, saveCopy });
+  try {
+    const bytes = Uint8Array.of(9).buffer;
+    await state(true, 1);
+    expect(source.trackDraft).toHaveBeenCalledWith(expect.objectContaining({ saveMode: "original" }));
+    await deliver(1, bytes, true);
+    await vi.waitFor(() => expect(saveCopy).toHaveBeenCalledWith(new Uint8Array(bytes)));
+    await vi.waitFor(() => expect(phase()).toBe("dirty"));
+    expect(saveOriginal).not.toHaveBeenCalled();
+    expect(release).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
+
+    await deliver(1, bytes);
+    const ack = await next("saveAck");
+    expect(saveOriginal).toHaveBeenCalledWith({
+      revision: expect.any(Number), requestId: expect.any(String), bytes: new Uint8Array(bytes),
+    });
+    expect(release).not.toHaveBeenCalled();
+    await state(false, 2);
+    await reply(ack, true);
+    await vi.waitFor(() => expect(phase()).toBe("saved"));
+    expect(release).toHaveBeenCalledOnce();
+  } finally {
+    entry.close();
+  }
+});
+
+it("hands off an original-save conflict during close and retains the original draft after saving a copy", async () => {
+  const saveOriginal = vi.fn().mockRejectedValue(new Error("conflict: The document was replaced"));
+  const saveCopy = vi.fn().mockResolvedValue("conflict-copy.pdf");
+  const revealSaveConflict = vi.fn();
+  const { entry, source, next, reply, state, deliver, notify, release } = await openPdf({
+    saveOriginal, saveCopy, openDiskVersion: vi.fn(), revealSaveConflict,
+  });
+  try {
+    await state(true, 1);
+    const [{ save }] = source.trackDraft.mock.calls[0];
+    const handOffConflict = vi.fn(() => true);
+    const closing = save({ handOffConflict });
+    const request = await next("save");
+    expect(request.copy).toBe(false);
+    const bytes = Uint8Array.of(7).buffer;
+    await deliver(1, bytes);
+    await reply(request);
+    await expect(closing).resolves.toBe(false);
+    expect(handOffConflict).toHaveBeenCalledOnce();
+    expect(revealSaveConflict).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith({ saveConflict: { returnFocus: null } });
+    await expect(entry.saveCopy()).resolves.toBe(true);
+    expect(saveCopy).toHaveBeenCalledWith(new Uint8Array(bytes));
+    expect(saveOriginal).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
+  } finally {
+    entry.close();
+  }
+});
+
+it("keeps a draft when an edit returns to the old baseline during an original save", async () => {
+  let confirmOriginal;
+  const saveOriginal = vi.fn(({ revision, requestId }) => new Promise((resolve) => {
+    confirmOriginal = () => resolve({ revision, requestId });
+  }));
+  const { entry, next, reply, state, deliver, release, phase } = await openPdf({ saveOriginal });
+  try {
+    await state(true, 1);
+    await deliver(1, Uint8Array.of(9).buffer);
+    await vi.waitFor(() => expect(confirmOriginal).toBeTypeOf("function"));
+    await state(false, 2);
+    confirmOriginal();
+    await vi.waitFor(() => expect(phase()).toBe("dirty"));
+    expect(release).not.toHaveBeenCalled();
+
+    const saved = entry.retrySave();
+    const request = await next("save");
+    await deliver(2, Uint8Array.of(1).buffer);
+    await reply(request);
+    await vi.waitFor(() => expect(saveOriginal).toHaveBeenCalledTimes(2));
+    confirmOriginal();
+    await reply(await next("saveAck"), true);
+    await expect(saved).resolves.toBe(true);
+    expect(release).toHaveBeenCalledOnce();
+  } finally {
+    entry.close();
+  }
+});
+
+it("syncs workspace documents and routes close and switch requests for the active PDF tab", async () => {
+  const closeDocument = vi.fn();
+  const switchDocument = vi.fn();
+  const { entry, port, next, reply, frame } = await openPdf({ closeDocument, switchDocument });
+  try {
+    const docs = [
+      { id: "pdf-1", title: "report.pdf", active: true, dirty: false },
+      { id: "pdf-2", title: "other.pdf", active: false, dirty: true },
+    ];
+    entry.documents(docs);
+    const sync = await next("documents");
+    expect(sync).toMatchObject({ type: "documents", documents: docs, canClose: true, canSwitch: true });
+    await reply(sync);
+
+    await port.onmessage({ data: { type: "switchDocument", id: "pdf-2" } });
+    await port.onmessage({ data: { type: "closeDocument", all: false } });
+    await port.onmessage({ data: { type: "closeDocument", all: true } });
+    expect(switchDocument).toHaveBeenCalledWith("pdf-2");
+    expect(closeDocument).toHaveBeenNthCalledWith(1, frame, false);
+    expect(closeDocument).toHaveBeenNthCalledWith(2, frame, true);
+
+    frame.tabIndex = 0;
+    frame.focus();
+    const routed = new CustomEvent("taoffice:craft-edit-command", { detail: { command: "undo" }, cancelable: true });
+    window.dispatchEvent(routed);
+    expect(routed.defaultPrevented).toBe(true);
+    expect(await next("editCommand")).toEqual({ type: "editCommand", command: "undo" });
+  } finally {
+    entry.close();
+  }
+});
+
+it("extracts a PDF font plan on open and serves budgeted host system fonts", async () => {
+  const sample = new TextEncoder().encode("%PDF-1.7\n1 0 obj << /Type /Font /Subtype /Type0 /BaseFont /SimSun /CIDSystemInfo << /Ordering (GB1) >> >> endobj\n");
+  const readSystemFont = vi.fn(async (family, style) => {
+    if (family === "SimSun" && style === "regular") return Uint8Array.of(1, 2, 3, 4).buffer;
+    if (family === "HugeFont") return new ArrayBuffer(96 << 20);
+    return new ArrayBuffer(0);
+  });
+  const requests = [];
+  const port = { postMessage: (message) => requests.push(message), close: vi.fn() };
+  vi.stubGlobal("MessageChannel", class {
+    port1 = port;
+    port2 = {};
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) })));
+  const surface = document.body.appendChild(document.createElement("div"));
+  const workspace = pdfWorkspace(surface);
+  const entry = workspace.attach({
+    name: "cjk.pdf",
+    read: async () => ({ size: sample.byteLength, arrayBuffer: async () => sample.slice().buffer }),
+    readSystemFont,
+  }, vi.fn());
+  const frame = surface.querySelector("iframe");
+  try {
+    entry.select(true);
+    window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready" }));
+    void port.onmessage({ data: { type: "connected" } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "start")).toBe(true));
+    const startReq = requests.shift();
+    port.onmessage({ data: { type: "reply", request: startReq.request } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "open")).toBe(true));
+    const openReq = requests.shift();
+    expect(openReq.fontPlan.families).toEqual(["SimSun"]);
+    expect(openReq.fontPlan.fallbacks).toHaveLength(1);
+    port.onmessage({ data: { type: "reply", request: openReq.request, doc: 21 } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "activate")).toBe(true));
+    const actReq = requests.shift();
+    port.onmessage({ data: { type: "reply", request: actReq.request } });
+
+    await port.onmessage({ data: { type: "font", id: 1, family: "SimSun", style: "regular" } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "font" && m.id === 1)).toBe(true));
+    const okFont = requests.shift();
+    expect(okFont.bytes).toBeInstanceOf(ArrayBuffer);
+    expect(okFont.bytes.byteLength).toBe(4);
+
+    // Oversized face exceeding remaining budget (96 MiB - 4 bytes) is rejected with null.
+    await port.onmessage({ data: { type: "font", id: 2, family: "HugeFont", style: "regular" } });
+    await vi.waitFor(() => expect(requests.some((m) => m.type === "font" && m.id === 2)).toBe(true));
+    const dropped = requests.shift();
+    expect(dropped.bytes).toBeNull();
   } finally {
     entry.close();
   }

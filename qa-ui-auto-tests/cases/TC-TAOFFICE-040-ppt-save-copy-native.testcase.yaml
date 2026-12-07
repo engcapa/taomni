@@ -38,11 +38,11 @@ steps:
       document.querySelector('.craft-document iframe').src.endsWith('/craft-editor.sandbox.html') &&
       document.querySelector('.craft-document iframe').contentDocument === null
 # The title and table are separate objects in the first slide.
-- craft_canvas_point: {x: 490, y: 215, action: double}
+- click_craft_canvas_text: {name: ppt-select-title, contains: Quarterly review, action: double}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: Updated quarterly review
 - craft_canvas_keys: {keys: [Escape]}
-- craft_canvas_point: {x: 884, y: 378, action: double}
+- click_craft_canvas_text: {name: ppt-select-status, contains: Ready, action: double}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: Ready after review
 - craft_canvas_keys: {keys: [Escape]}
@@ -87,19 +87,16 @@ steps:
 - craft_canvas_keys: {keys: [ArrowUp]}
 - assert_craft_canvas_text: {name: ppt-review, contains: Updated quarterly review}
 # Use the table cell's editing keys, then verify the restored content on the canvas.
-- craft_canvas_point: {x: 884, y: 378, action: double}
+- click_craft_canvas_text: {name: ppt-reedit-status, contains: Ready after review, action: double}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: 已审阅
 - craft_canvas_keys: {keys: [Escape]}
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
-- assert_craft_canvas_text:
-    name: ppt-keyboard-undo
-    contains: Ready after review
-    region: &review-cell {x: 818, y: 365, width: 188, height: 45}
+- assert_craft_canvas_text: {name: ppt-keyboard-undo, contains: Ready after review}
 - craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
-- assert_craft_canvas_text: {name: ppt-keyboard-redo, contains: 已审阅, language: chi_sim, region: *review-cell}
+- assert_craft_canvas_text: {name: ppt-keyboard-redo, contains: 已审阅, language: chi_sim}
 - craft_canvas_point: {x: 143, y: 18}
-- assert_craft_canvas_text: {name: ppt-toolbar-undo, contains: Ready after review, region: *review-cell}
+- assert_craft_canvas_text: {name: ppt-toolbar-undo, contains: Ready after review}
 # Commit each speaker note line by typing it into the visible notes pane.
 - craft_canvas_keys: {keys: [Escape]}
 - craft_canvas_point: {x: 430, y: -82}

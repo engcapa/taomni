@@ -1,6 +1,6 @@
 [package]
 name = "taomni-plugin-taoffice-project"
-version = "0.6.7"
+version = "0.6.8"
 edition = "2024"
 rust-version = "1.94"
 publish = false
@@ -17,5 +17,11 @@ taomni-plugin-api = { path = "../../crates/taomni-plugin-api" }
 taomni-plugin-sdk = { path = "../../crates/taomni-plugin-sdk" }
 uuid = { version = "1", features = ["serde"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
+tempfile = "3"
+
+[dev-dependencies]
 tempfile = "3"

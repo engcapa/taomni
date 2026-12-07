@@ -42,6 +42,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_text: {selector: '[data-testid="taoffice-craft-copy-only"]', contains: Save creates an XLSX copy}
 - click: '[data-testid="taoffice-craft"] iframe'
+- press: Escape
 - press: q
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
@@ -78,13 +79,13 @@ verification:
   - id: embedded-vba-copy
     ui_standard: [UI-FBK-02, UI-DLG-09]
     requirement: Saving on close detects the VBA project by package contents and writes a separate workbook.
-    actions: [23, 27, 29, 30]
-    results: [25, 30, 31, 32]
+    actions: [23, 27, 28, 30, 31]
+    results: [25, 31, 32, 33]
     checkpoints:
     - {step: 25, expectation: The workbook with an XLSX name receives the copy-only notice.}
-    - {step: 30, expectation: The downloaded copy contains the active cell edit.}
-    - {step: 31, expectation: The workbook closes after publishing the copy.}
-    - {step: 32, expectation: The source with the VBA project keeps its input checksum.}
+    - {step: 31, expectation: The downloaded copy contains the active cell edit.}
+    - {step: 32, expectation: The workbook closes after publishing the copy.}
+    - {step: 33, expectation: The source with the VBA project keeps its input checksum.}
   visual:
   - {check: Workbook copy notice and close decision, method: automated, reason: The case reads the live notice and checks the initial dialog focus.}
   native:

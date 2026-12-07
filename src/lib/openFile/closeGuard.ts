@@ -106,7 +106,12 @@ function isLocalNotepadViewer(viewer: FileViewerTabInfo): boolean {
 }
 
 /** Defer tab removal until drafts are recoverable and other edits are resolved. */
-export function guardViewerClose(targets: readonly (FileViewerTabInfo | string)[], proceed: () => void, cancel?: () => void): void {
+export function guardViewerClose(
+  targets: readonly (FileViewerTabInfo | string)[],
+  proceed: () => void,
+  cancel?: () => void,
+  returnFocus?: HTMLElement | null,
+): void {
   const store = useDocumentStore.getState();
   const paths = new Map<string, string>();
   const drafts = new Set<string>();
@@ -139,7 +144,7 @@ export function guardViewerClose(targets: readonly (FileViewerTabInfo | string)[
     }
   };
   if (decisions.length) {
-    useDocumentStore.setState({ closeRequest: { paths: decisions.map(([, path]) => path), proceed: finish, cancel } });
+    useDocumentStore.setState({ closeRequest: { paths: decisions.map(([, path]) => path), proceed: finish, cancel, returnFocus } });
   } else {
     finish();
   }

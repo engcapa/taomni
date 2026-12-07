@@ -40,11 +40,24 @@ steps:
 - click: '[data-testid="language-option-zh-CN"]'
 - assert_craft_menu_language: {editor: deckcraft, language: zh-CN}
 - assert_craft_canvas_text: {name: deckcraft-zh-show-setup, contains: 设置幻灯片放映, language: chi_sim, region: {x: 0, y: 55, width: 840, height: 100}}
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: deckcraft-zh-animations-tab, contains: 动画, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
+- assert_craft_canvas_text: {name: deckcraft-zh-animations, pattern: '添加动画|动画窗格|效果选项', language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: deckcraft-zh-review-tab, contains: 审阅, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
+- assert_craft_canvas_text: {name: deckcraft-zh-review, contains: 新建批注, language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: deckcraft-zh-view-tab, contains: 视图, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
+- click_craft_canvas_text: {name: deckcraft-zh-slide-master-open, contains: 幻灯片母版, language: chi_sim, region: {x: 0, y: 45, width: 640, height: 115}}
+- assert_craft_canvas_text: {name: deckcraft-zh-slide-master, contains: 关闭母版视图, language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
+- click_craft_canvas_text: {name: deckcraft-zh-slide-master-close, contains: 关闭母版视图, language: chi_sim, region: {x: 0, y: 45, width: 840, height: 115}}
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: deckcraft-zh-show-return, contains: 幻灯片放映, language: chi_sim, region: {x: 0, y: 24, width: 130, height: 390}}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
 - assert_craft_menu_language: {editor: deckcraft, language: en}
-- assert_craft_canvas_text: {name: deckcraft-en-show-setup, contains: Set Up Slide Show, region: {x: 0, y: 55, width: 840, height: 100}}
+- assert_craft_canvas_text: {name: deckcraft-en-show-setup, pattern: 'Presenter.*Set\s*Up.*Hide', region: {x: 0, y: 55, width: 840, height: 100}}
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: deckcraft-home-tab, contains: Home, region: {x: 0, y: 24, width: 130, height: 125}}
 - click: '[data-testid="taoffice-craft"] iframe'
@@ -143,65 +156,68 @@ verification:
   - id: save-original
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-MNU-05]
     requirement: Cancel Save As, then save the active file by button and system shortcut.
-    actions: [18, 24, 40, 44, 47, 48, 49, 52, 54]
-    results: [20, 43, 46, 56]
+    actions: [18, 24, 53, 57, 60, 61, 62, 65, 67]
+    results: [20, 56, 59, 69]
     checkpoints:
     - {step: 20, expectation: File opens from the hamburger menu and Escape returns to the editor.}
-    - {step: 43, expectation: The cancelled chooser leaves the original bytes intact.}
-    - {step: 46, expectation: The original Office archive contains the toolbar edit.}
-    - {step: 56, expectation: The shortcut writes the reopened Office archive at its original path.}
+    - {step: 56, expectation: The cancelled chooser leaves the original bytes intact.}
+    - {step: 59, expectation: The original Office archive contains the toolbar edit.}
+    - {step: 69, expectation: The shortcut writes the reopened Office archive at its original path.}
   - id: live-editor-language
     ui_standard: [UI-MNU-05, UI-A11Y-02]
-    requirement: The open editor translates the menu and Slide Show controls when the desktop language changes and keeps the pending edit.
-    actions: [26, 27, 28, 29, 33, 34]
-    results: [30, 31, 32, 35, 36]
+    requirement: The open editor translates the menu and Slide Show, Animations, Review, and Slide Master controls when the desktop language changes and keeps the pending edit.
+    actions: [26, 27, 28, 29, 32, 33, 35, 36, 38, 39, 40, 42, 43, 44, 46, 47]
+    results: [30, 31, 34, 37, 41, 45, 48, 49]
     checkpoints:
     - {step: 30, expectation: The installed editor draws readable Chinese menu labels.}
     - {step: 31, expectation: The active Slide Show ribbon shows the Chinese setup command.}
-    - {step: 32, expectation: The selected file still has its pending edit.}
-    - {step: 35, expectation: The same menu switches back to English before saving.}
-    - {step: 36, expectation: The same command returns to English before Save.}
+    - {step: 34, expectation: The Animations ribbon renders localized Chinese animation commands.}
+    - {step: 37, expectation: The Review ribbon renders the localized Chinese New Comment command.}
+    - {step: 41, expectation: Slide Master view opens from View and renders the localized Chinese Close Master View command.}
+    - {step: 45, expectation: The selected file still has its pending edit.}
+    - {step: 48, expectation: The same menu switches back to English before saving.}
+    - {step: 49, expectation: The same command returns to English before Save.}
   - id: ribbon-layout
     ui_standard: [UI-BTN-03, UI-PNL-03]
     requirement: The right-edge Collapse icon releases canvas space. The Expand icon in the title strip restores working commands.
-    actions: [22, 24, 59, 91, 92, 93, 94]
-    results: [23, 25, 46, 60, 95]
+    actions: [22, 24, 72, 104, 105, 106, 107]
+    results: [23, 25, 59, 73, 108]
     checkpoints:
     - {step: 23, expectation: The ribbon-right button frees slide space and the title-right button restores the command row and original canvas height.}
     - {step: 25, expectation: New Slide in the expanded ribbon edits the active presentation.}
-    - {step: 46, expectation: The presentation saved to the original path contains the new slide.}
-    - {step: 60, expectation: The ribbon and canvas still restore after a language change and a shortcut save of the reopened file.}
-    - {step: 95, expectation: Collapse and Expand work from the menu and the expanded ribbon still restores after use.}
+    - {step: 59, expectation: The presentation saved to the original path contains the new slide.}
+    - {step: 73, expectation: The ribbon and canvas still restore after a language change and a shortcut save of the reopened file.}
+    - {step: 108, expectation: Collapse and Expand work from the menu and the expanded ribbon still restores after use.}
   - id: open-document-tabs
     ui_standard: [UI-DLG-04, UI-TAB-03]
     requirement: Open a second document in its own workspace tab and reactivate that tab when opening its path again.
-    actions: [61, 62, 64, 65, 69, 71, 72]
-    results: [63, 68, 70, 74]
+    actions: [74, 75, 77, 78, 82, 84, 85]
+    results: [76, 81, 83, 87]
     checkpoints:
-    - {step: 63, expectation: Cancelling Open leaves the current document and tab in place.}
-    - {step: 68, expectation: The second path adds a second workspace tab and opens its document.}
-    - {step: 70, expectation: Switching back restores the first editor and its saved state.}
-    - {step: 74, expectation: Opening the same path again selects its existing titled tab.}
+    - {step: 76, expectation: Cancelling Open leaves the current document and tab in place.}
+    - {step: 81, expectation: The second path adds a second workspace tab and opens its document.}
+    - {step: 83, expectation: Switching back restores the first editor and its saved state.}
+    - {step: 87, expectation: Opening the same path again selects its existing titled tab.}
   - id: retain-and-resume-slide
     ui_standard: [UI-DLG-06]
     requirement: Keeping a presentation retains the edited second document and can save its recovered slide to its own path.
-    actions: [75, 77, 79, 83, 85, 88]
-    results: [76, 78, 81, 86, 90]
+    actions: [88, 90, 92, 96, 98, 101]
+    results: [89, 91, 94, 99, 103]
     checkpoints:
-    - {step: 76, expectation: Adding a slide marks the second document dirty.}
-    - {step: 78, expectation: The close dialog focuses Cancel.}
-    - {step: 81, expectation: Retaining the draft preserves the second original file.}
-    - {step: 86, expectation: The recovered presentation carries its unsaved slide.}
-    - {step: 90, expectation: Save writes the added slide into the second document.}
+    - {step: 89, expectation: Adding a slide marks the second document dirty.}
+    - {step: 91, expectation: The close dialog focuses Cancel.}
+    - {step: 94, expectation: Retaining the draft preserves the second original file.}
+    - {step: 99, expectation: The recovered presentation carries its unsaved slide.}
+    - {step: 103, expectation: Save writes the added slide into the second document.}
   - id: pdf-export-preserves-draft
     ui_standard: [UI-DLG-04, UI-MNU-05]
     requirement: The native export contains the unsaved slide and the original presentation retains its saved revision.
-    actions: [96, 99, 100, 101, 102]
-    results: [103, 104, 105]
+    actions: [109, 112, 113, 114, 115]
+    results: [116, 117, 118]
     checkpoints:
-    - {step: 103, expectation: An independent PDF reader finds all three slides in the exported document.}
-    - {step: 104, expectation: The original presentation retains its unsaved edit after the export.}
-    - {step: 105, expectation: The presentation on disk retains its saved two slides and original media.}
+    - {step: 116, expectation: An independent PDF reader finds all three slides in the exported document.}
+    - {step: 117, expectation: The original presentation retains its unsaved edit after the export.}
+    - {step: 118, expectation: The presentation on disk retains its saved two slides and original media.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:

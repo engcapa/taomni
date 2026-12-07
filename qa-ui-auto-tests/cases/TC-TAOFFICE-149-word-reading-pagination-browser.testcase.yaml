@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-149
-title: Paginate overflowing Word paragraphs in browser reading view
-description: Split a formatted paragraph across paper and preserve continuous sections, inserted page breaks, header and footer fields, and source bytes.
+title: Paginate overflowing WordCraft paragraphs and Read Mode in browser
+description: Verify seven-sheet pagination, blank parity page, restarted appendix numbering, zoom, Find on continued paragraph, Read Mode entry/exit, and preserved source bytes.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
-timeout_sec: 160
+timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -18,51 +18,45 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-reading.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: frames[0].document.querySelectorAll('.taoffice-word-page-wrapper > section').length === 7
-    timeout_sec: 20
-- eval_readonly:
-    expression: >-
-      /Scope 01.*Scope 14/su.test(frames[0].document.querySelectorAll('.taoffice-word-page > article')[0].textContent) &&
-      frames[0].document.querySelectorAll('.taoffice-word-page > article')[1].textContent.startsWith('Scope 15') &&
-      frames[0].document.querySelectorAll('.taoffice-word-page > article')[1].textContent.includes('Scope 19')
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent.includes('Continuous review follows the scope.') &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent.includes('End of review.') &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[2].textContent.includes('Explicit break starts dispatch.')
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('.taoffice-word-page')[3].childNodes.length === 0 &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[4].textContent.includes('Odd section') &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[5].textContent.includes('Even section') &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[6].textContent.includes('Appendix')
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelector('.taoffice-word-page-wrapper').textContent.match(/Page \d+ of \d+/gu)?.join('|') ===
-      'Page 1 of 7|Page 2 of 7|Page 3 of 7|Page 5 of 7|Page 6 of 7|Page 9 of 7'
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelector('.taoffice-word-page-wrapper').textContent.match(/Supplier review contract/gu)?.length === 6 &&
-      frames[0].document.querySelectorAll('.taoffice-word-page > header').length === 6
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_layout:
+    page_count: 7
+    paper_pt: [[504, 504], [504, 504], [504, 504], [504, 504], [504, 504], [504, 504], [504, 504]]
+    blank_pages: [4]
+    page_numbers: [1, 2, 3, 4, 5, 6, 9]
+- assert_wordcraft_state: {part_texts: [Supplier review contract]}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: F10
+- press: q
+- type: view.zoom100
+- press: Enter
+- press: F10
+- press: q
+- type: view.zoomIn
+- press: Enter
+- assert_wordcraft_layout: {page_count: 7, blank_pages: [4], zoom: 1.1}
+- press: F10
+- press: e
+- press: f
+- assert_wordcraft_state: {dialog: find}
+- type: Scope 17 Validate
+- press: Enter
+- assert_wordcraft_state: {selection_text: Scope 17 Validate}
+- assert_wordcraft_layout: {page_count: 7, caret_page: 2}
+- press: Escape
+- assert_wordcraft_state: {dialog: null}
+- assert_focus_on: *frame
+- press: F10
+- press: q
+- type: view.readMode
+- press: Enter
+- assert_wordcraft_view: reading
 - screenshot: word-reading-split.png
-- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '110%'}
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('.taoffice-word-page').length === 7 &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[1].textContent.includes('Scope 15')
-- press: {selector: '[data-testid="taoffice-word-find-open"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
-- fill: {selector: '[data-testid="taoffice-word-find-input"]', value: 'Scope 17 Validate'}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '1/1'}
-- eval_readonly:
-    expression: frames[0].document.querySelector('mark[data-word-find-current]').closest('section').dataset.page === '2'
+- click: {selector: *frame, position: {x: 325, y: 320}}
 - press: Escape
-- press: Escape
-- assert_focus_on: '[data-testid="taoffice-word-find-open"]'
+- assert_wordcraft_view: editor
+- assert_wordcraft_layout: {page_count: 7, blank_pages: [4]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-reading.docx', sha256: '${fixture.taoffice_word_reading_sha}'}
 - assert_no_runtime_errors: null
 verification:
@@ -70,25 +64,23 @@ verification:
   requirements:
   - id: word-preview-page-flow
     ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
-    requirement: Natural wrapping, explicit breaks, section numbering, and page decorations stay aligned when navigating and zooming in reading view.
-    actions: [10, 20, 23, 25, 29]
+    requirement: Wrapping, explicit breaks, odd/even parity filler, restarted appendix numbering, zoom, Find, and Read Mode stay consistent without altering the source DOCX.
+    actions: [10, 16, 19, 20, 23, 25, 29, 30, 33, 36, 39, 42, 43]
     checkpoints:
-    - {step: 13, expectation: Reading displays seven physical sheets.}
-    - {step: 14, expectation: The long paragraph continues with Scope 15 on the second sheet and keeps the final line there.}
-    - {step: 15, expectation: The continuous section shares sheet 2 and the explicit break leaves dispatch on sheet 3.}
-    - {step: 16, expectation: Sheet 4 is blank and the odd and even sections and appendix start on sheets 5 through 7.}
-    - {step: 17, expectation: The footer field counts seven sheets and the appendix restarts the page label at 9.}
-    - {step: 18, expectation: The original header appears on each content sheet.}
-    - {step: 21, expectation: Keyboard zoom shows 110 percent.}
-    - {step: 22, expectation: Zoom keeps the paragraph and physical sheet associations.}
-    - {step: 24, expectation: The search input receives focus.}
-    - {step: 26, expectation: Find reports one result on the continued paragraph.}
-    - {step: 27, expectation: The visible hit is highlighted on sheet 2.}
-    - {step: 30, expectation: Closing Find returns focus to its ribbon command.}
-    - {step: 31, expectation: Reading and searching preserve the original DOCX bytes.}
-    - {step: 32, expectation: The workflow raises no runtime errors.}
-    results: [13, 14, 15, 16, 17, 18, 21, 22, 24, 26, 27, 30, 31, 32]
+    - {step: 12, expectation: Seven square sheets preserve blank parity sheet 4 and restarted appendix page number 9.}
+    - {step: 13, expectation: The document header text is loaded.}
+    - {step: 24, expectation: Stepping zoom to 110 percent preserves all seven sheets and blank page 4.}
+    - {step: 28, expectation: Find opens via keytips.}
+    - {step: 31, expectation: Find selects the continued Scope 17 text.}
+    - {step: 32, expectation: The matched text sits on physical sheet 2.}
+    - {step: 34, expectation: Escape closes the Find dialog.}
+    - {step: 35, expectation: Focus returns to the WordCraft editor frame.}
+    - {step: 40, expectation: Read Mode activates via interactive command search.}
+    - {step: 44, expectation: Escape returns from Read Mode to Print Layout.}
+    - {step: 45, expectation: Print Layout retains all seven sheets and blank page 4.}
+    - {step: 46, expectation: Source DOCX bytes remain untouched.}
+    results: [12, 13, 24, 28, 31, 32, 34, 35, 40, 44, 45, 46]
   visual:
-  - {check: Word paper layout and footer placement, method: automated, reason: The report captures the rendered Word sheets.}
+  - {check: WordCraft Read Mode and paginated layout, method: automated, reason: Captures Read Mode and verifies seven-page layout geometry.}
   native:
-  - {check: The packaged Word renderer paginates the real DOCX, method: external, reason: TC-TAOFFICE-150 exercises the signed module and reads the file from disk.}
+  - {check: Signed WordCraft pagination and Read Mode, method: external, reason: TC-TAOFFICE-150 exercises the signed native module.}

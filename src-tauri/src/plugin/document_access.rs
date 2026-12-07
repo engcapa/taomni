@@ -47,7 +47,9 @@ impl PluginRegistry {
         let original = record.manifest.backup_paths.contains(&location)
             && (slug != "taoffice-pdf"
                 || super::verify::compare_versions(version, "0.3.20")
-                    .is_ok_and(|order| order.is_lt()));
+                    .is_ok_and(|order| order.is_lt())
+                || super::verify::compare_versions(version, "0.3.35")
+                    .is_ok_and(|order| order.is_ge()));
         let drafts = record.manifest.backup_paths.contains(&draft_location);
         if !original && !drafts {
             return Err("revoked: Module has no current document edit permission".into());
@@ -65,6 +67,26 @@ mod tests {
     use super::*;
     use crate::plugin::{ModuleManifest, verify::test_support::verified_package};
     use std::sync::mpsc;
+
+    #[test]
+    fn current_pdf_module_declares_original_and_protected_draft_access() {
+        let profile = tempfile::tempdir().unwrap();
+        let registry = PluginRegistry::new(profile.path().join("plugins"));
+        let manifest: ModuleManifest =
+            serde_json::from_str(include_str!("../../plugins/taoffice-pdf/module.json")).unwrap();
+        registry
+            .install_verified(&verified_package(&manifest))
+            .unwrap();
+        registry.set_enabled(&manifest.slug, true).unwrap();
+        assert_eq!(
+            registry.with_document_access(&manifest.slug, &manifest.version, Ok),
+            Ok(DocumentAccess {
+                schema: manifest.data_schema_version,
+                original: true,
+                drafts: true
+            }),
+        );
+    }
 
     #[test]
     fn project_module_declares_original_and_draft_backup() {

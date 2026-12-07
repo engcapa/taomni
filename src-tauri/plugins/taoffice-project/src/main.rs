@@ -6,11 +6,13 @@ mod mpp_export;
 mod sessions;
 
 const ID: &str = "taomni-plugin-taoffice-project";
-const COMMANDS: [&str; 6] = [
+const COMMANDS: [&str; 8] = [
     "project/begin",
     "project/append",
     "project/convert",
+    "project/convert-file",
     "project/export-mpp",
+    "project/export-mpp-file",
     "project/read",
     "project/close",
 ];
@@ -27,8 +29,16 @@ fn main() -> io::Result<()> {
         snapshot_timeout: Duration::from_secs(10),
     };
     serve_stdio_with(config, |storage| {
-        storage.ok_or_else(|| io::Error::other("TaOffice Project requires a profile lease"))?;
-        Ok(Arc::new(sessions::Projects::default()))
+        let storage =
+            storage.ok_or_else(|| io::Error::other("TaOffice Project requires a profile lease"))?;
+        let transfer_dir = storage
+            .root()
+            .path()
+            .join("plugins")
+            .join("taoffice-project")
+            .join("runtime")
+            .join("transfers");
+        Ok(Arc::new(sessions::Projects::new(Some(transfer_dir))))
     })
 }
 

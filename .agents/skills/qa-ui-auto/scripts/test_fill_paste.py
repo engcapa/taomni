@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 import jsonschema
 
-from qa_ui_auto import host_clipboard
+from qa_ui_auto import craft_canvas_input, host_clipboard
 from qa_ui_auto.native_steps import _do_fill
 from qa_ui_auto.steps import StepError
 from qa_ui_auto.steps.keyboard import step_fill
@@ -19,6 +19,24 @@ ARGS = {"selector": ".cm-content", "value": SOURCE, "method": "paste"}
 
 
 class FillPasteTest(unittest.TestCase):
+    def test_craft_paste_keeps_fixture_available_after_os_dispatch(self):
+        ctx = SimpleNamespace()
+        with patch.object(host_clipboard, "set_text") as write, \
+                patch.object(host_clipboard, "get_text", return_value=SOURCE) as read, \
+                patch("qa_ui_auto.native_paste.run", return_value="delivered OS paste") as paste:
+            self.assertEqual(craft_canvas_input.paste(ctx, SOURCE), "delivered OS paste")
+        write.assert_called_once_with(SOURCE)
+        read.assert_called_once_with()
+        paste.assert_called_once_with(ctx, {"selector": craft_canvas_input.SELECTOR})
+
+    def test_craft_paste_reports_a_clipboard_mismatch_before_dispatch(self):
+        with patch.object(host_clipboard, "set_text"), \
+                patch.object(host_clipboard, "get_text", return_value=""), \
+                patch("qa_ui_auto.native_paste.run") as paste:
+            with self.assertRaisesRegex(StepError, "read-back differs"):
+                craft_canvas_input.paste(SimpleNamespace(), SOURCE)
+        paste.assert_not_called()
+
     def test_native_paste_orders_focus_selection_clipboard_and_os_input(self):
         with TemporaryDirectory() as directory:
             ctx = SimpleNamespace(session=Mock(), case_dir=Path(directory))

@@ -81,14 +81,17 @@ export function buildAppMenuSpec(params: BuildAppMenuParams): AppMenuSpec {
     },
   ];
 
+  // Undo, Redo, and Select All use explicit accelerators so macOS routes them to a
+  // focused sandboxed Craft canvas when active, and falls back to AppKit's responder
+  // chain (undo:/redo:/selectAll:) for every DOM, editor, diagram, and system panel.
   const editMenu: MenuNodeSpec[] = [
-    { type: "predefined", item: "Undo", label: t("menu.undo") },
-    { type: "predefined", item: "Redo", label: t("menu.redo") },
+    { type: "item", id: "edit-undo", label: t("menu.undo"), action: "edit-undo", accelerator: "CmdOrCtrl+Z" },
+    { type: "item", id: "edit-redo", label: t("menu.redo"), action: "edit-redo", accelerator: "CmdOrCtrl+Shift+Z" },
     { type: "separator" },
     { type: "predefined", item: "Cut", label: t("menu.cut") },
     { type: "predefined", item: "Copy", label: t("menu.copy") },
     { type: "predefined", item: "Paste", label: t("menu.paste") },
-    { type: "predefined", item: "SelectAll", label: t("menu.selectAll") },
+    { type: "item", id: "edit-select-all", label: t("menu.selectAll"), action: "edit-select-all", accelerator: "CmdOrCtrl+A" },
   ];
 
   const viewMenu: MenuNodeSpec[] = [

@@ -16,10 +16,19 @@ class OfficeWindow:
     def __init__(self, ctx, selector):
         self.ctx = ctx
         self.session = ctx.session
-        self.box = self.session.execute(f"""const el = document.querySelector('{selector}');
-            if (el.getAttribute('sandbox') !== 'allow-scripts') throw Error('Unexpected sandbox');
-            const r = el.getBoundingClientRect();
-            return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight,title:el.title}};""")
+        self.box = self.session.execute(f"""
+            const visible = Array.from(document.querySelectorAll({json.dumps(selector)}))
+                .map(frame => ({{frame, rect: frame.getBoundingClientRect()}}))
+                .filter(({{frame, rect}}) => rect.width > 0 && rect.height > 0
+                    && getComputedStyle(frame).visibility === 'visible');
+            if (visible.length !== 1) return null;
+            const [{{frame, rect}}] = visible;
+            if (frame.getAttribute('sandbox') !== 'allow-scripts') throw Error('Unexpected sandbox');
+            return {{x: rect.x, y: rect.y, w: rect.width, h: rect.height,
+                vw: innerWidth, vh: innerHeight, title: frame.title}};
+        """)
+        if self.box is None:
+            raise StepError("Expected exactly one visible Office frame for macOS input")
 
     def input(self, x, y, action="click", *, chords=()):
         box = self.box
@@ -27,8 +36,11 @@ class OfficeWindow:
                    QA_HTML_CLIENT_X=str(box["x"] + x), QA_HTML_CLIENT_Y=str(box["y"] + y),
                    QA_HTML_CLIENT_WIDTH=str(box["vw"]), QA_HTML_CLIENT_HEIGHT=str(box["vh"]),
                    QA_WEBVIEW_POINTER_ACTION=action, QA_WEBVIEW_KEYS=json.dumps(chords))
-        subprocess.run(["osascript", "-l", "JavaScript", str(HERE / "html_preview_macos.js")],
-                       env=env, check=True, capture_output=True, text=True, timeout=30)
+        try:
+            subprocess.run(["osascript", "-l", "JavaScript", str(HERE / "html_preview_macos.js")],
+                           env=env, check=True, capture_output=True, text=True, timeout=30)
+        except subprocess.CalledProcessError as error:
+            raise StepError(f"macOS Office input failed: {error.stderr.strip()}") from error
         time.sleep(0.3)
 
     def label(self, stage, wanted, region=None):
@@ -72,15 +84,20 @@ def edit(ctx, app, second=False):
 
 
 def insert_page(ctx):
+    from . import craft_canvas_input
     from .office_frame_input import PDF_LAST_PAGE_MACOS_KEY
     window = OfficeWindow(ctx, CRAFT)
     window.input(window.box["w"] / 2, window.box["h"] / 2)
+    window.input(1, 1, "keys", chords=["Meta+k"])
+    craft_canvas_input.paste(ctx, "Fit one full page")
+    time.sleep(0.15)
+    window.input(1, 1, "keys", chords=["Enter"])
     window.input(1, 1, "keys", chords=[PDF_LAST_PAGE_MACOS_KEY])
     window.input(25, 29)
     for label, stage in [("Edit", "edit"), ("Pages", "pages"), ("Insert blank page", "insert")]:
         p = window.label("pdfcraft-" + stage, label, lambda x, y: y > 42)
         window.input(*p, "click" if stage == "insert" else "hover")
-    return "Navigated to the last page and chose Insert blank page from Edit → Pages"
+    return "Switched to single-page fit, navigated to the last page and chose Insert blank page from Edit → Pages"
 
 
 def diagram_geometry(ctx):

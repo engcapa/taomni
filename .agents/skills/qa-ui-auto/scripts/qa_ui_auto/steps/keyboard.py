@@ -261,6 +261,7 @@ def step_compose_text(ctx: StepContext, args: Any) -> None:
 
 @verb("press")
 def step_press(ctx: StepContext, args: Any) -> None:
+    delay = None
     if isinstance(args, str):
         key, selector = args, None
     elif isinstance(args, dict):
@@ -268,18 +269,23 @@ def step_press(ctx: StepContext, args: Any) -> None:
         if platform.system() == "Darwin" and isinstance(args.get("macos_key"), str):
             key = args["macos_key"]
         selector = args.get("selector")
+        if "delay_ms" in args:
+            delay = args["delay_ms"]
+            if type(delay) is not int or delay < 0:
+                raise StepError("press: delay_ms must be a non-negative integer")
     else:
-        raise StepError("press: expected string or {key, macos_key?, selector?}")
+        raise StepError("press: expected string or {key, macos_key?, selector?, delay_ms?}")
     if ctx.dry_run:
         return
     # Platform Command-Mod: `Mod+X` drives Meta+X on macOS (where CodeMirror
     # maps Mod to Cmd) and Control+X elsewhere, so one testcase covers the
     # platform-native editing primitive on Linux, Windows and macOS.
     key = re.sub(r"(?i)(^|\+)mod(\+|$)", lambda m: f"{m.group(1)}{'Meta' if platform.system() == 'Darwin' else 'Control'}{m.group(2)}", key)
+    options = {} if delay is None else {"delay": delay}
     if selector:
-        ctx.page.locator(selector).first.press(key)  # type: ignore[attr-defined]
+        ctx.page.locator(selector).first.press(key, **options)  # type: ignore[attr-defined]
     else:
-        ctx.page.keyboard.press(key)  # type: ignore[attr-defined]
+        ctx.page.keyboard.press(key, **options)  # type: ignore[attr-defined]
 
 
 @verb("select_option")

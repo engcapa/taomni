@@ -76,7 +76,9 @@ steps:
 - click: '[data-testid="explorer-new-office-pdf"]'
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pdf'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
-- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"] [data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 60}
+- wait_for:
+    selector: '[data-testid="document-workspace"][data-workspace="taoffice-pdf"]:has([data-testid="file-viewer"][data-active="true"][aria-label="Explorer template.pdf"]) .pdf-workspace-surface [data-testid="taoffice-craft"][data-phase="ready"]:not([inert]) iframe'
+    timeout_sec: 60
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}
 - assert_visible: '[data-testid="explorer-file-row"][data-name="Explorer template.pdf"]'

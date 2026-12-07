@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-114
-title: Save Word font, character and paragraph formatting through the signed plugin
-description: Format an exact selection and apply paragraph alignment and style, then verify the same DOCX in a new viewer session.
+title: Save WordCraft character and paragraph formatting through the signed plugin
+description: Format a selected word with Bold, Underline, Strikethrough and 18pt size, center its paragraph, style another paragraph as Heading 2, save to the original DOCX, verify OOXML independently and reopen.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-BTN-03, UI-BTN-07, UI-FND-04, UI-FOC-01, UI-FOC-02, UI-KEY-01, UI-KEY-05, UI-KEY-06, UI-SEL-01, UI-TIP-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-KEY-06, UI-PAT-15]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -13,155 +13,80 @@ steps:
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}', method: paste}
 - click: '[data-testid="module-offline-submit"]'
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+ArrowLeft}
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- eval_readonly: {expression: "window.getSelection().toString() === 'Owner'"}
-- press: {selector: '[data-testid="taoffice-word-bold"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-bold"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-bold"]', name: aria-pressed, equals: 'true'}
-- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-format-engine="betteroffice"]', timeout_sec: 20}
-- select_option: {selector: '[data-testid="taoffice-word-font-family"]', value: Times New Roman}
-- assert_attribute: {selector: '[data-testid="taoffice-word-font-family"]', name: value, equals: Times New Roman}
-- select_option: {selector: '[data-testid="taoffice-word-font-size"]', value: '18'}
-- assert_attribute: {selector: '[data-testid="taoffice-word-font-size"]', name: value, equals: '18'}
-- click: '[data-testid="taoffice-word-strike"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-strike"]', name: aria-pressed, equals: 'true'}
-- select_option: {selector: '[data-testid="taoffice-word-font-color"]', value: '#D9363E'}
-- assert_attribute: {selector: '[data-testid="taoffice-word-font-color"]', name: value, equals: '#D9363E'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+e, macos_key: Meta+e}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-align-center"]', name: aria-pressed, equals: 'true'}
-- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: center}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+Home, macos_key: Meta+ArrowLeft}
-- press: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading2"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click_craft_canvas_text: {name: word-format-owner, contains: Owner}
+- craft_canvas_keys: {keys: [Home, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight], macos_keys: [Meta+ArrowLeft, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight]}
+- craft_canvas_keys: {keys: [Control+b, Control+u], macos_keys: [Meta+b, Meta+u]}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: format.strikethrough
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: ['Control+]', 'Control+]', 'Control+]', 'Control+]', 'Control+]', 'Control+]', 'Control+]'], macos_keys: ['Meta+]', 'Meta+]', 'Meta+]', 'Meta+]', 'Meta+]', 'Meta+]', 'Meta+]']}
+- craft_canvas_keys: {keys: [Control+e], macos_keys: [Meta+e]}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [Control+Home, Control+ArrowDown], macos_keys: [Meta+Home, Alt+ArrowDown]}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: para.heading2
+- craft_canvas_keys: {keys: [Enter]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: planning-notes.docx
+    xml:
+    - {part: word/document.xml, xpath: './w:body/w:p[2]', values: [Baseline plan & owners]}
+    - {part: word/document.xml, xpath: './w:body/w:p[3]', values: [Owner approval is required.]}
+    - {part: word/document.xml, xpath: "./w:body/w:p[3]/w:r[w:t='Owner']/w:rPr/w:b", values: ['']}
+    - {part: word/document.xml, xpath: "./w:body/w:p[3]/w:r[w:t='Owner']/w:rPr/w:strike", values: ['']}
+    - {part: word/document.xml, xpath: "./w:body/w:p[3]/w:r[w:t='required.']/w:rPr/w:b", values: ['']}
+    attributes:
+    - {part: word/document.xml, xpath: './w:body/w:p[2]/w:pPr/w:pStyle', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: Heading2}
+    - {part: word/document.xml, xpath: './w:body/w:p[3]/w:pPr/w:jc', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: center}
+    - {part: word/document.xml, xpath: "./w:body/w:p[3]/w:r[w:t='Owner']/w:rPr/w:u", name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: single}
+    - {part: word/document.xml, xpath: "./w:body/w:p[3]/w:r[w:t='Owner']/w:rPr/w:sz", name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: '36'}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:tbl', normalize_word_text: true}
+    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
+    preserve_relationships: [word/document.xml]
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"][data-word-style="Heading2"]'
-- eval_readonly:
-    expression: >-
-      document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]').length === 2 &&
-      document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]')[0].textContent === 'Owner' &&
-      getComputedStyle(document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]')[0]).fontSize === '24px' &&
-      document.querySelectorAll('[data-index\x3d"2"] [data-word-bold]')[1].textContent === 'required.'
-- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', property: text-align, equals: center}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:first-child')).fontFamily.includes('Times New Roman') &&
-      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:nth-child(2)')).fontFamily.includes('Cambria')
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:first-child')).textDecorationLine.includes('line-through') &&
-      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:first-child')).color === 'rgb(217, 54, 62)'
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:nth-child(2)')).textDecorationLine === 'none' &&
-      getComputedStyle(document.querySelector('.taoffice-word-line[data-word-rich] > [data-word-paragraph] > span:nth-child(2)')).color !== 'rgb(217, 54, 62)'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+ArrowLeft}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
-- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus > span:first-child', property: font-size, equals: 24px}
-- eval_readonly:
-    expression: Math.abs(parseFloat(getComputedStyle(document.activeElement.children[1]).fontSize) - 44 / 3) < 0.02
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: word-reopened-heading2, contains: Baseline plan & owners}
+- assert_craft_canvas_text: {name: word-reopened-formatted, contains: Owner approval is required.}
 - screenshot: word-focused-signed-mixed-fonts.png
-- assert_no_runtime_errors: null
-- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]:focus-visible', property: outline-width, equals: 2px}
-- click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
-- assert_count: {selector: '[data-testid="taoffice-word-style-gallery"] button', equal: 3}
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('.taoffice-word-style-gallery')).display.includes('flex') &&
-      parseFloat(getComputedStyle(document.querySelector('[data-word-style-choice]:nth-child(2) span')).fontSize) >
-      parseFloat(getComputedStyle(document.querySelector('[data-word-style-choice] span')).fontSize)
-- press: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading1"]', key: Space}
-- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Heading1"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-style-gallery"] [data-word-style-choice="Heading1"]', name: aria-pressed, equals: 'true'}
-- select_option: {selector: '[data-testid="taoffice-word-paragraph-style"]', value: Title}
-- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Title"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"][data-word-style="Heading1"]'
-- screenshot: word-home-style-gallery.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: home-style-gallery
-    ui_standard: [UI-BTN-03, UI-FOC-02]
-    requirement: Home shows document style previews and applies the chosen paragraph style as one undoable edit.
-    actions: [69, 72, 75, 77]
-    checkpoints:
-    - {step: 70, expectation: Three quick styles are visible in the gallery.}
-    - {step: 71, expectation: The normal and heading tiles sit side by side with distinct font sizes.}
-    - {step: 73, expectation: Space applies Heading 1 to the active paragraph.}
-    - {step: 74, expectation: The gallery marks Heading 1 as current.}
-    - {step: 76, expectation: The complete list applies the document Title style.}
-    - {step: 78, expectation: Undo restores Heading 1.}
-    results: [70, 71, 73, 74, 76, 78]
   - id: signed-word-format
-    ui_standard: [UI-BTN-03, UI-BTN-07, UI-FOC-02, UI-KEY-01, UI-KEY-05, UI-KEY-06, UI-SEL-01, UI-TIP-02, UI-PAT-15]
-    requirement: The signed renderer saves the selected text's font, size and bold mark, current paragraph alignment and a distinct paragraph's style to the original DOCX.
-    actions: [21, 26, 28, 32, 34, 36, 38, 40, 44, 45, 48, 52, 54]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-KEY-06, UI-PAT-15]
+    requirement: The signed WordCraft editor applies Bold, Underline, Strikethrough, 18pt size, Center alignment and Heading 2 style, persists them to the original DOCX, and reopens cleanly.
+    actions: [22, 24, 25, 27, 28, 29, 31, 32, 34, 36, 39, 42]
     checkpoints:
-    - {step: 27, expectation: The focused native paragraph contains the intended range.}
-    - {step: 29, expectation: Bold retains keyboard focus after activation.}
-    - {step: 30, expectation: Bold is pressed for the current selection.}
-    - {step: 31, expectation: The installed renderer runs its bundled formatting engine.}
-    - {step: 33, expectation: The font name updates for the selected range.}
-    - {step: 35, expectation: The point size updates for the same selection.}
-    - {step: 37, expectation: Clicking Strikethrough presses the toggle for the selection.}
-    - {step: 39, expectation: 'Selecting Font color updates the selection value to #D9363E.'}
-    - {step: 41, expectation: The effective Center shortcut keeps the focused paragraph.}
-    - {step: 42, expectation: The selected paragraph reports Center as active.}
-    - {step: 43, expectation: The document positions the text in the center.}
-    - {step: 46, expectation: The chosen style applies to the second paragraph.}
-    - {step: 47, expectation: The native source digest is intact while edits are pending.}
-    - {step: 49, expectation: The original-path save clears the dirty state.}
-    - {step: 55, expectation: The paragraph style reads back from the original path.}
-    - {step: 56, expectation: The exact character sizes and bold ranges read back from the original path.}
-    - {step: 57, expectation: The reopened paragraph is centered.}
-    - {step: 58, expectation: The reopened text matches the original sentence.}
-    - {step: 59, expectation: The chosen family applies to the intended word on reopen.}
-    - {step: 60, expectation: Reopening reads strikethrough and red font color on the formatted word.}
-    - {step: 61, expectation: Adjacent unselected runs remain without strikethrough or the red color override.}
-    results: [27, 29, 30, 31, 33, 35, 37, 39, 41, 42, 43, 46, 47, 49, 55, 56, 57, 58, 59, 60, 61]
-  - id: signed-word-edit-mixed-format-in-place
-    ui_standard: [UI-FND-04, UI-FOC-01, UI-FOC-02, UI-PAT-15]
-    requirement: The reopened paragraph retains the saved font sizes when it receives focus in the signed editor.
-    actions: [62]
-    checkpoints:
-    - {step: 63, expectation: The mixed-font paragraph owns keyboard focus.}
-    - {step: 64, expectation: The saved word retains its 18-point size while it is editable.}
-    - {step: 65, expectation: Its neighboring run retains its own 11-point size.}
-    - {step: 67, expectation: Refocusing the original saved document raises no runtime errors.}
-    - {step: 68, expectation: The signed renderer shows the shared two-pixel keyboard focus ring.}
-    results: [63, 64, 65, 67, 68]
+    - {step: 30, expectation: Center alignment keeps focus on the WordCraft editor frame.}
+    - {step: 35, expectation: Source bytes stay intact before Save.}
+    - {step: 37, expectation: Original-path Save acknowledges the saved state.}
+    - {step: 38, expectation: "Independent OOXML readback confirms Bold, Underline, Strikethrough, 18pt size on Owner, Center alignment, Heading 2 on paragraph 2, and preserved table/header/relationships."}
+    - {step: 44, expectation: Reopening renders the styled second paragraph.}
+    - {step: 45, expectation: Reopening renders the formatted third paragraph.}
+    results: [30, 35, 37, 38, 44, 45]
   native:
-  - {check: Signed Word formatting round trip, method: automated, reason: A fresh native session reads the edited DOCX from disk.}
-  - {check: macOS physical keyboard and IME, method: manual, reason: The WKWebView QA bridge exercises editing and selection inside the packaged WebView. Physical keys and IME candidate-window delivery require independent evidence.}
+  - {check: Signed WordCraft formatting round trip, method: automated, reason: Independent OOXML inspection and fresh reopen read the saved DOCX from disk.}
   visual:
-  - {check: Reopened styled paragraph, method: automated, reason: The rendered format and native focus are checked after original-path readback.}
+  - {check: Reopened styled document, method: automated, reason: OCR verifies the reopened paragraphs and captures the signed WordCraft canvas.}

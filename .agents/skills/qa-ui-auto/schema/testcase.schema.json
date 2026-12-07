@@ -660,7 +660,7 @@
         },
         "assert_craft_ribbon_layout": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},
         "assert_office_startup": {"enum": ["cold", "word"]},
-        "assert_craft_system_font": {"enum": ["wordcraft", "deckcraft", "deckcraft-reopen", "wordcraft-implicit", "wordcraft-local-sample"]},
+        "assert_craft_system_font": {"enum": ["wordcraft", "deckcraft", "deckcraft-reopen", "wordcraft-implicit", "wordcraft-local-sample", "gridcraft", "pdfcraft"]},
         "craft_save": {"enum": ["wordcraft", "gridcraft", "deckcraft", "shortcut", "copy"]},
         "craft_edit": {"enum": ["wordcraft", "gridcraft", "deckcraft", "wordcraft-second", "gridcraft-second"]},
         "craft_ribbon_menu": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},
@@ -678,9 +678,11 @@
           }
         },
         "assert_craft_canvas_text": {
-          "type": "object", "additionalProperties": false, "required": ["contains", "name"],
+          "type": "object", "additionalProperties": false, "required": ["name"],
+          "oneOf": [{"required": ["contains"]}, {"required": ["pattern"]}],
           "properties": {
             "contains": {"type": "string", "minLength": 1},
+            "pattern": {"type": "string", "minLength": 1},
             "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
             "language": {"enum": ["eng", "chi_sim"]},
             "region": {
@@ -693,9 +695,46 @@
             }
           }
         },
-        "click_craft_canvas_text": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text"},
+        "click_craft_canvas_text": {
+          "type": "object", "additionalProperties": false, "required": ["contains", "name"],
+          "properties": {
+            "contains": {"type": "string", "minLength": 1},
+            "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
+            "language": {"enum": ["eng", "chi_sim"]},
+            "region": {"$ref": "#/$defs/step/properties/assert_craft_canvas_text/properties/region"},
+            "action": {"enum": ["click", "double"]},
+            "occurrence": {"enum": ["unique", "first", "last"]}
+          }
+        },
         "pdfcraft_insert_page": {"type": "null"},
-        "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "reading", "landscape"]},
+        "assert_pdfcraft_state": {
+          "type": "object", "minProperties": 1, "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "page_count": {"type": "integer", "minimum": 1},
+            "dirty": {"type": "boolean"},
+            "page": {"type": "integer", "minimum": 1},
+            "selected_pages": {
+              "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}
+            },
+            "target_pages": {
+              "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}
+            },
+            "organize": {"type": "boolean"},
+            "composer_open": {"type": "boolean"},
+            "palette_open": {"type": "boolean"},
+            "quick_tool": {"type": "string", "minLength": 1}
+          }
+        },
+        "click_pdfcraft_page": {
+          "type": "object", "additionalProperties": false, "required": ["page", "x", "y"],
+          "properties": {
+            "page": {"type": "integer", "minimum": 1},
+            "x": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+          }
+        },
+        "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "review-tab", "reading", "landscape"]},
         "assert_wordcraft_layout": {
           "type": "object",
           "minProperties": 1,
@@ -707,18 +746,99 @@
               "type": "array",
               "minItems": 1,
               "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}}
-            }
+            },
+            "blank_pages": {
+              "type": "array",
+              "items": {"type": "integer", "minimum": 1}
+            },
+            "page_numbers": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "integer", "minimum": 1}
+            },
+            "zoom": {"type": "number", "exclusiveMinimum": 0}
           }
         },
         "assert_wordcraft_paragraph": {
           "type": "object", "additionalProperties": false, "required": ["index"],
-          "anyOf": [{"required": ["text"]}, {"required": ["left_indent_pt"]}, {"required": ["line_multiple"]}],
+          "anyOf": [
+            {"required": ["text"]},
+            {"required": ["left_indent_pt"]},
+            {"required": ["line_multiple"]},
+            {"required": ["style"]},
+            {"required": ["align"]},
+            {"required": ["run"]}
+          ],
           "properties": {
             "index": {"type": "integer", "minimum": 0},
             "text": {"type": "string"},
             "left_indent_pt": {"type": "number"},
-            "line_multiple": {"type": "number", "exclusiveMinimum": 0}
+            "line_multiple": {"type": "number", "exclusiveMinimum": 0},
+            "style": {"type": "string", "minLength": 1},
+            "align": {"enum": ["left", "center", "right", "justify", "distribute"]},
+            "run": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "start": {"type": "integer", "minimum": 0},
+                "end": {"type": "integer", "minimum": 0},
+                "bold": {"type": "boolean"},
+                "italic": {"type": "boolean"},
+                "underline": {"type": "boolean"},
+                "strike": {"type": "boolean"},
+                "font": {"type": ["string", "null"]},
+                "size": {"type": ["number", "null"]},
+                "color": {"type": ["string", "null"]}
+              }
+            }
           }
+        },
+        "assert_wordcraft_state": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "story_kind": {"enum": ["body", "header", "footer", "textBox", "footnote", "endnote", "comment"]},
+            "selection_text": {"type": "string"},
+            "dialog": {"type": ["string", "null"]},
+            "find_replacement": {"type": "string"},
+            "comments_count": {"type": "integer", "minimum": 0},
+            "comment_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "comment_absent": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "track_changes": {"type": "boolean"},
+            "revisions_count": {"type": "integer", "minimum": 0},
+            "revision_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "part_texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "table_cells": {
+              "type": "array",
+              "items": {"type": "array", "items": {"type": "string"}}
+            },
+            "dirty": {"type": "boolean"}
+          }
+        },
+        "click_wordcraft_page": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["page", "x_pt", "y_pt"],
+              "properties": {
+                "page": {"type": "integer", "minimum": 1},
+                "x_pt": {"type": "number", "minimum": 0},
+                "y_pt": {"type": "number", "minimum": 0},
+                "action": {"enum": ["click", "double"]}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["balloon"],
+              "properties": {
+                "balloon": {"type": "integer", "minimum": 0}
+              }
+            }
+          ]
         },
         "assert_gridcraft_editor": {
           "type": "object", "additionalProperties": false, "required": ["cell", "text"],
@@ -735,7 +855,8 @@
             "layout": {"type": "string", "minLength": 1},
             "notes": {"type": "string"},
             "texts": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-            "editing": {"type": "boolean"}
+            "editing": {"type": "boolean"},
+            "palette": {"type": "boolean"}
           }
         },
         "fail_next_craft_runtime": {"type": "null"},
@@ -760,7 +881,7 @@
           },
           "description": "Independent exact UTF-8/SHA256/absence oracle inside file_open_files fixture or a DOM-observed controlled viewer temp. remember stores the observed path for post-close absence checks. Browser reads VFS only; native reads real host bytes."
         },
-        "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-reordered-review", "pdfcraft-single-page-review", "craft-document-pdf", "deckcraft-edited-pdf", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
+        "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-reordered-review", "pdfcraft-single-page-review", "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions", "craft-document-pdf", "deckcraft-edited-pdf", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
         "assert_office_package": {
           "type": "object", "additionalProperties": false, "required": ["file"],
           "anyOf": [{"required": ["xml"]}, {"required": ["slides"]}],
@@ -798,11 +919,15 @@
         "assert_drawio_preview": {"enum": ["live", "split"]},
         "assert_drawio_roundtrip": {"enum": ["download", "save"]},
         "assert_download": {
-          "type": "object", "additionalProperties": false, "required": ["trigger", "filename"],
+          "type": "object", "additionalProperties": false, "required": ["filename"],
+          "oneOf": [{"required": ["trigger"]}, {"required": ["key"]}],
           "properties": {
             "trigger": {"$ref": "#/$defs/selector"},
+            "key": {"type": "string", "minLength": 1},
+            "macos_key": {"type": "string", "minLength": 1},
+            "delay_ms": {"type": "integer", "minimum": 0, "maximum": 1000},
             "filename": {"type": "string", "minLength": 1},
-            "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
+            "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-single-page-review", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
             "office": {
               "type": "object", "additionalProperties": false, "minProperties": 1,
               "properties": {
@@ -3079,6 +3204,11 @@
             },
             "selector": {
               "$ref": "#/$defs/selector"
+            },
+            "delay_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
             }
           }
         }
@@ -4175,6 +4305,11 @@
           "properties": {
             "selector": {
               "$ref": "#/$defs/selector"
+            },
+            "delay_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
             }
           }
         }

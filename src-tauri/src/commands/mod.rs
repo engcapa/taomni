@@ -34,6 +34,7 @@ mod plugin;
 mod plugin_marketplace;
 mod plugin_network;
 mod plugin_rates;
+mod plugin_transfer;
 mod proxy;
 mod rdp;
 mod screenshot;
@@ -767,7 +768,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "backup_remote_retry"
         | "backup_remote_history_url" => backup::handle(invoke),
         command if plugin::handles(command) => plugin::handle(invoke),
-        "exit_app" | "restart_app" => application::handle(invoke),
+        "exit_app" | "restart_app" | "macos_perform_edit_action" => application::handle(invoke),
         _ => false,
     }
 }

@@ -9,7 +9,7 @@ index 2b27a5d..36d67e5 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
-index a59e39a..1ef9d6f 100644
+index a59e39a..554b7df 100644
 --- a/apps/gridcraft-web/src/host.rs
 +++ b/apps/gridcraft-web/src/host.rs
 @@ -15,7 +15,7 @@
@@ -47,7 +47,7 @@ index a59e39a..1ef9d6f 100644
      }
  
      /// Send saved and exported files to the host instead of downloading them, and hear files
-@@ -76,8 +77,28 @@ impl Bridge {
+@@ -76,8 +77,35 @@ impl Bridge {
      pub fn connect(&self, services: &mut Services, inbox: Inbox, ctx: egui::Context) {
          self.listen(inbox, ctx);
          let bridge = self.clone();
@@ -57,6 +57,8 @@ index a59e39a..1ef9d6f 100644
 +        if let SaveTarget::Page(canvas) = self.save_target.as_ref() {
 +            let canvas = canvas.clone();
 +            let recovery_canvas = canvas.clone();
++            let state_canvas = canvas.clone();
++            let last_state = self.last_state.clone();
 +            services.document_recovery = Some(Box::new(move |view, open| {
 +                if !recovery_canvas.has_attribute(&format!("data-recovery-{view}")) {
 +                    return false;
@@ -69,6 +71,11 @@ index a59e39a..1ef9d6f 100644
 +            services.host_draft = Some(Box::new(move |request, bytes, doc, revision| {
 +                post_draft(&canvas, request, bytes, doc, revision).map_err(|error| format!("{error:?}"))
 +            }));
++            services.host_state = Some(Box::new(move |doc, revision, dirty| {
++                emit_document_state(&state_canvas, &last_state, (doc, revision, dirty));
++            }));
++            services.host_close = Some(Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])));
++            services.host_switch = Some(Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])));
 +        }
 +        let bridge = self.clone();
          services.download = Some(Box::new(move |name: &str, bytes: &[u8]| {
@@ -77,26 +84,14 @@ index a59e39a..1ef9d6f 100644
                  log::error!("couldn't hand {name} to the page: {e}");
              }
          }));
-@@ -106,12 +127,33 @@ impl Bridge {
+@@ -106,12 +134,21 @@ impl Bridge {
          let saved = std::mem::take(&mut *self.saved.borrow_mut());
          sync_saved(&saved, app);
          self.host.post_dirty(app.session.documents().iter().any(|d| d.is_dirty()));
 +        if let SaveTarget::Page(canvas) = self.save_target.as_ref()
 +            && let Some(doc) = app.session.active()
 +        {
-+            let state = (doc.uid, doc.revision, doc.is_dirty() || app.has_host_edit());
-+            if self.last_state.replace(Some(state)) != Some(state) {
-+                let payload = js_sys::Object::new();
-+                let set = |key, value: JsValue| js_sys::Reflect::set(&payload, &JsValue::from_str(key), &value);
-+                let _ = set("docUid", (state.0 as f64).into());
-+                let _ = set("epoch", (state.1 as f64).into());
-+                let _ = set("dirty", state.2.into());
-+                let options = web_sys::CustomEventInit::new();
-+                options.set_detail(&payload);
-+                if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("gridcraft:document-state", &options) {
-+                    let _ = canvas.dispatch_event(&event);
-+                }
-+            }
++            emit_document_state(canvas, &self.last_state, (doc.uid, doc.revision, doc.is_dirty() || app.has_host_edit()));
 +        }
      }
  
@@ -114,10 +109,41 @@ index a59e39a..1ef9d6f 100644
          Ok(())
      }
  
-@@ -124,6 +166,26 @@ impl Bridge {
+@@ -124,6 +161,57 @@ impl Bridge {
      }
  }
  
++fn emit_document_state(canvas: &web_sys::HtmlCanvasElement, last_state: &Cell<Option<(u64, u64, bool)>>, state: (u64, u64, bool)) {
++    if last_state.replace(Some(state)) != Some(state) {
++        let payload = js_sys::Object::new();
++        let set = |key, value: JsValue| js_sys::Reflect::set(&payload, &JsValue::from_str(key), &value);
++        let _ = set("docUid", (state.0 as f64).into());
++        let _ = set("epoch", (state.1 as f64).into());
++        let _ = set("dirty", state.2.into());
++        let options = web_sys::CustomEventInit::new();
++        options.set_detail(&payload);
++        if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("gridcraft:document-state", &options) {
++            let _ = canvas.dispatch_event(&event);
++        }
++    }
++}
++
++fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
++            return false;
++        }
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_cancelable(true);
++    options.set_detail(&detail);
++    let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict(kind, &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
++
 +fn post_draft(canvas: &web_sys::HtmlCanvasElement, request: &str, bytes: &[u8], doc: u64, revision: u64) -> Result<(), JsValue> {
 +    if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
 +        return Err(JsValue::from_str("Draft size is outside the workbook limit"));
@@ -141,7 +167,7 @@ index a59e39a..1ef9d6f 100644
  /// A save-only adapter: the pinned host crate's `post_save` cannot add app-specific fields.
  /// All other messages and transport detection still go through `Host`.
  enum SaveTarget {
-@@ -132,15 +194,19 @@ enum SaveTarget {
+@@ -132,15 +220,19 @@ enum SaveTarget {
  }
  
  impl SaveTarget {
@@ -164,7 +190,7 @@ index a59e39a..1ef9d6f 100644
              Self::Parent { parent, origin } => {
                  set("type", kind.as_str().into())?;
 diff --git a/apps/gridcraft-web/src/web.rs b/apps/gridcraft-web/src/web.rs
-index 428772f..10bbc40 100644
+index 428772f..22e4776 100644
 --- a/apps/gridcraft-web/src/web.rs
 +++ b/apps/gridcraft-web/src/web.rs
 @@ -196,6 +196,9 @@ fn services(inbox: Inbox, ctx: egui::Context) -> Services {
@@ -177,10 +203,22 @@ index 428772f..10bbc40 100644
              let inbox = open_inbox.clone();
              let ctx = ctx.clone();
              wasm_bindgen_futures::spawn_local(async move {
-@@ -497,3 +500,12 @@ fn trigger_anchor_download(window: &web_sys::Window, name: &str, bytes: &[u8]) -
+@@ -497,3 +500,24 @@ fn trigger_anchor_download(window: &web_sys::Window, name: &str, bytes: &[u8]) -
      window.set_timeout_with_callback_and_timeout_and_arguments_0(revoke.unchecked_ref(), 10_000).map_err(js)?;
      Ok(())
  }
++
++/// Font access stays in the embedding host. The sandbox only receives the faces
++/// requested by this workbook and missing from its own font catalog.
++#[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
++pub fn has_document_font(family: &str, style: &str) -> bool {
++    gridcraft_ui_egui::fonts::has_document_font(family, style)
++}
++
++#[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]
++pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++    gridcraft_ui_egui::fonts::add_document_font(family, bytes)
++}
 +
 +fn choose_taoffice_document() -> bool {
 +    let options = web_sys::EventInit::new();
@@ -190,8 +228,28 @@ index 428772f..10bbc40 100644
 +    };
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index e5480eb..5bd9944 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -41,6 +41,7 @@ impl SheetApp {
+             toast: None,
+             notice: None,
+             services,
++            taoffice_workspace: Default::default(),
+             printing: Default::default(),
+             print_feedback_seen: None,
+             synthetic: Default::default(),
+@@ -60,6 +61,7 @@ impl SheetApp {
+             prepared_fonts: false,
+             fonts_bound: Vec::new(),
+             fonts_seen: (0, 0),
++            fonts_host_gen: 0,
+             fonts_rebind: false,
+             fonts_han: None,
+             effective_dark: false,
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 68694b0..d250811 100644
+index 68694b0..3521a09 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
 @@ -4,6 +4,13 @@ use super::{
@@ -208,10 +266,57 @@ index 68694b0..d250811 100644
      /// Runs an engine command (or a UI command) and handles UI requests it makes.
      pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
          let r = self.run_command(id, params);
-@@ -17,6 +24,22 @@ impl SheetApp {
+@@ -17,12 +24,78 @@ impl SheetApp {
      }
  
      pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
++        if id == "taoffice.fontReport" {
++            let mut used = self.used_fonts();
++            let mut deduped = Vec::new();
++            for name in used.drain(..) {
++                if !name.is_empty() && !deduped.iter().any(|seen: &String| seen.eq_ignore_ascii_case(&name)) {
++                    deduped.push(name);
++                }
++            }
++            let installed = crate::fonts::installed_among(&deduped);
++            let missing: Vec<String> = deduped
++                .iter()
++                .filter(|name| !installed.iter().any(|found| found.eq_ignore_ascii_case(name)))
++                .cloned()
++                .collect();
++            let real_bold: Vec<String> = installed
++                .iter()
++                .filter(|name| crate::fonts::has_document_font(name, "Bold"))
++                .cloned()
++                .collect();
++            return Ok(json!({
++                "used": deduped,
++                "installed": installed,
++                "missing": missing,
++                "realBold": real_bold,
++            }));
++        }
++        if id == "taoffice.workspaceDocuments" {
++            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.documents = params["documents"]
++                .as_array()
++                .map(|items| {
++                    items
++                        .iter()
++                        .filter_map(|item| {
++                            Some(crate::services::TaOfficeDocument {
++                                id: item["id"].as_str()?.to_string(),
++                                title: item["title"].as_str()?.to_string(),
++                                active: item["active"].as_bool().unwrap_or(false),
++                                dirty: item["dirty"].as_bool().unwrap_or(false),
++                            })
++                        })
++                        .collect()
++                })
++                .unwrap_or_default();
++            return Ok(json!({ "count": self.taoffice_workspace.documents.len() }));
++        }
 +        if id == "taoffice.draftSnapshot" && self.services.host_draft.is_some() {
 +            return self.host_draft_snapshot(&params);
 +        }
@@ -231,7 +336,16 @@ index 68694b0..d250811 100644
          let switches_window = id.starts_with("window.")
              || matches!(id, "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
              || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
-@@ -46,6 +69,14 @@ impl SheetApp {
+         if id.starts_with("file.") || switches_window {
+             self.settle_drafts()?;
+         }
++        if matches!(id, "file.close" | "window.close") && self.taoffice_close() {
++            return Ok(json!({"delegated": true}));
++        }
+         if matches!(id, "file.save" | "file.saveAs" | "file.saveBytes") {
+             self.store_view_state();
+         }
+@@ -46,6 +119,14 @@ impl SheetApp {
          ) {
              self.commit_text_box_edit()?;
          }
@@ -246,10 +360,33 @@ index 68694b0..d250811 100644
          if let Some(r) = self.run_ui_command(id, &params) {
              return r;
          }
-@@ -117,6 +148,26 @@ impl SheetApp {
+@@ -117,6 +198,49 @@ impl SheetApp {
          r
      }
  
++    pub(crate) fn taoffice_close(&mut self) -> bool {
++        if !self.taoffice_workspace.can_close {
++            return false;
++        }
++        if let Some(report) = &self.services.host_state
++            && let Some(doc) = self.session.active()
++        {
++            report(doc.uid, doc.revision, doc.is_dirty() || self.has_host_edit());
++        }
++        let delegated = self.services.host_close.as_ref().is_some_and(|close| close());
++        if delegated {
++            self.backstage = None;
++        }
++        delegated
++    }
++
++    pub(crate) fn taoffice_switch(&mut self, id: &str) -> bool {
++        if !self.taoffice_workspace.can_switch {
++            return false;
++        }
++        self.services.host_switch.as_ref().is_some_and(|switch| switch(id))
++    }
++
 +    fn host_draft_snapshot(&mut self, params: &Json) -> Result<Json, String> {
 +        let request = params["requestId"].as_str().ok_or("No draft request id")?;
 +        let doc = self.session.active().ok_or("No workbook is open")?;
@@ -273,7 +410,7 @@ index 68694b0..d250811 100644
      pub fn run_or_alert(&mut self, id: &str, params: Json) {
          // A menu/shortcut opens the settings first; the Print page's button submits explicitly.
          if id == "file.print" {
-@@ -458,6 +509,7 @@ impl SheetApp {
+@@ -458,6 +582,7 @@ impl SheetApp {
                      self.open_path(&path);
                  }
              }
@@ -281,6 +418,39 @@ index 68694b0..d250811 100644
              "saveAs" => {
                  let suggested = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
                  if let Some(pick) = &self.services.pick_save {
+diff --git a/crates/ui-egui/src/app/fonts.rs b/crates/ui-egui/src/app/fonts.rs
+index 6a84a09..8e2bd7c 100644
+--- a/crates/ui-egui/src/app/fonts.rs
++++ b/crates/ui-egui/src/app/fonts.rs
+@@ -90,6 +90,7 @@ impl SheetApp {
+         // The rebuilt set has no workbook fonts yet: bind them again once it is active.
+         self.fonts_bound.clear();
+         self.fonts_seen = (0, 0);
++        self.fonts_host_gen = 0;
+         self.fonts_han = Some(theme::HanOrder::of(self.ui.language));
+         ctx.request_repaint();
+     }
+@@ -99,16 +100,18 @@ impl SheetApp {
+     /// (same one-frame cost as startup). Only when an open workbook changed.
+     fn rebind_workbook_fonts(&mut self, ctx: &egui::Context) {
+         let seen = self.fonts_key();
+-        if seen == self.fonts_seen {
++        let host_gen = fonts::host_generation();
++        if seen == self.fonts_seen && host_gen == self.fonts_host_gen {
+             return;
+         }
+         let used = self.used_fonts();
+         self.fonts_seen = seen;
+-        if used == self.fonts_bound {
++        if used == self.fonts_bound && host_gen == self.fonts_host_gen {
+             return;
+         }
+         craft_ui::fonts::load(ctx, theme::font_definitions_with(self.ui.language, &used));
+         self.fonts_bound = used;
++        self.fonts_host_gen = host_gen;
+         self.fonts_rebind = true;
+         ctx.request_repaint();
+     }
 diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
 index 0148442..d68b4a4 100644
 --- a/crates/ui-egui/src/backstage.rs
@@ -311,11 +481,311 @@ index 0148442..d68b4a4 100644
      section(ui, lang, "Properties");
      egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
          ui.label(RichText::new(lang.tr("Location")).color(t.text_dim));
+diff --git a/crates/ui-egui/src/fonts.rs b/crates/ui-egui/src/fonts.rs
+index 9c083bc..4b0936c 100644
+--- a/crates/ui-egui/src/fonts.rs
++++ b/crates/ui-egui/src/fonts.rs
+@@ -38,7 +38,6 @@ pub(crate) fn read_font(_path: &std::path::Path) -> Option<Vec<u8>> {
+ }
+ 
+ /// A face keeps at most this many family names, so a hostile `name` table can't grow the catalog.
+-#[cfg(not(target_arch = "wasm32"))]
+ const MAX_FAMILY_NAMES: usize = 16;
+ 
+ /// One face of one installed font file.
+@@ -94,7 +93,6 @@ pub fn system_font_dirs() -> Vec<PathBuf> {
+ }
+ 
+ /// Weight implied by a style name (`"Bold"` → 700, `"Light"` → 300).
+-#[cfg(not(target_arch = "wasm32"))]
+ fn style_weight(style: &str) -> f32 {
+     let s: String = style.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+     const TABLE: &[(&str, f32)] = &[
+@@ -123,7 +121,6 @@ impl Face {
+ }
+ 
+ /// Whether a style name reads as italic or oblique.
+-#[cfg(not(target_arch = "wasm32"))]
+ fn style_italic(style: &str) -> bool {
+     let s: String = style.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+     s.contains("italic") || s.contains("oblique")
+@@ -131,7 +128,6 @@ fn style_italic(style: &str) -> bool {
+ 
+ /// Every face in `data` as `(index, family, names, style)`, where `names` holds every family name
+ /// (see [`Face::names`]). Damaged data yields nothing, never a panic.
+-#[cfg(not(target_arch = "wasm32"))]
+ fn file_faces(data: &[u8]) -> Vec<(u32, String, Vec<String>, String)> {
+     use skrifa::raw::FileRef;
+     use skrifa::{MetadataProvider, string::StringId};
+@@ -231,15 +227,154 @@ pub fn start_scan() {
+     });
+ }
+ 
+-/// Whether the background scan has finished.
++/// Whether the background scan has finished or host-supplied fonts are available.
+ pub fn scan_done() -> bool {
+-    CATALOG.get().is_some()
++    CATALOG.get().is_some() || host_generation() > 0
++}
++
++const HOST_PREFIX: &str = "taoffice-host://";
++
++#[derive(Default)]
++struct HostFonts {
++    blobs: Vec<std::sync::Arc<Vec<u8>>>,
++    faces: Vec<Face>,
++}
++
++static HOST_FONTS: OnceLock<std::sync::RwLock<HostFonts>> = OnceLock::new();
++static HOST_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++fn host_fonts() -> &'static std::sync::RwLock<HostFonts> {
++    HOST_FONTS.get_or_init(|| std::sync::RwLock::new(HostFonts::default()))
++}
++
++/// Monotonic counter incremented each time host-provided font data is registered.
++pub fn host_generation() -> u64 {
++    HOST_GENERATION.load(std::sync::atomic::Ordering::Acquire)
++}
++
++fn face_matches_style(face: &Face, style: &str) -> bool {
++    let lower = style.trim().to_ascii_lowercase();
++    if lower.is_empty() || lower == "regular" {
++        return true;
++    }
++    let want_bold = lower.contains("bold");
++    let want_italic = lower.contains("italic") || lower.contains("oblique");
++    face.italic == want_italic && if want_bold { face.weight >= 600.0 } else { face.weight < 600.0 }
++}
++
++/// Whether `family` (and requested `style`) is already available in the catalog or host font store.
++pub fn has_document_font(family: &str, style: &str) -> bool {
++    let wanted = family.trim();
++    if wanted.is_empty() {
++        return false;
++    }
++    let faces = faces_of(wanted);
++    if faces.is_empty() {
++        return false;
++    }
++    if style.trim().eq_ignore_ascii_case("regular") {
++        return true;
++    }
++    faces.iter().any(|face| face_matches_style(face, style))
++}
++
++/// Registers font bytes supplied by the embedding host under `family` and returns the number of
++/// parseable faces added. Corrupt or unparseable data returns `0`.
++pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++    let parsed: Vec<_> = file_faces(&bytes)
++        .into_iter()
++        .filter(|(index, _, _, _)| crate::theme::font_parses(&bytes, *index))
++        .collect();
++    if parsed.is_empty() {
++        return 0;
++    }
++    let requested = family.trim();
++    let already_named = !requested.is_empty()
++        && parsed.iter().any(|(_, _, names, _)| names.iter().any(|n| n.eq_ignore_ascii_case(requested)));
++    let blob = std::sync::Arc::new(bytes);
++    let mut store = host_fonts().write().unwrap_or_else(std::sync::PoisonError::into_inner);
++    let blob_id = store.blobs.len();
++    store.blobs.push(blob);
++    let path = PathBuf::from(format!("{HOST_PREFIX}{blob_id}"));
++    let mut added = 0usize;
++    for (index, parsed_family, mut names, style) in parsed {
++        if !requested.is_empty() && !already_named && !names.iter().any(|n| n.eq_ignore_ascii_case(requested)) {
++            if names.len() >= MAX_FAMILY_NAMES {
++                names.pop();
++            }
++            names.push(requested.to_owned());
++        }
++        store.faces.push(Face {
++            family: parsed_family,
++            names,
++            path: path.clone(),
++            index,
++            weight: style_weight(&style),
++            italic: style_italic(&style),
++        });
++        added += 1;
++    }
++    HOST_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Release);
++    added
++}
++
++pub(crate) fn host_blob(path: &std::path::Path) -> Option<std::sync::Arc<Vec<u8>>> {
++    let id = path.to_str()?.strip_prefix(HOST_PREFIX)?.parse::<usize>().ok()?;
++    host_fonts().read().unwrap_or_else(std::sync::PoisonError::into_inner).blobs.get(id).cloned()
++}
++
++fn covers_cjk(bytes: &[u8], index: u32) -> bool {
++    use skrifa::MetadataProvider;
++    skrifa::FontRef::from_index(bytes, index)
++        .is_ok_and(|font| ['中', '国', 'あ', '한'].iter().any(|&ch| font.charmap().map(ch).is_some()))
++}
++
++/// Registers regular host-supplied CJK fallback faces into `fonts` and returns their keys so
++/// cells using default or missing fonts still render non-Latin text with installed host faces.
++pub(crate) fn host_fallback_faces(fonts: &mut egui::FontDefinitions) -> Vec<String> {
++    let store = host_fonts().read().unwrap_or_else(std::sync::PoisonError::into_inner);
++    let mut keys = Vec::new();
++    let mut seen_blobs = HashSet::new();
++    for face in &store.faces {
++        if face.italic || face.weight >= 600.0 {
++            continue;
++        }
++        let Some(blob_id) = face.path.to_str().and_then(|p| p.strip_prefix(HOST_PREFIX)).and_then(|s| s.parse::<usize>().ok()) else {
++            continue;
++        };
++        if !seen_blobs.insert(blob_id) {
++            continue;
++        }
++        let Some(blob) = store.blobs.get(blob_id).cloned() else { continue };
++        if !covers_cjk(&blob, face.index) {
++            continue;
++        }
++        let key = face_key(face);
++        if !fonts.font_data.contains_key(&key) {
++            let mut fd = egui::FontData::from_blob(blob, face.index);
++            fd.tweak.set_baseline_fallback(true);
++            fonts.font_data.insert(key.clone(), std::sync::Arc::new(fd));
++        }
++        keys.push(key);
++    }
++    keys
++}
++
++fn combined_catalog() -> Vec<Face> {
++    let mut out = catalog_now().map(|cat| cat.to_vec()).unwrap_or_default();
++    let store = host_fonts().read().unwrap_or_else(std::sync::PoisonError::into_inner);
++    out.extend(store.faces.iter().cloned());
++    out
+ }
+ 
+ /// The faces of one installed family, by any of its names, regular-weight first (the order roles
+ /// pick from).
+ pub fn faces_of(family: &str) -> Vec<Face> {
+-    catalog_now().map(|cat| faces_named(cat, family)).unwrap_or_default()
++    let cat = combined_catalog();
++    if cat.is_empty() {
++        return Vec::new();
++    }
++    faces_named(&cat, family)
+ }
+ 
+ /// The faces in `cat` that go by `wanted`. When two families claim one name the winner is fixed,
+@@ -265,7 +400,11 @@ fn faces_named(cat: &[Face], wanted: &str) -> Vec<Face> {
+ /// [`cell_family`](crate::theme::cell_family) looks up, so `맑은 고딕` binds as `맑은 고딕`, not as
+ /// the catalog's `Malgun Gothic`.
+ pub fn installed_among(names: &[String]) -> Vec<String> {
+-    catalog_now().map(|cat| installed_in(cat, names)).unwrap_or_default()
++    let cat = combined_catalog();
++    if cat.is_empty() {
++        return Vec::new();
++    }
++    installed_in(&cat, names)
+ }
+ 
+ /// [`installed_among`] over a given catalog. Names dedupe exactly, not case-folded: a role key is
+@@ -288,7 +427,10 @@ fn installed_in(cat: &[Face], names: &[String]) -> Vec<String> {
+ /// background scan finishes it returns just the standard names.
+ pub fn families() -> Vec<String> {
+     let mut out: Vec<String> = crate::ribbon::FONTS.iter().map(|s| s.to_string()).collect();
+-    let Some(cat) = catalog_now() else { return out };
++    let cat = combined_catalog();
++    if cat.is_empty() {
++        return out;
++    }
+     let mut seen: HashSet<String> = out.iter().map(|s| s.to_lowercase()).collect();
+     let mut installed: Vec<String> = cat.iter().map(|f| f.family.clone()).collect();
+     installed.sort_by_key(|a| a.to_lowercase());
+@@ -356,9 +498,14 @@ pub fn bind_faces(fonts: &mut egui::FontDefinitions, family: &str, faces: &[Face
+                 continue;
+             }
+             if !fonts.font_data.contains_key(&key) {
+-                let Some(bytes) = read_font(&face.path) else { continue };
+-                let mut fd = egui::FontData::from_owned(bytes);
+-                fd.index = face.index;
++                let fd = if let Some(blob) = host_blob(&face.path) {
++                    egui::FontData::from_blob(blob, face.index)
++                } else {
++                    let Some(bytes) = read_font(&face.path) else { continue };
++                    let mut fd = egui::FontData::from_owned(bytes);
++                    fd.index = face.index;
++                    fd
++                };
+                 fonts.font_data.insert(key.clone(), std::sync::Arc::new(fd));
+             }
+             chain.push(key);
+@@ -705,6 +852,28 @@ mod tests {
+         let _ = std::fs::remove_dir_all(&dir);
+     }
+ 
++    #[test]
++    fn host_document_fonts_register_bind_and_reject_corrupt_bytes() {
++        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
++        assert_eq!(add_document_font("Corrupt Host Face", b"not a font".to_vec()), 0);
++        assert!(!has_document_font("Corrupt Host Face", "Regular"));
++        let before_gen = host_generation();
++        let added = add_document_font("Taomni Host Alias", epaint_default_fonts::UBUNTU_LIGHT.to_vec());
++        assert_eq!(added, 1);
++        assert!(host_generation() > before_gen);
++        assert!(scan_done());
++        assert!(has_document_font("Taomni Host Alias", "Regular"));
++        assert!(!has_document_font("Taomni Host Alias", "Bold"));
++        let installed = installed_among(&["Taomni Host Alias".into(), "Absent Control".into()]);
++        assert_eq!(installed, ["Taomni Host Alias"]);
++        let faces = faces_of("Taomni Host Alias");
++        assert_eq!(faces.len(), 1);
++        let mut fonts = egui::FontDefinitions::default();
++        let bound = bind_faces(&mut fonts, "Taomni Host Alias", &faces);
++        assert_eq!(bound.len(), 4);
++        assert!(bound.iter().all(|key| fonts.families.contains_key(&egui::FontFamily::Name(key.as_str().into()))));
++    }
++
+     /// On a Windows machine with Malgun Gothic, the real file carries its Korean name.
+     #[cfg(windows)]
+     #[test]
+diff --git a/crates/ui-egui/src/i18n/zh.rs b/crates/ui-egui/src/i18n/zh.rs
+index 738c19d..70a511d 100644
+--- a/crates/ui-egui/src/i18n/zh.rs
++++ b/crates/ui-egui/src/i18n/zh.rs
+@@ -376,6 +376,8 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
+         "Maximize" => "最大化",
+         "Restore Down" => "向下还原",
+         "Close" => "关闭",
++        "Window" => "窗口",
++        "Switch Windows" => "切换窗口",
+         "Options" => "选项",
+         "Account" => "账户",
+         "Product Information" => "产品信息",
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index cee822b..01d5153 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -260,6 +260,7 @@ pub struct SheetApp {
+     /// Dismissible info bar under the ribbon (open-time notices).
+     pub notice: Option<Notice>,
+     pub services: Services,
++    pub(crate) taoffice_workspace: services::TaOfficeWorkspace,
+     pub printing: printing::State,
+     print_feedback_seen: Option<printing::Feedback>,
+     /// Synthetic input from agents, one batch per step (drags need several steps).
+@@ -286,6 +287,8 @@ pub struct SheetApp {
+     /// The open workbooks' (uid, revision), folded, that `fonts_bound` was computed for, so the
+     /// style tables are walked only when a workbook changes.
+     fonts_seen: (u64, u64),
++    /// Host font store generation that `fonts_bound` was built against.
++    fonts_host_gen: u64,
+     /// Set while a font-set change is pending activation: skip this frame's paint, like the
+     /// startup `fonts_ready` gate (egui applies new definitions at the next pass).
+     fonts_rebind: bool,
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index d42f912..72919dd 100644
+index d42f912..e9d0d12 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -46,83 +46,55 @@ use view::view;
+@@ -46,83 +46,75 @@ use view::view;
  pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
  const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
  
@@ -338,6 +808,26 @@ index d42f912..72919dd 100644
 +        ui.separator();
 +        if ui.selectable_label(collapsed, app.ui.language.tr(if collapsed { "Expand Ribbon" } else { "Collapse Ribbon" })).clicked() {
 +            app.ui.ribbon_collapsed = !collapsed;
++            ui.close();
++        }
++        let has_windows = !app.taoffice_workspace.documents.is_empty() && app.taoffice_workspace.can_switch;
++        if has_windows || app.taoffice_workspace.can_close {
++            ui.separator();
++        }
++        if has_windows {
++            let docs = app.taoffice_workspace.documents.clone();
++            ui.menu_button(app.ui.language.tr("Window"), |ui| {
++                for doc in &docs {
++                    let label = if doc.dirty { format!("{} •", doc.title) } else { doc.title.clone() };
++                    if ui.selectable_label(doc.active, label).clicked() {
++                        app.taoffice_switch(&doc.id);
++                        ui.close();
++                    }
++                }
++            });
++        }
++        if app.taoffice_workspace.can_close && ui.button(app.ui.language.tr("Close")).clicked() {
++            app.run_or_alert("file.close", json!({}));
 +            ui.close();
 +        }
 +    }).response
@@ -436,7 +926,7 @@ index d42f912..72919dd 100644
              ui.painter().rect_filled(card, 10.0, t.ribbon);
              ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, t.ribbon_border), StrokeKind::Inside);
              let inner = card.shrink2(vec2(10.0, 6.0));
-@@ -322,3 +294,21 @@ mod tooltip_tests {
+@@ -322,3 +314,21 @@ mod tooltip_tests {
          assert!(mac_only.is_empty(), "Command-key glyph in ribbon text: {mac_only:?}");
      }
  }
@@ -480,8 +970,31 @@ index e6de96f..94792da 100644
                  let __k = icon_button(ui, Icon::Search, t.text_dim, "Search commands", vec2(28.0, ch));
                  control_keytip(app, ui, &__k, "commandSearch");
                  if __k.clicked() {
+diff --git a/crates/ui-egui/src/ribbon/view.rs b/crates/ui-egui/src/ribbon/view.rs
+index e803d11..f4be3a3 100644
+--- a/crates/ui-egui/src/ribbon/view.rs
++++ b/crates/ui-egui/src/ribbon/view.rs
+@@ -171,6 +171,18 @@ fn switch_windows(app: &mut SheetApp, ui: &mut Ui) {
+     control_keytip(app, ui, &anchor, "view.switchWindows");
+     let forced = std::mem::take(&mut app.open_switch_windows) | invoke(app, "view.switchWindows");
+     egui::Popup::menu(&anchor).open_memory(popup_command(forced, anchor.clicked())).show(|ui| {
++        if !app.taoffice_workspace.documents.is_empty() && app.taoffice_workspace.can_switch {
++            let docs = app.taoffice_workspace.documents.clone();
++            for doc in docs {
++                let text = format!("{}{}{}", if doc.active { "✓ " } else { "    " }, doc.title, if doc.dirty { " •" } else { "" });
++                let label = theme::available_text(ui, &text);
++                if ui.add(egui::Button::selectable(doc.active, label).min_size(vec2(220.0, 22.0))).clicked() {
++                    app.taoffice_switch(&doc.id);
++                    ui.close();
++                }
++            }
++            return;
++        }
+         for w in app.open_windows() {
+             let label = theme::available_text(ui, &format!("{}{}", if w.active { "✓ " } else { "    " }, w.label()));
+             if ui.add(egui::Button::selectable(w.active, label).min_size(vec2(220.0, 22.0))).clicked() {
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 20b8da8..bb5aa31 100644
+index 20b8da8..cc79efb 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
 @@ -3,6 +3,8 @@ use super::printing;
@@ -493,7 +1006,7 @@ index 20b8da8..bb5aa31 100644
  type Download = Box<dyn Fn(&str, &[u8])>;
  type PrintPdf = Box<dyn Fn(&[u8])>;
  
-@@ -37,6 +39,12 @@ pub struct Services {
+@@ -37,6 +39,18 @@ pub struct Services {
      pub paste_image: Option<Box<dyn FnMut() -> Option<image::RgbaImage>>>,
      /// Web: deliver a file to the user (name, bytes).
      pub download: Option<Download>,
@@ -501,11 +1014,40 @@ index 20b8da8..bb5aa31 100644
 +    pub host_save: Option<HostSave>,
 +    /// Transfer a recovery snapshot to the embedding page without marking a save.
 +    pub host_draft: Option<HostDraft>,
++    /// Report the active workbook's identity, revision, and dirty state before delegating close.
++    pub host_state: Option<Box<dyn Fn(u64, u64, bool)>>,
++    /// Delegate closing the workbook tab to the embedding workspace.
++    pub host_close: Option<Box<dyn Fn() -> bool>>,
++    /// Delegate switching workspace tabs to the embedding workspace.
++    pub host_switch: Option<Box<dyn Fn(&str) -> bool>>,
 +    /// Available recovery views and the action that opens each in the embedding window.
 +    pub document_recovery: Option<Box<dyn Fn(&str, bool) -> bool>>,
      /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
      pub open_async: Option<Box<dyn Fn()>>,
      /// Files delivered asynchronously (name, bytes), opened on the next frame.
+@@ -46,6 +60,22 @@ pub struct Services {
+     pub print: Option<PrintPdf>,
+ }
+ 
++/// Open document entry mirrored from the embedding Taomni workspace.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct TaOfficeDocument {
++    pub id: String,
++    pub title: String,
++    pub active: bool,
++    pub dirty: bool,
++}
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct TaOfficeWorkspace {
++    pub documents: Vec<TaOfficeDocument>,
++    pub can_close: bool,
++    pub can_switch: bool,
++}
++
+ /// Shared queue of files read asynchronously (browser file picker, drag and drop).
+ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+ 
 diff --git a/crates/ui-egui/src/text_box.rs b/crates/ui-egui/src/text_box.rs
 index 54ac872..183cd9b 100644
 --- a/crates/ui-egui/src/text_box.rs
@@ -523,11 +1065,33 @@ index 54ac872..183cd9b 100644
  /// Returns the stable id for the text-box editor.
  pub(crate) fn editor_id() -> egui::Id {
      egui::Id::unique("gridcraft.text_box_editor")
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+index 1910a8a..1d1350c 100644
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -40,7 +40,8 @@ pub use font_setup::{
+ #[cfg(test)]
+ use font_setup::{candidates, craft_font_faces, font_definitions_impl, try_load};
+ #[cfg(test)]
+-pub(crate) use font_setup::{drop_unparseable_fonts, font_parses};
++pub(crate) use font_setup::drop_unparseable_fonts;
++pub(crate) use font_setup::font_parses;
+ 
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub struct Tokens {
 diff --git a/crates/ui-egui/src/theme/font_setup.rs b/crates/ui-egui/src/theme/font_setup.rs
-index 72f5058..650254e 100644
+index 72f5058..8ed0128 100644
 --- a/crates/ui-egui/src/theme/font_setup.rs
 +++ b/crates/ui-egui/src/theme/font_setup.rs
-@@ -542,6 +542,15 @@ pub(super) fn font_definitions_impl(
+@@ -508,6 +508,7 @@ pub(super) fn font_definitions_impl(
+     let fallback = if system {
+         let mut fallback = load_preferred_arabic(&mut fonts);
+         fallback.extend(load_fallback(&mut fonts, HanOrder::of(language)));
++        fallback.extend(crate::fonts::host_fallback_faces(&mut fonts));
+         fallback
+     } else {
+         Vec::new()
+@@ -542,6 +543,15 @@ pub(super) fn font_definitions_impl(
      // Chinese comes from the native-only OFL LXGW face when embedded; a system Han face still
      // leads, and the barred Noto CJK collection never enters.
      append_craft_faces(&mut fonts);

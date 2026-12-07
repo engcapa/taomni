@@ -10,8 +10,8 @@ export interface ExplorerStoreState {
   openTab: (tab: Tab, afterActive?: boolean) => void;
   setActiveTab: (id: string) => void;
   togglePinTab: (id: string) => void;
-  closeTab: (id: string) => void;
-  closeTabs: (ids: string[]) => void;
+  closeTab: (id: string, returnFocus?: HTMLElement | null) => void;
+  closeTabs: (ids: string[], returnFocus?: HTMLElement | null) => void;
   closeTabsLeft: (id: string) => void;
   closeTabsRight: (id: string) => void;
   closeUnmodifiedTabs: (isDirty: (tab: Tab) => boolean, workspace?: DocumentWorkspace) => void;
@@ -86,9 +86,9 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
     if (ids.length > 0) get().closeTabs(ids);
   },
 
-  closeTab: (id) => get().closeTabs([id]),
+  closeTab: (id, returnFocus) => get().closeTabs([id], returnFocus),
 
-  closeTabs: (ids) => {
+  closeTabs: (ids, returnFocus) => {
     const requested = new Set(ids);
     const targets = () => get().tabs.filter((tab) => requested.has(tab.id));
     const viewers = () => targets().flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : []);
@@ -113,7 +113,7 @@ export const useExplorerStore = create<ExplorerStoreState>((set, get) => ({
       return { tabs, activeTabId: replacement(state.activeTabId), activeDocumentTabs };
     });
     // Save As can change a pending tab's path while the draft snapshot is written.
-    guardViewerClose(viewers(), () => guardViewerClose(viewers(), proceed));
+    guardViewerClose(viewers(), () => guardViewerClose(viewers(), proceed, undefined, returnFocus), undefined, returnFocus);
   },
 
   updateExplorerPath: (id, path, title) => set((state) => ({

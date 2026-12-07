@@ -30,10 +30,10 @@ steps:
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-# Sticky note from the quick tools. The next click anchors it on page one.
+# Sticky note from the quick tools opens the note composer anchored on page one.
 - craft_canvas_point: {x: 307, y: 224}
 - click_craft_canvas_text: {name: pdf-sticky-note-tool, contains: sticky note}
-- click_craft_canvas_text: {name: pdf-sticky-note-page, contains: Quarterly report}
+- click_craft_canvas_text: {name: pdf-sticky-note-page, contains: Add a comment}
 - craft_canvas_paste: Check contract totals
 - click_craft_canvas_text: {name: pdf-post-note, contains: Post}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
@@ -54,7 +54,9 @@ steps:
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/reviewed.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/reviewed.pdf', kind: pdfcraft-single-page-review}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -73,18 +75,19 @@ verification:
   - id: signed-page-and-annotation-commands
     ui_standard: [UI-FOC-02, UI-OTH-03, UI-TAB-03, UI-KEY-02]
     requirement: The signed PDF editor retains the sticky note through page assembly and saves both copies to the system-selected paths.
-    actions: [21, 23, 24, 25, 26, 27, 30, 31, 32, 33, 35, 36, 38, 39, 40, 41, 44, 50]
-    results: [28, 37, 42, 43, 45, 51, 53, 54, 55]
+    actions: [21, 23, 24, 25, 26, 27, 30, 31, 32, 33, 35, 36, 38, 39, 40, 41, 45, 52]
+    results: [28, 37, 42, 43, 44, 47, 53, 55, 56, 57]
     checkpoints:
     - {step: 28, expectation: Posting the note anchored on the report page marks the PDF dirty.}
     - {step: 37, expectation: The page-grid shortcut moves the annotated page after the appendix and only the annotated page has intrinsic rotation.}
     - {step: 42, expectation: The final copy contains the rotated report and its original sticky note.}
     - {step: 43, expectation: The original retains its checksum.}
-    - {step: 45, expectation: Closing the saved tab releases the PDF canvas.}
-    - {step: 51, expectation: The reopened copy is active under its own filename.}
-    - {step: 53, expectation: Reopening the annotated PDF displays the Comments pane.}
-    - {step: 54, expectation: The reopened Comments pane paints the note text.}
-    - {step: 55, expectation: The route completes without runtime errors.}
+    - {step: 44, expectation: The copy leaves unsaved edits attached to the original PDF.}
+    - {step: 47, expectation: Closing the saved tab releases the PDF canvas.}
+    - {step: 53, expectation: The reopened copy is active under its own filename.}
+    - {step: 55, expectation: Reopening the annotated PDF displays the Comments pane.}
+    - {step: 56, expectation: The reopened Comments pane paints the note text.}
+    - {step: 57, expectation: The route completes without runtime errors.}
   visual:
   - {check: PDF note and reordered thumbnails, method: automated, reason: Records the canvas and reads the reopened sticky note through OCR.}
   native:

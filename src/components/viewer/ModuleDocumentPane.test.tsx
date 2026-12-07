@@ -7,10 +7,15 @@ import { readModuleDocument } from "../../lib/openFile/mediaStream";
 import { sftpOpenPath } from "../../lib/sftp";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { ModuleDocumentPane, type ModuleDocumentInput } from "./ModuleDocumentPane";
+import { ViewerCloseDialog } from "./ViewerDialogs";
+import { useExplorerStore } from "../../stores/explorerStore";
+import { useDocumentStore } from "../../stores/documentStore";
 
 let attached: ModuleDocumentInput["document"];
+let attachedInput: ModuleDocumentInput;
 vi.mock("../plugins/PluginTabPane", () => ({
   PluginTabPane: ({ componentProps }: { componentProps: ModuleDocumentInput }) => {
+    attachedInput = componentProps;
     attached = componentProps.document;
     return <p>{attached.name}</p>;
   },
@@ -37,6 +42,8 @@ beforeEach(() => {
   setLocale("en");
   vi.clearAllMocks();
   usePluginFrontendStore.setState({ status: "ready", pending: new Set(), records: {}, epochs: {}, attach: () => () => {} });
+  useExplorerStore.setState({ tabs: [], activeTabId: null, activeDocumentTabs: {} });
+  useDocumentStore.setState({ documents: {}, moduleDrafts: {}, closeRequest: undefined });
 });
 afterEach(cleanup);
 
@@ -151,5 +158,67 @@ it("downloads a draw.io copy by default and a VSDX copy on explicit request", as
     vi.useRealTimers();
     vi.unstubAllGlobals();
     click.mockRestore();
+  }
+});
+
+it("wires Craft menu document switching and guarded closing with focus return across writable and read-only tabs", async () => {
+  const firstViewer = { path: "/tmp/first.docx", kind: "document" as const };
+  const secondViewer = { path: "/tmp/second.docx", kind: "document" as const, readOnlyReason: "Disk version, read only" };
+  const otherViewer = { path: "/tmp/other.xlsx", kind: "document" as const };
+  install("enabled", { slug: "taoffice-word", name: "Word", kind: "word", extension: "docx" });
+  useExplorerStore.setState({
+    tabs: [
+      { id: "doc-1", type: "file-viewer", title: "first.docx", closable: true, fileViewer: firstViewer, fileWorkspace: "taoffice-word" },
+      { id: "doc-2", type: "file-viewer", title: "second.docx", closable: true, fileViewer: secondViewer, fileWorkspace: "taoffice-word" },
+      { id: "doc-3", type: "file-viewer", title: "other.xlsx", closable: true, fileViewer: otherViewer, fileWorkspace: "taoffice-excel" },
+    ],
+    activeDocumentTabs: { "taoffice-word": "doc-1", "taoffice-excel": "doc-3" },
+  });
+  const trigger = document.body.appendChild(document.createElement("iframe"));
+  trigger.tabIndex = 0;
+  try {
+    const view = render(<>
+      <ModuleDocumentPane viewer={firstViewer} active workspaceTab={{ id: "doc-1", workspace: "taoffice-word" }} />
+      <ViewerCloseDialog />
+    </>);
+    expect(attachedInput.workspaceDocuments).toEqual([
+      { id: "doc-1", title: "first.docx", active: true, dirty: false },
+      { id: "doc-2", title: "second.docx", active: false, dirty: false },
+    ]);
+
+    act(() => { attached.switchDocument?.("doc-3"); });
+    expect(useExplorerStore.getState().activeDocumentTabs["taoffice-word"]).toBe("doc-1");
+    act(() => { attached.switchDocument?.("doc-2"); });
+    expect(useExplorerStore.getState().activeDocumentTabs["taoffice-word"]).toBe("doc-2");
+
+    const discard = vi.fn();
+    let release!: () => void;
+    act(() => {
+      release = attached.trackDraft!({ save: vi.fn(async () => false), discard });
+    });
+    expect(attachedInput.workspaceDocuments?.[0].dirty).toBe(true);
+    act(() => { attached.closeDocument?.(trigger); });
+    expect(await screen.findByTestId("viewer-close-dialog")).toBeVisible();
+    fireEvent.click(screen.getByTestId("viewer-close-cancel"));
+    expect(screen.queryByTestId("viewer-close-dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(useExplorerStore.getState().tabs.map((tab) => tab.id)).toEqual(["doc-1", "doc-2", "doc-3"]);
+
+    act(() => { attached.closeDocument?.(trigger); });
+    fireEvent.click(await screen.findByTestId("viewer-close-discard"));
+    await vi.waitFor(() => expect(useExplorerStore.getState().tabs.map((tab) => tab.id)).toEqual(["doc-2", "doc-3"]));
+    expect(discard).toHaveBeenCalledOnce();
+    act(() => { release(); });
+
+    view.rerender(<>
+      <ModuleDocumentPane viewer={secondViewer} active workspaceTab={{ id: "doc-2", workspace: "taoffice-word" }} />
+      <ViewerCloseDialog />
+    </>);
+    expect(attached.readOnly).toBe(true);
+    expect(attached.closeDocument).toBeTypeOf("function");
+    act(() => { attached.closeDocument?.(trigger); });
+    expect(useExplorerStore.getState().tabs.map((tab) => tab.id)).toEqual(["doc-3"]);
+  } finally {
+    trigger.remove();
   }
 });

@@ -1,4 +1,3 @@
-// PdfCraft writes copies. Earlier PDF modules retain their original-file save contract.
 export function usesEditLease(slug: string, version: string, extension: string): boolean {
   return usesOriginalSave(slug, version, extension)
     || (slug === "taoffice-pdf" && extension === "pdf" && compareRelease(version, "0.3.31") >= 0)
@@ -11,7 +10,7 @@ export function usesOriginalSave(slug: string, version: string, extension: strin
   }
   if (!["docx", "xlsx", "pptx", "pdf", "drawio"].includes(extension)) return false;
   if (slug !== "taoffice-pdf") return true;
-  return compareRelease(version, "0.3.20") < 0;
+  return compareRelease(version, "0.3.20") < 0 || compareRelease(version, "0.3.35") >= 0;
 }
 
 function compareRelease(version: string, target: string): number {

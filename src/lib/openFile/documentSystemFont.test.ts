@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { DocumentFontStyle } from "../ipc/application";
 
-const readSystemFont = vi.hoisted(() => vi.fn<(family: string) => Promise<ArrayBuffer>>());
+const readSystemFont = vi.hoisted(() => vi.fn<(family: string, style: DocumentFontStyle) => Promise<ArrayBuffer>>());
 vi.mock("../ipc/application", () => ({ readSystemFont }));
 
 beforeEach(() => {
@@ -37,6 +38,20 @@ it("retries missing fonts and refreshes cached fonts after the expiry", async ()
   vi.advanceTimersByTime(5 * 60 * 1000);
   expect(new Uint8Array(await readDocumentSystemFont("Release CJK"))).toEqual(Uint8Array.of(2));
   expect(readSystemFont).toHaveBeenCalledTimes(3);
+});
+
+it("caches distinct styles and coalesces requests only for matching faces", async () => {
+  const { readDocumentSystemFont } = await import("./documentSystemFont");
+  readSystemFont.mockImplementation(async (_family, style) => Uint8Array.of(style === "bold" ? 7 : 4).buffer);
+  const family = "Noto Sans CJK SC";
+  const faces = await Promise.all([
+    readDocumentSystemFont(family),
+    readDocumentSystemFont(family, "bold"),
+    readDocumentSystemFont(family, "bold"),
+  ]);
+  expect(faces.map((face) => new Uint8Array(face)[0])).toEqual([4, 7, 7]);
+  expect(new Uint8Array(await readDocumentSystemFont(family, "bold"))[0]).toBe(7);
+  expect(readSystemFont.mock.calls).toEqual([[family, "regular"], [family, "bold"]]);
 });
 
 it("evicts the least recently used fonts when the byte budget is full", async () => {

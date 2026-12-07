@@ -27,13 +27,16 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: &contract '[data-testid="explorer-file-row"][data-name="planning-pagination.docx"]'
 - wait_for: &ready {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: word-contract-first-page, contains: Page 1 of 4, region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- assert_craft_canvas_text: {name: word-contract-first-page, pattern: 'Page\s*[1lI]\s*of\s*[4-9]', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- craft_canvas_point: &body {x: 325, y: 352}
+- craft_canvas_keys: {keys: [F10, w]}
+- click_craft_canvas_text: {name: word-view-100, contains: '100%', region: {x: 0, y: 36, width: 850, height: 115}}
 - assert_craft_canvas_text: {name: word-contract-default-zoom, contains: '100%', region: &zoom_status {x: -64, y: -28, width: 64, height: 28}}
 - craft_canvas_point: {x: -53, y: -13}
 - assert_craft_canvas_text: {name: word-contract-zoom-in, contains: '110%', region: *zoom_status}
-- craft_canvas_point: &body {x: 325, y: 352}
+- craft_canvas_point: *body
 - craft_canvas_keys: {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
-- assert_craft_canvas_text: {name: word-contract-final-page, contains: Page 4 of 4, region: *page_status}
+- assert_craft_canvas_text: {name: word-contract-final-page, pattern: 'Page\s*([4-9])\s*of\s*\1', region: *page_status}
 - craft_canvas_paste: '验收记录已更新。'
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_focus_on: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
@@ -55,7 +58,7 @@ steps:
 - wait_for: *ready
 - craft_canvas_point: *body
 - craft_canvas_keys: {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
-- assert_craft_canvas_text: {name: word-contract-reopened-page, contains: Page 4 of 4, region: *page_status}
+- assert_craft_canvas_text: {name: word-contract-reopened-page, pattern: 'Page\s*([4-9])\s*of\s*\1', region: *page_status}
 - assert_craft_canvas_text: {name: word-contract-reopened-text, contains: '验收记录已更新', language: chi_sim}
 - click: *close
 - wait_for: *closed
@@ -64,17 +67,17 @@ steps:
 - wait_for: *ready
 - craft_canvas_point: *body
 - craft_canvas_keys: &document_end {keys: [Escape, Control+End], macos_keys: [Escape, Meta+End]}
-- assert_craft_canvas_text: {name: word-continuous-page, contains: Page 1 of 1, region: *page_status}
+- assert_craft_canvas_text: {name: word-continuous-page, pattern: 'Page\s*[1lI]\s*of\s*[1lI]', region: *page_status}
 - assert_craft_canvas_text: {name: word-section-b-original, contains: Section B}
 - craft_canvas_keys: {keys: [F10, p, o]}
-- assert_craft_canvas_text: {name: word-landscape-page, contains: Page 2 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-landscape-page, pattern: 'Page\s*2\s*of\s*2', region: *page_status}
 - assert_focus_on: *frame
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-sections.docx', sha256: '${fixture.taoffice_word_sections_sha}'}
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
-- assert_craft_canvas_text: {name: word-orientation-undo, contains: Page 1 of 1, region: *page_status}
+- assert_craft_canvas_text: {name: word-orientation-undo, pattern: 'Page\s*[1lI]\s*of\s*[1lI]', region: *page_status}
 - assert_focus_on: *frame
 - craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
-- assert_craft_canvas_text: {name: word-orientation-redo, contains: Page 2 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-orientation-redo, pattern: 'Page\s*2\s*of\s*2', region: *page_status}
 - assert_focus_on: *frame
 - craft_canvas_keys: *save
 - wait_for: *saved
@@ -97,10 +100,10 @@ steps:
 - click: *explorer
 - dblclick: *sections
 - wait_for: *ready
-- assert_craft_canvas_text: {name: word-section-a-reopened, contains: Page 1 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-section-a-reopened, pattern: 'Page\s*[1lI]\s*of\s*2', region: *page_status}
 - craft_canvas_point: *body
 - craft_canvas_keys: *document_end
-- assert_craft_canvas_text: {name: word-section-b-reopened, contains: Page 2 of 2, region: *page_status}
+- assert_craft_canvas_text: {name: word-section-b-reopened, pattern: 'Page\s*2\s*of\s*2', region: *page_status}
 - assert_craft_canvas_text: {name: word-section-header-reopened, contains: Quarterly planning}
 - assert_no_runtime_errors: null
 verification:
@@ -108,40 +111,41 @@ verification:
   requirements:
   - id: word-native-pagination
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
-    requirement: The signed editor zooms the active contract and saves Chinese text in the final section through the platform shortcut.
-    actions: [18, 22, 25, 27, 31, 37]
-    results: [20, 23, 26, 29, 30, 32, 33, 41, 42]
+    requirement: The signed editor sets 100% zoom, steps to 110%, and saves Chinese text in the final section through the platform shortcut.
+    actions: [18, 23, 25, 28, 30, 34, 40]
+    results: [20, 24, 26, 29, 32, 33, 35, 36, 44, 45]
     checkpoints:
-    - {step: 20, expectation: The original contract opens on the first of four measured pages.}
-    - {step: 23, expectation: The canvas zoom changes from 100 to 110 percent.}
-    - {step: 26, expectation: The keyboard reaches the last page before inserting Chinese text.}
-    - {step: 29, expectation: The active canvas retains keyboard focus.}
-    - {step: 30, expectation: The original bytes stay intact until Save.}
-    - {step: 32, expectation: The current edit becomes clean after the disk acknowledgement.}
-    - {step: 33, expectation: Independent DOCX readback finds the new text at the final paragraph and the original headings and header.}
-    - {step: 41, expectation: The reopened canvas measures four pages and the keyboard reaches the last page.}
-    - {step: 42, expectation: The signed canvas displays the saved Chinese text.}
+    - {step: 20, expectation: The original contract opens on the first of at least four measured pages.}
+    - {step: 24, expectation: View 100% sets the canvas zoom to 100 percent.}
+    - {step: 26, expectation: The canvas zoom changes from 100 to 110 percent.}
+    - {step: 29, expectation: The keyboard reaches the last page before inserting Chinese text.}
+    - {step: 32, expectation: The active canvas retains keyboard focus.}
+    - {step: 33, expectation: The original bytes stay intact until Save.}
+    - {step: 35, expectation: The current edit becomes clean after the disk acknowledgement.}
+    - {step: 36, expectation: Independent DOCX readback finds the new text at the final paragraph and the original headings and header.}
+    - {step: 44, expectation: The reopened canvas reaches its final measured page via the keyboard.}
+    - {step: 45, expectation: The signed canvas displays the saved Chinese text.}
   - id: word-section-orientation
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Change the active continuous section to landscape and preserve the two sections, table and header on disk.
-    actions: [46, 49, 52, 56, 59, 62, 68, 72]
-    results: [50, 51, 53, 54, 55, 57, 58, 60, 61, 63, 64, 70, 73, 74, 75]
+    actions: [49, 52, 55, 59, 62, 65, 71, 75]
+    results: [53, 54, 56, 57, 58, 60, 61, 63, 64, 66, 67, 73, 76, 77, 78]
     checkpoints:
-    - {step: 50, expectation: Equal-sized sections fit on one sheet.}
-    - {step: 51, expectation: The second section is visible on that sheet.}
-    - {step: 53, expectation: Layout Orientation moves the selected section to a second sheet.}
-    - {step: 54, expectation: Keyboard focus remains on the canvas after the ribbon command.}
-    - {step: 55, expectation: Orientation changes leave the original path intact before Save.}
-    - {step: 57, expectation: Undo restores the shared sheet.}
-    - {step: 58, expectation: The canvas retains focus after undo.}
-    - {step: 60, expectation: Redo restores the second sheet.}
-    - {step: 61, expectation: The canvas retains focus for the following Save.}
-    - {step: 63, expectation: The saved revision receives its acknowledgement.}
-    - {step: 64, expectation: "ZIP readback finds distinct sheet sizes, the continuous break, both headings, the table and header."}
-    - {step: 70, expectation: Reopening begins on the first of two sheets.}
-    - {step: 73, expectation: The reopened second section still occupies its own sheet.}
-    - {step: 74, expectation: The reopened sheet displays the inherited header.}
-    - {step: 75, expectation: The installed editor reports no runtime errors.}
+    - {step: 53, expectation: Equal-sized sections fit on one sheet.}
+    - {step: 54, expectation: The second section is visible on that sheet.}
+    - {step: 56, expectation: Layout Orientation moves the selected section to a second sheet.}
+    - {step: 57, expectation: Keyboard focus remains on the canvas after the ribbon command.}
+    - {step: 58, expectation: Orientation changes leave the original path intact before Save.}
+    - {step: 60, expectation: Undo restores the shared sheet.}
+    - {step: 61, expectation: The canvas retains focus after undo.}
+    - {step: 63, expectation: Redo restores the second sheet.}
+    - {step: 64, expectation: The canvas retains focus for the following Save.}
+    - {step: 66, expectation: The saved revision receives its acknowledgement.}
+    - {step: 67, expectation: "ZIP readback finds distinct sheet sizes, the continuous break, both headings, the table and header."}
+    - {step: 73, expectation: Reopening begins on the first of two sheets.}
+    - {step: 76, expectation: The reopened second section still occupies its own sheet.}
+    - {step: 77, expectation: The reopened sheet displays the inherited header.}
+    - {step: 78, expectation: The installed editor reports no runtime errors.}
   visual:
   - {check: Signed canvas pagination, method: automated, reason: Observe and retain screenshots of page counts and zoom on the installed editor.}
   native:

@@ -2,19 +2,23 @@
 from collections import defaultdict
 from csv import DictReader
 import json
+import re
 import subprocess
 import time
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .craft_menu_input import SELECTOR
 from .steps import StepError
 
 
-def text_center(tsv, expected):
+def text_center(tsv, expected, *, occurrence="unique"):
+    reader = DictReader(tsv.splitlines(), delimiter="\t")
+    if not reader.fieldnames or "level" not in reader.fieldnames:
+        raise StepError("Tesseract did not return TSV output with a level column")
     lines = defaultdict(list)
-    for row in DictReader(tsv.splitlines(), delimiter="\t"):
-        if row["level"] == "5" and (row["text"] or "").strip():
+    for row in reader:
+        if row.get("level") == "5" and (row.get("text") or "").strip():
             key = (row["block_num"], row["par_num"], row["line_num"])
             lines[key].append(row)
     expected = expected.casefold().split()
@@ -31,7 +35,36 @@ def text_center(tsv, expected):
             right = max(int(word["left"]) + int(word["width"]) for word in matched)
             bottom = max(int(word["top"]) + int(word["height"]) for word in matched)
             matches.append(((left + right) / 2, (top + bottom) / 2))
-    return matches[0] if len(matches) == 1 else None
+    compact = "".join(expected)
+    if not matches and compact:
+        for words in lines.values():
+            tokens = [word["text"].strip().casefold().strip(".…:") for word in words]
+            for start in range(len(words)):
+                if not tokens[start]:
+                    continue
+                joined = ""
+                for end in range(start + 1, len(words) + 1):
+                    joined += tokens[end - 1]
+                    if joined == compact:
+                        matched = words[start:end]
+                        left = min(int(word["left"]) for word in matched)
+                        top = min(int(word["top"]) for word in matched)
+                        right = max(int(word["left"]) + int(word["width"]) for word in matched)
+                        bottom = max(int(word["top"]) + int(word["height"]) for word in matched)
+                        matches.append(((left + right) / 2, (top + bottom) / 2))
+                        break
+                    if not compact.startswith(joined):
+                        break
+    if not matches:
+        return None
+    if occurrence == "unique":
+        return matches[0] if len(matches) == 1 else None
+    ordered = sorted(matches, key=lambda pt: (round(pt[1] / 12), pt[0]))
+    if occurrence == "first":
+        return ordered[0]
+    if occurrence == "last":
+        return ordered[-1]
+    raise StepError("click_craft_canvas_text occurrence must be unique, first or last")
 
 
 def click(ctx, args):
@@ -39,13 +72,30 @@ def click(ctx, args):
 
 
 def verify(ctx, args, *, click_text=False):
-    if not isinstance(args, dict) or set(args) - {"contains", "name", "language", "region"}:
-        raise StepError("assert_craft_canvas_text expects contains, name and optional language and region")
-    expected, name = args.get("contains"), args.get("name")
+    allowed = {"contains", "name", "language", "region", "action", "occurrence"} if click_text else {"contains", "pattern", "name", "language", "region"}
+    if not isinstance(args, dict) or set(args) - allowed:
+        raise StepError("assert_craft_canvas_text expects contains or pattern, name and optional language and region")
+    expected, pattern_text, name = args.get("contains"), args.get("pattern"), args.get("name")
     language = args.get("language", "eng")
     region = args.get("region")
-    if not isinstance(expected, str) or not expected.strip() or not isinstance(name, str) or not name.replace("-", "").isalnum():
-        raise StepError("Expected sample text and a simple artifact name")
+    action = args.get("action", "click")
+    occurrence = args.get("occurrence", "unique")
+    if click_text:
+        if not isinstance(expected, str) or not expected.strip():
+            raise StepError("click_craft_canvas_text expects non-empty contains text")
+        if action not in {"click", "double"}:
+            raise StepError("click_craft_canvas_text action must be click or double")
+        if occurrence not in {"unique", "first", "last"}:
+            raise StepError("click_craft_canvas_text occurrence must be unique, first or last")
+        compiled = None
+    else:
+        has_contains = isinstance(expected, str) and bool(expected.strip())
+        has_pattern = isinstance(pattern_text, str) and bool(pattern_text.strip())
+        if has_contains == has_pattern:
+            raise StepError("assert_craft_canvas_text expects exactly one of contains or pattern")
+        compiled = re.compile(pattern_text, re.IGNORECASE) if has_pattern else None
+    if not isinstance(name, str) or not name.replace("-", "").isalnum():
+        raise StepError("Expected a simple artifact name")
     if language not in {"eng", "chi_sim"}:
         raise StepError("Unknown Craft OCR language")
     if region is not None and (not isinstance(region, dict) or set(region) != {"x", "y", "width", "height"}
@@ -72,7 +122,30 @@ def verify(ctx, args, *, click_text=False):
         if not (left <= x and top <= y and x + region["width"] <= right and y + region["height"] <= bottom):
             raise StepError("Craft OCR region must fit inside the visible frame")
         left, top, right, bottom = x, y, x + region["width"], y + region["height"]
+    scale = 4 if region is not None else 2
+    pad = 16 if region is not None else 0
     path = ctx.case_dir / f"{name}.png"
+    report = path.with_suffix(".tsv" if click_text else ".txt")
+
+    def recognize(crop_path, psm):
+        command = ["tesseract", str(crop_path), "stdout", "-l", language, "--psm", psm]
+        if click_text:
+            # Do not depend on an installed tessdata/configs/tsv file.
+            command.extend(["-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0"])
+        return subprocess.check_output(command, encoding="utf-8", timeout=15)
+
+    def read_text(text):
+        if compiled is not None:
+            normalized = " ".join(text.split())
+            if compiled.search(normalized):
+                return f"Matched {pattern_text!r} on the installed editor canvas: {normalized}"
+        elif "".join(expected.split()).casefold() in "".join(text.split()).casefold():
+            return f"Read {expected!r} on the installed editor canvas"
+        return None
+
+    def match(text):
+        return text_center(text, expected, occurrence=occurrence) if click_text else read_text(text)
+
     for attempt in range(3):
         session.screenshot(path)
         with Image.open(path) as image:
@@ -81,24 +154,45 @@ def verify(ctx, args, *, click_text=False):
             if region is not None:
                 sample = sample.convert("L")
             crop = path.with_suffix(".crop.png")
-            sample.resize((sample.width * 2, sample.height * 2), Image.Resampling.LANCZOS).save(crop)
-        command = ["tesseract", str(crop), "stdout", "-l", language, "--psm", "6" if region is not None else "11"]
-        if click_text:
-            command.append("tsv")
-        text = subprocess.check_output(command, encoding="utf-8", timeout=15)
-        path.with_suffix(".tsv" if click_text else ".txt").write_text(text, encoding="utf-8")
-        if click_text:
-            location = text_center(text, expected)
-            if location:
-                from .craft_canvas_input import point
-                x, y = location
-                point(ctx, {"x": round(left - bounds["left"] + x / (sx * 2)),
-                            "y": round(top - bounds["top"] + y / (sy * 2))})
-                return f"Clicked {expected!r} on the installed editor canvas"
-        elif "".join(expected.split()).casefold() in "".join(text.split()).casefold():
-            return f"Read {expected!r} on the installed editor canvas"
+            resized = sample.resize((sample.width * scale, sample.height * scale), Image.Resampling.LANCZOS)
+            if pad:
+                fill = resized.getpixel((0, 0)) if resized.width and resized.height else 255
+                resized = ImageOps.expand(resized, border=pad, fill=fill)
+            resized.save(crop)
+        text = recognize(crop, "6" if region is not None else "11")
+        report.write_text(text, encoding="utf-8")
+        found = match(text)
+        if found is None:
+            # Sparse OCR on a crop avoids joining adjacent labels. For the
+            # whole frame, remove tinted fills so form values remain legible.
+            fallback_crop = crop
+            if region is None:
+                fallback_crop = path.with_suffix(".ink.png")
+                ink = sample.convert("L").point(lambda value: 0 if value < 110 else 255)
+                ink.resize((ink.width * scale, ink.height * scale), Image.Resampling.LANCZOS).save(fallback_crop)
+            fallback_text = recognize(fallback_crop, "11")
+            found = match(fallback_text)
+            if found is None and click_text and region is None:
+                # Automatic segmentation can separate a form value that sparse OCR joins to its field border.
+                fallback_text = recognize(fallback_crop, "3")
+                found = match(fallback_text)
+            if found is not None:
+                report.write_text(fallback_text, encoding="utf-8")
+        if found is not None:
+            if not click_text:
+                return found
+            from .craft_canvas_input import point
+
+            x, y = found
+            point_args = {"x": round(left - bounds["left"] + (x - pad) / (sx * scale)),
+                          "y": round(top - bounds["top"] + (y - pad) / (sy * scale))}
+            if action != "click":
+                point_args["action"] = action
+            point(ctx, point_args)
+            return f"Clicked {expected!r} on the installed editor canvas"
         if attempt < 2:
             time.sleep(0.25)
     if click_text:
         raise StepError(f"Expected one visible {expected!r} on the installed editor canvas. See {name}.tsv.")
-    raise StepError(f"Did not read {expected!r} on the installed editor canvas: {text.strip()}")
+    target_desc = repr(pattern_text) if compiled is not None else repr(expected)
+    raise StepError(f"Did not read {target_desc} on the installed editor canvas: {text.strip()}")

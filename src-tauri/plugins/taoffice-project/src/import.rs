@@ -4,7 +4,10 @@ use mpxj::project_entity_with_unique_id::ProjectEntityWithUniqueID;
 use mpxj::{
     Duration, ProjectFile, ProjectProperties, ResourceType, ScheduleFrom, Task, TaskMode, TimeUnit,
 };
-use std::{fmt::Display, io::Cursor};
+use std::{
+    fmt::Display,
+    io::{BufWriter, Cursor, Write},
+};
 
 mod calendars;
 mod mpx;
@@ -16,8 +19,18 @@ const UNASSIGNED_RESOURCE_UID: i32 = -65_535;
 
 pub fn import_to_mspdi(
     bytes: &[u8],
-    mut check_current: impl FnMut() -> Result<(), String>,
+    check_current: impl FnMut() -> Result<(), String>,
 ) -> Result<Vec<u8>, String> {
+    let mut output = Vec::new();
+    import_to_mspdi_writer(bytes, &mut output, check_current)?;
+    Ok(output)
+}
+
+pub fn import_to_mspdi_writer<W: Write>(
+    bytes: &[u8],
+    writer: W,
+    mut check_current: impl FnMut() -> Result<(), String>,
+) -> Result<usize, String> {
     if bytes.len() > MAX_BYTES {
         return Err("Project previews are limited to 512 MiB".into());
     }
@@ -25,30 +38,89 @@ pub fn import_to_mspdi(
     if !bytes.starts_with(b"MPX") {
         return Err("Select an MPX exchange file or a Microsoft Project XML schedule".into());
     }
-    let mut input = Cursor::new(bytes);
-    let mut reader = mpxj::mpx::mpx_reader::MPXReader::new();
-    reader.set_locale(mpx::locale(bytes));
-    let project = reader.read(&mut input).map_err(|error| error.to_string())?;
-    write_project(&project.borrow(), &mut check_current)
+    let project = {
+        let mut input = Cursor::new(bytes);
+        let mut reader = mpxj::mpx::mpx_reader::MPXReader::new();
+        reader.set_locale(mpx::locale(bytes));
+        reader.read(&mut input).map_err(|error| error.to_string())?
+    };
+    write_project(&project.borrow(), writer, &mut check_current)
 }
 
-#[derive(Default)]
-struct Xml(String);
+pub fn import_mpx_owned_to_writer<W: Write>(
+    bytes: Vec<u8>,
+    writer: W,
+    mut check_current: impl FnMut() -> Result<(), String>,
+) -> Result<usize, String> {
+    if bytes.len() > MAX_BYTES {
+        return Err("Project previews are limited to 512 MiB".into());
+    }
+    check_current()?;
+    if !bytes.starts_with(b"MPX") {
+        return Err("Select an MPX exchange file or a Microsoft Project XML schedule".into());
+    }
+    let project = {
+        let mut input = Cursor::new(bytes.as_slice());
+        let mut reader = mpxj::mpx::mpx_reader::MPXReader::new();
+        reader.set_locale(mpx::locale(&bytes));
+        reader.read(&mut input).map_err(|error| error.to_string())?
+    };
+    // Release the raw MPX input buffer before streaming MSPDI XML to disk.
+    drop(bytes);
+    write_project(&project.borrow(), writer, &mut check_current)
+}
 
-impl Xml {
-    fn open(&mut self, tag: &str) {
-        self.0.push('<');
-        self.0.push_str(tag);
-        self.0.push('>');
+pub(super) struct Xml<'a> {
+    out: BufWriter<Box<dyn Write + 'a>>,
+    written: usize,
+    error: Option<String>,
+}
+
+impl<'a> Xml<'a> {
+    fn new(writer: impl Write + 'a) -> Self {
+        let mut xml = Self {
+            out: BufWriter::with_capacity(64 * 1024, Box::new(writer)),
+            written: 0,
+            error: None,
+        };
+        xml.push_str(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Project xmlns=\"http://schemas.microsoft.com/project\">",
+        );
+        xml
     }
 
-    fn close(&mut self, tag: &str) {
-        self.0.push_str("</");
-        self.0.push_str(tag);
-        self.0.push('>');
+    fn push_str(&mut self, text: &str) {
+        if self.error.is_some() {
+            return;
+        }
+        let Some(next) = self.written.checked_add(text.len()) else {
+            self.error = Some("The converted project exceeds 512 MiB".into());
+            return;
+        };
+        if next > MAX_BYTES {
+            self.error = Some("The converted project exceeds 512 MiB".into());
+            return;
+        }
+        if let Err(error) = self.out.write_all(text.as_bytes()) {
+            self.error = Some(error.to_string());
+            return;
+        }
+        self.written = next;
     }
 
-    fn field(&mut self, tag: &str, value: impl Display) {
+    pub(super) fn open(&mut self, tag: &str) {
+        self.push_str("<");
+        self.push_str(tag);
+        self.push_str(">");
+    }
+
+    pub(super) fn close(&mut self, tag: &str) {
+        self.push_str("</");
+        self.push_str(tag);
+        self.push_str(">");
+    }
+
+    pub(super) fn field(&mut self, tag: &str, value: impl Display) {
         let value: String = value
             .to_string()
             .chars()
@@ -62,17 +134,17 @@ impl Xml {
             })
             .collect();
         self.open(tag);
-        self.0.push_str(&quick_xml::escape::escape(value));
+        self.push_str(&quick_xml::escape::escape(value));
         self.close(tag);
     }
 
-    fn optional(&mut self, tag: &str, value: Option<impl Display>) {
+    pub(super) fn optional(&mut self, tag: &str, value: Option<impl Display>) {
         if let Some(value) = value {
             self.field(tag, value);
         }
     }
 
-    fn date(&mut self, tag: &str, value: Option<NaiveDateTime>) {
+    pub(super) fn date(&mut self, tag: &str, value: Option<NaiveDateTime>) {
         self.optional(
             tag,
             value
@@ -81,15 +153,24 @@ impl Xml {
         );
     }
 
-    fn flag(&mut self, tag: &str, value: bool) {
+    pub(super) fn flag(&mut self, tag: &str, value: bool) {
         self.field(tag, u8::from(value));
     }
 
-    fn check_size(&self) -> Result<(), String> {
-        if self.0.len() > MAX_BYTES {
+    pub(super) fn check_size(&self) -> Result<(), String> {
+        if let Some(error) = &self.error {
+            return Err(error.clone());
+        }
+        if self.written > MAX_BYTES {
             return Err("The converted project exceeds 512 MiB".into());
         }
         Ok(())
+    }
+
+    fn finish(mut self) -> Result<usize, String> {
+        self.check_size()?;
+        self.out.flush().map_err(|error| error.to_string())?;
+        Ok(self.written)
     }
 }
 
@@ -116,7 +197,7 @@ fn duration_text(duration: Duration, properties: &ProjectProperties) -> Option<S
     ))
 }
 
-fn write_task(xml: &mut Xml, task: &Task, uid: i32, properties: &ProjectProperties) {
+fn write_task(xml: &mut Xml<'_>, task: &Task, uid: i32, properties: &ProjectProperties) {
     xml.open("Task");
     xml.field("UID", uid);
     xml.optional("ID", task.get_id());
@@ -223,15 +304,16 @@ fn write_task(xml: &mut Xml, task: &Task, uid: i32, properties: &ProjectProperti
     xml.close("Task");
 }
 
-fn write_project(
+fn write_project<W: Write>(
     project: &ProjectFile,
+    writer: W,
     check_current: &mut impl FnMut() -> Result<(), String>,
-) -> Result<Vec<u8>, String> {
+) -> Result<usize, String> {
     if project.get_tasks().len() > 10_000 {
         return Err("Project preview is limited to 10,000 tasks".into());
     }
     let properties = project.get_project_properties();
-    let mut xml = Xml("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Project xmlns=\"http://schemas.microsoft.com/project\">".into());
+    let mut xml = Xml::new(writer);
     xml.optional(
         "Name",
         properties
@@ -338,6 +420,5 @@ fn write_project(
     }
     xml.close("Assignments");
     xml.close("Project");
-    xml.check_size()?;
-    Ok(xml.0.into_bytes())
+    xml.finish()
 }

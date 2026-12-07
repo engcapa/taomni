@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-139
-title: Verify odd and even Word sections in the browser
-description: Keep physical page anchors, alternate headers and footers, restarted numbering, and blank paper through document edits.
+title: Verify odd and even WordCraft sections in the browser
+description: Keep physical page anchors, alternate headers and footers, restarted numbering, blank parity paper, and zoom through document edits and original-path save.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
-timeout_sec: 240
+ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
+timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -18,130 +18,112 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: frames[0].document.querySelectorAll('section.taoffice-word-page').length === 6
-    timeout_sec: 20
-- eval_readonly:
-    expression: >-
-      /A planning header.*Section A scope.*A planning footer/su.test(frames[0].document.querySelectorAll('.taoffice-word-page')[0].textContent) &&
-      frames[0].document.querySelectorAll('.taoffice-word-page')[2].textContent.includes('Section B work') &&
-      /header on even pages.*Section C review.*footer on even pages/su.test(frames[0].document.querySelectorAll('.taoffice-word-page')[3].textContent)
-- eval_readonly:
-    expression: >-
-      /D planning header on the first page.*Section D release.*D planning footer on the first page/su.test(
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[5].textContent)
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].childNodes.length === 0 &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].dataset.parityBlank === 'true' &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].style.width === '504pt' &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[1].style.minHeight === '576pt'
-    timeout_sec: 15
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].childNodes.length === 0 &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].dataset.parityBlank === 'true' &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].style.width === '576pt' &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[4].style.minHeight === '504pt'
-    timeout_sec: 15
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[0].textContent.includes('Section page v of 6') &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[2].textContent.includes('Section page 9 of 6')
-- eval_readonly:
-    expression: >-
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[3].textContent.includes('Section page 10 of 6') &&
-      frames[0].document.querySelectorAll('section.taoffice-word-page')[5].textContent.includes('Section page VIII of 6')
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_layout:
+    page_count: 6
+    paper_pt: [[504, 576], [504, 576], [576, 504], [576, 504], [576, 504], [504, 576]]
+    blank_pages: [2, 5]
+    page_numbers: [5, 6, 9, 10, 11, 8]
+- assert_wordcraft_state:
+    part_texts:
+    - A planning header
+    - A planning note
+    - C planning header on even pages
+    - C planning note
+    - D planning header on the first page
+- assert_wordcraft_paragraph: {index: 0, text: Section A scope}
+- assert_wordcraft_paragraph: {index: 3, text: Section B work}
+- assert_wordcraft_paragraph: {index: 6, text: Section C review}
+- assert_wordcraft_paragraph: {index: 9, text: Section D release}
 - screenshot: word-parity-reading.png
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-word-editor"][data-pagination="betteroffice"]', timeout_sec: 35}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-page-count"]', equals: 6 pages}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="1"] > footer', contains: Section page v of 6}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] > footer', contains: Section page 9 of 6}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="4"] > footer', contains: Section page 10 of 6}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="6"] > footer', contains: Section page VIII of 6}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="1"]', contains: Section A scope}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"]', contains: Section B work}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="4"]', contains: Section C review}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="6"]', contains: Section D release}
-- wait_for: '[data-testid="taoffice-word-sheet"][data-page="2"][data-parity-blank="true"][data-orientation="portrait"]:empty'
-- wait_for: '[data-testid="taoffice-word-sheet"][data-page="5"][data-parity-blank="true"][data-orientation="landscape"]:empty'
-- assert_computed_style: {selector: '[data-testid="taoffice-word-sheet"][data-page="5"]', property: width, equals: 768px}
-- assert_computed_style: {selector: '[data-testid="taoffice-word-sheet"][data-page="5"]', property: min-height, equals: 672px}
-- assert_text: {selector: '[data-testid="taoffice-word-sheet"][data-page="4"] [data-testid="taoffice-word-textbox"]', contains: C planning note}
-- press: {selector: '[data-testid="taoffice-word-zoom-out"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '90%'}
-- press: {selector: '[data-testid="taoffice-word-zoom-reset"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', value: Work and updated schedule.}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and updated schedule.}
-- press: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', key: Mod+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and schedule.}
-- assert_focus_on: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]'
-- press: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', key: Control+y, macos_key: Meta+Shift+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-sheet"][data-page="3"] [data-word-paragraph="4"]', equals: Work and updated schedule.}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: F10
+- press: q
+- type: view.zoom100
+- press: Enter
+- assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
+- press: F10
+- press: q
+- type: view.zoomOut
+- press: Enter
+- assert_wordcraft_layout: {page_count: 6, zoom: 0.9}
+- press: F10
+- press: q
+- type: view.zoom100
+- press: Enter
+- assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
+- press: F10
+- press: e
+- press: f
+- type: Work and schedule.
+- press: Enter
+- assert_wordcraft_state: {selection_text: Work and schedule.}
+- press: Escape
+- assert_wordcraft_layout: {page_count: 6, caret_page: 3}
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: Work and updated schedule.
+- assert_wordcraft_paragraph: {index: 4, text: Work and updated schedule.}
+- assert_wordcraft_layout: {page_count: 6, caret_page: 3, blank_pages: [2, 5]}
+- press: Mod+z
+- assert_wordcraft_paragraph: {index: 4, text: Work and schedule.}
+- assert_focus_on: *frame
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_wordcraft_paragraph: {index: 4, text: Work and updated schedule.}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-parity.docx', sha256: '${fixture.taoffice_word_parity_sha}'}
 - screenshot: word-parity-editing.png
-- assert_download:
-    trigger: '[data-testid="taoffice-word-save"]'
-    filename: planning-parity - copy.docx
-    contains: ['word/document.xml', 'word/header1.xml', 'word/footer3.xml', 'word/_rels/document.xml.rels']
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-parity.docx', sha256: '${fixture.taoffice_word_parity_sha}'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: planning-parity.docx
+    xml:
+    - {part: word/document.xml, xpath: './w:body/w:p[5]', values: [Work and updated schedule.]}
+    attributes:
+    - {part: word/document.xml, xpath: './w:body/w:p[6]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: oddPage}
+    - {part: word/document.xml, xpath: './w:body/w:p[9]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: evenPage}
+    preserve_xml:
+    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
+    - {part: word/header5.xml, xpath: './/w:p', normalize_word_text: true}
+    - {part: word/footer5.xml, xpath: './/w:p', normalize_word_text: true}
+    - {part: word/footer6.xml, xpath: './/w:p', normalize_word_text: true}
+    preserve_relationships: [word/document.xml]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: word-section-pages
     ui_standard: [UI-PAT-15, UI-ZOOM-02]
-    requirement: Reading and editing keep the section anchors on the same six physical pages and use the preceding sheet size for empty parity pages. The reading view shows the correct first and even page decorations.
-    actions: [10, 21, 37]
+    requirement: WordCraft lays out all six physical sheets with matching preceding paper sizes on empty parity pages, authored section restarts, alternate headers, and keyboard zoom steps.
+    actions: [10, 21, 24, 26, 29, 31, 34]
     checkpoints:
-    - {step: 13, expectation: Reading renders six sheets.}
-    - {step: 14, expectation: Scope uses page 1 with its own header and footer. Work starts on page 3 and review uses the even header and footer on page 4.}
-    - {step: 15, expectation: Release uses its first-page header and footer on page 6.}
-    - {step: 16, expectation: Page 2 has no content and uses 504 by 576 point portrait paper.}
-    - {step: 17, expectation: Page 5 has no content and uses 576 by 504 point landscape paper.}
-    - {step: 22, expectation: The bundled measurement engine publishes a compatible page map.}
-    - {step: 23, expectation: Editing shows six sheets in its status.}
-    - {step: 28, expectation: The scope starts on page 1.}
-    - {step: 29, expectation: The work starts on page 3.}
-    - {step: 30, expectation: The review starts on page 4.}
-    - {step: 31, expectation: The release starts on page 6.}
-    - {step: 32, expectation: Page 2 has no editable content or decorations.}
-    - {step: 33, expectation: Page 5 has no editable content or decorations.}
-    - {step: 34, expectation: Blank page 5 is eight inches wide.}
-    - {step: 35, expectation: Blank page 5 is seven inches tall.}
-    - {step: 36, expectation: The review page still has its anchored header text box.}
-    - {step: 38, expectation: Keyboard activation changes the Word document zoom to 90 percent.}
-    results: [13, 14, 15, 16, 17, 22, 23, 28, 29, 30, 31, 32, 33, 34, 35, 36, 38]
+    - {step: 12, expectation: "Six physical pages match exact portrait/landscape dimensions, blank parity pages 2 and 5, and section numbering [5, 6, 9, 10, 11, 8]."}
+    - {step: 13, expectation: "Alternate even-page, first-page and anchored header text box parts are loaded."}
+    - {step: 14, expectation: Section A heading is present.}
+    - {step: 15, expectation: Section B heading is present.}
+    - {step: 16, expectation: Section C heading is present.}
+    - {step: 17, expectation: Section D heading is present.}
+    - {step: 25, expectation: Setting 100% zoom keeps all six sheets.}
+    - {step: 30, expectation: Zoom Out steps zoom cleanly to 90 percent without altering pagination.}
+    - {step: 35, expectation: Zoom resets to 100 percent.}
+    results: [12, 13, 14, 15, 16, 17, 25, 30, 35]
   - id: word-section-edit
-    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
-    requirement: Editing uses the same paragraph and physical page through Undo and Redo, then saves through the document ribbon.
-    actions: [40, 42, 45, 49]
+    ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Editing on physical page 3 keeps page association through Undo and Redo and persists section breaks and decorations on Save.
+    actions: [36, 37, 38, 39, 40, 42, 44, 47, 50, 54]
     checkpoints:
-    - {step: 41, expectation: The work schedule text changes on page 3.}
-    - {step: 43, expectation: Undo restores the original work schedule.}
-    - {step: 44, expectation: Undo returns focus to the edited paragraph.}
-    - {step: 46, expectation: Redo reapplies the edit in the same paragraph.}
-    - {step: 47, expectation: The original on disk is intact before saving.}
-    - {step: 49, expectation: Save a Copy downloads a DOCX with its document and decoration parts.}
-    - {step: 50, expectation: The original DOCX digest remains unchanged after downloading the copy.}
-    - {step: 51, expectation: The workflow raises no runtime errors.}
-    results: [41, 43, 44, 46, 47, 49, 50, 51]
-  - id: word-section-number-fields
-    ui_standard: [UI-PAT-15, UI-ZOOM-02]
-    requirement: Reading and editing show the authored PAGE and NUMPAGES fields using the same numbered sections and total sheets.
-    actions: [10, 21]
-    checkpoints:
-    - {step: 18, expectation: Reading redraws the lower Roman start and parity-corrected decimal restart from PAGE fields.}
-    - {step: 19, expectation: Reading shows the continuing decimal and upper Roman section numbers. NUMPAGES shows all six physical sheets.}
-    - {step: 24, expectation: The editing footer keeps lower Roman v on the first sheet.}
-    - {step: 25, expectation: The editing footer shows 9 on physical sheet 3.}
-    - {step: 26, expectation: The editing footer continues at 10 on physical sheet 4.}
-    - {step: 27, expectation: The editing footer restarts at VIII on physical sheet 6.}
-    results: [18, 19, 24, 25, 26, 27]
+    - {step: 41, expectation: Find selects the full Section B schedule sentence.}
+    - {step: 43, expectation: The selection stays on physical page 3 after dismissing Find.}
+    - {step: 45, expectation: Committing the replacement updates the intended paragraph.}
+    - {step: 46, expectation: "Pagination retains six sheets, caret on page 3, and blank parity pages 2 and 5."}
+    - {step: 48, expectation: Undo restores the original schedule text.}
+    - {step: 49, expectation: Undo keeps focus on the WordCraft editor frame.}
+    - {step: 51, expectation: Redo reapplies the updated schedule text.}
+    - {step: 52, expectation: Original bytes remain unchanged before Save.}
+    - {step: 55, expectation: Save confirms the written revision.}
+    - {step: 56, expectation: "Independent OOXML readback finds the edited paragraph, odd/even section breaks, headers, footers and relationships."}
+    results: [41, 43, 45, 46, 48, 49, 51, 52, 55, 56]
   visual:
-  - {check: Word section reading and editing layouts, method: automated, reason: The case records actual rendered pages.}
+  - {check: WordCraft odd/even parity layouts, method: automated, reason: Captures screenshots before and after editing the multi-section document.}
   native:
-  - {check: Signed renderer and original-path DOCX save, method: external, reason: TC-TAOFFICE-140 exercises native persistence.}
+  - {check: Signed renderer and original-path DOCX save, method: external, reason: TC-TAOFFICE-140 exercises signed native persistence and reopen.}

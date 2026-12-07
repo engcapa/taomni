@@ -1,4 +1,4 @@
-import { documentFonts } from "./documentFonts.js";
+import { documentFonts, scriptFallbackFamilies } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftExport, writeCraftSnapshot } from "./craftSave.js";
 import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
 import { createCraftDrafts } from "./craftDrafts.js";
@@ -15,15 +15,18 @@ export function craftViewer(editor) {
   return function DocumentViewer(props) {
     const Compatibility = editor.compatibility;
     if (Compatibility && props.document.extension !== editor.extension) return <Compatibility {...props} />;
-    return <CraftDocument source={props.document} editor={editor} active={props.active} />;
+    return <CraftDocument source={props.document} editor={editor} active={props.active}
+      workspaceDocuments={props.workspaceDocuments} />;
   };
 }
 
-function CraftDocument({ source, editor, active = true }) {
+function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
   const { locale } = i18n.useLocale();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const preferredLanguages = useRef(languages);
   preferredLanguages.current = languages;
+  const currentDocuments = useRef(workspaceDocuments ?? []);
+  currentDocuments.current = workspaceDocuments ?? [];
   const zh = locale === "zh-CN";
   const label = (chinese, english) => zh ? chinese : english;
   const converted = Boolean(editor.convert && ![editor.extension, "docm"].includes(source.extension));
@@ -53,7 +56,8 @@ function CraftDocument({ source, editor, active = true }) {
     let recovered = Boolean(source.recovered);
     let opened = false;
     let savedCopy;
-    let fontFamilies = new Set();
+    let fontRequests = new Set();
+    const loadedFallbackScripts = new Set();
     let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
     const update = (phase, message = "") => { if (live()) setStatus({ phase, message }); };
@@ -283,28 +287,50 @@ function CraftDocument({ source, editor, active = true }) {
             if (live()) setCopyOnly(true);
           }
           const name = source.extension === editor.extension ? source.name : source.name.replace(/\.[^.]+$/, "." + editor.extension);
-          const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [] };
-          fontFamilies = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]);
+          const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [], styles: [] };
+          fontRequests = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]
+            .flatMap((family) => ["regular", ...fontPlan.styles].map((style) => `${style}:${family}`)));
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
+            canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
+            documents: currentDocuments.current,
             canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, [wasm, bytes]);
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }
           catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
+        } else if (data.type === "closeDocument" && opened && activePane.current && source.closeDocument) {
+          source.closeDocument(el, data.all === true);
+        } else if (data.type === "switchDocument" && opened && activePane.current && source.switchDocument && typeof data.id === "string") {
+          source.switchDocument(data.id);
         } else if (data.type === "recovery" && opened && activePane.current && drafts) {
           if (data.view === "versions") source.openRecovery?.();
           if (data.view === "drafts") source.openDrafts?.();
-        } else if (data.type === "font" && fontFamilies.delete(data.family)) {
+        } else if (data.type === "font" && fontRequests.delete(`${data.style}:${data.family}`)) {
           let bytes = null;
-          if (remainingFontBytes > 0) {
-            const candidate = await source.readSystemFont(data.family).catch(() => null);
+          if (live() && remainingFontBytes > 0) {
+            const candidate = await source.readSystemFont(data.family, data.style).catch(() => null);
             if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
               bytes = candidate;
               remainingFontBytes -= bytes.byteLength;
             }
           }
-          if (live()) port.postMessage({ type: "font", family: data.family, bytes }, bytes ? [bytes] : []);
+          if (live()) port.postMessage({ type: "font", id: data.id, bytes }, bytes ? [bytes] : []);
+        } else if (data.type === "scriptFallback" && source.readSystemFont && typeof data.script === "string"
+          && !loadedFallbackScripts.has(data.script)) {
+          const candidates = scriptFallbackFamilies(data.script);
+          if (candidates.length) {
+            loadedFallbackScripts.add(data.script);
+            for (const family of candidates) {
+              if (!live() || remainingFontBytes <= 0) break;
+              const candidate = await source.readSystemFont(family, "regular").catch(() => null);
+              if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
+                remainingFontBytes -= candidate.byteLength;
+                if (live()) port.postMessage({ type: "scriptFallback", family, bytes: candidate }, [candidate]);
+                break;
+              }
+            }
+          }
         } else if (data.type === "model" && editor.extension === "pdf") {
           if (!["text-detection.onnx", "text-recognition.onnx"].includes(data.name)) return;
           const response = await fetch(asset("./" + data.name), { signal: abort.signal });
@@ -377,6 +403,7 @@ function CraftDocument({ source, editor, active = true }) {
     }
     session.current = {
       language: (value) => port?.postMessage({ type: "language", languages: value }),
+      documents: (value) => port?.postMessage({ type: "documents", documents: value }),
       save,
       saveCopy: async () => (await save(true)) === true,
     };
@@ -385,13 +412,22 @@ function CraftDocument({ source, editor, active = true }) {
     setDraftError("");
     setExportError("");
     setCopiedExportError(null);
+    function forwardEditCommand(event) {
+      const command = event.detail?.command;
+      if (!port || !opened || !activePane.current || el.ownerDocument.activeElement !== el
+        || !["undo", "redo", "selectAll"].includes(command)) return;
+      event.preventDefault();
+      port.postMessage({ type: "editCommand", command });
+    }
     update("opening");
     view.addEventListener("message", connect);
+    view.addEventListener("taoffice:craft-edit-command", forwardEditCommand);
     el.src = asset("./craft-editor.sandbox.html");
     return () => {
       abort.abort();
       clearTimeout(timer);
       view.removeEventListener("message", connect);
+      view.removeEventListener("taoffice:craft-edit-command", forwardEditCommand);
       port?.close();
       settle(false);
       confirmation?.finish(false);
@@ -402,6 +438,7 @@ function CraftDocument({ source, editor, active = true }) {
   }, [source, editor, converted, retry]);
 
   useEffect(() => { session.current?.language(languages); }, [languages]);
+  useEffect(() => { session.current?.documents(workspaceDocuments ?? []); }, [workspaceDocuments]);
 
   const { phase, message } = status;
   const conflict = saveConflict?.source === source ? saveConflict : null;

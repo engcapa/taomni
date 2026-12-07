@@ -17112,7 +17112,7 @@ TC-TAOFFICE-011 验证原生 7z 固实压缩包的预览和解压，TC-TAOFFICE-
 TC-TAOFFICE-013 覆盖原生固实 RAR4/RAR5 解码、只读预览、准确解压和加密包提示。TC-TAOFFICE-014 覆盖浏览器桌面打开提示。
 TC-TAOFFICE-051 在首个归档成员实际写入后验证提取进度、键盘取消、查看器重开及恢复。052 覆盖真实磁盘上的取消及原生应用重启。`archive-compat` 选中两项，均校验同一个 ZIP 中 Stored 和 Deflate 成员以及源压缩包的字节。
 TC-TAOFFICE-015/016 覆盖独立 Excel 模块的工作表导航、选中单元格恢复、缓存值与原公式、隐藏工作表、输入文件散列以及原生签名安装和停用。
-TC-TAOFFICE-033/034 覆盖页面批注、撤销、旋转、排序、移除，以及另存后重开核对。
+TC-TAOFFICE-033/034 在 PdfCraft 画布覆盖页面批注、撤销、旋转、排序和移除。033 用平台键盘绑定提交批注和撤销，独立读回关闭时下载的旋转页面、原批注和原件摘要。034 用签名桌面核对实际另存路径、两种页序及重开。[PDF 编辑用例](cases/TC-TAOFFICE-033-pdf-markup-browser.testcase.yaml)
 TC-TAOFFICE-178/187 核对共享 PDF 编辑器中每份文档的撤销、系统另存取消、保存副本后关闭，以及磁盘或下载文件的页序和原始文件摘要。
 
 TC-TAOFFICE-187/188 核对保留草稿和恢复页编辑。188 使用签名模块检查 Vault 锁定时的反馈、解锁后恢复和保存件读回。
@@ -17120,7 +17120,7 @@ TC-TAOFFICE-017/018 覆盖 PDF 表单填写、关闭守卫、保存副本和原�
 TC-TAOFFICE-035/036 覆盖跨工作表重算、撤销输入和副本重开后的公式缓存。
 TC-TAOFFICE-019/020 覆盖 XLSX 表格列标题只读、数据行文字与数字编辑、输入校验、取消、保存副本、公式保留和原始文件摘要。
 TC-TAOFFICE-021/022 覆盖 DOCX 页面、页眉、正文混合格式和表格单元格编辑，以及共享关闭守卫、签名安装、原生另存和副本重开。
-TC-TAOFFICE-070/071 覆盖 Word 正文与页眉文本框的键盘和双击编辑、中文输入、正文选区恢复、锚点与宽度保留、原路径保存及重开。
+TC-TAOFFICE-070/071 在 WordCraft 画布上编辑正文与页眉文本框。070 检查中文组词、正文焦点和撤销重做。两项均读回原路径 DOCX，核对锚点、尺寸和邻近内容，071 使用签名模块从磁盘重开。
 TC-TAOFFICE-023/024 覆盖 MSPDI 任务列表及甘特条、筛选、键盘重命名、原生保存和副本重开。
 TC-TAOFFICE-025/026 覆盖 WebM 解码、键盘定位完成、真实播放、离开标签暂停及原始媒体摘要。031/032 覆盖 Matroska 的同类行为。Media 0.3.2 在 macOS WKWebView 中通过签名宿主准备 MP4/H.264/AAC 播放副本；回执保留实际容器、解码状态、seeked 和切源历史。003/005 保留真实 WAV 时长及元数据记录，观察器只在已解码且时长有效后读取时间区间，避免 WebKitGTK 在加载初期将未知时长缓存为零。
 TC-TAOFFICE-037/038 覆盖新增任务、日期和进度编辑、依赖重算、资源分配、任务删除和保存重开。
@@ -17134,13 +17134,15 @@ TC-TAOFFICE-089/090 验证 GridCraft 草稿自动落盘、关闭时保留正在�
 
 TC-TAOFFICE-066/067 验证 WordCraft 的自动草稿、全量撤销、关闭保留、重启恢复及原件版本还原。
 TC-TAOFFICE-118/119 对连续分节调整第二节的纸张方向，检查分页、撤销重做、焦点和原路径 DOCX 的两节尺寸、页眉与表格。118 覆盖中文组词期间的键盘焦点，119 使用签名 WordCraft 核对缩放并通过 Ctrl+S 或 ⌘S 保存中文编辑后重开。
+TC-TAOFFICE-181/182/190/191 通过签名 WordCraft、DeckCraft、GridCraft 和 PdfCraft 打开包含常规、粗体或未嵌入 CJK 及缺失字体的文档，核对 WASM 启动或打开时的预算内宿主字体请求、引擎注册的真实系统字体、缺失对照反馈以及后续打开的字体结果。画布和打开流程沿用 EXC-CRAFT-CANVAS。
 
 TC-TAOFFICE-177/189 验证 DeckCraft 在撤销时解除关闭保护，保留草稿后恢复添加的幻灯片，并独立读回签名桌面模块写出的原件或 Browser 下载的副本。177 在已编辑文稿中切换简体中文和英文，分别识别放映设置按钮的实际文字。
 TC-TAOFFICE-068/069 通过 DeckCraft 功能区选择已登记的版式，从缩略图用 Ctrl+D 或 ⌘D 复制选中的幻灯片，并检查删除后的选中页、撤销和重做。Browser 检查画布文字的中文组词、独立文本框，以及从标题栏菜单进入 File 后用 Escape 返回同一幻灯片。Native 通过签名模块保存原路径，按 PPTX 关系读取页序、图表、备注和新增文本框，再打开文件核对画布及备注。177 实点功能区收起和展开图标，核对画布空间和命令恢复。
 TC-TAOFFICE-168 覆盖整行和整列清除内容、跨视口单元格、撤销及原件读回。
 TC-TAOFFICE-170 核对行列标题菜单的整行复制和整列剪切、屏外单元格、相对公式和跟随移动的依赖公式、撤销重做及原路径重开。
 TC-TAOFFICE-072/073 覆盖 Excel「数据」页签、工作表和结构化表的列筛选值、焦点回返、整行隐藏、撤销重做和 XLSX 保存后读回条件。
-TC-TAOFFICE-074 覆盖加密 PDF 表单原路径保存、密码拒绝、权限保留和同路径读回。
+TC-TAOFFICE-074 通过实际 PdfCraft 画布验证聚焦 Contact 时用 Ctrl+A 或 ⌘A 全选并通过系统剪贴板替换整值，以及加密表单原路径保存、密码拒绝、权限保留和同路径读回。TC-TAOFFICE-092 验证同一表单的 Vault 草稿恢复及提交。两项用例独立读取保存件的保护参数、权限、表单值和页内容。
+TC-UIC-DLG-pdf-password-browser/native 核对加密 PDF 在所属窗口的密码对话框、错密提示、正确密码打开、取消和焦点归还。通过原始文件摘要和仍需输入密码的重开记录核对源文件。
 TC-TAOFFICE-079/080 覆盖 PDF 涂黑与清理的权限提示、键盘标记、原件备份确认、完整重写后的页序和表单值，以及恢复上一版本。
 TC-TAOFFICE-075/076 覆盖 PPT 切换功能区、当前页效果预览、撤销重做和同路径重开。
 TC-TAOFFICE-077/078 覆盖 PowerPoint 画布形状的指针移动、键盘缩放、焦点返回及原路径重开。
@@ -17148,11 +17150,14 @@ TC-TAOFFICE-041/042 覆盖 VSDX 和 VSD 渲染、跨页查找、缩放、恢复�
 TC-TAOFFICE-043/044 覆盖视频裁剪、缩放、WebM 下载及旧编码播放器的恢复操作。
 TC-TAOFFICE-045/046 验证已签名模块的旧格式播放和 MP4 副本裁剪、另存及重开。
 TC-TAOFFICE-107 至 TC-TAOFFICE-110 验证 Word DOCM 和 Excel XLSM 只读打开、键盘浏览与源文件摘要。
-TC-TAOFFICE-111/112 验证 Word 正文查找、跨格式 run 高亮、选中项替换、批量撤销和原路径重开。
-TC-TAOFFICE-113/114 验证 Word 的选区格式、内置段落样式、独立撤销、签名 BetterOffice 资源和原路径读回。
+TC-TAOFFICE-101/102 在 WordCraft 中拆分和合并带有混合格式的段落，检查撤销、输入焦点和原有表格。101 检查浏览器中文组词，102 保存到原路径后重开并独立读回。
+TC-TAOFFICE-103/104 在 WordCraft 中添加选区批注，接受或拒绝修订，并独立读回批注和正文。104 另检查未处理修订是否保留在重开前的保存件中。
+TC-TAOFFICE-111/112 从 WordCraft 画布进入查找与替换，检查跨格式 run 的匹配、Enter 连续查找后 Tab 进入替换框，以及 Esc 返回文档。111 核对中文组词和批量撤销，112 核对签名桌面单项替换、原路径内容和重开。
+TC-TAOFFICE-113/114 通过画布快捷键和命令检索检查选区格式、段落对齐和内置样式。114 用签名 WordCraft 核对 OOXML 和磁盘重开。
 TC-TAOFFICE-153 至 156 从 Explorer 打开图文 DOCX/PPTX，验证页面或画布就地编辑、图片像素、撤销重做、保存和重开。153/154 在含五张图的原件内拆段，核对新段焦点、图片与题注，154 另从磁盘核对原始绘图、关系和媒体。
 
-TC-TAOFFICE-149/150 验证 Word 阅读视图的长段落换页、连续节、手动分页符、奇偶补页、页眉页脚域、键盘缩放、查找焦点与源文件摘要。
+TC-TAOFFICE-139/140 在 WordCraft 核对连续节、奇偶补页、页码、纸张尺寸和缩放。修改后读回正文及原有节、页眉、页脚，140 另从磁盘重开。
+TC-TAOFFICE-149/150 验证 WordCraft 的长段落换页、手动分页、奇偶补页、页眉页脚、缩放、查找焦点和进入及离开阅读模式，保留源文件摘要。
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
 TC-TAOFFICE-116/117 验证键盘新建 ZIP 与 7z、原生文件选择、在独立归档副本增删成员及精确提取。
 
@@ -19568,6 +19573,7 @@ controls:
   - id: taoffice-pdf-edit-rotate
     selector: '[data-testid="taoffice-pdf-edit-rotate"]'
     kind: interactive
+    description: 旧 PDF 编辑器的旋转控件。033 和 034 在 PdfCraft 检查旋转流程。074 和 092 的旧禁用断言需随加密文档用例迁移。
   - id: taoffice-pdf-edit-note
     selector: '[data-testid="taoffice-pdf-edit-note"]'
     kind: interactive
@@ -19803,6 +19809,9 @@ controls:
   - id: taoffice-pdf-retry
     selector: '[data-testid="taoffice-pdf-retry"]'
     kind: interactive
+  - id: taoffice-pdf-password-dialog
+    selector: '[data-testid="taoffice-pdf-password-dialog"]'
+    kind: display
   - id: taoffice-pdf-password
     selector: '[data-testid="taoffice-pdf-password"]'
     kind: interactive
@@ -21237,4 +21246,4 @@ TC-TAOFFICE-153、158 核对 Word 编辑页的悬挂项目符号。158 在微软
 
 TC-TAOFFICE-163/164 覆盖 Word 跨段选择、替换、撤销和重做。164 通过签名桌面模块保存原件，独立核对段落数量、保留文字的字形和原表格，再重开同一路径。
 
-TC-TAOFFICE-114 核对「开始 → 样式」的正文、标题 1、标题 2 预览，以及文档的其他段落样式、撤销和原路径重开。
+TC-TAOFFICE-114 通过 WordCraft 命令检索应用标题 1 和标题 2，核对版式、原路径写回和重开结果。

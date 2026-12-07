@@ -371,3 +371,51 @@ export function invokePlugin<TResult = unknown, TPayload = unknown>(
   return invoke<TResult>("plugin_invoke", request);
 }
 
+export interface StagedPluginTransfer {
+  token: string;
+  size: number;
+}
+
+export function stagePluginDocumentTransfer(
+  path: string,
+  slug: string,
+  version: string,
+  maxBytes?: number,
+): Promise<StagedPluginTransfer> {
+  if (!SLUG.test(slug)) return Promise.reject(new Error(`Invalid plugin slug: ${slug}`));
+  return invoke<StagedPluginTransfer>("plugin_transfer_stage_document", { path, slug, version, maxBytes });
+}
+
+export function writePluginTransferBinary(
+  slug: string,
+  bytes: Uint8Array,
+  offset: number,
+  options?: { token?: string; maxBytes?: number },
+): Promise<StagedPluginTransfer> {
+  if (!SLUG.test(slug)) return Promise.reject(new Error(`Invalid plugin slug: ${slug}`));
+  const metadata = encodeURIComponent(JSON.stringify({
+    slug,
+    token: options?.token,
+    offset,
+    maxBytes: options?.maxBytes,
+  }));
+  return invoke<StagedPluginTransfer>("plugin_transfer_write_binary", bytes, {
+    headers: { "x-plugin-transfer": metadata },
+  });
+}
+
+export async function readPluginTransferBinary(
+  slug: string,
+  token: string,
+  maxBytes?: number,
+): Promise<Uint8Array> {
+  if (!SLUG.test(slug)) return Promise.reject(new Error(`Invalid plugin slug: ${slug}`));
+  const buffer = await invoke<ArrayBuffer>("plugin_transfer_read_binary", { slug, token, maxBytes });
+  return new Uint8Array(buffer);
+}
+
+export function releasePluginTransfer(slug: string, token: string): Promise<void> {
+  if (!SLUG.test(slug)) return Promise.resolve();
+  return invoke<void>("plugin_transfer_release", { slug, token });
+}
+

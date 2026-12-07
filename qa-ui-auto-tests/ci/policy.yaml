@@ -88,8 +88,10 @@ requires_plugin:
   TC-TAOFFICE-069: taoffice-ppt
   TC-TAOFFICE-070: taoffice-word
   TC-TAOFFICE-071: taoffice-word
+  TC-TAOFFICE-065: taoffice-pdf
   TC-TAOFFICE-072: taoffice-excel
   TC-TAOFFICE-073: taoffice-excel
+  TC-TAOFFICE-074: taoffice-pdf
   TC-TAOFFICE-075: taoffice-ppt
   TC-TAOFFICE-076: taoffice-ppt
   TC-TAOFFICE-077: taoffice-ppt
@@ -204,6 +206,10 @@ requires_plugin:
   TC-TAOFFICE-187: taoffice-pdf
   TC-TAOFFICE-188: taoffice-pdf
   TC-TAOFFICE-189: taoffice-ppt
+  TC-TAOFFICE-190: taoffice-excel
+  TC-TAOFFICE-191: taoffice-pdf
+  TC-UIC-DLG-pdf-password-browser: taoffice-pdf
+  TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
   TC-UIC-DLG-taoffice-image-crop-native: taoffice-image
   TC-TAOFFICE-043: taoffice-video
@@ -390,6 +396,8 @@ cases:
 - TC-TAOFFICE-187
 - TC-TAOFFICE-188
 - TC-TAOFFICE-189
+- TC-TAOFFICE-190
+- TC-TAOFFICE-191
 - TC-UIC-DLG-taoffice-image-crop-browser
 - TC-UIC-DLG-taoffice-image-crop-native
 - TC-UIC-DLG-project-excel-export-native
@@ -720,6 +728,8 @@ cases:
 - TC-UIC-DLG-explorer-new-file
 - TC-UIC-DLG-excel-find-browser
 - TC-UIC-DLG-excel-find-native
+- TC-UIC-DLG-pdf-password-browser
+- TC-UIC-DLG-pdf-password-native
 - TC-UIC-DLG-pdf-protection-native
 - TC-UIC-DLG-pdf-split-browser
 - TC-UIC-DLG-pdf-split-native

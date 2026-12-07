@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import type { AppCommand } from "../../components/menubar/commands";
 import { t as tr } from "../../lib/i18n";
 import { type MenuActionId } from "../../lib/nativeAppMenu";
+import { macosPerformEditAction, type MacEditAction } from "../../lib/ipc/application";
 import { createHandleCommand } from "./commandActions";
 import { writeQuickConnectVisible } from "./sessionPolicy";
 import { useMainLayoutState } from "./useMainLayoutState";
@@ -76,6 +77,18 @@ export function useMainMenuActions(context: UseMainMenuActionsContext) {
     layout.toggleXServer,
   ]);
 
+  const routeMacEditCommand = useCallback((command: MacEditAction) => {
+    const active = document.activeElement;
+    if (document.hasFocus() && active?.matches('[data-testid="taoffice-craft"] iframe')) {
+      const event = new CustomEvent("taoffice:craft-edit-command", { detail: { command }, cancelable: true });
+      window.dispatchEvent(event);
+      if (event.defaultPrevented) return;
+    }
+    void macosPerformEditAction(command).catch((err) => {
+      console.error("Failed to perform macOS edit action", command, err);
+    });
+  }, []);
+
   // Route a native-menu activation to the right place: session import/export
   // is handled by the shared hook, everything else reuses handleCommand.
   const dispatchMenuAction = useCallback((action: MenuActionId) => {
@@ -84,6 +97,9 @@ export function useMainMenuActions(context: UseMainMenuActionsContext) {
       return;
     }
     switch (action) {
+      case "edit-undo": routeMacEditCommand("undo"); break;
+      case "edit-redo": routeMacEditCommand("redo"); break;
+      case "edit-select-all": routeMacEditCommand("selectAll"); break;
       case "import-json": layout.importExport.importJson(); break;
       case "import-moba": layout.importExport.importMoba(); break;
       case "import-csv": layout.importExport.importCsv(); break;
@@ -96,7 +112,7 @@ export function useMainMenuActions(context: UseMainMenuActionsContext) {
       default:
         handleCommand(action as AppCommand);
     }
-  }, [layout.getActiveWorkspaceCommands, handleCommand, layout.importExport]);
+  }, [layout.getActiveWorkspaceCommands, handleCommand, layout.importExport, routeMacEditCommand]);
   useMainMenuBridge({
     dispatchMenuAction,
     nativeMenu: layout.nativeMenu,

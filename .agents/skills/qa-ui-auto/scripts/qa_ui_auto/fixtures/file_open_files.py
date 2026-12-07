@@ -71,16 +71,22 @@ def setup(ctx: Any) -> None:
                      "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx", "TC-TAOFFICE-189": "54542_cropped_bitmap.pptx"}
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:
         files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
-    if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182"}:
-        from .craft_system_font import installed_family, sample
-        word = ctx.case_id == "TC-TAOFFICE-181"
+    if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182", "TC-TAOFFICE-190", "TC-TAOFFICE-191"}:
+        from .craft_system_font import excel_sample, installed_bold_family, installed_family, pdf_sample, sample
         family = installed_family()
+        bold_family = installed_bold_family()
         ctx.values["office_installed_family"] = family
-        files["system-font.docx" if word else "system-font.pptx"] = sample(
-            TAOFFICE_ASSETS, "wordcraft" if word else "deckcraft", family)
-        if word:
+        ctx.values["office_installed_bold_family"] = bold_family
+        if ctx.case_id == "TC-TAOFFICE-181":
+            files["system-font.docx"] = sample(TAOFFICE_ASSETS, "wordcraft", family, bold_family)
             from .craft_system_font import implicit_word_sample
             files["implicit-font.docx"] = implicit_word_sample(TAOFFICE_ASSETS)
+        elif ctx.case_id == "TC-TAOFFICE-182":
+            files["system-font.pptx"] = sample(TAOFFICE_ASSETS, "deckcraft", family, bold_family)
+        elif ctx.case_id == "TC-TAOFFICE-190":
+            files["system-font.xlsx"] = excel_sample(family, bold_family)
+        elif ctx.case_id == "TC-TAOFFICE-191":
+            files["system-font.pdf"] = pdf_sample()
     if ctx.case_id == "TC-TAOFFICE-186":
         files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
         ctx.values["craft_source_sha"] = hashlib.sha256(files["SalesTemplate.xlsx"]).hexdigest()
@@ -225,7 +231,7 @@ def setup(ctx: Any) -> None:
     }:
         files["order-form.pdf"] = (TAOFFICE_ASSETS / "order-form.pdf").read_bytes()
         ctx.values["taoffice_pdf_form_sha"] = hashlib.sha256(files["order-form.pdf"]).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-074", "TC-TAOFFICE-092"}:
+    if ctx.case_id in {"TC-TAOFFICE-074", "TC-TAOFFICE-092", "TC-UIC-DLG-pdf-password-browser", "TC-UIC-DLG-pdf-password-native"}:
         files["locked-order-form.pdf"] = (TAOFFICE_ASSETS / "locked-order-form.pdf").read_bytes()
         ctx.values["taoffice_locked_form_sha"] = hashlib.sha256(files["locked-order-form.pdf"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-080":

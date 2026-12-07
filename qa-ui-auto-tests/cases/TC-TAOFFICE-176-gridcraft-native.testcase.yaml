@@ -107,7 +107,7 @@ steps:
 - craft_edit: gridcraft
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: gridcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 220, height: 160}}
+- click_craft_canvas_text: {name: gridcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 120, height: 160}}
 - click_craft_canvas_text: {name: gridcraft-export-page, contains: Export, region: {x: 0, y: 0, width: 210, height: 500}}
 - click_craft_canvas_text: {name: gridcraft-create-pdf, contains: Create PDF, region: {x: 170, y: 0, width: 640, height: 380}}
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/draft-sales.pdf'}
@@ -119,6 +119,7 @@ steps:
 - wait_for: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - assert_text: {selector: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft-copy-only"]', contains: Save creates an XLSX copy}
 - click: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [Escape]}
 - craft_edit: gridcraft
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_save: shortcut
@@ -193,13 +194,13 @@ verification:
   - id: embedded-vba-copy
     ui_standard: [UI-FBK-02, UI-DLG-04]
     requirement: A VBA project in a file named XLSX routes Save to a separate workbook and preserves the original.
-    actions: [92, 96, 98, 99]
-    results: [94, 100, 101, 102]
+    actions: [92, 96, 97, 99, 100]
+    results: [94, 101, 102, 103]
     checkpoints:
     - {step: 94, expectation: The editor explains that saving will create an XLSX copy.}
-    - {step: 100, expectation: The completed copy is reported as saved.}
-    - {step: 101, expectation: The separate XLSX includes the edit.}
-    - {step: 102, expectation: The source workbook retains every original byte including the VBA project.}
+    - {step: 101, expectation: The completed copy is reported as saved.}
+    - {step: 102, expectation: The separate XLSX includes the edit.}
+    - {step: 103, expectation: The source workbook retains every original byte including the VBA project.}
   native:
   - {check: Protected source and independent outputs, method: automated, reason: Inspect both saved packages and compare the exact source bytes.}
   visual:

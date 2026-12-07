@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-070
-title: Edit a positioned Word text box and return to the body selection
-description: Edit a body drawing through its page anchor, then undo and redo the Chinese text edit with the original selection and width preserved.
+title: Edit a positioned Word text box in WordCraft and save the DOCX
+description: Click an anchored body text box on the WordCraft canvas, commit Chinese IME text, return to the body, undo and redo the edit, and verify the saved DOCX package.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word, crash-regression]
+tags: [file-open, taoffice, taoffice-word, craft, crash-regression]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-INP-06, UI-LST-05, UI-FOC-02, UI-PAT-15]
-timeout_sec: 220
+ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -18,52 +18,67 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Home}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Shift+End}
-- press: {selector: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Body textbox note"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-textbox-paragraph"]'
-- press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Control+a, macos_key: Meta+a}
-- compose_text: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', text: '正文文本框已更新'}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-word-textbox-paragraph"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
-- eval_readonly:
-    expression: >-
-      window.getSelection().toString() === document.activeElement.textContent
-- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 正文文本框已更新"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-word-textbox').style.left === '2in' &&
-      Math.abs(document.querySelector('.taoffice-word-textbox').getBoundingClientRect().width - 205 * 96 / 72) < 1
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Body textbox note"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · 正文文本框已更新"]'
-- assert_visible: '[data-testid="taoffice-word-textbox-select"][aria-label="Text box · Separate textbox note"]'
-- press: {selector: '[data-testid="taoffice-document-save"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click_wordcraft_page: {page: 1, x_pt: 150, y_pt: 100}
+- press: Escape
+- press: F10
+- press: q
+- type: view.onePage
+- press: Enter
+- click_wordcraft_page: {page: 1, x_pt: 246, y_pt: 366}
+- assert_wordcraft_state: {story_kind: textBox}
+- press: Mod+a
+- assert_wordcraft_state: {selection_text: Body textbox note}
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: '正文文本框已更新'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_wordcraft_state: {part_texts: ['正文文本框已更新', 'Separate textbox note']}
+- press: Escape
+- click_wordcraft_page: {page: 1, x_pt: 150, y_pt: 100}
+- assert_wordcraft_state: {story_kind: body}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- press: Mod+z
+- assert_wordcraft_state: {part_texts: ['Body textbox note', 'Separate textbox note']}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_wordcraft_state: {part_texts: ['正文文本框已更新', 'Separate textbox note']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-textboxes.docx', sha256: '${fixture.taoffice_word_box_sha}'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: planning-textboxes.docx
+    xml:
+    - {part: word/document.xml, xpath: './/w:drawing//w:txbxContent/w:p', values: ['正文文本框已更新', 'Separate textbox note']}
+    - {part: word/header1.xml, xpath: './/w:drawing//w:txbxContent/w:p', values: ['Header textbox note']}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/wp:anchor/wp:positionH'}
+    - {part: word/document.xml, xpath: './/wp:anchor/wp:positionV'}
+    - {part: word/document.xml, xpath: './/wp:anchor/wp:extent'}
+    - {part: word/document.xml, xpath: './/w:body/w:tbl', normalize_word_text: true}
+    preserve_relationships: [word/document.xml]
 - screenshot: word-body-textbox.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: anchored-box-edit
-    ui_standard: [UI-INP-06, UI-LST-05, UI-FOC-02, UI-PAT-15]
-    requirement: Enter edits the selected drawing. Chinese composition changes the box text, Escape restores the full body selection, and history preserves the source box width and the neighboring box.
-    actions: [15, 17, 18, 20, 25, 27]
+    ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Clicking an anchored text box enters its story, Chinese composition updates the box without disturbing the neighbor, Undo/Redo toggle the edit, and Save persists the DOCX package.
+    actions: [12, 14, 15, 16, 17, 18, 20, 22, 25, 26, 29, 31, 34]
     checkpoints:
-    - {step: 16, expectation: The box editing field receives focus.}
-    - {step: 19, expectation: A committed composition marks the document unsaved.}
-    - {step: 21, expectation: Escape restores the body field focus.}
-    - {step: 22, expectation: The body selection covers the same text.}
-    - {step: 24, expectation: The box has the original page-relative position and width.}
-    - {step: 26, expectation: Undo restores the original box text.}
-    - {step: 28, expectation: Redo restores the composed text.}
-    - {step: 29, expectation: The other drawing still has its original text.}
-    results: [16, 19, 21, 22, 24, 26, 28, 29]
+    - {step: 19, expectation: 'After fitting the page, clicking the body text box moves the caret into the textBox story.'}
+    - {step: 21, expectation: The platform Select All shortcut selects the entire focused text box value.}
+    - {step: 23, expectation: A committed Chinese composition marks the active tab dirty.}
+    - {step: 24, expectation: The edited text box updates while the separate text box keeps its original text.}
+    - {step: 27, expectation: Returning to the body restores the body story.}
+    - {step: 28, expectation: The WordCraft editor frame retains keyboard focus.}
+    - {step: 30, expectation: Undo restores the original body text box note.}
+    - {step: 32, expectation: Redo restores the composed Chinese text while keeping the separate box intact.}
+    - {step: 33, expectation: The source file remains byte-identical before Save.}
+    - {step: 35, expectation: Save acknowledges the saved state.}
+    - {step: 36, expectation: "Independent OOXML readback finds the updated text, the untouched text boxes and the original anchor geometry, table and relationships."}
+    results: [19, 21, 23, 24, 27, 28, 30, 32, 33, 35, 36]
   visual:
-  - {check: The edited box retains its source position on the paper, method: automated, reason: The case reads the bounding box and captures the Word page.}
+  - {check: The edited text box renders on the WordCraft page, method: automated, reason: The case clicks the measured box geometry and captures the saved page.}
   native:
-  - {check: Installed module and original path write, method: not-applicable, reason: TC-TAOFFICE-071 exercises the native boundary.}
+  - {check: Installed module and original path write, method: external, reason: TC-TAOFFICE-071 exercises the native signed WordCraft boundary.}

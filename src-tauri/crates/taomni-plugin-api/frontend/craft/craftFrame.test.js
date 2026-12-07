@@ -1,9 +1,11 @@
 import { expect, it, vi } from "vitest";
-import { loadCraftFonts } from "./craftFrame.js";
+import { connectCraft, detectCraftInputScripts, dispatchCraftEditCommand, loadCraftFonts } from "./craftFrame.js";
+import { connectCraftDocumentOpen } from "./craftDocumentOpen.js";
 
 it("shares font requests across groups and loads up to four together", async () => {
   const pending = new Map();
-  const load = vi.fn((family) => new Promise((resolve) => {
+  const load = vi.fn((family, style) => new Promise((resolve) => {
+    expect(style).toBe("regular");
     pending.set(family, resolve);
   }));
   const complete = loadCraftFonts({
@@ -20,5 +22,196 @@ it("shares font requests across groups and loads up to four together", async () 
   await vi.waitFor(() => expect(pending.has("F")).toBe(true));
   pending.get("F")(true);
   await complete;
-  expect(load.mock.calls.flat()).toEqual(["A", "B", "C", "D", "E", "F"]);
+  expect(load.mock.calls.map(([family]) => family)).toEqual(["A", "B", "C", "D", "E", "F"]);
+});
+
+it("loads styles only for resolved families after reserving the regular font budget", async () => {
+  const load = vi.fn(async (family, style) => family !== "Unavailable" && style !== "italic");
+  await loadCraftFonts({
+    families: ["Unavailable", "Microsoft YaHei"],
+    fallbacks: [["Unavailable", "Microsoft YaHei", "Noto Sans CJK SC"]],
+    styles: ["bold", "italic", "boldItalic"],
+  }, load);
+  expect(load.mock.calls).toEqual([
+    ["Unavailable", "regular"], ["Microsoft YaHei", "regular"],
+    ["Microsoft YaHei", "bold"], ["Microsoft YaHei", "italic"], ["Microsoft YaHei", "boldItalic"],
+  ]);
+});
+
+it("requests the first fonts during WASM startup and registers them before opening the file", async () => {
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.dataset.host = "page";
+  const postMessage = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const port = { postMessage: vi.fn() };
+  const fonts = {
+    hasDocumentFont: vi.fn(() => false),
+    addDocumentFont: vi.fn(() => 1),
+  };
+  vi.stubGlobal("connectCraftDocumentOpen", () => () => {});
+  const inspect = async () => ({ name: "sample.docx" });
+  vi.stubGlobal("wordcraft", { uiInspect: inspect, docInspect: inspect });
+  const open = vi.fn();
+  canvas.addEventListener("wordcraft:open", open);
+  try {
+    const init = vi.fn(async () => {
+      expect(port.postMessage).toHaveBeenCalledWith({ type: "font", id: 1, family: "Office Sans", style: "regular" });
+    });
+    connectCraft("wordcraft", init, fonts);
+    window.dispatchEvent(new MessageEvent("message", {
+      source: window,
+      data: "taoffice-craft-connect",
+      ports: [port],
+    }));
+    await port.onmessage({ data: {
+      type: "start", name: "sample.docx", bytes: new ArrayBuffer(1), wasm: new ArrayBuffer(1),
+      fontPlan: { families: ["Office Sans"], fallbacks: [] },
+    } });
+    expect(init).toHaveBeenCalledOnce();
+    const bytes = Uint8Array.of(5);
+    await port.onmessage({ data: { type: "font", id: 1, bytes: bytes.buffer } });
+    expect(fonts.hasDocumentFont).not.toHaveBeenCalled();
+    expect(fonts.addDocumentFont).not.toHaveBeenCalled();
+    canvas.dispatchEvent(new Event("wordcraft:ready"));
+    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith({ type: "opened" }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(fonts.addDocumentFont).toHaveBeenCalledWith("Office Sans", bytes);
+    expect(fonts.addDocumentFont.mock.invocationCallOrder[0]).toBeLessThan(open.mock.invocationCallOrder[0]);
+  } finally {
+    canvas.remove();
+    performance.clearMarks("taoffice-document-font-prefetch");
+    performance.clearMarks("taoffice-document-font");
+    postMessage.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("routes workspace close and switch events and syncs workspace documents to Craft", async () => {
+  const port = { postMessage: vi.fn() };
+  const update = connectCraftDocumentOpen(port);
+  const ignoredClose = new CustomEvent("taoffice:close-document", { cancelable: true, detail: { all: false } });
+  expect(window.dispatchEvent(ignoredClose)).toBe(true);
+  expect(port.postMessage).not.toHaveBeenCalled();
+
+  update({ open: true, close: true, switch: true });
+  const closeEvent = new CustomEvent("taoffice:close-document", { cancelable: true, detail: { all: true } });
+  expect(window.dispatchEvent(closeEvent)).toBe(false);
+  const switchEvent = new CustomEvent("taoffice:switch-document", { cancelable: true, detail: { id: "doc-2" } });
+  expect(window.dispatchEvent(switchEvent)).toBe(false);
+  expect(port.postMessage.mock.calls).toEqual([
+    [{ type: "closeDocument", all: true }],
+    [{ type: "switchDocument", id: "doc-2" }],
+  ]);
+
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.dataset.host = "page";
+  const postMessage = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const framePort = { postMessage: vi.fn() };
+  const execute = vi.fn(async () => ({}));
+  vi.stubGlobal("connectCraftDocumentOpen", () => () => {});
+  vi.stubGlobal("wordcraft", { uiInspect: async () => ({ name: "sample.docx" }), docInspect: async () => ({ name: "sample.docx" }), execute });
+  try {
+    connectCraft("wordcraft", async () => {}, null);
+    window.dispatchEvent(new MessageEvent("message", { source: window, data: "taoffice-craft-connect", ports: [framePort] }));
+    const initial = [{ id: "doc-1", title: "sample.docx", active: true, dirty: false }];
+    await framePort.onmessage({ data: {
+      type: "start", name: "sample.docx", bytes: new ArrayBuffer(1), wasm: new ArrayBuffer(1),
+      fontPlan: { families: [], fallbacks: [] }, canClose: true, canSwitch: true, documents: initial,
+    } });
+    canvas.dispatchEvent(new Event("wordcraft:ready"));
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledWith("taoffice.workspaceDocuments", {
+      documents: initial, canClose: true, canSwitch: true,
+    }));
+    const next = [...initial, { id: "doc-2", title: "other.docx", active: false, dirty: true }];
+    await framePort.onmessage({ data: { type: "documents", documents: next } });
+    expect(execute).toHaveBeenLastCalledWith("taoffice.workspaceDocuments", {
+      documents: next, canClose: true, canSwitch: true,
+    });
+  } finally {
+    canvas.remove();
+    postMessage.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("dispatches macOS Edit Undo/Redo/SelectAll commands to the focused Craft target", () => {
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  const input = document.body.appendChild(document.createElement("input"));
+  const events = [];
+  const record = (target) => (event) => events.push({
+    target, type: event.type, key: event.key, code: event.code, keyCode: event.keyCode,
+    metaKey: event.metaKey, shiftKey: event.shiftKey,
+  });
+  canvas.addEventListener("keydown", record("canvas"));
+  canvas.addEventListener("keyup", record("canvas"));
+  input.addEventListener("keydown", record("input"));
+  input.addEventListener("keyup", record("input"));
+  try {
+    expect(dispatchCraftEditCommand(canvas, "undo")).toBe(true);
+    input.focus();
+    expect(dispatchCraftEditCommand(canvas, "selectAll")).toBe(true);
+    expect(dispatchCraftEditCommand(canvas, "redo")).toBe(true);
+    expect(dispatchCraftEditCommand(canvas, "unknown")).toBe(false);
+    expect(events).toEqual([
+      { target: "canvas", type: "keydown", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: false },
+      { target: "canvas", type: "keyup", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: false },
+      { target: "input", type: "keydown", key: "a", code: "KeyA", keyCode: 65, metaKey: true, shiftKey: false },
+      { target: "input", type: "keyup", key: "a", code: "KeyA", keyCode: 65, metaKey: true, shiftKey: false },
+      { target: "input", type: "keydown", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: true },
+      { target: "input", type: "keyup", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: true },
+    ]);
+  } finally {
+    input.remove();
+    canvas.remove();
+  }
+});
+
+it("requests on-demand CJK script fallback fonts once per script on paste/IME input and triggers repaint", async () => {
+  expect(detectCraftInputScripts("Ready after review")).toEqual([]);
+  expect(detectCraftInputScripts("已审阅")).toEqual(["chinese"]);
+  expect(detectCraftInputScripts("テスト한글")).toEqual(["korean", "japanese"]);
+
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.dataset.host = "page";
+  const postMessage = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const port = { postMessage: vi.fn() };
+  const fonts = {
+    hasDocumentFont: vi.fn(() => false),
+    addDocumentFont: vi.fn(() => 1),
+  };
+  const resize = vi.fn();
+  window.addEventListener("resize", resize);
+  vi.stubGlobal("connectCraftDocumentOpen", () => () => {});
+  vi.stubGlobal("deckcraft", { docInspect: async () => ({ name: "review.pptx" }) });
+  try {
+    connectCraft("deckcraft", async () => {}, fonts);
+    window.dispatchEvent(new MessageEvent("message", {
+      source: window, data: "taoffice-craft-connect", ports: [port],
+    }));
+    await port.onmessage({ data: {
+      type: "start", name: "review.pptx", bytes: new ArrayBuffer(1), wasm: new ArrayBuffer(1),
+      fontPlan: { families: ["Arial"], fallbacks: [] },
+    } });
+    await port.onmessage({ data: { type: "font", id: 1, bytes: null } });
+    canvas.dispatchEvent(new Event("deckcraft:ready"));
+    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith({ type: "opened" }));
+
+    const paste = new Event("paste");
+    Object.defineProperty(paste, "clipboardData", { value: { getData: () => "已审阅" } });
+    window.dispatchEvent(paste);
+    window.dispatchEvent(new CompositionEvent("compositionend", { data: "发言提纲" }));
+    expect(port.postMessage.mock.calls.filter(([msg]) => msg.type === "scriptFallback")).toEqual([
+      [{ type: "scriptFallback", script: "chinese" }],
+    ]);
+
+    const fontBytes = Uint8Array.of(9, 8, 7);
+    await port.onmessage({ data: { type: "scriptFallback", family: "Noto Sans CJK SC", bytes: fontBytes.buffer } });
+    expect(fonts.addDocumentFont).toHaveBeenCalledWith("Noto Sans CJK SC", fontBytes);
+    expect(resize).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener("resize", resize);
+    canvas.remove();
+    performance.clearMarks("taoffice-document-font");
+    postMessage.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

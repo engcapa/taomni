@@ -5,7 +5,7 @@ modes: [browser]
 covers: [F-FILEOPEN-1, F-EXPLORER-1, F-NOTEPAD-1]
 tags: [file-open, taoffice, taoffice-workspace, taoffice-word, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TIP-02, UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15, UI-KEY-01, UI-KEY-06]
+ui_standard: [UI-TIP-02, UI-BTN-03, UI-DLG-04, UI-FOC-02, UI-POP-01, UI-PNL-08, UI-PAT-15, UI-KEY-01, UI-KEY-06]
 timeout_sec: 285
 steps:
 - open: ${cfg.app.base_url}
@@ -143,11 +143,40 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - press: {key: Control+o, macos_key: Meta+o}
+- wait_for: '[data-testid="text-input-dialog-input"]'
 - fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/planning-reading.docx'}
 - press: {selector: '[data-testid="text-input-dialog-input"]', key: Enter}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-reading.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 320, y: 260}}
+- press: F10
+- press: f
+- assert_wordcraft_view: file
+- press: c
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-notes.docx"]'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 1}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 320, y: 260}}
+- type: {text: ' menu close draft', delay_ms: 20}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- press: F10
+- press: f
+- assert_wordcraft_view: file
+- press: c
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: Escape
+- assert_not_visible: '[data-testid="viewer-close-dialog"]'
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- press: F10
+- press: f
+- assert_wordcraft_view: file
+- press: c
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-discard"]'
+- wait_for: '[data-testid="taoffice-workspace-toolbar"]'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -191,16 +220,29 @@ verification:
   - id: read-and-open-in-wordcraft
     ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-06]
     requirement: F10 and W select View, and Escape dismisses the remaining command tips. WordCraft enters reading mode and returns to editing. Open from the canvas focuses the picker and opens another document in its own Word tab.
-    actions: [116, 118, 120, 121, 124, 126, 128, 130, 132]
+    actions: [116, 118, 120, 121, 124, 126, 128, 130, 132, 133]
     checkpoints:
     - {step: 119, expectation: The keyboard selects WordCraft's View tab and leaves the document clean.}
     - {step: 122, expectation: Read Mode changes the document's current view.}
     - {step: 125, expectation: Escape returns to editing.}
     - {step: 129, expectation: Cancelling the picker returns focus to the canvas.}
-    - {step: 133, expectation: The selected second file now owns the active Word tab.}
-    - {step: 134, expectation: The selected document has an active WordCraft canvas.}
-    - {step: 135, expectation: Both Word files remain open.}
-    results: [119, 122, 125, 129, 133, 134, 135]
+    - {step: 134, expectation: The selected second file now owns the active Word tab.}
+    - {step: 135, expectation: The selected document has an active WordCraft canvas.}
+    - {step: 136, expectation: Both Word files remain open.}
+    results: [119, 122, 125, 129, 134, 135, 136]
+  - id: craft-menu-close-guard
+    ui_standard: [UI-DLG-04, UI-FOC-02, UI-KEY-01]
+    requirement: Closing a clean or dirty document through WordCraft's File menu delegates to the owning workspace tab, guards unsaved edits with Cancel focus return, and restores the empty workspace toolbar after the final close.
+    actions: [137, 138, 139, 141, 144, 145, 147, 148, 150, 153, 157, 158, 160, 162]
+    checkpoints:
+    - {step: 142, expectation: Closing the clean second document activates the remaining Word tab.}
+    - {step: 143, expectation: Only one Word workspace tab remains open.}
+    - {step: 152, expectation: Closing the dirty Word document via File Close opens the unsaved-changes dialog with Cancel focused.}
+    - {step: 155, expectation: Cancelling close returns focus to the WordCraft editor frame.}
+    - {step: 156, expectation: The edited Word tab stays open and marked dirty.}
+    - {step: 163, expectation: Discarding edits closes the last Word tab and restores the empty workspace toolbar.}
+    - {step: 164, expectation: Zero document tabs remain in the Word workspace.}
+    results: [142, 143, 152, 155, 156, 163, 164]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:

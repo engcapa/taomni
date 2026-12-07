@@ -9,7 +9,7 @@ index 721ee5c..ae4378e 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/wordcraft-web/src/host.rs b/apps/wordcraft-web/src/host.rs
-index 5977fd8..1e9762d 100644
+index 5977fd8..d5e9b34 100644
 --- a/apps/wordcraft-web/src/host.rs
 +++ b/apps/wordcraft-web/src/host.rs
 @@ -30,10 +30,11 @@
@@ -54,7 +54,7 @@ index 5977fd8..1e9762d 100644
      }
  
      /// `?author=`: the host's name for the user signs comments and tracked changes.
-@@ -108,6 +114,58 @@ impl Bridge {
+@@ -108,6 +114,76 @@ impl Bridge {
      }
  }
  
@@ -95,7 +95,25 @@ index 5977fd8..1e9762d 100644
 +            }
 +            true
 +        }),
++        close: Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])),
++        switch: Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])),
 +    }
++}
++
++fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
++            return false;
++        }
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_cancelable(true);
++    options.set_detail(&detail);
++    let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict(kind, &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
 +}
 +
 +fn canvas_event(canvas: &web_sys::HtmlCanvasElement, kind: &str, fields: &[(&str, JsValue)]) -> Result<(), JsValue> {
@@ -114,7 +132,7 @@ index 5977fd8..1e9762d 100644
  /// file. A host's file is untrusted input: an oversized one is refused before it is copied into
  /// the app's memory (the data's own length, not the host's claim). The crate has cleaned the name
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index b6f765d..1f2badb 100644
+index b6f765d..01b9559 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
 @@ -3,6 +3,7 @@
@@ -155,7 +173,7 @@ index b6f765d..1f2badb 100644
              let inbox = open_inbox.clone();
              let ctx = ctx.clone();
              let dialog = if purpose == "picture" {
-@@ -671,3 +680,24 @@ fn mime_for(name: &str) -> &'static str {
+@@ -671,3 +680,28 @@ fn mime_for(name: &str) -> &'static str {
          _ => "application/octet-stream",
      }
  }
@@ -163,8 +181,12 @@ index b6f765d..1f2badb 100644
 +/// Font access stays in the embedding host. The sandbox only receives the faces
 +/// requested by this document and missing from its own font database.
 +#[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
-+pub fn has_document_font(family: &str) -> bool {
-+    wordcraft_fonts::FontDb::global().has_family(family)
++pub fn has_document_font(family: &str, style: &str) -> bool {
++    let fonts = wordcraft_fonts::FontDb::global();
++    if style == "Regular" {
++        return fonts.has_family(family);
++    }
++    fonts.styles(family).iter().any(|name| name.eq_ignore_ascii_case(style))
 +}
 +
 +#[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]
@@ -554,7 +576,7 @@ index 0000000..fba3dd8
 +    assert_eq!(layout(&doc, &mut cache, &read).pages.len(), 1);
 +}
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index 96dba9b..b4dbf9a 100644
+index 96dba9b..8ca2dd6 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
 @@ -20,6 +20,7 @@ mod frame;
@@ -565,11 +587,29 @@ index 96dba9b..b4dbf9a 100644
  
  pub(crate) use commands::works_without_document;
  pub(crate) use frame::STATUS_MS;
+@@ -103,6 +104,7 @@ impl WordApp {
+                 ..UiState::default()
+             },
+             services,
++            taoffice_workspace: Default::default(),
+             clipboard_published: false,
+             printing: Default::default(),
+             print_feedback_seen: None,
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 76d27fc..e46cb3d 100644
+index 76d27fc..5e92bef 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
-@@ -112,6 +112,9 @@ impl WordApp {
+@@ -37,6 +37,9 @@ impl WordApp {
+         // part of it: saving and exporting go on without it (the refusal stays on the status
+         // line), and replacing the document asks Save / Don't Save / Cancel about it.
+         let refused = if flushes_comment_drafts(id, &params) { panes::flush_comment_drafts(self).err() } else { None };
++        if id == "file.close" && self.taoffice_close() {
++            return Ok(json!({"delegated": true}));
++        }
+         if id == "file.recover" && params.as_object().is_none_or(|p| p.is_empty()) {
+             self.ui.backstage = true;
+             self.ui.backstage_page = "recover".into();
+@@ -112,6 +115,9 @@ impl WordApp {
      /// Run a command for a script or an agent (control channel, MCP bridge): never asks first.
      /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
      pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
@@ -579,7 +619,7 @@ index 76d27fc..e46cb3d 100644
          self.clear_command_targets(id);
          if let Some(error) = self.document_required_error(id) {
              return Err(error);
-@@ -199,11 +202,14 @@ impl WordApp {
+@@ -199,11 +205,14 @@ impl WordApp {
              // an imported .doc saved as .docx) is a new file too, never an overwrite.
              let opened_name = self.session.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string());
              let new_file = id == "file.saveAs" || opened_name.as_deref() != Some(name.as_str());
@@ -596,7 +636,7 @@ index 76d27fc..e46cb3d 100644
              if let Err(e) = delivered {
                  (
                      self.session.doc.settings.zoom,
-@@ -217,7 +223,7 @@ impl WordApp {
+@@ -217,7 +226,7 @@ impl WordApp {
                  self.status(msg.clone());
                  return Err(msg);
              }
@@ -625,14 +665,39 @@ index 6ff9ad9..3050c19 100644
  
 diff --git a/crates/ui-egui/src/app/taoffice.rs b/crates/ui-egui/src/app/taoffice.rs
 new file mode 100644
-index 0000000..a8ae71a
+index 0000000..f9745cd
 --- /dev/null
 +++ b/crates/ui-egui/src/app/taoffice.rs
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,146 @@
 +use super::{Value, WordApp, json, panes};
++use crate::services::TaOfficeDocument;
 +
 +impl WordApp {
 +    pub(super) fn taoffice_command(&mut self, id: &str, params: &Value) -> Option<Result<Value, String>> {
++        if id == "taoffice.workspaceDocuments" {
++            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.documents = params["documents"]
++                .as_array()
++                .map(|items| {
++                    items
++                        .iter()
++                        .filter_map(|item| {
++                            Some(TaOfficeDocument {
++                                id: item["id"].as_str()?.to_string(),
++                                title: item["title"].as_str()?.to_string(),
++                                active: item["active"].as_bool().unwrap_or(false),
++                                dirty: item["dirty"].as_bool().unwrap_or(false),
++                            })
++                        })
++                        .collect()
++                })
++                .unwrap_or_default();
++            if let Some(ctx) = &self.ctx {
++                ctx.request_repaint();
++            }
++            return Some(Ok(json!({ "count": self.taoffice_workspace.documents.len() })));
++        }
 +        if self.services.taoffice.is_none() {
 +            return None;
 +        }
@@ -649,6 +714,25 @@ index 0000000..a8ae71a
 +            "taoffice.draftSnapshot" => Some(self.taoffice_draft(params, matches_revision)),
 +            _ => None,
 +        }
++    }
++
++    pub(crate) fn taoffice_close(&mut self) -> bool {
++        if !self.taoffice_workspace.can_close {
++            return false;
++        }
++        self.report_dirty();
++        let delegated = self.services.taoffice.as_ref().is_some_and(|host| (host.close)());
++        if delegated {
++            self.ui.backstage = false;
++        }
++        delegated
++    }
++
++    pub(crate) fn taoffice_switch(&mut self, id: &str) -> bool {
++        if !self.taoffice_workspace.can_switch {
++            return false;
++        }
++        self.services.taoffice.as_ref().is_some_and(|host| (host.switch)(id))
 +    }
 +
 +    fn taoffice_draft(&mut self, params: &Value, matches_revision: bool) -> Result<Value, String> {
@@ -668,6 +752,67 @@ index 0000000..a8ae71a
 +        let host = self.services.taoffice.as_ref().unwrap();
 +        (host.draft)(request, &bytes, self.session.document_id(), self.session.rev())?;
 +        Ok(json!({"status": "snapshot"}))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::cell::RefCell;
++    use std::rc::Rc;
++
++    use serde_json::json;
++    use wordcraft_engine::Session;
++
++    use crate::{Services, WordApp};
++    use crate::services::TaOfficeHost;
++
++    #[test]
++    fn workspace_close_and_switch_delegate_to_taoffice_host() {
++        let closed = Rc::new(RefCell::new(0usize));
++        let switched = Rc::new(RefCell::new(Vec::<String>::new()));
++        let closed_ref = closed.clone();
++        let switched_ref = switched.clone();
++        let mut services = Services::default();
++        services.taoffice = Some(TaOfficeHost {
++            save: Box::new(|_, _, _, _, _| Ok(())),
++            draft: Box::new(|_, _, _, _| Ok(())),
++            state: Box::new(|_, _, _| {}),
++            recovery: Box::new(|_, _| false),
++            close: Box::new(move || {
++                *closed_ref.borrow_mut() += 1;
++                true
++            }),
++            switch: Box::new(move |id| {
++                switched_ref.borrow_mut().push(id.to_string());
++                true
++            }),
++        });
++        let mut app = WordApp::new(Session::new(wordcraft_doc::Document::new()), services);
++        app.execute(
++            "taoffice.workspaceDocuments",
++            json!({
++                "canClose": true,
++                "canSwitch": true,
++                "documents": [
++                    {"id": "doc-1", "title": "first.docx", "active": true, "dirty": true},
++                    {"id": "doc-2", "title": "second.docx", "active": false, "dirty": false}
++                ]
++            }),
++        )
++        .unwrap();
++        assert_eq!(app.taoffice_workspace.documents.len(), 2);
++
++        app.session.dirty = true;
++        app.ui.backstage = true;
++        let result = app.run("file.close", json!({})).unwrap();
++        assert_eq!(result["delegated"], true);
++        assert_eq!(*closed.borrow(), 1);
++        assert!(app.dialog.is_none(), "host owns dirty close confirmation");
++        assert!(!app.ui.backstage, "cancelling host close returns to editor");
++        assert!(app.has_document(), "document remains open until host closes its tab");
++
++        assert!(app.taoffice_switch("doc-2"));
++        assert_eq!(*switched.borrow(), vec!["doc-2"]);
 +    }
 +}
 diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
@@ -712,8 +857,138 @@ index 4db9a10..d234a46 100644
                          // The room left of the account button and its space, less the spaces between the
                          // three controls and a gap from the Quick Access Toolbar.
                          let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
+diff --git a/crates/ui-egui/src/dialogs/dispatch.rs b/crates/ui-egui/src/dialogs/dispatch.rs
+index fa08d11..ad88242 100644
+--- a/crates/ui-egui/src/dialogs/dispatch.rs
++++ b/crates/ui-egui/src/dialogs/dispatch.rs
+@@ -403,7 +403,11 @@ fn find_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
+     let replace_mode = *tab == FindTab::Replace;
+     ui.horizontal(|ui| {
+         let find_label = ui.label(tl!("Find what:"));
+-        let r = ui.add(egui::TextEdit::singleline(query).id(egui::Id::unique("find_what")).desired_width(240.0)).labelled_by(find_label.id);
++        // The dialog handles Enter as Find Next. Keep the query focused so
++        // another Enter repeats the search and Tab reaches Replace with.
++        let r = ui
++            .add(egui::TextEdit::singleline(query).return_key(None).id(egui::Id::unique("find_what")).desired_width(240.0))
++            .labelled_by(find_label.id);
+         if std::mem::take(focus) {
+             r.request_focus();
+         }
+@@ -414,7 +418,7 @@ fn find_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
+     if replace_mode {
+         ui.horizontal(|ui| {
+             let replace_label = ui.label(tl!("Replace with:"));
+-            if ui.add(egui::TextEdit::singleline(replace).desired_width(228.0)).labelled_by(replace_label.id).gained_focus() {
++            if ui.add(egui::TextEdit::singleline(replace).return_key(None).desired_width(228.0)).labelled_by(replace_label.id).gained_focus() {
+                 extra.to_replace = true;
+             }
+         });
+diff --git a/crates/ui-egui/src/documents.rs b/crates/ui-egui/src/documents.rs
+index 61fe3e4..acd0dec 100644
+--- a/crates/ui-egui/src/documents.rs
++++ b/crates/ui-egui/src/documents.rs
+@@ -256,6 +256,17 @@ pub(crate) fn untitled_title(english: &str) -> Option<String> {
+ /// order they were opened, this one marked, unsaved ones with the title bar's dot. Choosing one
+ /// brings that window to the front (in one window, shows the document).
+ pub(crate) fn switch_windows_menu(ui: &mut egui::Ui, app: &mut WordApp) {
++    if !app.taoffice_workspace.documents.is_empty() && app.taoffice_workspace.can_switch {
++        let docs = app.taoffice_workspace.documents.clone();
++        for doc in docs {
++            let label = if doc.dirty { format!("{} •", doc.title) } else { doc.title };
++            if ui.add(egui::Button::selectable(doc.active, label).min_size(egui::vec2(220.0, 0.0))).clicked() {
++                app.taoffice_switch(&doc.id);
++                ui.close();
++            }
++        }
++        return;
++    }
+     let native = app.windows.native();
+     let entries: Vec<(u64, String, bool)> = if native {
+         app.switch_windows_entries()
+diff --git a/crates/ui-egui/src/keytips.rs b/crates/ui-egui/src/keytips.rs
+index 239acd8..ef61129 100644
+--- a/crates/ui-egui/src/keytips.rs
++++ b/crates/ui-egui/src/keytips.rs
+@@ -815,7 +815,6 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+     let dragging = app.canvas.obj_drag.is_some() || ctx.input(|i| i.pointer.any_down());
+     let mut other_key = false;
+     let mut alt_released = false;
+-    let mut f10 = false;
+     for e in &events {
+         match e {
+             egui::Event::Key { key, pressed, modifiers, .. } => {
+@@ -827,9 +826,6 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+                 } else if *pressed {
+                     other_key = true;
+                     app.ui.alt_chord_used = true;
+-                    if *key == egui::Key::F10 && !modifiers.any() {
+-                        f10 = true;
+-                    }
+                 }
+             }
+             // Alt off while an Alt key is still down (AltGr on Linux turns Level 3 Shift on, not
+@@ -847,16 +843,15 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+             app.ui.alt_chord_used = true;
+         }
+     }
+-    // Route letter/navigation keys to the keytips while they are showing.
++    // Arm F10 before routing any later key from the same input frame.
+     let mut consumed = Vec::new();
+-    for e in &events {
+-        if let egui::Event::Key { key, pressed: true, modifiers, .. } = e
+-            && app.ui.keytips != Phase::Off
+-            && !is_alt(*key)
+-            && (*key != egui::Key::F10 || modifiers.any())
+-            && handle_key(app, *key)
+-        {
+-            consumed.push(*key);
++    for event in &events {
++        if let egui::Event::Key { key, pressed: true, modifiers, .. } = event {
++            if *key == egui::Key::F10 && !modifiers.any() {
++                activate(app);
++            } else if app.ui.keytips != Phase::Off && !is_alt(*key) && handle_key(app, *key) {
++                consumed.push(*key);
++            }
+         }
+     }
+     // A badge can turn the mode off before canvas_events runs. Consume both the key and its
+@@ -873,8 +868,6 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+     if ALT_ARMS && alt_released && !other_key {
+         app.ui.keytips = if app.ui.keytips == Phase::Tabs { Phase::Off } else { Phase::Tabs };
+         app.ui.keytip_prefix.clear();
+-    } else if f10 {
+-        activate(app);
+     }
+     if app.ui.keytips == Phase::Off {
+         app.ui.keytip_prefix.clear();
+diff --git a/crates/ui-egui/src/keytips/tests.rs b/crates/ui-egui/src/keytips/tests.rs
+index 918b98d..efda8ff 100644
+--- a/crates/ui-egui/src/keytips/tests.rs
++++ b/crates/ui-egui/src/keytips/tests.rs
+@@ -31,6 +31,21 @@ fn a_compact_buttons_badge_leaves_its_icon_visible() {
+     assert_eq!(badge_rect(big, 7.0), Rect::from_min_size(egui::pos2(102.0, 61.0), Vec2::new(15.0, 15.0)));
+ }
+ 
++#[test]
++fn f10_and_layout_letter_in_one_frame_select_layout_without_typing() {
++    let ctx = egui::Context::default();
++    let mut app = app();
++    app.canvas.focused = true;
++    input_frame(&ctx, &mut app, vec![
++        key_event(egui::Key::F10, true, egui::Modifiers::NONE),
++        key_event(egui::Key::F10, false, egui::Modifiers::NONE),
++        key_event(egui::Key::P, true, egui::Modifiers::NONE),
++        egui::Event::Text("p".into()),
++    ]);
++    assert_eq!((app.ui.tab.as_str(), app.ui.keytips), ("Layout", Phase::Commands));
++    assert!(!ctx.input(|input| input.events.iter().any(|event| matches!(event, egui::Event::Text(_)))));
++}
++
+ #[test]
+ fn native_alt_taps_toggle_once_in_either_event_order() {
+     let alt = egui::Modifiers { alt: true, ..Default::default() };
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index df78b73..73c4de3 100644
+index df78b73..1a9d934 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
 @@ -117,7 +117,7 @@ mod state;
@@ -725,11 +1000,19 @@ index df78b73..73c4de3 100644
  pub use state::{AutoSaveBlock, DefaultApp, SaveChoice, keeps_everything};
  
  /// Web: a save the browser's picker hasn't finished ([`async_saves`]).
+@@ -658,6 +658,7 @@ pub struct WordApp {
+     pub session: Session,
+     pub ui: UiState,
+     pub services: Services,
++    pub(crate) taoffice_workspace: services::TaOfficeWorkspace,
+     /// Only a successfully published copy may reuse this window's private fragment.
+     pub clipboard_published: bool,
+     pub printing: printing::State,
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
-index 813d239..2580548 100644
+index 813d239..fcc7532 100644
 --- a/crates/ui-egui/src/ribbon.rs
 +++ b/crates/ui-egui/src/ribbon.rs
-@@ -83,6 +83,66 @@ pub use tabs::{
+@@ -83,6 +83,86 @@ pub use tabs::{
  use underline::{UNDERLINE_STYLES, underline_menu};
  use view::{outlining, view};
  
@@ -788,6 +1071,26 @@ index 813d239..2580548 100644
 +            let _ = app.run("ui.collapseRibbon", json!({}));
 +            ui.close();
 +        }
++        let has_windows = !app.taoffice_workspace.documents.is_empty() && app.taoffice_workspace.can_switch;
++        if has_windows || app.taoffice_workspace.can_close {
++            ui.separator();
++        }
++        if has_windows {
++            let docs = app.taoffice_workspace.documents.clone();
++            ui.menu_button(tl!("Window"), |ui| {
++                for doc in &docs {
++                    let label = if doc.dirty { format!("{} •", doc.title) } else { doc.title.clone() };
++                    if ui.selectable_label(doc.active, label).clicked() {
++                        app.taoffice_switch(&doc.id);
++                        ui.close();
++                    }
++                }
++            });
++        }
++        if app.taoffice_workspace.can_close && ui.button(tl!("Close")).clicked() {
++            let _ = app.run("file.close", json!({}));
++            ui.close();
++        }
 +    }).response
 +        .on_hover_text(tl!("Menu"))
 +        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Menu")));
@@ -796,7 +1099,7 @@ index 813d239..2580548 100644
  /// Draws the Read toolbar or the full ribbon, switching to and from the contextual Equation and
  /// Outlining tabs and showing the available tab strip.
  pub fn show(app: &mut WordApp, ui: &mut Ui) {
-@@ -113,19 +173,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -113,19 +193,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
      {
          app.ui.tab = prev;
      }
@@ -817,7 +1120,7 @@ index 813d239..2580548 100644
      {
          let names: Vec<&str> = tabs.iter().map(|(n, _)| n.as_str()).collect();
          let next = resolve_tab(&app.ui.tab, &names);
-@@ -134,267 +183,28 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -134,267 +203,28 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
              app.ui.tab = next.to_string();
          }
      }
@@ -1094,7 +1397,7 @@ index 813d239..2580548 100644
              shifted.set_opacity(0.2 + 0.8 * settled);
              let ui = &mut shifted;
              // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
-@@ -517,3 +327,22 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+@@ -517,3 +347,22 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
  
  #[cfg(test)]
  mod tests;
@@ -1118,7 +1421,7 @@ index 813d239..2580548 100644
 +    response
 +}
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index baaff42..0b80d20 100644
+index baaff42..ee28d4e 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
 @@ -49,6 +49,8 @@ pub struct Services {
@@ -1130,16 +1433,33 @@ index baaff42..0b80d20 100644
      /// Web: told whether the document has unsaved changes after each pass, for the browser's
      /// leave-page guard (`beforeunload` runs between frames and can't ask the app).
      pub on_dirty: Option<Box<dyn Fn(bool)>>,
-@@ -119,3 +121,10 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+@@ -119,3 +121,27 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
  /// [`Services::host_save`]: `(file name, bytes, save_as)`. An error means the page didn't get
  /// the file, and the save failed.
  pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct TaOfficeDocument {
++    pub id: String,
++    pub title: String,
++    pub active: bool,
++    pub dirty: bool,
++}
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct TaOfficeWorkspace {
++    pub documents: Vec<TaOfficeDocument>,
++    pub can_close: bool,
++    pub can_switch: bool,
++}
 +
 +pub struct TaOfficeHost {
 +    pub save: Box<dyn Fn(&str, &[u8], bool, u64, u64) -> Result<(), String>>,
 +    pub draft: Box<dyn Fn(&str, &[u8], u64, u64) -> Result<(), String>>,
 +    pub state: Box<dyn Fn(u64, u64, bool)>,
 +    pub recovery: Box<dyn Fn(&str, bool) -> bool>,
++    pub close: Box<dyn Fn() -> bool>,
++    pub switch: Box<dyn Fn(&str) -> bool>,
 +}
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 25a3421..3c5a567 100644
@@ -1161,3 +1481,15 @@ index 25a3421..3c5a567 100644
      // Symbols and emoji fall back to egui's defaults (kept in the families).
      fonts
  }
+diff --git a/crates/ui-egui/src/window_ui.rs b/crates/ui-egui/src/window_ui.rs
+index 61947a4..76df255 100644
+--- a/crates/ui-egui/src/window_ui.rs
++++ b/crates/ui-egui/src/window_ui.rs
+@@ -167,6 +167,7 @@ impl WordApp {
+             // App-wide.
+             session: _,
+             services: _,
++            taoffice_workspace: _,
+             printing: _,
+             print_feedback_seen: _,
+             print_gen: _,

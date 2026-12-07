@@ -135,7 +135,10 @@ def _editing_key(ctx, args, action, key):
     if getattr(ctx, "dry_run", False):
         return f"dry-run; no OS chord for {action}"
     selector = args["selector"]
-    focused = ctx.session.execute("const el=document.querySelector(" + json.dumps(selector) + "); return !!el && (el===document.activeElement || el.contains(document.activeElement));")
+    focused = ctx.session.execute(
+        "return [...document.querySelectorAll(" + json.dumps(selector) + ")]"
+        ".some(el => el.getClientRects().length > 0 && (el === document.activeElement || el.contains(document.activeElement)));"
+    )
     if focused is not True:
         raise StepError(f"{action}: target does not own focus")
     observation = {"selector": selector, "syntheticClipboardEvent": False, "passed": False}

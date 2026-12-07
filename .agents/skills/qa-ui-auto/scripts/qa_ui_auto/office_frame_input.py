@@ -68,7 +68,17 @@ def insert_pdf_page(ctx, args):
     scale = viewport["width"] / state["window"]["width"]
     click_viewport_point(session, round(viewport["left"] + viewport["width"] / 2),
                          round(viewport["top"] + viewport["height"] / 2))
+    session.execute(f"document.querySelector({json.dumps(selector)})?.focus()")
+    session.activate_linux_window()
+    from . import craft_canvas_input
     from .steps.assertions import assert_readonly_result
+    session.press_combo("Control+k")
+    assert_readonly_result({"timeout_sec": 8}, lambda: read("window.pdfcraft.docInspect()").get("palette_open") is True)
+    session.execute(f"document.querySelector({json.dumps(selector)})?.focus()")
+    craft_canvas_input.paste(ctx, "Fit one full page")
+    time.sleep(0.15)
+    session.press_combo("Enter")
+    assert_readonly_result({"timeout_sec": 8}, lambda: read("window.pdfcraft.docInspect()").get("palette_open") is False)
     session.press_combo(PDF_LAST_PAGE_KEY)
     assert_readonly_result({"timeout_sec": 8},
                            lambda: assert_pdf_insert_target(read("window.pdfcraft.docInspect()")))

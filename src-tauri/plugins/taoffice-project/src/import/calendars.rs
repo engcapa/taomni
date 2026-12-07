@@ -15,7 +15,7 @@ const WEEKDAYS: [Weekday; 7] = [
     Weekday::Sat,
 ];
 
-fn working_times(xml: &mut Xml, hours: &ProjectCalendarHours) {
+fn working_times(xml: &mut Xml<'_>, hours: &ProjectCalendarHours) {
     xml.open("WorkingTimes");
     for time in hours.iter() {
         if let (Some(from), Some(to)) = (time.get_start(), time.get_end()) {
@@ -29,7 +29,7 @@ fn working_times(xml: &mut Xml, hours: &ProjectCalendarHours) {
 }
 
 fn week_days<'a>(
-    xml: &mut Xml,
+    xml: &mut Xml<'_>,
     day_type: impl Fn(Weekday) -> Option<DayType>,
     hours: impl Fn(Weekday) -> Option<&'a ProjectCalendarHours>,
 ) {
@@ -51,14 +51,14 @@ fn week_days<'a>(
     xml.close("WeekDays");
 }
 
-fn time_period(xml: &mut Xml, start: NaiveDate, finish: NaiveDate) {
+fn time_period(xml: &mut Xml<'_>, start: NaiveDate, finish: NaiveDate) {
     xml.open("TimePeriod");
     xml.date("FromDate", start.and_hms_opt(0, 0, 0));
     xml.date("ToDate", finish.and_hms_opt(23, 59, 0));
     xml.close("TimePeriod");
 }
 
-fn recurrence(xml: &mut Xml, data: &RecurringData) {
+fn recurrence(xml: &mut Xml<'_>, data: &RecurringData) {
     let relative = data.get_relative();
     let kind = match data.get_recurrence_type() {
         Some(RecurrenceType::Daily) if data.get_working_days_only() => 7,
@@ -100,7 +100,7 @@ fn recurrence(xml: &mut Xml, data: &RecurringData) {
     }
 }
 
-fn write_exception(xml: &mut Xml, exception: &ProjectCalendarException) {
+fn write_exception(xml: &mut Xml<'_>, exception: &ProjectCalendarException) {
     let (Some(start), Some(finish)) = (exception.get_from_date(), exception.get_to_date()) else {
         return;
     };
@@ -125,7 +125,7 @@ fn write_exception(xml: &mut Xml, exception: &ProjectCalendarException) {
 }
 
 pub(super) fn write_calendars(
-    xml: &mut Xml,
+    xml: &mut Xml<'_>,
     project: &ProjectFile,
     check_current: &mut impl FnMut() -> Result<(), String>,
 ) -> Result<(), String> {

@@ -20,14 +20,26 @@ index 32d5875..56a7967 100644
          });
          if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
 diff --git a/apps/pdfcraft-web/src/main.rs b/apps/pdfcraft-web/src/main.rs
-index a1fe76c..5c774f7 100644
+index a1fe76c..97e091a 100644
 --- a/apps/pdfcraft-web/src/main.rs
 +++ b/apps/pdfcraft-web/src/main.rs
-@@ -84,6 +84,11 @@ fn main() {
+@@ -17,7 +17,9 @@ fn main() {
+     let options = eframe::WebOptions { renderer: eframe::Renderer::Glow, ..Default::default() };
+     wasm_bindgen_futures::spawn_local(async move {
+         let Some(canvas) = app_canvas() else { return };
+-        let started = eframe::WebRunner::new()
++        let runner = eframe::WebRunner::new();
++        let workspace_runner = runner.clone();
++        let started = runner
+             .start(
+                 canvas,
+                 options,
+@@ -84,6 +86,12 @@ fn main() {
                          }
                          bridge.listen(opens.clone());
                          app.host_save = Some(bridge.save_fn());
 +                        if let Some(canvas) = app_canvas().filter(|canvas| canvas.has_attribute("data-shared-tabs")) {
++                            host::set_workspace(workspace_runner, cc.egui_ctx.clone());
 +                            cc.egui_ctx.data_mut(|data| data.insert_temp(eframe::egui::Id::new("taoffice-shared-tabs"), true));
 +                            app.host_documents = Some(bridge.document_states(canvas.clone()));
 +                            app.host_draft = Some(bridge.draft_snapshot(canvas));
@@ -35,7 +47,7 @@ index a1fe76c..5c774f7 100644
                          app.host_dirty = Some(bridge.dirty_fn());
                          bridge.post_ready();
                      } else if query_param("host").as_deref() == Some("parent") {
-@@ -93,10 +98,10 @@ fn main() {
+@@ -93,10 +101,10 @@ fn main() {
                      }
                      // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
                      // channel keeps the accessibility tree of every frame.
@@ -48,7 +60,53 @@ index a1fe76c..5c774f7 100644
                      }
                      Ok(Box::new(app))
                  }),
-@@ -228,7 +233,41 @@ mod host {
+@@ -183,11 +191,45 @@ mod host {
+     use std::sync::Arc;
+ 
+     use craft::platform::open::IntakeSender;
++    use eframe::wasm_bindgen;
+     use craft_web_host::web::{FileData, Host, Message};
+ 
+     /// The app id in the host messages (`pdfcraft:ready`).
+     const APP: &str = "pdfcraft";
+ 
++    thread_local! {
++        static WORKSPACE: std::cell::RefCell<Option<(eframe::WebRunner, egui::Context)>> =
++            const { std::cell::RefCell::new(None) };
++    }
++
++    pub(super) fn set_workspace(runner: eframe::WebRunner, ctx: egui::Context) {
++        WORKSPACE.replace(Some((runner, ctx)));
++    }
++
++    #[wasm_bindgen::prelude::wasm_bindgen(js_name = hasDocumentFont)]
++    pub fn has_document_font(family: &str, style: &str) -> bool {
++        pdfcraft_ui_egui::has_document_font(family, style)
++    }
++
++    #[wasm_bindgen::prelude::wasm_bindgen(js_name = addDocumentFont)]
++    pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++        pdfcraft_ui_egui::add_document_font(family, bytes)
++    }
++
++    #[wasm_bindgen::prelude::wasm_bindgen(js_name = openWorkspacePdf)]
++    pub fn open_workspace_pdf(name: &str, bytes: Vec<u8>, password: Option<String>) -> Result<Option<f64>, String> {
++        WORKSPACE.with_borrow(|workspace| {
++            let (runner, ctx) = workspace.as_ref().ok_or("The PDF workspace has not started")?;
++            let mut app = runner.app_mut::<pdfcraft_ui_egui::PdfCraftApp>().ok_or("The PDF workspace is unavailable")?;
++            if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
++                return Err("File size is outside the PDF limit".into());
++            }
++            let doc = app.open_workspace_pdf(ctx, name, bytes, password)?;
++            ctx.request_repaint();
++            Ok(doc.map(|id| id.0 as f64))
++        })
++    }
++
+     /// The name a file gets when the host sent none (the crate says `document` for a blank name).
+     const DEFAULT_NAME: &str = "document.pdf";
+ 
+@@ -228,7 +270,41 @@ mod host {
  
          pub fn save_fn(&self) -> pdfcraft_ui_egui::HostSaveFn {
              let host = self.host.clone();
@@ -91,8 +149,345 @@ index a1fe76c..5c774f7 100644
          }
  
          pub fn dirty_fn(&self) -> pdfcraft_ui_egui::HostDirtyFn {
+diff --git a/crates/render/src/inspect/resources.rs b/crates/render/src/inspect/resources.rs
+index 6d90f71..771a116 100644
+--- a/crates/render/src/inspect/resources.rs
++++ b/crates/render/src/inspect/resources.rs
+@@ -332,14 +332,23 @@ impl<'a> Inspector<'a> {
+                     flags,
+                     ordering: ordering.as_deref(),
+                 });
++                let host_substitute = (!embedded
++                    && !matches!(chosen.why, pdfcraft_fonts::fallback::Why::NamedStandard14))
++                    .then(|| crate::system_font::host_substitute_name(&name, flags, ordering.as_deref()))
++                    .flatten();
++                let (substitute, substitution) = if let Some(host_face) = host_substitute {
++                    (Some(host_face), Some("substituted by an installed host font".to_owned()))
++                } else {
++                    (chosen.face_name(), (!chosen.why.is_faithful()).then(|| chosen.why.note().to_owned()))
++                };
+                 let info = FontInfo {
+                     name,
+                     kind,
+                     embedded,
+                     subset,
+                     encoding,
+-                    substitute: chosen.face_name(),
+-                    substitution: (!chosen.why.is_faithful()).then(|| chosen.why.note().to_owned()),
++                    substitute,
++                    substitution,
+                 };
+                 if seen.insert((info.name.clone(), info.kind.clone(), info.embedded)) {
+                     out.push(info);
+diff --git a/crates/render/src/lib.rs b/crates/render/src/lib.rs
+index 2efc276..52bd245 100644
+--- a/crates/render/src/lib.rs
++++ b/crates/render/src/lib.rs
+@@ -31,6 +31,7 @@ pub use raster::{
+     Retiring, Tile, device_pixels, effective_scale,
+ };
+ pub use reading::{ReadingColors, ReadingParams};
++pub use system_font::{add_document_font, has_document_font, host_substitute_name};
+ pub use text::{PageText, TextGlyph};
+ 
+ /// Errors surfaced to the user when a document cannot be opened.
+diff --git a/crates/render/src/system_font.rs b/crates/render/src/system_font.rs
+index 3779c2d..fe05b14 100644
+--- a/crates/render/src/system_font.rs
++++ b/crates/render/src/system_font.rs
+@@ -13,7 +13,7 @@
+ use std::collections::HashMap;
+ use std::io::Read as _;
+ use std::path::{Path, PathBuf};
+-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
++use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+ 
+ use craft_pdf::interpret::font::{FallbackFontQuery, FontData};
+ use craft_pdf::interpret::hayro_cmap::CidFamily;
+@@ -111,14 +111,256 @@ impl ChineseFamily {
+     }
+ }
+ 
++/// A face registered at runtime by the embedding host (used on wasm32 where the sandbox has no
++/// filesystem font access, and in tests).
++struct HostFont {
++    requested: String,
++    family: String,
++    names: Vec<String>,
++    bytes: Arc<Vec<u8>>,
++    index: u32,
++    bold: bool,
++    italic: bool,
++}
++
++static HOST_FONTS: OnceLock<RwLock<Vec<HostFont>>> = OnceLock::new();
++
++fn host_fonts() -> &'static RwLock<Vec<HostFont>> {
++    HOST_FONTS.get_or_init(|| RwLock::new(Vec::new()))
++}
++
++fn normalize_font_key(raw: &str) -> String {
++    let trimmed = raw.trim();
++    let without_subset = match trimmed.split_once('+') {
++        Some((tag, rest)) if tag.len() == 6 && tag.bytes().all(|b| b.is_ascii_uppercase()) => rest,
++        _ => trimmed,
++    };
++    let mut base = without_subset;
++    for _ in 0..2 {
++        let lower = base.to_ascii_lowercase();
++        let suffix = [
++            "-bolditalic",
++            "-boldoblique",
++            ",bolditalic",
++            ",boldoblique",
++            "-bold",
++            ",bold",
++            "-italic",
++            "-oblique",
++            ",italic",
++            "-regular",
++            "-roman",
++            "-medium",
++            "-light",
++            "-normal",
++            "psmt",
++            "mt",
++        ]
++        .iter()
++        .find(|s| lower.ends_with(*s));
++        if let Some(s) = suffix {
++            if base.len() > s.len() {
++                base = &base[..base.len() - s.len()];
++                continue;
++            }
++        }
++        break;
++    }
++    base.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
++}
++
++fn style_flags(style: &str) -> (bool, bool) {
++    let lower = style.trim().to_ascii_lowercase();
++    let bold = lower.contains("bold") || lower.contains("semibold") || lower.contains("demibold") || lower.contains("heavy") || lower.contains("black");
++    let italic = lower.contains("italic") || lower.contains("oblique");
++    (bold, italic)
++}
++
++fn host_matches_style(face: &HostFont, style: &str) -> bool {
++    let lower = style.trim().to_ascii_lowercase();
++    if lower.is_empty() || lower == "regular" {
++        return true;
++    }
++    let (want_bold, want_italic) = style_flags(&lower);
++    face.bold == want_bold && face.italic == want_italic
++}
++
++/// Whether the host font store already holds a face matching `family` and `style`.
++pub fn has_document_font(family: &str, style: &str) -> bool {
++    let key = normalize_font_key(family);
++    if key.is_empty() {
++        return false;
++    }
++    let store = host_fonts().read().unwrap_or_else(PoisonError::into_inner);
++    let mut matching = store.iter().filter(|face| {
++        normalize_font_key(&face.requested) == key
++            || face.names.iter().any(|name| normalize_font_key(name) == key)
++    });
++    if style.trim().eq_ignore_ascii_case("regular") {
++        matching.next().is_some()
++    } else {
++        matching.any(|face| host_matches_style(face, style))
++    }
++}
++
++/// Register font bytes supplied by the embedding host under `family` and return the number of
++/// parseable faces added. Corrupt or unparseable data returns `0`.
++pub fn add_document_font(family: &str, bytes: Vec<u8>) -> usize {
++    if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
++        return 0;
++    }
++    let mut parsed = Vec::new();
++    for index in 0..MAX_FACES {
++        let Ok(font) = skrifa::FontRef::from_index(&bytes, index) else {
++            if index == 0 {
++                return 0;
++            }
++            break;
++        };
++        if !font.charmap().has_map() {
++            continue;
++        }
++        let mut names = Vec::new();
++        for id in [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME, StringId::POSTSCRIPT_NAME] {
++            for s in font.localized_strings(id) {
++                let text: String = s.chars().collect();
++                if !text.is_empty() && !names.iter().any(|n: &String| n.eq_ignore_ascii_case(&text)) && names.len() < 24 {
++                    names.push(text);
++                }
++            }
++        }
++        let primary = names.first().cloned().unwrap_or_else(|| family.trim().to_owned());
++        let style_text: String = [StringId::TYPOGRAPHIC_SUBFAMILY_NAME, StringId::SUBFAMILY_NAME]
++            .into_iter()
++            .flat_map(|id| font.localized_strings(id))
++            .map(|s| s.chars().collect::<String>())
++            .collect::<Vec<_>>()
++            .join(" ");
++        let (bold, italic) = style_flags(&style_text);
++        parsed.push((index, primary, names, bold, italic));
++    }
++    if parsed.is_empty() {
++        return 0;
++    }
++    let requested = family.trim().to_owned();
++    let req_key = normalize_font_key(&requested);
++    let already_named = !req_key.is_empty()
++        && parsed.iter().any(|(_, _, names, _, _)| names.iter().any(|n| normalize_font_key(n) == req_key));
++    let shared = Arc::new(bytes);
++    let mut store = host_fonts().write().unwrap_or_else(PoisonError::into_inner);
++    let mut added = 0usize;
++    for (index, primary, mut names, bold, italic) in parsed {
++        if !requested.is_empty() && !already_named && !names.iter().any(|n| n.eq_ignore_ascii_case(&requested)) {
++            names.push(requested.clone());
++        }
++        store.push(HostFont {
++            requested: requested.clone(),
++            family: primary,
++            names,
++            bytes: Arc::clone(&shared),
++            index,
++            bold,
++            italic,
++        });
++        added += 1;
++    }
++    added
++}
++
++fn host_fallback_face(post_script_name: Option<&str>, script: Option<Script>, bold: bool, italic: bool) -> Option<(Arc<Vec<u8>>, u32, String)> {
++    let store = host_fonts().read().unwrap_or_else(PoisonError::into_inner);
++    if store.is_empty() {
++        return None;
++    }
++    // Priority 1: exact normalized family or PostScript name match.
++    if let Some(ps_name) = post_script_name {
++        let key = normalize_font_key(ps_name);
++        if !key.is_empty() {
++            let mut best: Option<(&HostFont, u32)> = None;
++            for face in store.iter() {
++                let matched = normalize_font_key(&face.requested) == key
++                    || face.names.iter().any(|name| normalize_font_key(name) == key);
++                if !matched {
++                    continue;
++                }
++                let mut score = 10;
++                if face.bold == bold {
++                    score += 4;
++                }
++                if face.italic == italic {
++                    score += 2;
++                }
++                if best.is_none_or(|(_, s)| score > s) {
++                    best = Some((face, score));
++                }
++            }
++            if let Some((face, _)) = best {
++                return Some((Arc::clone(&face.bytes), face.index, face.family.clone()));
++            }
++        }
++    }
++    // Priority 2: script coverage fallback (Adobe CID CJK collections or CJK PostScript hints).
++    let ps = post_script_name.unwrap_or_default();
++    let cn_family = ChineseFamily::of(ps);
++    let target_script = script.or_else(|| (cn_family != ChineseFamily::Default).then_some(Script::SimplifiedChinese))?;
++    let probe = target_script.probe();
++    let mut best: Option<(&HostFont, u32)> = None;
++    for face in store.iter() {
++        let Ok(font) = skrifa::FontRef::from_index(face.bytes.as_ref(), face.index) else {
++            continue;
++        };
++        if font.charmap().map(probe).is_none() {
++            continue;
++        }
++        let mut score = 1;
++        if cn_family != ChineseFamily::Default
++            && (ChineseFamily::of(&face.family) == cn_family
++                || face.names.iter().any(|name| ChineseFamily::of(name) == cn_family))
++        {
++            score += 8;
++        }
++        if face.bold == bold {
++            score += 4;
++        }
++        if face.italic == italic {
++            score += 2;
++        }
++        if best.is_none_or(|(_, s)| score > s) {
++            best = Some((face, score));
++        }
++    }
++    best.map(|(face, _)| (Arc::clone(&face.bytes), face.index, face.family.clone()))
++}
++
++/// The name of the host-provided face that can stand in for an unembedded PDF font, if any.
++pub fn host_substitute_name(base_font: &str, flags: u32, ordering: Option<&str>) -> Option<String> {
++    let script = ordering.and_then(|ord| match ord {
++        "Japan1" => Some(Script::Japanese),
++        "GB1" => Some(Script::SimplifiedChinese),
++        "CNS1" => Some(Script::TraditionalChinese),
++        "Korea1" | "KR" => Some(Script::Korean),
++        _ => None,
++    });
++    let bold = (flags & 0x4_0000 != 0) || style_flags(base_font).0;
++    let italic = (flags & 0x40 != 0) || style_flags(base_font).1;
++    host_fallback_face(Some(base_font), script, bold, italic).map(|(_, _, family)| family)
++}
++
+ /// The installed face to draw a CID font of `query`'s collection with, as `(data, face index)`.
+ /// `None` when it is turned off, the collection isn't one of the four, or nothing fits.
+ pub(crate) fn fallback(query: &FallbackFontQuery) -> Option<(FontData, u32)> {
+-    if cfg!(target_arch = "wasm32") || std::env::var_os("PDFCRAFT_SYSTEM_FONTS").is_some_and(|v| v == "0") {
++    if std::env::var_os("PDFCRAFT_SYSTEM_FONTS").is_some_and(|v| v == "0") {
+         return None;
+     }
+-    let script = Script::of(&query.character_collection.as_ref()?.family)?;
++    let script = query.character_collection.as_ref().and_then(|c| Script::of(&c.family));
+     let bold = query.is_bold || query.font_weight >= 600;
++    if let Some((bytes, index, _)) = host_fallback_face(query.post_script_name.as_deref(), script, bold, query.is_italic) {
++        return Some((bytes as FontData, index));
++    }
++    if cfg!(target_arch = "wasm32") {
++        return None;
++    }
++    let script = script?;
+     let family = ChineseFamily::of(query.post_script_name.as_deref().unwrap_or_default());
+     /// A face file and the index of the chosen face in it, or `None` when nothing fits.
+     type Face = Option<(Arc<Vec<u8>>, u32)>;
+@@ -428,6 +670,22 @@ mod tests {
+         assert_eq!(Script::of(&CidFamily::AdobeIdentity), None);
+     }
+ 
++    #[test]
++    fn host_document_fonts_resolve_and_reject_corrupt_bytes() {
++        assert_eq!(add_document_font("Corrupt Pdf Face", b"not a font".to_vec()), 0);
++        assert!(!has_document_font("Corrupt Pdf Face", "Regular"));
++        let added = add_document_font("Taomni Pdf Alias", pdfcraft_fonts::INTER_REGULAR.to_vec());
++        assert_eq!(added, 1);
++        assert!(has_document_font("Taomni Pdf Alias", "Regular"));
++        assert!(!has_document_font("Taomni Pdf Alias", "Bold"));
++        let query = FallbackFontQuery {
++            post_script_name: Some("ABCDEF+TaomniPdfAlias-Regular".into()),
++            ..FallbackFontQuery::default()
++        };
++        assert!(fallback(&query).is_some());
++        assert!(host_substitute_name("Taomni Pdf Alias", 0, None).is_some());
++    }
++
+     /// A real Windows GBK book names these faces. Replacing both with YaHei hides the
+     /// distinction between serif body text and sans headings even when the exact face exists.
+     #[cfg(windows)]
 diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
-index eb9102e..9d72c33 100644
+index eb9102e..06968f3 100644
 --- a/crates/ui-egui/Cargo.toml
 +++ b/crates/ui-egui/Cargo.toml
 @@ -89,7 +89,7 @@ rfd = { workspace = true, features = ["file-handle-inner"] }
@@ -100,25 +495,38 @@ index eb9102e..9d72c33 100644
  wasm-bindgen = "0.2"
  js-sys = "0.3"
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
-+web-sys = { version = "0.3", features = ["Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
++web-sys = { version = "0.3", features = ["CustomEvent", "CustomEventInit", "Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url", "HtmlIFrameElement", "HtmlImageElement", "HtmlCollection", "Node", "EventTarget", "Navigator", "RequestCache", "RequestInit", "Response", "Worker", "WorkerOptions", "WorkerType", "MessageEvent"] }
  
  [dev-dependencies]
  # The fixture and suite runner the component trials drive the app's components with.
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index d5ff9df..344f5bc 100644
+index d5ff9df..089d156 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
-@@ -421,6 +421,9 @@ impl PdfCraftApp {
+@@ -421,6 +421,10 @@ impl PdfCraftApp {
              screen_mode_before_full_screen: Default::default(),
              host_save: None,
              host_dirty: None,
 +            host_documents: None,
 +            host_draft: None,
 +            taoffice_saves: Default::default(),
++            taoffice_workspace: Default::default(),
              os_events: None,
              close_guard: None,
              close_guard_dialog: None,
-@@ -835,6 +838,11 @@ impl PdfCraftApp {
+@@ -719,6 +723,11 @@ impl PdfCraftApp {
+ }
+ 
+ impl eframe::App for PdfCraftApp {
++    #[cfg(target_arch = "wasm32")]
++    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
++        Some(self)
++    }
++
+     /// The runtime's fired commands and this frame's root values, before egui reads the input.
+     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+         self.prepare_raw_input(ctx, raw);
+@@ -835,6 +844,11 @@ impl PdfCraftApp {
                  report(dirty);
              }
          }
@@ -131,7 +539,7 @@ index d5ff9df..344f5bc 100644
          #[cfg(target_arch = "wasm32")]
          craft::quit::web::hold_leave(self.work_at_risk());
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
-index fffd09f..ee97a89 100644
+index fffd09f..fc18a3a 100644
 --- a/crates/ui-egui/src/app/files.rs
 +++ b/crates/ui-egui/src/app/files.rs
 @@ -1063,6 +1063,10 @@ impl PdfCraftApp {
@@ -145,10 +553,69 @@ index fffd09f..ee97a89 100644
          self.startup_superseded = true;
          // The web answers `Picked::Contents`, the desktop `Picked::Paths`.
          self.pick_file(Self::open_request(), None, move |app, ctx, picked| match picked {
-@@ -1167,3 +1171,13 @@ impl PdfCraftApp {
+@@ -1161,9 +1165,75 @@ impl PdfCraftApp {
+             self.active = self.views.iter().position(|v| v.id == id);
+         }
+     }
++    pub(crate) fn close_taoffice_document(&mut self, all: bool) -> bool {
++        if !self.taoffice_workspace.can_close {
++            return false;
++        }
++        if let Some(report) = self.host_documents.as_mut() {
++            report(self.session.docs().iter().map(|doc| (doc.id.0, doc.edit_generation(), doc.dirty)).collect());
++        }
++        #[cfg(target_arch = "wasm32")]
++        return dispatch_taoffice_event("taoffice:close-document", &[("all", all.into())]);
++        #[cfg(not(target_arch = "wasm32"))]
++        {
++            let _ = all;
++            false
++        }
++    }
++
++    pub(crate) fn switch_taoffice_document(&self, id: &str) -> bool {
++        if !self.taoffice_workspace.can_switch {
++            return false;
++        }
++        #[cfg(target_arch = "wasm32")]
++        return dispatch_taoffice_event("taoffice:switch-document", &[("id", id.into())]);
++        #[cfg(not(target_arch = "wasm32"))]
++        {
++            let _ = id;
++            false
++        }
++    }
++
++    pub(crate) fn menu_document_count(&self) -> usize {
++        if !self.taoffice_workspace.documents.is_empty() && self.taoffice_workspace.can_switch {
++            self.taoffice_workspace.documents.len()
++        } else {
++            self.views.len()
++        }
++    }
+ }
+ 
+ /// Whether `bytes` are a PDF: a `%PDF-` header within the first 1024 bytes, as readers accept.
  fn looks_like_pdf(bytes: &[u8]) -> bool {
      bytes.get(..1024).unwrap_or(bytes).windows(5).any(|w| w == b"%PDF-")
  }
++
++#[cfg(target_arch = "wasm32")]
++fn dispatch_taoffice_event(kind: &str, fields: &[(&str, wasm_bindgen::JsValue)]) -> bool {
++    let detail = js_sys::Object::new();
++    for (key, value) in fields {
++        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
++            return false;
++        }
++    }
++    let options = web_sys::CustomEventInit::new();
++    options.set_cancelable(true);
++    options.set_detail(&detail);
++    let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict(kind, &options) else {
++        return false;
++    };
++    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
 +
 +#[cfg(target_arch = "wasm32")]
 +fn choose_taoffice_document() -> bool {
@@ -158,6 +625,45 @@ index fffd09f..ee97a89 100644
 +        return false;
 +    };
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
++}
++
++#[cfg(target_arch = "wasm32")]
++mod taoffice;
+diff --git a/crates/ui-egui/src/app/files/taoffice.rs b/crates/ui-egui/src/app/files/taoffice.rs
+new file mode 100644
+index 0000000..5e66211
+--- /dev/null
++++ b/crates/ui-egui/src/app/files/taoffice.rs
+@@ -0,0 +1,30 @@
++use std::sync::Arc;
++
++use pdfcraft_render::OpenError;
++use zeroize::Zeroizing;
++
++use super::{DocId, PdfCraftApp, i18n};
++
++impl PdfCraftApp {
++    /// A shared workspace owns the prompt and associates it with the file tab.
++    pub fn open_workspace_pdf(
++        &mut self,
++        ctx: &egui::Context,
++        name: &str,
++        bytes: Vec<u8>,
++        password: Option<String>,
++    ) -> Result<Option<DocId>, String> {
++        self.startup_superseded = true;
++        let lang = i18n::Lang::from_pref(&self.language);
++        i18n::set_current(lang);
++        self.apply_status_captions(lang);
++        let size = bytes.len();
++        let password = password.map(Zeroizing::new);
++        let context = self.session.open_context().with_highlight(self.highlight_fields);
++        match context.prepare_open(name, None, Arc::new(bytes), password.as_ref().map(|pw| pw.as_str())) {
++            Ok(prepared) => self.finish_open(ctx, name, None, size, prepared, true).map(Some),
++            Err(OpenError::NeedsPassword | OpenError::WrongPassword) => Ok(None),
++            Err(error) => Err(error.to_string()),
++        }
++    }
 +}
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
 index babb1ef..50ff70c 100644
@@ -266,6 +772,66 @@ index c22a375..ae5ec99 100644
          // Production replaces the search field with its icon when the field cannot keep its minimum width.
          let compact_search = ui.available_width() < 140.0 + 116.0;
          // Below room for the current mode, the search icon and the three document buttons, the buttons give way
+diff --git a/crates/ui-egui/src/commands.rs b/crates/ui-egui/src/commands.rs
+index 76729bd..c1822f3 100644
+--- a/crates/ui-egui/src/commands.rs
++++ b/crates/ui-egui/src/commands.rs
+@@ -246,8 +246,14 @@ impl PdfCraftApp {
+             }
+             crate::menus::PANEL => self.choose_right_panel(crate::menus::panel(&fired.command)),
+             crate::menus::DOCUMENT => {
+-                if let Some(i) = crate::menus::param_index(&fired.command).filter(|&i| i < self.views.len()) {
+-                    self.active = Some(i);
++                if let Some(i) = crate::menus::param_index(&fired.command) {
++                    if !self.taoffice_workspace.documents.is_empty() && self.taoffice_workspace.can_switch {
++                        if let Some(id) = self.taoffice_workspace.documents.get(i).map(|doc| doc.id.clone()) {
++                            let _ = self.switch_taoffice_document(&id);
++                        }
++                    } else if i < self.views.len() {
++                        self.active = Some(i);
++                    }
+                 }
+             }
+             "file.open_recent" if crate::menus::param_index(&fired.command).is_some() => {
+@@ -424,6 +430,7 @@ impl PdfCraftApp {
+             "file.save_as" => {
+                 self.save_active(ctx, SaveTarget::As);
+             }
++            "file.close" if self.close_taoffice_document(false) => {}
+             "file.close" => match active {
+                 Some(i) => self.request_close_tab(ctx, i),
+                 // macOS ⌘W closes the window when no document is open (#869), through the quit guard.
+@@ -432,6 +439,7 @@ impl PdfCraftApp {
+                 }
+                 None => {}
+             },
++            "file.close_all" if self.close_taoffice_document(true) => {}
+             "file.close_all" => self.close_all(ctx),
+             // PLAN: assumed the dialog openers are `PdfCraftApp` methods named as the sheet gives them (dialogs A-3..A-10), taking no argument unless the sheet names one.
+             "file.revert" => self.ask_revert(),
+diff --git a/crates/ui-egui/src/commands/catalog.rs b/crates/ui-egui/src/commands/catalog.rs
+index d646a5d..1055127 100644
+--- a/crates/ui-egui/src/commands/catalog.rs
++++ b/crates/ui-egui/src/commands/catalog.rs
+@@ -146,7 +146,7 @@ pub(crate) fn command_input(app: &mut PdfCraftApp, ctx: &egui::Context) -> Comma
+     let mut commands: Vec<CommandRef> = engine::COMMANDS.iter().map(|s| CommandRef::new(s.id)).collect();
+     commands.extend(EXTRA.iter().map(|(id, ..)| CommandRef::new(*id)));
+     commands.extend((0..app.recent.len()).map(|index| CommandRef::with_params("file.open_recent", serde_json::json!({ "index": index }))));
+-    commands.extend((0..app.views.len()).map(|index| CommandRef::with_params(DOCUMENT, serde_json::json!({ "index": index }))));
++    commands.extend((0..app.menu_document_count()).map(|index| CommandRef::with_params(DOCUMENT, serde_json::json!({ "index": index }))));
+     commands.extend(PANELS.iter().map(|(_, name, _)| CommandRef::with_params(PANEL, serde_json::json!({ "panel": name }))));
+     let mut states = CommandStates::new();
+     for command in commands {
+@@ -207,7 +207,8 @@ fn enabled(app: &PdfCraftApp, ctx: &egui::Context, command: &CommandRef) -> bool
+         NO_RECENT => false,
+         "file.open_recent" => index.is_none_or(|i| i < app.recent.len()),
+         "file.clear_recent" => !app.recent.is_empty(),
+-        DOCUMENT => index.is_some_and(|i| i < app.views.len()),
++        DOCUMENT => index.is_some_and(|i| i < app.menu_document_count()),
++        "file.close" | "file.close_all" if app.taoffice_workspace.can_close && !app.taoffice_workspace.documents.is_empty() => true,
+         // macOS ⌘W closes the window when no document is open (#869).
+         "file.close" if !has_doc && super::mac_shortcuts(ctx) && !cfg!(target_arch = "wasm32") => true,
+         "edit.copy" if organize => enabled_id("page.copy"),
 diff --git a/crates/ui-egui/src/control/host.rs b/crates/ui-egui/src/control/host.rs
 index b489a0a..2844804 100644
 --- a/crates/ui-egui/src/control/host.rs
@@ -280,13 +846,86 @@ index b489a0a..2844804 100644
              .collect();
          #[cfg(not(target_arch = "wasm32"))]
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
-index 3338b81..ca87c64 100644
+index 3338b81..f387ebd 100644
 --- a/crates/ui-egui/src/control/requests.rs
 +++ b/crates/ui-egui/src/control/requests.rs
-@@ -39,6 +39,43 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
+@@ -39,6 +39,121 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
              }
              Ok(state)
          }
++        "taoffice.fontsUpdated" => {
++            for view in &mut app.views {
++                view.invalidate_content();
++            }
++            ctx.request_repaint();
++            Ok(json!({ "views": app.views.len() }))
++        }
++        "taoffice.fontReport" => {
++            let doc_id = p
++                .get("doc")
++                .and_then(Value::as_u64)
++                .map(pdfcraft_engine::DocId)
++                .or_else(|| app.active.and_then(|i| app.views.get(i)).map(|v| v.id));
++            let Some(doc) = doc_id.and_then(|id| app.session.get(id)) else {
++                return Ok(json!({ "fonts": [], "missing": [] }));
++            };
++            let mut rows = Vec::new();
++            let mut missing = Vec::new();
++            for font in &doc.info.fonts {
++                let ordering = font.encoding.as_deref().and_then(|enc| {
++                    if enc.starts_with("UniGB") || enc.starts_with("GB") {
++                        Some("GB1")
++                    } else if enc.starts_with("UniCNS") || enc.starts_with("B5") || enc.starts_with("ETen-B5") {
++                        Some("CNS1")
++                    } else if enc.starts_with("UniJIS") || enc.contains("RKSJ") {
++                        Some("Japan1")
++                    } else if enc.starts_with("UniKS") || enc.starts_with("KSC") {
++                        Some("Korea1")
++                    } else {
++                        None
++                    }
++                });
++                let host = (!font.embedded).then(|| crate::host_substitute_name(&font.name, 0, ordering)).flatten();
++                let resolved = font.embedded || host.is_some() || font.substitute.is_some();
++                if !font.embedded && host.is_none() && pdfcraft_fonts::Std14::recognise(&font.name).is_none() {
++                    missing.push(font.name.clone());
++                }
++                rows.push(json!({
++                    "name": font.name,
++                    "kind": font.kind,
++                    "embedded": font.embedded,
++                    "encoding": font.encoding,
++                    "ordering": ordering,
++                    "substitute": host.as_ref().or(font.substitute.as_ref()),
++                    "hostResolved": host.is_some(),
++                    "resolved": resolved,
++                }));
++            }
++            Ok(json!({ "fonts": rows, "missing": missing }))
++        }
++        "taoffice.workspaceDocuments" => {
++            app.taoffice_workspace.can_close = p.get("canClose").and_then(Value::as_bool).unwrap_or(false);
++            app.taoffice_workspace.can_switch = p.get("canSwitch").and_then(Value::as_bool).unwrap_or(false);
++            app.taoffice_workspace.documents = p
++                .get("documents")
++                .and_then(Value::as_array)
++                .map(|items| {
++                    items
++                        .iter()
++                        .filter_map(|item| {
++                            Some(crate::TaOfficeDocument {
++                                id: item.get("id")?.as_str()?.to_string(),
++                                title: item.get("title")?.as_str()?.to_string(),
++                                active: item.get("active").and_then(Value::as_bool).unwrap_or(false),
++                                dirty: item.get("dirty").and_then(Value::as_bool).unwrap_or(false),
++                            })
++                        })
++                        .collect()
++                })
++                .unwrap_or_default();
++            ctx.request_repaint();
++            Ok(json!({ "count": app.taoffice_workspace.documents.len() }))
++        }
 +        #[cfg(target_arch = "wasm32")]
 +        "taoffice.draftSnapshot" if app.host_draft.is_some() => {
 +            let doc = p.get("doc").and_then(Value::as_u64).ok_or("Missing document id")?;
@@ -314,7 +953,12 @@ index 3338b81..ca87c64 100644
 +            if method == "taoffice.close" {
 +                app.close_tab(index);
 +            } else if method == "taoffice.save" {
-+                if !app.save_view(ctx, index, crate::SaveTarget::InPlace) {
++                let target = if p.get("copy").and_then(Value::as_bool) == Some(true) {
++                    crate::SaveTarget::As
++                } else {
++                    crate::SaveTarget::InPlace
++                };
++                if !app.save_view(ctx, index, target) {
 +                    return Err("Could not save this PDF".into());
 +                }
 +            } else {
@@ -416,18 +1060,41 @@ index 4b80f08..a3cde99 100644
 -pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 +pub type HostSaveFn = Box<dyn Fn(u64, u64, &str, &[u8], bool) -> Result<(), String>>;
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index 8a35f51..95e53ef 100644
+index 8a35f51..5415b36 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
-@@ -123,6 +123,7 @@ use dialogs::standards_ui;
+@@ -38,6 +38,7 @@ macro_rules! tl_ctx {
+ pub mod canvas;
+ mod chrome;
+ pub use combine_ui::{CombineView, Lock as CombineLock, SortKey};
++pub use pdfcraft_render::{add_document_font, has_document_font, host_substitute_name};
+ mod commands;
+ pub mod control;
+ mod menus;
+@@ -123,6 +124,22 @@ use dialogs::standards_ui;
  use dialogs::word_count_ui;
  pub use home::folders_ui;
  pub use hooks::{HostDirtyFn, HostSaveFn};
 +pub type HostDraftFn = Box<dyn Fn(u64, &[u8]) -> Result<(), String>>;
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct TaOfficeDocument {
++    pub id: String,
++    pub title: String,
++    pub active: bool,
++    pub dirty: bool,
++}
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct TaOfficeWorkspace {
++    pub documents: Vec<TaOfficeDocument>,
++    pub can_close: bool,
++    pub can_switch: bool,
++}
  use menus::tab_context;
  use panels::all_tools_ui;
  use panels::comments_panel;
-@@ -544,6 +545,12 @@ pub struct PdfCraftApp {
+@@ -544,6 +561,13 @@ pub struct PdfCraftApp {
      pub host_save: Option<HostSaveFn>,
      /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
      pub host_dirty: Option<HostDirtyFn>,
@@ -437,14 +1104,34 @@ index 8a35f51..95e53ef 100644
 +    pub host_draft: Option<HostDraftFn>,
 +    // A shared workspace save owns these bytes until the matching receipt arrives.
 +    taoffice_saves: std::collections::HashMap<DocId, (u64, std::sync::Arc<Vec<u8>>)>,
++    pub(crate) taoffice_workspace: TaOfficeWorkspace,
      /// Requests from the operating system, polled at the start of every frame's logic (macOS Apple
      /// events: files opened from the Finder, Open With or the Dock, and quit).
      pub os_events: Option<Box<dyn Fn()>>,
 diff --git a/crates/ui-egui/src/menus.rs b/crates/ui-egui/src/menus.rs
-index 45b2f02..ebd727e 100644
+index 45b2f02..76f9c78 100644
 --- a/crates/ui-egui/src/menus.rs
 +++ b/crates/ui-egui/src/menus.rs
-@@ -529,7 +529,9 @@ impl PdfCraftApp {
+@@ -502,6 +502,18 @@ impl PdfCraftApp {
+ 
+     /// The open documents, in tab order, for the Window menu.
+     fn menu_documents(&self) -> Vec<Document> {
++        if !self.taoffice_workspace.documents.is_empty() && self.taoffice_workspace.can_switch {
++            return self
++                .taoffice_workspace
++                .documents
++                .iter()
++                .enumerate()
++                .map(|(index, doc)| {
++                    let name = if doc.dirty { format!("{} •", doc.title) } else { doc.title.clone() };
++                    Document::new(CommandRef::with_params(DOCUMENT, serde_json::json!({ "index": index })), name).active(doc.active)
++                })
++                .collect();
++        }
+         (0..self.views.len())
+             .filter_map(|index| {
+                 let name = crate::canvas::tab_label(self, index)?;
+@@ -529,7 +541,9 @@ impl PdfCraftApp {
      pub(crate) fn menu_bar_ui(&mut self, ui: &mut egui::Ui) {
          let ctx = ui.ctx().clone();
          let target = shell_target(&ctx);

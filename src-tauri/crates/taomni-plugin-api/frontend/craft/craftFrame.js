@@ -1,17 +1,66 @@
-export async function loadCraftFonts({ families, fallbacks }, loadFamily) {
+async function loadFontsConcurrently(items, load) {
+  let next = 0;
+  async function worker() {
+    while (next < items.length) await load(items[next++]);
+  }
+  await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
+}
+
+export async function loadCraftFonts({ families, fallbacks, styles = [] }, loadFamily) {
   const groups = [...families.map((family) => [family]), ...fallbacks];
   const loads = new Map();
-  let next = 0;
-  async function loadGroup() {
-    while (next < groups.length) {
-      const group = groups[next++];
-      for (const family of group) {
-        if (!loads.has(family)) loads.set(family, loadFamily(family));
-        if (await loads.get(family)) break;
+  const available = new Set();
+  await loadFontsConcurrently(groups, async (group) => {
+    for (const family of group) {
+      if (!loads.has(family)) loads.set(family, loadFamily(family, "regular"));
+      if (await loads.get(family)) {
+        available.add(family);
+        break;
       }
     }
+  });
+  // Reserve the document's byte budget for the regular faces and script fallbacks first.
+  const variants = [...available].flatMap((family) => styles.map((style) => ({ family, style })));
+  await loadFontsConcurrently(variants, ({ family, style }) => loadFamily(family, style));
+}
+
+const fontStyleNames = { regular: "Regular", bold: "Bold", italic: "Italic", boldItalic: "Bold Italic" };
+
+const craftInputScriptPatterns = [
+  ["korean", /\p{Script=Hangul}/u],
+  ["japanese", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+  ["chinese", /[\p{Script=Han}\p{Script=Bopomofo}]/u],
+];
+
+export function detectCraftInputScripts(text) {
+  if (typeof text !== "string" || !text) return [];
+  const scripts = [];
+  for (const [script, pattern] of craftInputScriptPatterns) {
+    if (pattern.test(text)) scripts.push(script);
   }
-  await Promise.all(Array.from({ length: Math.min(4, groups.length) }, loadGroup));
+  return scripts;
+}
+
+const craftEditChords = {
+  undo: { key: "z", code: "KeyZ", keyCode: 90, shiftKey: false },
+  redo: { key: "z", code: "KeyZ", keyCode: 90, shiftKey: true },
+  selectAll: { key: "a", code: "KeyA", keyCode: 65, shiftKey: false },
+};
+
+export function dispatchCraftEditCommand(canvas, command) {
+  const spec = craftEditChords[command];
+  if (!spec || !canvas) return false;
+  const active = document.activeElement;
+  const target = active && active !== document.body && active !== document.documentElement ? active : canvas;
+  const { keyCode, ...chord } = spec;
+  const init = { ...chord, metaKey: true, bubbles: true, cancelable: true };
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, init);
+    // eframe's hidden text input treats a zero keyCode as IME input and consumes the keydown.
+    Object.defineProperty(event, "keyCode", { value: keyCode });
+    target.dispatchEvent(event);
+  }
+  return true;
 }
 
 // This script runs only inside the sandbox document. All files arrive over the instance's port.
@@ -42,10 +91,23 @@ export function connectCraft(app, init, fonts) {
     let file;
     let languages, languageReady = false;
     let languageChange = Promise.resolve();
+    let workspaceDocuments = [], canClose = false, canSwitch = false;
+    let documentsChange = Promise.resolve();
     function updateLanguage() {
       if (!languageReady || !languages) return;
       languageChange = languageChange.then(() => applyCraftLanguage(app, window[app], languages)).catch(fail);
       return languageChange;
+    }
+    function updateDocuments() {
+      if (!languageReady) return;
+      const api = window[app];
+      const payload = { documents: workspaceDocuments, canClose, canSwitch };
+      if (revisioned && typeof api?.execute === "function") {
+        documentsChange = documentsChange.then(() => api.execute("taoffice.workspaceDocuments", payload)).catch(() => {});
+      } else if (app === "pdfcraft" && typeof api?.request === "function") {
+        documentsChange = documentsChange.then(() => api.request("taoffice.workspaceDocuments", payload)).catch(() => {});
+      }
+      return documentsChange;
     }
     let started = false;
     // Returning focus to the iframe can leave its body as the focused DOM node.
@@ -53,14 +115,47 @@ export function connectCraft(app, init, fonts) {
       if (started && document.activeElement === document.body) canvas.focus({ preventScroll: true });
     });
     const fontRequests = new Map();
-    async function loadFont(family) {
-      if (fonts.hasDocumentFont(family)) return true;
-      const bytes = await new Promise((resolve) => {
-        fontRequests.set(family, resolve);
-        port.postMessage({ type: "font", family });
-      });
-      return Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
+    const scriptFallbacks = new Set();
+    let fontRequestId = 0;
+    let fontEngineReady, resolveFontEngine, preparedFonts;
+    const fontEngine = new Promise((resolve) => { resolveFontEngine = resolve; });
+    function finishFontEngine(ready) {
+      fontEngineReady = ready;
+      resolveFontEngine(ready);
     }
+    async function loadFont(family, style) {
+      if (fontEngineReady === false) return false;
+      const prefetched = fontEngineReady === undefined;
+      if (!prefetched && fonts.hasDocumentFont(family, fontStyleNames[style])) return true;
+      if (prefetched) performance.mark("taoffice-document-font-prefetch", { detail: { family, style } });
+      const bytes = await new Promise((resolve) => {
+        const id = ++fontRequestId;
+        fontRequests.set(id, resolve);
+        port.postMessage({ type: "font", id, family, style });
+      });
+      if (!(await fontEngine)) return false;
+      if (prefetched && fonts.hasDocumentFont(family, fontStyleNames[style])) return true;
+      const added = Boolean(bytes && fonts.addDocumentFont(family, new Uint8Array(bytes)));
+      if (added) performance.mark("taoffice-document-font", { detail: { family, style } });
+      return added;
+    }
+    function ensureInputScriptFonts(text) {
+      if (!started || !fonts || !text) return;
+      for (const script of detectCraftInputScripts(text)) {
+        if (scriptFallbacks.has(script)) continue;
+        scriptFallbacks.add(script);
+        port.postMessage({ type: "scriptFallback", script });
+      }
+    }
+    window.addEventListener("paste", (event) => {
+      ensureInputScriptFonts(event.clipboardData?.getData("text/plain") ?? "");
+    }, true);
+    window.addEventListener("compositionend", (event) => {
+      ensureInputScriptFonts(event.data ?? "");
+    }, true);
+    window.addEventListener("input", (event) => {
+      ensureInputScriptFonts(event.data ?? "");
+    }, true);
     let serializing = false;
     let saveCopy = false;
     // Save As uses the desktop chooser even when the editor's web UI offers a download.
@@ -79,7 +174,8 @@ export function connectCraft(app, init, fonts) {
       try {
         const expected = file.name;
         languageReady = true;
-        await Promise.all([updateLanguage(), fonts && loadCraftFonts(file.fontPlan, loadFont)]);
+        finishFontEngine(true);
+        await Promise.all([updateLanguage(), updateDocuments(), preparedFonts]);
         canvas.dispatchEvent(new CustomEvent(app + ":open", { detail: file }));
         file = null;
         // ready means that the engine accepts bytes. Wait for its active document to change.
@@ -99,7 +195,10 @@ export function connectCraft(app, init, fonts) {
         throw new Error("The editor could not open " + expected);
       } catch (error) { fail(error); }
     });
-    canvas.addEventListener(app + ":failed", (e) => fail(e.detail.error));
+    canvas.addEventListener(app + ":failed", (e) => {
+      finishFontEngine(false);
+      fail(e.detail.error);
+    });
     canvas.addEventListener(app + ":dirty", (e) => {
       if (!revisioned && e.detail.dirty) port.postMessage({ type: "edited" });
     });
@@ -129,20 +228,44 @@ export function connectCraft(app, init, fonts) {
     });
     port.onmessage = async ({ data }) => {
       try {
-        if (data.type === "font" && fontRequests.has(data.family)) {
-          fontRequests.get(data.family)(data.bytes);
-          fontRequests.delete(data.family);
+        if (data.type === "font" && fontRequests.has(data.id)) {
+          fontRequests.get(data.id)(data.bytes);
+          fontRequests.delete(data.id);
+        } else if (data.type === "scriptFallback" && fonts && data.family && data.bytes) {
+          if (await fontEngine) {
+            const added = Boolean(fonts.addDocumentFont(data.family, new Uint8Array(data.bytes)));
+            if (added) {
+              performance.mark("taoffice-document-font", { detail: { family: data.family, style: "regular", onDemand: true } });
+              window.dispatchEvent(new Event("resize"));
+            }
+          }
+        } else if (data.type === "editCommand" && started) {
+          dispatchCraftEditCommand(canvas, data.command);
         } else if (data.type === "model" && models.has(data.name)) {
           models.get(data.name).resolve(data.bytes);
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
-          enableDocumentOpen(data.canOpen);
+          canClose = data.canClose === true;
+          canSwitch = data.canSwitch === true;
+          workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];
+          enableDocumentOpen({ open: data.canOpen, close: canClose, switch: canSwitch });
           canvas.toggleAttribute("data-recovery-versions", data.canRestore === true);
           canvas.toggleAttribute("data-recovery-drafts", data.canRecover === true);
           languages = data.languages;
-          file = { name: data.name, bytes: data.bytes, fontPlan: data.fontPlan };
-          await init({ module_or_path: data.wasm });
+          file = { name: data.name, bytes: data.bytes };
+          // Host font reads can overlap WASM startup. Register the faces once the
+          // engine exposes its bundled fonts and before it opens the document.
+          preparedFonts = fonts && loadCraftFonts(data.fontPlan, loadFont);
+          try {
+            await init({ module_or_path: data.wasm });
+          } catch (error) {
+            finishFontEngine(false);
+            throw error;
+          }
+        } else if (data.type === "documents") {
+          workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];
+          await updateDocuments();
         } else if (data.type === "language") {
           languages = data.languages;
           await updateLanguage();

@@ -73,11 +73,12 @@ steps:
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/pdfcraft-edited.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/pdfcraft-edited.pdf', kind: pdfcraft-inserted-page}
-- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
-- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/second/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
 - pdfcraft_insert_page: null
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
@@ -104,8 +105,8 @@ verification:
   - id: shared-editor
     ui_standard: [UI-DLG-04, UI-TAB-03]
     requirement: Reopening and switching same-named PDFs manages each edit and releases the shared editor after the last close.
-    actions: [33, 37, 40, 41, 42, 44, 47, 50, 53, 68, 75]
-    results: [35, 39, 43, 48, 49, 52, 54, 69, 76]
+    actions: [33, 37, 40, 41, 42, 44, 47, 50, 53, 68, 69, 76]
+    results: [35, 39, 43, 48, 49, 52, 54, 70, 77]
     checkpoints:
     - {step: 35, expectation: Both open PDFs share the same editor frame.}
     - {step: 39, expectation: Reopening the second path keeps exactly two PDF tabs.}
@@ -114,8 +115,8 @@ verification:
     - {step: 49, expectation: The selected PDF tab retains its dirty indicator.}
     - {step: 52, expectation: The unsaved-changes prompt focuses Cancel.}
     - {step: 54, expectation: Cancelling close returns to the dirty document.}
-    - {step: 69, expectation: Closing the saved tab leaves the second document ready in the same editor.}
-    - {step: 76, expectation: Closing the last PDF releases the shared editor.}
+    - {step: 70, expectation: Discarding edits on the original leaves the second document ready in the same editor.}
+    - {step: 77, expectation: Closing the last PDF releases the shared editor.}
   - id: live-editor-language
     ui_standard: [UI-MNU-05]
     requirement: Switching the desktop language updates the open editor menu and retains its pending edit.
@@ -127,15 +128,15 @@ verification:
     - {step: 29, expectation: The same menu switches back to English before saving.}
   - id: save-acknowledgement-and-undo
     ui_standard: [UI-DLG-04, UI-KEY-02]
-    requirement: Only completing the system save clears the target tab and the other document can undo its own unsaved edit.
-    actions: [57, 62, 70, 72]
+    requirement: Completing or cancelling Save As preserves unsaved edits on the original. Undo affects only the active document.
+    actions: [57, 62, 71, 73]
     checkpoints:
     - {step: 59, expectation: Cancelling the chooser preserves the unsaved tab indicator.}
     - {step: 60, expectation: No copy is written on cancellation.}
-    - {step: 65, expectation: The persisted PDF copy releases its original tab guard.}
-    - {step: 71, expectation: Editing the second PDF dirties only its own tab.}
-    - {step: 74, expectation: Undoing that edit returns the second PDF to its clean state.}
-    results: [59, 60, 65, 71, 74]
+    - {step: 65, expectation: The persisted PDF copy leaves the original tab guard active.}
+    - {step: 72, expectation: Editing the second PDF dirties only its own tab.}
+    - {step: 75, expectation: Undoing that edit returns the second PDF to its clean state.}
+    results: [59, 60, 65, 72, 75]
   native:
   - {check: Desktop save, method: automated, reason: Parse the actual file written through the system picker.}
   visual:
