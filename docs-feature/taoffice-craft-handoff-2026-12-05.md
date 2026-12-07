@@ -1,5 +1,37 @@
 # TaOffice Craft 接手与生产验收清单 · 2026-12-05
 
+## 最新进展与待办 · 2026-12-08 凌晨（任务 1 收口 + 批次 D 迁移 + 任务 3 起步）
+
+分支 `feat/taoffice-craft-embed`，当前 `HEAD` 为 `cbfdcce06`（已推送至远端，工作区另有本地 Word 批次提交 `feffc546c`、`02090540e` 已包含在推送中）。模块版本仍为 Word **0.6.49**、Excel **0.4.62**、PPT **0.3.58**、PDF **0.3.41**、Visio **0.4.9**、Project **0.6.8**（本轮无产品版本变更；唯一的生产代码变更是 `DocumentRecoveryDialogs.tsx` 焦点修复）。
+
+### 本轮已完成（检查点）
+
+| 提交 | 内容 |
+| --- | --- |
+| [`1ad8838ae`](https://github.com/engcapa/taomni/commit/1ad8838ae) | 产品修复 089：`DraftRecovery` 在草稿列表异步到达后将焦点从 Cancel 回退修正到 Preview，附单测 |
+| [`e1b912e53`](https://github.com/engcapa/taomni/commit/e1b912e53) | 任务 1 修复：113 定位、139/140 页眉文本框读回 + 命令搜索延时、103/070 搜索时序、186 宏模态消息框定因（新增 `message_text`）、053 IME 提交、183 回点画布、061 预算、111 reload 超时参数 |
+| [`861868a9c`](https://github.com/engcapa/taomni/commit/861868a9c) | **批次 D 迁移完成**：扩展 `steps/pdfcraft.py`（zoom/fit/layout/dialog + `drag_pdfcraft_page`）、新增表单/标记/拆分/提取/脱敏读回检查器；重写 079/080/091/099/100/145/147；退役 `TC-UIC-DLG-pdf-{protection-native,split-browser,split-native}` 并新增 `TC-TAOFFICE-198`～`200` |
+| [`feffc546c`](https://github.com/engcapa/taomni/commit/feffc546c) | 任务 3 起步：107/108 DOCM 只读、163 跨段选择迁至 WordCraft |
+| [`02090540e`](https://github.com/engcapa/taomni/commit/02090540e) | 任务 3 起步：021/022 Word 编辑与副本保存迁至 WordCraft |
+| [`cbfdcce06`](https://github.com/engcapa/taomni/commit/cbfdcce06) | 两轮聚焦复验的残余修复（PdfCraft 面板键入时序、113 查找后 Escape+Home、186 双 Mod+Home+A2 断言、139 header5、039 新建文件菜单路径、083 面板导航、087 回焦 Escape、141 双击粗体 + ET 谓词、075 改重应用 Fade、085 预算） |
+
+### 最新 GitHub 回执核查（47861885116 / 47877848454）
+
+| 运行 | 源码 SHA | 结果摘要 | 原始资产 |
+| --- | --- | --- | --- |
+| [47861885116](https://github.com/engcapa/taomni/actions/runs/47861885116) | `e1b912e53` | Browser selected 132/平台（含 crash-regression）：Linux 118 过/14 败、Win 114/18、macOS 55/11（shard2/3 取消 infra）。任务 1 中 053/061/089/183/186 在 Linux/Win 通过；113/139/070/103/111 残余失败已在 `cbfdcce06` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47861885116/artifacts/16084587981) |
+| [47877848454](https://github.com/engcapa/taomni/actions/runs/47877848454) | `c5b981d37` | Browser Linux 119/13、Win 117/15、macOS 114/17（仅 FILE-OPEN-008 infra 缺失）。任务 1 的 053/061/070/089/103/111/183 三端全过；186 仅 Win/macOS 失败（已定因修复）；批次 C 首次 CI 失败（039/075/083/085/087/095/141）与批次 D 浏览器失败（079/091/099/145/147）已在 `cbfdcce06` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47877848454/artifacts/16090998887) |
+| [47894044401](https://github.com/engcapa/taomni/actions/runs/47894044401) | `cbfdcce06` | 进行中：Browser selected（任务 1 十例 + 批次 D 浏览器六例 + 批次 C 失败七例 + 021/107/163，含 crash-regression 选集） | 待收 |
+
+关键定因（均有失败截图/汇总为据）：186 是 GridCraft 宏模态消息框吞掉全部导航键；113 是 `Ctrl+Down` 在修改后文档中落点漂移；PdfCraft `Mod+k` 后立即键入会丢首字符（执行错误命令或面板不关）；139 的 header5/footer5-6 同样被 WordCraft 重写；075 的双 Fade 节点来自 Redo 重应用；141 标题本就粗体需切换两次；039 的 End/PageDown 落在备注区不导航。
+
+### 待办（按序，接下文第 49 行起的原待办）
+
+1. 收取 **47894044401** 三端 Browser 回执，收敛残余失败至 0（重点：079 对话框可观测性、099 Split 按钮定位、145/147 面板时序、186 Win/macOS 编辑器时序、083/087 焦点、039 新建文件菜单、085 形状画廊搜索耗时、095 macOS 图片插入、141 macOS Font 对话框）。
+2. 派发 **批次 D Native**（080/100/199/200 + 108/022）三端签名 Native，期间勿向分支推送以免取消 macOS 签名任务。
+3. 继续任务 3 剩余 43 例：Word 153/154/158/161、Excel 29 例（保留 049/050）、PPT 155/156/159、PDF 007/008/017/018/146/148。
+4. 完整无中断三端 Browser + 签名 Native 全量验收（`tags=taoffice,ui-contract,crash-regression` + NP/FILE-OPEN 附加集）收敛至 0 后，再执行 P3-1 清理、hosted runner 性能测量与同一最终候选 SHA 的 G1～G11 / 原应用兼容性签收（见下文原待办 4～7）。
+
 ## 最新进展与待办 · 2026-12-07 深夜
 
 分支 `feat/taoffice-craft-embed`，当前 `HEAD` 为 `2aecb98e42f72c4989958084383a8ab067a87a97`（已推送至远端，工作区干净，已清理本地 `qa-ui-auto-report/` 与临时产物；磁盘余量 `/` 18 GiB、`/data-raw-ssd` 17 GiB）。最新产品检查点为 `3029c542c1c06cbbd30215954b7c1b497184fdd2`，对应模块版本为 Word **0.6.49**、Excel **0.4.62**、PPT **0.3.58**、PDF **0.3.41**、Visio **0.4.9**、Project **0.6.8**。批次 B（Excel `ui-contract` 10 例）与批次 C（PPT `ui-contract` + `039` 共 21 例）已完成迁移并通过本地全量静态/单测/dry-run 门禁，尚未发起包含 `f8478e8b8` 与 `2aecb98e4` 的新三端验收。[当前 HEAD](https://github.com/engcapa/taomni/commit/2aecb98e42f72c4989958084383a8ab067a87a97) · [最新产品检查点](https://github.com/engcapa/taomni/commit/3029c542c1c06cbbd30215954b7c1b497184fdd2) · [当前分支](https://github.com/engcapa/taomni/tree/feat/taoffice-craft-embed)
