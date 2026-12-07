@@ -52,7 +52,7 @@ def step_open(ctx: StepContext, args: Any) -> None:
                     # bootstrap and emits no new requestfailed event. Retry
                     # the document so its module graph can actually recover.
                     ctx.page.reload(wait_until="domcontentloaded")
-                ctx.page.wait_for_selector("#root > *", state="attached", timeout=30_000)
+                ctx.page.wait_for_selector("#root > *", state="attached", timeout=60_000)
                 if not failures:
                     return
                 raise StepError("startup network failure: " + ", ".join(sorted(set(failures))))

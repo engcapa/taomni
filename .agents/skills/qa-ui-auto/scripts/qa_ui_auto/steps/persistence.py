@@ -45,7 +45,7 @@ def step_reload_window(ctx: StepContext, args: Any) -> None:
     # Recovery and startup-error pages intentionally do not render Welcome, so
     # wait for the application root rather than one normal-workspace route.
     args = args or {}
-    timeout_sec = args.get("timeout_sec", 30)
+    timeout_sec = args.get("timeout_sec", 60)
     if isinstance(timeout_sec, bool) or not isinstance(timeout_sec, (int, float)) or timeout_sec <= 0:
         raise StepError("reload_window: timeout_sec must be a positive number")
     ctx.page.reload(wait_until="domcontentloaded")  # type: ignore[attr-defined]

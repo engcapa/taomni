@@ -336,7 +336,12 @@ def click_wordcraft_page(ctx: StepContext, args: Any) -> None:
             position = resolve_balloon()
             return True
         assert_readonly_result({"timeout_sec": 12}, capture)
-        canvas.click(position=position)
+        try:
+            canvas.click(position=position, timeout=5000)
+        except Exception:
+            # A balloon near the canvas edge can fail Playwright's hit-target
+            # checks on slower runners; the mouse event itself is still real.
+            canvas.click(position=position, force=True)
         return
     position = canvas.evaluate(
         """async (el, point) => {

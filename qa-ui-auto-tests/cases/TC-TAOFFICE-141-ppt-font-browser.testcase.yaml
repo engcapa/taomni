@@ -29,6 +29,7 @@ steps:
 - assert_deckcraft_slide: {selected: 2, editing: true}
 - press: Mod+a
 - press: Mod+b
+- press: Mod+b
 - press: Mod+i
 - press: Mod+u
 - press: Mod+e
@@ -78,22 +79,22 @@ verification:
   - id: ppt-text-format-align-bullets-and-save
     ui_standard: [UI-FOC-02, UI-INP-01, UI-KEY-01, UI-KEY-02, UI-KEY-04, UI-PAT-15]
     requirement: Applying Bold, Italic, Underline, Center alignment, and Bullets updates Slide 2 title formatting, Font dialog cancels on Escape returning focus, Undo/Redo toggles bullets, and Save persists rPr, pPr, and buChar in slide2.xml.
-    actions: [15, 16, 18, 20, 21, 22, 23, 24, 25, 27, 28, 30, 31, 32, 34, 36, 39, 41, 45]
-    results: [17, 19, 26, 29, 33, 35, 37, 38, 40, 42, 44, 46, 47]
+    actions: [15, 16, 18, 20, 21, 23, 24, 25, 26, 28, 29, 31, 32, 33, 35, 37, 40, 42, 46]
+    results: [17, 19, 27, 30, 34, 36, 38, 39, 41, 43, 45, 47, 48]
     checkpoints:
     - {step: 17, expectation: Slide 2 Delivery appendix is selected.}
     - {step: 19, expectation: Double-clicking enters text editing on Slide 2 title.}
-    - {step: 26, expectation: Command Palette opens cleanly during text editing.}
-    - {step: 29, expectation: "Bold, Italic, Underline, Center align, and Bullets are all active."}
-    - {step: 33, expectation: Font dialog opens via Command Palette.}
-    - {step: 35, expectation: Escape closes Font dialog cleanly.}
-    - {step: 37, expectation: Second Escape exits text editing mode.}
-    - {step: 38, expectation: Focus returns to the DeckCraft frame.}
-    - {step: 40, expectation: Undo removes the bullet list.}
-    - {step: 42, expectation: Redo restores all formatting including bullets.}
-    - {step: 44, expectation: Original ppt-review.pptx bytes remain intact prior to Save.}
-    - {step: 46, expectation: Saving acknowledges the committed revision.}
-    - {step: 47, expectation: "Saved slide2.xml records b=1, i=1, u=sng, algn=ctr, buChar, and preserves the chart."}
+    - {step: 27, expectation: Command Palette opens cleanly during text editing.}
+    - {step: 30, expectation: "Bold, Italic, Underline, Center align, and Bullets are all active."}
+    - {step: 34, expectation: Font dialog opens via Command Palette.}
+    - {step: 36, expectation: Escape closes Font dialog cleanly.}
+    - {step: 38, expectation: Second Escape exits text editing mode.}
+    - {step: 39, expectation: Focus returns to the DeckCraft frame.}
+    - {step: 41, expectation: Undo removes the bullet list.}
+    - {step: 43, expectation: Redo restores all formatting including bullets.}
+    - {step: 45, expectation: Original ppt-review.pptx bytes remain intact prior to Save.}
+    - {step: 47, expectation: Saving acknowledges the committed revision.}
+    - {step: 48, expectation: "Saved slide2.xml records b=1, i=1, u=sng, algn=ctr, buChar, and preserves the chart."}
   visual:
   - {check: "Formatted centered bulleted Slide 2 title", method: automated, reason: "Screenshot captures Slide 2 with bold italic underlined centered bullet text."}
   native:

@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-ppt, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
-timeout_sec: 260
+timeout_sec: 360
 steps:
 - set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}

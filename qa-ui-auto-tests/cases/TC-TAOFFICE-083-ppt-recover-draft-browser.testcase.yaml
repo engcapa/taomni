@@ -25,7 +25,7 @@ steps:
 - click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
 - press: End
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
-- click: {selector: *frame, position: {x: 430, y: 690}}
+- click: {selector: *frame, position: {x: 430, y: 660}}
 - press: Mod+a
 - type: Retained speaker notes
 - click: {selector: *frame, position: {x: 123, y: 175}}

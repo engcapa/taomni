@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import time
 from typing import Any
 
 from . import StepContext, StepError, verb
@@ -203,12 +204,23 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
     )
     sx, sy = scale["sx"], scale["sy"]
 
+    def poll(script, done):
+        # The canvas applies a click on a later frame; poll briefly so a
+        # lagging readback does not make us click the next tile as well.
+        value = None
+        for _ in range(15):
+            value = canvas.evaluate(script, timeout=8000)
+            if done(value):
+                break
+            time.sleep(0.1)
+        return value
+
     if kind == "transition":
         for lx in (230.0, 180.0, 280.0, 330.0, 130.0):
             canvas.click(position={"x": lx * sx, "y": 74.0 * sy})
-            cur = canvas.evaluate(
+            cur = poll(
                 "async () => { const d = await window.deckcraft.docInspect(); return d.slides[d.selection.slide]?.transition ?? null; }",
-                timeout=8000,
+                lambda v: v == target,
             )
             if cur == target:
                 return
@@ -218,13 +230,13 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
         candidates = (128.0, 182.0, 236.0, 290.0) if target == "appear" else (182.0, 128.0, 236.0, 290.0)
         for lx in candidates:
             canvas.click(position={"x": lx * sx, "y": 74.0 * sy})
-            effects = canvas.evaluate(
+            effects = poll(
                 """async () => {
                     const d = await window.deckcraft.docInspect();
                     const s = await window.deckcraft.execute("slide.inspect", {index: d.selection.slide});
                     return (s.animations || []).map(a => a.effect);
                 }""",
-                timeout=8000,
+                lambda v: target in (v or []),
             )
             if target in (effects or []):
                 return
@@ -236,9 +248,9 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
             canvas.click(position={"x": btn_x * sx, "y": 58.0 * sy})
             for tx in (380.0, 280.0, 480.0):
                 canvas.click(position={"x": tx * sx, "y": 145.0 * sy})
-                cur = canvas.evaluate(
+                cur = poll(
                     "async () => { const d = await window.deckcraft.docInspect(); return d.slides[d.selection.slide]?.layout ?? null; }",
-                    timeout=8000,
+                    lambda v: v == target,
                 )
                 if cur == target:
                     return

@@ -84,16 +84,21 @@ steps:
 - assert_wordcraft_paragraph: {index: 1, style: Heading1}
 - press: Mod+z
 - assert_wordcraft_paragraph: {index: 1, style: Heading2}
-- press: Mod+Home
-- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
-- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
-- press: {key: Home, macos_key: Meta+ArrowLeft}
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
+- press: F10
+- press: e
+- press: f
+- assert_wordcraft_state: {dialog: find}
+- type: {text: Owner approval, delay_ms: 30}
+- press: Enter
+- assert_wordcraft_state: {selection_text: Owner approval}
+- press: ArrowLeft
+- &id001
+  press: Shift+ArrowRight
+- *id001
+- *id001
+- *id001
+- *id001
+- *id001
 - assert_wordcraft_state: {selection_text: 'Owner '}
 - compose_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
@@ -147,14 +152,15 @@ verification:
   - id: word-edit-mixed-format-in-place
     ui_standard: [UI-FOC-02, UI-INP-06, UI-KEY-02, UI-PAT-15]
     requirement: Chinese IME composition replaces text across mixed formatting runs without splitting the paragraph, and Undo restores the exact text and 18pt run formatting.
-    actions: [79, 88, 91]
+    actions: [84, 92, 95]
     checkpoints:
-    - {step: 87, expectation: Selection crosses the run boundary to include the trailing space.}
-    - {step: 89, expectation: IME commit preserves WordCraft editor focus.}
-    - {step: 90, expectation: The composed Chinese text replaces the selected range cleanly.}
-    - {step: 92, expectation: One Undo restores the original sentence and its 18pt bold strikethrough run.}
-    - {step: 93, expectation: The original DOCX file remains byte-identical before Save.}
-    results: [87, 89, 90, 92, 93]
+    - {step: 83, expectation: Find selects the full Owner approval sentence before narrowing to the prefix.}
+    - {step: 91, expectation: Selection crosses the run boundary to include the trailing space.}
+    - {step: 93, expectation: IME commit preserves WordCraft editor focus.}
+    - {step: 94, expectation: The composed Chinese text replaces the selected range cleanly.}
+    - {step: 96, expectation: One Undo restores the original sentence and its 18pt bold strikethrough run.}
+    - {step: 97, expectation: The original DOCX file remains byte-identical before Save.}
+    results: [83, 91, 93, 94, 96, 97]
   visual:
   - {check: "Mixed character formatting, alignment and heading style", method: automated, reason: The screenshot captures the formatted WordCraft document canvas.}
   native:

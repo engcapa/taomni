@@ -18,10 +18,11 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 120}
 - click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
 - press: Escape
 - press: F10
+- wait: 0.3
 - press: e
 - press: f
 - assert_wordcraft_state: {dialog: find}
@@ -32,6 +33,7 @@ steps:
 - assert_wordcraft_state: {dialog: null}
 - assert_focus_on: *frame
 - press: F10
+- wait: 0.3
 - press: e
 - press: e
 - assert_wordcraft_state: {dialog: find}
@@ -69,30 +71,30 @@ verification:
   - id: word-find-and-dismiss
     ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-01, UI-PAT-05, UI-PAT-15]
     requirement: Find selects text spanning formatted runs and Escape closes the dialog while returning focus to the WordCraft canvas.
-    actions: [14, 15, 16, 18, 19, 21]
+    actions: [14, 16, 17, 19, 20, 22]
     checkpoints:
-    - {step: 17, expectation: The Find keytip sequence opens the Find dialog.}
-    - {step: 20, expectation: Pressing Enter selects the exact cross-run match in the document.}
-    - {step: 22, expectation: Escape closes the Find dialog.}
-    - {step: 23, expectation: Focus returns to the WordCraft editor frame.}
-    results: [17, 20, 22, 23]
+    - {step: 18, expectation: The Find keytip sequence opens the Find dialog.}
+    - {step: 21, expectation: Pressing Enter selects the exact cross-run match in the document.}
+    - {step: 23, expectation: Escape closes the Find dialog.}
+    - {step: 24, expectation: Focus returns to the WordCraft editor frame.}
+    results: [18, 21, 23, 24]
   - id: word-find-replace-history
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-05]
     requirement: Replace cycles through matches, commits Chinese IME text into Replace with, replaces all occurrences by keyboard, and undoes the batch in one operation.
-    actions: [24, 25, 26, 29, 30, 32, 34, 35, 42, 46, 49]
+    actions: [25, 27, 28, 31, 32, 34, 36, 37, 44, 48, 51]
     checkpoints:
-    - {step: 27, expectation: The Replace keytip sequence opens the Find and Replace dialog.}
-    - {step: 31, expectation: The first Enter selects the first occurrence.}
-    - {step: 33, expectation: The second Enter advances to the capitalized Owner match.}
-    - {step: 36, expectation: Tab after Find Next reaches Replace with and commits the composed Chinese text there.}
-    - {step: 43, expectation: Replace All updates the first matched paragraph with the composed Chinese text.}
-    - {step: 44, expectation: Replace All updates the second matched paragraph.}
-    - {step: 47, expectation: Escape dismisses the Replace dialog.}
-    - {step: 48, expectation: Focus remains on the WordCraft editor frame.}
-    - {step: 50, expectation: One Undo restores the first paragraph.}
-    - {step: 51, expectation: The same Undo restores the second paragraph.}
-    - {step: 52, expectation: Source file bytes remain untouched before saving.}
-    results: [27, 31, 33, 36, 43, 44, 47, 48, 50, 51, 52]
+    - {step: 29, expectation: The Replace keytip sequence opens the Find and Replace dialog.}
+    - {step: 33, expectation: The first Enter selects the first occurrence.}
+    - {step: 35, expectation: The second Enter advances to the capitalized Owner match.}
+    - {step: 38, expectation: Tab after Find Next reaches Replace with and commits the composed Chinese text there.}
+    - {step: 45, expectation: Replace All updates the first matched paragraph with the composed Chinese text.}
+    - {step: 46, expectation: Replace All updates the second matched paragraph.}
+    - {step: 49, expectation: Escape dismisses the Replace dialog.}
+    - {step: 50, expectation: Focus remains on the WordCraft editor frame.}
+    - {step: 52, expectation: One Undo restores the first paragraph.}
+    - {step: 53, expectation: The same Undo restores the second paragraph.}
+    - {step: 54, expectation: Source file bytes remain untouched before saving.}
+    results: [29, 33, 35, 38, 45, 46, 49, 50, 52, 53, 54]
   visual:
   - {check: WordCraft Find and Replace dialog and updated canvas, method: automated, reason: The screenshot captures the Replace dialog and updated document text.}
   native:

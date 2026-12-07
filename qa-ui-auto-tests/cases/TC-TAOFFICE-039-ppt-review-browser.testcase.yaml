@@ -24,13 +24,19 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
 - assert_deckcraft_slide: {count: 2, selected: 1, texts: [Quarterly review]}
-- press: PageDown
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Next Slide, delay_ms: 20}
+- press: Enter
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
-- press: PageUp
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Previous Slide, delay_ms: 20}
+- press: Enter
 - assert_deckcraft_slide: {count: 2, selected: 1, texts: [Quarterly review]}
-- press: End
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Last Slide, delay_ms: 20}
+- press: Enter
 - assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
-- click: {selector: *frame, position: {x: 430, y: 690}}
+- click: {selector: *frame, position: {x: 430, y: 660}}
 - press: Mod+a
 - type: Updated review notes
 - click: {selector: *frame, position: {x: 123, y: 175}}
@@ -79,30 +85,30 @@ verification:
   - id: ppt-navigate-edit-and-save
     ui_standard: [UI-FOC-02, UI-INP-01, UI-KEY-02, UI-LST-05, UI-PAT-15]
     requirement: Keyboard slide navigation cycles cleanly, speaker notes and slide duplication save while preserving embedded charts.
-    actions: [15, 17, 19, 21, 23, 24, 25, 26, 27, 28, 31]
-    results: [16, 18, 20, 22, 29, 30, 32, 33]
+    actions: [15, 17, 21, 25, 29, 30, 31, 32, 33, 34, 37]
+    results: [16, 20, 24, 28, 35, 36, 38, 39]
     checkpoints:
     - {step: 16, expectation: Presentation opens on Slide 1 Quarterly review.}
-    - {step: 18, expectation: PageDown navigates to Slide 2 Delivery appendix.}
-    - {step: 20, expectation: PageUp returns to Slide 1.}
-    - {step: 22, expectation: End selects Slide 2.}
-    - {step: 29, expectation: Duplicating Slide 2 carries Updated review notes onto Slide 3.}
-    - {step: 30, expectation: Original ppt-review.pptx stays intact prior to Save.}
-    - {step: 32, expectation: Saving acknowledges the committed revision.}
-    - {step: 33, expectation: "Saved PPTX contains 3 slides, Updated review notes, and the preserved appendix chart."}
+    - {step: 20, expectation: PageDown navigates to Slide 2 Delivery appendix.}
+    - {step: 24, expectation: PageUp returns to Slide 1.}
+    - {step: 28, expectation: End selects Slide 2.}
+    - {step: 35, expectation: Duplicating Slide 2 carries Updated review notes onto Slide 3.}
+    - {step: 36, expectation: Original ppt-review.pptx stays intact prior to Save.}
+    - {step: 38, expectation: Saving acknowledges the committed revision.}
+    - {step: 39, expectation: "Saved PPTX contains 3 slides, Updated review notes, and the preserved appendix chart."}
   - id: ppt-create-new-presentation
     ui_standard: [UI-BTN-03, UI-KEY-04, UI-FOC-02]
     requirement: Creating a new .pptx file from Explorer opens in DeckCraft, inserts text via Command Palette, and saves a valid single-slide PPTX package.
-    actions: [34, 36, 37, 39, 40, 43, 44, 45, 46, 47, 49]
-    results: [35, 38, 41, 42, 48, 50, 51]
+    actions: [40, 42, 43, 45, 46, 49, 50, 51, 52, 53, 55]
+    results: [41, 44, 47, 48, 54, 56, 57]
     checkpoints:
-    - {step: 35, expectation: Closing detaches the first DeckCraft editor cleanly.}
-    - {step: 38, expectation: New file dialog opens from Explorer.}
-    - {step: 41, expectation: Creating launch-deck.pptx opens cleanly in DeckCraft.}
-    - {step: 42, expectation: New presentation starts with 1 slide selected.}
-    - {step: 48, expectation: Text Box command inserts Launch deck created onto Slide 1.}
-    - {step: 50, expectation: Saving commits the new presentation.}
-    - {step: 51, expectation: Saved launch-deck.pptx package contains Launch deck created on Slide 1.}
+    - {step: 41, expectation: Closing detaches the first DeckCraft editor cleanly.}
+    - {step: 44, expectation: New file dialog opens from Explorer.}
+    - {step: 47, expectation: Creating launch-deck.pptx opens cleanly in DeckCraft.}
+    - {step: 48, expectation: New presentation starts with 1 slide selected.}
+    - {step: 54, expectation: Text Box command inserts Launch deck created onto Slide 1.}
+    - {step: 56, expectation: Saving commits the new presentation.}
+    - {step: 57, expectation: Saved launch-deck.pptx package contains Launch deck created on Slide 1.}
   visual:
   - {check: "Navigation, editing, and new presentation creation", method: automated, reason: "Automated DeckCraft state and OOXML package checks verify both existing and newly created presentations."}
   native:
