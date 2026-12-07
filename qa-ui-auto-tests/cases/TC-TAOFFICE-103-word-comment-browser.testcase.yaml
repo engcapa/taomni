@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-103
-title: Review Word comments and accept or reject tracked text changes
-description: Exercise the Review ribbon, preserved selection, dialog focus and document history.
+title: Review WordCraft comments and accept or reject tracked text changes
+description: Add a Chinese IME comment on an active selection, undo and redo the comment edit, track insertions and deletions, accept or reject changes, and verify the saved DOCX package.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-timeout_sec: 375
+ui_standard: [UI-BTN-03, UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -18,112 +18,112 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
-- assert_disabled: '[data-testid="taoffice-word-comment-new"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Home, macos_key: Meta+ArrowLeft}
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-comment-new"]:enabled', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-comment-text"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: Owner}
-- assert_disabled: '[data-testid="taoffice-word-comment-add"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
 - press: Escape
-- assert_not_visible: '[data-testid="taoffice-word-comment-dialog"]'
-- assert_focus_on: '[data-testid="taoffice-word-comment-new"]'
-- press: Enter
-- compose_text: {selector: '[data-testid="taoffice-word-comment-text"]', text: 复核条款, during_key: Enter}
-- fill: {selector: '[data-testid="taoffice-word-comment-author"]', value: Review lead}
-- press: {selector: '[data-testid="taoffice-word-comment-add"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] strong', equals: Review lead}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: 复核条款}
-- assert_focus_on: '[data-testid="taoffice-word-comment-locate"]'
-- press: Enter
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
-- eval_readonly:
-    expression: >-
-      window.getSelection().toString() === 'Owner'
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_not_visible: '[data-testid="taoffice-word-comment"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-comment"]', contains: 复核条款}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', key: End, macos_key: Meta+ArrowRight}
-- press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-track-text"]'
-- assert_disabled: '[data-testid="taoffice-word-track-add"]'
-- fill: {selector: '[data-testid="taoffice-word-track-text"]', value: ' approved'}
-- press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"]', contains: approved}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', equals: Planning notes approved}
-- press: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"] [data-testid="taoffice-word-revision-accept"]', key: Enter}
-- assert_not_visible: '[data-testid="taoffice-word-revision"][data-kind="ins"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Home, macos_key: Meta+ArrowLeft}
+- press: Mod+Home
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: Home, macos_key: Meta+ArrowLeft}
 - press: Shift+ArrowRight
-- press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-track-range"]', equals: B}
-- press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] p', equals: B}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: aseline plan & owners}
-- press: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] [data-testid="taoffice-word-revision-reject"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: Baseline plan & owners}
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-word-revision"][data-kind="del"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
-- assert_not_visible: '[data-testid="taoffice-word-revision"][data-kind="del"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: Enter}
-- assert_download: {trigger: '[data-testid="taoffice-word-save"]', filename: planning-notes - copy.docx, contains: [word/comments.xml]}
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- press: Shift+ArrowRight
+- assert_wordcraft_state: {selection_text: Owner}
+- press: F10
+- press: q
+- type: review.newComment
+- press: Enter
+- assert_wordcraft_state: {comments_count: 1}
+- press: F10
+- press: q
+- type: view.commentsPane
+- press: Enter
+- click_wordcraft_page: {balloon: 0}
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: 复核条款
+- click_wordcraft_page: {page: 1, x_pt: 150, y_pt: 100}
+- assert_wordcraft_state: {comments_count: 1, comment_texts: [复核条款]}
+- assert_focus_on: *frame
+- press: Mod+z
+- assert_wordcraft_state: {comments_count: 1, comment_absent: [复核条款]}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_wordcraft_state: {comments_count: 1, comment_texts: [复核条款]}
+- press: {key: Control+Shift+e, macos_key: Meta+Shift+e}
+- assert_wordcraft_state: {track_changes: true}
+- press: Mod+Home
+- press: {key: End, macos_key: Meta+ArrowRight}
+- type: ' approved'
+- assert_wordcraft_state: {revisions_count: 1, revision_texts: [approved]}
+- assert_wordcraft_paragraph: {index: 0, text: Planning notes approved}
+- press: F10
+- press: q
+- type: Accept All Changes
+- press: Enter
+- assert_wordcraft_state: {revisions_count: 0}
+- assert_wordcraft_paragraph: {index: 0, text: Planning notes approved}
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: Home, macos_key: Meta+ArrowLeft}
+- press: Delete
+- assert_wordcraft_state: {revisions_count: 1, revision_texts: [B]}
+- press: F10
+- press: q
+- type: Reject All Changes
+- press: Enter
+- assert_wordcraft_state: {revisions_count: 0}
+- assert_wordcraft_paragraph: {index: 1, text: Baseline plan & owners}
+- press: Mod+z
+- assert_wordcraft_state: {revisions_count: 1}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_wordcraft_state: {revisions_count: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: planning-notes.docx
+    xml:
+    - {part: word/comments.xml, xpath: './/w:comment//w:p', values: [复核条款]}
+    - {part: word/document.xml, xpath: './w:body/w:p[1]', values: [Planning notes approved]}
+    - {part: word/document.xml, xpath: './w:body/w:p[2]', values: [Baseline plan & owners]}
 - screenshot: word-review-comment.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: comment-entry-and-focus
-    ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02]
-    requirement: Review takes an existing selection, keeps the author and comment dialog local, and restores focus on cancellation.
-    actions: [23, 24, 28, 31, 34, 38]
+  - id: comment-entry-and-history
+    ui_standard: [UI-BTN-03, UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Adding a comment anchors to the selected text, Chinese composition updates its balloon as one undoable edit, and Save persists word/comments.xml.
+    actions: [24, 27, 33, 34, 35, 38, 40, 70]
     checkpoints:
-    - {step: 14, expectation: Reading view cannot add a comment without an editable selection.}
-    - {step: 25, expectation: The comment field owns the dialog's initial focus.}
-    - {step: 26, expectation: The dialog quotes exactly the selected text.}
-    - {step: 27, expectation: A blank comment cannot be submitted.}
-    - {step: 30, expectation: Escape returns to the opener.}
-    - {step: 37, expectation: After adding the comment its navigation control has focus.}
-    - {step: 40, expectation: Navigating restores the exact Word text selection.}
-    results: [14, 25, 26, 27, 30, 37, 40]
-  - id: comment-history-and-copy
-    ui_standard: [UI-PAT-15]
-    requirement: A composed comment is one history entry and exports as an OOXML comment part.
-    actions: [32, 34, 41, 43]
-    checkpoints:
-    - {step: 35, expectation: The panel displays the comment author.}
-    - {step: 36, expectation: The panel displays the complete composed comment.}
-    - {step: 42, expectation: Undo removes the comment.}
-    - {step: 44, expectation: Redo restores the same comment.}
-    - {step: 69, expectation: The downloaded DOCX includes its comments part.}
-    results: [35, 36, 42, 44, 69]
+    - {step: 23, expectation: Keyboard selection covers Owner before adding the comment.}
+    - {step: 28, expectation: Creating a comment attaches one comment to the document.}
+    - {step: 36, expectation: Leaving the balloon commits the composed Chinese comment text.}
+    - {step: 37, expectation: Focus remains on the WordCraft editor frame.}
+    - {step: 39, expectation: Undo reverts the committed comment text.}
+    - {step: 41, expectation: Redo restores the composed comment text.}
+    - {step: 69, expectation: Source bytes remain intact prior to Save.}
+    - {step: 71, expectation: Save confirms persistence.}
+    - {step: 72, expectation: Independent OOXML readback finds word/comments.xml with the Chinese comment and both updated paragraphs.}
+    results: [23, 28, 36, 37, 39, 41, 69, 71, 72]
   - id: tracked-text-history
-    ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-    requirement: An insertion or deletion is attached to its original selection and decisions are undoable.
-    actions: [46, 50, 53, 57, 59, 62, 64, 66]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Track Changes records insertions and deletions, Accept and Reject resolve them, and resolution decisions are undoable.
+    actions: [42, 46, 49, 52, 57, 59, 62, 65, 67]
     checkpoints:
-    - {step: 47, expectation: The replacement field owns initial focus.}
-    - {step: 48, expectation: An empty insertion is disabled.}
-    - {step: 51, expectation: The panel shows the inserted text.}
-    - {step: 54, expectation: Accept removes the pending insertion.}
-    - {step: 58, expectation: The deletion targets the first letter selected on the page.}
-    - {step: 60, expectation: The panel shows the deleted letter.}
-    - {step: 63, expectation: Reject restores the original text.}
-    - {step: 65, expectation: Undo restores the pending deletion.}
-    - {step: 67, expectation: Redo resolves it again.}
-    results: [47, 48, 51, 54, 58, 60, 63, 65, 67]
+    - {step: 43, expectation: Track Changes turns on via its keyboard shortcut.}
+    - {step: 47, expectation: Typing records a pending tracked insertion.}
+    - {step: 48, expectation: The title displays the inserted text.}
+    - {step: 53, expectation: Accepting all changes clears the pending insertion.}
+    - {step: 54, expectation: Accepted text remains in the title paragraph.}
+    - {step: 58, expectation: Deleting the leading character records a pending tracked deletion.}
+    - {step: 63, expectation: Rejecting all changes clears the pending deletion.}
+    - {step: 64, expectation: Rejecting restores the original paragraph text.}
+    - {step: 66, expectation: Undo brings back the pending deletion.}
+    - {step: 68, expectation: Redo resolves the deletion again.}
+    results: [43, 47, 48, 53, 54, 58, 63, 64, 66, 68]
   visual:
-  - {check: Comments within the document workspace, method: automated, reason: The screenshot and selector checkpoints capture the side panel beside the page.}
+  - {check: WordCraft comment balloon and tracked document, method: automated, reason: The screenshot captures the rendered WordCraft page and comment markup.}
   native:
-  - {check: Original-path save, method: external, reason: TC-TAOFFICE-104 installs the signed module and reads back the original DOCX.}
+  - {check: Original-path save, method: external, reason: TC-TAOFFICE-104 installs the signed WordCraft module and reads back the saved DOCX.}

@@ -1,9 +1,9 @@
 id: TC-TAOFFICE-111
-title: Find and replace Word body text with keyboard navigation
-description: Find text spanning formatted runs in reading view, navigate matches under IME, and undo a batch replacement.
+title: Find and replace WordCraft body text with keyboard navigation
+description: Find text spanning formatted runs via WordCraft's Find dialog, advance matches in Find and Replace, commit Chinese IME replacement text, replace all matches, and undo the batch in one step.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-INP-03, UI-INP-06, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-05, UI-PAT-15]
 timeout_sec: 300
@@ -18,80 +18,80 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- press: {selector: '[data-testid="taoffice-word-find-open"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
-- fill: {selector: '[data-testid="taoffice-word-find-input"]', value: 'is required.'}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '1/1'}
-- eval_readonly:
-    expression: >-
-      document.querySelector('iframe.taoffice-word-preview').contentDocument.querySelectorAll('mark[data-word-find-current]').length === 2 &&
-      document.querySelector('iframe.taoffice-word-preview').contentDocument.querySelector('mark[data-word-find-current]').textContent === "is "
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
 - press: Escape
-- assert_attribute: {selector: '[data-testid="taoffice-word-find-input"]', name: value, equals: ''}
-- assert_visible: '[data-testid="taoffice-word-find"]'
+- press: F10
+- press: e
+- press: f
+- assert_wordcraft_state: {dialog: find}
+- type: 'is required.'
+- press: Enter
+- assert_wordcraft_state: {selection_text: 'is required.'}
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-word-find-open"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Control+f, macos_key: Meta+f}
-- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
-- compose_text: {selector: '[data-testid="taoffice-word-find-input"]', text: '审核人', during_key: Escape}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: No matches}
-- fill: {selector: '[data-testid="taoffice-word-find-input"]', value: owner}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '1/2'}
-- press: ArrowDown
-- assert_focus_on: '[data-testid="taoffice-word-find-input"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
-- eval_readonly: {expression: "document.querySelector('.taoffice-word-edit-surface mark[data-word-find-current]').textContent === 'Owner'"}
-- press: {selector: '[data-testid="taoffice-word-find-toggle-replace"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-word-replace-input"]', value: '审核人'}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-count"]', equals: '2/2'}
-- press: {selector: '[data-testid="taoffice-word-replace-all"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-find-feedback"]', equals: Replaced 2 matches.}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Baseline plan & 审核人s}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: 审核人 approval is required.}
+- assert_wordcraft_state: {dialog: null}
+- assert_focus_on: *frame
+- press: F10
+- press: e
+- press: e
+- assert_wordcraft_state: {dialog: find}
+- press: Mod+a
+- type: owner
+- press: Enter
+- assert_wordcraft_state: {selection_text: owner}
+- press: Enter
+- assert_wordcraft_state: {selection_text: Owner}
+- press: Tab
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: '审核人'
+- press: Tab
+- press: Tab
+- press: Tab
+- press: Tab
+- press: Tab
+- press: Space
+- assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & 审核人s'}
+- assert_wordcraft_paragraph: {index: 2, text: '审核人 approval is required.'}
 - screenshot: word-find-replace.png
-- press: {selector: '[data-testid="taoffice-word-find-input"]', key: Escape}
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="0"]', key: Control+z, macos_key: Meta+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', equals: Baseline plan & owners}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
+- assert_wordcraft_state: {dialog: null}
+- assert_focus_on: *frame
+- press: Mod+z
+- assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & owners'}
+- assert_wordcraft_paragraph: {index: 2, text: 'Owner approval is required.'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: word-find-preview-and-focus
+  - id: word-find-and-dismiss
     ui_standard: [UI-INP-03, UI-FOC-02, UI-KEY-01, UI-PAT-05, UI-PAT-15]
-    requirement: Find matches across adjacent runs in the reading view and returns focus after two Escape presses.
-    actions: [13, 15, 18, 21]
+    requirement: Find selects text spanning formatted runs and Escape closes the dialog while returning focus to the WordCraft canvas.
+    actions: [14, 15, 16, 18, 19, 21]
     checkpoints:
-    - {step: 14, expectation: The search input receives initial focus.}
-    - {step: 16, expectation: The count reports one result.}
-    - {step: 17, expectation: Both formatted runs contain portions of the active highlight.}
-    - {step: 19, expectation: Escape clears the query.}
-    - {step: 20, expectation: The first Escape leaves Find open.}
-    - {step: 22, expectation: Closing Find returns focus to its ribbon command.}
-    results: [14, 16, 17, 19, 20, 22]
-  - id: word-find-edit-history
+    - {step: 17, expectation: The Find keytip sequence opens the Find dialog.}
+    - {step: 20, expectation: Pressing Enter selects the exact cross-run match in the document.}
+    - {step: 22, expectation: Escape closes the Find dialog.}
+    - {step: 23, expectation: Focus returns to the WordCraft editor frame.}
+    results: [17, 20, 22, 23]
+  - id: word-find-replace-history
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-05]
-    requirement: IME Escape leaves Find open and a batch replacement can be undone in one operation.
-    actions: [24, 26, 30, 37, 45]
+    requirement: Replace cycles through matches, commits Chinese IME text into Replace with, replaces all occurrences by keyboard, and undoes the batch in one operation.
+    actions: [24, 25, 26, 29, 30, 32, 35, 41, 45, 48]
     checkpoints:
-    - {step: 25, expectation: The effective Find shortcut opens and focuses its input.}
-    - {step: 27, expectation: The committed Chinese query stays in Find and reports no matches.}
-    - {step: 31, expectation: Arrow Down preserves the input focus.}
-    - {step: 32, expectation: The indicator advances to the second result.}
-    - {step: 38, expectation: The replacement status counts two changes.}
-    - {step: 39, expectation: The baseline paragraph shows the replacement.}
-    - {step: 40, expectation: The second paragraph shows the replacement.}
-    - {step: 44, expectation: Closing Find returns to the launching paragraph.}
-    - {step: 46, expectation: One Undo restores the first paragraph.}
-    - {step: 47, expectation: The same Undo restores the second paragraph.}
-    results: [25, 27, 31, 32, 38, 39, 40, 44, 46, 47]
+    - {step: 27, expectation: The Replace keytip sequence opens the Find and Replace dialog.}
+    - {step: 31, expectation: The first Enter selects the first occurrence.}
+    - {step: 33, expectation: The second Enter advances to the capitalized Owner match.}
+    - {step: 42, expectation: Replace All updates the first matched paragraph with the composed Chinese text.}
+    - {step: 43, expectation: Replace All updates the second matched paragraph.}
+    - {step: 46, expectation: Escape dismisses the Replace dialog.}
+    - {step: 47, expectation: Focus remains on the WordCraft editor frame.}
+    - {step: 49, expectation: One Undo restores the first paragraph.}
+    - {step: 50, expectation: The same Undo restores the second paragraph.}
+    - {step: 51, expectation: Source file bytes remain untouched before saving.}
+    results: [27, 31, 33, 42, 43, 46, 47, 49, 50, 51]
   visual:
-  - {check: Word find highlights and controls, method: automated, reason: Content highlights and counts are read and the replacement controls are captured.}
+  - {check: WordCraft Find and Replace dialog and updated canvas, method: automated, reason: The screenshot captures the Replace dialog and updated document text.}
   native:
-  - {check: Word replacement disk read-back, method: external, reason: TC-TAOFFICE-112 saves through the native edit lease.}
+  - {check: Word replacement disk read-back, method: external, reason: TC-TAOFFICE-112 saves through the signed native WordCraft edit lease.}

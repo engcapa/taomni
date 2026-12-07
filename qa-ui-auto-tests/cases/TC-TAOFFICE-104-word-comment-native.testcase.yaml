@@ -1,134 +1,103 @@
 id: TC-TAOFFICE-104
-title: Reopen Word comments and pending changes through the signed plugin
-description: Add a comment, resolve two tracked changes, and verify the original DOCX after native saving and reopening.
+title: Reopen WordCraft comments and pending changes through the signed plugin
+description: Add a comment in the signed WordCraft canvas, accept an insertion, reject a deletion, leave one tracked insertion pending, and verify the saved DOCX independently and on reopen.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract, native-boundary]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_word]
-ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-timeout_sec: 450
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}'}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}', method: paste}
 - click: '[data-testid="module-offline-submit"]'
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Control+Home, macos_key: Meta+Home}
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-comment-new"]:enabled', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-comment-text"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: Owner}
-- fill: {selector: '[data-testid="taoffice-word-comment-text"]', value: Review the approval owner}
-- fill: {selector: '[data-testid="taoffice-word-comment-author"]', value: Review lead}
-- press: {selector: '[data-testid="taoffice-word-comment-add"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] strong', equals: Review lead}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Review the approval owner}
-- assert_focus_on: '[data-testid="taoffice-word-comment-locate"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click_craft_canvas_text: {name: word-comment-anchor, contains: Owner}
+- craft_canvas_keys: {keys: [Home, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight], macos_keys: [Meta+ArrowLeft, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight]}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: review.newComment
+- craft_canvas_keys: {keys: [Enter]}
+- click_craft_canvas_text: {name: word-comment-field, contains: Add a comment}
+- craft_canvas_paste: Review the approval owner
+- click_craft_canvas_text: {name: word-comment-commit, contains: Planning notes}
+- assert_craft_canvas_text: {name: word-comment-visible, contains: Review the approval owner}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', key: Control+End, macos_key: Meta+End}
-- eval_readonly:
-    expression: >-
-      window.getSelection().isCollapsed && window.getSelection().anchorNode === document.activeElement.lastChild.lastChild && window.getSelection().anchorOffset === document.activeElement.lastChild.textContent.length
-- press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-track-text"]'
-- fill: {selector: '[data-testid="taoffice-word-track-text"]', value: ' approved'}
-- press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"] [data-testid="taoffice-word-revision-accept"]', key: Enter}
-- assert_not_visible: '[data-testid="taoffice-word-revision"][data-kind="ins"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Control+Home, macos_key: Meta+Home}
-- press: Shift+ArrowRight
-- press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-revision"][data-kind="del"] [data-testid="taoffice-word-revision-reject"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: Baseline plan & owners}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="8"]', key: Control+End, macos_key: Meta+End}
-- eval_readonly:
-    expression: >-
-      window.getSelection().isCollapsed && window.getSelection().anchorNode === document.activeElement.lastChild.lastChild && window.getSelection().anchorOffset === document.activeElement.lastChild.textContent.length
-- press: {selector: '[data-testid="taoffice-word-track-change"]:enabled', key: Enter}
-- fill: {selector: '[data-testid="taoffice-word-track-text"]', value: ' with counsel'}
-- fill: {selector: '[data-testid="taoffice-word-track-author"]', value: Review lead}
-- press: {selector: '[data-testid="taoffice-word-track-add"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"]', contains: with counsel}
-- press: {selector: '[data-testid="taoffice-word-revisions-close"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
+- craft_canvas_keys: {keys: [Control+Shift+e], macos_keys: [Meta+Shift+e]}
+- craft_canvas_keys: {keys: [Control+Home, End], macos_keys: [Meta+Home, Meta+ArrowRight]}
+- craft_canvas_paste: ' approved'
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: Accept All Changes
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [Control+ArrowDown, Home, Delete], macos_keys: [Alt+ArrowDown, Meta+ArrowLeft, Delete]}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: Reject All Changes
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
+- craft_canvas_paste: ' with counsel'
+- craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: planning-notes.docx
+    xml:
+    - {part: word/comments.xml, xpath: './/w:comment//w:p', values: [Review the approval owner]}
+    - {part: word/document.xml, xpath: './w:body/w:p[1]', values: [Planning notes approved]}
+    - {part: word/document.xml, xpath: './w:body/w:p[2]', values: [Baseline plan & owners]}
+    - {part: word/document.xml, xpath: './/w:ins', values: [' with counsel']}
+    preserve_xml:
+    - {part: word/document.xml, xpath: './/w:body/w:tbl', normalize_word_text: true}
+    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-review"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-word-comments-toggle"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] strong', equals: Review lead}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment"] p', equals: Review the approval owner}
-- press: {selector: '[data-testid="taoffice-word-comment-locate"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
-- eval_readonly:
-    expression: >-
-      window.getSelection().toString() === 'Owner'
-- press: {selector: '[data-testid="taoffice-word-revisions-toggle"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"]', equals: Planning notes approved}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: Baseline plan & owners}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"] strong', equals: Insertion · Review lead}
-- assert_text: {selector: '[data-testid="taoffice-word-revision"][data-kind="ins"] p', contains: with counsel}
-- assert_count: {selector: '[data-testid="taoffice-word-revision"]', equal: 1}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: word-reopened-comment, contains: Review the approval owner}
+- assert_craft_canvas_text: {name: word-reopened-accepted, contains: Planning notes approved}
+- assert_craft_canvas_text: {name: word-reopened-rejected, contains: Baseline plan & owners}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: signed-comment-round-trip
-    ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-    requirement: The signed renderer binds an editable range to a native document lease and writes the comment to that original.
-    actions: [27, 28, 33, 59, 67, 70]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: The signed WordCraft editor anchors a new comment, commits its text on focus change, saves to the original DOCX, and restores it on reopen.
+    actions: [22, 24, 26, 27, 29, 45, 48, 51]
     checkpoints:
-    - {step: 29, expectation: The modal focuses the comment field.}
-    - {step: 30, expectation: The modal shows the actual selected word.}
-    - {step: 34, expectation: The side pane shows the author.}
-    - {step: 35, expectation: The side pane shows the complete comment.}
-    - {step: 36, expectation: The new comment's navigation control owns focus.}
-    - {step: 37, expectation: Before saving the source retains its initial digest.}
-    - {step: 60, expectation: Saving the original clears the dirty state.}
-    - {step: 68, expectation: The original DOCX reopens with the comment author.}
-    - {step: 69, expectation: Reopening preserves the comment text.}
-    - {step: 72, expectation: The reopened anchor still selects Owner.}
-    results: [29, 30, 34, 35, 36, 37, 60, 68, 69, 72]
+    - {step: 30, expectation: The committed comment text is visible on the canvas.}
+    - {step: 31, expectation: Focus returns to the WordCraft editor frame.}
+    - {step: 32, expectation: Source bytes stay intact before Save.}
+    - {step: 46, expectation: Platform Save acknowledges the saved state.}
+    - {step: 47, expectation: Independent OOXML readback finds word/comments.xml and preserves the table and header.}
+    - {step: 53, expectation: Reopening the original DOCX displays the persisted comment.}
+    results: [30, 31, 32, 46, 47, 53]
   - id: signed-tracked-changes
-    ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-    requirement: Accept one insertion, reject one deletion, and reopen the signed module with a distinct change still pending.
-    actions: [38, 40, 43, 44, 49, 50, 52, 57, 59, 73]
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-PAT-15]
+    requirement: Accept one insertion, reject one deletion, and leave a distinct tracked insertion pending across original-path save and reopen.
+    actions: [33, 35, 36, 38, 39, 40, 42, 44, 45]
     checkpoints:
-    - {step: 39, expectation: The WebView caret reaches the end of the title.}
-    - {step: 41, expectation: The replacement field owns the native dialog focus.}
-    - {step: 45, expectation: The accepted insertion has left the decision list.}
-    - {step: 51, expectation: Reject puts the deleted character back on the page.}
-    - {step: 53, expectation: The WebView caret reaches the end of the closing paragraph.}
-    - {step: 74, expectation: The accepted title reopens as normal paragraph text.}
-    - {step: 75, expectation: The rejected deletion remains restored.}
-    - {step: 76, expectation: The pending insertion carries the recorded author.}
-    - {step: 77, expectation: The pending insertion text is readable.}
-    - {step: 78, expectation: Only the unresolved change is still in the list.}
-    results: [39, 41, 45, 51, 53, 74, 75, 76, 77, 78]
+    - {step: 47, expectation: "Independent OOXML readback confirms the accepted title, restored second paragraph, and single pending w:ins element."}
+    - {step: 54, expectation: The reopened document displays the accepted title.}
+    - {step: 55, expectation: The reopened document retains the restored second paragraph.}
+    results: [47, 54, 55]
   visual:
-  - {check: Visible retained comment, method: automated, reason: The signed app displays the author and comment after reopening the file.}
+  - {check: Visible retained comment and accepted title, method: automated, reason: OCR verifies the persisted comment and body text after reopening the file.}
   native:
-  - {check: Original-path comment write, method: automated, reason: The case installs the signed plugin and reads the persisted comment and its selection from the actual file.}
+  - {check: Original-path comment and revision write, method: automated, reason: "The signed module writes and independently verifies comments.xml and w:ins on disk."}

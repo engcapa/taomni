@@ -1,9 +1,9 @@
 id: TC-TAOFFICE-101
-title: Word splits and merges mixed-run paragraphs with the keyboard
-description: Use Enter inside a paragraph, merge at the start of the next paragraph, undo the merge, and commit Chinese IME text without an extra split.
+title: WordCraft splits and merges mixed-run paragraphs with the keyboard
+description: Use Enter inside a paragraph, merge at the start of the next paragraph, undo the merge, commit Chinese IME text without an extra split, and verify the following table stays intact.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word, ui-contract]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-KEY-06, UI-INP-06, UI-FOC-02, UI-FBK-03]
 timeout_sec: 280
@@ -18,28 +18,30 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: '[data-testid="taoffice-word-editor"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-edit"]', name: aria-pressed, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', key: Home, macos_key: Meta+ArrowLeft}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: Mod+Home
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: Home, macos_key: Meta+ArrowLeft}
 - press: ArrowRight
 - press: Enter
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: O}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', equals: wner approval is required.}
-- eval_readonly: {expression: window.getSelection().isCollapsed && window.getSelection().anchorOffset === 0}
+- assert_focus_on: *frame
+- assert_wordcraft_paragraph: {index: 2, text: O}
+- assert_wordcraft_paragraph: {index: 3, text: wner approval is required.}
 - press: Backspace
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="2"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', equals: Owner approval is required.}
-- eval_readonly: {expression: window.getSelection().isCollapsed && window.getSelection().anchorOffset === 1}
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', equals: wner approval is required.}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', key: Home, macos_key: Meta+ArrowLeft}
-- compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"]', text: 审批, during_key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="3"][data-location="body"]', equals: 审批wner approval is required.}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"][data-location="table"]', equals: Task}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-structure-status"]', contains: This paragraph cannot be split.}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-index="4"]', equals: Task}
+- assert_focus_on: *frame
+- assert_wordcraft_paragraph: {index: 2, text: Owner approval is required.}
+- press: Mod+z
+- assert_wordcraft_paragraph: {index: 3, text: wner approval is required.}
+- compose_text:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
+    text: 审批
+    during_key: Enter
+- assert_focus_on: *frame
+- assert_wordcraft_paragraph: {index: 3, text: 审批wner approval is required.}
+- assert_wordcraft_state: {table_cells: [['Task', 'Status'], ['Pilot', 'Ready']]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - screenshot: word-paragraphs-browser.png
 - assert_no_runtime_errors: null
@@ -48,23 +50,21 @@ verification:
   requirements:
   - id: enter-backspace-composition
     ui_standard: [UI-KEY-06, UI-INP-06, UI-FOC-02, UI-FBK-03]
-    requirement: Paragraph commands apply to the focused document and protect a composing value and an existing table.
-    actions: [15, 20, 24, 27, 30]
+    requirement: Enter splits the mixed-run paragraph, Backspace rejoins it, Undo restores the split, and Chinese IME composition commits without splitting or corrupting the table.
+    actions: [19, 23, 26, 28]
     checkpoints:
-    - {step: 16, expectation: Enter moves focus to the newly created paragraph.}
-    - {step: 17, expectation: The left paragraph retains its original prefix.}
-    - {step: 18, expectation: The right paragraph keeps the remaining mixed-run text.}
-    - {step: 19, expectation: The caret is at the new paragraph start.}
-    - {step: 22, expectation: Backspace rejoins the texts.}
-    - {step: 23, expectation: The caret returns to the join point.}
-    - {step: 25, expectation: Undo restores the two paragraphs.}
-    - {step: 28, expectation: The IME commit belongs to the same new paragraph.}
-    - {step: 29, expectation: Composing Enter leaves the table directly after that paragraph.}
-    - {step: 31, expectation: The unsupported structural command explains its outcome.}
-    - {step: 32, expectation: The table cell retains its text.}
-    - {step: 33, expectation: The original is untouched before saving.}
-    results: [16, 17, 18, 19, 22, 23, 25, 28, 29, 31, 32, 33]
+    - {step: 20, expectation: The WordCraft editor frame retains keyboard focus after splitting.}
+    - {step: 21, expectation: The left paragraph retains its single-character prefix.}
+    - {step: 22, expectation: The new right paragraph keeps the remaining mixed-run text.}
+    - {step: 24, expectation: Backspace keeps focus in the editor frame.}
+    - {step: 25, expectation: Backspace rejoins the two paragraphs into the original sentence.}
+    - {step: 27, expectation: Undo restores the split paragraph.}
+    - {step: 29, expectation: IME composition leaves focus on the editor frame.}
+    - {step: 30, expectation: The committed Chinese text lands at the start of the split paragraph without an extra split.}
+    - {step: 31, expectation: The following table retains all four cell values.}
+    - {step: 32, expectation: The original file on disk stays byte-identical before saving.}
+    results: [20, 21, 22, 24, 25, 27, 29, 30, 31, 32]
   visual:
-  - {check: Paragraphs and preserved table, method: automated, reason: The case captures the resulting Word editing surface.}
+  - {check: Split paragraphs and preserved table, method: automated, reason: The case captures the rendered WordCraft editing canvas.}
   native:
-  - {check: Signed DOCX round trip, method: external, reason: TC-TAOFFICE-102 checks the paragraphs on disk after reopen.}
+  - {check: Signed DOCX round trip, method: external, reason: TC-TAOFFICE-102 checks the saved split paragraphs on disk after reopen.}
