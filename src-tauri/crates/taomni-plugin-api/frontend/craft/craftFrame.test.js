@@ -138,7 +138,8 @@ it("dispatches macOS Edit Undo/Redo/SelectAll commands to the focused Craft targ
   const input = document.body.appendChild(document.createElement("input"));
   const events = [];
   const record = (target) => (event) => events.push({
-    target, type: event.type, key: event.key, code: event.code, metaKey: event.metaKey, shiftKey: event.shiftKey,
+    target, type: event.type, key: event.key, code: event.code, keyCode: event.keyCode,
+    metaKey: event.metaKey, shiftKey: event.shiftKey,
   });
   canvas.addEventListener("keydown", record("canvas"));
   canvas.addEventListener("keyup", record("canvas"));
@@ -151,12 +152,12 @@ it("dispatches macOS Edit Undo/Redo/SelectAll commands to the focused Craft targ
     expect(dispatchCraftEditCommand(canvas, "redo")).toBe(true);
     expect(dispatchCraftEditCommand(canvas, "unknown")).toBe(false);
     expect(events).toEqual([
-      { target: "canvas", type: "keydown", key: "z", code: "KeyZ", metaKey: true, shiftKey: false },
-      { target: "canvas", type: "keyup", key: "z", code: "KeyZ", metaKey: true, shiftKey: false },
-      { target: "input", type: "keydown", key: "a", code: "KeyA", metaKey: true, shiftKey: false },
-      { target: "input", type: "keyup", key: "a", code: "KeyA", metaKey: true, shiftKey: false },
-      { target: "input", type: "keydown", key: "z", code: "KeyZ", metaKey: true, shiftKey: true },
-      { target: "input", type: "keyup", key: "z", code: "KeyZ", metaKey: true, shiftKey: true },
+      { target: "canvas", type: "keydown", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: false },
+      { target: "canvas", type: "keyup", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: false },
+      { target: "input", type: "keydown", key: "a", code: "KeyA", keyCode: 65, metaKey: true, shiftKey: false },
+      { target: "input", type: "keyup", key: "a", code: "KeyA", keyCode: 65, metaKey: true, shiftKey: false },
+      { target: "input", type: "keydown", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: true },
+      { target: "input", type: "keyup", key: "z", code: "KeyZ", keyCode: 90, metaKey: true, shiftKey: true },
     ]);
   } finally {
     input.remove();

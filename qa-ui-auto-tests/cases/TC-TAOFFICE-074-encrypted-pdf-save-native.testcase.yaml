@@ -35,6 +35,7 @@ steps:
 - click_craft_canvas_text: {name: original-contact-field, contains: Rowan}
 - assert_focus_on: *canvas
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- screenshot: selected-encrypted-contact.png
 - craft_canvas_paste: Protected contact
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/locked-order-form.pdf', sha256: '${fixture.taoffice_locked_form_sha}'}
 - craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
@@ -71,19 +72,19 @@ verification:
     - {step: 26, expectation: Clicking the Contact value focuses its canvas.}
   - id: verified-original-and-password
     ui_standard: [UI-FBK-03, UI-KEY-02, UI-FOC-02, UI-PAT-15]
-    requirement: The platform Save shortcut commits active typing to the original PDF and preserves encryption, the user password and document permissions.
-    actions: [27, 28, 30, 35, 38, 41, 45]
-    results: [29, 31, 32, 33, 34, 42, 43, 47, 48]
+    requirement: Select All and system Paste replace the entire focused Contact field. The platform Save shortcut commits the active field to the original PDF and preserves encryption, the user password and document permissions.
+    actions: [27, 29, 31, 36, 39, 42, 46]
+    results: [30, 32, 33, 34, 35, 43, 44, 48, 49]
     checkpoints:
-    - {step: 29, expectation: Typing preserves the original digest before Save.}
-    - {step: 31, expectation: The host confirms saving the original file.}
-    - {step: 32, expectation: Saving leaves input focus in the PDF editor.}
-    - {step: 33, expectation: "Independent parsing confirms AES-128, the original permission flags, unchanged pages and the new Contact value."}
-    - {step: 34, expectation: The acknowledged original save clears the dirty indicator.}
-    - {step: 42, expectation: The reopened PDF rejects the incorrect password.}
-    - {step: 43, expectation: The failed attempt keeps the canvas hidden.}
-    - {step: 47, expectation: Reopening with the user password shows the saved Contact value.}
-    - {step: 48, expectation: The workflow reports no runtime errors.}
+    - {step: 30, expectation: Typing preserves the original digest before Save.}
+    - {step: 32, expectation: The host confirms saving the original file.}
+    - {step: 33, expectation: Saving leaves input focus in the PDF editor.}
+    - {step: 34, expectation: "Independent parsing confirms the exact Contact value after keyboard selection and paste, AES-128, the original permission flags and unchanged page contents."}
+    - {step: 35, expectation: The acknowledged original save clears the dirty indicator.}
+    - {step: 43, expectation: The reopened PDF rejects the incorrect password.}
+    - {step: 44, expectation: The failed attempt keeps the canvas hidden.}
+    - {step: 48, expectation: Reopening with the user password shows the saved Contact value.}
+    - {step: 49, expectation: The workflow reports no runtime errors.}
   visual:
   - {check: Original and saved Contact values, method: automated, reason: Locate the field and verify the reopened value on the actual canvas.}
   native:

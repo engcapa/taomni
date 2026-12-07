@@ -42,9 +42,9 @@ export function detectCraftInputScripts(text) {
 }
 
 const craftEditChords = {
-  undo: { key: "z", code: "KeyZ", shiftKey: false },
-  redo: { key: "z", code: "KeyZ", shiftKey: true },
-  selectAll: { key: "a", code: "KeyA", shiftKey: false },
+  undo: { key: "z", code: "KeyZ", keyCode: 90, shiftKey: false },
+  redo: { key: "z", code: "KeyZ", keyCode: 90, shiftKey: true },
+  selectAll: { key: "a", code: "KeyA", keyCode: 65, shiftKey: false },
 };
 
 export function dispatchCraftEditCommand(canvas, command) {
@@ -52,9 +52,14 @@ export function dispatchCraftEditCommand(canvas, command) {
   if (!spec || !canvas) return false;
   const active = document.activeElement;
   const target = active && active !== document.body && active !== document.documentElement ? active : canvas;
-  const init = { ...spec, metaKey: true, bubbles: true, cancelable: true };
-  target.dispatchEvent(new KeyboardEvent("keydown", init));
-  target.dispatchEvent(new KeyboardEvent("keyup", init));
+  const { keyCode, ...chord } = spec;
+  const init = { ...chord, metaKey: true, bubbles: true, cancelable: true };
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, init);
+    // eframe's hidden text input treats a zero keyCode as IME input and consumes the keydown.
+    Object.defineProperty(event, "keyCode", { value: keyCode });
+    target.dispatchEvent(event);
+  }
   return true;
 }
 
