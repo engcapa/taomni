@@ -41,11 +41,25 @@ function install(lifecycle: "disabled" | "enabled", owner = { slug, name: "Excel
 beforeEach(() => {
   setLocale("en");
   vi.clearAllMocks();
-  usePluginFrontendStore.setState({ status: "ready", pending: new Set(), records: {}, epochs: {}, attach: () => () => {} });
+  usePluginFrontendStore.setState({ status: "ready", listedSlugs: null, pending: new Set(), records: {}, epochs: {}, attach: () => () => {} });
   useExplorerStore.setState({ tabs: [], activeTabId: null, activeDocumentTabs: {} });
   useDocumentStore.setState({ documents: {}, moduleDrafts: {}, closeRequest: undefined });
 });
 afterEach(cleanup);
+
+it("waits for this document's module lookup before showing an installation prompt", () => {
+  usePluginFrontendStore.setState({ listedSlugs: new Set(["mfa"]) });
+  render(<ModuleDocumentPane viewer={viewer} active />);
+  expect(screen.getByRole("status")).toHaveTextContent("Checking module status…");
+  expect(screen.queryByTestId("document-module-state")).toBeNull();
+
+  act(() => {
+    usePluginFrontendStore.setState({ listedSlugs: new Set(["mfa", slug]) });
+    install("enabled");
+  });
+  expect(screen.getByText("ledger.xlsx")).toBeVisible();
+  expect(screen.queryByTestId("document-module-state")).toBeNull();
+});
 
 it("shows the document owner and lets the user explicitly open the store or system app", async () => {
   render(<ModuleDocumentPane viewer={viewer} active />);

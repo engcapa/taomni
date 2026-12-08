@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-180
 title: Cold start with four enabled Office plugins and load only the first editor used
-description: Restart the native application with four signed modules enabled. Observe cold startup and verify that two distinct Word documents use one signed WASM request.
+description: Restart the native application with four signed modules enabled. Check that first use shows no installation prompt and that two distinct Word documents use one signed WASM request.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, native-boundary, startup]
 fixtures: [reset_db, file_open_files, taoffice_signed_word, taoffice_signed_excel, taoffice_signed_ppt, taoffice_signed_pdf]
-ui_standard: [UI-SRF-01, UI-TAB-03]
+ui_standard: [UI-SRF-01, UI-TAB-03, UI-FBK-04]
 timeout_sec: 600
 steps:
 - open: ${cfg.app.base_url}
@@ -57,6 +57,8 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-word"]'
+- assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"]', equal: 0}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - assert_office_startup: word
 - click: '[data-testid="side-tab-explorer"]'
@@ -70,23 +72,24 @@ verification:
   review: reviewed
   requirements:
   - id: first-use
-    ui_standard: [UI-SRF-01]
-    requirement: Four enabled editors stay unloaded on cold start and only the selected editor loads on first use.
+    ui_standard: [UI-SRF-01, UI-FBK-04]
+    requirement: Four enabled editors stay unloaded on cold start. First use of an installed editor passes from opening to ready without an installation prompt.
     actions: [37, 45]
-    results: [39, 47]
+    results: [39, 47, 49]
     checkpoints:
     - {step: 39, expectation: The relaunched welcome window is interactive with zero Office frames and the new process logged zero signed Office resource requests.}
-    - {step: 47, expectation: "The opened Word document has one editor frame and the native protocol served only Word assets, including the WASM runtime."}
+    - {step: 47, expectation: The installed Word editor has no installation prompt when its pane opens.}
+    - {step: 49, expectation: "The opened Word document has one editor frame and the native protocol served only Word assets, including the WASM runtime."}
   - id: shared-word-runtime
     ui_standard: [UI-SRF-01, UI-TAB-03]
     requirement: Two different Word files open in separate editor frames using one signed WASM request.
-    actions: [49]
-    results: [50, 51, 52, 53]
+    actions: [51]
+    results: [52, 53, 54, 55]
     checkpoints:
-    - {step: 50, expectation: The second Word file is the active document.}
-    - {step: 51, expectation: The second document reaches ready.}
-    - {step: 52, expectation: Both documents stay open.}
-    - {step: 53, expectation: Two Word frames are mounted and the native protocol served the WASM once.}
+    - {step: 52, expectation: The second Word file is the active document.}
+    - {step: 53, expectation: The second document reaches ready.}
+    - {step: 54, expectation: Both documents stay open.}
+    - {step: 55, expectation: Two Word frames are mounted and the native protocol served the WASM once.}
   native:
   - {check: Cold process and installed modules, method: automated, reason: Restart the owned QA process in its existing signed-module profile.}
   visual:

@@ -101,7 +101,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
   const epoch = state.epochs[slug] ?? 0;
   const version = record?.manifest?.version;
   const permitted = record?.manifest?.permissions.includes("fs.readUserFile") === true;
-  const enabled = permitted && state.status === "ready" && !state.pending.has(slug) && record?.lifecycle === "enabled"
+  const enabled = permitted && state.status === "ready" && record?.lifecycle === "enabled"
     && record.manifest?.document?.extensions.includes(extension) === true;
   const [input, setInput] = useState<ModuleDocumentInput>();
   const [error, setError] = useState("");
@@ -349,7 +349,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
     onClick={() => { setError(""); void sftpOpenPath(path).catch((reason) => setError(String(reason))); }}>
     {label("用系统应用打开", "Open in system app")}
   </button>;
-  const loading = state.status === "idle" || state.status === "loading" || state.pending.has(slug);
+  const loading = state.status === "idle" || state.status === "loading";
   const unavailable = record?.lifecycle === "disabled" ? label("已禁用", "is disabled")
     : record?.lifecycle === "enabled" && !permitted ? label("没有读取所选文件的权限", "does not have permission to read the selected file")
     : record?.lifecycle === "enabled" ? label("不支持此扩展名", "does not support this extension")
@@ -378,7 +378,9 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
         ? { ...input, pdfSurface, recoveryOpen: !!recovery, workspaceDocuments }
         : workspaceDocuments ? { ...input, workspaceDocuments } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
-      : loading || enabled ? <span role="status">{label("正在打开文档…", "Opening document…")}</span>
+      : loading || enabled ? <span role="status">{loading
+        ? label("正在读取模块状态…", "Checking module status…")
+        : label("正在打开文档…", "Opening document…")}</span>
       : <div className="module-document-empty" data-testid="document-module-state">
         <FileText aria-hidden="true" />
         <h2>{name}</h2>

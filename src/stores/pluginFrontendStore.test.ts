@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PluginRecord } from "../lib/pluginRegistry";
 import { deferred, moduleRecord } from "../lib/tests/pluginFrontendHarness";
-import { createPluginFrontendStore } from "./pluginFrontendStore";
+import { createPluginFrontendStore, pluginFrontendStatus } from "./pluginFrontendStore";
 
 describe("WebView module registry ownership", () => {
   it("rejects an older enabled snapshot after a newer disable has completed", async () => {
@@ -99,13 +99,39 @@ describe("WebView module registry ownership", () => {
     const detachExplorer = store.getState().attach();
 
     expect(list).toHaveBeenLastCalledWith(undefined);
+    expect(pluginFrontendStatus(store.getState(), "taoffice-excel")).toBe("loading");
+    expect(pluginFrontendStatus(store.getState(), word.slug)).toBe("ready");
     expect(store.getState().epochs).toEqual(before.epochs);
     expect(store.getState().pending.has(word.slug)).toBe(false);
 
     extra.resolve([word]);
     await Promise.resolve();
     expect(store.getState().records[word.slug]).toBe(before.records[word.slug]);
+    expect(pluginFrontendStatus(store.getState(), "taoffice-excel")).toBe("ready");
     detachExplorer();
     detachEditor();
+  });
+
+  it("keeps a newly requested module loading until its absence has been checked", async () => {
+    const current = moduleRecord();
+    const unknown = "taoffice-excel";
+    const extra = deferred<PluginRecord[]>();
+    const list = vi.fn().mockResolvedValueOnce([current]).mockReturnValueOnce(extra.promise);
+    const store = createPluginFrontendStore({ list, subscribe: async () => () => undefined });
+    const detachCurrent = store.getState().attach(current.slug);
+    await vi.waitFor(() => expect(pluginFrontendStatus(store.getState(), current.slug)).toBe("ready"));
+    expect(pluginFrontendStatus(store.getState(), unknown)).toBe("loading");
+
+    const detachExtra = store.getState().attach(unknown);
+    expect(list).toHaveBeenLastCalledWith([current.slug, unknown]);
+    expect(pluginFrontendStatus(store.getState(), unknown)).toBe("loading");
+    expect(pluginFrontendStatus(store.getState(), current.slug)).toBe("ready");
+
+    extra.resolve([current]);
+    await extra.promise;
+    expect(pluginFrontendStatus(store.getState(), unknown)).toBe("ready");
+    expect(store.getState().records[unknown]).toBeUndefined();
+    detachExtra();
+    detachCurrent();
   });
 });
