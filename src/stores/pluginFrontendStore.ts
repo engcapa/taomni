@@ -7,12 +7,20 @@ import { isTauriRuntime } from "../lib/runtime";
 
 export interface PluginFrontendState {
   records: Readonly<Record<string, PluginRecord>>;
+  /** The last successful list's scope. Null means it covered the whole registry. */
+  listedSlugs: ReadonlySet<string> | null;
   epochs: Readonly<Record<string, number>>;
   pending: ReadonlySet<string>;
   status: "idle" | "loading" | "ready" | "failed";
   error: string | null;
   refresh: (slug?: string) => Promise<void>;
   attach: (slug?: string) => () => void;
+}
+
+export function pluginFrontendStatus(state: PluginFrontendState, slug: string): PluginFrontendState["status"] {
+  if (state.status !== "ready") return state.status;
+  if (state.pending.has(slug) || (state.listedSlugs && !state.listedSlugs.has(slug))) return "loading";
+  return "ready";
 }
 
 export interface PluginFrontendServices {
@@ -67,7 +75,7 @@ export function createPluginFrontendStore(services: PluginFrontendServices) {
             enumerable: true,
           });
         }
-        set({ records: next, pending: new Set(), status: "ready", error: null });
+        set({ records: next, listedSlugs: owners ? new Set(owners) : null, pending: new Set(), status: "ready", error: null });
       } catch (error) {
         if (request !== sequence) return;
         set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
@@ -75,7 +83,7 @@ export function createPluginFrontendStore(services: PluginFrontendServices) {
     }
 
     return {
-      records: {}, epochs: {}, pending: new Set(), status: "idle", error: null,
+      records: {}, listedSlugs: null, epochs: {}, pending: new Set(), status: "idle", error: null,
       refresh: (slug) => readRegistry(slug, true),
       attach: (slug = "*") => {
         const first = !interested.has(slug);

@@ -3,7 +3,7 @@ import type { Tab } from "../../types";
 import { useT } from "../../lib/i18n";
 import { loadPluginFrontend, type PluginImporter } from "../../lib/pluginLoader";
 import { createPluginFrontendApi, installPluginFrontendHost, type PluginFrontendApi, type PluginFrontendProps } from "../../lib/pluginFrontendHost";
-import { usePluginFrontendStore } from "../../stores/pluginFrontendStore";
+import { pluginFrontendStatus, usePluginFrontendStore } from "../../stores/pluginFrontendStore";
 import { PluginUnavailablePane } from "./PluginUnavailablePane";
 
 interface LoadedFrontend<Props> {
@@ -36,13 +36,14 @@ export function PluginTabPane<Props extends object = Record<never, never>>({ tab
   const t = useT();
   const slug = tab.plugin?.slug ?? "";
   const state = usePluginFrontendStore();
+  const status = pluginFrontendStatus(state, slug);
   const kind = tab.plugin?.kind ?? "";
   const record = state.records[slug];
   const epoch = state.epochs[slug] ?? 0;
   const [retry, setRetry] = useState(0);
   const [loaded, setLoaded] = useState<LoadedFrontend<PluginFrontendProps & Props> | null>(null);
   const [failure, setFailure] = useState<{ identity: string; error: string } | null>(null);
-  const available = state.status === "ready" && !state.pending.has(slug)
+  const available = status === "ready"
     && record?.lifecycle === "enabled" && Boolean(record.manifest?.entry.frontend)
     && (componentProps !== undefined || Boolean(record.manifest?.tabs.some((entry) => entry.kind === kind)));
   const identity = `${slug}/${record?.manifest?.version}/${epoch}/${retry}`;
@@ -52,7 +53,7 @@ export function PluginTabPane<Props extends object = Record<never, never>>({ tab
     let disposed = false;
     const isCurrent = () => {
       const current = usePluginFrontendStore.getState();
-      return !disposed && current.status === "ready" && !current.pending.has(slug)
+      return !disposed && pluginFrontendStatus(current, slug) === "ready"
         && current.records[slug]?.lifecycle === "enabled"
         && current.records[slug]?.manifest?.version === record.manifest?.version
         && (current.epochs[slug] ?? 0) === epoch;
@@ -79,9 +80,9 @@ export function PluginTabPane<Props extends object = Record<never, never>>({ tab
     </div>
   );
   let content: ReactNode;
-  if (state.status === "failed") {
+  if (status === "failed") {
     content = errorView(state.error ?? t("plugins.loadFailed"));
-  } else if (state.status === "idle" || state.status === "loading" || state.pending.has(slug)) {
+  } else if (status === "idle" || status === "loading") {
     content = <p data-testid="plugin-tab-loading" role="status" className="m-auto p-6 text-ui-body">{t("plugins.loading")}</p>;
   } else if (!available) {
     const reason = record?.lifecycle === "uninstalled" || !record ? "missing" : record.lifecycle !== "enabled" ? "disabled" : "unavailable";
