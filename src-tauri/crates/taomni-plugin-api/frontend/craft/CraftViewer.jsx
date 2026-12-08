@@ -81,7 +81,25 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
     const update = (phase, message = "") => { if (live()) setStatus({ phase, message }); };
-    const timer = setTimeout(() => { if (!opened) update("failed", "Editor startup timed out."); }, 60000);
+    // The sandbox process can die during WASM compilation (e.g. the WebKit
+    // JIT exhausting its allocator on a very large module); no further port
+    // traffic arrives after that. Re-arm on every port message so slow but
+    // progressing startups are not cut off, while a dead sandbox reaches the
+    // failed phase (with Retry) instead of freezing on the opening frame.
+    const openingTimeoutMs = () => {
+      try {
+        const override = Number(view.localStorage.getItem("taomni.craftOpeningTimeoutMs"));
+        return Number.isFinite(override) && override >= 250 && override <= 600000 ? override : 60000;
+      } catch { return 60000; }
+    };
+    let openingTimer;
+    const armOpeningWatchdog = () => {
+      clearTimeout(openingTimer);
+      openingTimer = setTimeout(() => {
+        if (!opened && live()) update("failed", label("编辑器启动超时，编辑器进程可能已退出。", "Editor startup timed out. The editor process may have exited."));
+      }, openingTimeoutMs());
+    };
+    armOpeningWatchdog();
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
@@ -276,8 +294,18 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     }
     async function receive({ data }) {
       if (!live()) return;
+      if (!opened) armOpeningWatchdog();
       try {
         if (data.type === "connected") {
+          // QA diagnostic hook: simulate a sandbox that never finishes
+          // loading (dead process / hung compile) to exercise the watchdog.
+          try {
+            if (view.localStorage.getItem("taomni.craftHangWasm") === "1") {
+              view.localStorage.removeItem("taomni.craftHangWasm");
+              await new Promise((resolve) => setTimeout(resolve, 180000));
+              if (!live()) return;
+            }
+          } catch { /* storage unavailable: proceed without the diagnostic */ }
           const [response, file] = await Promise.all([fetch(asset("./craft-editor.wasm"), { signal: abort.signal }), source.read()]);
           if (!response.ok) throw new Error("Could not read the signed Craft runtime.");
           if (!file.size || file.size > limit) throw new Error("Document size is outside the opening limit.");
@@ -369,7 +397,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           if (live()) port.postMessage({ type: "model", name: data.name, bytes }, bytes ? [bytes] : []);
         } else if (data.type === "opened") {
           opened = true;
-          clearTimeout(timer);
+          clearTimeout(openingTimer);
           if (recovered && writable) guard();
           update(recovered && writable ? "dirty" : "ready");
         } else if (data.type === "edited") {
@@ -456,7 +484,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     el.src = asset("./craft-editor.sandbox.html");
     return () => {
       abort.abort();
-      clearTimeout(timer);
+      clearTimeout(openingTimer);
       view.removeEventListener("message", connect);
       view.removeEventListener("taoffice:craft-edit-command", forwardEditCommand);
       port?.close();
@@ -501,8 +529,23 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
   return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
     style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
     <WorkspaceFileSlot embedded />
-    <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
-      style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex" }}>
+      <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
+        style={{ width: "100%", height: "100%", border: 0 }} />
+      {phase === "failed" && <div data-testid="taoffice-craft-failed" role="alert"
+        style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
+          background: "var(--taomni-bg)", color: "var(--taomni-text)", padding: 16, textAlign: "center" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, maxWidth: 440 }}>
+          <p data-testid="taoffice-craft-status" role="alert" style={{ margin: 0 }}>
+            {message || label("编辑器启动失败。", "The editor failed to start.")}</p>
+          <p style={{ margin: 0, color: "var(--taomni-text-muted)" }}>
+            {label("编辑器进程可能已退出。重试将重新启动编辑器，未保存的界面状态可能丢失。",
+              "The editor process may have exited. Retry restarts the editor; unsaved in-memory state may be lost.")}</p>
+          <Button data-testid="taoffice-craft-retry"
+            onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>
+        </div>
+      </div>}
+    </div>
     {copyOnly && phase !== "opening" && phase !== "failed" && <p data-testid="taoffice-craft-copy-only" role="status"
       className="px-2 py-1" style={{ color: "var(--taomni-warning-text)", background: "var(--taomni-warning-bg)" }}>
       {label("此工作簿包含可能在保存时变化的内容。保存将生成 XLSX 副本，保留原文件。",
@@ -551,13 +594,11 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           onClick={() => setSaveConflict({ source, returnFocus: frame.current })}>
           {label("处理保存冲突…", "Resolve save conflict…")}
         </Button>)}
-    {!conflict && !showConversion && ["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    {!conflict && !showConversion && ["opening", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {phase === "error" && <Button onClick={() => { void session.current?.save(); }}>{zh ? "重试保存" : "Retry save"}</Button>}
       {phase === "error" && source.saveCopy && <Button data-testid="taoffice-craft-copy"
         onClick={() => { void session.current?.saveCopy(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}
-      {phase === "failed" && <Button data-testid="taoffice-craft-retry"
-        onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>}
-      <span data-testid="taoffice-craft-status" role={phase === "error" || phase === "failed" ? "alert" : "status"}>
+      <span data-testid="taoffice-craft-status" role={phase === "error" ? "alert" : "status"}>
         {message || ({ opening: zh ? "正在打开…" : "Opening…", dirty: zh ? "有未保存的更改" : "Unsaved changes",
           saving: zh ? "正在保存…" : "Saving…" })[phase]}</span>
     </div>}

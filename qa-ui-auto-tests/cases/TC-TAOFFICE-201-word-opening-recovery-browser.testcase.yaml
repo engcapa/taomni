@@ -1,0 +1,52 @@
+id: TC-TAOFFICE-201
+title: Word editor startup timeout surfaces a retry instead of freezing opening
+description: Simulate a sandbox that never finishes loading (QA hang hook with a short opening watchdog), verify the failed overlay with retry, then reopen the document cleanly.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-FBK-03, UI-BTN-03, UI-FOC-02]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.craftHangWasm, value: '1'}
+- seed_storage: {key: taomni.craftOpeningTimeoutMs, value: '2000'}
+- reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="failed"]', timeout_sec: 30}
+- assert_visible: '[data-testid="taoffice-craft-failed"]'
+- assert_text: {selector: '[data-testid="taoffice-craft-status"]', contains: timed out}
+- press: {selector: '[data-testid="taoffice-craft-retry"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & owners'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: stuck-opening-recovery
+    ui_standard: [UI-FBK-03, UI-BTN-03, UI-FOC-02]
+    requirement: A sandbox that never finishes startup reaches the failed phase with a visible overlay and message, and Retry restarts the editor to a clean ready document.
+    actions: [15, 19]
+    checkpoints:
+    - {step: 16, expectation: The stuck startup reaches the failed phase instead of freezing on opening.}
+    - {step: 17, expectation: The failure overlay is visible over the editor area.}
+    - {step: 18, expectation: The status text reports the startup timeout.}
+    - {step: 20, expectation: Retry restarts the editor to the ready phase.}
+    - {step: 21, expectation: The reopened document paragraph is intact.}
+    - {step: 22, expectation: The source file bytes are unchanged.}
+    results: [16, 17, 18, 20, 21, 22]
+  visual:
+  - {check: Failed overlay with retry over the editor area, method: automated, reason: 'The case observes the failed phase, overlay, status text, and clean reopen.'}
+  native:
+  - {check: Signed module startup recovery, method: external, reason: TC-TAOFFICE-202 repeats the stuck-startup recovery in the signed native module.}

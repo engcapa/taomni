@@ -18955,6 +18955,10 @@ controls:
     selector: '[data-testid="taoffice-craft-conversion-output"]'
     description: Shows the name of the saved copy.
     kind: display
+  - id: taoffice-craft-failed
+    selector: '[data-testid="taoffice-craft-failed"]'
+    description: Full-editor failure overlay shown when the Craft sandbox dies or startup times out, with the startup message and retry action.
+    kind: display
   - id: taoffice-craft-retry
     selector: '[data-testid="taoffice-craft-retry"]'
     description: Retries opening a file after a Craft startup or import error.

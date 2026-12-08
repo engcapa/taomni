@@ -1,0 +1,60 @@
+id: TC-TAOFFICE-202
+title: Signed Word editor startup timeout surfaces a retry instead of freezing opening
+description: Install the signed Word module, simulate a sandbox that never finishes loading (QA hang hook with a short opening watchdog), verify the failed overlay with retry, then reopen the document cleanly.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-word, craft, ui-contract, native-boundary]
+fixtures: [reset_db, file_open_files, taoffice_signed_word]
+ui_standard: [UI-FBK-03, UI-BTN-03, UI-FOC-02]
+timeout_sec: 420
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.word_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.word_signature}', method: paste}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
+- wait_for: '[data-testid="module-action-enable-taoffice-word"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-word"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-word"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- seed_storage: {key: taomni.craftHangWasm, value: '1'}
+- seed_storage: {key: taomni.craftOpeningTimeoutMs, value: '2000'}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="failed"]', timeout_sec: 30}
+- assert_visible: '[data-testid="taoffice-craft-failed"]'
+- assert_text: {selector: '[data-testid="taoffice-craft-status"]', contains: timed out}
+- press: {selector: '[data-testid="taoffice-craft-retry"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: word-recovered-paragraph, contains: 'Baseline plan & owners'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: stuck-opening-recovery
+    ui_standard: [UI-FBK-03, UI-BTN-03, UI-FOC-02]
+    requirement: A sandbox that never finishes startup reaches the failed phase with a visible overlay and message, and Retry restarts the signed editor to a clean ready document.
+    actions: [23, 27]
+    checkpoints:
+    - {step: 24, expectation: The stuck startup reaches the failed phase instead of freezing on opening.}
+    - {step: 25, expectation: The failure overlay is visible over the editor area.}
+    - {step: 26, expectation: The status text reports the startup timeout.}
+    - {step: 28, expectation: Retry restarts the editor to the ready phase.}
+    - {step: 29, expectation: The reopened document paragraph is painted on the canvas.}
+    - {step: 30, expectation: The source file bytes are unchanged.}
+    results: [24, 25, 26, 28, 29, 30]
+  visual:
+  - {check: Failed overlay with retry over the signed editor, method: automated, reason: 'The case observes the failed phase, overlay, status text, and clean reopen on the signed canvas.'}
+  native:
+  - {check: Signed module startup recovery, method: automated, reason: The signed module reaches the failed phase under the simulated hang and recovers through Retry.}

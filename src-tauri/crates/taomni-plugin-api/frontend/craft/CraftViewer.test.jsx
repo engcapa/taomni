@@ -488,3 +488,48 @@ it("charges identical TTC font payloads only once against the 96 MiB document fo
     unmount();
   }
 });
+
+it("fails a stuck sandbox startup with a visible retry instead of freezing on the opening frame", async () => {
+  localStorage.setItem("taomni.craftOpeningTimeoutMs", "250");
+  try {
+    const source = {
+      extension: "xlsx", name: "ledger.xlsx",
+      read: async () => new Blob(["x"]),
+    };
+    const { container, phase, unmount } = mountViewer(source, GridViewer);
+    expect(phase()).toBe("opening");
+    await waitFor(() => expect(phase()).toBe("failed"), { timeout: 3000 });
+    expect(container.querySelector("[data-testid=taoffice-craft-failed]")).not.toBeNull();
+    expect(container.querySelector("[data-testid=taoffice-craft-status]")?.textContent).toContain("timed out");
+    const failedFrame = container.querySelector("iframe");
+    fireEvent.click(container.querySelector("[data-testid=taoffice-craft-retry]"));
+    expect(phase()).toBe("opening");
+    expect(container.querySelector("iframe")).not.toBe(failedFrame);
+    unmount();
+  } finally {
+    localStorage.removeItem("taomni.craftOpeningTimeoutMs");
+  }
+});
+
+it("re-arms the opening watchdog on sandbox progress messages", async () => {
+  localStorage.setItem("taomni.craftOpeningTimeoutMs", "250");
+  vi.useFakeTimers();
+  try {
+    const source = {
+      extension: "xlsx", name: "ledger.xlsx",
+      read: async () => new Blob(["x"]),
+    };
+    const { phase, receive, unmount } = mountViewer(source, GridViewer);
+    await act(async () => { vi.advanceTimersByTime(100); });
+    expect(phase()).toBe("opening");
+    await receive({ type: "starting" });
+    await act(async () => { vi.advanceTimersByTime(100); });
+    expect(phase()).toBe("opening");
+    await act(async () => { vi.advanceTimersByTime(200); });
+    expect(phase()).toBe("failed");
+    unmount();
+  } finally {
+    vi.useRealTimers();
+    localStorage.removeItem("taomni.craftOpeningTimeoutMs");
+  }
+});

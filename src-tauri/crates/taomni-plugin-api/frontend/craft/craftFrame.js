@@ -262,11 +262,19 @@ export function connectCraft(app, init, fonts) {
           // Host font reads can overlap WASM startup. Register the faces once the
           // engine exposes its bundled fonts and before it opens the document.
           preparedFonts = fonts && loadCraftFonts(data.fontPlan, loadFont);
+          port.postMessage({ type: "starting" });
+          // Liveness heartbeat while the (potentially very large) module
+          // compiles: the host re-arms its opening watchdog on every message,
+          // so a dead sandbox process stops heartbeating and is reported as
+          // failed instead of freezing on the opening frame.
+          const heartbeat = setInterval(() => port.postMessage({ type: "starting" }), 250);
           try {
             await init({ module_or_path: data.wasm });
           } catch (error) {
             finishFontEngine(false);
             throw error;
+          } finally {
+            clearInterval(heartbeat);
           }
         } else if (data.type === "documents") {
           workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];

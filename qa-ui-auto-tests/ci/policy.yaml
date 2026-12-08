@@ -213,6 +213,8 @@ requires_plugin:
   TC-TAOFFICE-198: taoffice-pdf
   TC-TAOFFICE-199: taoffice-pdf
   TC-TAOFFICE-200: taoffice-pdf
+  TC-TAOFFICE-201: taoffice-word
+  TC-TAOFFICE-202: taoffice-word
   TC-UIC-DLG-pdf-password-browser: taoffice-pdf
   TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -742,6 +744,8 @@ cases:
 - TC-TAOFFICE-198
 - TC-TAOFFICE-199
 - TC-TAOFFICE-200
+- TC-TAOFFICE-201
+- TC-TAOFFICE-202
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001
