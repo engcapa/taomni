@@ -1,4 +1,4 @@
-import { usePluginFrontendStore, type PluginFrontendState } from "../../stores/pluginFrontendStore";
+import { pluginFrontendStatus, usePluginFrontendStore, type PluginFrontendState } from "../../stores/pluginFrontendStore";
 import { installPluginFrontendHost } from "../pluginFrontendHost";
 import { loadPluginFrontend } from "../pluginLoader";
 import { officialDocumentFormats } from "./documentFormats";
@@ -21,10 +21,11 @@ type Label = (zh: string, en: string) => string;
 export function officeCreationUnavailable(extension: OfficeCreateExtension, state: PluginFrontendState, label: Label): string | null {
   const { slug, name } = officialDocumentFormats.get(extension)!;
   const record = state.records[slug];
-  if (state.status === "failed") {
+  const status = pluginFrontendStatus(state, slug);
+  if (status === "failed") {
     return label("无法读取模块状态。", "Could not read module status.");
   }
-  if (state.status !== "ready" || state.pending.has(slug)) {
+  if (status !== "ready") {
     return label("正在读取模块状态…", "Checking module status…");
   }
   if (!record?.manifest) {
