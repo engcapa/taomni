@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -22,6 +23,13 @@ def digest(path: Path) -> str:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             value.update(block)
     return value.hexdigest()
+
+
+def liblzma_version(build_identity: str) -> str:
+    match = re.search(r"^xz-(\d+\.\d+\.\d+)-r\d+$", build_identity, re.MULTILINE)
+    if match is None:
+        raise ValueError("Runtime build identity does not record the liblzma version")
+    return match.group(1)
 
 
 def squashfs_offset(image: Path) -> int:
@@ -189,10 +197,11 @@ def main() -> None:
         }
         documentation = {name: (runtime_directory / name).read_bytes() for name in (
             "LICENSE", "build-identity.txt", "source-sha.txt", "source-archive-sha256.txt")}
+        liblzma = liblzma_version(documentation["build-identity.txt"].decode("utf-8"))
         documentation["SOURCE.md"] = ("AppImage/type2-runtime, MIT and the upstream library terms in LICENSE.\n"
             "Source: https://github.com/AppImage/type2-runtime/commit/" + runtime_build["sourceSha"] + "\n"
             "Taomni enables static liblzma in the unmodified upstream SquashFUSE decoder.\n"
-            "liblzma 5.8.4, 0BSD: https://github.com/tukaani-project/xz/tree/v5.8.4\n"
+            f"liblzma {liblzma}, 0BSD: https://github.com/tukaani-project/xz/tree/v{liblzma}\n"
             "Build recipe: scripts/appimage-runtime/ in the matching Taomni source.\n").encode()
         record = dict(repack(args.image, runtime=args.runtime, documentation=documentation),
                       status="passed", runtimeBuild=runtime_build, **identity)
