@@ -6,7 +6,7 @@
   "version": "0.2.3",
   "coreApiVersion": "1",
   "kind": "media",
-  "status": "provisional",
+  "status": "stable",
   "platforms": ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"],
   "entry": { "frontend": "frontend/index.js", "protocol": 1 },
   "document": { "fileKinds": ["image"], "extensions": ["png", "jpg", "jpeg", "heic", "heif", "psd", "cr2", "nef", "arw", "dng"] },
