@@ -37,6 +37,14 @@ fn main() {
     if windows_update_relaunch::handoff_to_desktop() {
         return;
     }
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("JSC_useOMGJIT").is_none() {
+        // WebKitGTK's optimizing Wasm tier can trap in B3 register allocation
+        // while opening Craft documents. Keep the Wasm baseline tier and JS JIT.
+        // SAFETY: The desktop runtime has not started any threads. The WebKit
+        // subprocess must inherit this setting when the first view is created.
+        unsafe { std::env::set_var("JSC_useOMGJIT", "false") };
+    }
     taomni_lib::enable_plugin_watchdog_exec();
     taomni_lib::run();
 }

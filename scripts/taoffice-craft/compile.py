@@ -37,6 +37,9 @@ def compile_editor(app, work):
         raise RuntimeError("Install wasm-bindgen-cli 0.2.129 to match the Craft Cargo.lock")
 
     environment = os.environ.copy()
+    # Limit LLVM inlining and code expansion for the Wasm loaded by each editor.
+    # The native WebView validates and compiles this code on a cold open.
+    environment["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = "s"
     environment["TAOFFICE_UI_FONT"] = str(patch.parent.parent / "fonts" / "DroidSansFallback-CraftUI.ttf")
     locale_pin = source / "craft-i18n.rev"
     if locale_pin.exists():
@@ -59,7 +62,8 @@ def compile_editor(app, work):
     subprocess.run(["cargo", "build", "--locked", "--release", "--target", "wasm32-unknown-unknown",
                     "-p", binary, "--target-dir", str(target)], cwd=source, env=environment, check=True)
     bindings = work / "bindings"
-    subprocess.run(["wasm-bindgen", "--target", "web", "--out-name", "editor", "--out-dir", str(bindings),
+    subprocess.run(["wasm-bindgen", "--target", "web", "--remove-name-section",
+                    "--out-name", "editor", "--out-dir", str(bindings),
                     str(target / "wasm32-unknown-unknown" / "release" / (binary + ".wasm"))], check=True)
 
 

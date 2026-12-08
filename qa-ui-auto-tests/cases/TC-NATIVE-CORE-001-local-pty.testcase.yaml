@@ -1,5 +1,5 @@
 id: TC-NATIVE-CORE-001
-title: Native QA startup opens a local PTY and receives shell output
+title: Native QA startup validates WebAssembly and receives local PTY output
 covers:
 - F1.6
 - F2.1
@@ -8,6 +8,7 @@ tags:
 - smoke
 - p0
 - native-boundary
+- crash-regression
 - terminal
 modes:
 - native
@@ -22,6 +23,11 @@ steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-native-smoke-password
 - wait_for: '[data-testid="welcome-panel"]'
+- eval_readonly:
+    expression: >-
+      WebAssembly.validate(Uint8Array.of(
+      0,97,115,109,1,0,0,0,1,5,1,96,0,1,127,3,2,1,0,
+      7,10,1,6,97,110,115,119,101,114,0,0,10,6,1,4,0,65,42,11))
 - click: '[data-testid="tao-home-local-terminal"]'
 - wait_for: '[data-testid="terminal-pane"]'
 - assert_pattern:
@@ -35,32 +41,39 @@ steps:
     selector: '[data-testid="terminal-pane"]'
     regex: (?m)^QA_NATIVE_SHELL_READY\s*$
     timeout_sec: 15
+- assert_no_runtime_errors: null
 - screenshot: native-shell-ready.png
 verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Native QA startup opens a local PTY and receives shell output：按步骤执行后，所有声明的可观察结果均满足。
+    requirement: The native core WebView validates a small WebAssembly module and the local PTY returns shell output.
     actions:
     - 1
     - 2
-    - 4
-    - 7
+    - 5
     - 8
     - 9
+    - 10
     checkpoints:
     - step: 3
       expectation: '{"wait_for": "[data-testid=\"welcome-panel\"]"}'
-    - step: 5
-      expectation: '{"wait_for": "[data-testid=\"terminal-pane\"]"}'
+    - step: 4
+      expectation: The WebView accepts a valid WebAssembly module.
     - step: 6
+      expectation: '{"wait_for": "[data-testid=\"terminal-pane\"]"}'
+    - step: 7
       expectation: '{"assert_pattern": {"selector": "[data-testid=\"terminal-pane\"]", "regex": "(?m)[$#>%]\\s*$",
         "timeout_sec": 20}}'
-    - step: 10
+    - step: 11
       expectation: '{"assert_pattern": {"selector": "[data-testid=\"terminal-pane\"]", "regex": "(?m)^QA_NATIVE_SHELL_READY\\s*$",
         "timeout_sec": 15}}'
+    - step: 12
+      expectation: The native WebView records no runtime errors.
     results:
-    - 10
+    - 4
+    - 11
+    - 12
   visual:
   - check: 检查截图中关键控件、状态反馈、文本和布局无截断或遮挡；截图需要人工评审。
     method: manual

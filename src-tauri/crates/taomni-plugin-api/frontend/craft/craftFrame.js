@@ -269,7 +269,8 @@ export function connectCraft(app, init, fonts) {
           // failed instead of freezing on the opening frame.
           const heartbeat = setInterval(() => port.postMessage({ type: "starting" }), 250);
           try {
-            await init({ module_or_path: data.wasm });
+            const wasm = data.wasm instanceof Blob ? await data.wasm.arrayBuffer() : data.wasm;
+            await init({ module_or_path: wasm });
           } catch (error) {
             finishFontEngine(false);
             throw error;
