@@ -51,6 +51,7 @@ export interface ModuleDocumentInput {
     platform: AppPlatform;
     readOnly: boolean;
     maxOpenBytes?: number;
+    craftRuntimeScope?: string;
     read: () => Promise<Blob>;
     stageTransferInput?: () => Promise<{ token: string; size: number; release: () => void }>;
     readOriginal?: () => Promise<Blob>;
@@ -193,6 +194,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
       setInput({
         document: {
           name, extension, platform: getAppPlatform(), readOnly, maxOpenBytes: maxBytes, trackDraft,
+          craftRuntimeScope: craftWorkspace && `${slug}/${version}/${epoch}`,
           openDocument: craftWorkspace
             ? async (trigger) => {
               const current = () => {

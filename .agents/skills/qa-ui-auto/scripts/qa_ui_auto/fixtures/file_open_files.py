@@ -71,6 +71,8 @@ def setup(ctx: Any) -> None:
                      "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx", "TC-TAOFFICE-189": "54542_cropped_bitmap.pptx"}
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:
         files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
+    if ctx.case_id == "TC-TAOFFICE-180":
+        files["planning-reading.docx"] = (TAOFFICE_ASSETS / "planning-reading.docx").read_bytes()
     if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182", "TC-TAOFFICE-190", "TC-TAOFFICE-191"}:
         from .craft_system_font import excel_sample, installed_bold_family, installed_family, pdf_sample, sample
         family = installed_family()
@@ -204,7 +206,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-143", "TC-TAOFFICE-144",
         "TC-TAOFFICE-151", "TC-TAOFFICE-152",
         "TC-TAOFFICE-165", "TC-TAOFFICE-168", "TC-TAOFFICE-169", "TC-TAOFFICE-170", "TC-TAOFFICE-171", "TC-TAOFFICE-172", "TC-TAOFFICE-173",
-        "TC-TAOFFICE-192", "TC-TAOFFICE-193",
+        "TC-TAOFFICE-192", "TC-TAOFFICE-193", "TC-TAOFFICE-203",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id == "TC-TAOFFICE-090":

@@ -1,10 +1,11 @@
 id: TC-TAOFFICE-180
 title: Cold start with four enabled Office plugins and load only the first editor used
-description: Restart the native application with signed modules enabled and Vault set to unlock on demand. Observe resource requests before and after opening Word.
+description: Restart the native application with four signed modules enabled. Observe cold startup and verify that two distinct Word documents use one signed WASM request.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, native-boundary, startup]
 fixtures: [reset_db, file_open_files, taoffice_signed_word, taoffice_signed_excel, taoffice_signed_ppt, taoffice_signed_pdf]
+ui_standard: [UI-SRF-01, UI-TAB-03]
 timeout_sec: 600
 steps:
 - open: ${cfg.app.base_url}
@@ -58,17 +59,34 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
 - assert_office_startup: word
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-reading.docx"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="planning-reading.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
+- assert_office_startup: word-shared
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: first-use
+    ui_standard: [UI-SRF-01]
     requirement: Four enabled editors stay unloaded on cold start and only the selected editor loads on first use.
     actions: [37, 45]
     results: [39, 47]
     checkpoints:
     - {step: 39, expectation: The relaunched welcome window is interactive with zero Office frames and the new process logged zero signed Office resource requests.}
     - {step: 47, expectation: "The opened Word document has one editor frame and the native protocol served only Word assets, including the WASM runtime."}
+  - id: shared-word-runtime
+    ui_standard: [UI-SRF-01, UI-TAB-03]
+    requirement: Two different Word files open in separate editor frames using one signed WASM request.
+    actions: [49]
+    results: [50, 51, 52, 53]
+    checkpoints:
+    - {step: 50, expectation: The second Word file is the active document.}
+    - {step: 51, expectation: The second document reaches ready.}
+    - {step: 52, expectation: Both documents stay open.}
+    - {step: 53, expectation: Two Word frames are mounted and the native protocol served the WASM once.}
   native:
   - {check: Cold process and installed modules, method: automated, reason: Restart the owned QA process in its existing signed-module profile.}
   visual:

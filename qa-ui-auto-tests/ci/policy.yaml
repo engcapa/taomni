@@ -36,6 +36,7 @@ smoke:
 - TC-MODULES-102
 - TC-TAOFFICE-001
 - TC-TAOFFICE-009
+- TC-TAOFFICE-203
 - TC-TAOFFICE-033
 - TC-TAOFFICE-034
 - TC-TAOFFICE-039
@@ -215,6 +216,7 @@ requires_plugin:
   TC-TAOFFICE-200: taoffice-pdf
   TC-TAOFFICE-201: taoffice-word
   TC-TAOFFICE-202: taoffice-word
+  TC-TAOFFICE-203: taoffice-excel
   TC-UIC-DLG-pdf-password-browser: taoffice-pdf
   TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -746,6 +748,7 @@ cases:
 - TC-TAOFFICE-200
 - TC-TAOFFICE-201
 - TC-TAOFFICE-202
+- TC-TAOFFICE-203
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001

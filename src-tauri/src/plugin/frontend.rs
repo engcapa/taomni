@@ -5,6 +5,14 @@ use super::*;
 #[derive(Debug, Default)]
 pub(super) struct PackageTrust(Mutex<Option<Arc<verify::InstalledTrust>>>);
 
+pub(super) type TrustCache = HashMap<PathBuf, Arc<PackageTrust>>;
+
+impl PackageTrust {
+    pub(super) fn from_installed(trusted: verify::InstalledTrust) -> Self {
+        Self(Mutex::new(Some(Arc::new(trusted))))
+    }
+}
+
 struct ActivePackage {
     manifest: ModuleManifest,
     directory: PathBuf,

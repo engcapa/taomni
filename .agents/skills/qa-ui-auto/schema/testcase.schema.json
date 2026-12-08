@@ -659,7 +659,7 @@
           "additionalProperties": false
         },
         "assert_craft_ribbon_layout": {"enum": ["wordcraft", "gridcraft", "deckcraft"]},
-        "assert_office_startup": {"enum": ["cold", "word"]},
+        "assert_office_startup": {"enum": ["cold", "word", "word-shared"]},
         "assert_craft_system_font": {"enum": ["wordcraft", "deckcraft", "deckcraft-reopen", "wordcraft-implicit", "wordcraft-local-sample", "gridcraft", "pdfcraft"]},
         "craft_save": {"enum": ["wordcraft", "gridcraft", "deckcraft", "shortcut", "copy"]},
         "craft_edit": {"enum": ["wordcraft", "gridcraft", "deckcraft", "wordcraft-second", "gridcraft-second"]},

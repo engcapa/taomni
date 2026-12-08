@@ -2,6 +2,7 @@ import { documentFonts, scriptFallbackFamilies } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftExport, writeCraftSnapshot } from "./craftSave.js";
 import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
 import { createCraftDrafts } from "./craftDrafts.js";
+import { acquireCraftRuntime } from "./craftRuntime.js";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
 import { DocumentSaveConflict } from "../ui/DocumentSaveConflict.jsx";
@@ -65,7 +66,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
     const abort = new AbortController();
-    let port, releaseDraft, request, pending, writing, exporting, closeSave;
+    let port, runtime, releaseDraft, request, pending, writing, exporting, closeSave;
     let engineState, confirmation;
     let needsConfirmation = false;
     let revision = source.recovered?.revision ?? 0;
@@ -297,6 +298,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
       if (!opened) armOpeningWatchdog();
       try {
         if (data.type === "connected") {
+          if (runtime) return;
           // QA diagnostic hook: simulate a sandbox that never finishes
           // loading (dead process / hung compile) to exercise the watchdog.
           try {
@@ -306,10 +308,10 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
               if (!live()) return;
             }
           } catch { /* storage unavailable: proceed without the diagnostic */ }
-          const [response, file] = await Promise.all([fetch(asset("./craft-editor.wasm"), { signal: abort.signal }), source.read()]);
-          if (!response.ok) throw new Error("Could not read the signed Craft runtime.");
+          runtime = acquireCraftRuntime(view, asset("./craft-editor.wasm"), source.craftRuntimeScope);
+          const [wasm, file] = await Promise.all([runtime.bytes, source.read()]);
           if (!file.size || file.size > limit) throw new Error("Document size is outside the opening limit.");
-          const [wasm, original] = await Promise.all([response.arrayBuffer(), file.arrayBuffer()]);
+          const original = await file.arrayBuffer();
           let bytes = original;
           if (converted) {
             try {
@@ -338,11 +340,13 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [], styles: [] };
           fontRequests = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]
             .flatMap((family) => ["regular", ...fontPlan.styles].map((style) => `${style}:${family}`)));
+          const transfers = [bytes];
+          if (wasm instanceof ArrayBuffer) transfers.push(wasm);
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
             canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
             documents: currentDocuments.current,
-            canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, [wasm, bytes]);
+            canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, transfers);
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }
@@ -449,6 +453,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
         }
       } catch (error) {
         if (!live()) return;
+        if (!opened) runtime?.release();
         settle(false);
         update(opened ? "error" : "failed", error.message ?? String(error));
       }
@@ -484,6 +489,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     el.src = asset("./craft-editor.sandbox.html");
     return () => {
       abort.abort();
+      runtime?.release();
       clearTimeout(openingTimer);
       view.removeEventListener("message", connect);
       view.removeEventListener("taoffice:craft-edit-command", forwardEditCommand);
