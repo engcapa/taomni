@@ -21,6 +21,12 @@
 
 Craft 文档视图可使用 `document.openDocument(trigger)` 请求所属窗口显示系统文件选择器。核心验证所选文件的类型和请求的文档生命周期，按路径打开或激活对应工作区标签。该能力是可选的，模块根据能力是否存在选择桌面或内嵌文件选择流程。TC-TAOFFICE-175～178 验证此入口、同路径激活和保存归属。
 
+Linux 桌面基座在创建第一个 WebKitGTK WebView 前默认关闭 Wasm 的 OMG 优化层，避免 Craft 启动期间 B3 分配失败使 WebProcess 退出。WebAssembly 的基线执行层与 JavaScript JIT 继续启用，`coreApiVersion` 继续使用 1。TC-NATIVE-CORE-001 在纯基座验证 WebAssembly 和本地终端，TC-TAOFFICE-203 验证签名 Excel 的真实画布首次打开和重开。
+
+模块发现、启用及刷新产生的完整验签结果供当前版本的资源读取复用。每次读取都核对实际返回字节的签名哈希，并在返回前检查模块仍启用且版本与验证快照匹配。TC-MODULES-018 验证已启用模块的资源篡改被拒绝，恢复签名原字节后可以重试。
+
+Craft 文档源可携带 `craftRuntimeScope`，将不可变 Wasm 绑定到当前窗口中的模块版本与激活代次。Word、Excel 和 PPT 各自的文档 iframe 使用自己的引擎实例，共享激活范围内首次从签名协议取得的 Wasm Blob。最后一个文档退出后释放引用。没有该字段的宿主按文档读取签名 Wasm。TC-TAOFFICE-180 核对两份 Word 文档和一条 Wasm 资源读取记录。
+
 Word 和 PPT 的桌面文档视图可调用 `document.readSystemFont(family, style?)`。样式为 `regular`、`bold`、`italic` 或 `boldItalic`，省略时选择常规字面。核心按系统字体族匹配，字体集合只返回所选字面。请求样式无对应字面时返回空缓冲区，引擎沿用已有回退。沙盒仅能请求当前文件和其文字脚本的字体计划所列的字面。TC-TAOFFICE-181/182 核对签名引擎注册的系统粗体和缺失字体反馈。
 
 查看器仅向已启用且持有 `fs.readUserFile` 的渲染器传入当前文件的读取操作。核心按当前清单版本与实际扩展名重新检查权限，并拒绝读取应用的配置、数据和缓存目录。关闭文件或停用模块会释放已打开的媒体流。发布器通过 `documentPermissions` 传递文档权限，使旧核心可以继续读取目录中的其他模块。核心逐包验证文档声明和权限。

@@ -44,8 +44,12 @@ def step_reload_window(ctx: StepContext, args: Any) -> None:
     # after setTimeout(location.reload) can return before navigation starts.
     # Recovery and startup-error pages intentionally do not render Welcome, so
     # wait for the application root rather than one normal-workspace route.
+    args = args or {}
+    timeout_sec = args.get("timeout_sec", 60)
+    if isinstance(timeout_sec, bool) or not isinstance(timeout_sec, (int, float)) or timeout_sec <= 0:
+        raise StepError("reload_window: timeout_sec must be a positive number")
     ctx.page.reload(wait_until="domcontentloaded")  # type: ignore[attr-defined]
     try:
-        ctx.page.wait_for_selector((args or {}).get("ready_selector", "#root > *"), state="attached", timeout=30_000)  # type: ignore[attr-defined]
+        ctx.page.wait_for_selector(args.get("ready_selector", "#root > *"), state="attached", timeout=float(timeout_sec) * 1000)  # type: ignore[attr-defined]
     except Exception as e:  # noqa: BLE001
         raise StepError(f"reload_window: page did not come back up ({e})") from e

@@ -1,16 +1,50 @@
 id: TC-TAOFFICE-083
 title: PowerPoint recovers a retained slide and speaker notes draft
-description: Keep the unsaved changes, close the document, and resume the draft through the presentation ribbon.
+description: Edit speaker notes and duplicate Slide 2 in DeckCraft, retain the draft on close, reload the application, verify recovery dialog focus, resume the draft, and confirm saved PPTX preserves both slides, notes, and embedded chart.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-ppt, ui-contract]
+tags: [file-open, taoffice, taoffice-ppt, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
-timeout_sec: 270
+timeout_sec: 260
 steps:
+- set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- press: Escape
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Last Slide, delay_ms: 20}
+- press: Enter
+- assert_deckcraft_slide: {count: 2, selected: 2, texts: [Delivery appendix]}
+- dblclick: {selector: *frame, position: {x: 430, y: 665}}
+- press: Mod+a
+- type: Retained speaker notes
+- assert_deckcraft_slide: {notes: Retained speaker notes}
+- click: {selector: *frame, position: {x: 123, y: 175}}
+- press: Escape
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Last Slide, delay_ms: 20}
+- press: Enter
+- press: Mod+d
+- assert_deckcraft_slide: {count: 3, selected: 3, notes: Retained speaker notes, texts: [Delivery appendix]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
+- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
@@ -18,46 +52,46 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
-- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: Speaker notes from the retained draft}
-- press: {selector: '[data-testid="taoffice-ppt-move-slide-down"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-position"]', equals: Slide 2 of 2}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- assert_focus_on: '[data-testid="viewer-close-cancel"]'
-- press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt"]', state: detached}
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: '[data-testid="document-draft-recovery"]'
+- wait_for: {selector: '[data-testid="document-draft-recovery"]', timeout_sec: 30}
+- assert_text: {selector: '[data-testid="document-draft-recovery"]', contains: ppt-review.pptx}
 - assert_focus_on: '[data-testid="document-draft-preview"]'
-- press: Escape
-- wait_for: {selector: '[data-testid="document-draft-recovery"]', state: detached}
-- press: {selector: '[data-testid="taoffice-document-open-drafts"]', key: Enter}
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
-- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Speaker notes from the retained draft'"}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- assert_deckcraft_slide: {count: 3, notes: Retained speaker notes}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 3
+    slides:
+    - index: 3
+      notes: [Retained speaker notes]
+      node_counts:
+      - {xpath: './/a:graphicData[@uri="http://schemas.openxmlformats.org/drawingml/2006/chart"]', count: 1}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: recover-presentation
+  - id: ppt-draft-retain-and-recover
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
-    requirement: Retaining edits preserves the original and recovers the changed slide order and notes as an unsaved draft.
-    actions: [12, 13, 15, 17, 21, 24, 26, 27, 30]
+    requirement: Retaining edited speaker notes and a duplicated slide keeps the original PPTX intact across reload, focuses preview in the recovery dialog, resumes the dirty draft, and saves the recovered presentation cleanly.
+    actions: [15, 17, 21, 22, 23, 25, 27, 30, 34, 36, 38, 44, 48, 51]
+    results: [20, 31, 32, 33, 35, 37, 45, 46, 47, 49, 50, 52, 53]
     checkpoints:
-    - {step: 14, expectation: The moved slide keeps its selection.}
-    - {step: 16, expectation: The close dialog focuses Cancel.}
-    - {step: 19, expectation: Keeping the draft preserves the original bytes.}
-    - {step: 23, expectation: The recovery dialog starts on the read-only action.}
-    - {step: 25, expectation: Escape closes the dialog.}
-    - {step: 28, expectation: The recovered document is unsaved.}
-    - {step: 29, expectation: The reordered first slide is rendered.}
-    - {step: 31, expectation: The moved slide keeps its edited notes.}
-    results: [14, 16, 19, 23, 25, 28, 29, 31]
+    - {step: 20, expectation: Slide 2 Delivery appendix is selected.}
+    - {step: 31, expectation: Duplicating Slide 2 creates Slide 3 with Retained speaker notes.}
+    - {step: 32, expectation: Editing notes and duplicating marks the presentation dirty.}
+    - {step: 33, expectation: Original ppt-review.pptx retains its initial digest.}
+    - {step: 35, expectation: Close confirmation focuses Cancel.}
+    - {step: 37, expectation: Keeping the draft closes the DeckCraft editor cleanly.}
+    - {step: 45, expectation: Reopening after reload displays the draft recovery dialog.}
+    - {step: 46, expectation: Recovery dialog identifies ppt-review.pptx.}
+    - {step: 47, expectation: Recovery dialog focuses read-only preview.}
+    - {step: 49, expectation: Resuming reopens DeckCraft in the dirty state.}
+    - {step: 50, expectation: Resumed presentation retains all 3 slides and Retained speaker notes.}
+    - {step: 52, expectation: Saving commits the resumed presentation.}
+    - {step: 53, expectation: "Saved PPTX contains 3 slides, Retained speaker notes, and the preserved chart."}
   visual:
-  - {check: Recovery prompt and slide preview, method: automated, reason: The case reads the active action and the first slide.}
+  - {check: "Draft recovery dialog and resumed slide state", method: automated, reason: "Automated focus and DeckCraft assertions verify recovery dialog focus and resumed notes."}
   native:
-  - {check: Restart and original path writeback, method: external, reason: TC-TAOFFICE-084 exercises the installed plugin.}
+  - {check: "Signed native restart recovery and backup restore", method: external, reason: "TC-TAOFFICE-084 verifies cross-restart draft recovery and version-history restore in the signed native module."}

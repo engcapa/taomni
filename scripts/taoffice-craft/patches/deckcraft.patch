@@ -3522,10 +3522,10 @@ index 2b0f80b..3510e89 100644
  /// A language the UI can be shown in: English, or an offered language whose catalogs are embedded.
  #[derive(Clone, Copy)]
 diff --git a/crates/ui-egui/src/i18n/tests.rs b/crates/ui-egui/src/i18n/tests.rs
-index 15fcb6d..45f79f3 100644
+index 15fcb6d..8251af2 100644
 --- a/crates/ui-egui/src/i18n/tests.rs
 +++ b/crates/ui-egui/src/i18n/tests.rs
-@@ -166,6 +166,75 @@ fn switching_to_german_translates_the_interface_and_back() {
+@@ -166,6 +166,79 @@ fn switching_to_german_translates_the_interface_and_back() {
      h.get_by_value("Slide 1 of 1");
  }
  
@@ -3577,6 +3577,10 @@ index 15fcb6d..45f79f3 100644
 +        h.get_by_role_and_label(Role::Button, add_anim);
 +        h.get_by_role_and_label(Role::Button, play_all);
 +        h.state_mut().run("view.pane", json!({"pane": null})).unwrap();
++
++        h.state_mut().run("view.tab", json!({"tab": "View"})).unwrap();
++        h.run_steps(3);
++        h.get_by_role_and_label(Role::Button, if code == "zh-hans" { "幻灯片母版" } else { "投影片母片" });
 +
 +        h.state_mut().run("view.slideMaster", json!({})).unwrap();
 +        h.state_mut().run("view.tab", json!({"tab": "Slide Master"})).unwrap();
@@ -4479,7 +4483,7 @@ index c7815a7..175a232 100644
      });
  }
 diff --git a/crates/ui-egui/src/ribbon/view.rs b/crates/ui-egui/src/ribbon/view.rs
-index faf252c..62abcb0 100644
+index faf252c..8cbe4ec 100644
 --- a/crates/ui-egui/src/ribbon/view.rs
 +++ b/crates/ui-egui/src/ribbon/view.rs
 @@ -19,7 +19,7 @@ pub(crate) struct ZoomPick {
@@ -4491,16 +4495,26 @@ index faf252c..62abcb0 100644
          for (icon, id) in [
              (Icon::ViewNormal, "view.normal"),
              (Icon::ViewOutline, "view.outline"),
-@@ -30,14 +30,14 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+@@ -30,14 +30,20 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
          }
          Button::command("view.reading").icon(Icon::ViewReading.id()).arrangement(Arrangement::Stacked).show(ui);
      });
 -    row.group(RibbonGroup::new("masters", "Master Views", Icon::SlideMaster.id().into()), |ui| {
+-        for (icon, id) in
+-            [(Icon::SlideMaster, "view.slideMaster"), (Icon::HandoutMaster, "view.handoutMaster"), (Icon::NotesMaster, "view.notesMaster")]
+-        {
+-            ToggleButton::command(CommandRef::with_params(id, json!({"toggle": true}))).icon(icon.id()).arrangement(Arrangement::Stacked).show(ui);
 +    row.group(RibbonGroup::new("masters", tl!("Master Views"), Icon::SlideMaster.id().into()), |ui| {
-         for (icon, id) in
-             [(Icon::SlideMaster, "view.slideMaster"), (Icon::HandoutMaster, "view.handoutMaster"), (Icon::NotesMaster, "view.notesMaster")]
-         {
-             ToggleButton::command(CommandRef::with_params(id, json!({"toggle": true}))).icon(icon.id()).arrangement(Arrangement::Stacked).show(ui);
++        for (icon, id, label) in [
++            (Icon::SlideMaster, "view.slideMaster", "Slide Master"),
++            (Icon::HandoutMaster, "view.handoutMaster", "Handout Master"),
++            (Icon::NotesMaster, "view.notesMaster", "Notes Master"),
++        ] {
++            ToggleButton::command(CommandRef::with_params(id, json!({"toggle": true})))
++                .label(crate::i18n::t_flat(label))
++                .icon(icon.id())
++                .arrangement(Arrangement::Stacked)
++                .show(ui);
          }
      });
 -    row.group(RibbonGroup::new("show", "Show", Icon::Gridlines.id().into()), |ui| {
@@ -4508,7 +4522,7 @@ index faf252c..62abcb0 100644
          Stack::new().show(ui, |ui, _| {
              Checkbox::new(Bind::given(app.ui.ruler)).command("view.ruler").label(tl!("Ruler")).show(ui);
              Checkbox::new(Bind::given(app.ui.gridlines)).command("view.gridlines").label(tl!("Gridlines")).show(ui);
-@@ -50,7 +50,7 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+@@ -50,7 +56,7 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
              .show(ui);
          ToggleButton::command("view.notes").icon(Icon::Notes.id()).arrangement(Arrangement::Stacked).show(ui);
      });
@@ -4517,7 +4531,7 @@ index faf252c..62abcb0 100644
          let mut entries: Vec<Entry<Option<u16>>> =
              [400, 200, 150, 100, 75, 66, 50, 33].into_iter().map(|pct| Entry::new(Some(pct), format!("{pct}%"))).collect();
          entries.push(Entry::new(None, tl!("Fit")));
-@@ -76,7 +76,7 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+@@ -76,7 +82,7 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
              .arrangement(Arrangement::Stacked)
              .show(ui);
      });
@@ -4526,7 +4540,7 @@ index faf252c..62abcb0 100644
          ToggleButton::command("view.newWindow")
              .icon(Icon::NewWindow.id())
              .arrangement(Arrangement::Stacked)
-@@ -84,7 +84,7 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+@@ -84,7 +90,7 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
              .tooltip(TooltipSpec::new(tl!("Open another window on this presentation")))
              .show(ui);
      });

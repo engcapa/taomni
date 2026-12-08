@@ -71,6 +71,8 @@ def setup(ctx: Any) -> None:
                      "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx", "TC-TAOFFICE-189": "54542_cropped_bitmap.pptx"}
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:
         files["VariousPictures.docx"] = (TAOFFICE_ASSETS / "VariousPictures.docx").read_bytes()
+    if ctx.case_id == "TC-TAOFFICE-180":
+        files["planning-reading.docx"] = (TAOFFICE_ASSETS / "planning-reading.docx").read_bytes()
     if ctx.case_id in {"TC-TAOFFICE-181", "TC-TAOFFICE-182", "TC-TAOFFICE-190", "TC-TAOFFICE-191"}:
         from .craft_system_font import excel_sample, installed_bold_family, installed_family, pdf_sample, sample
         family = installed_family()
@@ -204,7 +206,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-143", "TC-TAOFFICE-144",
         "TC-TAOFFICE-151", "TC-TAOFFICE-152",
         "TC-TAOFFICE-165", "TC-TAOFFICE-168", "TC-TAOFFICE-169", "TC-TAOFFICE-170", "TC-TAOFFICE-171", "TC-TAOFFICE-172", "TC-TAOFFICE-173",
-        "TC-UIC-DLG-excel-find-browser", "TC-UIC-DLG-excel-find-native",
+        "TC-TAOFFICE-192", "TC-TAOFFICE-193", "TC-TAOFFICE-203",
     }:
         files.update(workbook_fixtures(TAOFFICE_ASSETS, ctx.values))
     if ctx.case_id == "TC-TAOFFICE-090":
@@ -226,8 +228,7 @@ def setup(ctx: Any) -> None:
         ctx.values["taoffice_sales_sha"] = hashlib.sha256(files["sales-analysis.xlsx"]).hexdigest()
     if ctx.case_id in {
         "TC-TAOFFICE-017", "TC-TAOFFICE-018", "TC-TAOFFICE-065", "TC-TAOFFICE-079", "TC-TAOFFICE-091",
-        "TC-TAOFFICE-099", "TC-TAOFFICE-100", "TC-UIC-DLG-pdf-protection-native",
-        "TC-UIC-DLG-pdf-split-browser", "TC-UIC-DLG-pdf-split-native",
+        "TC-TAOFFICE-099", "TC-TAOFFICE-100", "TC-TAOFFICE-198", "TC-TAOFFICE-199", "TC-TAOFFICE-200",
     }:
         files["order-form.pdf"] = (TAOFFICE_ASSETS / "order-form.pdf").read_bytes()
         ctx.values["taoffice_pdf_form_sha"] = hashlib.sha256(files["order-form.pdf"]).hexdigest()
@@ -242,6 +243,7 @@ def setup(ctx: Any) -> None:
         "TC-TAOFFICE-067", "TC-TAOFFICE-101", "TC-TAOFFICE-102", "TC-TAOFFICE-103", "TC-TAOFFICE-104",
         "TC-TAOFFICE-111", "TC-TAOFFICE-112", "TC-TAOFFICE-113", "TC-TAOFFICE-114",
         "TC-TAOFFICE-124", "TC-TAOFFICE-125", "TC-TAOFFICE-163", "TC-TAOFFICE-164", "TC-TAOFFICE-183",
+        "TC-TAOFFICE-201", "TC-TAOFFICE-202",
     }:
         files["planning-notes.docx"] = (TAOFFICE_ASSETS / "planning-notes.docx").read_bytes()
         files["damaged.docx"] = b"This is not a Word document."
@@ -340,15 +342,13 @@ def setup(ctx: Any) -> None:
                        "TC-TAOFFICE-083", "TC-TAOFFICE-084", "TC-TAOFFICE-085", "TC-TAOFFICE-086",
                        "TC-TAOFFICE-087", "TC-TAOFFICE-088", "TC-TAOFFICE-095", "TC-TAOFFICE-096",
                        "TC-TAOFFICE-141", "TC-TAOFFICE-142",
-                       "TC-UIC-DLG-ppt-slide-show-browser", "TC-UIC-DLG-ppt-picture-align-browser",
-                       "TC-UIC-DLG-ppt-picture-align-native",
-                       "TC-UIC-DLG-ppt-slide-show-native"}:
+                       "TC-TAOFFICE-194", "TC-TAOFFICE-195",
+                       "TC-TAOFFICE-196", "TC-TAOFFICE-197"}:
         data = (TAOFFICE_ASSETS / "ppt-review.pptx").read_bytes()
         files["ppt-review.pptx"] = data
         files["ppt-damaged.pptx"] = b"This is not a PowerPoint package."
         ctx.values["taoffice_ppt_sha"] = hashlib.sha256(data).hexdigest()
-    if ctx.case_id in {"TC-TAOFFICE-095", "TC-TAOFFICE-096", "TC-UIC-DLG-ppt-picture-align-browser",
-                       "TC-UIC-DLG-ppt-picture-align-native"}:
+    if ctx.case_id in {"TC-TAOFFICE-095", "TC-TAOFFICE-096", "TC-TAOFFICE-196", "TC-TAOFFICE-197"}:
         picture = TAOFFICE_ASSETS / "ppt-insert-picture.png"
         files[picture.name] = picture.read_bytes()
         ctx.values["taoffice_ppt_picture_input"] = str(picture.resolve())

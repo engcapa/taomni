@@ -7,8 +7,8 @@ from .steps import StepError
 
 
 def observe(ctx, expected):
-    if expected not in {"cold", "word"}:
-        raise StepError("Expected cold start or first Word activation")
+    if expected not in {"cold", "word", "word-shared"}:
+        raise StepError("Expected cold start, first Word activation, or a shared Word runtime")
     if getattr(ctx, "dry_run", False):
         return "dry-run Office first-use evidence"
     state = ctx.session.execute("""const resources = performance.getEntriesByType('resource')
@@ -41,8 +41,10 @@ def observe(ctx, expected):
         if state["editors"] or loaded:
             raise StepError(f"Enabled but unused editors loaded on cold startup: {state}")
     else:
-        if (state["editors"] != ["WordCraft"] or not loaded
+        frames = 2 if expected == "word-shared" else 1
+        wasm_requests = sum(row.endswith("/craft-editor.wasm") for row in loaded)
+        if (state["editors"] != ["WordCraft"] * frames
                 or any(not row.startswith("served taoffice-word/") for row in loaded)
-                or not any(row.endswith("/craft-editor.wasm") for row in loaded)):
-            raise StepError(f"Expected only the first-use Word runtime: {state}")
+                or wasm_requests != 1):
+            raise StepError(f"Expected {frames} Word editor frames and one signed WASM request: {state}")
     return f"{expected}: observed {len(loaded)} Office resources and {len(state['editors'])} editors"

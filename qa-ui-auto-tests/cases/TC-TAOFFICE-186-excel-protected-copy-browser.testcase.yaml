@@ -42,8 +42,17 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_text: {selector: '[data-testid="taoffice-craft-copy-only"]', contains: Save creates an XLSX copy}
 - click: '[data-testid="taoffice-craft"] iframe'
+- assert_gridcraft_state: {message_text: macros (VBA project) were kept but not executed}
 - press: Escape
-- press: q
+- click: '[data-testid="taoffice-craft"] iframe'
+- press: Mod+Home
+- press: Mod+Home
+- press: ArrowDown
+- assert_gridcraft_state: {active_cell: A2}
+- press: F2
+- assert_gridcraft_editor: {cell: A2, text: ''}
+- type: q
+- assert_gridcraft_editor: {cell: A2, text: q}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_download:
@@ -79,13 +88,16 @@ verification:
   - id: embedded-vba-copy
     ui_standard: [UI-FBK-02, UI-DLG-09]
     requirement: Saving on close detects the VBA project by package contents and writes a separate workbook.
-    actions: [23, 27, 28, 30, 31]
-    results: [25, 31, 32, 33]
+    actions: [23, 31, 32, 39, 40]
+    results: [25, 27, 33, 37, 40, 41, 42]
     checkpoints:
     - {step: 25, expectation: The workbook with an XLSX name receives the copy-only notice.}
-    - {step: 31, expectation: The downloaded copy contains the active cell edit.}
-    - {step: 32, expectation: The workbook closes after publishing the copy.}
-    - {step: 33, expectation: The source with the VBA project keeps its input checksum.}
+    - {step: 27, expectation: 'GridCraft warns that the VBA project was kept but not executed, and the warning is dismissed before editing.'}
+    - {step: 33, expectation: Mod+Home then ArrowDown lands the active cell on A2.}
+    - {step: 37, expectation: The active cell editor holds the uncommitted edit.}
+    - {step: 40, expectation: The downloaded copy contains the active cell edit.}
+    - {step: 41, expectation: The workbook closes after publishing the copy.}
+    - {step: 42, expectation: The source with the VBA project keeps its input checksum.}
   visual:
   - {check: Workbook copy notice and close decision, method: automated, reason: The case reads the live notice and checks the initial dialog focus.}
   native:

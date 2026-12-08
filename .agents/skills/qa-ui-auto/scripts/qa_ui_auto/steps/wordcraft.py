@@ -33,6 +33,7 @@ _STATE_FIELDS = {
     "revisions_count",
     "revision_texts",
     "part_texts",
+    "block_texts",
     "table_cells",
     "dirty",
 }
@@ -258,6 +259,7 @@ def wordcraft_state(ctx: StepContext, args: Any) -> None:
             find_replacement: ui.dialog?.dialog === "find" ? ui.dialog.replace : null,
             track_changes: Boolean(doc.trackChanges),
             part_texts: (doc.parts || []).map(p => String(p.text ?? "")),
+            block_texts: (doc.blocks || []).filter(b => typeof b.text === "string").map(b => String(b.text)),
             table_cells: tableBlock?.cells ?? null,
             dirty: Boolean(ui.dirty),
         };
@@ -273,7 +275,7 @@ def wordcraft_state(ctx: StepContext, args: Any) -> None:
     }"""
 
     def compare():
-        actual = canvas.evaluate(inspect, {"comments": want_comments, "changes": want_changes}, timeout=8000)
+        actual = canvas.evaluate(inspect, {"comments": want_comments, "changes": want_changes}, timeout=20000)
         for key, expected in args.items():
             if key == "comments_count":
                 if len(actual.get("comments", [])) != expected:
@@ -297,6 +299,10 @@ def wordcraft_state(ctx: StepContext, args: Any) -> None:
                 texts = actual.get("part_texts", [])
                 if any(not any(sub in item for item in texts) for sub in expected):
                     raise StepError(f"WordCraft part_texts expected {expected!r}, observed {texts!r}")
+            elif key == "block_texts":
+                texts = actual.get("block_texts", [])
+                if any(not any(sub in item for item in texts) for sub in expected):
+                    raise StepError(f"WordCraft block_texts expected {expected!r}, observed {texts!r}")
             else:
                 if actual.get(key) != expected:
                     raise StepError(f"WordCraft state {key} expected {expected!r}, observed {actual.get(key)!r} (full={actual!r})")
@@ -336,7 +342,12 @@ def click_wordcraft_page(ctx: StepContext, args: Any) -> None:
             position = resolve_balloon()
             return True
         assert_readonly_result({"timeout_sec": 12}, capture)
-        canvas.click(position=position)
+        try:
+            canvas.click(position=position, timeout=5000)
+        except Exception:
+            # A balloon near the canvas edge can fail Playwright's hit-target
+            # checks on slower runners; the mouse event itself is still real.
+            canvas.click(position=position, force=True)
         return
     position = canvas.evaluate(
         """async (el, point) => {

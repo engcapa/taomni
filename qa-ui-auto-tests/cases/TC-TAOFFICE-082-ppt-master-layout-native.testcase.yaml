@@ -1,104 +1,88 @@
 id: TC-TAOFFICE-082
 title: PowerPoint applies a compatible layout from Slide Master
-description: Apply the registered layout to the original PPTX and reopen the signed module to verify the slide and its notes.
+description: Install the signed PowerPoint module, enter and exit Slide Master view, apply Board report from the Home Layout gallery with Undo and Redo, save in place, verify slideLayout2.xml on disk, and reopen cleanly.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
+tags: [file-open, taoffice, taoffice-ppt, craft, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-PAT-15, UI-FBK-03]
-timeout_sec: 330
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-03]
+timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-ppt-ribbon-tab-design"]'
-- assert_visible: '[data-testid="taoffice-ppt-ribbon-tab-design"][aria-selected="true"]'
-- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-master-layout"]'
-- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout1.xml"]'
-- assert_disabled: '[data-testid="taoffice-ppt-master-apply"]'
-- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-master-controls select').options[2].disabled"}
-- press: {selector: '[data-testid="taoffice-ppt-master-layout"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-master-open"]'
-- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
-- select_option: {selector: '[data-testid="taoffice-ppt-master-layout"]', value: ppt/slideLayouts/slideLayout2.xml}
-- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout2.xml"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-master-preview"] [data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-master-apply"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-master-open"]'
-- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
+- craft_canvas_paste: Slide Master
+- craft_canvas_keys: {keys: [Enter]}
+- assert_craft_canvas_text: {name: ppt-master-open, contains: Close Master View}
+- craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
+- craft_canvas_paste: Close Master View
+- craft_canvas_keys: {keys: [Enter]}
+- click_craft_canvas_text: {name: ppt-home-layout, contains: Layout, region: {x: 0, y: 28, width: 380, height: 115}}
+- click_craft_canvas_text: {name: ppt-layout-board, contains: Board report}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- craft_canvas_keys: {keys: [Control+Shift+z], macos_keys: [Meta+Shift+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-master-layout.pptx', sha256: '${fixture.taoffice_master_ppt_sha}'}
-- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- craft_save: shortcut
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: ppt-master-layout.pptx
+    slide_count: 2
+    attributes:
+    - {part: ppt/slides/_rels/slide1.xml.rels, xpath: './/rel:Relationship[@Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout"]', name: Target, value: '../slideLayouts/slideLayout2.xml'}
+    slides:
+    - index: 1
+      xml:
+      - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-master-layout.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-design"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout1.xml"]'
-- press: {selector: '[data-testid="taoffice-ppt-master-exit"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-next"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Delivery appendix"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-master-open"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-ppt-master-layout"][data-layout="ppt/slideLayouts/slideLayout2.xml"]'
-- press: {selector: '[data-testid="taoffice-ppt-master-exit"]', key: Enter}
-- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Keep the appendix chart and its data.'"}
-- screenshot: saved-master-layout.png
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: ppt-master-reopen, contains: Quarterly review}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: master-layout
-    ui_standard: [UI-TAB-02, UI-SEL-01, UI-BTN-03, UI-FOC-02, UI-PAT-15]
-    requirement: The Design ribbon reaches registered slide layouts and returns focus after applying a compatible choice.
-    actions: [23, 26, 31, 34, 37]
+  - id: native-ppt-master-layout-roundtrip
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-03]
+    requirement: Signed native DeckCraft opens and closes Slide Master view, applies Board report from Home Layout with Undo/Redo, writes slideLayout2.xml relationship in place, and reopens cleanly.
+    actions: [22, 23, 24, 25, 27, 28, 29, 30, 31, 33, 35, 38, 41, 44]
+    results: [26, 32, 34, 36, 37, 39, 40, 42, 45, 46]
     checkpoints:
-    - {step: 24, expectation: The Design ribbon tab has keyboard focus.}
-    - {step: 25, expectation: The Design ribbon is selected.}
-    - {step: 27, expectation: Focus moves to the layout selector.}
-    - {step: 28, expectation: The existing layout is selected.}
-    - {step: 29, expectation: The current layout cannot be applied again.}
-    - {step: 30, expectation: The incompatible layout is disabled.}
-    - {step: 32, expectation: Escape returns focus to Slide Master.}
-    - {step: 35, expectation: The selected layout is visible before applying.}
-    - {step: 36, expectation: The master workspace renders the selected slide with the proposed layout.}
-    - {step: 38, expectation: Apply returns focus to Slide Master.}
-    - {step: 39, expectation: The layout change marks the document unsaved.}
-    - {step: 40, expectation: The same slide returns to the canvas with its title.}
-    results: [24, 25, 27, 28, 29, 30, 32, 35, 36, 38, 39, 40]
-  - id: original-pptx
-    ui_standard: [UI-FBK-03]
-    requirement: Saving commits only the selected slide layout to the original.
-    actions: [42, 46]
-    checkpoints:
-    - {step: 43, expectation: Saving clears the unsaved state.}
-    - {step: 50, expectation: The other slide keeps its original layout.}
-    - {step: 55, expectation: The applied layout survives reopening from disk.}
-    - {step: 57, expectation: The edited slide retains its notes.}
-    results: [43, 50, 55, 57]
+    - {step: 26, expectation: Slide Master view displays Close Master View.}
+    - {step: 32, expectation: Applying Board report marks the presentation dirty.}
+    - {step: 34, expectation: Undo restores the clean Status report state.}
+    - {step: 36, expectation: Redo reapplies Board report.}
+    - {step: 37, expectation: Original ppt-master-layout.pptx stays intact prior to Save.}
+    - {step: 39, expectation: Shortcut save commits the layout change.}
+    - {step: 40, expectation: Independent OOXML inspection verifies slideLayout2.xml relationship and Quarterly review.}
+    - {step: 42, expectation: Closing detaches the DeckCraft editor cleanly.}
+    - {step: 45, expectation: Reopening ppt-master-layout.pptx loads cleanly.}
+    - {step: 46, expectation: Reopened Slide 1 renders Quarterly review.}
   visual:
-  - {check: Master layout selector and slide canvas, method: automated, reason: The case observes the selected layout and title.}
+  - {check: "Slide Master view and reopened Slide 1", method: automated, reason: "OCR artifacts confirm Close Master View and reopened Quarterly review."}
   native:
-  - {check: Original path saving, method: automated, reason: The signed plugin opens the original PPTX after the native save.}
+  - {check: "Signed DeckCraft layout relationship on disk", method: automated, reason: "Independent OOXML inspection confirms slideLayout2.xml target on disk."}

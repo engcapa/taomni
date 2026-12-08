@@ -2639,7 +2639,11 @@ def _do_seed_storage(ctx: NativeStepContext, args: Any) -> str:
 def _do_reload_window(ctx: NativeStepContext, args: Any) -> str:
     """Reload the webview document; wait for the app shell to return."""
     from .native_reload import reload_window
-    return reload_window(ctx, ready_selector=(args or {}).get("ready_selector", '[data-testid="welcome-panel"]'))
+    args = args or {}
+    timeout = args.get("timeout_sec", 60)
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise StepError("reload_window: timeout_sec must be a positive number")
+    return reload_window(ctx, timeout_sec=timeout, ready_selector=args.get("ready_selector", '[data-testid="welcome-panel"]'))
 
 
 @_verb("parity005_native_fault")

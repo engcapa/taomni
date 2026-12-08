@@ -179,6 +179,7 @@ export function documentFonts(bytes, extension) {
   } });
   const names = new Set();
   const scripts = new Set();
+  const themeScriptFonts = new Map();
   let bold = false;
   let italic = false;
   function add(value) {
@@ -205,14 +206,26 @@ export function documentFonts(bytes, extension) {
       } else if (extension === "xlsx" && (node.localName === "name" || node.localName === "rFont")
         && ["font", "rPr"].includes(node.parentElement?.localName)) {
         add(node.getAttribute("val"));
-      } else if (["latin", "ea", "cs", "buFont"].includes(node.localName)
-        || (node.localName === "font" && isTheme && scripts.has(themeScripts[node.getAttribute("script")]))) {
+      } else if (["latin", "ea", "cs", "buFont"].includes(node.localName)) {
         add(node.getAttribute("typeface"));
+      } else if (node.localName === "font" && isTheme) {
+        const tag = node.getAttribute("script");
+        const script = themeScripts[tag];
+        const typeface = node.getAttribute("typeface")?.trim();
+        // Themes list both Hans and Hant fonts for Chinese; load at most one theme font per
+        // detected script (preferring Hans over Hant) so large TTC fallbacks do not crowd out bold faces.
+        if (script && scripts.has(script) && typeface && !typeface.startsWith("+")) {
+          const existing = themeScriptFonts.get(script);
+          if (!existing || (tag === "Hans" && existing.tag !== "Hans")) {
+            themeScriptFonts.set(script, { tag, typeface });
+          }
+        }
       } else if (node.localName === "t" || (extension === "xlsx" && node.localName === "v")) {
         detectScripts(node.textContent, scripts);
       }
     }
   }
+  for (const { typeface } of themeScriptFonts.values()) add(typeface);
   const styles = [];
   if (bold) styles.push("bold");
   if (italic) styles.push("italic");

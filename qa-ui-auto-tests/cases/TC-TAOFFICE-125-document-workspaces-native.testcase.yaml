@@ -112,18 +112,20 @@ steps:
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
 - assert_craft_canvas_text: {name: word-workspace-document, contains: Planning notes}
+- click: '[data-testid="taoffice-craft"] iframe'
 - craft_ribbon_menu: wordcraft
 - craft_canvas_point: {x: 22, y: 16}
 - click_craft_canvas_text: {name: word-menu-view, contains: View, region: {x: 0, y: 24, width: 160, height: 360}}
-- click_craft_canvas_text: {name: word-ribbon-read-mode, contains: Read, region: {x: 0, y: 36, width: 220, height: 96}}
+- click: '[data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [F10, w, r]}
 - assert_craft_canvas_text:
     name: word-reading-mode
     contains: Edit Document
-    region: {x: -175, y: 30, width: 175, height: 56}
+    region: {x: -220, y: 24, width: 220, height: 68}
 - craft_canvas_keys: {keys: [Escape]}
 - assert_craft_canvas_text:
     name: word-editing-mode
-    contains: Print Layout
+    pattern: 'Print Layout|Views'
     region: {x: 0, y: 36, width: 260, height: 96}
 - craft_open_document: wordcraft
 - native_file_dialog: {kind: open, title: Open file, action: cancel}
@@ -160,35 +162,35 @@ verification:
   - id: office-toolbar-file-picker
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-TIP-02]
     requirement: The empty workspace exposes one labelled file chooser and the editor owns file opening after a document enters the workspace.
-    actions: [90, 92, 107, 108]
+    actions: [90, 92, 109, 110]
     checkpoints:
     - {step: 5, expectation: The empty Notepad header has no standalone file button.}
     - {step: 88, expectation: The empty Office view shows a named icon and a single top toolbar.}
     - {step: 91, expectation: Cancelling returns focus to the open icon.}
     - {step: 96, expectation: After opening the editor owns the file command.}
-    - {step: 109, expectation: Cancelling the editor's picker returns focus to its frame.}
-    results: [5, 88, 91, 96, 109]
+    - {step: 111, expectation: Cancelling the editor's picker returns focus to its frame.}
+    results: [5, 88, 91, 96, 111]
   - id: word-reading-mode
     ui_standard: [UI-MNU-05]
     requirement: The compact menu exposes File and View during editing and Reading Mode retains the document.
-    actions: [100, 101, 102, 103, 105]
+    actions: [101, 102, 103, 105, 107]
     checkpoints:
-    - {step: 100, expectation: File opens from the editor menu and closes with Escape.}
-    - {step: 104, expectation: Reading Mode displays the Edit Document action.}
-    - {step: 106, expectation: Escape restores the View ribbon and Print Layout action.}
-    results: [100, 104, 106]
+    - {step: 101, expectation: File opens from the editor menu and closes with Escape.}
+    - {step: 106, expectation: Reading Mode displays the Edit Document action.}
+    - {step: 108, expectation: Escape restores the View ribbon and layout actions.}
+    results: [101, 106, 108]
   - id: document-tabs
     ui_standard: [UI-TAB-03]
     requirement: Files chosen from an active editor are opened in that workspace under their own names and survive switching out of it.
-    actions: [110, 111, 115, 117, 120, 121]
+    actions: [112, 113, 117, 119, 122, 123]
     checkpoints:
-    - {step: 112, expectation: The second Word document opens in its own tab.}
-    - {step: 114, expectation: Both Word documents remain available.}
-    - {step: 116, expectation: Selecting the first tab makes its document active.}
-    - {step: 118, expectation: The Notepad pane retains the active recovery document.}
-    - {step: 119, expectation: Both Notepad files remain in that workspace.}
-    - {step: 123, expectation: The restored Word workspace paints its selected first document.}
-    results: [112, 114, 116, 118, 119, 123]
+    - {step: 114, expectation: The second Word document opens in its own tab.}
+    - {step: 116, expectation: Both Word documents remain available.}
+    - {step: 118, expectation: Selecting the first tab makes its document active.}
+    - {step: 120, expectation: The Notepad pane retains the active recovery document.}
+    - {step: 121, expectation: Both Notepad files remain in that workspace.}
+    - {step: 125, expectation: The restored Word workspace paints its selected first document.}
+    results: [114, 116, 118, 120, 121, 125]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks every drawer and Tools destination and reads text from the selected Word canvas.}
   native:

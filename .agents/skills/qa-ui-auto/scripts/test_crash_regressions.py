@@ -16,6 +16,7 @@ from qa_ui_auto.testcase import discover
 
 ROOT = Path(__file__).resolve().parents[4]
 EXPECTED = {
+    "TC-NATIVE-CORE-001", "TC-TAOFFICE-203",
     "TC-IDE-C8-08-code-style-dialog-lifecycle-browser",
     "TC-WS-038", "TC-WS-039", "TC-WS-045", "TC-WS-051", "TC-WS-052",
     "TC-WS-053", "TC-WS-054", "TC-WS-055", "TC-WS-056", "TC-WS-057",
@@ -42,6 +43,7 @@ BROWSER_ONLY = {
     "TC-TAOFFICE-120", "TC-TAOFFICE-122",
 }
 NATIVE_ONLY = {
+    "TC-NATIVE-CORE-001", "TC-TAOFFICE-203",
     "TC-WS-051", "TC-WS-054", "TC-WS-056", "TC-MOBILE-013", "TC-FILE-OPEN-002",
     "TC-FILE-OPEN-007", "TC-FILE-OPEN-009", "TC-FILE-OPEN-011", "TC-TAO-HOME-002",
     "TC-TAOFFICE-034", "TC-TAOFFICE-040", "TC-TAOFFICE-060", "TC-TAOFFICE-042", "TC-TAOFFICE-058", "TC-TAOFFICE-045", "TC-TAOFFICE-046",

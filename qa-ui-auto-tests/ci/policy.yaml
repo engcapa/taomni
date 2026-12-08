@@ -36,6 +36,7 @@ smoke:
 - TC-MODULES-102
 - TC-TAOFFICE-001
 - TC-TAOFFICE-009
+- TC-TAOFFICE-203
 - TC-TAOFFICE-033
 - TC-TAOFFICE-034
 - TC-TAOFFICE-039
@@ -132,10 +133,6 @@ requires_plugin:
   TC-TAOFFICE-112: taoffice-word
   TC-TAOFFICE-113: taoffice-word
   TC-TAOFFICE-114: taoffice-word
-  TC-UIC-DLG-ppt-slide-show-browser: taoffice-ppt
-  TC-UIC-DLG-ppt-slide-show-native: taoffice-ppt
-  TC-UIC-DLG-ppt-picture-align-browser: taoffice-ppt
-  TC-UIC-DLG-ppt-picture-align-native: taoffice-ppt
   TC-TAOFFICE-059: taoffice-ppt
   TC-TAOFFICE-060: taoffice-ppt
   TC-TAOFFICE-041: taoffice-visio
@@ -208,6 +205,18 @@ requires_plugin:
   TC-TAOFFICE-189: taoffice-ppt
   TC-TAOFFICE-190: taoffice-excel
   TC-TAOFFICE-191: taoffice-pdf
+  TC-TAOFFICE-192: taoffice-excel
+  TC-TAOFFICE-193: taoffice-excel
+  TC-TAOFFICE-194: taoffice-ppt
+  TC-TAOFFICE-195: taoffice-ppt
+  TC-TAOFFICE-196: taoffice-ppt
+  TC-TAOFFICE-197: taoffice-ppt
+  TC-TAOFFICE-198: taoffice-pdf
+  TC-TAOFFICE-199: taoffice-pdf
+  TC-TAOFFICE-200: taoffice-pdf
+  TC-TAOFFICE-201: taoffice-word
+  TC-TAOFFICE-202: taoffice-word
+  TC-TAOFFICE-203: taoffice-excel
   TC-UIC-DLG-pdf-password-browser: taoffice-pdf
   TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -398,6 +407,12 @@ cases:
 - TC-TAOFFICE-189
 - TC-TAOFFICE-190
 - TC-TAOFFICE-191
+- TC-TAOFFICE-192
+- TC-TAOFFICE-193
+- TC-TAOFFICE-194
+- TC-TAOFFICE-195
+- TC-TAOFFICE-196
+- TC-TAOFFICE-197
 - TC-UIC-DLG-taoffice-image-crop-browser
 - TC-UIC-DLG-taoffice-image-crop-native
 - TC-UIC-DLG-project-excel-export-native
@@ -726,17 +741,14 @@ cases:
 - TC-UIC-036-screenshot-keyboard-controls
 - TC-UIC-037-workspace-keymap-layers
 - TC-UIC-DLG-explorer-new-file
-- TC-UIC-DLG-excel-find-browser
-- TC-UIC-DLG-excel-find-native
 - TC-UIC-DLG-pdf-password-browser
 - TC-UIC-DLG-pdf-password-native
-- TC-UIC-DLG-pdf-protection-native
-- TC-UIC-DLG-pdf-split-browser
-- TC-UIC-DLG-pdf-split-native
-- TC-UIC-DLG-ppt-slide-show-browser
-- TC-UIC-DLG-ppt-slide-show-native
-- TC-UIC-DLG-ppt-picture-align-browser
-- TC-UIC-DLG-ppt-picture-align-native
+- TC-TAOFFICE-198
+- TC-TAOFFICE-199
+- TC-TAOFFICE-200
+- TC-TAOFFICE-201
+- TC-TAOFFICE-202
+- TC-TAOFFICE-203
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001

@@ -9,6 +9,13 @@ from .office_frame_input import frame
 from .steps import StepError
 
 SELECTOR = '[data-testid="taoffice-craft"] iframe'
+ACTIVE_SELECTOR = '.file-workspace-pane:not([hidden]) ' + SELECTOR
+
+
+def _visible_selector(session):
+    if session.execute(f"return Boolean(document.querySelector({json.dumps(ACTIVE_SELECTOR)}))"):
+        return ACTIVE_SELECTOR
+    return SELECTOR
 
 
 def ribbon_menu(ctx, app):
@@ -21,10 +28,11 @@ def ribbon_menu(ctx, app):
         return office_macos.ribbon_menu(ctx, app)
     from native_pointer import click_viewport_point
     session = ctx.session
-    rect = session.execute(f"return document.querySelector('{SELECTOR}').getBoundingClientRect().toJSON()")
+    selector = _visible_selector(session)
+    rect = session.execute(f"return document.querySelector({json.dumps(selector)}).getBoundingClientRect().toJSON()")
 
     def inspect():
-        with frame(session, SELECTOR):
+        with frame(session, selector):
             session.execute(f"""window.__qaRibbon = null;
                 window.{app}.uiInspect().then(info => window.__qaRibbon = {{
                     window: info.window, backstage: info.backstage || info.ui.backstage || false,
@@ -38,7 +46,7 @@ def ribbon_menu(ctx, app):
                 time.sleep(0.08)
             raise StepError("The installed editor did not expose its active ribbon state")
 
-    if session.execute(f"return document.querySelector('{SELECTOR}').getAttribute('sandbox')") != "allow-scripts":
+    if session.execute(f"return document.querySelector({json.dumps(selector)}).getAttribute('sandbox')") != "allow-scripts":
         raise StepError("Expected the isolated signed Craft frame")
     before = inspect()
     scale = rect["width"] / before["window"][0]
@@ -75,13 +83,14 @@ def edit(ctx, app):
     if platform.system() == "Darwin":
         from . import office_macos
         return office_macos.edit(ctx, app, second)
+    selector = _visible_selector(ctx.session)
     if app == "deckcraft":
         from .native_click import native_click
-        return native_click(ctx, {"selector": SELECTOR, "position": {"x": 196, "y": 64}})
+        return native_click(ctx, {"selector": selector, "position": {"x": 196, "y": 64}})
     from .native_steps import _do_native_keys
     marker = "z" if second else "q"
     keys = (["End", "Enter", marker] if second else ["End", marker]) if app == "wordcraft" else [marker, "Enter"]
-    options = {"selector": SELECTOR, "keys": keys}
+    options = {"selector": selector, "keys": keys}
     if platform.system() == "Windows":
         options["transport"] = "webdriver"
     return _do_native_keys(ctx, options)
@@ -103,10 +112,12 @@ def save(ctx, action):
         window.input(locations.get(action, 32), 18, "click" if action in locations else action)
     elif action in locations:
         from .native_click import native_click
-        native_click(ctx, {"selector": SELECTOR, "position": {"x": locations[action], "y": 18}})
+        selector = _visible_selector(ctx.session)
+        native_click(ctx, {"selector": selector, "position": {"x": locations[action], "y": 18}})
     else:
         from .native_steps import _do_native_keys
-        options = {"selector": SELECTOR, "keys": ["Control+Shift+s" if action == "copy" else "Control+s"]}
+        selector = _visible_selector(ctx.session)
+        options = {"selector": selector, "keys": ["Control+Shift+s" if action == "copy" else "Control+s"]}
         if platform.system() == "Windows":
             options["transport"] = "webdriver"
         _do_native_keys(ctx, options)
@@ -118,7 +129,7 @@ def open_document(ctx, app):
         raise StepError("Expected a Craft editor")
     if getattr(ctx, "dry_run", False):
         return "dry-run Office open command"
-    selector = SELECTOR if app == "pdfcraft" else '.file-workspace-pane:not([hidden]) ' + SELECTOR
+    selector = _visible_selector(ctx.session)
     if platform.system() == "Darwin":
         from .office_macos import OfficeWindow
         window = OfficeWindow(ctx, selector)

@@ -1,9 +1,9 @@
 id: TC-TAOFFICE-107
 title: Open a macro-enabled DOCM as a read-only Word preview
-description: Read the OOXML body of a DOCM that contains vbaProject.bin without offering original-path editing.
+description: Open a DOCM containing vbaProject.bin through WordCraft in read-only preview, verify its body text and clean state, and zoom without editing.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word, compatibility, macros]
+tags: [file-open, taoffice, taoffice-word, compatibility, macros, craft]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-FBK-02, UI-FND-13, UI-PAT-15]
 timeout_sec: 240
@@ -19,13 +19,19 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="macro-notes.docm"]'
-- wait_for: '[data-testid="taoffice-word-preview"]'
+- wait_for: '[data-testid="document-readonly"]'
 - assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: Read-only preview for macro-enabled files}
 - assert_computed_style: {selector: '[data-testid="document-readonly"]', property: font-size, equals: '10px'}
-- assert_count: {selector: '[data-testid="taoffice-word-edit"], [data-testid="taoffice-word-save"], [data-testid="taoffice-document-save"]', equal: 0}
-- eval_readonly: {expression: "document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.innerText.includes('This is a macro word processing document')", expect_truthy: true, timeout_sec: 15}
-- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-zoom-reset"]', equals: '110%'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_state: {block_texts: [This is a macro word processing document]}
+- click: '[data-testid="taoffice-craft"] iframe'
+- press: F10
+- press: q
+- wait: 1
+- type: {text: view.zoomIn, delay_ms: 60}
+- press: Enter
+- assert_wordcraft_layout: {zoom: 1.1}
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-notes.docm', sha256: '${fixture.taoffice_macro_word_sha}'}
 - assert_no_runtime_errors: null
 verification:
@@ -33,17 +39,17 @@ verification:
   requirements:
   - id: docm-read-only-preview
     ui_standard: [UI-FBK-02, UI-FND-13, UI-PAT-15]
-    requirement: A real DOCM opens through the Word module, displays its body and keeps the source read-only.
-    actions: [11, 17]
+    requirement: A real DOCM opens through the Word module, displays its body read-only, and keeps the source clean and unchanged.
+    actions: [18, 21, 22]
     checkpoints:
     - {step: 13, expectation: The status banner identifies why the macro document is read-only.}
     - {step: 14, expectation: The banner uses the configured 10px font size.}
-    - {step: 15, expectation: Editing and saving commands are absent.}
-    - {step: 16, expectation: The DOCM body text is visible in the page preview.}
-    - {step: 18, expectation: Enter on the zoom control changes the zoom to 110%.}
-    - {step: 19, expectation: The source digest matches the fixture.}
-    results: [13, 14, 15, 16, 18, 19]
+    - {step: 16, expectation: The DOCM body text is loaded in the WordCraft document model.}
+    - {step: 23, expectation: Zoom In changes the canvas zoom to 110% without editing.}
+    - {step: 24, expectation: The read-only tab carries no unsaved-changes indicator.}
+    - {step: 25, expectation: The source digest matches the fixture.}
+    results: [13, 14, 16, 23, 24, 25]
   visual:
-  - {check: DOCM page preview, method: automated, reason: The page preview contains the body text from the macro-enabled package.}
+  - {check: DOCM page preview, method: automated, reason: The WordCraft document model and read-only banner verify the macro document preview.}
   native:
   - {check: Signed DOCM read, method: external, reason: TC-TAOFFICE-108 repeats the source read through the installed module.}

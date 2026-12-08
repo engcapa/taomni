@@ -6,6 +6,7 @@
 
 | 用例 | 保护的状态与结果 | 模式 |
 | --- | --- | --- |
+| TC-NATIVE-CORE-001 | 基座 WebView 验证 WebAssembly 字节码，真实本地 PTY 返回命令输出 | native |
 | TC-WS-038 | 原始隐藏编辑器恢复崩溃路径；活动终端、草稿、Project/Documentation 及侧栏偏好保留 | browser/native |
 | TC-WS-039 | 真实嵌套面板、编辑器内部分屏、隐藏／显示、resize、工具 tab 关闭及 reload；dirty 内容保留 | browser/native |
 | TC-MODULES-102 | 安装 MFA 时验证 Home、Tools 与 Sessions 切换后的 MFA 标签命中和设置标签关闭 | browser/native |
@@ -24,6 +25,7 @@
 | TC-TAOFFICE-045/046 | 签名模块转码旧格式并实际播放、裁剪输出 MP4 和通过系统对话框保存重开 | native/release |
 | TC-TAOFFICE-047/048 | HEIC、PSD、DNG 缩略图，坏文件重试和签名图片模块启用、关闭与重开 | browser、native/release |
 | TC-TAOFFICE-049/050 | XLS、XLSB、ODS 只读工作表、缓存公式、坏文件恢复与原始字节校验 | browser、native/release |
+| TC-TAOFFICE-203 | 签名 GridCraft 冷打开与关闭重开，核对工作表画布内容、运行时错误和原件摘要 | native/release |
 | TC-TAOFFICE-053/054 | DOC、ODT、RTF 离线转换、坏文件恢复、只读预览和 DOCX 保存重开 | browser、native/release |
 | TC-TAOFFICE-009 | gzip TAR 的筛选焦点、只读预览、原始文件和解压字节，以及异常归档的错误反馈 | browser/native |
 | TC-TAOFFICE-051/052 | 提取进度、取消、查看器重开、应用重启后恢复以及完整结果原子发布 | browser/native |

@@ -1,85 +1,104 @@
 id: TC-TAOFFICE-093
 title: Excel inserts and undoes a column chart from the worksheet selection
-description: Select a category and value range by keyboard, insert a chart, undo and redo, then save a copy while preserving the original.
+description: Open Recommended Charts via GridCraft keytips, cancel once with Escape, insert a Clustered Column chart from Totals!A1:C3, verify Undo and Redo, update B2 to -21 with dependent formula recalculation, and verify the exported copy contains chart1.xml and drawing1.xml while preserving quarterly.xlsx.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-excel, ui-contract]
+tags: [file-open, taoffice, taoffice-excel, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15, UI-TAB-01, UI-FND-03c]
-timeout_sec: 250
+ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04, UI-DLG-06]
+timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- seed_storage:
-    key: taomni.preview.modules.taoffice-excel.v1
-    value: '{"lifecycle":"enabled","values":[]}'
-- seed_storage:
-    key: taomni.preview.taoffice-excel.workbook.v1
-    value: '${fixture.taoffice_workbook_model}'
+- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Shift+ArrowRight}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B1"]', key: Shift+ArrowDown}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Shift+ArrowDown}
-- assert_count: {selector: '[data-testid="taoffice-excel-cell"][aria-selected="true"]', equal: 6}
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', name: aria-selected, equals: 'true'}
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-excel-ribbon-tab-insert"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-excel-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
-- assert_enabled: '[data-testid="taoffice-excel-insert-column-chart"]'
-- press: {selector: '[data-testid="taoffice-excel-insert-column-chart"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-chart"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-chart"] figcaption', contains: Q4}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) td', equals: '12'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(2) th', equals: Monitor}
-- screenshot: taoffice-excel-column-chart.png
-- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-excel-chart"]', state: detached}
-- press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-chart"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: Enter}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- press: Mod+g
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Totals!A1:C3'
+- press: Enter
+- assert_gridcraft_state: {active_sheet: Totals, selection: 'A1:C3', charts_count: 0}
+- press: F10
+- press: n
+- press: r
+- assert_gridcraft_state: {dialog: recommendedCharts}
+- press: Escape
+- assert_gridcraft_state: {dialog: null, charts_count: 0, dirty: false}
+- assert_focus_on: *frame
+- press: F10
+- press: n
+- press: r
+- assert_gridcraft_state: {dialog: recommendedCharts}
+- press: Enter
+- assert_gridcraft_state: {dialog: null, charts_count: 1, chart_kinds: [ColumnClustered], dirty: true}
+- press: Mod+z
+- assert_gridcraft_state: {charts_count: 0, dirty: false}
+- press: Mod+Shift+z
+- assert_gridcraft_state: {charts_count: 1, chart_kinds: [ColumnClustered], dirty: true}
+- press: Mod+g
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Totals!B2'
+- press: Enter
+- press: F2
+- press: Mod+a
+- type: '-21'
+- press: Enter
+- assert_gridcraft_cell: {cell: B2, sheet: Totals, text: '-21', value: -21}
+- assert_gridcraft_cell: {cell: C2, sheet: Totals, text: '-42', value: -42, formula: '=B2*2'}
+- screenshot: excel-column-chart.png
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - assert_download:
-    trigger: '[data-testid="taoffice-excel-save-copy"]'
+    trigger: '[data-testid="viewer-close-save"]'
     filename: quarterly - copy.xlsx
-    contains: ['xl/charts/chart1.xml', 'xl/drawings/drawing1.xml']
-- wait_for: '[data-testid="taoffice-excel-copy-output"]'
+    contains: [xl/charts/chart1.xml, xl/drawings/drawing1.xml]
+    office:
+      attributes:
+      - {part: xl/charts/chart1.xml, xpath: './/c:barChart/c:barDir', name: val, value: col}
+      xml:
+      - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B2"]/x:v', values: ['-21']}
+      - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
+      - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:v', values: ['-42']}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: chart-from-selection
-    ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
-    requirement: The Insert ribbon offers a keyboard-accessible column chart that uses the selected cells and participates in workbook history.
-    actions: [13, 17, 21, 27, 29, 32]
+  - id: column-chart-insert-undo-redo
+    ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+    requirement: Recommended Charts cancels cleanly on Escape, inserts a Clustered Column chart for Totals!A1:C3 on Enter, and supports Undo and Redo.
+    actions: [15, 17, 18, 20, 21, 22, 24, 27, 28, 29, 31, 33, 35]
+    results: [19, 23, 25, 26, 32, 34, 36]
     checkpoints:
-    - {step: 16, expectation: Keyboard range selection contains the headings and both data rows.}
-    - {step: 18, expectation: The Insert tab is active.}
-    - {step: 20, expectation: The chart action is enabled.}
-    - {step: 24, expectation: The chart exposes the first selected series value.}
-    - {step: 25, expectation: The chart exposes the second category.}
-    - {step: 28, expectation: Undo removes the chart.}
-    - {step: 30, expectation: Redo restores the chart.}
-    - {step: 34, expectation: The original workbook keeps its initial digest.}
-    results: [16, 18, 20, 24, 25, 28, 30, 34]
-  - id: ribbon-selected-marker
-    ui_standard: [UI-TAB-01, UI-FND-03c]
-    requirement: The selected ribbon tab identifies its state through the prototype underline.
-    actions: [17]
+    - {step: 19, expectation: "Selection covers Totals!A1:C3 with zero charts initially."}
+    - {step: 23, expectation: "F10, N, R opens Recommended Charts."}
+    - {step: 25, expectation: Escape closes Recommended Charts without inserting a chart.}
+    - {step: 26, expectation: Focus remains on the GridCraft frame after dismissal.}
+    - {step: 32, expectation: Confirming Recommended Charts inserts one ColumnClustered chart.}
+    - {step: 34, expectation: Undo removes the chart and clears the dirty flag.}
+    - {step: 36, expectation: Redo restores the ColumnClustered chart.}
+  - id: chart-linked-value-and-copy-export
+    ui_standard: [UI-DLG-04, UI-DLG-06]
+    requirement: Editing B2 to -21 recalculates C2 to -42 and exports an independent XLSX copy containing chart1.xml, drawing1.xml, and updated values while preserving quarterly.xlsx.
+    actions: [37, 39, 40, 41, 42, 43, 44, 48]
+    results: [45, 46, 49, 50, 52]
     checkpoints:
-    - {step: 19, expectation: The active tab has an underline and the Home tab border is transparent.}
-    results: [19]
+    - {step: 45, expectation: B2 holds -21.}
+    - {step: 46, expectation: Dependent formula C2 recalculates to -42.}
+    - {step: 49, expectation: Close confirmation focuses Cancel.}
+    - {step: 50, expectation: "Exported copy includes xl/charts/chart1.xml (barDir=col), xl/drawings/drawing1.xml, B2=-21, and C2=-42."}
+    - {step: 52, expectation: Original quarterly.xlsx bytes remain unchanged.}
   visual:
-  - {check: Column chart on the worksheet, method: automated, reason: The case verifies the series and captures the actual chart and ribbon.}
+  - {check: "Clustered Column chart with negative B2 value", method: automated, reason: "Screenshot captures the rendered GridCraft column chart after updating B2 to -21."}
   native:
-  - {check: Chart and updated values in the original XLSX, method: external, reason: TC-TAOFFICE-094 saves and reopens the original workbook.}
+  - {check: "Signed native column chart save and reopen", method: external, reason: "TC-TAOFFICE-094 executes the same chart insertion and linked edit in the signed native Excel module."}

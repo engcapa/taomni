@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-099
-title: Split a PDF at the current page and merge the part back
-description: Review the split ranges, cancel without changing the document, then download the selected part and merge its pages back.
+title: Split a PDF into one-page files from the PdfCraft palette
+description: Cancel the split dialog without changing the document, then confirm it and verify the first downloaded part holds only page one while the source stays untouched.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-timeout_sec: 280
+ui_standard: [UI-BTN-03, UI-DLG-06, UI-PAT-15, UI-FBK-02]
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,62 +14,58 @@ steps:
     key: taomni.preview.modules.taoffice-pdf.v1
     value: '{"lifecycle":"enabled","values":[]}'
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- press: {selector: '[data-testid="taoffice-pdf-edit-toggle"]:enabled', key: Enter}
-- assert_disabled: '[data-testid="taoffice-pdf-split-document"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-partition-status"]', contains: Go to page 2 or later}
-- press: {selector: '[data-testid="taoffice-pdf-next"]:enabled', key: Enter}
-- press: {selector: '[data-testid="taoffice-pdf-split-document"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-pdf-partition-cancel"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-pdf-partition-ranges"] dd:nth-of-type(1)', equals: Page 1}
-- assert_text_equals: {selector: '[data-testid="taoffice-pdf-partition-ranges"] dd:nth-of-type(2)', equals: Page 2}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_pdfcraft_state: {page_count: 2, page: 1, dirty: false}
+- click: '[data-testid="taoffice-craft"] iframe'
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-pdf-split-document"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 2'}
-- press: {selector: '[data-testid="taoffice-pdf-split-document"]', key: Enter}
+- press: Mod+k
+- wait: 1
+- assert_pdfcraft_state: {palette_open: true}
+- type: {text: Split document, delay_ms: 60}
+- press: Enter
+- assert_pdfcraft_state: {dialog_open: true, page_count: 2}
+- press: Escape
+- assert_pdfcraft_state: {dialog_open: false, page_count: 2, dirty: false}
+- press: Mod+k
+- wait: 1
+- assert_pdfcraft_state: {palette_open: true}
+- type: {text: Split document, delay_ms: 60}
+- press: Enter
+- assert_pdfcraft_state: {dialog_open: true}
 - assert_download:
-    trigger: '[data-testid="taoffice-pdf-partition-confirm"]'
-    filename: order-form - copy.pdf
-    contains: ['%PDF-']
-- assert_focus_on: '[data-testid="taoffice-pdf-merge-pages"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 1'}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Purchase request}
-- press: {selector: '[data-testid="taoffice-pdf-merge-pages"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-pdf-extract-page"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-pdf-page-count"]', equals: '/ 2'}
-- press: {selector: '[data-testid="taoffice-pdf-next"]', key: Enter}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-current="true"][data-page="2"][data-source-page="2"][data-ready="true"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-page"][data-current="true"] [data-testid="taoffice-pdf-text"]', contains: Delivery details}
+    key: Enter
+    filename: order-form (page 1).pdf
+    artifact: pdfcraft-split-part
+- assert_pdfcraft_state: {dialog_open: false, page_count: 2, dirty: false}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: partition-and-return
-    ui_standard: [UI-BTN-03, UI-DLG-06, UI-FOC-02, UI-PAT-15]
-    requirement: Page management identifies the two ranges, keeps the current document on cancel, and restores pages by their original identity after download.
-    actions: [11, 14, 15, 19, 23, 28, 31]
+  - id: split-and-return
+    ui_standard: [UI-BTN-03, UI-DLG-06, UI-PAT-15, UI-FBK-02]
+    requirement: The split dialog can be cancelled without moving pages; confirming it downloads one-page parts while the current document and the source file stay unchanged.
+    actions: [17, 21, 23, 29, 31]
     checkpoints:
-    - {step: 12, expectation: The first page cannot be the start of part B.}
-    - {step: 13, expectation: The disabled action has a visible explanation.}
-    - {step: 16, expectation: Cancel receives focus when the split dialog opens.}
-    - {step: 17, expectation: The current document keeps page 1.}
-    - {step: 18, expectation: The separate copy starts with page 2.}
-    - {step: 20, expectation: Escape returns focus to the split action.}
-    - {step: 21, expectation: Cancel leaves both pages present.}
-    - {step: 24, expectation: The merge action receives focus after a successful download.}
-    - {step: 27, expectation: The current document only renders its first page.}
-    - {step: 29, expectation: 'Once merge is disabled, focus goes to page extraction.'}
-    - {step: 33, expectation: The original second page returns with its text.}
-    - {step: 34, expectation: The source file retains its original digest.}
-    results: [12, 13, 16, 17, 18, 20, 21, 24, 27, 29, 33, 34]
+    - {step: 14, expectation: The opened document starts clean with both pages.}
+    - {step: 22, expectation: Split document opens its dialog over the intact two-page document.}
+    - {step: 24, expectation: Escape closes the dialog with both pages still present and the document clean.}
+    - {step: 30, expectation: The split dialog reopens for confirmation.}
+    - {step: 31, expectation: Independent PDF readback finds only page one (with its Contact field) in the first downloaded part.}
+    - {step: 32, expectation: The current document still holds both pages and stays clean after splitting.}
+    - {step: 33, expectation: The source file retains its original digest.}
+    results: [14, 22, 24, 30, 31, 32, 33]
   visual:
-  - {check: Two-part preview, method: automated, reason: The dialog shows the two ranges and the page count reflects the saved part.}
+  - {check: Split dialog over the document, method: automated, reason: The case observes the dialog state and reads the downloaded part independently.}
   native:
   - {check: Save separate PDFs through the signed module, method: external, reason: TC-TAOFFICE-100 checks the actual source and exported PDF.}

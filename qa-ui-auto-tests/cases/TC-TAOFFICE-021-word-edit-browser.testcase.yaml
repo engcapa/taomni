@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-021
-title: Word previews and saves edited body paragraphs and table cells
-description: Verify keyboard editing, preserve mixed formatting, and download a DOCX copy after cancelling the dirty-close prompt.
+title: Word edits body paragraphs and a table cell on the canvas and downloads a copy
+description: Append text to two body paragraphs in WordCraft, replace a table cell via Find, cancel the dirty-close prompt with Escape, adjust zoom from the palette, undo/redo the cell edit, and download a verified DOCX copy.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-word]
+tags: [p0, file-open, taoffice, taoffice-word, craft]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-FND-04, UI-TAB-02, UI-BTN-03, UI-KEY-04]
-timeout_sec: 140
+ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-FND-04, UI-ZOOM-02, UI-KEY-02]
+timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -21,146 +21,106 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-preview"]'
-- eval_readonly:
-    expression: >-
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('header')?.textContent.includes('Operations planning') &&
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('table')?.textContent.includes('Pilot')
-    timeout_sec: 20
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="0"]'
-- assert_visible: '[data-testid="taoffice-word-paragraph"][data-index="1"]'
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="1"]', value: Pilot moves to Tuesday & Wednesday}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-index="2"]', value: Manager approval is required.}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-location="table"][data-index="6"]', value: Waiting for approval}
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-edit"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
+- press: Escape
+- press: Mod+Home
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: End, macos_key: Meta+ArrowRight}
+- type: ' Pilot moves to Tuesday'
+- assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & owners Pilot moves to Tuesday'}
+- press: Mod+Home
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: Control+ArrowDown, macos_key: Alt+ArrowDown}
+- press: {key: End, macos_key: Meta+ArrowRight}
+- type: ' Manager approval noted'
+- assert_wordcraft_paragraph: {index: 2, text: 'Owner approval is required. Manager approval noted'}
+- press: F10
+- press: e
+- press: f
+- assert_wordcraft_state: {dialog: find}
+- type: {text: Pilot, delay_ms: 30}
+- press: Enter
+- assert_wordcraft_state: {selection_text: Pilot}
+- press: Escape
+- wait: 1
+- type: {text: Waiting for approval, delay_ms: 30}
+- assert_wordcraft_state: {table_cells: [['Task', 'Status'], ['Waiting for approval', 'Ready']]}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - press: Escape
 - wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
-- eval_readonly:
-    expression: >-
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.body?.textContent.includes('Pilot moves to Tuesday & Wednesday') &&
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.body?.textContent.includes('Manager approval is required.')
-    timeout_sec: 20
-- eval_readonly:
-    expression: >-
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('table tr:nth-child(2) td:nth-child(2)')?.textContent === 'Waiting for approval'
-- eval_readonly:
-    expression: >-
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('article p:nth-of-type(3) > span:last-child')?.style.fontWeight === 'bold' &&
-      document.querySelector('iframe.taoffice-word-preview').contentDocument?.querySelector('article p:nth-of-type(3) > span:last-child')?.textContent === 'required.'
+- assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & owners Pilot moves to Tuesday'}
+- press: F10
+- press: q
+- wait: 1
+- type: {text: view.zoom100, delay_ms: 60}
+- press: Enter
+- assert_wordcraft_layout: {zoom: 1.0}
+- press: F10
+- press: q
+- wait: 1
+- type: {text: view.zoomIn, delay_ms: 60}
+- press: Enter
+- assert_wordcraft_layout: {zoom: 1.1}
+- press: F10
+- press: q
+- wait: 1
+- type: {text: view.zoom100, delay_ms: 60}
+- press: Enter
+- assert_wordcraft_layout: {zoom: 1.0}
+- press: Mod+z
+- assert_wordcraft_state: {table_cells: [['Task', 'Status'], ['Pilot', 'Ready']]}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_wordcraft_state: {table_cells: [['Task', 'Status'], ['Waiting for approval', 'Ready']]}
 - assert_download:
-    trigger: '[data-testid="taoffice-word-save"]'
+    key: Mod+Shift+s
+    delay_ms: 60
     filename: planning-notes - copy.docx
-    contains: ['word/document.xml', 'word/header1.xml']
-- wait_for: '[data-testid="taoffice-word-output"]'
+    office:
+      xml:
+      - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners Pilot moves to Tuesday']}
+      - {part: word/document.xml, xpath: './/w:body/w:p[3]', values: ['Owner approval is required. Manager approval noted']}
+      - {part: word/document.xml, xpath: './/w:tbl//w:t', values: [Task, Status, Waiting for approval, Ready]}
+      - {part: word/header1.xml, xpath: './/w:t', values: [Operations planning]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
-- press: {selector: '[data-testid="taoffice-word-zoom-in"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '110%'}
-- eval_readonly:
-    expression: document.querySelector('iframe.taoffice-word-preview')?.contentDocument?.body?.style.zoom === "1.1"
-    expect_truthy: true
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-word-sheet')?.style.zoom === '1.1' &&
-      document.querySelectorAll('.taoffice-word-sheet').length === 2 &&
-      document.querySelector('.taoffice-word-sheet:last-child .taoffice-word-line:last-child')?.textContent === 'Keep the next page unchanged.' &&
-      document.querySelector('.taoffice-word-sheet tr:nth-child(2) td:nth-child(2)')?.textContent === 'Waiting for approval'
-    expect_truthy: true
-- press: {selector: '[data-testid="taoffice-word-editor"] table tr:first-child td:first-child [data-word-paragraph]', key: Tab}
-- assert_focus_on: '[data-testid="taoffice-word-editor"] table tr:first-child td:nth-child(2) [data-word-paragraph]'
-- press: {selector: '[data-testid="taoffice-word-edit"][aria-pressed="true"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-word-edit"]'
-- press: {selector: '[data-testid="taoffice-word-zoom-reset"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '100%'}
-- press: {selector: '[data-testid="taoffice-word-zoom-out"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-word-zoom-reset"]', contains: '90%'}
-- assert_no_runtime_errors: null
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-home"]', key: End}
-- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-view"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', name: aria-selected, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-word-ribbon-tab-view"]', key: Home}
-- assert_focus_on: '[data-testid="taoffice-word-ribbon-tab-home"]'
-- press: {selector: '[data-testid="taoffice-word-edit"]', key: Enter}
-- wait_for: '[data-testid="taoffice-word-paragraph"][data-index="6"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+a, macos_key: Meta+a}
-- compose_text: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', text: 已审阅, during_key: Enter}
-- assert_enabled: '[data-testid="taoffice-word-ribbon-undo"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-index="6"]', key: Control+z, macos_key: Meta+z}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-index="6"]'
-- eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]')?.textContent === "Waiting for approval"
-    expect_truthy: true
-- assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
-- assert_enabled: '[data-testid="taoffice-word-ribbon-redo"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
-- eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]')?.textContent === "已审阅"
-    expect_truthy: true
-- assert_visible: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- eval_readonly:
-    expression: document.querySelector('.taoffice-word-sheet table tr:nth-child(2) td:nth-child(2) [data-word-paragraph]')?.textContent === "Waiting for approval"
-    expect_truthy: true
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: R1
-    ui_standard: [UI-DLG-06]
-    requirement: The document close prompt initially focuses Cancel.
-    actions: [24]
+  - id: body-and-table-edits
+    ui_standard: [UI-FOC-02, UI-FND-04, UI-KEY-02]
+    requirement: Keyboard appends update both body paragraphs, Find selects the table cell text for replacement, and Undo/Redo toggles only the cell edit.
+    actions: [15, 18, 24, 35, 61, 63]
     checkpoints:
-    - {step: 25, expectation: Cancel owns focus.}
-    results: [25]
-  - id: R2
-    ui_standard: [UI-DLG-04]
-    requirement: Escape closes the prompt and keeps the edited document visible.
-    actions: [26]
+    - {step: 19, expectation: The first body paragraph carries the appended pilot text.}
+    - {step: 25, expectation: The second body paragraph carries the appended approval note.}
+    - {step: 36, expectation: The Pilot table cell holds the replacement text.}
+    - {step: 62, expectation: Undo restores the original Pilot cell.}
+    - {step: 64, expectation: Redo reapplies the cell replacement.}
+    results: [19, 25, 36, 62, 64]
+  - id: close-cancel-and-zoom
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-ZOOM-02]
+    requirement: The dirty-close prompt focuses Cancel, Escape dismisses it keeping the edits visible, and palette zoom commands step to 110% and back to 100%.
+    actions: [38, 40, 46, 58]
     checkpoints:
-    - {step: 27, expectation: The prompt is detached.}
-    - {step: 28, expectation: The preview contains both edited body paragraphs.}
-    - {step: 29, expectation: The selected table cell contains the edit.}
-    - {step: 30, expectation: The final run retains its bold formatting.}
-    results: [27, 28, 29, 30]
-  - id: R3
+    - {step: 39, expectation: Cancel owns focus in the close prompt.}
+    - {step: 41, expectation: Escape detaches the close prompt.}
+    - {step: 42, expectation: The edited paragraph remains visible after dismissal.}
+    - {step: 48, expectation: Zoom 100% restores the original scale before stepping up.}
+    - {step: 54, expectation: Zoom In reports 110% canvas zoom.}
+    - {step: 60, expectation: Zoom 100% restores the original scale.}
+    results: [39, 41, 42, 48, 54, 60]
+  - id: save-copy
     ui_standard: [UI-FOC-02]
-    requirement: Keyboard entry focuses the first paragraph, and choosing Reading view focuses the view switch.
-    actions: [15, 21]
+    requirement: Saving a copy downloads a DOCX whose paragraphs, table, and header match the canvas edits while the source file stays byte-identical.
+    actions: [65]
     checkpoints:
-    - {step: 16, expectation: The first body paragraph owns focus.}
-    - {step: 22, expectation: The Edit paragraphs button owns focus.}
-    results: [16, 22]
-  - id: RPAGE
-    ui_standard: [UI-FND-04, UI-FOC-02]
-    requirement: The document zoom carries between reading and editing and editable table cells follow reading order.
-    actions: [34, 37, 39, 41, 43, 45]
-    checkpoints:
-    - {step: 36, expectation: The rendered document page is enlarged by ten percent.}
-    - {step: 38, expectation: Zoom is retained and the table and follow-up text remain on their respective pages.}
-    - {step: 40, expectation: Tab moves from the first table cell to the next cell in the same row.}
-    - {step: 42, expectation: Choosing Reading view focuses the view switch.}
-    - {step: 44, expectation: Reset returns the page to its original scale.}
-    - {step: 46, expectation: Zoom out changes the status bar to ninety percent.}
-    results: [36, 38, 40, 42, 44, 46]
-  - id: document-ribbon-history
-    ui_standard: [UI-TAB-02, UI-BTN-03, UI-KEY-04, UI-FOC-02]
-    requirement: The shared ribbon follows the selected panel and document history owns the platform's editing shortcuts.
-    actions: [48, 51, 56, 58, 63, 66]
-    checkpoints:
-    - {step: 50, expectation: End activates View at the end of the ribbon.}
-    - {step: 52, expectation: Home returns focus to the first ribbon tab.}
-    - {step: 59, expectation: Undo returns focus to the same editable field.}
-    - {step: 61, expectation: Undo restores the text exported to the copy and the original still has unsaved changes.}
-    - {step: 64, expectation: Redo restores the Chinese text.}
-    - {step: 67, expectation: The quick access Undo command restores the previous text.}
-    results: [50, 52, 59, 61, 64, 67]
+    - {step: 65, expectation: 'Independent OOXML readback finds both edited paragraphs, the edited table, and the untouched header in the copy.'}
+    - {step: 66, expectation: The original file bytes are unchanged.}
+    results: [65, 66]
   visual:
-  - {check: Word header and table, method: automated, reason: Browser assertions read the rendered page elements.}
+  - {check: Edited paragraphs and table on the canvas, method: automated, reason: Browser assertions read the WordCraft document model and the downloaded package.}
   native:
   - {check: Native save and reopen, method: external, reason: TC-TAOFFICE-022 exercises the signed module and system dialog.}

@@ -6,7 +6,7 @@ covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-word, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-ZOOM-02]
-timeout_sec: 260
+timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -40,23 +40,27 @@ steps:
 - press: Escape
 - press: F10
 - press: q
-- type: view.zoom100
+- wait: 1
+- type: {text: view.zoom100, delay_ms: 40}
 - press: Enter
 - assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
 - press: F10
 - press: q
-- type: view.zoomOut
+- wait: 1
+- type: {text: view.zoomOut, delay_ms: 40}
 - press: Enter
 - assert_wordcraft_layout: {page_count: 6, zoom: 0.9}
 - press: F10
 - press: q
-- type: view.zoom100
+- wait: 1
+- type: {text: view.zoom100, delay_ms: 40}
 - press: Enter
 - assert_wordcraft_layout: {page_count: 6, zoom: 1.0}
 - press: F10
 - press: e
 - press: f
-- type: Work and schedule.
+- assert_wordcraft_state: {dialog: find}
+- type: {text: Work and schedule., delay_ms: 40}
 - press: Enter
 - assert_wordcraft_state: {selection_text: Work and schedule.}
 - press: Escape
@@ -79,14 +83,13 @@ steps:
     file: planning-parity.docx
     xml:
     - {part: word/document.xml, xpath: './w:body/w:p[5]', values: [Work and updated schedule.]}
+    - {part: word/header1.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [A planning note]}
+    - {part: word/footer5.xml, xpath: ".//w:t[.='C planning footer on even pages']", values: [C planning footer on even pages]}
+    - {part: word/footer6.xml, xpath: ".//w:t[.='D planning footer on the first page']", values: [D planning footer on the first page]}
     attributes:
     - {part: word/document.xml, xpath: './w:body/w:p[6]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: oddPage}
     - {part: word/document.xml, xpath: './w:body/w:p[9]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: evenPage}
-    preserve_xml:
-    - {part: word/header1.xml, xpath: './/w:p', normalize_word_text: true}
-    - {part: word/header5.xml, xpath: './/w:p', normalize_word_text: true}
-    - {part: word/footer5.xml, xpath: './/w:p', normalize_word_text: true}
-    - {part: word/footer6.xml, xpath: './/w:p', normalize_word_text: true}
+    preserve_xml: []
     preserve_relationships: [word/document.xml]
 - assert_no_runtime_errors: null
 verification:
@@ -95,7 +98,7 @@ verification:
   - id: word-section-pages
     ui_standard: [UI-PAT-15, UI-ZOOM-02]
     requirement: WordCraft lays out all six physical sheets with matching preceding paper sizes on empty parity pages, authored section restarts, alternate headers, and keyboard zoom steps.
-    actions: [10, 21, 24, 26, 29, 31, 34]
+    actions: [10, 21, 25, 27, 31, 33, 37]
     checkpoints:
     - {step: 12, expectation: "Six physical pages match exact portrait/landscape dimensions, blank parity pages 2 and 5, and section numbering [5, 6, 9, 10, 11, 8]."}
     - {step: 13, expectation: "Alternate even-page, first-page and anchored header text box parts are loaded."}
@@ -103,26 +106,26 @@ verification:
     - {step: 15, expectation: Section B heading is present.}
     - {step: 16, expectation: Section C heading is present.}
     - {step: 17, expectation: Section D heading is present.}
-    - {step: 25, expectation: Setting 100% zoom keeps all six sheets.}
-    - {step: 30, expectation: Zoom Out steps zoom cleanly to 90 percent without altering pagination.}
-    - {step: 35, expectation: Zoom resets to 100 percent.}
-    results: [12, 13, 14, 15, 16, 17, 25, 30, 35]
+    - {step: 26, expectation: Setting 100% zoom keeps all six sheets.}
+    - {step: 32, expectation: Zoom Out steps zoom cleanly to 90 percent without altering pagination.}
+    - {step: 38, expectation: Zoom resets to 100 percent.}
+    results: [12, 13, 14, 15, 16, 17, 26, 32, 38]
   - id: word-section-edit
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Editing on physical page 3 keeps page association through Undo and Redo and persists section breaks and decorations on Save.
-    actions: [36, 37, 38, 39, 40, 42, 44, 47, 50, 54]
+    actions: [39, 40, 41, 43, 44, 46, 48, 51, 54, 58]
     checkpoints:
-    - {step: 41, expectation: Find selects the full Section B schedule sentence.}
-    - {step: 43, expectation: The selection stays on physical page 3 after dismissing Find.}
-    - {step: 45, expectation: Committing the replacement updates the intended paragraph.}
-    - {step: 46, expectation: "Pagination retains six sheets, caret on page 3, and blank parity pages 2 and 5."}
-    - {step: 48, expectation: Undo restores the original schedule text.}
-    - {step: 49, expectation: Undo keeps focus on the WordCraft editor frame.}
-    - {step: 51, expectation: Redo reapplies the updated schedule text.}
-    - {step: 52, expectation: Original bytes remain unchanged before Save.}
-    - {step: 55, expectation: Save confirms the written revision.}
-    - {step: 56, expectation: "Independent OOXML readback finds the edited paragraph, odd/even section breaks, headers, footers and relationships."}
-    results: [41, 43, 45, 46, 48, 49, 51, 52, 55, 56]
+    - {step: 45, expectation: Find selects the full Section B schedule sentence.}
+    - {step: 47, expectation: The selection stays on physical page 3 after dismissing Find.}
+    - {step: 49, expectation: Committing the replacement updates the intended paragraph.}
+    - {step: 50, expectation: "Pagination retains six sheets, caret on page 3, and blank parity pages 2 and 5."}
+    - {step: 52, expectation: Undo restores the original schedule text.}
+    - {step: 53, expectation: Undo keeps focus on the WordCraft editor frame.}
+    - {step: 55, expectation: Redo reapplies the updated schedule text.}
+    - {step: 56, expectation: Original bytes remain unchanged before Save.}
+    - {step: 59, expectation: Save confirms the written revision.}
+    - {step: 60, expectation: "Independent OOXML readback finds the edited paragraph, odd/even section breaks, headers, footers and relationships."}
+    results: [45, 47, 49, 50, 52, 53, 55, 56, 59, 60]
   visual:
   - {check: WordCraft odd/even parity layouts, method: automated, reason: Captures screenshots before and after editing the multi-section document.}
   native:

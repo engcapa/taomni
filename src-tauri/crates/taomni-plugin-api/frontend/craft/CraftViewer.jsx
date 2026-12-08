@@ -2,6 +2,7 @@ import { documentFonts, scriptFallbackFamilies } from "./documentFonts.js";
 import { craftSaveTarget, writeCraftExport, writeCraftSnapshot } from "./craftSave.js";
 import { CraftConversionNotice } from "./CraftConversionNotice.jsx";
 import { createCraftDrafts } from "./craftDrafts.js";
+import { acquireCraftRuntime } from "./craftRuntime.js";
 import { WorkspaceFileSlot } from "../ui/WorkspaceFileSlot.js";
 import { Button } from "../ui/Button";
 import { DocumentSaveConflict } from "../ui/DocumentSaveConflict.jsx";
@@ -10,6 +11,24 @@ import { MAX_OFFICE_BYTES } from "../taofficeLimits.ts";
 const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useRef, useState } = React;
 const asset = (name) => new URL(name, import.meta.url).href;
+
+function fontPayloadKey(buffer) {
+  const view = new Uint8Array(buffer);
+  const len = view.byteLength;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  const sample = (start, count) => {
+    const end = Math.min(len, start + count);
+    for (let i = start; i < end; i++) {
+      h1 = Math.imul(h1 ^ view[i], 0x01000193);
+      h2 = Math.imul(h2 ^ view[i], 0x85ebca6b);
+    }
+  };
+  sample(0, 512);
+  if (len > 1024) sample(len >> 1, 512);
+  if (len > 512) sample(len - 512, 512);
+  return `${len}:${h1 >>> 0}:${h2 >>> 0}`;
+}
 
 export function craftViewer(editor) {
   return function DocumentViewer(props) {
@@ -32,6 +51,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
   const converted = Boolean(editor.convert && ![editor.extension, "docm"].includes(source.extension));
   const frame = useRef(null);
   const session = useRef(null);
+  const conversionFocus = useRef(null);
   const activePane = useRef(active);
   activePane.current = active;
   const [retry, restart] = useState(0);
@@ -46,7 +66,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     const el = frame.current;
     const view = el.ownerDocument.defaultView;
     const abort = new AbortController();
-    let port, releaseDraft, request, pending, writing, exporting, closeSave;
+    let port, runtime, releaseDraft, request, pending, writing, exporting, closeSave;
     let engineState, confirmation;
     let needsConfirmation = false;
     let revision = source.recovered?.revision ?? 0;
@@ -58,10 +78,29 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     let savedCopy;
     let fontRequests = new Set();
     const loadedFallbackScripts = new Set();
+    const chargedFontPayloads = new Set();
     let remainingFontBytes = 96 << 20;
     const live = () => !abort.signal.aborted;
     const update = (phase, message = "") => { if (live()) setStatus({ phase, message }); };
-    const timer = setTimeout(() => { if (!opened) update("failed", "Editor startup timed out."); }, 60000);
+    // The sandbox process can die during WASM compilation (e.g. the WebKit
+    // JIT exhausting its allocator on a very large module); no further port
+    // traffic arrives after that. Re-arm on every port message so slow but
+    // progressing startups are not cut off, while a dead sandbox reaches the
+    // failed phase (with Retry) instead of freezing on the opening frame.
+    const openingTimeoutMs = () => {
+      try {
+        const override = Number(view.localStorage.getItem("taomni.craftOpeningTimeoutMs"));
+        return Number.isFinite(override) && override >= 250 && override <= 600000 ? override : 60000;
+      } catch { return 60000; }
+    };
+    let openingTimer;
+    const armOpeningWatchdog = () => {
+      clearTimeout(openingTimer);
+      openingTimer = setTimeout(() => {
+        if (!opened && live()) update("failed", label("编辑器启动超时，编辑器进程可能已退出。", "Editor startup timed out. The editor process may have exited."));
+      }, openingTimeoutMs());
+    };
+    armOpeningWatchdog();
     const limit = Math.min(source.maxOpenBytes ?? MAX_OFFICE_BYTES, MAX_OFFICE_BYTES);
 
     const writable = !source.readOnly && Boolean(source.trackDraft && source.saveCopy);
@@ -157,12 +196,12 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
         port.postMessage({ type: "saveAck", id: snapshot.requestId, ...snapshot.engine });
       });
     }
-    function save(copy = false) {
+    function save(copy = false, focusTarget = el.ownerDocument.activeElement) {
       if (!writable || !opened || !live()) return Promise.resolve(false);
-      if (exporting) return exporting.then(() => save(copy));
+      if (exporting) return exporting.then(() => save(copy, focusTarget));
       if (writing) return writing;
       if (request) return request.promise;
-      const focus = el.ownerDocument.activeElement;
+      const focus = focusTarget ?? el.ownerDocument.activeElement;
       if (pending && pending.edit === revision) {
         const target = !copy && canSaveOriginal ? "original" : "copy";
         if (pending.target !== target) pending = { ...pending, target };
@@ -256,12 +295,23 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     }
     async function receive({ data }) {
       if (!live()) return;
+      if (!opened) armOpeningWatchdog();
       try {
         if (data.type === "connected") {
-          const [response, file] = await Promise.all([fetch(asset("./craft-editor.wasm"), { signal: abort.signal }), source.read()]);
-          if (!response.ok) throw new Error("Could not read the signed Craft runtime.");
+          if (runtime) return;
+          // QA diagnostic hook: simulate a sandbox that never finishes
+          // loading (dead process / hung compile) to exercise the watchdog.
+          try {
+            if (view.localStorage.getItem("taomni.craftHangWasm") === "1") {
+              view.localStorage.removeItem("taomni.craftHangWasm");
+              await new Promise((resolve) => setTimeout(resolve, 180000));
+              if (!live()) return;
+            }
+          } catch { /* storage unavailable: proceed without the diagnostic */ }
+          runtime = acquireCraftRuntime(view, asset("./craft-editor.wasm"), source.craftRuntimeScope);
+          const [wasm, file] = await Promise.all([runtime.bytes, source.read()]);
           if (!file.size || file.size > limit) throw new Error("Document size is outside the opening limit.");
-          const [wasm, original] = await Promise.all([response.arrayBuffer(), file.arrayBuffer()]);
+          const original = await file.arrayBuffer();
           let bytes = original;
           if (converted) {
             try {
@@ -290,11 +340,13 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           const fontPlan = source.readSystemFont ? documentFonts(bytes, editor.extension) : { families: [], fallbacks: [], styles: [] };
           fontRequests = new Set([...fontPlan.families, ...fontPlan.fallbacks.flat()]
             .flatMap((family) => ["regular", ...fontPlan.styles].map((style) => `${style}:${family}`)));
+          const transfers = [bytes];
+          if (wasm instanceof ArrayBuffer) transfers.push(wasm);
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
             canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
             documents: currentDocuments.current,
-            canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, [wasm, bytes]);
+            canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, transfers);
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }
@@ -310,9 +362,15 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           let bytes = null;
           if (live() && remainingFontBytes > 0) {
             const candidate = await source.readSystemFont(data.family, data.style).catch(() => null);
-            if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
-              bytes = candidate;
-              remainingFontBytes -= bytes.byteLength;
+            if (candidate?.byteLength) {
+              const payloadKey = fontPayloadKey(candidate);
+              if (chargedFontPayloads.has(payloadKey)) {
+                bytes = candidate;
+              } else if (candidate.byteLength <= remainingFontBytes) {
+                chargedFontPayloads.add(payloadKey);
+                bytes = candidate;
+                remainingFontBytes -= bytes.byteLength;
+              }
             }
           }
           if (live()) port.postMessage({ type: "font", id: data.id, bytes }, bytes ? [bytes] : []);
@@ -324,8 +382,13 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
             for (const family of candidates) {
               if (!live() || remainingFontBytes <= 0) break;
               const candidate = await source.readSystemFont(family, "regular").catch(() => null);
-              if (candidate?.byteLength && candidate.byteLength <= remainingFontBytes) {
-                remainingFontBytes -= candidate.byteLength;
+              if (candidate?.byteLength) {
+                const payloadKey = fontPayloadKey(candidate);
+                if (!chargedFontPayloads.has(payloadKey)) {
+                  if (candidate.byteLength > remainingFontBytes) continue;
+                  chargedFontPayloads.add(payloadKey);
+                  remainingFontBytes -= candidate.byteLength;
+                }
                 if (live()) port.postMessage({ type: "scriptFallback", family, bytes: candidate }, [candidate]);
                 break;
               }
@@ -338,7 +401,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           if (live()) port.postMessage({ type: "model", name: data.name, bytes }, bytes ? [bytes] : []);
         } else if (data.type === "opened") {
           opened = true;
-          clearTimeout(timer);
+          clearTimeout(openingTimer);
           if (recovered && writable) guard();
           update(recovered && writable ? "dirty" : "ready");
         } else if (data.type === "edited") {
@@ -390,6 +453,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
         }
       } catch (error) {
         if (!live()) return;
+        if (!opened) runtime?.release();
         settle(false);
         update(opened ? "error" : "failed", error.message ?? String(error));
       }
@@ -405,7 +469,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
       language: (value) => port?.postMessage({ type: "language", languages: value }),
       documents: (value) => port?.postMessage({ type: "documents", documents: value }),
       save,
-      saveCopy: async () => (await save(true)) === true,
+      saveCopy: async (trigger) => (await save(true, trigger)) === true,
     };
     setSaveConflict(null);
     setCopyOnly(false);
@@ -425,7 +489,8 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     el.src = asset("./craft-editor.sandbox.html");
     return () => {
       abort.abort();
-      clearTimeout(timer);
+      runtime?.release();
+      clearTimeout(openingTimer);
       view.removeEventListener("message", connect);
       view.removeEventListener("taoffice:craft-edit-command", forwardEditCommand);
       port?.close();
@@ -433,6 +498,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
       confirmation?.finish(false);
       drafts?.close();
       releaseDraft?.();
+      conversionFocus.current = null;
       session.current = null;
     };
   }, [source, editor, converted, retry]);
@@ -441,13 +507,51 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
   useEffect(() => { session.current?.documents(workspaceDocuments ?? []); }, [workspaceDocuments]);
 
   const { phase, message } = status;
+  const wasSavingConversion = useRef(false);
+  useEffect(() => {
+    if (phase === "saving") {
+      if (conversionFocus.current) wasSavingConversion.current = true;
+      return;
+    }
+    if (!wasSavingConversion.current) return;
+    wasSavingConversion.current = false;
+    const trigger = conversionFocus.current;
+    conversionFocus.current = null;
+    if (!trigger) return;
+    const { ownerDocument } = trigger;
+    const restore = () => {
+      if (!activePane.current || !trigger.isConnected || trigger.disabled) return;
+      const activeEl = ownerDocument.activeElement;
+      if (!activeEl || activeEl === ownerDocument.body || activeEl === frame.current || activeEl === trigger) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+    restore();
+    const raf = ownerDocument.defaultView?.requestAnimationFrame(restore);
+    return () => { if (raf) ownerDocument.defaultView?.cancelAnimationFrame(raf); };
+  }, [phase]);
   const conflict = saveConflict?.source === source ? saveConflict : null;
   const showConversion = converted && phase !== "opening" && phase !== "failed";
   return <section className="craft-document" data-testid="taoffice-craft" data-phase={phase} aria-label={editor.name}
     style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
     <WorkspaceFileSlot embedded />
-    <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
-      style={{ width: "100%", flex: 1, minHeight: 0, border: 0 }} />
+    <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex" }}>
+      <iframe key={retry} ref={frame} title={editor.name} sandbox="allow-scripts"
+        style={{ width: "100%", height: "100%", border: 0 }} />
+      {phase === "failed" && <div data-testid="taoffice-craft-failed" role="alert"
+        style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
+          background: "var(--taomni-bg)", color: "var(--taomni-text)", padding: 16, textAlign: "center" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, maxWidth: 440 }}>
+          <p data-testid="taoffice-craft-status" role="alert" style={{ margin: 0 }}>
+            {message || label("编辑器启动失败。", "The editor failed to start.")}</p>
+          <p style={{ margin: 0, color: "var(--taomni-text-muted)" }}>
+            {label("编辑器进程可能已退出。重试将重新启动编辑器，未保存的界面状态可能丢失。",
+              "The editor process may have exited. Retry restarts the editor; unsaved in-memory state may be lost.")}</p>
+          <Button data-testid="taoffice-craft-retry"
+            onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>
+        </div>
+      </div>}
+    </div>
     {copyOnly && phase !== "opening" && phase !== "failed" && <p data-testid="taoffice-craft-copy-only" role="status"
       className="px-2 py-1" style={{ color: "var(--taomni-warning-text)", background: "var(--taomni-warning-bg)" }}>
       {label("此工作簿包含可能在保存时变化的内容。保存将生成 XLSX 副本，保留原文件。",
@@ -456,13 +560,8 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
     {showConversion && <CraftConversionNotice sourceFormat={source.extension} format={editor.extension}
       label={label} phase={phase} message={message} canSave={!source.readOnly && Boolean(source.trackDraft && source.saveCopy)}
       save={async (trigger) => {
-        await session.current?.saveCopy();
-        const { ownerDocument } = trigger;
-        ownerDocument.defaultView.requestAnimationFrame(() => {
-          if (activePane.current && trigger.isConnected && ownerDocument.activeElement === ownerDocument.body) {
-            trigger.focus({ preventScroll: true });
-          }
-        });
+        conversionFocus.current = trigger;
+        await session.current?.saveCopy(trigger);
       }} />}
     {openError && <p role="alert">{openError}</p>}
     {exportError && <div className="fv-banner flex flex-wrap items-center gap-2"
@@ -501,13 +600,11 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           onClick={() => setSaveConflict({ source, returnFocus: frame.current })}>
           {label("处理保存冲突…", "Resolve save conflict…")}
         </Button>)}
-    {!conflict && !showConversion && ["opening", "failed", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    {!conflict && !showConversion && ["opening", "error"].includes(phase) && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {phase === "error" && <Button onClick={() => { void session.current?.save(); }}>{zh ? "重试保存" : "Retry save"}</Button>}
       {phase === "error" && source.saveCopy && <Button data-testid="taoffice-craft-copy"
         onClick={() => { void session.current?.saveCopy(); }}>{zh ? "保存副本…" : "Save a copy…"}</Button>}
-      {phase === "failed" && <Button data-testid="taoffice-craft-retry"
-        onClick={() => restart((n) => n + 1)}>{zh ? "重试" : "Retry"}</Button>}
-      <span data-testid="taoffice-craft-status" role={phase === "error" || phase === "failed" ? "alert" : "status"}>
+      <span data-testid="taoffice-craft-status" role={phase === "error" ? "alert" : "status"}>
         {message || ({ opening: zh ? "正在打开…" : "Opening…", dirty: zh ? "有未保存的更改" : "Unsaved changes",
           saving: zh ? "正在保存…" : "Saving…" })[phase]}</span>
     </div>}

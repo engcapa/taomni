@@ -1,112 +1,88 @@
 id: TC-TAOFFICE-087
 title: PowerPoint applies object animations and plays them in order
-description: Edit two entrance effects with the keyboard, preview, undo a clear, and play each object on a separate advance.
+description: Select a shape on Slide 1 in DeckCraft, apply the Appear entrance animation from the Animations ribbon, preview it via Command Palette, verify Undo and Redo, and confirm p:timing persists in slide1.xml.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-ppt, ui-contract]
+tags: [file-open, taoffice, taoffice-ppt, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-CHK-01, UI-KEY-06, UI-FOC-02, UI-PAT-15, UI-PNL-01, UI-DLG-04, UI-DLG-07]
-timeout_sec: 300
+ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+timeout_sec: 260
 steps:
+- set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-animation"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-animation-open"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-animation-target"]'
-- select_option: {selector: '[data-testid="taoffice-ppt-animation-target"]', value: '3'}
-- press: {selector: '[data-testid="taoffice-ppt-animation-fade"]', key: Space}
-- wait_for: {selector: '[data-testid="taoffice-ppt-animation-item"][data-shape="3"][data-effect="fade"]', timeout_sec: 30}
-- select_option: {selector: '[data-testid="taoffice-ppt-animation-target"]', value: '4'}
-- press: {selector: '[data-testid="taoffice-ppt-animation-appear"]', key: Space}
-- wait_for: {selector: '[data-testid="taoffice-ppt-animation-item"][data-shape="4"][data-effect="appear"]', timeout_sec: 30}
-- assert_visible: '[data-testid="taoffice-ppt-animation-item"][data-shape="3"]:first-child + [data-testid="taoffice-ppt-animation-item"][data-shape="4"]'
-- press: {selector: '[data-testid="taoffice-ppt-animation-preview"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"][data-step="1"][data-revealed="4"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 215}}
+- press: Tab
+- assert_deckcraft_state: {selected_shapes: 1, animations_count: 0}
+- select_deckcraft_tab: {tab: Animations}
+- assert_deckcraft_state: {tab: Animations}
+- click_deckcraft_gallery: {kind: animation, target: appear}
+- assert_deckcraft_state: {animations_count: 1, animation_effects: [appear], dirty: true}
+- press: {key: Mod+Shift+Enter}
+- assert_deckcraft_state: {showing: true, show_slide: 1, show_step: 0}
+- press: Space
+- assert_deckcraft_state: {showing: true, show_slide: 1, show_step: 1}
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-ppt-animation-preview"]'
-- press: {selector: '[data-testid="taoffice-ppt-animation-clear"]', key: Enter}
-- assert_count: {selector: '[data-testid="taoffice-ppt-animation-item"]', equal: 0}
-- press: {selector: '[data-testid="taoffice-ppt-animation-open"]', key: Control+z, macos_key: Meta+z}
-- assert_count: {selector: '[data-testid="taoffice-ppt-animation-item"]', equal: 2}
-- press: {selector: '[data-testid="taoffice-ppt-animation-close"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-animation-open"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-show"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-show-current"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-show-close"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"][data-step="0"][data-revealed=""]', timeout_sec: 30}
-- eval_readonly:
-    expression: >-
-      document.querySelector(".taoffice-ppt-show-stage canvas:first-child").getContext("2d").getImageData(
-      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").width * .13),
-      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").height * .52), 1, 1).data[0] > 200
-- press: ArrowRight
-- wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"][data-step="1"][data-revealed="3"]', timeout_sec: 30}
-- eval_readonly:
-    expression: >-
-      document.querySelector(".taoffice-ppt-show-stage canvas:first-child").getContext("2d").getImageData(
-      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").width * .13),
-      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").height * .52), 1, 1).data[0] > 200
-- press: {selector: '[data-testid="taoffice-ppt-show-next"]', key: Space}
-- wait_for: {selector: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"][data-step="2"][data-revealed="3 4"]', timeout_sec: 30}
-- eval_readonly:
-    expression: >-
-      document.querySelector(".taoffice-ppt-show-stage canvas:first-child").getContext("2d").getImageData(
-      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").width * .13),
-      Math.round(document.querySelector(".taoffice-ppt-show-stage canvas:first-child").height * .52), 1, 1).data[0] < 75
-- screenshot: power-point-playback.png
-- press: Escape
-- assert_focus_on: '[data-testid="taoffice-ppt-show-current"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- assert_deckcraft_state: {showing: false}
+- assert_focus_on: *frame
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 215}}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- wait: 1
+- type: {text: Undo, delay_ms: 60}
+- press: Enter
+- assert_deckcraft_state: {animations_count: 0, dirty: false}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- wait: 1
+- type: {text: Redo, delay_ms: 60}
+- press: Enter
+- assert_deckcraft_state: {animations_count: 1, animation_effects: [appear], dirty: true}
+- screenshot: ppt-object-animations.png
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - index: 1
+      node_counts:
+      - {xpath: './/p:timing', count: 1}
+      xml:
+      - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: animation-effects
-    ui_standard: [UI-BTN-03, UI-CHK-01, UI-FOC-02, UI-KEY-06, UI-PNL-01]
-    requirement: The animation pane edits the selected objects in click order and returns focus to its ribbon trigger.
-    actions: [13, 15, 16, 18, 19, 30]
+  - id: ppt-animation-apply-playback-and-save
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Applying Appear on a selected shape adds an entrance animation, plays step 0 to step 1 in Slide Show before returning focus on Escape, supports Undo/Redo, and writes p:timing into slide1.xml.
+    actions: [15, 16, 18, 20, 22, 24, 26, 30, 35, 42]
+    results: [17, 19, 21, 23, 25, 27, 28, 34, 39, 41, 43, 44]
     checkpoints:
-    - {step: 14, expectation: Opening the pane focuses its target input.}
-    - {step: 17, expectation: The first shape gains the Fade effect.}
-    - {step: 20, expectation: The second shape gains the Appear effect.}
-    - {step: 21, expectation: The pane lists the effects in their playback order.}
-    - {step: 31, expectation: Closing the pane restores ribbon focus.}
-    results: [14, 17, 20, 21, 31]
-  - id: preview-and-history
-    ui_standard: [UI-DLG-04, UI-FOC-02, UI-KEY-06]
-    requirement: Preview plays the selected effect and clear-all is one undoable operation.
-    actions: [22, 24, 26, 28]
-    checkpoints:
-    - {step: 23, expectation: The preview reaches the chosen shape.}
-    - {step: 25, expectation: Escape returns to the preview trigger.}
-    - {step: 27, expectation: Clear removes all effects.}
-    - {step: 29, expectation: One Undo restores both effects.}
-    results: [23, 25, 27, 29]
-  - id: slide-show
-    ui_standard: [UI-DLG-04, UI-DLG-07, UI-FOC-02, UI-KEY-06, UI-PAT-15]
-    requirement: The owning window shows one object per advance and Escape resumes the originating slide.
-    actions: [33, 37, 40, 44]
-    checkpoints:
-    - {step: 34, expectation: The close control receives focus.}
-    - {step: 35, expectation: Both animated objects start hidden.}
-    - {step: 36, expectation: The rendered rectangle area shows the slide background.}
-    - {step: 38, expectation: ArrowRight reveals only the first object.}
-    - {step: 39, expectation: The rectangle area still shows the slide background.}
-    - {step: 41, expectation: Space on Next reveals the second object.}
-    - {step: 42, expectation: The published canvas pixels contain the dark rectangle.}
-    - {step: 45, expectation: Escape restores the originating command.}
-    - {step: 46, expectation: The same slide remains selected in the document workspace.}
-    results: [34, 35, 36, 38, 39, 41, 42, 45, 46]
+    - {step: 17, expectation: Tab selects one shape on Slide 1 with zero initial animations.}
+    - {step: 19, expectation: Animations ribbon tab opens.}
+    - {step: 21, expectation: Selecting Appear adds one appear animation and marks the deck dirty.}
+    - {step: 23, expectation: Slide Show opens on Slide 1 at animation step 0.}
+    - {step: 25, expectation: Space advances Slide Show to animation step 1.}
+    - {step: 27, expectation: Escape closes Slide Show.}
+    - {step: 28, expectation: Focus returns to the DeckCraft frame.}
+    - {step: 34, expectation: Undo removes the animation and clears dirty state.}
+    - {step: 39, expectation: Redo restores the Appear animation.}
+    - {step: 41, expectation: Original ppt-review.pptx bytes stay intact before Save.}
+    - {step: 43, expectation: Saving acknowledges the committed revision.}
+    - {step: 44, expectation: Saved slide1.xml contains p:timing and preserves Quarterly review.}
   visual:
-  - {check: Revealed object pixels, method: automated, reason: Sample the rectangle location in the painted stage.}
+  - {check: "Animations ribbon and animated shape on Slide 1", method: automated, reason: "Screenshot captures Slide 1 with the Appear animation attached."}
   native:
-  - {check: Original path, method: external, reason: TC-TAOFFICE-088 loads the effects through the signed plugin.}
+  - {check: "Signed PowerPoint animation persistence on disk", method: external, reason: "TC-TAOFFICE-088 applies Appear in the signed native DeckCraft module and checks p:timing on disk."}

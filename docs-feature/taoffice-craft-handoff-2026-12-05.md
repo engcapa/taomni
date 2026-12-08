@@ -1,6 +1,107 @@
 # TaOffice Craft 接手与生产验收清单 · 2026-12-05
 
-## 最新进展与待办 · 2026-12-07 晚
+## 最新进展与待办 · 2026-12-08 凌晨（任务 1 收口 + 批次 D 迁移 + 任务 3 起步）
+
+分支 `feat/taoffice-craft-embed`，当前 `HEAD` 为 `cbfdcce06`（已推送至远端，工作区另有本地 Word 批次提交 `feffc546c`、`02090540e` 已包含在推送中）。模块版本仍为 Word **0.6.49**、Excel **0.4.62**、PPT **0.3.58**、PDF **0.3.41**、Visio **0.4.9**、Project **0.6.8**（本轮无产品版本变更；唯一的生产代码变更是 `DocumentRecoveryDialogs.tsx` 焦点修复）。
+
+### 本轮已完成（检查点）
+
+| 提交 | 内容 |
+| --- | --- |
+| [`1ad8838ae`](https://github.com/engcapa/taomni/commit/1ad8838ae) | 产品修复 089：`DraftRecovery` 在草稿列表异步到达后将焦点从 Cancel 回退修正到 Preview，附单测 |
+| [`e1b912e53`](https://github.com/engcapa/taomni/commit/e1b912e53) | 任务 1 修复：113 定位、139/140 页眉文本框读回 + 命令搜索延时、103/070 搜索时序、186 宏模态消息框定因（新增 `message_text`）、053 IME 提交、183 回点画布、061 预算、111 reload 超时参数 |
+| [`861868a9c`](https://github.com/engcapa/taomni/commit/861868a9c) | **批次 D 迁移完成**：扩展 `steps/pdfcraft.py`（zoom/fit/layout/dialog + `drag_pdfcraft_page`）、新增表单/标记/拆分/提取/脱敏读回检查器；重写 079/080/091/099/100/145/147；退役 `TC-UIC-DLG-pdf-{protection-native,split-browser,split-native}` 并新增 `TC-TAOFFICE-198`～`200` |
+| [`feffc546c`](https://github.com/engcapa/taomni/commit/feffc546c) | 任务 3 起步：107/108 DOCM 只读、163 跨段选择迁至 WordCraft |
+| [`02090540e`](https://github.com/engcapa/taomni/commit/02090540e) | 任务 3 起步：021/022 Word 编辑与副本保存迁至 WordCraft |
+| [`cbfdcce06`](https://github.com/engcapa/taomni/commit/cbfdcce06) | 两轮聚焦复验的残余修复（PdfCraft 面板键入时序、113 查找后 Escape+Home、186 双 Mod+Home+A2 断言、139 header5、039 新建文件菜单路径、083 面板导航、087 回焦 Escape、141 双击粗体 + ET 谓词、075 改重应用 Fade、085 预算） |
+
+### 最新 GitHub 回执核查（47861885116 / 47877848454）
+
+| 运行 | 源码 SHA | 结果摘要 | 原始资产 |
+| --- | --- | --- | --- |
+| [47861885116](https://github.com/engcapa/taomni/actions/runs/47861885116) | `e1b912e53` | Browser selected 132/平台（含 crash-regression）：Linux 118 过/14 败、Win 114/18、macOS 55/11（shard2/3 取消 infra）。任务 1 中 053/061/089/183/186 在 Linux/Win 通过；113/139/070/103/111 残余失败已在 `cbfdcce06` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47861885116/artifacts/16084587981) |
+| [47877848454](https://github.com/engcapa/taomni/actions/runs/47877848454) | `c5b981d37` | Browser Linux 119/13、Win 117/15、macOS 114/17（仅 FILE-OPEN-008 infra 缺失）。任务 1 的 053/061/070/089/103/111/183 三端全过；186 仅 Win/macOS 失败（已定因修复）；批次 C 首次 CI 失败（039/075/083/085/087/095/141）与批次 D 浏览器失败（079/091/099/145/147）已在 `cbfdcce06` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47877848454/artifacts/16090998887) |
+| [47894044401](https://github.com/engcapa/taomni/actions/runs/47894044401) | `cbfdcce06` | Browser 132/平台：Linux 119/13、Win 117/15、macOS 114/17（无 infra 缺失）。任务 1 的 053/061/070/089/103/111/113/141/163/183/186/198 三端全过；021（缩放/表格首字丢失）、039（新文件菜单）、053 macOS（`DOC reviewed` 落到文首）、070 macOS（文本框点位不可见）、075（双 Fade 节点）、079/099/145/147（PdfCraft 面板首字丢失）、083/087（DeckCraft 焦点）、107（`part_texts` 空）、139（ET 谓词语法）、085（画廊搜索超时）已在 `7a9e28cbe` 定因修复 | [汇总](https://github.com/engcapa/taomni/actions/runs/47894044401/artifacts/16097552945) |
+| [47905111131](https://github.com/engcapa/taomni/actions/runs/47905111131) | `7a9e28cbe` | Browser：Linux 122/13、Win 114/21、macOS 全部分片取消（infra；仅 FILE-OPEN-008 缺失）。任务 1 的 053/061/070/089/103/111/141/163/183/186 在 Linux/Win 通过；021/039/053/070/079/083/085/087/091/099/107/113/139/145/147 残余失败已在 `28861de20` 定因修复 |
+| [47921638628](https://github.com/engcapa/taomni/actions/runs/47921638628) | `28861de20` | Browser 三端全执行（无 infra）：Linux 122/13、Win 122/13、macOS 118/17。039/075/089/091/103/111/141/163/183/186/198 三端通过；021（缩放未执行）、039 通过、053（compose 焦点）、070（Win 超时）、079（quick_tool 未复位）、083（备注未落地）、085（画廊超时）、087（Undo 未生效）、095（macOS dirty）、099（无下载）、107（缩放未执行）、111（macOS 替换文本为空）、113（macOS 选区为空 + Win 超时）、139（footer5 文本为空 + Win 超时）、145/147（面板首字丢失）残余已在 `1fd9e80f7`/`28861de20` 之后继续定因（见下「sandbox 崩溃修复」同批提交），待下一轮派发验证 | [汇总](https://github.com/engcapa/taomni/actions/runs/47921638628/artifacts/16112079502) |
+
+**Sandbox 启动崩溃/假死修复（`1fd9e80f7`，本机原生已验）**：真实 qa 二进制上确认大 Wasm 在 WebKitGTK/JSC B3 编译时可因分配上限崩溃 sandbox WebProcess，宿主原 60s 看门狗只在连接前生效且失败态仅底部小行、无本地化。本轮改动：`CraftViewer` 看门狗在每条端口消息时重置（craftFrame 编译期间 250ms 心跳 `starting`），超时消息本地化，failed 态改为全幅遮罩 + 既有 Retry testid；QA 诊断钩子 `taomni.craftOpeningTimeoutMs` / `taomni.craftHangWasm`（一次性）。新增浏览器用例 TC-TAOFFICE-201 与原生用例 TC-TAOFFICE-202；**202 已在本机真实原生通过**（本地签名 Word 0.6.50 包 + QA release 二进制，receipt `receipt-run-20261208-094504-241511319`，34s）。模块版本：Word **0.6.50**、Excel **0.4.63**、PPT **0.3.59**、PDF **0.3.42**。注意仓库 dist 中 Wasm 大小为 Word 98.7MB / Excel 56.7MB / PDF 166MB，与现场日志的 55/95MB 标签不一致，引用时以实际部署包为准；PDF 166MB 在 CI 可正常打开，说明该崩溃与函数级 B3 规模及本机 WebKitGTK 配置相关，而非总字节数线性触发。
+
+关键定因（均有失败截图/汇总为据）：186 是 GridCraft 宏模态消息框吞掉全部导航键；113 是 `Ctrl+Down` 在修改后文档中落点漂移；PdfCraft `Mod+k` 后立即键入会丢首字符（执行错误命令或面板不关）；139 的 header5/footer5-6 同样被 WordCraft 重写；075 的双 Fade 节点来自 Redo 重应用；141 标题本就粗体需切换两次；039 的 End/PageDown 落在备注区不导航。
+
+### 待办（按序，接下文第 49 行起的原待办）
+
+1. 收取 **47894044401** 三端 Browser 回执，收敛残余失败至 0（重点：079 对话框可观测性、099 Split 按钮定位、145/147 面板时序、186 Win/macOS 编辑器时序、083/087 焦点、039 新建文件菜单、085 形状画廊搜索耗时、095 macOS 图片插入、141 macOS Font 对话框）。
+2. 派发 **批次 D Native**（080/100/199/200 + 108/022）三端签名 Native，期间勿向分支推送以免取消 macOS 签名任务。
+3. 继续任务 3 剩余 43 例：Word 153/154/158/161、Excel 29 例（保留 049/050）、PPT 155/156/159、PDF 007/008/017/018/146/148。
+4. 完整无中断三端 Browser + 签名 Native 全量验收（`tags=taoffice,ui-contract,crash-regression` + NP/FILE-OPEN 附加集）收敛至 0 后，再执行 P3-1 清理、hosted runner 性能测量与同一最终候选 SHA 的 G1～G11 / 原应用兼容性签收（见下文原待办 4～7）。
+
+## 最新进展与待办 · 2026-12-07 深夜
+
+分支 `feat/taoffice-craft-embed`，当前 `HEAD` 为 `2aecb98e42f72c4989958084383a8ab067a87a97`（已推送至远端，工作区干净，已清理本地 `qa-ui-auto-report/` 与临时产物；磁盘余量 `/` 18 GiB、`/data-raw-ssd` 17 GiB）。最新产品检查点为 `3029c542c1c06cbbd30215954b7c1b497184fdd2`，对应模块版本为 Word **0.6.49**、Excel **0.4.62**、PPT **0.3.58**、PDF **0.3.41**、Visio **0.4.9**、Project **0.6.8**。批次 B（Excel `ui-contract` 10 例）与批次 C（PPT `ui-contract` + `039` 共 21 例）已完成迁移并通过本地全量静态/单测/dry-run 门禁，尚未发起包含 `f8478e8b8` 与 `2aecb98e4` 的新三端验收。[当前 HEAD](https://github.com/engcapa/taomni/commit/2aecb98e42f72c4989958084383a8ab067a87a97) · [最新产品检查点](https://github.com/engcapa/taomni/commit/3029c542c1c06cbbd30215954b7c1b497184fdd2) · [当前分支](https://github.com/engcapa/taomni/tree/feat/taoffice-craft-embed)
+
+### 本轮已完成（检查点 #8～#10）
+
+| 提交 | 内容 |
+| --- | --- |
+| [`3029c542c`](https://github.com/engcapa/taomni/commit/3029c542c1c06cbbd30215954b7c1b497184fdd2) | 产品与非遗留 QA 修复：① Windows 181/182 粗体字面与预算修复（`documentFonts.js` 按实际脚本限载一个主题字族并优先 Hans；`CraftViewer.jsx` 对 TTC 载荷做采样指纹去重，避免别名重复扣减 96 MiB 预算；`craftFrame.js` 优先加载显式粗体/斜体）；② macOS 054/060 另存取消焦点恢复（`CraftViewer.jsx` 在 `phase !== 'saving'` 提交后恢复触发按钮焦点）；③ `deckcraft.patch` 补齐 View 功能区 `Slide Master`/`Handout Master`/`Notes Master` 单行中文 `i18n::t_flat` 词条与单测；④ 升级模块版本至 Word 0.6.49 / Excel 0.4.62 / PPT 0.3.58 / PDF 0.3.41；⑤ 修复 `craft_menu_input.py` 活动工作区 iframe 选择、`craft_canvas_text.py` 区域 OCR PSM 3 回退，以及 034/053/059/103/119/125/175/176/186 |
+| [`f8478e8b8`](https://github.com/engcapa/taomni/commit/f8478e8b8d32caaac0872da1b6a79ad7b5b38d78) | **批次 B（Excel `ui-contract` 10 例）迁至 GridCraft**：新增 [steps/gridcraft.py](../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/steps/gridcraft.py)（`assert_gridcraft_state`、`assert_gridcraft_cell`、`click_gridcraft_pivot_field`）、[test_gridcraft_steps.py](../.agents/skills/qa-ui-auto/scripts/test_gridcraft_steps.py) 及 OOXML `c:` 图表命名空间；迁移 072/073（筛选）、093/094（柱状图）、097/098（表排序）、105/106（表+数据透视表刷新）；退役旧 DOM 弹窗 `TC-UIC-DLG-excel-find-{browser,native}` 并替换为 GridCraft 查找替换用例 `TC-TAOFFICE-192`/`193` |
+| [`2aecb98e4`](https://github.com/engcapa/taomni/commit/2aecb98e42f72c4989958084383a8ab067a87a97) | **批次 C（PPT `ui-contract` + `039` 共 21 例）迁至 DeckCraft**：新增 [steps/deckcraft.py](../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/steps/deckcraft.py)（`assert_deckcraft_state`、`select_deckcraft_tab`、`click_deckcraft_gallery`、`drag_deckcraft_slide`、`choose_deckcraft_file`）与 [test_deckcraft_steps.py](../.agents/skills/qa-ui-auto/scripts/test_deckcraft_steps.py)；`click_craft_canvas_text` 新增 `offset: {dx, dy}` 以定位无文字图标的 `Shapes -> Lines` 连接线瓷砖；迁移 039（保留 `p0`/`crash-regression`）、075～078、081～088、095/096、141/142；退役 `TC-UIC-DLG-ppt-{slide-show,picture-align}-{browser,native}` 并替换为 `TC-TAOFFICE-194`～`197` |
+
+`2aecb98e4` 本地已通过：33/33 QA 快速单测（`test_deckcraft_steps`、`test_gridcraft_steps`、`test_wordcraft_steps`、`test_craft_canvas_text`、`test_dev_contract`）、35/35 `test_ci_selection`、批次 B/C 全部 Browser 与 Native dry-run、`qa_ui_auto.ui_contract_gen --check`、`qa_ui_auto.audit --gate`（无基线回归）、`pnpm check:refactor`（6241 文件，空桌面 UI lint 基线）。
+
+### 最新 GitHub 回执核查（47823206533 / 47826815481 / 47837830819）
+
+| 运行 | 源码 SHA | 选集 SHA-256 | Browser（通过/失败/跳过） | Native 说明 | 原始资产 |
+| --- | --- | --- | --- | --- | --- |
+| [47823206533](https://github.com/engcapa/taomni/actions/runs/47823206533) | `4ad74a37a` | `2d60f7ca54d90c877d4c41234001a4125ca952d59a305c2664ba657ef08a6f8d` | Linux 106/26/0 · Win 105/27/0 · macOS 102/29/0（macOS 2 项 infra） | 3 端均为 0/0/8 infra（上游构建取消/缺失） | [选集](https://github.com/engcapa/taomni/actions/runs/47823206533/artifacts/16061303091) · [汇总](https://github.com/engcapa/taomni/actions/runs/47823206533/artifacts/16068253538) |
+| [47826815481](https://github.com/engcapa/taomni/actions/runs/47826815481) | `94829d561` | `b75b33ede84ace13507e8fa43eb975cbc8ed5410007aeee9c1ea50c1540ca0b0` | Linux 107/25/0 · Win 105/27/0 · macOS 105/27/0 | 3 端均为 0/0/8 infra（上游构建取消/缺失） | [选集](https://github.com/engcapa/taomni/actions/runs/47826815481/artifacts/16063291568) · [汇总](https://github.com/engcapa/taomni/actions/runs/47826815481/artifacts/16069807826) |
+| [47837830819](https://github.com/engcapa/taomni/actions/runs/47837830819) | `3029c542c` | `e8435de660bff03e74eb70225194aa32463aaebded0c2482372f4965e3849c0f` | Linux 104/28/0 · Win 105/27/0 · macOS 103/29/0 | 88 job 成功，但 `build-macos`、`signed-taoffice-excel (darwin-aarch64)`、`signed-taoffice-project (darwin-aarch64)` 被取消，致三端 Native 分片未产出（各 8 项 infra 错误） | [选集](https://github.com/engcapa/taomni/actions/runs/47837830819/artifacts/16067953355) · [汇总](https://github.com/engcapa/taomni/actions/runs/47837830819/artifacts/16073750920) |
+
+- `47837830819` 的 9 个 Browser 分片全部完成。扣除当时尚未迁移的批次 B/C/D 旧 DOM 用例后，剩余 **10 项非遗留 Browser 失败**（已初步定位根因，待下一轮统一修复）：
+  - **`TC-TAOFFICE-113`（三端）**：第 95 步 `selection_text` 期望 `'Owner '` 实测 `''`（`para.heading1 -> Mod+z` 后仅按了一次 `Control/Alt+ArrowDown`，需像第 24–26 步一样先 `Mod+Home` 再两次 `Control/Alt+ArrowDown` 精确定位第 2 段）。
+  - **`TC-TAOFFICE-139`（三端，并同步核查 `140`）**：Linux 报 `Changed or missing original nodes in word/header1.xml: .//w:p`（WordCraft 保存时会重写带锚定文本框的 `header1.xml`，应参照通过的 `070` 改用 `xml:` 文本断言替代 `preserve_xml`）；macOS 报 `F10 -> q -> view.zoom100` 后 `zoom` 仍为 `0.9`；Windows 报 `F10 -> e -> f` 后未等 `assert_wordcraft_state: {dialog: find}` 即输入导致丢首字母 `'ork and schedule.'`。
+  - **`TC-TAOFFICE-103`（Linux 超时 / macOS `comments_count` 实测 `[]`）与 `TC-TAOFFICE-070`（Windows `Locator.click` 超时）**：`F10 -> q` 与后续 `type:` 之间缺少等待/节拍（Windows 103 已通过），需为 `F10`/`q` 留出状态就绪或稳定延时并核对 `review.newComment` / `view.onePage`。
+  - **`TC-TAOFFICE-186`（三端）**：第二个含 VBA 的工作簿 `macro-workbook-as-xlsx.xlsx`（原始 `activeCell="C4"`，含 `xl/vbaProject.bin`）在 `Mod+Home -> ArrowDown -> F2 -> type: q` 后 `assert_gridcraft_editor` 观测到 `None`；需查阅 GridCraft 对 VBA 工作簿的 UI 行为（`storytold/gridcraft` `crates/ui-egui/tests/it/interaction.rs:1528+` 与 `app/files.rs`）确认是否弹出宏横幅或拦截 `F2` 编辑。
+  - **`TC-TAOFFICE-089`（Linux / macOS）**：`reload_window` 后 `assert_focus_on [data-testid="document-draft-preview"]` 为 `False`，需核查 [DocumentRecoveryDialogs.tsx](../src/components/viewer/DocumentRecoveryDialogs.tsx) 中 `initialFocus` 在草稿列表尚未就绪或按钮禁用时回退到 `document-recovery-cancel` 的时序问题。
+  - **`TC-TAOFFICE-053`（macOS：`17px` 字号切换后编辑未触发 `viewer-tab-dirty`）、`TC-TAOFFICE-183`（macOS：`Meta+s` 未弹出 `taoffice-document-save-conflict`）、`TC-TAOFFICE-061`（Linux：总超时余量仅剩 `2192ms` 致等待 `saved` 超时）、`TC-TAOFFICE-111`（Windows：重载等待 `#root > *` 超时）**：需一并复核 macOS Browser 焦点/快捷键与超时预算。
+- **签名 Native 仍无完整绿单**：因三轮运行的 macOS 构建任务均被取消（并发/队列），`3bab0df70` 与 `3029c542c` 的全部签名 Native 修复（PDF 034/065/074/092、Word 071/104/112/114/119/125/140/150/175、Excel 176/190/191、PPT 040/054/060/069/177、Windows 181/182 粗体、macOS `TC-EXPLORER-013`/`TC-FILE-OPEN-006` 串扰）尚未收到三端签名 Native 回执。**后续调度签名三端运行时避免在 Native 构建排队期间继续推送提交触发并发取消。**
+
+### 旧用例清理盘点（当前剩余）
+
+代码层面 `taoffice-word`/`taoffice-ppt`/`taoffice-pdf` 的 `renderer/` 仅剩 `CraftEntry.jsx` + 旧格式转换器/`PdfPasswordDialog.jsx`；仅 `taoffice-excel/renderer/` 仍保留约 25 个旧编辑组件及 `049`/`050` 所需的 `CompatibilityWorkbook.jsx`。用例层面剩余旧选择器分布如下：
+
+- **批次 B（Excel `ui-contract` 10 例）**：已完成（`f8478e8b8`）。
+- **批次 C（PPT `ui-contract` + `039` 共 21 例）**：已完成（`2aecb98e4`）。
+- **批次 D（PDF `ui-contract` 10 例 — 下一步优先）**：`079`/`080`（保护/密文脱敏/清理）、`091`（Browser PDF 草稿恢复）、`099`/`100`（Organize Pages 拆分/提取/合并）、`145`（文本批注高亮/下划线/删除线）、`147`（阅读工具手型/选字/旋转/缩放），以及退役 `TC-UIC-DLG-pdf-{protection-native,split-browser,split-native}` 并替换为 PdfCraft 用例 `TC-TAOFFICE-198`～`200`（**保留**活跃 React 对话框 `TC-UIC-DLG-pdf-password-{browser,native}` 及已迁移的 `074`/`092`/`187`）。已核对固定版 `storytold/pdfcraft@1955e563` 的命令集（`protect.*`、`redact.*`）与 `docInspect()` 字段（`quick_tool`、`pages_on_screen`、`organize`、`selected_pages`、`fit`/`layout`）。
+- **其余 48 个非 `ui-contract` 遗留 Office 用例**（最终全量跑 `tags=taoffice,ui-contract,crash-regression` 前必须全部迁移或审定退役）：
+  - Word（9）：`021`、`022`、`107`、`108`（DOCM）、`153`、`154`、`158`、`161`、`163`。
+  - Excel（29，**保留 `049`/`050` 兼容大表**）：`015`/`016`、`019`/`020`、`035`/`036`、`063`/`064`、`109`/`110`（XLSM）、`133`/`134`、`137`/`138`、`143`/`144`、`151`/`152`、`157`、`160`、`162`、`165`–`166`、`168`–`173`。
+  - PPT（3，`039` 已迁）：`155`、`156`、`159`。
+  - PDF（6）：`007`、`008`、`017`、`018`、`146`、`148`。
+
+### 待办（按序）
+
+1. **修复 `47837830819` 的 10 项非遗留 Browser 失败**：收口 `113`、`139`/`140`、`103`、`070`、`186`（查清 GridCraft 对 `xl/vbaProject.bin` 的交互）、`089`（`DocumentRecoveryDialogs.tsx` `initialFocus` 时序）、`053`、`183`、`061`、`111`，并同步确认 `TC-015` 的 `unreviewed` 标记。
+2. **完成批次 D（PDF `ui-contract` 10 例）迁移至 PdfCraft**：扩展 [steps/pdfcraft.py](../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/steps/pdfcraft.py)（如需读取缩放/旋转/保护状态或页面拖拽），迁移 `079`/`080`、`091`、`099`/`100`、`145`、`147`，退役 `TC-UIC-DLG-pdf-{protection-native,split-browser,split-native}` 并新增 `TC-TAOFFICE-198`～`200`（保留 `TC-UIC-DLG-pdf-password-*`），通过本地单测、dry-run、`ui_contract_gen --check`、`audit --gate`、`pnpm check:refactor`、`test_ci_selection` 后提交推送。
+3. **迁移/清理剩余 48 个非 `ui-contract` 遗留 Office 用例**：逐批处理 Word(9)、Excel(29，保留 049/050)、PPT(3)、PDF(6)，确保 `tags=taoffice,ui-contract,crash-regression` 全集不再依赖任何退役的 `taoffice-{word,excel,ppt,pdf}-*` DOM 选择器。
+4. **发起完整无中断的三端 Browser + 签名 Native 验收**：在批次 A～D、非遗留修复与 48 例迁移完成后，发起三端 `qa-ui-auto-platforms.yml`（`modes=browser,native`、`native_release=true`），期间避免并发推送中断 macOS 签名任务；全量核验 `3bab0df70` 与 `3029c542c` 的签名 Native 修复（加密 PDF 065/074/092、Word 071/104/112/114/119/125/140/150/175、Excel 176/190/191、PPT 040/054/060/069/177、Windows 181/182 粗体、批次 B/C/D 全部 Native 用例及 macOS `TC-EXPLORER-013`/`TC-FILE-OPEN-006` 串扰）并收敛至 0 失败。
+5. **P3-1 清理遗留代码与选择器目录**（须在全部迁移用例 CI 绿单后执行）：审计 `DOC`/`RTF`/`ODT`、`XLS`/`XLSM`、`PPT`/`ODP` 与 `CompatibilityWorkbook.jsx`（049/050）等兼容消费方，删除 `src-tauri/plugins/taoffice-excel/renderer/` 中已退役的旧编辑组件与无用依赖/监听，清理 `feature-list.md` 与 `testid-catalog.md` 中的退役选择器，仅对确已退役项用 `--update-baseline --force` 更新 `coverage-baseline.json`；若产品代码变更则递增模块版本并过本地全量构建/格式/单测门禁。
+6. **GitHub Runner 同样本性能测量（p50/p95）**：基于 hosted runner 原始产出统计并记录 `049`/`050`（Excel 兼容大表打开、并行、远程视口滚动、关闭后会话清理）、`181`/`182`（Word/PPT 冷热字体预取）与 `178` / v2 V-05 指标，写入本文档并附原始资产链接。
+7. **同一最终发布候选 SHA 全量门禁与原应用兼容性签收**：
+   - 将所有回执、摘要、性能数据写入本文档并形成**唯一最终候选 SHA**。
+   - 在该 SHA 上跑齐三端 Browser + 签名 Native（macOS 覆盖 ARM64 与 `macos-15-intel`），选集 `tags=taoffice,ui-contract,crash-regression` + `case_ids=TC-NP-108,TC-NP-109,TC-NP-110,TC-FILE-OPEN-008`。
+   - 在同一 SHA 上跑 `.github/workflows/qa-release-candidate.yml`（签名包安装、升级、回退、备份恢复）和 `.github/workflows/qa-modular-gates.yml`（**G1～G11**，逐项绑定源码 SHA、runner 镜像、包摘要与原始资产链接）。
+   - 使用有授权的 WPS、Microsoft 365、Microsoft Project、Visio 打开/编辑/复存同一批实物并留证；全部通过后再按模块独立发布流程签收与发布。
+
+### 约束与经验
+
+- 本地仅做单测、契约、静态、格式、依赖边界与构建检查；Browser、Native、安装、升级和签名验收走 GitHub Actions。按分片在内存中核对原始回执（避免解压大附件撑爆本机 17～18 GiB 剩余空间），dry-run 后立即删除 `qa-ui-auto-report/`。
+- 调度或运行含 Native 签名构建的 `qa-ui-auto-platforms.yml` 时，勿在构建排队期继续向同分支推送提交，避免并发策略取消 macOS 签名任务导致三端 Native 全部报 infra 错误。
+- CI 的 `cargo fmt` 覆盖所有非 vendor 工作区 crate，务必 `-p` 列全所有改动 crate；重生成 Craft 补丁须 `git apply --index` + `git diff --no-ext-diff --no-color --abbrev=7 HEAD`；`craftFrame.js` 与 `documentFonts.js` 不得相互 import。
+- 连接 GitHub 使用已登录的 `gh` 与代理 `HTTP_PROXY=http://10.1.0.80:3228 HTTPS_PROXY=http://10.1.0.80:3228`；带 `case_ids` 调度 `qa-ui-auto-platforms.yml` 时传 `scope=selected`；阶段性完成做英文详细 Conventional Commit checkpoint 并推送。
+
+## 历史进展 · 2026-12-07 晚（3bab0df70）
 
 分支 `feat/taoffice-craft-embed`。最新产品检查点 `3bab0df70369ccc4b3eba81e24a2f3c17f808305` 对应 Word 0.6.48、Excel 0.4.61、PPT 0.3.57、PDF 0.3.40、Visio 0.4.9、Project 0.6.8。两个较早提交的三端任务仍在 GitHub 排队或执行，最新产品检查点待发起签名三端验收。发布仍需完成下列生产门槛。[产品检查点](https://github.com/engcapa/taomni/commit/3bab0df70369ccc4b3eba81e24a2f3c17f808305) · [当前分支](https://github.com/engcapa/taomni/tree/feat/taoffice-craft-embed)
 

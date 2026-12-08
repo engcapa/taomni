@@ -34,6 +34,7 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-document-save-conflict"]', state: detached}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- click: '[data-testid="taoffice-craft"] iframe'
 - press: {key: Control+s, macos_key: Meta+s}
 - wait_for: '[data-testid="taoffice-document-save-conflict"]'
 - assert_download:
@@ -70,24 +71,24 @@ verification:
   - id: copy-preserves-source
     ui_standard: [UI-DLG-09]
     requirement: Exporting a draft on conflict does not replace the external revision and leaves the original tab dirty.
-    actions: [27, 29]
+    actions: [28, 30]
     checkpoints:
-    - {step: 29, expectation: The browser receives a DOCX copy with the document and running text parts.}
-    - {step: 30, expectation: The completed export dismisses the decision.}
-    - {step: 31, expectation: The original tab still has an unsaved draft.}
-    - {step: 32, expectation: The original path still contains the external revision's exact bytes.}
-    results: [29, 30, 31, 32]
+    - {step: 30, expectation: The browser receives a DOCX copy with the document and running text parts.}
+    - {step: 31, expectation: The completed export dismisses the decision.}
+    - {step: 32, expectation: The original tab still has an unsaved draft.}
+    - {step: 33, expectation: The original path still contains the external revision's exact bytes.}
+    results: [30, 31, 32, 33]
   - id: close-save-conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
     requirement: Choosing Save while closing yields to the document's conflict dialog and restores editing focus after Escape.
-    actions: [33, 35, 38]
+    actions: [34, 36, 39]
     checkpoints:
-    - {step: 34, expectation: Cancel receives initial focus for the unsaved close decision.}
-    - {step: 36, expectation: The close dialog is removed before resolving the save conflict.}
-    - {step: 37, expectation: View disk version is focused in the sole conflict dialog.}
-    - {step: 40, expectation: Escape returns focus to the document canvas.}
-    - {step: 41, expectation: The draft remains open and dirty.}
-    results: [34, 36, 37, 40, 41]
+    - {step: 35, expectation: Cancel receives initial focus for the unsaved close decision.}
+    - {step: 37, expectation: The close dialog is removed before resolving the save conflict.}
+    - {step: 38, expectation: View disk version is focused in the sole conflict dialog.}
+    - {step: 41, expectation: Escape returns focus to the document canvas.}
+    - {step: 42, expectation: The draft remains open and dirty.}
+    results: [35, 37, 38, 41, 42]
   visual:
   - {check: The modal exposes both actions, method: automated, reason: Forward Tab and wrap verify both actionable buttons.}
   native:

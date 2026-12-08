@@ -1,103 +1,84 @@
 id: TC-TAOFFICE-095
 title: PowerPoint inserts and scales a local picture on the current slide
-description: Choose a PNG from the Insert ribbon, scale it with the keyboard and use the document history.
+description: Insert ppt-insert-picture.png onto Slide 1 via DeckCraft's Picture from File command and browser file chooser, open and dismiss Size and Position, verify Undo and Redo, and confirm p:pic embeds cleanly in slide1.xml.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-ppt, ui-contract]
+tags: [file-open, taoffice, taoffice-ppt, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15, UI-DLG-06, UI-SEL-01]
-timeout_sec: 285
+ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+timeout_sec: 260
 steps:
+- set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 45}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
-- assert_enabled: '[data-testid="taoffice-ppt-insert-picture"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-insert-picture"]', name: aria-label, equals: 'Insert picture…'}
-- press: {selector: '[data-testid="taoffice-ppt-insert-picture"]', key: Enter}
-- upload_file: {selector: '[data-testid="taoffice-ppt-picture-file"]', path: '${fixture.taoffice_ppt_picture_input}'}
-- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"][aria-pressed="true"]', timeout_sec: 45}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
-- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Shift+ArrowLeft}
-- wait_for: '[data-testid="taoffice-ppt-canvas-box"][data-picture]:not([data-shape-width="5657850"])'
-- eval_readonly:
-    expression: >-
-      Math.abs(Number(document.querySelector('[data-picture][data-shape-width]').dataset.shapeWidth)
-      / Number(document.querySelector('[data-picture][data-shape-height]').dataset.shapeHeight) - 1.5) < .001
-- wait_for: '[role="tooltip"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 490, y: 215}}
+- assert_deckcraft_state: {has_picture: false, media_count: 0}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- assert_deckcraft_slide: {palette: true}
+- type: {text: Picture from File, delay_ms: 20}
+- choose_deckcraft_file: {path: '${fixture.taoffice_ppt_picture_input}'}
+- assert_deckcraft_state: {has_picture: true, media_count: 1, selected_shapes: 1, dirty: true}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: Size and Position, delay_ms: 20}
+- press: Enter
+- assert_deckcraft_state: {dialog_open: true}
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-resize"]'
-- press: {selector: '[data-testid="taoffice-ppt-canvas-resize"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]', state: detached}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="ppt-insert-picture.png"]'
-- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', key: Space}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-picture"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-picture-align"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-picture-align-target"]'
-- press: {selector: '[data-testid="taoffice-ppt-picture-align-dialog"] input[value="4"]', key: Space}
-- select_option: {selector: '[data-testid="taoffice-ppt-picture-align-side"]', value: left}
-- press: {selector: '[data-testid="taoffice-ppt-picture-align-apply"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-picture-align"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture]', name: data-shape-x, equals: '731520'}
-- assert_disabled: '[data-testid="taoffice-ppt-picture-forward"]'
-- press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-ppt-picture-backward"]', key: Enter}
-- eval_readonly:
-    expression: >-
-      document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').nextElementSibling
-      .querySelector('button').getAttribute('aria-label').includes('Shape 2')
-- assert_enabled: '[data-testid="taoffice-ppt-picture-forward"]'
-- press: {selector: '[data-testid="taoffice-ppt-picture-forward"]', key: Enter}
-- eval_readonly:
-    expression: >-
-      document.querySelector('[data-picture]').closest('.taoffice-ppt-canvas-box').previousElementSibling
-      .querySelector('button').getAttribute('aria-label').includes('Shape 2')
+- assert_deckcraft_state: {dialog_open: false}
+- assert_focus_on: *frame
+- press: ArrowRight
+- press: ArrowRight
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- assert_deckcraft_state: {has_picture: false, dirty: false}
+- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
+- assert_deckcraft_state: {has_picture: true, dirty: true}
+- screenshot: ppt-insert-picture.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - index: 1
+      node_counts:
+      - {xpath: './/p:pic', count: 1}
+      xml:
+      - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: insert-and-scale-picture
-    ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02, UI-PAT-15]
-    requirement: Keyboard users can choose a picture, focus the inserted object, resize proportionally and undo or redo the insertion.
-    actions: [12, 15, 16, 19, 23, 25, 27, 29, 31]
+  - id: ppt-insert-picture-and-history
+    ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+    requirement: Picture from File inserts ppt-insert-picture.png onto Slide 1, Size and Position dismisses on Escape returning focus, Undo/Redo toggles the inserted picture, and Save embeds p:pic in slide1.xml.
+    actions: [15, 17, 19, 20, 22, 23, 24, 26, 29, 30, 31, 32, 33, 35, 39]
+    results: [16, 18, 21, 25, 27, 28, 34, 36, 38, 40, 41]
     checkpoints:
-    - {step: 13, expectation: The Insert ribbon enables the supported picture command.}
-    - {step: 14, expectation: The icon has the translated picture action label.}
-    - {step: 18, expectation: The new picture owns focus.}
-    - {step: 20, expectation: Keyboard resizing changes the width.}
-    - {step: 21, expectation: The picture preserves its original aspect ratio.}
-    - {step: 24, expectation: Dismissing the tooltip leaves focus on the resize handle.}
-    - {step: 26, expectation: Escape returns from the resize handle to the picture.}
-    - {step: 30, expectation: Undo removes the new picture.}
-    - {step: 32, expectation: Redo restores the picture.}
-    - {step: 49, expectation: The original retains its source digest.}
-    results: [13, 14, 18, 20, 21, 24, 26, 30, 32, 49]
-  - id: picture-placement
-    ui_standard: [UI-DLG-06, UI-SEL-01, UI-FOC-02, UI-PAT-15]
-    requirement: The picture aligns with the chosen shape and moves behind it in the canvas stacking order.
-    actions: [34, 35, 37, 38, 39, 43, 44, 47]
-    checkpoints:
-    - {step: 36, expectation: The alignment dialog focuses the default reference shape.}
-    - {step: 40, expectation: Applying alignment returns focus to its ribbon command.}
-    - {step: 41, expectation: The picture shares the reference shape's left edge.}
-    - {step: 45, expectation: Sending the picture back past the table and shape puts it immediately behind the shape.}
-    - {step: 48, expectation: Bringing the picture forward one layer puts it immediately in front of the shape.}
-    results: [36, 40, 41, 45, 48]
+    - {step: 16, expectation: Slide 1 starts with no embedded picture or media.}
+    - {step: 18, expectation: Command Palette opens cleanly.}
+    - {step: 21, expectation: Choosing ppt-insert-picture.png inserts a picture shape and registers media.}
+    - {step: 25, expectation: Size and Position opens for the selected picture.}
+    - {step: 27, expectation: Escape closes Size and Position.}
+    - {step: 28, expectation: Focus returns to the DeckCraft frame.}
+    - {step: 34, expectation: Undoing nudges and insertion removes the picture and clears dirty state.}
+    - {step: 36, expectation: Redo restores the inserted picture.}
+    - {step: 38, expectation: Original ppt-review.pptx bytes remain intact prior to Save.}
+    - {step: 40, expectation: Saving acknowledges the committed revision.}
+    - {step: 41, expectation: Saved slide1.xml embeds p:pic while preserving Quarterly review.}
   visual:
-  - {check: Picture frame and focus, method: automated, reason: The case inspects the visible selection and reads the resulting frame.}
+  - {check: "Inserted picture on Slide 1", method: automated, reason: "Screenshot captures the embedded PNG rendered on Slide 1."}
   native:
-  - {check: Native file picker and saved image, method: external, reason: TC-TAOFFICE-096 verifies the OS chooser and original-path save.}
+  - {check: "Signed native picture file chooser and disk persistence", method: external, reason: "TC-TAOFFICE-096 inserts ppt-insert-picture.png via the native OS file dialog and reopens the saved PPTX."}

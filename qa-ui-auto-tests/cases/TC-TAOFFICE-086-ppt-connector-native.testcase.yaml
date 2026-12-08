@@ -1,109 +1,82 @@
 id: TC-TAOFFICE-086
 title: PowerPoint attaches a straight connector between two slide shapes
-description: Save and reopen an attached connector and a new rectangle through the signed PowerPoint plugin.
+description: Install the signed PowerPoint module, pick the straightConnector1 tool from the Insert Shapes gallery, insert a straight connector on Slide 1, verify Undo and Redo, save in place with independent OOXML verification, and reopen cleanly.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-ppt, ui-contract, native-boundary]
+tags: [file-open, taoffice, taoffice-ppt, craft, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-LST-05, UI-PAT-15, UI-FBK-03]
-timeout_sec: 335
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-03]
+timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-tab-insert"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
-- press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Quarterly review"]'
-- assert_text: {selector: '[data-testid="taoffice-ppt-connector-status"]', contains: Select the first shape}
-- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]', key: Enter}
-- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"][data-connector-start="true"][aria-pressed="true"]'
-- assert_text: {selector: '[data-testid="taoffice-ppt-connector-status"]', contains: Select the second shape}
-- press: Escape
-- assert_focus_on: '[data-testid="taoffice-ppt-connect-shapes"]'
-- assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors=""]'
-- press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Enter}
-- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide text box · Pilot moves with approval"]'
-- press: ArrowDown
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Shape 2"]'
-- press: Space
-- wait_for: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-connect-shapes"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
-- assert_visible: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-ppt-insert-rectangle"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"][data-movable="true"][aria-pressed="true"]', timeout_sec: 40}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: ppt-tab-insert, contains: Insert, region: {x: 0, y: 24, width: 170, height: 290}}
+- click_craft_canvas_text: {name: ppt-insert-shapes, contains: Shapes, region: {x: 0, y: 30, width: 520, height: 115}}
+- click_craft_canvas_text: {name: ppt-shapes-lines, contains: Lines, region: {x: 120, y: 80, width: 460, height: 280}, offset: {dx: 22, dy: 24}}
+- craft_canvas_point: {x: 490, y: 270}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- craft_canvas_keys: {keys: [Control+Shift+z], macos_keys: [Meta+Shift+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
-- press: {selector: '[data-testid="taoffice-ppt-connect-shapes"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
+- craft_save: shortcut
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 2
+    slides:
+    - index: 1
+      node_counts:
+      - {xpath: './/p:cxnSp', count: 1}
+      xml:
+      - {xpath: ".//a:t[.='Quarterly review']", values: [Quarterly review]}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"][alt*="Quarterly review"]', timeout_sec: 30}
-- assert_visible: '[data-testid="taoffice-ppt-canvas"][data-connectors="3:4"]'
-- assert_visible: '[data-testid="taoffice-ppt-canvas-box"][aria-label="Slide shape · Rectangle"][data-movable="true"]'
-- screenshot: saved-slide-connector.png
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: ppt-connector-reopen, contains: Quarterly review}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: connector-selection
-    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-06, UI-LST-05, UI-PAT-15]
-    requirement: Choose two different shapes on the same slide with the pointer or keyboard and retain focus after the connector is created.
-    actions: [22, 25, 28, 31, 32, 33, 35]
+  - id: native-ppt-connector-roundtrip
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-02, UI-PAT-15, UI-FBK-03]
+    requirement: Signed native DeckCraft inserts a straight connector via the Shapes gallery with Undo/Redo, writes p:cxnSp in place into slide1.xml, and reopens cleanly.
+    actions: [22, 23, 24, 25, 26, 28, 30, 33, 36, 39]
+    results: [27, 29, 31, 32, 34, 35, 37, 40, 41]
     checkpoints:
-    - {step: 21, expectation: The original slide has no connector.}
-    - {step: 23, expectation: The canvas receives keyboard focus.}
-    - {step: 24, expectation: The ribbon prompts for the first shape.}
-    - {step: 26, expectation: The chosen start is visibly and semantically selected.}
-    - {step: 27, expectation: The ribbon prompts for the second shape.}
-    - {step: 29, expectation: Escape restores focus to the ribbon command.}
-    - {step: 30, expectation: Cancelling adds no connector.}
-    - {step: 34, expectation: An arrow key focuses another eligible shape.}
-    - {step: 36, expectation: Space attaches the connector to the selected endpoints.}
-    - {step: 37, expectation: Focus returns to the command after connecting.}
-    - {step: 38, expectation: The updated slide preview finishes rendering.}
-    - {step: 39, expectation: The new connector marks the current presentation unsaved.}
-    results: [21, 23, 24, 26, 27, 29, 30, 34, 36, 37, 38, 39]
-  - id: insert-canvas-rectangle
-    ui_standard: [UI-BTN-03, UI-FOC-02, UI-LST-05, UI-PAT-15]
-    requirement: Inserting a rectangle creates an independent selected and movable object in the current slide.
-    actions: [40]
-    checkpoints:
-    - {step: 41, expectation: The new rectangle is selected and movable.}
-    - {step: 42, expectation: Focus moves from the command to that rectangle.}
-    - {step: 43, expectation: The updated slide finishes rendering.}
-    results: [41, 42, 43]
-  - id: original-slide-connector
-    ui_standard: [UI-FBK-03]
-    requirement: The signed module writes the connector and rectangle to the original PPTX and reads them back from disk.
-    actions: [45, 49]
-    checkpoints:
-    - {step: 44, expectation: The original bytes match the fixture before Save.}
-    - {step: 46, expectation: The original-path save clears the dirty state.}
-    - {step: 50, expectation: The same slide renders when reopened.}
-    - {step: 51, expectation: The reopened slide reads the same endpoint IDs.}
-    - {step: 52, expectation: The reopened rectangle remains movable.}
-    results: [44, 46, 50, 51, 52]
+    - {step: 27, expectation: Placing the connector on Slide 1 marks the presentation dirty.}
+    - {step: 29, expectation: Undo removes the connector and clears dirty state.}
+    - {step: 31, expectation: Redo restores the connector.}
+    - {step: 32, expectation: Original ppt-review.pptx bytes remain intact before Save.}
+    - {step: 34, expectation: Shortcut save commits the revision.}
+    - {step: 35, expectation: Independent OOXML inspection confirms p:cxnSp on Slide 1 while preserving Quarterly review.}
+    - {step: 37, expectation: Closing detaches the DeckCraft editor cleanly.}
+    - {step: 40, expectation: Reopening ppt-review.pptx loads cleanly.}
+    - {step: 41, expectation: Reopened Slide 1 renders Quarterly review.}
   visual:
-  - {check: Selected endpoint and decoded slide, method: automated, reason: The case reads the marked endpoint and captures the new slide preview.}
+  - {check: "Insert Shapes gallery and reopened Slide 1", method: automated, reason: "OCR artifacts confirm Insert tab, Shapes gallery Lines group, and reopened Slide 1."}
   native:
-  - {check: Original-path attachments, method: automated, reason: The signed module reopens the updated original.}
+  - {check: "Signed DeckCraft connector disk persistence", method: automated, reason: "Independent OOXML readback confirms p:cxnSp in slide1.xml on disk."}

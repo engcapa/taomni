@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-094
 title: Signed Excel reopens a column chart linked to the updated worksheet
-description: Install the signed module, insert a column chart, edit a source value, save in place and reopen the actual file.
+description: Install the signed Excel module, insert a Clustered Column chart from Totals!A1:C3 via keytips with Undo/Redo, update B2 to -21, save an independent XLSX copy while preserving quarterly.xlsx, and reopen the chart workbook cleanly.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, ui-contract, native-boundary]
+tags: [file-open, taoffice, taoffice-excel, craft, ui-contract, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15, UI-TAB-01, UI-FND-03c]
-timeout_sec: 340
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04]
+timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,78 +14,81 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A1"]', timeout_sec: 45}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Shift+ArrowRight}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B1"]', key: Shift+ArrowDown}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Shift+ArrowDown}
-- assert_count: {selector: '[data-testid="taoffice-excel-cell"][aria-selected="true"]', equal: 6}
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', name: aria-selected, equals: 'true'}
-- eval_readonly:
-    expression: >-
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-excel-ribbon-tab-insert"]')).borderBottomColor !== "rgba(0, 0, 0, 0)" &&
-      getComputedStyle(document.querySelector('[data-testid' + String.fromCharCode(61) +
-      '"taoffice-excel-ribbon-tab-home"]')).borderBottomColor === "rgba(0, 0, 0, 0)"
-- assert_enabled: '[data-testid="taoffice-excel-insert-column-chart"]'
-- press: {selector: '[data-testid="taoffice-excel-insert-column-chart"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-chart"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) td', equals: '12'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- click: '[data-testid="taoffice-excel-formula"]'
-- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '-21'}
-- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) td', equals: '-21'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '-42'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_visible: '[data-testid="taoffice-craft-copy-only"]'
+- craft_canvas_point: {x: 55, y: 190}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_paste: 'Totals!A1:C3'
+- craft_canvas_keys: {keys: [Enter, F10, n, r, Escape]}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [F10, n, r, Enter]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- craft_canvas_keys: {keys: [Control+Shift+z], macos_keys: [Meta+Shift+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_paste: 'Totals!B2'
+- craft_canvas_keys: {keys: [Enter, F2, Control+a], macos_keys: [Enter, F2, Meta+a]}
+- craft_canvas_paste: '-21'
+- craft_canvas_keys: {keys: [Enter]}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/quarterly-chart.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: quarterly-chart.xlsx
+    reference: quarterly.xlsx
+    attributes:
+    - {part: xl/charts/chart1.xml, xpath: './/c:barChart/c:barDir', name: val, value: col}
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B2"]/x:v', values: ['-21']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:v', values: ['-42']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-chart"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-chart"]', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) th', equals: Keyboard}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-chart-data"] tbody tr:nth-child(1) td', equals: '-21'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '-42'}
-- assert_not_visible: '[data-testid="document-draft-recovery"]'
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly-chart.xlsx"]', timeout_sec: 12}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly-chart.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: excel-chart-reopen, contains: '-42'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: native-chart-source-and-save
-    ui_standard: [UI-BTN-03, UI-TAB-02, UI-PAT-15]
-    requirement: The signed module binds the chart to the selected worksheet range and saves the updated chart series to the original XLSX.
-    actions: [20, 24, 28, 34, 37, 42]
+  - id: native-column-chart-roundtrip
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04]
+    requirement: Signed native GridCraft inserts a Clustered Column chart from Totals!A1:C3 with Escape cancel and Undo/Redo, updates B2 to -21, saves an independent copy containing chart1.xml and recalculated C2=-42, preserves quarterly.xlsx, and reopens the copy cleanly.
+    actions: [23, 24, 25, 26, 28, 30, 32, 34, 35, 36, 37, 38, 40, 41, 45, 49]
+    results: [22, 27, 29, 31, 33, 39, 42, 43, 44, 50, 51]
     checkpoints:
-    - {step: 23, expectation: Keyboard range selection contains the headings and both data rows.}
-    - {step: 25, expectation: The Insert tab is active.}
-    - {step: 27, expectation: The chart action is enabled.}
-    - {step: 30, expectation: The chart starts with the selected source value.}
-    - {step: 35, expectation: The chart reads the edited source value.}
-    - {step: 38, expectation: Save clears the unsaved revision.}
-    - {step: 45, expectation: Reopening reads the new chart value from the original workbook.}
-    - {step: 46, expectation: Reopening also reads the recalculated formula value.}
-    results: [23, 25, 27, 30, 35, 38, 45, 46]
-  - id: ribbon-selected-marker
-    ui_standard: [UI-TAB-01, UI-FND-03c]
-    requirement: The selected ribbon tab identifies its state through the prototype underline.
-    actions: [24]
-    checkpoints:
-    - {step: 26, expectation: The active tab has an underline and the Home tab border is transparent.}
-    results: [26]
+    - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection.}
+    - {step: 27, expectation: Cancelling Recommended Charts with Escape leaves focus in the GridCraft frame.}
+    - {step: 29, expectation: Inserting the chart marks the workbook dirty.}
+    - {step: 31, expectation: Undo removes the chart and clears dirty state.}
+    - {step: 33, expectation: Redo restores the chart.}
+    - {step: 39, expectation: Original quarterly.xlsx remains untouched prior to Save.}
+    - {step: 42, expectation: Saving writes quarterly-chart.xlsx and clears dirty state.}
+    - {step: 43, expectation: Independent OOXML readback verifies barDir=col in chart1.xml plus B2=-21 and C2=-42.}
+    - {step: 44, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
+    - {step: 50, expectation: Reopening quarterly-chart.xlsx loads cleanly in signed GridCraft.}
+    - {step: 51, expectation: Reopened sheet displays the recalculated -42 value.}
   visual:
-  - {check: Worksheet chart and changed series, method: automated, reason: The chart exposes the actual plotted values to accessibility APIs.}
+  - {check: "Reopened column chart workbook", method: automated, reason: "OCR artifact captures the reopened GridCraft workbook showing recalculated -42."}
   native:
-  - {check: Signed original-path chart save, method: automated, reason: A fresh editor reopens the saved file from disk.}
+  - {check: "Signed Excel chart XML and formula persistence", method: automated, reason: "Independent OOXML inspection verifies chart1.xml barDir=col and updated sheet1.xml cells on disk."}

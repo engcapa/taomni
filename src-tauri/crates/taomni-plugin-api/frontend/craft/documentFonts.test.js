@@ -34,9 +34,14 @@ it("only loads theme script fonts for scripts actually present in the document",
   const bytes = zipSync({
     "word/document.xml": strToU8(`<w:document xmlns:w="urn:word"><w:r><w:t>中文测试</w:t></w:r></w:document>`),
     "word/theme/theme1.xml": strToU8(`<a:theme xmlns:a="urn:draw"><a:fontScheme>
+      <a:majorFont>
+        <a:font script="Hant" typeface="新細明體"/>
+        <a:font script="Hans" typeface="宋体"/>
+      </a:majorFont>
       <a:minorFont>
         <a:latin typeface="Calibri"/>
         <a:font script="Hans" typeface="宋体"/>
+        <a:font script="Hant" typeface="PMingLiU"/>
         <a:font script="Jpan" typeface="MS Gothic"/>
         <a:font script="Hang" typeface="Malgun Gothic"/>
       </a:minorFont>
@@ -45,6 +50,8 @@ it("only loads theme script fonts for scripts actually present in the document",
 
   const plan = documentFonts(bytes, "docx");
   expect(plan.families).toEqual(["Calibri", "宋体"]);
+  expect(plan.families).not.toContain("新細明體");
+  expect(plan.families).not.toContain("PMingLiU");
   expect(plan.families).not.toContain("MS Gothic");
   expect(plan.families).not.toContain("Malgun Gothic");
   expect(plan.fallbacks).toHaveLength(1);

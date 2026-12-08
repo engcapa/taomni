@@ -1,100 +1,102 @@
 id: TC-TAOFFICE-084
 title: PowerPoint restores a working PPTX draft after application restart
-description: Retain speaker notes across restart and save the resumed presentation before restoring the original backup.
+description: Install the signed PowerPoint module, edit speaker notes and duplicate Slide 2, keep the draft and restart the application, resume and save in place, and verify independent OOXML readback.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [p0, file-open, taoffice, taoffice-ppt, native-boundary, ui-contract]
+tags: [p0, file-open, taoffice, taoffice-ppt, craft, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
 ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
-timeout_sec: 430
+timeout_sec: 460
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
-- press: {selector: '[data-testid="side-tab-explorer"]', key: Enter}
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
-- fill: {selector: '[data-testid="taoffice-ppt-notes-input"]', value: Speaker notes from before restart}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_keys: {keys: [End]}
+- craft_canvas_point: {x: 430, y: -82}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: Restart speaker notes
+- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_keys: {keys: [End, Control+d], macos_keys: [End, Meta+d]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - press: {selector: '[data-testid="viewer-close-keep-draft"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-ppt"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
 - native_restart_app:
     expect_exit_confirmation:
       title: Exit
       message: There are 2 open tabs. Exit Taomni and close them?
       confirm_label: Exit
-- press: {selector: '[data-testid="side-tab-explorer"]', key: Enter}
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
 - wait_for: {selector: '[data-testid="document-draft-recovery"]', timeout_sec: 30}
 - assert_focus_on: '[data-testid="document-draft-preview"]'
 - press: {selector: '[data-testid="document-draft-resume"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- eval_readonly: {expression: "document.querySelector('.taoffice-ppt-notes-body textarea').value === 'Speaker notes from before restart'"}
-- press: {selector: '[data-testid="taoffice-ppt-notes-input"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- press:
-    selector: >-
-      [data-testid="taoffice-ppt-ribbon"]:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"])
-      [data-testid="taoffice-ribbon-more"][aria-expanded="false"],
-      [data-testid="taoffice-ppt-ribbon"]:not(:has([data-testid="taoffice-ribbon-overflow"] [data-testid="taoffice-document-open-backups"]))
-      [data-testid="taoffice-ppt-ribbon-tab-home"][aria-selected="true"]
-    key: Enter
-- press: {selector: '[data-testid="taoffice-document-open-backups"]', key: Enter}
-- wait_for: '[data-testid="document-backup-restore"]:enabled'
-- assert_focus_on: '[data-testid="document-recovery-cancel"]'
-- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
-- assert_text: {selector: '[data-testid="document-backup-restore"]', contains: Restore and reopen}
-- press: {selector: '[data-testid="document-backup-restore"]', key: Enter}
-- wait_for: {selector: '[data-testid="document-backup-recovery"]', state: detached}
-- wait_for: {selector: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]', timeout_sec: 30}
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 123, y: 175}
+- craft_save: shortcut
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: ppt-review.pptx
+    slide_count: 3
+    slides:
+    - index: 3
+      notes: [Restart speaker notes]
+      node_counts:
+      - {xpath: './/a:graphicData[@uri="http://schemas.openxmlformats.org/drawingml/2006/chart"]', count: 1}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_not_visible: '[data-testid="document-draft-recovery"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: disk-checkpoint
-    ui_standard: [UI-FBK-03, UI-DLG-06]
-    requirement: The signed PowerPoint module keeps a playable PPTX checkpoint and can resume it after a full restart.
-    actions: [20, 22, 24, 27, 33, 36, 39]
+  - id: native-ppt-restart-draft-recovery
+    ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06]
+    requirement: Keeping a DeckCraft draft preserves original PPTX bytes across an application restart, focuses preview in the recovery dialog, resumes and saves the draft in place, and reopens without a stale recovery prompt.
+    actions: [22, 23, 24, 25, 26, 27, 28, 30, 32, 35, 41, 44, 46, 47, 50, 53]
+    results: [29, 31, 33, 34, 42, 43, 45, 48, 49, 51, 54, 55]
     checkpoints:
-    - {step: 23, expectation: The close dialog focuses Cancel.}
-    - {step: 26, expectation: Retaining the draft preserves the original bytes.}
-    - {step: 35, expectation: The recovered checkpoint initially focuses read-only preview.}
-    - {step: 37, expectation: The resumed checkpoint remains unsaved.}
-    - {step: 38, expectation: The recovered notes match the edit.}
-    - {step: 40, expectation: Saving acknowledges the current revision.}
-    results: [23, 26, 35, 37, 38, 40]
-  - id: original-backup
-    ui_standard: [UI-FOC-02, UI-DLG-04, UI-DLG-06]
-    requirement: Replacing a confirmed version requires a second explicit action and restores the exact original document.
-    actions: [42, 45, 47]
-    checkpoints:
-    - {step: 44, expectation: The backup dialog starts at Cancel.}
-    - {step: 46, expectation: The restore message identifies the confirmation action.}
-    - {step: 49, expectation: The original presentation is rendered again.}
-    - {step: 50, expectation: Its bytes match the original fixture.}
-    results: [44, 46, 49, 50]
+    - {step: 29, expectation: Editing notes and duplicating Slide 2 marks the editor dirty.}
+    - {step: 31, expectation: Close confirmation focuses Cancel.}
+    - {step: 33, expectation: Keeping the draft closes the DeckCraft editor cleanly.}
+    - {step: 34, expectation: Original ppt-review.pptx bytes remain intact prior to restart.}
+    - {step: 42, expectation: Reopening after restart displays the disk-backed recovery dialog.}
+    - {step: 43, expectation: Recovery dialog focuses read-only preview.}
+    - {step: 45, expectation: Resuming reopens DeckCraft in the dirty state.}
+    - {step: 48, expectation: Shortcut save commits the recovered presentation.}
+    - {step: 49, expectation: "Independent OOXML inspection verifies 3 slides, Restart speaker notes, and preserved chart."}
+    - {step: 51, expectation: Closing detaches the DeckCraft editor cleanly.}
+    - {step: 54, expectation: Reopening saved ppt-review.pptx loads cleanly.}
+    - {step: 55, expectation: Reopening after save no longer shows a recovery prompt.}
   visual:
-  - {check: Draft and backup prompts, method: automated, reason: The signed plugin opens each dialog and the test reads its focus and labels.}
+  - {check: "Close decision and draft recovery dialog focus", method: automated, reason: "Focus checks verify Cancel on close and Preview on recovery."}
   native:
-  - {check: Native restart and original file readback, method: automated, reason: The test verifies actual bytes before restart and after backup recovery.}
+  - {check: "Signed DeckCraft restart recovery persistence", method: automated, reason: "Independent OOXML inspection verifies recovered Slide 3 notes and chart on disk after restart."}

@@ -215,7 +215,7 @@ pub struct PluginRegistry {
     shutting_down: Arc<AtomicBool>,
     quiescence: Arc<AtomicUsize>,
     pending_requests: Arc<Mutex<HashMap<(String, String), dispatch::PendingRequest>>>,
-    frontend_trust: Arc<RwLock<HashMap<PathBuf, Arc<frontend::PackageTrust>>>>,
+    frontend_trust: Arc<RwLock<frontend::TrustCache>>,
     services: Option<Arc<services::PluginCoreServices>>,
     module_cleanup: Vec<Arc<dyn stopping::ModuleCleanup>>,
 }
@@ -269,6 +269,7 @@ impl PluginRegistry {
             fs::create_dir_all(&self.root)?;
         }
         let mut records = HashMap::new();
+        let mut frontend_trust = frontend::TrustCache::new();
         for entry in fs::read_dir(&self.root)? {
             let entry = entry?;
             let path = entry.path();
@@ -276,7 +277,7 @@ impl PluginRegistry {
                 continue;
             }
             let slug = entry.file_name().to_string_lossy().into_owned();
-            let record = self.read_record(&path, &slug);
+            let record = self.read_record(&path, &slug, &mut frontend_trust);
             records.insert(slug, record);
         }
         self.load_enabled_state(&mut records)?;
@@ -304,10 +305,10 @@ impl PluginRegistry {
             .expect("plugin discovery lock poisoned");
         *self.records.write().expect("plugin registry lock poisoned") = records;
         pending.clear();
-        self.frontend_trust
+        *self
+            .frontend_trust
             .write()
-            .expect("plugin asset lock poisoned")
-            .clear();
+            .expect("plugin asset lock poisoned") = frontend_trust;
         Ok(())
     }
 
@@ -353,10 +354,9 @@ impl PluginRegistry {
             .expect("plugin lifecycle lock poisoned");
         let _mutation = install::ModuleInstaller::new(&self.root).lock_mutations()?;
         let verified = if enabled {
-            Some(verify::verify_installed(
-                &self.active_directory(slug)?,
-                current_platform(),
-            )?)
+            let directory = self.active_directory(slug)?;
+            let trusted = verify::InstalledTrust::verify(&directory, current_platform())?;
+            Some((directory, trusted))
         } else {
             None
         };
@@ -373,7 +373,7 @@ impl PluginRegistry {
         }
         if verified
             .as_ref()
-            .is_some_and(|manifest| manifest != &record.manifest)
+            .is_some_and(|(_, trusted)| trusted.manifest() != &record.manifest)
         {
             return Err(PluginError::InvalidManifest(
                 "active manifest changed; refresh modules before enabling".into(),
@@ -394,6 +394,17 @@ impl PluginRegistry {
             *self.records.write().expect("plugin registry lock poisoned") = before;
             return Err(error);
         }
+        if let Some((directory, trusted)) = verified
+            && trusted.manifest().entry.frontend.is_some()
+        {
+            self.frontend_trust
+                .write()
+                .expect("plugin asset lock poisoned")
+                .insert(
+                    directory,
+                    Arc::new(frontend::PackageTrust::from_installed(trusted)),
+                );
+        }
         self.get(slug)
             .ok_or_else(|| PluginError::NotFound(slug.to_owned()))
     }
@@ -402,6 +413,7 @@ impl PluginRegistry {
         &self,
         plugin_dir: &Path,
         slug: &str,
+        frontend_trust: &mut frontend::TrustCache,
     ) -> Result<(ModuleManifest, LifecycleState, install::ActivePointer), PluginError> {
         let installer = install::ModuleInstaller::new(&self.root);
         let pointer = installer.active_pointer(slug)?;
@@ -438,20 +450,23 @@ impl PluginRegistry {
             };
             (path, LifecycleState::Uninstalled)
         };
-        let manifest = verify::verify_installed(
-            manifest_path
-                .parent()
-                .ok_or_else(|| PluginError::InvalidManifest("manifest has no parent".into()))?,
-            current_platform(),
-        )?;
-        if manifest_path.parent().and_then(Path::file_name)
-            != Some(std::ffi::OsStr::new(&manifest.version))
-        {
+        let directory = manifest_path
+            .parent()
+            .ok_or_else(|| PluginError::InvalidManifest("manifest has no parent".into()))?;
+        let trusted = verify::InstalledTrust::verify(directory, current_platform())?;
+        let manifest = trusted.manifest().clone();
+        if directory.file_name() != Some(std::ffi::OsStr::new(&manifest.version)) {
             return Err(PluginError::InvalidManifest(
                 "version directory does not match signed manifest".into(),
             ));
         }
         self.validate_manifest(&manifest, plugin_dir)?;
+        if state == LifecycleState::Installed && manifest.entry.frontend.is_some() {
+            frontend_trust.insert(
+                directory.to_owned(),
+                Arc::new(frontend::PackageTrust::from_installed(trusted)),
+            );
+        }
         Ok((manifest, state, pointer))
     }
 

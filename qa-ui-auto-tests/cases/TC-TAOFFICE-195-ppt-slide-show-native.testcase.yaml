@@ -1,0 +1,63 @@
+id: TC-TAOFFICE-195
+title: Signed PowerPoint Slide Show navigates by keyboard and returns focus
+description: Install the signed PowerPoint module, start Slide Show from Start and Current Slide via real OS keyboard chords, advance slides, exit on Escape returning focus to the DeckCraft frame, and keep ppt-review.pptx untouched.
+modes: [native]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [file-open, taoffice, taoffice-ppt, craft, native-boundary, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+timeout_sec: 400
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.ppt_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.ppt_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 123, y: 175}
+- craft_canvas_keys: {keys: [Control+Shift+Enter], macos_keys: [Meta+Shift+Enter]}
+- assert_craft_canvas_text: {name: ppt-show-slide1, contains: Quarterly review}
+- craft_canvas_keys: {keys: [ArrowRight]}
+- assert_craft_canvas_text: {name: ppt-show-slide2, contains: Delivery appendix}
+- craft_canvas_keys: {keys: [Escape]}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [End, Control+Enter], macos_keys: [End, Meta+Enter]}
+- assert_craft_canvas_text: {name: ppt-show-current, contains: Delivery appendix}
+- craft_canvas_keys: {keys: [Escape]}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: native-ppt-slide-show-focus-return
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+    requirement: Signed native DeckCraft starts Slide Show from Start and Current Slide, advances slides by keyboard, returns focus to the editor frame on Escape, and preserves ppt-review.pptx bytes.
+    actions: [22, 23, 25, 27, 29, 31]
+    results: [24, 26, 28, 30, 32, 33]
+    checkpoints:
+    - {step: 24, expectation: Starting Slide Show from Start displays Slide 1 Quarterly review.}
+    - {step: 26, expectation: ArrowRight advances Slide Show to Slide 2 Delivery appendix.}
+    - {step: 28, expectation: Escape closes Slide Show and keeps focus in the DeckCraft frame.}
+    - {step: 30, expectation: Starting Slide Show from Current Slide displays Delivery appendix.}
+    - {step: 32, expectation: Second Escape exits Slide Show and keeps focus in the DeckCraft frame.}
+    - {step: 33, expectation: Source ppt-review.pptx retains its exact SHA-256 checksum.}
+  visual:
+  - {check: "Native Slide Show slides 1 and 2", method: automated, reason: "OCR artifacts verify Quarterly review and Delivery appendix during native Slide Show playback."}
+  native:
+  - {check: "Signed DeckCraft native Slide Show input and focus", method: automated, reason: "Real OS chords start, advance, and exit Slide Show in the packaged native runtime."}

@@ -1,114 +1,116 @@
 id: TC-TAOFFICE-105
 title: Create and refresh a sales PivotTable from a worksheet range
-description: Resolve exact source and destination cells, verify the calculated rows, and export the workbook with the linked pivot cache.
+description: Convert Sales!A1:C5 to Table1 via Insert keytips, create PivotTable1 on a new sheet via F10, N, V, assign Region and Amount from the PivotTable Fields pane, update Sales!B2 to 30, refresh the PivotTable via F10, A, R, R with Undo/Redo, and verify OOXML tables, pivotTables, and pivotCache parts after saving.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-excel, ui-contract]
+tags: [file-open, taoffice, taoffice-excel, craft, ui-contract]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-SEL-01, UI-PAT-15]
-timeout_sec: 410
+ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+timeout_sec: 280
 steps:
 - open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="sales-analysis.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-insert"]', key: Enter}
-- assert_disabled: '[data-testid="taoffice-excel-create-table"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowDown
-- press: Shift+ArrowDown
-- press: Shift+ArrowDown
-- press: Shift+ArrowDown
-- press: {selector: '[data-testid="taoffice-excel-create-table"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-table-name"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-range"]', equals: 'A1:C5'}
-- press: Escape
-- assert_focus_on: '[data-testid="taoffice-excel-create-table"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- press: Mod+g
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Sales!A1'
 - press: Enter
-- fill: {selector: '[data-testid="taoffice-excel-table-name"]', value: A12}
-- press: {selector: '[data-testid="taoffice-excel-table-create"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-excel-table-error"]', contains: valid Excel table name}
-- fill: {selector: '[data-testid="taoffice-excel-table-name"]', value: SalesData}
-- press: {selector: '[data-testid="taoffice-excel-table-create"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-table-created"]', equals: Created table SalesData.}
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- assert_visible: '[data-testid="taoffice-excel-cell"][data-address="A1"] button[aria-label*="SalesData"]'
-- press: {selector: '[data-testid="taoffice-excel-create-pivot"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-pivot-group"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-pivot-source"]', equals: 'A1:C5'}
-- select_option: {selector: '[data-testid="taoffice-excel-pivot-value"]', value: '0'}
-- assert_disabled: '[data-testid="taoffice-excel-pivot-create"]'
-- select_option: {selector: '[data-testid="taoffice-excel-pivot-value"]', value: '1'}
-- fill: {selector: '[data-testid="taoffice-excel-pivot-destination"]', value: A1}
-- press: {selector: '[data-testid="taoffice-excel-pivot-create"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-excel-pivot-error"]', contains: overlaps an existing table}
-- fill: {selector: '[data-testid="taoffice-excel-pivot-destination"]', value: E1}
-- press: {selector: '[data-testid="taoffice-excel-pivot-create"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', equals: East}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', name: aria-readonly, equals: 'true'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '30'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '30'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="F2"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-excel-refresh-pivot"]:enabled', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F5"]', equals: '54'}
-- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '22'}
-- press: {selector: '[data-testid="taoffice-excel-ribbon-redo"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F2"]', equals: '42'}
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: Enter}
-- assert_download:
-    trigger: '[data-testid="taoffice-excel-save-copy"]'
-    filename: sales-analysis - copy.xlsx
-    contains: ['xl/tables/table1.xml', 'xl/pivotTables/pivotTable1.xml', 'xl/pivotCache/pivotCacheRecords1.xml']
+- assert_gridcraft_state: {active_sheet: Sales, active_cell: A1, tables_count: 0}
+- press: F10
+- press: n
+- press: t
+- assert_gridcraft_state: {active_sheet: Sales, tables_count: 1, table_names: [Table1], dirty: true}
+- press: F10
+- press: n
+- press: v
+- assert_gridcraft_state: {active_sheet: Sheet1, sheet_count: 2, active_cell: A3, pivots_count: 1}
+- click_gridcraft_pivot_field: {field: Region}
+- click_gridcraft_pivot_field: {field: Amount}
+- assert_gridcraft_cell: {cell: A4, sheet: Sheet1, text: East}
+- assert_gridcraft_cell: {cell: B4, sheet: Sheet1, value: 22}
+- assert_gridcraft_cell: {cell: A7, sheet: Sheet1, text: Grand Total}
+- assert_gridcraft_cell: {cell: B7, sheet: Sheet1, value: 34}
+- press: Mod+g
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Sales!B2'
+- press: Enter
+- press: F2
+- press: Mod+a
+- type: '30'
+- press: Enter
+- assert_gridcraft_cell: {cell: B2, sheet: Sales, value: 30}
+- press: Mod+g
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Sheet1!A3'
+- press: Enter
+- press: F10
+- press: a
+- press: r
+- press: r
+- assert_gridcraft_cell: {cell: B4, sheet: Sheet1, value: 42}
+- assert_gridcraft_cell: {cell: B7, sheet: Sheet1, value: 54}
+- press: Mod+z
+- assert_gridcraft_cell: {cell: B4, sheet: Sheet1, value: 22}
+- assert_gridcraft_cell: {cell: B7, sheet: Sheet1, value: 34}
+- press: Mod+Shift+z
+- assert_gridcraft_cell: {cell: B4, sheet: Sheet1, value: 42}
+- assert_gridcraft_cell: {cell: B7, sheet: Sheet1, value: 54}
+- screenshot: excel-pivottable.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/sales-analysis.xlsx', sha256: '${fixture.taoffice_sales_sha}'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- assert_office_package:
+    file: sales-analysis.xlsx
+    attributes:
+    - {part: xl/workbook.xml, xpath: './/x:sheet[1]', name: name, value: Sheet1}
+    - {part: xl/workbook.xml, xpath: './/x:sheet[2]', name: name, value: Sales}
+    - {part: xl/tables/table1.xml, xpath: '.', name: ref, value: 'A1:C5'}
+    - {part: xl/pivotTables/pivotTable1.xml, xpath: '.', name: name, value: PivotTable1}
+    - {part: xl/pivotCache/pivotCacheRecords1.xml, xpath: '.', name: count, value: '4'}
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B4"]/x:v', values: ['42']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B7"]/x:v', values: ['54']}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="B2"]/x:v', values: ['30']}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: structured-table-dialog
-    ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-FOC-02]
-    requirement: Create a structured table from the selected range using a validated name.
-    actions: [20, 23, 27, 30]
+  - id: table-and-pivottable-creation
+    ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
+    requirement: Insert Table creates Table1 on Sales!A1:C5, Insert PivotTable opens Sheet1 with PivotTable1, and ticking Region and Amount renders East=22 and Grand Total=34.
+    actions: [15, 17, 18, 20, 21, 22, 24, 25, 26, 28, 29]
+    results: [19, 23, 27, 31, 33]
     checkpoints:
-    - {step: 21, expectation: The name field owns initial focus.}
-    - {step: 22, expectation: The dialog shows the actual selected range.}
-    - {step: 24, expectation: Escape returns focus to the table command.}
-    - {step: 28, expectation: An invalid table name receives an inline error.}
-    - {step: 33, expectation: The resulting header exposes the named table filter.}
-    results: [21, 22, 24, 28, 33]
-  - id: pivot-create-refresh-and-copy
-    ui_standard: [UI-SEL-01, UI-FOC-02, UI-DLG-06, UI-PAT-15]
-    requirement: Create a real pivot, refresh it after a source edit, and verify undo, redo and the exported parts.
-    actions: [34, 37, 41, 44, 51, 56, 59, 61]
+    - {step: 19, expectation: Sales starts at A1 without a table.}
+    - {step: 23, expectation: "F10, N, T creates Table1 on Sales."}
+    - {step: 27, expectation: "F10, N, V creates PivotTable1 at Sheet1!A3."}
+    - {step: 31, expectation: Ticking Region and Amount computes East=22.}
+    - {step: 33, expectation: Grand Total computes 34.}
+  - id: pivot-refresh-history-and-save
+    ui_standard: [UI-KEY-02, UI-PAT-15]
+    requirement: Updating Sales!B2 to 30 and refreshing via F10, A, R, R recalculates East=42 and Grand Total=54 with Undo/Redo and saves table, pivotTable, and pivotCache OOXML parts.
+    actions: [34, 36, 37, 38, 39, 40, 41, 43, 45, 46, 47, 48, 49, 50, 53, 56, 61]
+    results: [42, 51, 52, 55, 58, 60, 63]
     checkpoints:
-    - {step: 35, expectation: The row field owns focus after loading.}
-    - {step: 38, expectation: A field cannot serve as both grouping and amount.}
-    - {step: 42, expectation: The existing source table is protected from overwrite.}
-    - {step: 46, expectation: East starts with a sum of 22.}
-    - {step: 47, expectation: The calculated result cell is read only.}
-    - {step: 53, expectation: The stored result remains until refresh.}
-    - {step: 58, expectation: Refresh writes the recalculated overall total.}
-    - {step: 60, expectation: Undo returns the previous pivot result.}
-    - {step: 62, expectation: Redo restores the refreshed result.}
-    - {step: 64, expectation: The saved copy includes a table and linked pivot cache.}
-    - {step: 65, expectation: The original file retains its starting digest.}
-    results: [35, 38, 42, 46, 47, 53, 58, 60, 62, 64, 65]
+    - {step: 42, expectation: Sales!B2 updates to 30.}
+    - {step: 51, expectation: Refresh updates East to 42.}
+    - {step: 52, expectation: Refresh updates Grand Total to 54.}
+    - {step: 55, expectation: Undo restores pre-refresh Grand Total=34.}
+    - {step: 58, expectation: Redo restores refreshed Grand Total=54.}
+    - {step: 60, expectation: Source bytes stay untouched before Mod+s.}
+    - {step: 63, expectation: "Saved OOXML package contains table1.xml, pivotTable1.xml, pivotCacheRecords1.xml, B4=42, B7=54, and Sales!B2=30."}
   visual:
-  - {check: Source and result worksheet cells, method: automated, reason: The case reads the two dialogues and actual worksheet values.}
+  - {check: "Refreshed PivotTable and Fields pane", method: automated, reason: "Screenshot captures Sheet1 with East=42, Grand Total=54, and the PivotTable Fields pane."}
   native:
-  - {check: Original-path save, method: external, reason: TC-TAOFFICE-106 saves and reopens the real workbook.}
+  - {check: "Signed native PivotTable save and reopen", method: external, reason: "TC-TAOFFICE-106 executes the same table and PivotTable workflow in signed native Excel and reopens the saved workbook."}

@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-098
 title: Signed Excel saves sorted table rows and dependent formulas in place
-description: Sort a structured table in the signed module, save and reopen the actual XLSX, then inspect the moved value and formula.
+description: Install the signed Excel plugin, dismiss Custom Sort with Escape, sort QuarterlyTotals ascending by Q4 via F10, A, S, A with Undo and Redo, save an independent XLSX copy with rewritten formulas while preserving quarterly.xlsx, and reopen the sorted copy.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, native-boundary, ui-contract]
+tags: [file-open, taoffice, taoffice-excel, craft, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-03, UI-SEL-01, UI-POP-01, UI-POP-03, UI-FOC-02, UI-PAT-15]
-timeout_sec: 335
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04]
+timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,64 +14,77 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-data"]', key: Enter}
-- press: {selector: '[data-testid="taoffice-excel-sort"]', key: Enter}
-- assert_enabled: '[data-testid="taoffice-excel-sort-column"]'
-- assert_focus_on: '[data-testid="taoffice-excel-sort-column"]'
-- select_option: {selector: '[data-testid="taoffice-excel-sort-column"]', value: '1'}
-- press: {selector: '[data-testid="taoffice-excel-sort-ascending"]', key: Space}
-- press: {selector: '[data-testid="taoffice-excel-sort-apply"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-excel-sort-popover"]', state: detached}
-- assert_focus_on: '[data-testid="taoffice-excel-sort"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Monitor}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '16'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_visible: '[data-testid="taoffice-craft-copy-only"]'
+- craft_canvas_point: {x: 55, y: 190}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_paste: 'Totals!B2'
+- craft_canvas_keys: {keys: [Enter, F10, a, s, s, Escape]}
+- assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [F10, a, s, a]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- craft_canvas_keys: {keys: [Control+Shift+z], macos_keys: [Meta+Shift+z]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/quarterly-sorted.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: quarterly-sorted.xlsx
+    reference: quarterly.xlsx
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B2"]/x:v', values: ['8']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:v', values: ['16']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B3"]/x:v', values: ['12']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C3"]/x:f', values: ['B3*2']}
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C3"]/x:v', values: ['24']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-excel"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="A2"]', timeout_sec: 45}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Monitor}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A3"]', equals: Keyboard}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
-- assert_not_visible: '[data-testid="document-draft-recovery"]'
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly-sorted.xlsx"]', timeout_sec: 12}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly-sorted.xlsx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: excel-sorted-reopen, contains: Monitor}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: save-structured-sort
-    ui_standard: [UI-BTN-03, UI-SEL-01, UI-POP-01, UI-POP-03, UI-FOC-02, UI-PAT-15]
-    requirement: The signed module records table sorting and reopens the physical workbook with the chosen order and valid formulas.
-    actions: [22, 25, 26, 27, 32, 37, 41]
+  - id: native-table-sort-roundtrip
+    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15, UI-DLG-04]
+    requirement: Signed native GridCraft dismisses Custom Sort on Escape, sorts QuarterlyTotals ascending by Q4 with Undo and Redo, writes an independent sorted copy with rewritten formulas while preserving quarterly.xlsx, and reopens cleanly.
+    actions: [23, 24, 25, 26, 28, 30, 32, 35, 36, 40, 44]
+    results: [22, 27, 29, 31, 33, 34, 37, 38, 39, 45, 46]
     checkpoints:
-    - {step: 23, expectation: The column selector is enabled for the table.}
-    - {step: 24, expectation: The column selector owns focus in the popover.}
-    - {step: 29, expectation: Applying returns focus to the sort command.}
-    - {step: 30, expectation: The first sorted record is Monitor.}
-    - {step: 31, expectation: The moved formula displays the recalculated result.}
-    - {step: 33, expectation: The original XLSX receives the confirmed revision.}
-    - {step: 38, expectation: The reopened workbook has finished loading the active grid.}
-    - {step: 39, expectation: A fresh workbook edit session displays Monitor first.}
-    - {step: 40, expectation: The reopened second record is Keyboard.}
-    - {step: 42, expectation: The reopened first formula references the first data row.}
-    results: [23, 24, 29, 30, 31, 33, 38, 39, 40, 42]
+    - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection.}
+    - {step: 27, expectation: Cancelling Custom Sort with Escape keeps focus in the GridCraft frame.}
+    - {step: 29, expectation: Sort Ascending marks the workbook dirty.}
+    - {step: 31, expectation: Undo restores the clean state.}
+    - {step: 33, expectation: Redo reapplies the sorted row order.}
+    - {step: 34, expectation: Original quarterly.xlsx remains untouched before Save.}
+    - {step: 37, expectation: Saving writes quarterly-sorted.xlsx and clears dirty state.}
+    - {step: 38, expectation: "Independent OOXML readback confirms B2=8, C2=B2*2 (16), B3=12, C3=B3*2 (24)."}
+    - {step: 39, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
+    - {step: 45, expectation: Reopening quarterly-sorted.xlsx loads cleanly in signed GridCraft.}
+    - {step: 46, expectation: Reopened sheet displays Monitor.}
   visual:
-  - {check: Sort popover and calculated rows, method: automated, reason: The test reads the focused column selector and visible sheet values.}
+  - {check: "Reopened sorted workbook", method: automated, reason: "OCR artifact captures the reopened sorted worksheet."}
   native:
-  - {check: Original-file sorting and reopened formula, method: automated, reason: The signed module saves and reopens the physical workbook in a fresh edit session.}
+  - {check: "Signed Excel sorted formulas on disk", method: automated, reason: "Independent OOXML inspection verifies rewritten row formulas and intact original bytes."}

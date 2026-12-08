@@ -31,8 +31,10 @@ impl PluginRegistry {
             None => pending.iter().cloned().collect(),
         };
         let mut records = HashMap::new();
+        let mut frontend_trust = frontend::TrustCache::new();
         for slug in &selected {
-            records.insert(slug.clone(), self.read_record(&self.root.join(slug), slug));
+            let record = self.read_record(&self.root.join(slug), slug, &mut frontend_trust);
+            records.insert(slug.clone(), record);
         }
         if let Err(error) = self.load_enabled_state(&mut records) {
             for record in records.values_mut() {
@@ -44,15 +46,24 @@ impl PluginRegistry {
             .write()
             .expect("plugin registry lock poisoned")
             .extend(records);
+        self.frontend_trust
+            .write()
+            .expect("plugin asset lock poisoned")
+            .extend(frontend_trust);
         for slug in selected {
             pending.remove(&slug);
         }
     }
 
-    pub(super) fn read_record(&self, path: &Path, slug: &str) -> PluginRecord {
+    pub(super) fn read_record(
+        &self,
+        path: &Path,
+        slug: &str,
+        frontend_trust: &mut frontend::TrustCache,
+    ) -> PluginRecord {
         let data_retained = fs::symlink_metadata(path.join("data"))
             .is_ok_and(|metadata| metadata.is_dir() && !data_contract::is_link(&metadata));
-        match self.read_manifest(path, slug) {
+        match self.read_manifest(path, slug, frontend_trust) {
             Ok((manifest, state, pointer)) => PluginRecord {
                 manifest,
                 state,
@@ -94,5 +105,51 @@ mod tests {
         assert_eq!(registry.records.read().unwrap().len(), 1);
         assert!(registry.undiscovered.lock().unwrap().contains("second"));
         assert_eq!(registry.list().len(), 2);
+    }
+
+    #[test]
+    fn discovery_primes_frontend_trust_and_serving_still_checks_actual_bytes() {
+        let profile = tempfile::tempdir().unwrap();
+        let manifest = verify::test_support::manifest();
+        let registry = PluginRegistry::new(profile.path());
+        registry
+            .install_verified(&verify::test_support::verified_package(&manifest))
+            .unwrap();
+        registry.set_enabled(&manifest.slug, true).unwrap();
+        let directory = registry.active_directory(&manifest.slug).unwrap();
+
+        let reopened = PluginRegistry::new(profile.path());
+        reopened.discover().unwrap();
+        assert_eq!(
+            reopened.get(&manifest.slug).unwrap().state,
+            LifecycleState::Enabled
+        );
+        let discovered = reopened.frontend_trust.read().unwrap()[&directory].clone();
+        let relative = "frontend/index.js";
+        let installed = directory.join(relative);
+        let bytes = fs::read(&installed).unwrap();
+        fs::write(&installed, b"tampered").unwrap();
+        assert!(
+            reopened
+                .frontend_asset(&manifest.slug, &manifest.version, relative)
+                .is_err()
+        );
+        fs::write(&installed, &bytes).unwrap();
+        assert_eq!(
+            reopened
+                .frontend_asset(&manifest.slug, &manifest.version, relative)
+                .unwrap(),
+            bytes
+        );
+        assert!(Arc::ptr_eq(
+            &discovered,
+            &reopened.frontend_trust.read().unwrap()[&directory]
+        ));
+
+        reopened.scan().unwrap();
+        assert!(!Arc::ptr_eq(
+            &discovered,
+            &reopened.frontend_trust.read().unwrap()[&directory]
+        ));
     }
 }
