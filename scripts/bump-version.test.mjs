@@ -102,6 +102,24 @@ test("bumps single module preserving inline JSON formatting and non-package Carg
   assert.deepEqual(calls[0], ["update", "--manifest-path", join(root, "src-tauri/Cargo.toml"), "--offline", "-p", "taomni-plugin-servers"]);
 });
 
+test("bumps a frontend-only stable module without a Cargo package", (t) => {
+  const root = createRepoFixture(t);
+  mkdirSync(join(root, "src-tauri/plugins/reader"), { recursive: true });
+  writeFileSync(
+    join(root, "src-tauri/plugins/reader/module.json"),
+    `{\n  "id": "taomni-plugin-reader",\n  "slug": "reader",\n  "name": "Reader",\n  "version": "0.2.0",\n  "status": "stable",\n  "platforms": ["linux-x86_64"],\n  "entry": { "frontend": "frontend/index.js" }\n}\n`,
+  );
+  const calls = [];
+  const plan = planVersionBumps({ repoRoot: root, target: "reader", bump: "patch", today: "2026-11-27" });
+  assert.equal(plan.entries[0].packageName, null);
+  assert.equal(plan.entries[0].files.length, 1);
+  assert.match(plan.body, /frontend-only/);
+
+  applyVersionBumps({ repoRoot: root, plan, runCargo: (_cwd, args) => calls.push(args) });
+  assert.match(readFileSync(join(root, "src-tauri/plugins/reader/module.json"), "utf8"), /"version": "0\.2\.1"/);
+  assert.deepEqual(calls[0], ["update", "--manifest-path", join(root, "src-tauri/Cargo.toml"), "--offline"]);
+});
+
 test("supports batch-custom and core+modules combined bumps", (t) => {
   const root = createRepoFixture(t);
   const batch = planVersionBumps({

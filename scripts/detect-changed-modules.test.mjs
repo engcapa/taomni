@@ -163,6 +163,8 @@ test("selectModulesForRelease validates against live repository manifests", () =
     coreTag: "v0.6.1",
     runNumber: "1",
   });
-  assert.equal(result.modules.length, 10);
+  assert.equal(result.modules.length, 19);
+  assert.ok(result.modules.includes("calculator"));
+  assert.ok(result.modules.includes("taoffice-word"));
   assert.equal(result.tag, "v0.6.1-modules.1");
 });

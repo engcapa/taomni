@@ -50,7 +50,7 @@ class ModuleProfileSelectionTests(unittest.TestCase):
                         "TC-TAOFFICE-050": "taoffice-excel",
                         "TC-TAOFFICE-054": "taoffice-word", "TC-TAOFFICE-069": "taoffice-ppt",
                         "TC-TAOFFICE-071": "taoffice-word", "TC-TAOFFICE-121": "taoffice-visio",
-                        "TC-TAOFFICE-123": "taoffice-visio"}
+                        "TC-TAOFFICE-123": "taoffice-visio", "TC-TAOFFICE-203": "taoffice-excel"}
         plugin_cases = {**common_mode_cases, **browser_cases, **native_cases}
         excludes = [entry for entry in core["not_applicable"] if "requires_plugin" in entry]
         self.assertEqual(len(excludes), len(plugin_cases) * 3 + len(common_mode_cases) * 3)
@@ -234,7 +234,7 @@ class SelectionTests(unittest.TestCase):
                     'TC-TAOFFICE-034', 'TC-TAOFFICE-040', 'TC-TAOFFICE-060', 'TC-TAOFFICE-042', 'TC-TAOFFICE-058', 'TC-TAOFFICE-045', 'TC-TAOFFICE-046',
                     'TC-TAOFFICE-048', 'TC-TAOFFICE-050', 'TC-TAOFFICE-052', 'TC-TAOFFICE-054',
                     'TC-TAOFFICE-069', 'TC-TAOFFICE-071', 'TC-TAOFFICE-121', 'TC-TAOFFICE-123', 'TC-TAOFFICE-125',
-                    'TC-UIC-DLG-taoffice-drawio-save-as-native'}
+                    'TC-TAOFFICE-203', 'TC-UIC-DLG-taoffice-drawio-save-as-native'}
         for entry in native:
             with self.subTest(profile=entry['linux_profile']):
                 self.assertEqual(set(entry['selected_ids']), expected)

@@ -104,12 +104,14 @@ export function listStableModules(repoRoot) {
     }
     parseSemver(manifest.version);
     const cargoPath = join(pluginsDir, entry.name, "Cargo.toml");
-    if (!existsSync(cargoPath)) {
-      throw new Error(`Stable module '${manifest.slug}' is missing Cargo.toml`);
-    }
-    const cargo = readCargoPackageMeta(cargoPath);
-    if (cargo.version !== manifest.version) {
-      throw new Error(`Version mismatch for module '${manifest.slug}': module.json=${manifest.version}, Cargo.toml=${cargo.version}`);
+    let cargo = null;
+    if (existsSync(cargoPath)) {
+      cargo = readCargoPackageMeta(cargoPath);
+      if (cargo.version !== manifest.version) {
+        throw new Error(`Version mismatch for module '${manifest.slug}': module.json=${manifest.version}, Cargo.toml=${cargo.version}`);
+      }
+    } else if (manifest.entry?.host) {
+      throw new Error(`Stable module '${manifest.slug}' with a host entry is missing Cargo.toml`);
     }
     modules.push({
       slug: manifest.slug,
@@ -118,8 +120,8 @@ export function listStableModules(repoRoot) {
       version: manifest.version,
       platforms: manifest.platforms,
       manifestPath,
-      cargoPath,
-      packageName: cargo.name,
+      cargoPath: cargo ? cargoPath : null,
+      packageName: cargo?.name ?? null,
     });
   }
   return modules;

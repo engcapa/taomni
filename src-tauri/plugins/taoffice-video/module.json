@@ -6,7 +6,7 @@
   "version": "0.3.4",
   "coreApiVersion": "1",
   "kind": "media",
-  "status": "provisional",
+  "status": "stable",
   "platforms": [
     "windows-x86_64",
     "darwin-aarch64",

@@ -67,7 +67,7 @@ function formatPrMetadata(repoRoot, entries, today = new Date().toISOString().sl
 
   const rows = entries.map((entry) => {
     const files = entry.files.map((file) => `\`${relative(repoRoot, file).split("\\").join("/")}\``).join(", ");
-    return `| \`${entry.target}\` | \`${entry.currentVersion}\` -> \`${entry.nextVersion}\` | \`${entry.packageName}\` | ${files} |`;
+    return `| \`${entry.target}\` | \`${entry.currentVersion}\` -> \`${entry.nextVersion}\` | \`${entry.packageName ?? "frontend-only"}\` | ${files} |`;
   });
 
   let releaseGuide;
@@ -162,7 +162,7 @@ export function planVersionBumps({ repoRoot, target, bump = "patch", explicitVer
       nextVersion,
       packageName: mod.packageName,
       kind: "module",
-      files: [mod.manifestPath, mod.cargoPath],
+      files: mod.cargoPath ? [mod.manifestPath, mod.cargoPath] : [mod.manifestPath],
     });
   }
   const pr = formatPrMetadata(repoRoot, entries, today);
@@ -178,10 +178,13 @@ export function applyVersionBumps({ repoRoot, plan, dryRun = false, skipCargo = 
   for (const entry of plan.entries) {
     const [jsonPath, cargoPath] = entry.files;
     const jsonLabel = relative(repoRoot, jsonPath);
-    const cargoLabel = relative(repoRoot, cargoPath);
     const nextJson = replaceJsonTopLevelVersion(readFileSync(jsonPath, "utf8"), entry.currentVersion, entry.nextVersion, jsonLabel);
-    const nextCargo = replaceCargoPackageVersion(readFileSync(cargoPath, "utf8"), entry.currentVersion, entry.nextVersion, cargoLabel);
-    updates.push({ path: jsonPath, content: nextJson }, { path: cargoPath, content: nextCargo });
+    updates.push({ path: jsonPath, content: nextJson });
+    if (cargoPath) {
+      const cargoLabel = relative(repoRoot, cargoPath);
+      const nextCargo = replaceCargoPackageVersion(readFileSync(cargoPath, "utf8"), entry.currentVersion, entry.nextVersion, cargoLabel);
+      updates.push({ path: cargoPath, content: nextCargo });
+    }
   }
   if (dryRun) return updates;
   for (const file of updates) writeFileSync(file.path, file.content, "utf8");
@@ -189,7 +192,7 @@ export function applyVersionBumps({ repoRoot, plan, dryRun = false, skipCargo = 
   const lockPath = join(repoRoot, "src-tauri", "Cargo.lock");
   if (!skipCargo && existsSync(lockPath)) {
     const manifestPath = join(repoRoot, "src-tauri", "Cargo.toml");
-    const packageArgs = plan.entries.flatMap((entry) => ["-p", entry.packageName]);
+    const packageArgs = plan.entries.filter((entry) => entry.packageName).flatMap((entry) => ["-p", entry.packageName]);
     runCargo(repoRoot, ["update", "--manifest-path", manifestPath, "--offline", ...packageArgs]);
     runCargo(repoRoot, ["metadata", "--manifest-path", manifestPath, "--locked", "--offline", "--format-version", "1"]);
   }
