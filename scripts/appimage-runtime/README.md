@@ -7,7 +7,9 @@ supports zlib/Zstd only, so the original XZ candidate failed its own extraction.
 
 This build uses the exact upstream AppImage/type2-runtime commit
 `fedfad51acc2860b2916a1eef32ba4a500ff31ef`, a verified source archive, and a
-pinned Alpine 3.21.6 AMD64 base. Upstream runtime.c and its Fuse patch remain
+pinned Alpine 3.21.6 AMD64 base. The xz packages follow that base's
+package repository rather than an exact patch pin, which Alpine rotates;
+the actual liblzma version is recorded in the build identity. Upstream runtime.c and its Fuse patch remain
 unchanged. Adding static liblzma headers/libraries enables SquashFUSE's XZ
 decoder; the Makefile links that decoder. Upstream dependency archives retain
 their SHA-256 checks. The build runs without signing credentials in its container.

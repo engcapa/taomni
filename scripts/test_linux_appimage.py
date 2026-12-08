@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from linux_appimage import inventory, repack, squashfs_offset
+from linux_appimage import inventory, liblzma_version, repack, squashfs_offset
 
 
 class RuntimeBoundaryTests(unittest.TestCase):
@@ -21,6 +21,19 @@ class RuntimeBoundaryTests(unittest.TestCase):
             image.write_bytes(b"\x7fELF" + b"\0" * 64 + b"hsqs")
             with self.assertRaisesRegex(ValueError, "bounded"):
                 squashfs_offset(image)
+
+    def test_liblzma_version_comes_from_the_build_identity(self):
+        identity = "clang version 19\nxz-5.8.5-r0\nxz-dev-5.8.5-r0\n"
+        self.assertEqual(liblzma_version(identity), "5.8.5")
+        with self.assertRaisesRegex(ValueError, "liblzma"):
+            liblzma_version("xz-dev-5.8.5-r0\n")
+
+    def test_dockerfile_does_not_pin_the_rotating_xz_patch_version(self):
+        dockerfile = Path(__file__).resolve().parent / "appimage-runtime" / "Dockerfile"
+        text = dockerfile.read_text(encoding="utf-8")
+        self.assertNotIn("xz=", text)
+        for package in ("xz", "xz-dev", "xz-static"):
+            self.assertIn(package, text)
 
 
 class SquashfsFixture:
