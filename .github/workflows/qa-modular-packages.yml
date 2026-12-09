@@ -67,6 +67,9 @@ jobs:
         name: Require a commit reachable from a repository-owned branch
         env:
           NATIVE_MACOS_SIGNING: ${{ inputs.native_macos_signing }}
+          PR_EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if [[ "$NATIVE_MACOS_SIGNING" == 'true' && "$QA_MODULE" == 'hello-plugin' ]]; then
             echo 'Select an official business module for the macOS host signature check.' >&2
@@ -80,6 +83,15 @@ jobs:
             calculator|vnc-client|vnc-server|rdp-client|rdp-server|screenshot|servers|ai-voice-local|sockscap|taoffice-excel|taoffice-project|taoffice-video) echo "host_package=taomni-plugin-$QA_MODULE" >> "$GITHUB_OUTPUT" ;;
             *) echo 'Unknown official QA module.' >&2; exit 1 ;;
           esac
+          if [[ "$PR_EVENT_NAME" == "pull_request" ]]; then
+            # Checkout of a PR head SHA does not create remote-tracking refs,
+            # so fetch the same-repository head branch the guard checks.
+            if [[ "$PR_HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
+              echo 'Refusing to sign a pull request head from outside this repository.' >&2
+              exit 1
+            fi
+            git fetch --no-tags --depth=1 origin "+refs/heads/$PR_HEAD_REF:refs/remotes/origin/$PR_HEAD_REF"
+          fi
           test -n "$(git for-each-ref --format='%(refname)' --contains HEAD refs/remotes/origin/)" || {
             echo 'Refusing to sign a head outside repository-owned branches.' >&2
             exit 1
@@ -95,7 +107,7 @@ jobs:
           python - <<'PY'
           import json, os
           runner = os.environ['PACKAGE_MACOS_RUNNER']
-          if runner not in {'macos-15', 'macos-15', 'macos-15-intel', 'macos-26'}:
+          if runner not in {'macos-15', 'macos-15-intel', 'macos-26'}:
               raise SystemExit('Unknown hosted macOS package builder')
           targets = [
               {'os': 'ubuntu-22.04', 'target': 'x86_64-unknown-linux-gnu', 'platform': 'linux-x86_64'},
