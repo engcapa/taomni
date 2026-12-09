@@ -1,0 +1,119 @@
+name: Bump Plan (Auto)
+
+# Detects which stable modules changed since the last release tag (including
+# the reverse-dependency closure of changed shared crates), bumps them by
+# patch, regenerates workflow choice lists, and opens a PR for review.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Base release tag (empty = latest merged vX.Y.Z tag)"
+        required: false
+        default: ''
+        type: string
+      include_core:
+        description: "Also bump the core patch version when core files changed"
+        required: false
+        default: false
+        type: boolean
+      base_branch:
+        description: Base branch for the bump PR
+        required: false
+        default: main
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  plan-and-bump:
+    name: Detect changes and open bump PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_branch || 'main' }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Fetch locked Cargo dependencies
+        run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build bump plan
+        id: plan
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INCLUDE_CORE: ${{ inputs.include_core }}
+        run: |
+          set -euo pipefail
+          args=(--json-out bump-plan.json --markdown-out bump-plan.md --github-output "$GITHUB_OUTPUT")
+          if [ -n "$INPUT_TAG" ]; then args+=(--tag "$INPUT_TAG"); fi
+          node scripts/bump-plan.mjs "${args[@]}"
+          should_bump=false
+          if [ -s "$GITHUB_OUTPUT" ] && grep -q '^modules=.\+' "$GITHUB_OUTPUT"; then should_bump=true; fi
+          if [ "$INCLUDE_CORE" = "true" ] && grep -q '^core_changed=true' "$GITHUB_OUTPUT"; then should_bump=true; fi
+          echo "should_bump=$should_bump" >> "$GITHUB_OUTPUT"
+          cat bump-plan.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Apply patch bumps for detected modules
+        if: steps.plan.outputs.should_bump == 'true'
+        id: bump
+        env:
+          INCLUDE_CORE: ${{ inputs.include_core }}
+        run: |
+          set -euo pipefail
+          EXTRA_BUMPS="$(python3 - <<'PY'
+          import json, os
+          plan = json.load(open("bump-plan.json", encoding="utf-8"))
+          parts = [f"{m['slug']}=patch" for m in plan["modules"]]
+          if os.environ.get("INCLUDE_CORE") == "true" and plan.get("coreChanged"):
+              parts.append("core=patch")
+          print(",".join(parts))
+          PY
+          )"
+          test -n "$EXTRA_BUMPS"
+          node scripts/bump-version.mjs \
+            --target batch-custom \
+            --bump patch \
+            --extra-bumps "$EXTRA_BUMPS" \
+            --github-output "$GITHUB_OUTPUT" \
+            --pr-body pr-body.md
+          node scripts/gen-workflow-choices.mjs
+          {
+            echo "### Bump PR body inputs"
+            echo ""
+            echo "Extra bumps: \`$EXTRA_BUMPS\`"
+            echo ""
+            cat bump-plan.md
+          } >> pr-body.md
+      - name: Verify only allowed files changed
+        if: steps.plan.outputs.should_bump == 'true'
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only)"
+          test -n "$changed"
+          while IFS= read -r file; do
+            case "$file" in
+              package.json|src-tauri/Cargo.toml|src-tauri/Cargo.lock|src-tauri/plugins/*/module.json|src-tauri/plugins/*/Cargo.toml|.github/workflows/bump-version.yml|.github/workflows/release-modules.yml) ;;
+              *) echo "Unexpected modified file: $file" >&2; exit 1 ;;
+            esac
+          done <<< "$changed"
+          git diff --stat
+      - name: Commit, push branch, and open PR
+        if: steps.plan.outputs.should_bump == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ steps.bump.outputs.branch }}
+          TITLE: ${{ steps.bump.outputs.title }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -b "$BRANCH"
+          git add package.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/plugins/ .github/workflows/bump-version.yml .github/workflows/release-modules.yml
+          git commit -m "$TITLE"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh pr create --base "${{ inputs.base_branch || 'main' }}" --head "$BRANCH" --title "$TITLE" --body-file pr-body.md

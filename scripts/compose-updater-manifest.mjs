@@ -19,7 +19,7 @@ function artifactPlatform(name, version) {
   if (platform === "macos-aarch64") return { os: "darwin", arch: "aarch64" };
   if (platform === "macos-x86_64") return { os: "darwin", arch: "x86_64" };
   if (platform === "ubuntu-22.04") return { os: "linux", arch: "x86_64" };
-  if (platform === "windows-latest") return { os: "windows", arch: "x86_64" };
+  if (platform === "windows-latest" || platform === "windows-2022") return { os: "windows", arch: "x86_64" };
   throw new Error(`Unknown artifact platform: ${name}`);
 }
 

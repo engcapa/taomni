@@ -1,0 +1,39 @@
+{
+  "browser": {
+    "TC-TAOFFICE-033": "taoffice-pdf",
+    "TC-TAOFFICE-039": "taoffice-ppt",
+    "TC-TAOFFICE-041": "taoffice-visio",
+    "TC-TAOFFICE-043": "taoffice-video",
+    "TC-TAOFFICE-044": "taoffice-video",
+    "TC-TAOFFICE-047": "taoffice-image",
+    "TC-TAOFFICE-049": "taoffice-excel",
+    "TC-TAOFFICE-053": "taoffice-word",
+    "TC-TAOFFICE-057": "taoffice-visio",
+    "TC-TAOFFICE-059": "taoffice-ppt",
+    "TC-TAOFFICE-068": "taoffice-ppt",
+    "TC-TAOFFICE-070": "taoffice-word",
+    "TC-TAOFFICE-120": "taoffice-visio",
+    "TC-TAOFFICE-122": "taoffice-visio"
+  },
+  "common": {
+    "TC-FILE-OPEN-049": "mail",
+    "TC-MODULES-102": "mfa"
+  },
+  "native": {
+    "TC-TAOFFICE-034": "taoffice-pdf",
+    "TC-TAOFFICE-040": "taoffice-ppt",
+    "TC-TAOFFICE-042": "taoffice-visio",
+    "TC-TAOFFICE-045": "taoffice-video",
+    "TC-TAOFFICE-046": "taoffice-video",
+    "TC-TAOFFICE-048": "taoffice-image",
+    "TC-TAOFFICE-050": "taoffice-excel",
+    "TC-TAOFFICE-054": "taoffice-word",
+    "TC-TAOFFICE-058": "taoffice-visio",
+    "TC-TAOFFICE-060": "taoffice-ppt",
+    "TC-TAOFFICE-069": "taoffice-ppt",
+    "TC-TAOFFICE-071": "taoffice-word",
+    "TC-TAOFFICE-121": "taoffice-visio",
+    "TC-TAOFFICE-123": "taoffice-visio",
+    "TC-TAOFFICE-203": "taoffice-excel"
+  }
+}

@@ -36,4 +36,10 @@ runs:
       run: python -m pip install -r .agents/skills/qa-ui-auto/requirements-ci.txt
     - if: inputs.mode == 'browser'
       shell: bash
-      run: python -m playwright install --with-deps chromium
+      run: |
+        for attempt in 1 2 3; do
+          python -m playwright install --with-deps chromium && break
+          if [ "$attempt" -eq 3 ]; then exit 1; fi
+          echo "playwright install attempt $attempt failed; retrying"
+          sleep 5
+        done

@@ -219,7 +219,7 @@ env:
 jobs:
   first-upgrade-baseline:
     if: inputs.package_run && (inputs.package_first_release_linux || inputs.package_first_release_desktop || inputs.package_windows_nsis)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       baseline: ${{ steps.freeze.outputs.baseline }}
     steps:
@@ -295,7 +295,7 @@ jobs:
       (inputs.package_first_release_version == '' || inputs.package_first_release_version == 'latest') &&
       (!inputs.package_first_release_linux || needs.installed-linux-mfa.result == 'success') &&
       (!inputs.package_first_release_desktop || needs.release-bundle-samples.result == 'success') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -352,7 +352,7 @@ jobs:
       package_run: ${{ inputs.signed_mfa_only && inputs.package_run || '' }}
       network_only: ${{ !inputs.signed_mfa_only && inputs.network_only || false }}
       module: ${{ inputs.signed_mfa_only && inputs.signed_migration_module || 'mfa' }}
-      macos_runner: ${{ inputs.signed_mfa_only && (inputs.signed_migration_module == 'mail' || inputs.signed_native_macos) && inputs.package_macos_arm_runner || 'macos-latest' }}
+      macos_runner: ${{ inputs.signed_mfa_only && (inputs.signed_migration_module == 'mail' || inputs.signed_native_macos) && inputs.package_macos_arm_runner || 'macos-15' }}
       native_macos_signing: ${{ inputs.signed_mfa_only && inputs.signed_native_macos || false }}
     secrets: inherit
 
@@ -365,11 +365,11 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-          - os: windows-latest
+          - os: windows-2022
             target: x86_64-pc-windows-msvc
-          - os: macos-latest
+          - os: macos-15
             target: aarch64-apple-darwin
-          - os: macos-latest
+          - os: macos-15
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -418,7 +418,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -456,7 +456,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -536,11 +536,11 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-          - os: windows-latest
+          - os: windows-2022
             target: x86_64-pc-windows-msvc
-          - os: macos-latest
+          - os: macos-15
             target: aarch64-apple-darwin
-          - os: macos-latest
+          - os: macos-15
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -599,11 +599,11 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-          - os: windows-latest
+          - os: windows-2022
             target: x86_64-pc-windows-msvc
-          - os: macos-latest
+          - os: macos-15
             target: aarch64-apple-darwin
-          - os: macos-latest
+          - os: macos-15
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -640,7 +640,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -699,7 +699,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     steps:

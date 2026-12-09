@@ -1,0 +1,44 @@
+name: Cache Cleanup
+
+# Weekly cleanup of orphaned GitHub Actions caches: PR caches from merged or
+# closed branches and caches unused for 30+ days. Helps keep main-branch
+# caches from being evicted by short-lived PR caches (10 GB repo quota).
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    name: Delete orphaned caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Delete PR and stale caches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cutoff="$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          deleted=0
+          while IFS=$'\t' read -r id ref created accessed; do
+            [ -n "$id" ] || continue
+            delete=false
+            case "$ref" in
+              refs/pull/*) delete=true ;;
+            esac
+            if [ -n "$accessed" ] && [[ "$accessed" < "$cutoff" ]]; then
+              delete=true
+            fi
+            if [ "$delete" = true ]; then
+              echo "Deleting cache $id (ref=$ref created=$created lastAccessed=${accessed:-n/a})"
+              gh cache delete "$id" || true
+              deleted=$((deleted + 1))
+            fi
+          done < <(gh cache list --limit 1000 --json id,ref,createdAt,lastAccessedAt --jq '.[] | [.id, .ref, .createdAt, (.lastAccessedAt // "")] | @tsv')
+          echo "Deleted $deleted cache(s)."

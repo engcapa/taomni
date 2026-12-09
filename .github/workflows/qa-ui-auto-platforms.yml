@@ -340,6 +340,7 @@ jobs:
           QA_CASE_IDS: ${{ inputs.case_ids }}
           QA_FIRST_RELEASE_RUN: ${{ inputs.first_release_run }}
           QA_MODULE_PROFILE: ${{ inputs.module_profile }}
+          QA_EVENT_NAME: ${{ github.event_name }}
           QA_FEATURES: ${{ inputs.features }}
           QA_NIGHTLY_POLICY: ${{ (github.event_name == 'schedule' || inputs.nightly_policy) && 'true' || 'false' }}
           QA_NIGHT_LABEL: ${{ inputs.night_label }}

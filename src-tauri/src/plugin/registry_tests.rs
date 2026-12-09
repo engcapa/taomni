@@ -9,6 +9,7 @@ fn manifest(slug: &str) -> ModuleManifest {
         description: String::new(),
         version: "1.0.0".into(),
         core_api_version: CORE_API_VERSION.into(),
+        min_core_version: None,
         kind: PluginKind::Auth,
         document: None,
         status: PluginStatus::Stable,

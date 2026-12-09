@@ -45,7 +45,7 @@ permissions:
 
 concurrency:
   group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -55,7 +55,7 @@ jobs:
   # ── PR: ubuntu smoke only ───────────────────────────────────────────────
   pr-smoke:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       DEV_PROXY_ALLOW_PRIVATE: "1"
@@ -70,7 +70,20 @@ jobs:
         with: { python-version: "3.12" }
       - run: pnpm install --frozen-lockfile
       - run: python -m pip install -r .agents/skills/qa-ui-auto/requirements-ci.txt
-      - run: python -m playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('.agents/skills/qa-ui-auto/requirements-ci.txt') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - name: Install Playwright (cached, retry up to 3 times)
+        run: |
+          for attempt in 1 2 3; do
+            python -m playwright install --with-deps chromium && exit 0
+            echo "playwright install attempt $attempt failed; retrying"
+            sleep 5
+          done
+          exit 1
       - name: Seed qa-ui-auto config from example
         run: cp .agents/skills/qa-ui-auto/assets/qa-ui-auto.config.example.yaml qa-ui-auto-tests/qa-ui-auto.config.yaml
       - name: Audit (lint + control gate + catalog freshness)
@@ -120,9 +133,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             browser_workers: 4
-          - os: windows-latest
+          - os: windows-2022
             browser_workers: 2
     runs-on: ${{ matrix.os }}
     env:
@@ -138,12 +151,30 @@ jobs:
         with: { python-version: "3.12" }
       - run: pnpm install --frozen-lockfile
       - run: python -m pip install -r .agents/skills/qa-ui-auto/requirements-ci.txt
-      - name: Install Playwright (Linux, with deps)
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('.agents/skills/qa-ui-auto/requirements-ci.txt') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - name: Install Playwright (Linux, with deps, retry up to 3 times)
         if: runner.os == 'Linux'
-        run: python -m playwright install --with-deps chromium
-      - name: Install Playwright (non-Linux)
+        run: |
+          for attempt in 1 2 3; do
+            python -m playwright install --with-deps chromium && exit 0
+            echo "playwright install attempt $attempt failed; retrying"
+            sleep 5
+          done
+          exit 1
+      - name: Install Playwright (non-Linux, retry up to 3 times)
         if: runner.os != 'Linux'
-        run: python -m playwright install chromium
+        run: |
+          for attempt in 1 2 3; do
+            python -m playwright install chromium && exit 0
+            echo "playwright install attempt $attempt failed; retrying"
+            sleep 5
+          done
+          exit 1
       - name: Seed qa-ui-auto config from example
         run: cp .agents/skills/qa-ui-auto/assets/qa-ui-auto.config.example.yaml qa-ui-auto-tests/qa-ui-auto.config.yaml
       - name: Audit (lint + control gate + catalog freshness)
@@ -195,7 +226,7 @@ jobs:
   # ── macOS smoke: only on manual dispatch with include_macos=true ────────
   macos-smoke:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.include_macos == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 15
     env:
       DEV_PROXY_ALLOW_PRIVATE: "1"
@@ -210,7 +241,20 @@ jobs:
         with: { python-version: "3.12" }
       - run: pnpm install --frozen-lockfile
       - run: python -m pip install -r .agents/skills/qa-ui-auto/requirements-ci.txt
-      - run: python -m playwright install chromium
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('.agents/skills/qa-ui-auto/requirements-ci.txt') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - name: Install Playwright (retry up to 3 times)
+        run: |
+          for attempt in 1 2 3; do
+            python -m playwright install chromium && exit 0
+            echo "playwright install attempt $attempt failed; retrying"
+            sleep 5
+          done
+          exit 1
       - name: Seed qa-ui-auto config from example
         run: cp .agents/skills/qa-ui-auto/assets/qa-ui-auto.config.example.yaml qa-ui-auto-tests/qa-ui-auto.config.yaml
       - name: Audit (lint + control gate + catalog freshness)

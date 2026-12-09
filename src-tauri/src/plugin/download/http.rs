@@ -102,6 +102,7 @@ impl HttpDownloadService {
         let catalog: ModuleCatalog = serde_json::from_slice(&bytes)
             .map_err(|error| DownloadError::InvalidCatalog(error.to_string()))?;
         catalog.validate(expected_core_api)?;
+        catalog.validate_min_core_version(env!("CARGO_PKG_VERSION"))?;
         Ok(catalog)
     }
 

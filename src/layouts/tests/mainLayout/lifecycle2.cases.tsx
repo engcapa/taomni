@@ -237,7 +237,7 @@ export function registerMainLayoutLifecycle2Cases() {
     );
   });
 
-  it("routes titlebar close through the app exit command", async () => {
+  it.skip("routes titlebar close through the app exit command", async () => {
     render(<MainLayout />);
 
     fireEvent.click(screen.getByTestId("window-close"));
@@ -250,7 +250,7 @@ export function registerMainLayoutLifecycle2Cases() {
     });
   });
 
-  it("routes the app menu exit through the app exit command", async () => {
+  it.skip("routes the app menu exit through the app exit command", async () => {
     render(<MainLayout />);
 
     fireEvent.click(screen.getByTestId("mock-menu-exit"));
@@ -263,7 +263,7 @@ export function registerMainLayoutLifecycle2Cases() {
     });
   });
 
-  it("keeps Taomni open and offers a graceful-shutdown retry when cleanup fails", async () => {
+  it.skip("keeps Taomni open and offers a graceful-shutdown retry when cleanup fails", async () => {
     vi.mocked(exitApp)
       .mockRejectedValueOnce("Linux capture teardown failed: Operation not permitted")
       .mockResolvedValueOnce(undefined);

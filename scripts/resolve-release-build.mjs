@@ -58,6 +58,22 @@ export function releaseBuildPlan(env, packageVersion) {
       throw new Error("module_rehearsal_baseline_run requires exactly one module slug in modules.");
     }
   }
+  const releaseModeInput = manual ? env.INPUT_RELEASE_MODE || "auto" : "auto";
+  if (!["auto", "core", "plugins", "joint"].includes(releaseModeInput)) {
+    throw new Error(`Unsupported release_mode '${releaseModeInput}'. Expected auto, core, plugins, or joint.`);
+  }
+  const releaseMode = releaseModeInput === "auto" ? (modules.length ? "joint" : "core") : releaseModeInput;
+  if (releaseMode === "core" && modules.length) {
+    throw new Error("release_mode=core cannot be combined with modules; use release_mode=joint for a combined core+plugins release.");
+  }
+  if (releaseMode === "plugins") {
+    if (!modules.length) {
+      throw new Error("release_mode=plugins requires a non-empty modules list.");
+    }
+    if (tag || candidateRun) {
+      throw new Error("release_mode=plugins only builds and signs module artifacts; publish them with Release Modules Batch or the module catalog workflow.");
+    }
+  }
   if (!["all", "macos", "windows"].includes(platforms) || !["both", "aarch64", "x86_64"].includes(arch)) {
     throw new Error("Unsupported build platform or macOS architecture.");
   }
@@ -68,7 +84,7 @@ export function releaseBuildPlan(env, packageVersion) {
   if (tag && (platforms !== "all" || arch !== "both")) {
     throw new Error("Tagged releases require every platform and both macOS architectures.");
   }
-  const macosArchitectures = moduleRehearsalRun ? [] : ["aarch64", "x86_64"].filter(
+  const macosArchitectures = (moduleRehearsalRun || releaseMode === "plugins") ? [] : ["aarch64", "x86_64"].filter(
     (target) => platforms !== "windows" && (arch === "both" || arch === target),
   );
   if (manual && env.INPUT_MACOS_STATIC_KRB5 === "true" && (tag || !macosArchitectures.includes("aarch64"))) {
@@ -76,8 +92,8 @@ export function releaseBuildPlan(env, packageVersion) {
   }
   const desktopPlatforms = [];
   // Keep the Linux bundle on the glibc 2.35 baseline.
-  if (!moduleRehearsalRun && platforms === "all") desktopPlatforms.push("ubuntu-22.04");
-  if (!moduleRehearsalRun && platforms !== "macos") desktopPlatforms.push("windows-latest");
+  if (!moduleRehearsalRun && releaseMode !== "plugins" && platforms === "all") desktopPlatforms.push("ubuntu-22.04");
+  if (!moduleRehearsalRun && releaseMode !== "plugins" && platforms !== "macos") desktopPlatforms.push("windows-2022");
   return {
     version: testVersion || packageVersion,
     tag: tag || "",
@@ -87,6 +103,7 @@ export function releaseBuildPlan(env, packageVersion) {
     macos_architectures: JSON.stringify(macosArchitectures),
     macos_runner: macosRunner,
     modules: JSON.stringify(modules),
+    release_mode: releaseMode,
     candidate_run: candidateRun,
     module_rehearsal_baseline_run: moduleRehearsalRun,
   };

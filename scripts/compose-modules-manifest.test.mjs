@@ -78,6 +78,27 @@ test("projects document associations into the signed catalog and rejects differi
   assert.throws(() => compose("updated"), /inconsistent metadata/);
 });
 
+test("projects minCoreVersion into the signed catalog and rejects malformed values", (t) => {
+  const f = fixture(t);
+  const manifest = moduleManifest({ minCoreVersion: "0.6.0" });
+  f.add("linux-x86_64", "linux", manifest);
+  f.add("windows-x86_64", "windows", manifest);
+  const result = composeModulesManifest({
+    artifactsDir: f.artifacts,
+    outputDir: f.output,
+    tag: "v0.6.0",
+    repository: "engcapa/taomni",
+  });
+  assert.equal(result.manifest.plugins["taomni-plugin-hello"].minCoreVersion, "0.6.0");
+
+  const bad = fixture(t);
+  bad.add("linux-x86_64", "linux", moduleManifest({ minCoreVersion: "soon" }));
+  assert.throws(
+    () => composeModulesManifest({ artifactsDir: bad.artifacts, outputDir: bad.output, tag: "v0.6.0", repository: "engcapa/taomni" }),
+    /invalid minCoreVersion/,
+  );
+});
+
 test("copies and reports the detached modules.json signature", (t) => {
   const f = fixture(t);
   f.add("linux-x86_64");

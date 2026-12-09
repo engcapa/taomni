@@ -60,18 +60,21 @@ test("artifact-only selection controls builders and cannot enter the publishing 
   assert.match(finalizer, /needs\.plan\.outputs\.tag != ''/);
   assert.equal((workflow.match(/RELEASE_TEST_VERSION: \$\{\{ needs.plan.outputs.test_version \}\}/g) ?? []).length, 2);
   const mac = workflow.split("  build-macos:\n")[1].split("  package-modules:\n")[0];
-  assert(mac.includes("arch: ${{ fromJSON(needs.plan.outputs.macos_architectures) }}"));
-  assert(mac.includes("if: matrix.arch == 'aarch64' && inputs.macos_static_krb5"));
-  assert(mac.includes("MACOS_STATIC_KRB5: ${{ matrix.arch == 'aarch64' && inputs.macos_static_krb5 }}"));
-  assert(mac.includes("args: --target ${{ matrix.arch }}-apple-darwin"));
-  assert(mac.includes("name: taomni-${{ needs.plan.outputs.version }}-macos-${{ matrix.arch }}"));
+  assert(!mac.includes("matrix:"), "both macOS targets build in one job");
+  assert(mac.includes("targets: aarch64-apple-darwin,x86_64-apple-darwin"));
+  assert(mac.includes("if: contains(needs.plan.outputs.macos_architectures, 'aarch64') && inputs.macos_static_krb5"));
+  assert(mac.includes("MACOS_STATIC_KRB5: ${{ contains(needs.plan.outputs.macos_architectures, 'aarch64') && inputs.macos_static_krb5 }}"));
+  assert(mac.includes("args: --target aarch64-apple-darwin"));
+  assert(mac.includes("args: --target x86_64-apple-darwin"));
+  assert(mac.includes("name: taomni-${{ needs.plan.outputs.version }}-macos-aarch64"));
+  assert(mac.includes("name: taomni-${{ needs.plan.outputs.version }}-macos-x86_64"));
   assert(mac.includes("bash scripts/verify-macos-release-bundle.sh \"$TARGET\" \"$EXPECTED_ARCH\""));
 });
 
 test("joint releases queue every selected module from the same source and require all package jobs", () => {
   const pack = workflow.split("  package-modules:\n")[1].split("  verify-candidate-roster:\n")[0];
   assert.match(pack, /^      fail-fast: false$/m);
-  assert.doesNotMatch(pack, /^\s*max-parallel:/m, "schedule all module jobs as runners become available");
+  assert.match(pack, /^\s*max-parallel: 4$/m, "stagger module admission to avoid hosted macOS capacity cancellation");
   assert.match(pack, /module: \$\{\{ fromJSON\(needs\.plan\.outputs\.modules\) \}\}/);
   assert.match(pack, /head: \$\{\{ github\.sha \}\}/);
   assert.match(pack, /uses: \.\/\.github\/workflows\/release-modules\.yml/);
@@ -87,10 +90,10 @@ test("joint builds download core bundles and signed module packages from their r
   const corePattern = coreAction.match(/pattern: (.+)/)[1].replace("${{ inputs.version }}", version);
   const finalizer = workflow.split("  finalize-updater-manifest:\n")[1];
   const modulePattern = finalizer.match(/pattern: (.+)/)[1].replace("${{ github.run_id }}", runId);
-  const core = ["windows-latest", "ubuntu-22.04", "macos-aarch64", "macos-x86_64"].map((target) => `taomni-${version}-${target}`);
+  const core = ["windows-2022", "ubuntu-22.04", "macos-aarch64", "macos-x86_64"].map((target) => `taomni-${version}-${target}`);
   const signed = ["module-signed-mail-darwin-x86_64-42", "module-signed-rdp-server-linux-x86_64-42"];
   const artifacts = [...core, ...signed, "module-unsigned-mail-darwin-x86_64-42", "module-linux-abi-mail-42",
-    "taomni-0.5.12-ubuntu-22.04", "macos-bundle-diagnostics-aarch64-42", "modular-candidate-updater-42"];
+    "taomni-0.5.12-ubuntu-22.04", "macos-bundle-diagnostics-42", "modular-candidate-updater-42"];
   assert.deepEqual(artifacts.filter((name) => matchesGlob(name, corePattern)), core);
   assert.deepEqual(artifacts.filter((name) => matchesGlob(name, modulePattern)), signed);
   assert(coreAction.includes("path: core-bundles"));

@@ -8,8 +8,8 @@ const manual = { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF_TYPE: "branc
 
 test("the default manual build collects all platforms without publishing", () => {
   assert.deepEqual(releaseBuildPlan(manual, version), {
-    version, tag: "", test_version: "", build_desktop: "true", desktop_platforms: '["ubuntu-22.04","windows-latest"]',
-    macos_architectures: '["aarch64","x86_64"]', macos_runner: "macos-15", modules: "[]", candidate_run: "",
+    version, tag: "", test_version: "", build_desktop: "true", desktop_platforms: '["ubuntu-22.04","windows-2022"]',
+    macos_architectures: '["aarch64","x86_64"]', macos_runner: "macos-15", modules: "[]", release_mode: "core", candidate_run: "",
     module_rehearsal_baseline_run: "",
   });
 });
@@ -19,7 +19,7 @@ test("Intel-only upgrade tests resolve distinct versions without enabling releas
     const plan = releaseBuildPlan({ ...manual, INPUT_PLATFORMS: "macos", INPUT_MACOS_ARCH: "x86_64", RELEASE_TEST_VERSION: testVersion }, version);
     assert.deepEqual(plan, {
       version: testVersion, tag: "", test_version: testVersion, build_desktop: "false", desktop_platforms: "[]",
-      macos_architectures: '["x86_64"]', macos_runner: "macos-15", modules: "[]", candidate_run: "",
+      macos_architectures: '["x86_64"]', macos_runner: "macos-15", modules: "[]", release_mode: "core", candidate_run: "",
       module_rehearsal_baseline_run: "",
     });
   }
@@ -31,7 +31,7 @@ test("Windows-only upgrade tests build one MSI target and never enter release pu
   const plan = releaseBuildPlan({ ...manual, INPUT_PLATFORMS: "windows" }, version);
   assert.equal(plan.tag, "");
   assert.equal(plan.build_desktop, "true");
-  assert.deepEqual(JSON.parse(plan.desktop_platforms), ["windows-latest"]);
+  assert.deepEqual(JSON.parse(plan.desktop_platforms), ["windows-2022"]);
   assert.deepEqual(JSON.parse(plan.macos_architectures), []);
   assert.throws(() => releaseBuildPlan({ ...manual, INPUT_PLATFORMS: "windows", INPUT_RELEASE_TAG: `v${version}` }, version), /every platform/);
 });
@@ -127,6 +127,37 @@ test("a manual release can rehearse or publish a frozen candidate", () => {
     GITHUB_REF_NAME: `v${version}` }, version).candidate_run, "");
 });
 
+test("release_mode selects core-only, joint, and plugins-only builds", () => {
+  const joint = releaseBuildPlan({ ...manual, INPUT_RELEASE_MODULES: "mfa", INPUT_RELEASE_MODE: "joint" }, version);
+  assert.equal(joint.release_mode, "joint");
+  assert.equal(joint.build_desktop, "true");
+  assert.throws(
+    () => releaseBuildPlan({ ...manual, INPUT_RELEASE_MODULES: "mfa", INPUT_RELEASE_MODE: "core" }, version),
+    /release_mode=core cannot be combined with modules/,
+  );
+  const plugins = releaseBuildPlan({ ...manual, INPUT_RELEASE_MODULES: "mfa,sockscap", INPUT_RELEASE_MODE: "plugins" }, version);
+  assert.equal(plugins.release_mode, "plugins");
+  assert.equal(plugins.build_desktop, "false");
+  assert.deepEqual(JSON.parse(plugins.desktop_platforms), []);
+  assert.deepEqual(JSON.parse(plugins.macos_architectures), []);
+  assert.deepEqual(JSON.parse(plugins.modules), ["mfa", "sockscap"]);
+  assert.throws(
+    () => releaseBuildPlan({ ...manual, INPUT_RELEASE_MODE: "plugins" }, version),
+    /requires a non-empty modules list/,
+  );
+  assert.throws(
+    () => releaseBuildPlan({ ...manual, INPUT_RELEASE_MODULES: "mfa", INPUT_RELEASE_MODE: "plugins", INPUT_RELEASE_TAG: `v${version}` }, version),
+    /only builds and signs module artifacts/,
+  );
+  assert.throws(
+    () => releaseBuildPlan({ ...manual, INPUT_RELEASE_MODE: "bogus" }, version),
+    /Unsupported release_mode/,
+  );
+  // auto (default) keeps legacy behavior: modules imply joint, no modules imply core.
+  assert.equal(releaseBuildPlan({ ...manual, INPUT_RELEASE_MODULES: "mfa" }, version).release_mode, "joint");
+  assert.equal(releaseBuildPlan(manual, version).release_mode, "core");
+});
+
 test("test versions reject malformed SemVer and command/env-file injection", () => {
   for (const valid of ["0.4.31", "0.4.31-permission.1", "1.2.3-0.alpha+build.01"]) validateTestVersion(valid, "");
   for (const invalid of ["01.2.3", "1.2", "v1.2.3", "1.2.3-test.01", "1.2.3-", "1.2.3\nTAG=v1.2.3", "$(id)", "`id`", "1.2.3-" + "a".repeat(100)]) {
@@ -152,6 +183,7 @@ test("read-only single-module rehearsal skips desktop builds and validates input
     macos_architectures: "[]",
     macos_runner: "macos-15",
     modules: '["sockscap"]',
+    release_mode: "joint",
     candidate_run: "",
     module_rehearsal_baseline_run: "45283305083",
   });

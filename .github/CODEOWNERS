@@ -1,0 +1,4 @@
+# QA selection expectations require maintainer review when they change.
+.agents/skills/qa-ui-auto/scripts/test_ci_selection.py @engcapa
+.agents/skills/qa-ui-auto/scripts/test_ci_selection.snapshot.json @engcapa
+qa-ui-auto-tests/ci/policy.yaml @engcapa
