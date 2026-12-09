@@ -17,12 +17,12 @@ import tempfile
 
 TARGETS = {
     'linux-x86_64': ('ubuntu-22.04', ('.deb', '.rpm', '.AppImage')),
-    'windows-x86_64': ('windows-latest', ('.msi', '-setup.exe')),
+    'windows-x86_64': ('windows-2022', ('.msi', '-setup.exe')),
     'darwin-aarch64': ('macos-aarch64', ('.dmg',)),
     'darwin-x86_64': ('macos-x86_64', ('.dmg',)),
 }
 
-RUNNERS = {'linux-x86_64': 'ubuntu-22.04', 'windows-x86_64': 'windows-latest',
+RUNNERS = {'linux-x86_64': 'ubuntu-22.04', 'windows-x86_64': 'windows-2022',
            'darwin-aarch64': 'macos-15', 'darwin-x86_64': 'macos-15-intel'}
 
 MODULE_REEXEC_ARGUMENTS = ('--vnc-special-key-hook', '--sockscap-redirector-bridge')

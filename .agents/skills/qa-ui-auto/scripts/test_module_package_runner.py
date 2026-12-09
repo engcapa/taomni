@@ -40,7 +40,7 @@ class OfficialPackageRunnerTests(unittest.TestCase):
                 self.assertEqual(steps[setup]["with"]["python-version"], "3.12")
 
     def test_available_hosted_images_emit_one_validated_output(self):
-        for label in ("macos-latest", "macos-15", "macos-15-intel", "macos-26"):
+        for label in ("macos-15", "macos-15-intel", "macos-26"):
             with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "github-output"
                 output.write_text("source=already-preserved\n")
@@ -50,7 +50,7 @@ class OfficialPackageRunnerTests(unittest.TestCase):
                 self.assertEqual(len(output.read_text().splitlines()), 4)
 
     def test_unknown_hosts_and_output_injection_fail_before_writing(self):
-        for label in ("", "self-hosted", "ubuntu-24.04", "macos-26\nrunner=self-hosted", "macos-26 "):
+        for label in ("", "self-hosted", "ubuntu-24.04", "macos-latest", "macos-26\nrunner=self-hosted", "macos-26 "):
             with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "github-output"
                 output.write_text("source=already-preserved\n")

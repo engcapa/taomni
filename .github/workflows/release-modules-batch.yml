@@ -31,7 +31,7 @@ on:
         required: false
         default: macos-15
         type: choice
-        options: [macos-15, macos-15-intel, macos-26, macos-latest]
+        options: [macos-15, macos-15-intel, macos-26]
       dry_run:
         description: Preview selected modules and target tag without building or publishing
         required: false
@@ -84,7 +84,7 @@ jobs:
           MACOS_RUNNER: ${{ inputs.macos_runner || 'macos-15' }}
         run: |
           set -euo pipefail
-          if [[ "$MACOS_RUNNER" != "macos-15" && "$MACOS_RUNNER" != "macos-15-intel" && "$MACOS_RUNNER" != "macos-26" && "$MACOS_RUNNER" != "macos-latest" ]]; then
+          if [[ "$MACOS_RUNNER" != "macos-15" && "$MACOS_RUNNER" != "macos-15-intel" && "$MACOS_RUNNER" != "macos-26" ]]; then
             echo "Unsupported macOS runner: $MACOS_RUNNER" >&2
             exit 1
           fi

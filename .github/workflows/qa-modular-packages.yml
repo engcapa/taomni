@@ -15,8 +15,8 @@ on:
       macos_runner:
         description: Hosted macOS package builder (both Darwin targets remain explicit)
         type: choice
-        options: [macos-latest, macos-15, macos-15-intel, macos-26]
-        default: macos-latest
+        options: [macos-15, macos-15, macos-15-intel, macos-26]
+        default: macos-15
       native_macos_signing:
         description: Sign an official module host with the fixed macOS identity before packaging
         type: boolean
@@ -26,7 +26,7 @@ on:
       head: {type: string, default: ''}
       artifact_key: {type: string, default: ''}
       module: {type: string, default: hello-plugin}
-      macos_runner: {type: string, default: macos-latest}
+      macos_runner: {type: string, default: macos-15}
       native_builds: {type: string, default: ''}
       native_macos_signing: {type: boolean, default: false}
     secrets:
@@ -88,20 +88,20 @@ jobs:
       - id: macos_runner
         name: Validate hosted package builders and selected targets
         env:
-          PACKAGE_MACOS_RUNNER: ${{ inputs.macos_runner || 'macos-latest' }}
+          PACKAGE_MACOS_RUNNER: ${{ inputs.macos_runner || 'macos-15' }}
           PACKAGE_NATIVE_BUILDS: ${{ inputs.native_builds }}
           PACKAGE_ARTIFACT_KEY: ${{ inputs.artifact_key || github.run_id }}
         run: |
           python - <<'PY'
           import json, os
           runner = os.environ['PACKAGE_MACOS_RUNNER']
-          if runner not in {'macos-latest', 'macos-15', 'macos-15-intel', 'macos-26'}:
+          if runner not in {'macos-15', 'macos-15', 'macos-15-intel', 'macos-26'}:
               raise SystemExit('Unknown hosted macOS package builder')
           targets = [
               {'os': 'ubuntu-22.04', 'target': 'x86_64-unknown-linux-gnu', 'platform': 'linux-x86_64'},
-              {'os': 'windows-latest', 'target': 'x86_64-pc-windows-msvc', 'platform': 'windows-x86_64'},
-              {'os': 'macos-latest', 'target': 'aarch64-apple-darwin', 'platform': 'darwin-aarch64'},
-              {'os': 'macos-latest', 'target': 'x86_64-apple-darwin', 'platform': 'darwin-x86_64'},
+              {'os': 'windows-2022', 'target': 'x86_64-pc-windows-msvc', 'platform': 'windows-x86_64'},
+              {'os': 'macos-15', 'target': 'aarch64-apple-darwin', 'platform': 'darwin-aarch64'},
+              {'os': 'macos-15', 'target': 'x86_64-apple-darwin', 'platform': 'darwin-x86_64'},
           ]
           approved = {('linux', 'X64'): 'linux-x86_64', ('windows', 'X64'): 'windows-x86_64',
                       ('macos', 'ARM64'): 'darwin-aarch64', ('macos', 'X64'): 'darwin-x86_64'}

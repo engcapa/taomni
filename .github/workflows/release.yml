@@ -39,6 +39,12 @@ on:
         description: Comma-separated module slugs to build with the core
         required: false
         type: string
+      release_mode:
+        description: "core = core only (default when no modules), joint = core + modules in one release, plugins = build/sign module artifacts only (publish via Release Modules Batch), auto = joint when modules are given else core."
+        required: false
+        default: auto
+        type: choice
+        options: [auto, core, plugins, joint]
       candidate_run:
         description: Verified Release Bundle run. An empty tag rehearses promotion without publishing.
         required: false
@@ -73,6 +79,7 @@ jobs:
       macos_architectures: ${{ steps.plan.outputs.macos_architectures }}
       macos_runner: ${{ steps.plan.outputs.macos_runner }}
       modules: ${{ steps.plan.outputs.modules }}
+      release_mode: ${{ steps.plan.outputs.release_mode }}
       candidate_run: ${{ steps.plan.outputs.candidate_run }}
       rehearse_first_upgrade: ${{ steps.plan.outputs.rehearse_first_upgrade }}
       module_rehearsal_baseline_run: ${{ steps.plan.outputs.module_rehearsal_baseline_run }}
@@ -97,6 +104,7 @@ jobs:
           INPUT_MACOS_RUNNER: ${{ inputs.macos_runner }}
           RELEASE_TEST_VERSION: ${{ inputs.test_version }}
           INPUT_RELEASE_MODULES: ${{ inputs.modules }}
+          INPUT_RELEASE_MODE: ${{ inputs.release_mode }}
           INPUT_CANDIDATE_SOURCE: ${{ inputs.candidate_source }}
           INPUT_CANDIDATE_RUN: ${{ inputs.candidate_run }}
           INPUT_MODULE_REHEARSAL_BASELINE_RUN: ${{ inputs.module_rehearsal_baseline_run }}
@@ -118,6 +126,10 @@ jobs:
     if: needs.plan.outputs.build_desktop == 'true' && needs.plan.outputs.candidate_run == ''
     name: Bundle (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -147,6 +159,15 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Configure Windows long paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: git config --global core.longpaths true
+
+      - name: Setup sccache (Windows)
+        if: runner.os == 'Windows'
+        uses: Mozilla-actions/sccache-action@v0.0.4
+
       - name: Scope Windows native dependencies to the runner image
         if: runner.os == 'Windows'
         id: windows-cache-scope
@@ -164,6 +185,13 @@ jobs:
         with:
           workspaces: src-tauri -> target
           key: ${{ steps.windows-cache-scope.outputs.key }}
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
+
+      - name: Free disk space (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          df -h
 
       - name: Install Linux bundle dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -212,7 +240,7 @@ jobs:
       # Build only. Release assets are published by the finalizer after every
       # platform and signature gate passes.
       - name: Remove previous voice build outputs from the core package input
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         shell: pwsh
         run: |
           $runtime = @("sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")
@@ -242,7 +270,7 @@ jobs:
         run: bash scripts/verify-linux-release-bundle.sh
 
       - name: Verify Windows installer runtimes
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         shell: pwsh
         env:
           TAOMNI_REQUIRE_NSIS_TESTS: '1'
@@ -252,7 +280,7 @@ jobs:
           node --test scripts/windows-runtime-bundle.test.mjs
           pwsh -File scripts/verify-windows-release-bundle.ps1
       - name: Exercise the updated GUI in the Windows desktop environment
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         shell: bash
         run: |
           set -eo pipefail
@@ -265,6 +293,12 @@ jobs:
           TAURI_ACTION_ARTIFACT_PATHS: ${{ steps.tauri_build.outputs.artifactPaths }}
           TAURI_ACTION_ARTIFACT_OUT_DIR: tauri-artifacts/${{ matrix.platform }}
         run: node scripts/collect-tauri-action-artifacts.mjs
+
+      - name: Attest build provenance
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: tauri-artifacts/${{ matrix.platform }}/*
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
@@ -292,19 +326,21 @@ jobs:
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
-  # macOS – each target gets its own ARM64 runner, keychain and Kerberos build.
+  # macOS – both targets build in one ARM64-runner job (x86_64 cross-compiles),
+  # halving macOS runner allocations. Artifact names and verification are
+  # unchanged, so candidate promotion sees the same four core artifacts.
   # tauri.conf.json sets minimumSystemVersion to 10.15 for Whisper's C++17
   # std::filesystem. Tauri forwards it as MACOSX_DEPLOYMENT_TARGET to both builds.
   # ---------------------------------------------------------------------------
   build-macos:
     needs: plan
     if: needs.plan.outputs.macos_architectures != '[]' && needs.plan.outputs.candidate_run == ''
-    name: Bundle (macOS ${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: ${{ fromJSON(needs.plan.outputs.macos_architectures) }}
+    name: Bundle (macOS)
     runs-on: ${{ needs.plan.outputs.macos_runner }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     env:
       # Direct cargo tests run before Tauri exports minimumSystemVersion.
       # Keep native C/C++ dependencies on the same floor as the app bundle.
@@ -334,14 +370,15 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.arch }}-apple-darwin
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache Rust build
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
           cache-on-failure: true
-          key: macos-${{ matrix.arch }}-${{ matrix.arch == 'aarch64' && inputs.macos_static_krb5 && 'static' || 'shared' }}
+          key: macos-dual-${{ inputs.macos_static_krb5 && 'static' || 'shared' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
 
       # -----------------------------------------------------------------------
       # Install MIT Kerberos for both architectures.
@@ -358,7 +395,7 @@ jobs:
         run: brew install krb5
 
       - name: Install MIT Kerberos (x86_64 – Rosetta 2)
-        if: matrix.arch == 'x86_64'
+        if: contains(needs.plan.outputs.macos_architectures, 'x86_64')
         run: bash scripts/install-krb5-macos-x86_64.sh
 
       - name: Install frontend dependencies
@@ -379,7 +416,7 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml -p taomni-sockscap-api --locked --lib recovery::tests -- --test-threads=1
 
       - name: Build static MIT Kerberos for the ARM64 signing comparison
-        if: matrix.arch == 'aarch64' && inputs.macos_static_krb5
+        if: contains(needs.plan.outputs.macos_architectures, 'aarch64') && inputs.macos_static_krb5
         id: static-krb5
         run: |
           set -euo pipefail
@@ -400,7 +437,7 @@ jobs:
         shell: bash
         env:
           RELEASE_PLATFORM: macOS
-          MACOS_STATIC_KRB5: ${{ matrix.arch == 'aarch64' && inputs.macos_static_krb5 }}
+          MACOS_STATIC_KRB5: ${{ contains(needs.plan.outputs.macos_architectures, 'aarch64') && inputs.macos_static_krb5 }}
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           RELEASE_TEST_VERSION: ${{ needs.plan.outputs.test_version }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -414,55 +451,105 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: node scripts/configure-release-signing.mjs
 
-      - name: Select target Kerberos libraries
-        env:
-          STATIC_PREFIX: ${{ steps.static-krb5.outputs.prefix }}
-          SHARED_PREFIX: ${{ matrix.arch == 'aarch64' && '/opt/homebrew/opt/krb5' || '/usr/local/opt/krb5' }}
-        run: |
-          prefix="${STATIC_PREFIX:-$SHARED_PREFIX}"
-          echo "LIBGSSAPI_PREFIX=$prefix" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"
-
-      - name: Build macOS bundle
-        id: tauri_macos
+      - name: Build macOS bundle (aarch64)
+        if: contains(needs.plan.outputs.macos_architectures, 'aarch64')
+        id: tauri_macos_aarch64
         uses: tauri-apps/tauri-action@action-v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LIBGSSAPI_IMPL: mit
-          PKG_CONFIG_ALLOW_CROSS: ${{ matrix.arch == 'x86_64' && '1' || '0' }}
+          LIBGSSAPI_PREFIX: ${{ (steps.static-krb5.outputs.prefix != '' && steps.static-krb5.outputs.prefix) || '/opt/homebrew/opt/krb5' }}
+          PKG_CONFIG_PATH: ${{ (steps.static-krb5.outputs.prefix != '' && steps.static-krb5.outputs.prefix) || '/opt/homebrew/opt/krb5' }}/lib/pkgconfig
+          PKG_CONFIG_ALLOW_CROSS: '0'
         with:
-          args: --target ${{ matrix.arch }}-apple-darwin --config '${{ env.TAURI_RELEASE_CONFIG }}'
+          args: --target aarch64-apple-darwin --config '${{ env.TAURI_RELEASE_CONFIG }}'
 
-      - name: Verify fixed signature and updater app
+      - name: Build macOS bundle (x86_64)
+        if: contains(needs.plan.outputs.macos_architectures, 'x86_64')
+        id: tauri_macos_x86_64
+        uses: tauri-apps/tauri-action@action-v0.6.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LIBGSSAPI_IMPL: mit
+          LIBGSSAPI_PREFIX: /usr/local/opt/krb5
+          PKG_CONFIG_PATH: /usr/local/opt/krb5/lib/pkgconfig
+          PKG_CONFIG_ALLOW_CROSS: '1'
+        with:
+          args: --target x86_64-apple-darwin --config '${{ env.TAURI_RELEASE_CONFIG }}'
+
+      - name: Verify fixed signature and updater app (aarch64)
+        if: contains(needs.plan.outputs.macos_architectures, 'aarch64')
         env:
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          TARGET: ${{ matrix.arch }}-apple-darwin
-          EXPECTED_ARCH: ${{ matrix.arch == 'aarch64' && 'arm64' || 'x86_64' }}
+          TARGET: aarch64-apple-darwin
+          EXPECTED_ARCH: arm64
         run: bash scripts/verify-macos-release-bundle.sh "$TARGET" "$EXPECTED_ARCH"
 
-      - name: Collect workflow artifacts
+      - name: Verify fixed signature and updater app (x86_64)
+        if: contains(needs.plan.outputs.macos_architectures, 'x86_64')
         env:
-          TAURI_ACTION_ARTIFACT_PATHS: ${{ steps.tauri_macos.outputs.artifactPaths }}
-          TAURI_ACTION_ARTIFACT_OUT_DIR: tauri-artifacts/macos-${{ matrix.arch }}
-          BUNDLE_ARCH: ${{ matrix.arch }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          TARGET: x86_64-apple-darwin
+          EXPECTED_ARCH: x86_64
+        run: bash scripts/verify-macos-release-bundle.sh "$TARGET" "$EXPECTED_ARCH"
+
+      - name: Collect workflow artifacts (aarch64)
+        if: contains(needs.plan.outputs.macos_architectures, 'aarch64')
+        env:
+          TAURI_ACTION_ARTIFACT_PATHS: ${{ steps.tauri_macos_aarch64.outputs.artifactPaths }}
+          TAURI_ACTION_ARTIFACT_OUT_DIR: tauri-artifacts/macos-aarch64
+          BUNDLE_ARCH: aarch64
         run: |
           node scripts/collect-tauri-action-artifacts.mjs
           node scripts/verify-release-candidate.mjs record-macos "$TAURI_ACTION_ARTIFACT_OUT_DIR"
 
-      - name: Upload workflow artifacts
+      - name: Collect workflow artifacts (x86_64)
+        if: contains(needs.plan.outputs.macos_architectures, 'x86_64')
+        env:
+          TAURI_ACTION_ARTIFACT_PATHS: ${{ steps.tauri_macos_x86_64.outputs.artifactPaths }}
+          TAURI_ACTION_ARTIFACT_OUT_DIR: tauri-artifacts/macos-x86_64
+          BUNDLE_ARCH: x86_64
+        run: |
+          node scripts/collect-tauri-action-artifacts.mjs
+          node scripts/verify-release-candidate.mjs record-macos "$TAURI_ACTION_ARTIFACT_OUT_DIR"
+
+      - name: Attest build provenance (aarch64)
+        if: contains(needs.plan.outputs.macos_architectures, 'aarch64')
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: tauri-artifacts/macos-aarch64/*
+
+      - name: Attest build provenance (x86_64)
+        if: contains(needs.plan.outputs.macos_architectures, 'x86_64')
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: tauri-artifacts/macos-x86_64/*
+
+      - name: Upload workflow artifacts (aarch64)
+        if: contains(needs.plan.outputs.macos_architectures, 'aarch64')
         uses: actions/upload-artifact@v4
         with:
-          name: taomni-${{ needs.plan.outputs.version }}-macos-${{ matrix.arch }}
-          path: tauri-artifacts/macos-${{ matrix.arch }}
+          name: taomni-${{ needs.plan.outputs.version }}-macos-aarch64
+          path: tauri-artifacts/macos-aarch64
+          if-no-files-found: error
+
+      - name: Upload workflow artifacts (x86_64)
+        if: contains(needs.plan.outputs.macos_architectures, 'x86_64')
+        uses: actions/upload-artifact@v4
+        with:
+          name: taomni-${{ needs.plan.outputs.version }}-macos-x86_64
+          path: tauri-artifacts/macos-x86_64
           if-no-files-found: error
 
       # Preserve the signed output for diagnosis when the gate fails. These are
       # Actions artifacts only; a failed builder cannot enter release publishing.
       - name: Preserve macOS bundle verification evidence
-        if: failure() && steps.tauri_macos.outcome == 'success'
+        if: failure() && (steps.tauri_macos_aarch64.outcome == 'success' || steps.tauri_macos_x86_64.outcome == 'success')
         uses: actions/upload-artifact@v4
         with:
-          name: macos-bundle-diagnostics-${{ matrix.arch }}-${{ github.run_id }}
+          name: macos-bundle-diagnostics-${{ github.run_id }}
           path: |
             src-tauri/target/*-apple-darwin/release/bundle/dmg/*.dmg
             src-tauri/target/*-apple-darwin/release/bundle/macos/*.app.tar.gz*
@@ -479,6 +566,9 @@ jobs:
     if: needs.plan.outputs.modules != '[]' && needs.plan.outputs.candidate_run == '' && needs.plan.outputs.module_rehearsal_baseline_run == ''
     strategy:
       fail-fast: false
+      # Stagger module admission so a joint release does not register every
+      # macOS build at once (hosted macOS capacity failures).
+      max-parallel: 4
       # Queue all selected modules so their target jobs can use available runners.
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.modules) }}
@@ -592,14 +682,16 @@ jobs:
     name: Stage verified bundles and publish tagged releases
     needs: [plan, build, build-macos, package-modules]
     runs-on: ubuntu-22.04
+    environment: release
     if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' &&
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.release_mode != 'plugins' &&
           (needs.plan.outputs.candidate_run != '' ||
            (needs.plan.outputs.tag != '' && needs.build.result == 'success' && needs.build-macos.result == 'success' &&
             (needs.package-modules.result == 'success' ||
              (needs.plan.outputs.modules == '[]' && needs.package-modules.result == 'skipped')))) }}
     permissions:
       actions: read
+      attestations: read
       contents: write
     concurrency:
       group: taomni-release-catalog-publication
@@ -667,6 +759,27 @@ jobs:
         env:
           MACOS_SIGNING_CERT_SHA1: ${{ vars.MACOS_SIGNING_CERT_SHA1 }}
         run: node scripts/verify-release-candidate.mjs verify release-candidate
+      - name: Verify build provenance attestations for reused installers
+        if: needs.plan.outputs.candidate_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verified=0
+          skipped=0
+          shopt -s nullglob
+          for subject in updater-assets/*.exe updater-assets/*.msi updater-assets/*.dmg updater-assets/*.AppImage updater-assets/*.deb updater-assets/*.rpm; do
+            if gh attestation verify "$subject" --repo "$GITHUB_REPOSITORY" > attestation.log 2>&1; then
+              verified=$((verified + 1))
+            elif grep -qiE 'no attestation|not found|no attestations' attestation.log; then
+              skipped=$((skipped + 1))
+            else
+              echo "Attestation verification failed for $subject:" >&2
+              cat attestation.log >&2
+              exit 1
+            fi
+          done
+          echo "Attestations verified: $verified; without attestation (legacy candidate): $skipped"
       - name: Assemble or carry forward the signed module catalog
         id: module-catalog
         env:
@@ -835,3 +948,25 @@ jobs:
             fi
             gh release edit "$TAG" "${draft_args[@]}"
           fi
+      - name: Generate release record
+        if: needs.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.plan.outputs.version }}
+          RELEASE_SOURCE: ${{ inputs.candidate_source || github.sha }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > finalize-jobs-pages.json
+          python3 -c 'import json; pages=json.load(open("finalize-jobs-pages.json")); json.dump({"jobs": [j for p in pages for j in p["jobs"]]}, open("finalize-jobs.json", "w"))'
+          args=(--assets-dir updater-assets --jobs-json finalize-jobs.json --out release-record.json)
+          if [ -d module-assets ]; then args+=(--assets-dir module-assets); fi
+          node scripts/release-record.mjs "${args[@]}"
+      - name: Upload release record
+        if: needs.plan.outputs.tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-record-${{ github.run_id }}
+          path: release-record.json
+          if-no-files-found: warn
+          retention-days: 30

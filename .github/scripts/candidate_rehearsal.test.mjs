@@ -13,7 +13,7 @@ const module = { slug: "taoffice-video", id: "taomni-plugin-taoffice-video", sta
 const producer = { id: 42, head_sha: source, path: ".github/workflows/release.yml", event: "workflow_dispatch",
   status: "completed", conclusion: "success", run_attempt: 1,
   repository: { full_name: repository }, head_repository: { full_name: repository } };
-const names = ["ubuntu-22.04", "windows-latest", "macos-aarch64", "macos-x86_64"]
+const names = ["ubuntu-22.04", "windows-2022", "macos-aarch64", "macos-x86_64"]
   .map(target => `taomni-${version}-${target}`).concat(`modular-candidate-updater-${runId}`,
     module.platforms.map(platform => `module-signed-${module.slug}-${platform}-${runId}`));
 const artifacts = names.map((name, index) => ({ id: 100 + index, name, expired: false }));

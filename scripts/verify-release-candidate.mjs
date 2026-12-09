@@ -4,7 +4,9 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-const CORE_TARGETS = ["ubuntu-22.04", "windows-latest", "macos-aarch64", "macos-x86_64"];
+const CORE_TARGETS = ["ubuntu-22.04", "windows-2022", "macos-aarch64", "macos-x86_64"];
+// Artifacts produced before the windows-2022 pin used the windows-latest label.
+const LEGACY_WINDOWS_TARGET = "windows-latest";
 const MODULE_TARGETS = ["linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"];
 const CANDIDATE_SCHEMA = "taomni.release-candidate.v1";
 const macosRecord = "macos-build-identity.json";
@@ -44,7 +46,19 @@ export function selectCandidate({ producer, artifacts, repository, source, runId
     selectedIds.add(id);
     return { id, name };
   };
-  const core = CORE_TARGETS.map((target) => exact(`taomni-${version}-${target}`));
+  const exactOneOf = (names) => {
+    const matches = names.flatMap((name) => artifacts.filter((artifact) => artifact.name === name && artifact.expired === false));
+    if (matches.length !== 1 || !Number.isSafeInteger(matches[0].id) || matches[0].id < 1
+        || selectedIds.has(matches[0].id)) {
+      throw new Error(`Expected exactly one available candidate artifact (${names.join(" or ")})`);
+    }
+    const { id, name } = matches[0];
+    selectedIds.add(id);
+    return { id, name };
+  };
+  const core = CORE_TARGETS.map((target) => target === "windows-2022"
+    ? exactOneOf([`taomni-${version}-windows-2022`, `taomni-${version}-${LEGACY_WINDOWS_TARGET}`])
+    : exact(`taomni-${version}-${target}`));
   const updater = exact(`modular-candidate-updater-${runId}`);
   const packages = modules.flatMap((manifest) => {
     const { slug, id, status, platforms, version: moduleVersion } = manifest;

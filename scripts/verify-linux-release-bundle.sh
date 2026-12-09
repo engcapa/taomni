@@ -49,3 +49,18 @@ for format in deb rpm appimage; do
   fi
   echo "Verified $format core installer contents"
 done
+
+# glibc baseline: the core is built on Ubuntu 22.04 (glibc 2.35) and must not
+# require a newer glibc than the oldest supported distribution provides.
+glibc_baseline="${TAOMNI_GLIBC_BASELINE:-2.35}"
+taomni_bin="$work/squashfs-root/usr/bin/taomni"
+if [ -f "$taomni_bin" ] && command -v objdump > /dev/null 2>&1; then
+  max_glibc="$(objdump -T "$taomni_bin" 2> /dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/^GLIBC_//' | sort -Vu | tail -1 || true)"
+  if [ -n "$max_glibc" ]; then
+    if [ "$(printf '%s\n%s\n' "$glibc_baseline" "$max_glibc" | sort -V | tail -1)" != "$glibc_baseline" ]; then
+      echo "Core binary requires GLIBC_$max_glibc, above the $glibc_baseline baseline" >&2
+      exit 1
+    fi
+    echo "Core binary max GLIBC symbol version is $max_glibc (baseline $glibc_baseline)"
+  fi
+fi

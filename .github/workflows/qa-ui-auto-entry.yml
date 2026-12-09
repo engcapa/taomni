@@ -183,7 +183,13 @@ jobs:
               python -m playwright install-deps chromium
             fi
           else
-            python -m playwright install --with-deps chromium
+            installed=false
+            for attempt in 1 2 3; do
+              if python -m playwright install --with-deps chromium; then installed=true; break; fi
+              echo "playwright install attempt $attempt failed; retrying"
+              sleep 5
+            done
+            [ "$installed" = true ]
           fi
           echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
 

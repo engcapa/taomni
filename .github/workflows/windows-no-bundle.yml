@@ -29,12 +29,12 @@ permissions:
 
 concurrency:
   group: windows-no-bundle-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-windows-no-bundle:
     name: Windows no-bundle (${{ matrix.variant }})
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 120
     strategy:
       fail-fast: false

@@ -157,6 +157,12 @@ permissions:
   contents: read
   actions: read
 
+# PR pushes supersede older runs; schedule/dispatch runs each get their own
+# group so they never cancel each other or a release-adjacent QA run.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('qa-ui-auto-platforms-pr-{0}', github.event.pull_request.number) || format('qa-ui-auto-platforms-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   PYTHONPATH: .agents/skills/qa-ui-auto/scripts
   PYTHONUTF8: '1'

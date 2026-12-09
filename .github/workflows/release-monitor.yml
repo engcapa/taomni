@@ -1,0 +1,46 @@
+name: Release Monitor
+
+# Classifies failed release jobs (infrastructure vs timeout vs real failure)
+# from check-run annotations, writes a summary, and reruns only when every
+# failure is infrastructure-classified (max 2 reruns, by run_attempt).
+
+on:
+  workflow_run:
+    workflows:
+      - "Release Bundle"
+      - "Release Module Catalog"
+      - "Release Modules Batch"
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  monitor:
+    name: Classify failure and rerun infra-only failures
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Classify failed jobs and rerun infrastructure-only failures
+        id: monitor
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/release-monitor.mjs --run-id "$RUN_ID" --rerun-if-infra --json-out release-monitor.json
+      - name: Upload monitor summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-monitor-${{ github.event.workflow_run.id }}-attempt-${{ steps.monitor.outputs.attempt || github.event.workflow_run.run_attempt }}
+          path: release-monitor.json
+          if-no-files-found: warn
+          retention-days: 30

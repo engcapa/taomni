@@ -59,7 +59,7 @@ class BundleSourceTests(unittest.TestCase):
         self.assertEqual(plan_targets('all', upgrade_desktop=True, include_linux_inventory=True,
                                       macos_arm_runner='macos-26')['include'], [
             {'os': 'ubuntu-22.04', 'target': 'linux-x86_64'},
-            {'os': 'windows-latest', 'target': 'windows-x86_64'},
+            {'os': 'windows-2022', 'target': 'windows-x86_64'},
             {'os': 'macos-26', 'target': 'darwin-aarch64'},
             {'os': 'macos-15-intel', 'target': 'darwin-x86_64'},
         ])
