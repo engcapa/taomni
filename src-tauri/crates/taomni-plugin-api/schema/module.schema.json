@@ -35,6 +35,7 @@
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$" },
     "coreApiVersion": { "type": "string", "minLength": 1 },
+    "minCoreVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$", "description": "Minimum Taomni core version required to install and load this module. Omit for no minimum beyond coreApiVersion compatibility." },
     "kind": { "enum": ["remote-client", "local-server", "collaboration", "media", "auth", "ai-local", "mobile"] },
     "document": {
       "type": "object", "additionalProperties": false, "required": ["fileKinds", "extensions"],

@@ -89,6 +89,9 @@ function validateModuleManifest(input, coreApiVersion) {
   if (id !== `taomni-plugin-${slug}`) throw new Error(`module.json id must equal taomni-plugin-${slug}`);
   if (typeof version !== "string" || !VERSION.test(version)) throw new Error(`module.json version is invalid for ${slug}`);
   if (input.coreApiVersion !== coreApiVersion) throw new Error(`module ${slug} requires coreApiVersion ${input.coreApiVersion ?? "<missing>"}, expected ${coreApiVersion}`);
+  if (input.minCoreVersion !== undefined && (typeof input.minCoreVersion !== "string" || !VERSION.test(input.minCoreVersion))) {
+    throw new Error(`module ${slug} has an invalid minCoreVersion`);
+  }
   if (!Array.isArray(input.platforms) || input.platforms.length === 0 || input.platforms.some((platform) => !PLATFORM_SET.has(platform))) {
     throw new Error(`module ${slug} has invalid platforms`);
   }
@@ -108,6 +111,7 @@ function validateModuleManifest(input, coreApiVersion) {
         !input.entry?.frontend) throw new Error(`module ${slug} has invalid document associations`);
   }
   return { id, slug, version, name: typeof input.name === "string" ? input.name : slug, coreApiVersion, platforms: input.platforms,
+    minCoreVersion: input.minCoreVersion,
     document: input.document,
     kind: input.kind, permissions: input.permissions?.slice().sort(), description: input.description?.trim(), status: input.status };
 }
@@ -207,6 +211,7 @@ export function composeModulesManifest({
       name: manifest.name,
       version: manifest.version,
       coreApiVersion: manifest.coreApiVersion,
+      ...(manifest.minCoreVersion !== undefined ? { minCoreVersion: manifest.minCoreVersion } : {}),
       ...(manifest.kind !== undefined ? { kind: manifest.kind } : {}),
       ...(manifest.document ? { document: manifest.document } : {}),
       ...(manifest.permissions !== undefined ? { permissions: manifest.permissions } : {}),
@@ -214,7 +219,7 @@ export function composeModulesManifest({
       platforms: {},
     };
     if (plugin.version !== manifest.version) throw new Error(`Plugin ${manifest.slug} has multiple versions in one release`);
-    if (plugin.name !== manifest.name || plugin.kind !== manifest.kind || JSON.stringify(plugin.permissions) !== JSON.stringify(manifest.permissions)
+    if (plugin.name !== manifest.name || plugin.kind !== manifest.kind || plugin.minCoreVersion !== manifest.minCoreVersion || JSON.stringify(plugin.permissions) !== JSON.stringify(manifest.permissions)
       || JSON.stringify(plugin.document) !== JSON.stringify(manifest.document)) {
       throw new Error(`Plugin ${manifest.slug} has inconsistent metadata across platforms`);
     }

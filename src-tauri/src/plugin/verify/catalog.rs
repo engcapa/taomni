@@ -58,6 +58,9 @@ impl VerifiedCatalog {
         catalog
             .validate(crate::plugin::CORE_API_VERSION)
             .map_err(|error| TrustError::Catalog(error.to_string()))?;
+        catalog
+            .validate_min_core_version(env!("CARGO_PKG_VERSION"))
+            .map_err(|error| TrustError::Catalog(error.to_string()))?;
         for plugin in catalog.plugins.values() {
             if !valid_slug(&plugin.slug) || plugin.name.trim().is_empty() {
                 return Err(TrustError::Catalog("invalid module slug/name".into()));

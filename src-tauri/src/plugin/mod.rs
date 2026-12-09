@@ -104,6 +104,12 @@ pub struct ModuleManifest {
     pub version: String,
     #[serde(rename = "coreApiVersion")]
     pub core_api_version: String,
+    #[serde(
+        default,
+        rename = "minCoreVersion",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub min_core_version: Option<String>,
     pub kind: PluginKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document: Option<taomni_plugin_api::DocumentTypes>,
@@ -138,6 +144,37 @@ pub enum SnapshotMode {
 
 fn default_data_schema_version() -> u32 {
     1
+}
+
+fn parse_core_version_parts(value: &str) -> Option<(u64, u64, u64)> {
+    let trimmed = value.trim().strip_prefix('v').unwrap_or(value.trim());
+    let core = trimmed
+        .split('-')
+        .next()
+        .unwrap_or(trimmed)
+        .split('+')
+        .next()
+        .unwrap_or(trimmed);
+    let mut parts = core.split('.');
+    let parsed = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn core_version_at_least(current: &str, minimum: &str) -> bool {
+    match (
+        parse_core_version_parts(current),
+        parse_core_version_parts(minimum),
+    ) {
+        (Some(current), Some(required)) => current >= required,
+        _ => false,
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -505,6 +542,16 @@ impl PluginRegistry {
                 "version or coreApiVersion is incompatible".into(),
             ));
         }
+        if let Some(minimum) = &manifest.min_core_version {
+            if !core_version_at_least(env!("CARGO_PKG_VERSION"), minimum) {
+                return Err(PluginError::InvalidManifest(format!(
+                    "plugin {} requires core >= {} (current {})",
+                    manifest.slug,
+                    minimum,
+                    env!("CARGO_PKG_VERSION")
+                )));
+            }
+        }
         if manifest.name.trim().is_empty() {
             return Err(PluginError::InvalidManifest("name is required".into()));
         }
@@ -619,6 +666,7 @@ fn placeholder_manifest(slug: &str) -> ModuleManifest {
         description: String::new(),
         version: "0.0.0".into(),
         core_api_version: CORE_API_VERSION.into(),
+        min_core_version: None,
         kind: PluginKind::Media,
         document: None,
         status: PluginStatus::Provisional,

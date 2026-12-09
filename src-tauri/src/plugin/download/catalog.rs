@@ -24,6 +24,8 @@ pub struct ModuleCatalogPlugin {
     pub name: String,
     pub version: String,
     pub core_api_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_core_version: Option<String>,
     #[serde(default)]
     pub kind: Option<taomni_plugin_api::PluginKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -87,6 +89,14 @@ impl ModuleCatalog {
                     plugin.slug, plugin.core_api_version
                 )));
             }
+            if let Some(minimum) = &plugin.min_core_version {
+                if parse_core_version(minimum).is_none() {
+                    return Err(DownloadError::InvalidCatalog(format!(
+                        "plugin {} has invalid minCoreVersion {}",
+                        plugin.slug, minimum
+                    )));
+                }
+            }
             if plugin.platforms.is_empty() {
                 return Err(DownloadError::InvalidCatalog(format!(
                     "plugin {} has no platform assets",
@@ -116,4 +126,54 @@ impl ModuleCatalog {
         }
         Ok(())
     }
+
+    /// Reject plugins whose declared `minCoreVersion` is newer than the
+    /// running core. Callers invoke this before offering or installing any
+    /// package from the catalogue.
+    pub fn validate_min_core_version(
+        &self,
+        current_core_version: &str,
+    ) -> Result<(), DownloadError> {
+        let current = parse_core_version(current_core_version).ok_or_else(|| {
+            DownloadError::InvalidCatalog(format!(
+                "current core version {current_core_version} is not an X.Y.Z version"
+            ))
+        })?;
+        for plugin in self.plugins.values() {
+            if let Some(minimum) = &plugin.min_core_version {
+                let required = parse_core_version(minimum).ok_or_else(|| {
+                    DownloadError::InvalidCatalog(format!(
+                        "plugin {} has invalid minCoreVersion {}",
+                        plugin.slug, minimum
+                    ))
+                })?;
+                if current < required {
+                    return Err(DownloadError::InvalidCatalog(format!(
+                        "plugin {} requires core >= {} (current {})",
+                        plugin.slug, minimum, current_core_version
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn parse_core_version(value: &str) -> Option<(u64, u64, u64)> {
+    let trimmed = value.trim().strip_prefix('v').unwrap_or(value.trim());
+    let core = trimmed
+        .split('-')
+        .next()
+        .unwrap_or(trimmed)
+        .split('+')
+        .next()
+        .unwrap_or(trimmed);
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
 }

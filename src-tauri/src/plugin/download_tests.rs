@@ -71,6 +71,7 @@ fn valid_catalog() -> ModuleCatalog {
         name: "Demo".into(),
         version: "1.0.0".into(),
         core_api_version: "1".into(),
+        min_core_version: None,
         kind: None,
         document: None,
         permissions: None,
@@ -89,6 +90,32 @@ fn valid_catalog() -> ModuleCatalog {
 #[test]
 fn catalog_validation_accepts_signed_metadata_shape() {
     valid_catalog().validate("1").unwrap();
+}
+
+#[test]
+fn catalog_min_core_version_gates_newer_plugins() {
+    let mut catalog = valid_catalog();
+    let plugin = catalog.plugins.get_mut("taomni-plugin-demo").unwrap();
+    plugin.min_core_version = Some("0.6.0".into());
+    // Older core is rejected with an explicit message.
+    assert!(matches!(
+        catalog.validate_min_core_version("0.5.9"),
+        Err(DownloadError::InvalidCatalog(message)) if message.contains("requires core >= 0.6.0")
+    ));
+    // Equal and newer cores pass.
+    catalog.validate_min_core_version("0.6.0").unwrap();
+    catalog.validate_min_core_version("0.7.1").unwrap();
+    catalog.validate_min_core_version("v0.6.0").unwrap();
+    // Malformed declarations fail structural validation too.
+    catalog
+        .plugins
+        .get_mut("taomni-plugin-demo")
+        .unwrap()
+        .min_core_version = Some("soon".into());
+    assert!(matches!(
+        catalog.validate("1"),
+        Err(DownloadError::InvalidCatalog(message)) if message.contains("invalid minCoreVersion")
+    ));
 }
 
 #[test]
