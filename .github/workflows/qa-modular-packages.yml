@@ -83,16 +83,26 @@ jobs:
             calculator|vnc-client|vnc-server|rdp-client|rdp-server|screenshot|servers|ai-voice-local|sockscap|taoffice-excel|taoffice-project|taoffice-video) echo "host_package=taomni-plugin-$QA_MODULE" >> "$GITHUB_OUTPUT" ;;
             *) echo 'Unknown official QA module.' >&2; exit 1 ;;
           esac
+          reachable=false
           if [[ "$PR_EVENT_NAME" == "pull_request" ]]; then
             # Checkout of a PR head SHA does not create remote-tracking refs,
-            # so fetch the same-repository head branch the guard checks.
+            # so fetch the same-repository head branch the guard checks. PR
+            # checkouts sit on the merge commit, whose second parent is the
+            # head branch tip; accept when that tip is an ancestor of HEAD.
             if [[ "$PR_HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
               echo 'Refusing to sign a pull request head from outside this repository.' >&2
               exit 1
             fi
             git fetch --no-tags --depth=1 origin "+refs/heads/$PR_HEAD_REF:refs/remotes/origin/$PR_HEAD_REF"
+            fetched_tip="$(git rev-parse "refs/remotes/origin/$PR_HEAD_REF")"
+            if git merge-base --is-ancestor "$fetched_tip" HEAD; then
+              reachable=true
+            fi
           fi
-          test -n "$(git for-each-ref --format='%(refname)' --contains HEAD refs/remotes/origin/)" || {
+          if test -n "$(git for-each-ref --format='%(refname)' --contains HEAD refs/remotes/origin/)"; then
+            reachable=true
+          fi
+          test "$reachable" = true || {
             echo 'Refusing to sign a head outside repository-owned branches.' >&2
             exit 1
           }
