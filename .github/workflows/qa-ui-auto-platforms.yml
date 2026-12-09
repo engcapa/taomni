@@ -356,7 +356,7 @@ jobs:
 
   signed-modular-packages:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-module')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-module')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -369,7 +369,7 @@ jobs:
 
   signed-mfa-linux:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.linux_native_matrix, 'signed-mfa')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.linux_native_matrix, 'signed-mfa')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -382,7 +382,7 @@ jobs:
 
   signed-mfa-windows:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.windows_native_matrix, 'signed-mfa')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.windows_native_matrix, 'signed-mfa')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -395,7 +395,7 @@ jobs:
 
   signed-mfa-macos:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.macos_native_matrix, 'signed-mfa')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.macos_native_matrix, 'signed-mfa')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -409,7 +409,7 @@ jobs:
 
   signed-vnc-linux:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.linux_native_matrix, 'signed-vnc')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.linux_native_matrix, 'signed-vnc')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -422,7 +422,7 @@ jobs:
 
   signed-vnc-windows:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.windows_native_matrix, 'signed-vnc')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.windows_native_matrix, 'signed-vnc')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -435,7 +435,7 @@ jobs:
 
   signed-vnc-macos:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.macos_native_matrix, 'signed-vnc')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.macos_native_matrix, 'signed-vnc')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -449,7 +449,7 @@ jobs:
 
   signed-rdp-linux:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.linux_native_matrix, 'signed-rdp')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.linux_native_matrix, 'signed-rdp')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -462,7 +462,7 @@ jobs:
 
   signed-rdp-windows:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.windows_native_matrix, 'signed-rdp')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.windows_native_matrix, 'signed-rdp')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -475,7 +475,7 @@ jobs:
 
   signed-rdp-macos:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.macos_native_matrix, 'signed-rdp')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.macos_native_matrix, 'signed-rdp')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -489,7 +489,7 @@ jobs:
 
   signed-mail:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-mail')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-mail')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -503,7 +503,7 @@ jobs:
 
   signed-screenshot:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-screenshot')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-screenshot')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -517,7 +517,7 @@ jobs:
 
   signed-vnc-server:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-local-vnc')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-local-vnc')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -531,7 +531,7 @@ jobs:
 
   signed-servers:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-local-servers')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-local-servers')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -545,7 +545,7 @@ jobs:
 
   signed-voice:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-local-voice')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-local-voice')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -559,7 +559,7 @@ jobs:
 
   signed-taoffice-video:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-video')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-video')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -577,7 +577,7 @@ jobs:
 
   signed-taoffice-pdf:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-pdf')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-pdf')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -591,7 +591,7 @@ jobs:
 
   signed-taoffice-word:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-word')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-word')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -605,7 +605,7 @@ jobs:
 
   signed-taoffice-project:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-project')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-project')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -619,7 +619,7 @@ jobs:
 
   signed-taoffice-ppt:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-ppt')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-ppt')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -633,7 +633,7 @@ jobs:
 
   signed-taoffice-visio:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-visio')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-visio')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -647,7 +647,7 @@ jobs:
 
   signed-calculator:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-calculator')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-calculator')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -665,7 +665,7 @@ jobs:
 
   signed-taoffice-image:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-image')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-image')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -679,7 +679,7 @@ jobs:
 
   signed-taoffice-excel:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-excel')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-taoffice-excel')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -697,7 +697,7 @@ jobs:
 
   signed-sockscap:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.native_matrix, 'signed-sockscap')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.native_matrix, 'signed-sockscap')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -711,7 +711,7 @@ jobs:
 
   signed-rdp-server-linux:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.linux_native_matrix, 'signed-local-rdp')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.linux_native_matrix, 'signed-local-rdp')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -724,7 +724,7 @@ jobs:
 
   signed-rdp-server-windows:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.windows_native_matrix, 'signed-local-rdp')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.windows_native_matrix, 'signed-local-rdp')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
@@ -737,7 +737,7 @@ jobs:
 
   signed-rdp-server-macos:
     needs: plan
-    if: github.event_name != 'pull_request' && contains(needs.plan.outputs.macos_native_matrix, 'signed-local-rdp')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && contains(needs.plan.outputs.macos_native_matrix, 'signed-local-rdp')
     uses: ./.github/workflows/qa-modular-packages.yml
     with:
       head: ${{ needs.plan.outputs.head }}
