@@ -295,7 +295,13 @@ def main(argv: list[str] | None = None) -> None:
         pack(directory, profile, target=TARGET, cargo_home=cargo_home,
              units=local_units(ROOT, include_vendor=vendor_cache_enabled()))
     else:
-        sherpa = restore(directory, profile, target=TARGET, cargo_home=cargo_home)
+        try:
+            sherpa = restore(directory, profile, target=TARGET, cargo_home=cargo_home)
+        except (FileNotFoundError, ValueError, tarfile.TarError) as error:
+            # A truncated or corrupt cache download must degrade to a cache
+            # miss (fresh fetch/rust-cache), not fail the whole QA build.
+            print(f"qa-ui-auto: Cargo dependency restore unavailable ({error}); treating as cache miss")
+            sherpa = False
         with output.open("a", encoding="utf-8") as file:
             file.write(f"sherpa-hit={str(sherpa).lower()}\n")
 

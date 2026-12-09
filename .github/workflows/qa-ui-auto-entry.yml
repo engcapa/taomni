@@ -277,7 +277,7 @@ jobs:
         id: branch-cargo-download
         if: steps.branch-cargo.outputs.run-id != ''
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 15
         uses: actions/download-artifact@v4
         with:
           name: ${{ steps.branch-cargo-key.outputs.name }}
@@ -299,7 +299,7 @@ jobs:
         id: trusted-cargo-download
         if: steps.trusted-cargo.outputs.run-id != ''
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 15
         uses: actions/download-artifact@v4
         with:
           name: ${{ steps.branch-cargo-key.outputs.name }}

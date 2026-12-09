@@ -46,6 +46,7 @@ export default defineConfig(({ mode }) => ({
       "**/qa-ui-auto-report/**",
       // These contracts use node:test and run with `pnpm test:tools`.
       "scripts/*.test.mjs",
+      ".github/scripts/*.test.mjs",
     ],
   },
 }));

@@ -69,5 +69,28 @@ class CargoArtifactTests(unittest.TestCase):
             self.assertFalse(list(output.iterdir()))
 
 
+    def test_restore_main_soft_fails_on_missing_archive(self):
+        # A truncated cache download (missing sha256 sidecar) must degrade to
+        # a cache miss instead of failing the build job.
+        import os
+        from unittest.mock import patch
+
+        from ci_cargo_artifact import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "github-output"
+            output.touch()
+            env = {
+                "QA_CARGO_PROFILE": "release",
+                "QA_CARGO_ARCHIVE": str(root / "empty-archive"),
+                "CARGO_HOME": str(root / "cargo"),
+                "GITHUB_OUTPUT": str(output),
+            }
+            with patch.dict(os.environ, env):
+                main(["restore"])
+            self.assertIn("sherpa-hit=false", output.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
