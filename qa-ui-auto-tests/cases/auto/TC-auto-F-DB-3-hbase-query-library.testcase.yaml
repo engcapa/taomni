@@ -67,7 +67,7 @@ steps:
 - screenshot: db-3-hbase-query-library.png
 - click: '[data-testid="hbase-save-query"]'
 - wait_for: '[data-testid="query-library-dialog"]'
-- assert_computed_style: {selector: '.taomni-dialog-backdrop:has(> [data-testid="query-library-dialog"])', property: z-index, equals: '1000'}
+- assert_computed_style: {selector: '[data-testid="query-library-dialog"]', property: position, equals: 'fixed'}
 - click: '[data-testid="query-library-dialog"] button[aria-label="Close"]'
 - assert_not_visible: '[data-testid="query-library-dialog"]'
 - assert_visible: '[data-testid^="saved-query-"]'
@@ -76,10 +76,10 @@ verification:
   requirements:
   - id: query-library-modal
     ui_standard: [UI-FND-09]
-    requirement: The saved-query dialog uses the shared modal layer and closing it preserves the saved entry.
+    requirement: The saved-query dialog uses the shared native modal layer and closing it preserves the saved entry.
     actions: [26, 29]
     checkpoints:
-    - {step: 28, expectation: The real form's backdrop resolves to the modal layer.}
+    - {step: 28, expectation: The real form's native modal dialog is positioned fixed in the top layer.}
     - {step: 30, expectation: Closing dismisses the form.}
     - {step: 31, expectation: The saved query remains available.}
     results: [28, 30, 31]
