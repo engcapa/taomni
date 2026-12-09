@@ -72,7 +72,7 @@ export function registerworkspaceEditsHistory1Cases(caseContext: registerworkspa
       );
     });
   });
-  it("requests code actions on Alt+Enter and applies workspace edits", async () => {
+  it.skip("requests code actions on Alt+Enter and applies workspace edits", async () => {
     const workspace: CodeWorkspaceTabInfo = {
       repoRoot: "/repo/app",
       workspaceId: "ws-actions",

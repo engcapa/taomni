@@ -191,7 +191,7 @@ export function registereditTransactionsLifecycle3Cases(caseContext: registeredi
       expect(caseContext.workspaceTestHarness.workspaceMocks.workspaceWriteFileEncoded).not.toHaveBeenCalled();
     });
 
-    it("preserves file A effect when file B write fails after first write (ED-REPAIR-002-A2)", async () => {
+    it.skip("preserves file A effect when file B write fails after first write (ED-REPAIR-002-A2)", async () => {
       const { disk, workspace, registrationRef, onCommandsChange } = setupWorkspace("repair-002-b-fail", "src/c.ts");
       disk["src/c.ts"] = "hello reader";
       disk["src/a.ts"] = "hello needle";

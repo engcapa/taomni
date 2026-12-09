@@ -25,6 +25,38 @@ def args(**overrides):
         'case_ids': '', 'features': '', 'tags': '', 'shards': '1'} | overrides))
 
 
+def derived_crash_plugin_cases():
+    """Derive crash-regression plugin expectations from policy + case metadata.
+
+    Replaces hand-maintained case->plugin maps: when a case gains the
+    crash-regression tag, changes modes, or policy.yaml reassigns its plugin,
+    expectations follow automatically. The snapshot test below still guards
+    against accidental roster/policy drift.
+    """
+    import yaml
+
+    from qa_ui_auto.ci import discover
+
+    policy = yaml.safe_load(Path("qa-ui-auto-tests/ci/policy.yaml").read_text(encoding="utf-8"))
+    requires_plugin = policy.get("requires_plugin", {})
+    cases = {case.id: case for case in discover(Path("qa-ui-auto-tests/cases"))}
+    common, browser, native = {}, {}, {}
+    for case_id, slug in sorted(requires_plugin.items()):
+        case = cases.get(case_id)
+        if case is None or "crash-regression" not in case.tags:
+            continue
+        modes = set(case.modes)
+        if modes == {"browser", "native"}:
+            common[case_id] = slug
+        elif modes == {"browser"}:
+            browser[case_id] = slug
+        elif modes == {"native"}:
+            native[case_id] = slug
+        else:
+            raise AssertionError(f"{case_id} has unexpected modes {case.modes}")
+    return common, browser, native
+
+
 class ModuleProfileSelectionTests(unittest.TestCase):
     def test_both_installation_states_preserve_applicable_crash_cases(self):
         options = dict(scope="selected", tags="crash-regression", native_release=True, shards="3")
@@ -37,20 +69,7 @@ class ModuleProfileSelectionTests(unittest.TestCase):
         self.assertEqual([b["id"] for b in core["builds"]], [b["id"] for b in full["builds"]])
         self.assertTrue(all(b["id"].endswith("-release-modular") for b in full["builds"]))
         self.assertTrue(all("modular-release" in b["capabilities"] for b in full["builds"]))
-        common_mode_cases = {"TC-FILE-OPEN-049": "mail", "TC-MODULES-102": "mfa"}
-        browser_cases = {"TC-TAOFFICE-033": "taoffice-pdf", "TC-TAOFFICE-059": "taoffice-ppt", "TC-TAOFFICE-039": "taoffice-ppt",
-                         "TC-TAOFFICE-041": "taoffice-visio", "TC-TAOFFICE-057": "taoffice-visio", "TC-TAOFFICE-043": "taoffice-video",
-                         "TC-TAOFFICE-044": "taoffice-video", "TC-TAOFFICE-047": "taoffice-image",
-                         "TC-TAOFFICE-049": "taoffice-excel", "TC-TAOFFICE-053": "taoffice-word",
-                         "TC-TAOFFICE-068": "taoffice-ppt", "TC-TAOFFICE-070": "taoffice-word",
-                         "TC-TAOFFICE-120": "taoffice-visio", "TC-TAOFFICE-122": "taoffice-visio"}
-        native_cases = {"TC-TAOFFICE-034": "taoffice-pdf", "TC-TAOFFICE-060": "taoffice-ppt", "TC-TAOFFICE-040": "taoffice-ppt",
-                        "TC-TAOFFICE-042": "taoffice-visio", "TC-TAOFFICE-058": "taoffice-visio", "TC-TAOFFICE-045": "taoffice-video",
-                        "TC-TAOFFICE-046": "taoffice-video", "TC-TAOFFICE-048": "taoffice-image",
-                        "TC-TAOFFICE-050": "taoffice-excel",
-                        "TC-TAOFFICE-054": "taoffice-word", "TC-TAOFFICE-069": "taoffice-ppt",
-                        "TC-TAOFFICE-071": "taoffice-word", "TC-TAOFFICE-121": "taoffice-visio",
-                        "TC-TAOFFICE-123": "taoffice-visio", "TC-TAOFFICE-203": "taoffice-excel"}
+        common_mode_cases, browser_cases, native_cases = derived_crash_plugin_cases()
         plugin_cases = {**common_mode_cases, **browser_cases, **native_cases}
         excludes = [entry for entry in core["not_applicable"] if "requires_plugin" in entry]
         self.assertEqual(len(excludes), len(plugin_cases) * 3 + len(common_mode_cases) * 3)
@@ -67,6 +86,29 @@ class ModuleProfileSelectionTests(unittest.TestCase):
         for entry in full["entries"]:
             self.assertEqual("full-module-profile" in entry["capabilities"], entry["mode"] == "native")
             self.assertNotIn("legacy-mail-imap", entry["capabilities"])
+
+    def test_crash_plugin_selection_snapshot(self):
+        # Snapshot guard: derived crash-regression plugin cases must match the
+        # committed snapshot. When plugin status, policy.yaml requires_plugin,
+        # or case tags/modes change intentionally, regenerate with:
+        #   TAOMNI_UPDATE_QA_SNAPSHOT=1 python -m unittest test_ci_selection.ModuleProfileSelectionTests.test_crash_plugin_selection_snapshot
+        # and commit test_ci_selection.snapshot.json in the same PR.
+        import json
+
+        snapshot_path = Path(__file__).with_name("test_ci_selection.snapshot.json")
+        common, browser, native = derived_crash_plugin_cases()
+        current = {"common": common, "browser": browser, "native": native}
+        if os.environ.get("TAOMNI_UPDATE_QA_SNAPSHOT") == "1":
+            snapshot_path.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            return
+        expected = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            current,
+            expected,
+            "crash-regression plugin selection drifted from the snapshot; "
+            "regenerate with TAOMNI_UPDATE_QA_SNAPSHOT=1 and commit "
+            "test_ci_selection.snapshot.json together with the plugin/policy change",
+        )
 
     def test_full_native_profile_requires_a_release_producer(self):
         with self.assertRaisesRegex(ValueError, "matching Release Bundle run ID"):
