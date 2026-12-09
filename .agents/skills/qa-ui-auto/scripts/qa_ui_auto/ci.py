@@ -379,6 +379,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
     for cid in ordered:
         reasons.setdefault(cid, ["prerequisite"])
     entries, gaps, not_applicable, reachable, declared_applicable = [], [], [], set(), set()
+    pr_excluded = set()
     for platform_key in platforms:
         target, default_runner, arch = PLATFORMS[platform_key]
         if platform_key == "macos":
@@ -461,6 +462,26 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                         variants = [("", [c for c in eligible if c.id not in dual_ids]),
                                     ("dual-display", [c for c in eligible if c.id in dual_ids])]
                 for variant, variant_cases in variants:
+                    if getattr(args, "event_name", "") == "pull_request":
+                        # Signed module packages are intentionally not built
+                        # for pull requests (signing keys never sign PR code),
+                        # so signed-capability cases are capability gaps here
+                        # rather than scheduled entries with missing artifacts.
+                        removed = {c.id for c in variant_cases
+                                   if any(cap.startswith("signed-") for cap in capabilities([c], mode))}
+                        if removed:
+                            progressed = True
+                            while progressed:
+                                progressed = False
+                                for candidate in variant_cases:
+                                    if candidate.id not in removed and set(dependencies.get(candidate.id, [])) & removed:
+                                        removed.add(candidate.id)
+                                        progressed = True
+                            for cid in sorted(removed):
+                                gaps.append({"case": cid, **combination,
+                                             "reason": "signed module artifacts are not built for pull requests"})
+                                pr_excluded.add(cid)
+                            variant_cases = [c for c in variant_cases if c.id not in removed]
                     ids = [c.id for c in variant_cases]
                     for cid in ids:
                         if set(dependencies.get(cid, [])) - set(ids):
@@ -497,7 +518,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
     # platforms. Literal case IDs and unavailable eligible cases remain strict.
     selector_inapplicable = explicit - requested - declared_applicable
     profile_inapplicable = requires_plugin.keys() if installation_profile == "core-only" else set()
-    unreachable = explicit - reachable - selector_inapplicable - profile_inapplicable
+    unreachable = explicit - reachable - selector_inapplicable - profile_inapplicable - pr_excluded
     if unreachable:
         raise ValueError(f"explicit cases unavailable in requested combinations: {sorted(unreachable)}")
     if not entries and scope != "impacted":
@@ -679,7 +700,7 @@ def main(argv=None):
                           ("platforms", ""), ("modes", ""),
                           ("linux_profiles", DEFAULT_LINUX_PROFILE), ("macos_runner", "macos-15"), ("shards", "auto"),
                           ("case_ids", ""), ("features", ""), ("tags", ""),
-                          ("module_profile", "default"), ("first_release_run", "")]:
+                          ("module_profile", "default"), ("first_release_run", ""), ("event_name", "")]:
         plan.add_argument("--" + name.replace("_", "-"), default=os.environ.get("QA_" + name.upper()) or default)
     plan.add_argument("--browser-workers", type=int, default=int(os.environ.get("QA_BROWSER_WORKERS") or 2))
     plan.add_argument("--native-release", action="store_true",

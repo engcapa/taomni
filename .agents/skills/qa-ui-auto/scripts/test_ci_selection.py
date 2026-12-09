@@ -110,6 +110,25 @@ class ModuleProfileSelectionTests(unittest.TestCase):
             "test_ci_selection.snapshot.json together with the plugin/policy change",
         )
 
+    def test_pull_request_plan_excludes_signed_module_entries(self):
+        # Signed packages are intentionally not built for pull requests
+        # (signing keys never sign PR code), so signed-capability cases are
+        # recorded as capability gaps instead of scheduled entries whose
+        # artifacts would never exist.
+        plan = make_plan(args(scope="selected", tags="crash-regression", native_release=True,
+                              shards="3", event_name="pull_request"))
+        capabilities = {cap for entry in plan["entries"] for cap in entry["capabilities"]}
+        self.assertFalse([cap for cap in capabilities if cap.startswith("signed-")])
+        gap_reasons = {g["case"]: g["reason"] for g in plan["gaps"]}
+        self.assertIn("TC-TAOFFICE-034", gap_reasons)
+        self.assertIn("not built for pull requests", gap_reasons["TC-TAOFFICE-034"])
+        selected = {cid for entry in plan["entries"] for cid in entry["selected_ids"]}
+        self.assertIn("TC-WS-039", selected)
+        # Without the PR event the same selection keeps signed entries.
+        full = make_plan(args(scope="selected", tags="crash-regression", native_release=True, shards="3"))
+        full_capabilities = {cap for entry in full["entries"] for cap in entry["capabilities"]}
+        self.assertTrue([cap for cap in full_capabilities if cap.startswith("signed-")])
+
     def test_full_native_profile_requires_a_release_producer(self):
         with self.assertRaisesRegex(ValueError, "matching Release Bundle run ID"):
             make_plan(args(scope="selected", tags="crash-regression", module_profile="full"))
