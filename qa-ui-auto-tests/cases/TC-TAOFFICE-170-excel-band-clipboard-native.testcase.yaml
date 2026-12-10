@@ -135,7 +135,7 @@ verification:
     results: [47, 61, 72, 78, 79]
   - id: reopen-band-copy
     requirement: The copied row and moved column reopen from the saved copy with adjusted formulas.
-    actions: [90, 91, 95, 96]
+    actions: [88, 90, 94, 95]
     checkpoints:
     - {step: 91, expectation: The reopened copy shows Next page in B36.}
     - {step: 96, expectation: The reopened copy shows Beyond L in O36.}
