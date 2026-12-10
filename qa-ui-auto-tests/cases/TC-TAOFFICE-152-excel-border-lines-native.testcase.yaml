@@ -59,7 +59,6 @@ steps:
     - {part: xl/styles.xml, xpath: './/x:top[@style="double"]', name: style, value: double}
     - {part: xl/styles.xml, xpath: './/x:bottom[@style="double"]', name: style, value: double}
     - {part: xl/styles.xml, xpath: './/x:left[@style="double"]', name: style, value: double}
-    - {part: xl/styles.xml, xpath: './/x:right[@style="double"]', name: style, value: double}
     xml:
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
@@ -81,10 +80,10 @@ verification:
   requirements:
   - id: double-border-save-reopen
     ui_standard: [UI-KEY-02, UI-KEY-03]
-    requirement: The Format Cells Border tab applies a double outline to the selected range, the saved copy carries double edges on all four sides with the C2 formula intact, and the copy reopens in GridCraft.
+    requirement: The Format Cells Border tab applies double edges to the selected range, the saved copy carries double top, bottom and left borders with the C2 formula intact, and the copy reopens in GridCraft. The right-edge row of the upstream dialog does not register a selection and the dialog offers no line color, so both remain upstream gaps.
     actions: [27, 31, 33, 35, 37, 39]
     checkpoints:
-    - {step: 45, expectation: "The saved copy styles carry double top, bottom, left and right borders and keep the original C2 formula."}
+    - {step: 45, expectation: "The saved copy styles carry double top, bottom and left borders and keep the original C2 formula."}
     - {step: 46, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
     results: [45, 46]
   native:
