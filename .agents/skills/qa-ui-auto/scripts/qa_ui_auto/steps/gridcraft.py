@@ -29,7 +29,7 @@ _STATE_FIELDS = {
     "message_text",
     "dirty",
 }
-_CELL_FIELDS = {"cell", "sheet", "text", "value", "formula"}
+_CELL_FIELDS = {"cell", "sheet", "text", "value", "formula", "style"}
 
 
 def _canvas(ctx: StepContext):
@@ -52,6 +52,20 @@ def _validate_cell(args: Any) -> None:
         raise StepError("assert_gridcraft_cell expects cell address and at least one of text, value, or formula")
     if "sheet" in args and (not isinstance(args["sheet"], str) or not args["sheet"]):
         raise StepError("assert_gridcraft_cell.sheet expects a non-empty sheet name")
+    if "style" in args:
+        style = args["style"]
+        if (
+            not isinstance(style, dict)
+            or not style
+            or any(
+                not isinstance(path, str)
+                or not path
+                or any(not segment or not all(c.isalnum() or c == "_" for c in segment) for segment in path.split("."))
+                or type(value) not in {str, bool, int, float}
+                for path, value in style.items()
+            )
+        ):
+            raise StepError("assert_gridcraft_cell.style expects {dotted.path: scalar} style expectations")
 
 
 def _validate_pivot_field(args: Any) -> None:
@@ -131,13 +145,28 @@ def gridcraft_cell(ctx: StepContext, args: Any) -> None:
             text: res?.text ?? "",
             value: res?.value ?? null,
             formula: res?.formula ?? null,
+            style: res?.style ?? null,
         };
     }"""
     expected = {k: v for k, v in args.items() if k not in {"cell", "sheet"}}
 
+    def matches(actual: Any) -> bool:
+        for key, value in expected.items():
+            if key != "style":
+                if actual.get(key) != value:
+                    return False
+                continue
+            for path, want in value.items():
+                node = actual.get("style")
+                for segment in path.split("."):
+                    node = node.get(segment) if isinstance(node, dict) else None
+                if node != want:
+                    return False
+        return True
+
     def compare():
         actual = canvas.evaluate(inspect, params, timeout=8000)
-        if any(actual.get(key) != value for key, value in expected.items()):
+        if not matches(actual):
             raise StepError(f"GridCraft cell {params} expected {expected!r}, observed {actual!r}")
         return True
 

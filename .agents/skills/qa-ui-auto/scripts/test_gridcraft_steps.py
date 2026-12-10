@@ -108,6 +108,16 @@ class GridCraftStepsTest(unittest.TestCase):
             gridcraft_cell(ctx, {"cell": "C2", "sheet": "Totals", "text": "-42", "formula": "=B2*2"})
         self.assertEqual(canvas.calls[0][1], {"cell": "C2", "sheet": "Totals"})
 
+        with self.assertRaises(StepError):
+            gridcraft_cell(ctx_dry, {"cell": "C2", "style": {"font.bold": [True]}})
+        styled = _FakeCanvas([
+            {"cell": "C2", "style": {"align": {"h": "Center"}, "font": {"bold": True}}}
+        ])
+        with patch("qa_ui_auto.steps.gridcraft.assert_readonly_result", side_effect=lambda _o, fn: fn()):
+            gridcraft_cell(_FakeCtx(styled), {"cell": "C2", "style": {"align.h": "Center", "font.bold": True}})
+            with self.assertRaises(StepError):
+                gridcraft_cell(_FakeCtx(_FakeCanvas([{"cell": "C2", "style": {"align": {"h": "Left"}}}])), {"cell": "C2", "style": {"align.h": "Center"}})
+
     def test_activate_sheet_validation_and_execute(self):
         ctx_dry = _FakeCtx(_FakeCanvas([]), dry_run=True)
         with self.assertRaises(StepError):

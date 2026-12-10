@@ -908,7 +908,8 @@
             "sheet": {"type": "string", "minLength": 1},
             "text": {"type": "string"},
             "value": {"type": ["string", "number", "boolean", "null"]},
-            "formula": {"type": ["string", "null"]}
+            "formula": {"type": ["string", "null"]},
+            "style": {"type": "object", "additionalProperties": {"type": ["string", "boolean", "number"]}}
           }
         },
         "click_gridcraft_pivot_field": {
