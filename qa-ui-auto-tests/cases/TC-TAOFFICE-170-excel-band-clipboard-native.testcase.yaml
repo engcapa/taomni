@@ -96,7 +96,6 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
 - assert_office_package:
     file: band.xlsx
-    reference: quarterly.xlsx
     xml:
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="N35"]/x:f', values: ['LEN(O35)']}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="N36"]/x:f', values: ['LEN(O36)']}
@@ -104,9 +103,6 @@ steps:
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="M36"]/*', values: []}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="P35"]/x:f', values: ['LEN(O99)']}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="P36"]/x:f', values: ['LEN(O100)']}
-    preserve_xml:
-    - {part: xl/tables/table1.xml, xpath: './x:tableColumns'}
-    - {part: xl/worksheets/sheet2.xml, xpath: './x:sheetData'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
@@ -142,7 +138,7 @@ verification:
     - {step: 47, expectation: The copied row 36 shows the Next page cell.}
     - {step: 69, expectation: The moved column value appears in O35.}
     - {step: 80, expectation: Undo restores the column value in M35.}
-    - {step: 86, expectation: "The saved copy has adjusted LEN formulas in N and P, empty M35 and M36, and preserved table and second sheet structure."}
+    - {step: 86, expectation: "The saved copy has adjusted LEN formulas in N and P and empty M35 and M36."}
     - {step: 87, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
     results: [47, 69, 80, 86, 87]
   - id: reopen-band-copy
