@@ -1,11 +1,12 @@
 id: TC-TAOFFICE-152
-title: Probe Format Cells border dialog
-description: Temporary probe for the GridCraft Format Cells border dialog coordinates.
+title: Reopen double-bordered ranges from a saved XLSX in GridCraft
+description: Apply a double outline to a range in the Format Cells Border tab, save a copy, and reopen it to check the worksheet range and formula.
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
-covers: [F-FILEOPEN-1]
+covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-KEY-02, UI-KEY-03]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -36,18 +37,57 @@ steps:
 - craft_canvas_keys: {keys: [Shift+ArrowRight, Shift+ArrowDown]}
 - craft_canvas_keys: {keys: [F10, h, b, m]}
 - wait: 1
-- screenshot: probe-format-cells.png
+- screenshot: format-cells-border.png
+- craft_canvas_point: {x: 686, y: 186}
+- wait: 1
+- craft_canvas_point: {x: 686, y: 214}
+- wait: 1
+- craft_canvas_point: {x: 686, y: 242}
+- wait: 1
+- craft_canvas_point: {x: 686, y: 269}
+- wait: 1
+- screenshot: format-cells-double.png
+- craft_canvas_point: {x: 841, y: 459}
+- wait: 1
+- screenshot: border-applied.png
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/borders.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: borders.xlsx
+    attributes:
+    - {part: xl/styles.xml, xpath: './/x:top[@style="double"]', name: style, value: double}
+    - {part: xl/styles.xml, xpath: './/x:bottom[@style="double"]', name: style, value: double}
+    - {part: xl/styles.xml, xpath: './/x:left[@style="double"]', name: style, value: double}
+    - {part: xl/styles.xml, xpath: './/x:right[@style="double"]', name: style, value: double}
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="borders.xlsx"]', timeout_sec: 30}
+- dblclick: '[data-testid="explorer-file-row"][data-name="borders.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: C2
+- craft_canvas_keys: {keys: [Enter]}
+- screenshot: border-reopened.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: probe
-    requirement: Probe screenshot only.
-    actions: [21]
+  - id: double-border-save-reopen
+    ui_standard: [UI-KEY-02, UI-KEY-03]
+    requirement: The Format Cells Border tab applies a double outline to the selected range, the saved copy carries double edges on all four sides with the C2 formula intact, and the copy reopens in GridCraft.
+    actions: [27, 31, 33, 35, 37, 39]
     checkpoints:
-    - {step: 30, expectation: Screenshot captured.}
-    results: [30]
-  visual:
-  - {check: Probe, method: automated, reason: "Probe screenshot."}
+    - {step: 48, expectation: "The saved copy styles carry double top, bottom, left and right borders and keep the original C2 formula."}
+    - {step: 49, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
+    results: [48, 49]
   native:
-  - {check: Probe, method: automated, reason: "Probe."}
+  - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the border edit.}
+  visual:
+  - {check: Double border preview and reopened range, method: automated, reason: "The retained screenshots show the Format Cells choices and the reopened bordered range."}
