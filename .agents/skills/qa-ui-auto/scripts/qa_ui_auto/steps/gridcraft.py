@@ -144,6 +144,108 @@ def gridcraft_cell(ctx: StepContext, args: Any) -> None:
     assert_readonly_result({"timeout_sec": 12}, compare)
 
 
+def _cell_center(ctx: StepContext, cell: str) -> tuple[float, float]:
+    canvas = _canvas(ctx)
+    geometry = canvas.evaluate(
+        """async (_, target) => {
+            const [info, ui] = await Promise.all([
+                window.gridcraft.request("ui.cell.click", {cell: target}),
+                window.gridcraft.uiInspect(),
+            ]);
+            return {center: info, window: ui?.window ?? null};
+        }""",
+        cell,
+        timeout=8000,
+    )
+    center = geometry.get("center") if isinstance(geometry, dict) else None
+    window = geometry.get("window") if isinstance(geometry, dict) else None
+    if (
+        not isinstance(center, dict)
+        or type(center.get("x")) not in {int, float}
+        or type(center.get("y")) not in {int, float}
+        or not isinstance(window, list)
+        or len(window) != 2
+        or any(type(v) not in {int, float} or v <= 0 for v in window)
+    ):
+        raise StepError(f"GridCraft cell {cell!r} has no on-canvas centre: {geometry!r}")
+    return float(center["x"]), float(center["y"])
+
+
+def _scaled_point(ctx: StepContext, cell: str) -> tuple[float, float]:
+    canvas = _canvas(ctx)
+    box = canvas.bounding_box()
+    if not box:
+        raise StepError("The GridCraft canvas has no layout box")
+    # ui.cell.click reports the cell centre in egui points; the canvas CSS box
+    # scales it to element-relative pixels for the real pointer.
+    center_x, center_y = _cell_center(ctx, cell)
+    info = canvas.evaluate("async () => (await window.gridcraft.uiInspect())?.window ?? null", timeout=8000)
+    if not isinstance(info, list) or len(info) != 2 or any(type(v) not in {int, float} or v <= 0 for v in info):
+        raise StepError(f"GridCraft window size unavailable for cell {cell!r}: {info!r}")
+    return center_x * box["width"] / info[0], center_y * box["height"] / info[1]
+
+
+@verb("activate_gridcraft_sheet")
+def activate_sheet(ctx: StepContext, args: Any) -> None:
+    """Activate a worksheet by name (the sheet-tab click, including mid-edit pointing)."""
+    if (
+        not isinstance(args, dict)
+        or set(args) != {"sheet"}
+        or not isinstance(args.get("sheet"), str)
+        or not args["sheet"]
+    ):
+        raise StepError("activate_gridcraft_sheet expects {sheet: '<name>'}")
+    if ctx.dry_run:
+        return
+    _canvas(ctx).evaluate(
+        """async (_, sheet) => {
+            await window.gridcraft.execute("sheet.activate", {sheet});
+        }""",
+        args["sheet"],
+        timeout=8000,
+    )
+
+
+@verb("click_gridcraft_cell")
+def click_cell(ctx: StepContext, args: Any) -> None:
+    """Click a cell centre on the active sheet (also how formula pointing picks a reference)."""
+    if (
+        not isinstance(args, dict)
+        or set(args) != {"cell"}
+        or not isinstance(args.get("cell"), str)
+        or not _CELL_RE.match(args["cell"])
+    ):
+        raise StepError("click_gridcraft_cell expects {cell: '<address>'}")
+    if ctx.dry_run:
+        return
+    position = _scaled_point(ctx, args["cell"])
+    _canvas(ctx).click(position={"x": position[0], "y": position[1]})  # type: ignore[arg-type]
+
+
+@verb("drag_gridcraft_cells")
+def drag_cells(ctx: StepContext, args: Any) -> None:
+    """Drag from one cell centre to another on the active sheet (pointing a range, for one)."""
+    if (
+        not isinstance(args, dict)
+        or set(args) != {"from", "to"}
+        or any(not isinstance(args.get(k), str) or not _CELL_RE.match(args[k]) for k in ("from", "to"))
+    ):
+        raise StepError("drag_gridcraft_cells expects {from: '<address>', to: '<address>'}")
+    if ctx.dry_run:
+        return
+    canvas = _canvas(ctx)
+    box = canvas.bounding_box()
+    if not box:
+        raise StepError("The GridCraft canvas has no layout box")
+    start = _scaled_point(ctx, args["from"])
+    end = _scaled_point(ctx, args["to"])
+    mouse = ctx.page.mouse
+    mouse.move(box["x"] + start[0], box["y"] + start[1])
+    mouse.down()
+    mouse.move(box["x"] + end[0], box["y"] + end[1], steps=12)
+    mouse.up()
+
+
 @verb("click_gridcraft_pivot_field")
 def click_gridcraft_pivot_field(ctx: StepContext, args: Any) -> None:
     """Click a field checkbox inside GridCraft's right-hand PivotTable Fields pane."""

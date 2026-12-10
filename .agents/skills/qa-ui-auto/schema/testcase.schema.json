@@ -919,6 +919,31 @@
             "field": {"type": "string", "minLength": 1}
           }
         },
+        "activate_gridcraft_sheet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sheet"],
+          "properties": {
+            "sheet": {"type": "string", "minLength": 1}
+          }
+        },
+        "click_gridcraft_cell": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell"],
+          "properties": {
+            "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}
+          }
+        },
+        "drag_gridcraft_cells": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": {
+            "from": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
+            "to": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}
+          }
+        },
         "assert_deckcraft_file_view": {"type": "boolean"},
         "assert_deckcraft_slide": {
           "type": "object",
