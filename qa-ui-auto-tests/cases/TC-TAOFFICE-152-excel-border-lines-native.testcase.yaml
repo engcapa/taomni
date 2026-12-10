@@ -45,8 +45,8 @@ verification:
     requirement: Probe screenshot only.
     actions: [21]
     checkpoints:
-    - {step: 29, expectation: Screenshot captured.}
-    results: [29]
+    - {step: 30, expectation: Screenshot captured.}
+    results: [30]
   visual:
   - {check: Probe, method: automated, reason: "Probe screenshot."}
   native:
