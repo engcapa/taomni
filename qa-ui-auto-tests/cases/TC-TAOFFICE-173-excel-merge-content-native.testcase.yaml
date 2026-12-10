@@ -117,4 +117,4 @@ verification:
   native:
   - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk after the merge and unmerge round trips.}
   visual:
-  - {check: Merged and unmerged ranges, method: automated, reason: The retained screenshots show the block merge, its undo and redo, the unmerge, and the formula merge.}
+  - {check: Merged and unmerged ranges, method: automated, reason: "The retained screenshots show the block merge, its undo and redo, the unmerge, and the formula merge."}
