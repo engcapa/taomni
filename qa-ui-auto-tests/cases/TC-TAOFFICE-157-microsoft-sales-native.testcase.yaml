@@ -78,7 +78,7 @@ verification:
   - id: sales-table-original
     ui_standard: [UI-KEY-02, UI-KEY-04]
     requirement: The Output worksheet sales value edits and saves, keyboard travel crosses the merged report title, and the saved copy preserves both tables, the report label and sheet names while the original bytes stay intact.
-    actions: [18, 24, 32, 44]
+    actions: [18, 24, 32, 37]
     checkpoints:
     - {step: 39, expectation: "The saved copy keeps Template first, carries 5017 in Output C5, both tables by name, and the Frames label."}
     - {step: 40, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
