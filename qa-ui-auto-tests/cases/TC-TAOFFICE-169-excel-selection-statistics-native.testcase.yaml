@@ -63,12 +63,12 @@ verification:
     requirement: The status bar reports average, count and sum for a mixed rectangle and a whole column, count only for a text row, and the count returns after clearing the row contents and undoing.
     actions: [23, 24, 33, 41, 43]
     checkpoints:
-    - {step: 25, expectation: The A1:C3 selection reports an average in the status bar.}
-    - {step: 26, expectation: The A1:C3 selection reports a sum of 60.}
-    - {step: 34, expectation: The whole-column B selection reports a sum of 20.}
-    - {step: 42, expectation: The whole-row 35 selection counts its two text cells.}
-    - {step: 46, expectation: Undoing the row clear restores the row count of 2.}
-    results: [25, 26, 34, 42, 46]
+    - {step: 24, expectation: The A1:C3 selection reports an average in the status bar.}
+    - {step: 25, expectation: The A1:C3 selection reports a sum of 60.}
+    - {step: 32, expectation: The whole-column B selection reports a sum of 20.}
+    - {step: 39, expectation: The whole-row 35 selection counts its two text cells.}
+    - {step: 45, expectation: Undoing the row clear restores the row count of 2.}
+    results: [24, 25, 32, 39, 45]
   native:
   - {check: Browser selection statistics, method: external, reason: Browser GridCraft cases exercise the same engine status bar without the signed host.}
   visual:
