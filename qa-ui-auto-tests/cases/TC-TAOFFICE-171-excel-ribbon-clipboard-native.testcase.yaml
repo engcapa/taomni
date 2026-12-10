@@ -42,7 +42,7 @@ steps:
 - craft_canvas_keys: {keys: [ArrowRight]}
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+c], macos_keys: [Meta+c]}
-- craft_canvas_keys: {keys: [ArrowRight, ArrowRight]}
+- craft_canvas_keys: {keys: [ArrowRight]}
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+x], macos_keys: [Meta+x]}
 - craft_canvas_keys: {keys: [ArrowRight]}
