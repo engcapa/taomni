@@ -932,7 +932,8 @@
           "additionalProperties": false,
           "required": ["cell"],
           "properties": {
-            "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}
+            "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
+            "control": {"type": "boolean"}
           }
         },
         "drag_gridcraft_cells": {

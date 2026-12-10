@@ -128,6 +128,8 @@ class GridCraftStepsTest(unittest.TestCase):
         with self.assertRaises(StepError):
             click_cell(ctx_dry, "A2")
         with self.assertRaises(StepError):
+            click_cell(ctx_dry, {"cell": "A2", "control": "yes"})
+        with self.assertRaises(StepError):
             drag_cells(ctx_dry, {"from": "A2"})
         with self.assertRaises(StepError):
             drag_cells(ctx_dry, {"from": "A2", "to": "1A"})

@@ -213,7 +213,7 @@ activation is still sent exactly once and all original frame budgets apply.
 | `assert_gridcraft_cell` | `{cell, sheet?, text?, value?, formula?}` | Browser only. Reads a single GridCraft cell via read-only `cell.get` and asserts its formatted text, value, or formula. |
 | `click_gridcraft_pivot_field` | `{field}` | Browser only. Clicks the named field checkbox inside GridCraft's right-hand PivotTable Fields pane and confirms its assignment toggled. |
 | `activate_gridcraft_sheet` | `{sheet}` | Browser only. Activates the named worksheet via `sheet.activate` (the sheet-tab click, including mid-edit pointing at another sheet). |
-| `click_gridcraft_cell` | `{cell}` | Browser only. Clicks the centre of a cell on the active sheet with a real pointer event (also how formula pointing picks a reference). |
+| `click_gridcraft_cell` | `{cell, control?}` | Browser only. Clicks the centre of a cell on the active sheet with a real pointer event (also how formula pointing picks a reference). With `control: true` the click carries the platform command modifier, appending a new formula argument instead of replacing the pointed reference. |
 | `drag_gridcraft_cells` | `{from, to}` | Browser only. Drags between two cell centres on the active sheet with real Playwright mouse events. |
 | `assert_deckcraft_file_view` | Boolean | Browser only. Waits for File to open or close in the active DeckCraft canvas. |
 | `assert_deckcraft_slide` | `{count?, selected?, layout?, notes?, texts?, editing?}` | Browser only. Reads the active sandboxed DeckCraft presentation after input. Slide positions are one-based. Each item in `texts` must occur in a drawing on the selected slide. |

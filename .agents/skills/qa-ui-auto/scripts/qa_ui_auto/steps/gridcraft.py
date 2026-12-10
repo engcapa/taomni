@@ -144,17 +144,17 @@ def gridcraft_cell(ctx: StepContext, args: Any) -> None:
     assert_readonly_result({"timeout_sec": 12}, compare)
 
 
-def _cell_center(ctx: StepContext, cell: str) -> tuple[float, float]:
+def _cell_center(ctx: StepContext, cell: str, control: bool = False) -> tuple[float, float]:
     canvas = _canvas(ctx)
     geometry = canvas.evaluate(
-        """async (_, target) => {
+        """async (_, payload) => {
             const [info, ui] = await Promise.all([
-                window.gridcraft.request("ui.cell.click", {cell: target}),
+                window.gridcraft.request("ui.cell.click", payload.params),
                 window.gridcraft.uiInspect(),
             ]);
             return {center: info, window: ui?.window ?? null};
         }""",
-        cell,
+        {"params": {"cell": cell, **({"ctrl": True, "cmd": True} if control else {})}},
         timeout=8000,
     )
     center = geometry.get("center") if isinstance(geometry, dict) else None
@@ -171,14 +171,14 @@ def _cell_center(ctx: StepContext, cell: str) -> tuple[float, float]:
     return float(center["x"]), float(center["y"])
 
 
-def _scaled_point(ctx: StepContext, cell: str) -> tuple[float, float]:
+def _scaled_point(ctx: StepContext, cell: str, control: bool = False) -> tuple[float, float]:
     canvas = _canvas(ctx)
     box = canvas.bounding_box()
     if not box:
         raise StepError("The GridCraft canvas has no layout box")
     # ui.cell.click reports the cell centre in egui points; the canvas CSS box
     # scales it to element-relative pixels for the real pointer.
-    center_x, center_y = _cell_center(ctx, cell)
+    center_x, center_y = _cell_center(ctx, cell, control)
     info = canvas.evaluate("async () => (await window.gridcraft.uiInspect())?.window ?? null", timeout=8000)
     if not isinstance(info, list) or len(info) != 2 or any(type(v) not in {int, float} or v <= 0 for v in info):
         raise StepError(f"GridCraft window size unavailable for cell {cell!r}: {info!r}")
@@ -208,18 +208,30 @@ def activate_sheet(ctx: StepContext, args: Any) -> None:
 
 @verb("click_gridcraft_cell")
 def click_cell(ctx: StepContext, args: Any) -> None:
-    """Click a cell centre on the active sheet (also how formula pointing picks a reference)."""
+    """Click a cell centre on the active sheet (also how formula pointing picks a reference).
+
+    With control: true the click carries the platform command modifier, which
+    appends the reference as a new formula argument instead of replacing the
+    pointed one.
+    """
     if (
         not isinstance(args, dict)
-        or set(args) != {"cell"}
+        or set(args) - {"cell", "control"}
+        or "cell" not in args
         or not isinstance(args.get("cell"), str)
         or not _CELL_RE.match(args["cell"])
+        or ("control" in args and type(args["control"]) is not bool)
     ):
-        raise StepError("click_gridcraft_cell expects {cell: '<address>'}")
+        raise StepError("click_gridcraft_cell expects {cell: '<address>', control?: bool}")
     if ctx.dry_run:
         return
-    position = _scaled_point(ctx, args["cell"])
-    _canvas(ctx).click(position={"x": position[0], "y": position[1]})  # type: ignore[arg-type]
+    position = _scaled_point(ctx, args["cell"], bool(args.get("control")))
+    options: dict[str, Any] = {}
+    if args.get("control"):
+        import platform
+
+        options["modifiers"] = ["Meta"] if platform.system() == "Darwin" else ["Control"]
+    _canvas(ctx).click(position={"x": position[0], "y": position[1]}, **options)  # type: ignore[arg-type]
 
 
 @verb("drag_gridcraft_cells")
