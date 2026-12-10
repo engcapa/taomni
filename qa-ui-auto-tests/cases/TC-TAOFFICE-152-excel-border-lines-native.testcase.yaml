@@ -44,10 +44,10 @@ steps:
 - wait: 1
 - craft_canvas_point: {x: 725, y: 242}
 - wait: 1
-- craft_canvas_point: {x: 725, y: 269}
+- craft_canvas_point: {x: 725, y: 272}
 - wait: 1
 - screenshot: format-cells-double.png
-- craft_canvas_point: {x: 855, y: 459}
+- craft_canvas_keys: {keys: [Enter]}
 - wait: 1
 - screenshot: border-applied.png
 - craft_save: shortcut
