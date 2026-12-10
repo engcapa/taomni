@@ -80,7 +80,7 @@ verification:
     checkpoints:
     - {step: 26, expectation: The distant M35 cell shows its sentinel text.}
     - {step: 40, expectation: One undo after clearing row 35 restores the distant cell.}
-    - {step: 51, expectation: The saved copy has an empty M35, retains the C2 formula, the B35 text and the QuarterlyTotals table.}
+    - {step: 51, expectation: "The saved copy has an empty M35, retains the C2 formula, the B35 text and the QuarterlyTotals table."}
     - {step: 52, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
     results: [26, 40, 51, 52]
   native:
