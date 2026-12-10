@@ -45,13 +45,13 @@ steps:
 - screenshot: sales-merged-title-tab.png
 - craft_canvas_keys: {keys: [Escape]}
 - craft_canvas_keys: {keys: [Control+PageUp], macos_keys: [Meta+PageUp]}
-- craft_canvas_point: {x: 116, y: 662, action: double}
+- craft_canvas_point: {x: 106, y: 662, action: double}
 - wait: 1
 - screenshot: sales-tab-rename.png
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_keys: {keys: ['Shift+D', 'r', 'a', 'f', 't', Escape]}
 - screenshot: sales-tab-rename-cancel.png
-- craft_canvas_point: {x: 116, y: 662, action: double}
+- craft_canvas_point: {x: 106, y: 662, action: double}
 - wait: 1
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_keys: {keys: ['Shift+O', 'u', 't', 'p', 'u', 't', Enter]}
