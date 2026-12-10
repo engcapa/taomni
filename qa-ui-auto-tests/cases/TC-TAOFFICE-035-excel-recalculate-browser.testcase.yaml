@@ -1,20 +1,17 @@
 id: TC-TAOFFICE-035
 title: Recalculate cross-sheet numeric and text formulas in an edited workbook (browser)
-description: Change a numeric precedent, follow the dependency across sheets, and check calculated values and original formula text.
+description: Change a numeric precedent in GridCraft, follow the dependency across sheets, and check calculated values and original formula text.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-excel]
+tags: [p0, file-open, taoffice, taoffice-excel, craft]
 fixtures: [reset_db, file_open_files]
-timeout_sec: 250
+timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage:
     key: taomni.preview.modules.taoffice-excel.v1
     value: '{"lifecycle":"enabled","values":[]}'
-- seed_storage:
-    key: taomni.preview.taoffice-excel.workbook.v1
-    value: '${fixture.taoffice_workbook_model}'
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
@@ -23,26 +20,59 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="forecast.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="forecast.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '15.5'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '31'}
-- assert_text: {selector: '[data-testid="taoffice-excel-calculation"]', contains: Formulas recalculated}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="D2"]', contains: '47'}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', contains: Review}
-- click: '[data-testid="taoffice-excel-cell"][data-address="D2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM(Totals!C2:C3)'}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowLeft}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+z, macos_key: Meta+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '12'}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '24'}
-- assert_disabled: '[data-testid="taoffice-excel-save-copy"]'
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', contains: Ready}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_gridcraft_cell: {cell: B2, text: '12', value: 12}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- press: {key: Control+Home, macos_key: Meta+Home}
+- press: ArrowDown
+- press: ArrowRight
+- assert_gridcraft_state: {active_cell: B2}
+- press: F2
+- wait: 1
+- press: Control+a
+- type: '15.5'
+- press: Enter
+- assert_gridcraft_cell: {cell: C2, text: '31', value: 31, formula: '=B2*2'}
+- press: {key: Control+PageDown, macos_key: Meta+PageDown}
+- assert_gridcraft_state: {active_sheet: Inventory}
+- assert_gridcraft_cell: {cell: D2, sheet: Inventory, text: '47', value: 47, formula: '=SUM(Totals!C2:C3)'}
+- assert_gridcraft_cell: {cell: E2, sheet: Inventory, text: Review, formula: '=IF(D2>40,"Review","Ready")'}
+- press: {key: Control+PageUp, macos_key: Meta+PageUp}
+- assert_gridcraft_state: {active_sheet: Totals}
+- press: {key: Control+Home, macos_key: Meta+Home}
+- press: ArrowDown
+- press: ArrowRight
+- assert_gridcraft_state: {active_cell: B2}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: B2, text: '12', value: 12}
+- assert_gridcraft_cell: {cell: C2, text: '24', value: 24}
+- assert_gridcraft_state: {dirty: false}
+- press: {key: Control+PageDown, macos_key: Meta+PageDown}
+- assert_gridcraft_cell: {cell: E2, sheet: Inventory, text: Ready}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/forecast.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: cross-sheet-recalc
+    requirement: Editing Totals B2 recalculates C2 on Totals and the SUM and IF dependents on Inventory.
+    actions: [14, 19, 21, 22, 25]
+    checkpoints:
+    - {step: 24, expectation: Totals C2 recalculates to 31 with formula =B2*2.}
+    - {step: 27, expectation: Inventory D2 recalculates to 47 from SUM(Totals!C2:C3).}
+    - {step: 28, expectation: Inventory E2 flips to Review from its IF formula.}
+    results: [24, 27, 28]
+  - id: undo-restores
+    requirement: Undo on Totals restores the original precedent, dependent values, and clean state; Inventory E2 returns to Ready.
+    actions: [35, 39]
+    checkpoints:
+    - {step: 36, expectation: Undo restores B2 to 12.}
+    - {step: 37, expectation: Totals C2 returns to 24.}
+    - {step: 38, expectation: The workbook is clean again after Undo.}
+    - {step: 40, expectation: Inventory E2 returns to Ready.}
+    - {step: 41, expectation: forecast.xlsx digest matches the fixture.}
+    results: [36, 37, 38, 40, 41]
+  visual:
+  - {check: Cross-sheet recalculated values, method: automated, reason: "GridCraft cell readback verifies numeric and text recalculation without screenshot OCR."}
+  native:
+  - {check: Signed native recalculation, method: external, reason: TC-TAOFFICE-036 repeats the recalculation through the installed signed module.}
