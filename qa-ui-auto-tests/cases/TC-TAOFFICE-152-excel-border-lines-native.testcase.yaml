@@ -44,7 +44,7 @@ steps:
 - wait: 1
 - craft_canvas_point: {x: 725, y: 242}
 - wait: 1
-- craft_canvas_point: {x: 725, y: 272}
+- craft_canvas_point: {x: 725, y: 264}
 - wait: 1
 - screenshot: format-cells-double.png
 - craft_canvas_keys: {keys: [Enter]}
