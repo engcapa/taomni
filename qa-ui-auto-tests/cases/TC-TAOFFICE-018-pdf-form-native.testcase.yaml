@@ -63,10 +63,10 @@ verification:
     requirement: The signed renderer focuses on-page fields, filling is retained through page navigation, and the native save dialog persists the updated fields on both pages.
     actions: [21, 24, 26, 28, 30, 31]
     checkpoints:
-    - {step: 35, expectation: "The saved copy carries Contact Avery, Approved and Region North."}
-    - {step: 36, expectation: The original order-form.pdf bytes remain intact.}
-    - {step: 44, expectation: The reopened copy still carries the filled field values.}
-    results: [35, 36, 44]
+    - {step: 36, expectation: "The saved copy carries Contact Avery, Approved and Region North."}
+    - {step: 37, expectation: The original order-form.pdf bytes remain intact.}
+    - {step: 45, expectation: The reopened copy still carries the filled field values.}
+    results: [36, 37, 45]
   visual:
   - {check: Filled form fields on canvas, method: automated, reason: "Saved-package field readback verifies the filled form after save and reopen."}
   native:
