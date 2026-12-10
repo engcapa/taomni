@@ -1080,6 +1080,7 @@
           "oneOf": [{"required": ["trigger"]}, {"required": ["key"]}],
           "properties": {
             "trigger": {"$ref": "#/$defs/selector"},
+            "trigger_position": {"type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {"x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0}}, "description": "CSS-pixel click offset inside the trigger element (for canvas-drawn controls)."},
             "key": {"type": "string", "minLength": 1},
             "macos_key": {"type": "string", "minLength": 1},
             "delay_ms": {"type": "integer", "minimum": 0, "maximum": 1000},
