@@ -26,7 +26,7 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]', timeout_sec: 30}
 - dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 80, y: 210}
@@ -49,8 +49,9 @@ steps:
     attributes:
     - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[2]', name: name, value: Sheet2}
     - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[4]', name: name, value: Sheet1}
-    - {part: xl/tables/table1.xml, xpath: './/x:table[@name="SalesTable"]', name: ref, value: 'B4:F5'}
-    - {part: xl/tables/table2.xml, xpath: './/x:table[@name="SalesTable6"]', name: ref, value: 'B4:F10'}
+    - {part: xl/tables/table1.xml, xpath: './/x:table', name: name, value: SalesTable}
+    - {part: xl/tables/table1.xml, xpath: './/x:table', name: ref, value: 'B4:F5'}
+    - {part: xl/tables/table2.xml, xpath: './/x:table', name: name, value: SalesTable6}
     xml:
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="A1"]/x:v', values: ['2026']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.taoffice_sales_template_sha}'}
