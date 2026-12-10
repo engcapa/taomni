@@ -909,7 +909,7 @@
             "text": {"type": "string"},
             "value": {"type": ["string", "number", "boolean", "null"]},
             "formula": {"type": ["string", "null"]},
-            "style": {"type": "object", "additionalProperties": {"type": ["string", "boolean", "number"]}}
+            "style": {"type": "object", "additionalProperties": {"type": ["string", "boolean", "number", "object", "array", "null"]}}
           }
         },
         "click_gridcraft_pivot_field": {

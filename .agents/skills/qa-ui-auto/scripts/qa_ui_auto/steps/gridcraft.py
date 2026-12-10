@@ -61,11 +61,11 @@ def _validate_cell(args: Any) -> None:
                 not isinstance(path, str)
                 or not path
                 or any(not segment or not all(c.isalnum() or c == "_" for c in segment) for segment in path.split("."))
-                or type(value) not in {str, bool, int, float}
+                or type(value) not in {str, bool, int, float, dict, list}
                 for path, value in style.items()
             )
         ):
-            raise StepError("assert_gridcraft_cell.style expects {dotted.path: scalar} style expectations")
+            raise StepError("assert_gridcraft_cell.style expects {dotted.path: scalar or expected JSON} style expectations")
 
 
 def _validate_pivot_field(args: Any) -> None:
