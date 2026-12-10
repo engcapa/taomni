@@ -105,5 +105,5 @@ def drag_page(ctx, args):
     end_x, end_y = box["x"] + plan["to"]["x"], box["y"] + plan["to"]["y"]
     mouse.move(start_x, start_y)
     mouse.down()
-    mouse.move(end_x, end_y, steps=12)
+    mouse.move(end_x, end_y, steps=40)
     mouse.up()
