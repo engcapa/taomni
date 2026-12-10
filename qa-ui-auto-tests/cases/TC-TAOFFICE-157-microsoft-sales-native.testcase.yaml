@@ -44,6 +44,7 @@ steps:
 - craft_canvas_keys: {keys: [Tab]}
 - screenshot: sales-merged-title-tab.png
 - craft_canvas_keys: {keys: [Escape]}
+- craft_canvas_point: {x: 116, y: 662}
 - craft_canvas_point: {x: 116, y: 662, action: double}
 - screenshot: sales-tab-rename.png
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
@@ -92,9 +93,9 @@ verification:
     requirement: The Output worksheet sales value edits and saves, the first worksheet tab renames inline after a cancelled draft and a duplicate-name attempt, and the saved copy preserves both tables and the report label while the original bytes stay intact.
     actions: [18, 24, 30, 38, 46]
     checkpoints:
-    - {step: 51, expectation: "The saved copy has Sales Plan as the first sheet, 5017 in Output C5, both tables by name, and the Frames label."}
-    - {step: 52, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
-    results: [51, 52]
+    - {step: 52, expectation: "The saved copy has Sales Plan as the first sheet, 5017 in Output C5, both tables by name, and the Frames label."}
+    - {step: 53, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
+    results: [52, 53]
   native:
   - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the edit and rename.}
   visual:
