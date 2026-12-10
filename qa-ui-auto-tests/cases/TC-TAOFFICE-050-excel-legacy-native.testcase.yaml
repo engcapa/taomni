@@ -37,6 +37,7 @@ steps:
 - craft_canvas_keys: {keys: [F2]}
 - craft_canvas_keys: {keys: [Escape]}
 - craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- craft_canvas_keys: {keys: [ArrowDown]}
 - assert_craft_canvas_text: {name: legacy-sheet2, contains: '上海', language: chi_sim}
 - craft_canvas_keys: {keys: [Control+PageUp], macos_keys: [Meta+PageUp]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.xls', sha256: '${fixture.taoffice_xls_sha}'}
@@ -71,24 +72,24 @@ verification:
   - id: sheet-navigation
     ui_standard: [UI-TAB-02]
     requirement: The converted worksheet opens in GridCraft and restores selection when the workbook sheet changes.
-    actions: [19, 22, 24, 26, 29]
+    actions: [19, 22, 24, 26, 28]
     checkpoints:
     - {step: 21, expectation: The conversion notice identifies the imported XLS workbook.}
-    - {step: 29, expectation: PageDown reaches the second sheet with its original text.}
-    - {step: 31, expectation: The XLS source bytes remain intact.}
-    results: [21, 29, 31]
+    - {step: 30, expectation: PageDown reaches the second sheet and A2 shows its original text in the formula bar.}
+    - {step: 32, expectation: The XLS source bytes remain intact.}
+    results: [21, 30, 32]
   - id: alternate-workbooks
     ui_standard: [UI-FND-03a, UI-FND-13]
     requirement: XLSB and ODS open through the same GridCraft conversion after closing the first document and recovering from a damaged workbook.
-    actions: [34, 35, 40, 41, 44, 45, 51]
+    actions: [35, 36, 41, 42, 45, 46, 52]
     checkpoints:
-    - {step: 37, expectation: The conversion notice identifies the imported XLSB workbook.}
-    - {step: 38, expectation: The XLSB source bytes remain intact.}
-    - {step: 43, expectation: The damaged workbook reaches the failed phase.}
-    - {step: 44, expectation: The damaged workbook shows the conversion failure.}
-    - {step: 50, expectation: The conversion notice identifies the imported ODS workbook.}
-    - {step: 55, expectation: The ODS source bytes remain intact.}
-    results: [37, 38, 43, 44, 50, 55]
+    - {step: 38, expectation: The conversion notice identifies the imported XLSB workbook.}
+    - {step: 39, expectation: The XLSB source bytes remain intact.}
+    - {step: 44, expectation: The damaged workbook reaches the failed phase.}
+    - {step: 45, expectation: The damaged workbook shows the conversion failure.}
+    - {step: 51, expectation: The conversion notice identifies the imported ODS workbook.}
+    - {step: 56, expectation: The ODS source bytes remain intact.}
+    results: [38, 39, 44, 45, 51, 56]
   visual:
   - {check: Converted legacy workbooks in GridCraft, method: automated, reason: "The conversion notices, sheet text and source byte digests are checked per format; screenshots retain the rendered grids."}
   native:

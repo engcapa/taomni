@@ -155,6 +155,7 @@ impl LegacyWorkbook {
         })
     }
 
+    #[allow(dead_code)]
     pub(crate) fn sheets(&self) -> &[String] {
         &self.sheets
     }
