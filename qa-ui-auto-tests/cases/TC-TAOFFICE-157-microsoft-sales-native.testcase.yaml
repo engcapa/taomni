@@ -36,6 +36,7 @@ steps:
 - craft_canvas_paste: C5
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [F2]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_keys: {keys: ['5', '0', '1', '7', Enter]}
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
@@ -80,9 +81,9 @@ verification:
     requirement: The Output worksheet sales value edits and saves, keyboard travel crosses the merged report title, and the saved copy preserves both tables, the report label and sheet names while the original bytes stay intact.
     actions: [18, 24, 32, 37]
     checkpoints:
-    - {step: 39, expectation: "The saved copy keeps Template first, carries 5017 in Output C5, both tables by name, and the Frames label."}
-    - {step: 40, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
-    results: [39, 40]
+    - {step: 40, expectation: "The saved copy keeps Template first, carries 5017 in Output C5, both tables by name, and the Frames label."}
+    - {step: 41, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
+    results: [40, 41]
   native:
   - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the edit.}
   visual:
