@@ -166,23 +166,26 @@ temporary branch-specific caller; do not merge that temporary push trigger.
 
 ### Nightly coverage policy
 
-Scheduled runs (19:17 UTC, i.e. the small hours in Beijing) apply the tier-B
+Scheduled runs (17:00 UTC on Thu/Fri/Sat, i.e. 01:00 Beijing on Fri/Sat/Sun;
+GitHub cron is UTC) apply the tier-B
 coverage policy to native entries. Each platform keeps the crash-regression
 suite and every case that cannot run on the other native platforms; the fully
 shared remainder is split into five deterministic windows by case ID and only
-one window (20%) runs per night, so every shared case still executes once per
-five nights. Browser entries stay complete. The policy is recorded in
+one window (20%) runs per night; the windows rotate across scheduled nights,
+so every shared case still executes on a regular rotation. Browser entries
+stay complete. The policy is recorded in
 `selection.json` under `nightly` (night label, weekday, window, selected and
 deferred IDs), so a night can be reproduced locally with
 `QA_NIGHTLY_POLICY=true QA_NIGHT_LABEL=YYYY-MM-DD python -m qa_ui_auto.ci plan`.
 
-Windows only runs on the scheduled runs that start at 03:17 Beijing on Friday,
+Windows runs on every scheduled run, which starts at 01:00 Beijing on Friday,
 Saturday and Sunday. The night label is the UTC date of the nominal trigger, so
-those runs carry the Thursday, Friday and Saturday labels. Other runs plan
-`linux,macos` only: no Windows browser, native shards or producer are scheduled.
-Override the gate with `QA_WINDOWS_NIGHTS` (comma-separated night-label weekday
-names) or simulate a run on a manual dispatch with `nightly_policy=true` plus
-`night_label=YYYY-MM-DD`.
+those runs carry the Thursday, Friday and Saturday labels
+(`DEFAULT_WINDOWS_NIGHTS`). Other night labels (manual `nightly_policy`
+simulations) plan `linux,macos` only: no Windows browser, native shards or
+producer are scheduled. Override the gate with `QA_WINDOWS_NIGHTS`
+(comma-separated night-label weekday names) or simulate a run on a manual
+dispatch with `nightly_policy=true` plus `night_label=YYYY-MM-DD`.
 
 Cases that need an opt-in commercial provider (`tao_real_provider`) follow the
 `policy.yaml` opt-in mapping: without a configured credential they become
@@ -374,7 +377,8 @@ GitHub checks the maximum permissions of reusable workflows even when an
 optional job is skipped. The caller therefore allows `issues: write`; the QA
 workflow reduces plan/test/report tokens to `contents: read`. Only the optional
 issue publisher receives write permission and it never checks out tested code.
-Nightly runs use `all` at 19:17 UTC. Issue sync defaults off; enable its dispatch
+Nightly runs use `all` at 17:00 UTC on Thu/Fri/Sat (01:00 Beijing Fri/Sat/Sun).
+Issue sync defaults off; enable its dispatch
 input or repository variable `QA_UI_AUTO_PUBLISH_ISSUES=true` for nightly runs.
 
 ### Linux native desktop profiles
