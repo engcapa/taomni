@@ -257,11 +257,13 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
         raise StepError(f"click_deckcraft_gallery could not apply slide layout {target!r}")
 
     # kind == "shape": open Insert -> Shapes menu and select preset tool.
-    for btn_x in (356.0, 310.0, 405.0, 265.0):
-        canvas.click(position={"x": btn_x * sx, "y": 68.0 * sy})
+    # Coordinates measured from the current ribbon: Shapes button centre near
+    # (392, 77); popup icon grid starts near (385, 159) with ~24x28 pitch.
+    for btn_x in (392.0, 405.0, 380.0, 356.0):
+        canvas.click(position={"x": btn_x * sx, "y": 77.0 * sy})
         # Lines / Basic Shapes tile rows appear in the popup below the Shapes button.
-        for ty in (155.0, 185.0, 215.0, 245.0, 275.0):
-            for dx in (18.0, 46.0, 74.0, 102.0, 130.0):
+        for ty in (159.0, 183.0, 207.0, 231.0, 255.0, 279.0, 303.0, 327.0, 351.0, 375.0, 399.0, 423.0):
+            for dx in (23.0, 51.0, 79.0, 107.0, 135.0, 163.0, 191.0, 219.0):
                 canvas.click(position={"x": (btn_x + dx - 30.0) * sx, "y": ty * sy})
                 tool = None
                 for _ in range(5):
@@ -275,7 +277,7 @@ def click_deckcraft_gallery(ctx: StepContext, args: Any) -> None:
                 if isinstance(tool, dict) and isinstance(tool.get("Shape"), dict) and tool["Shape"].get("preset") == target:
                     return
                 # Reopen Shapes popup if clicking selected another tool and dismissed it.
-                canvas.click(position={"x": btn_x * sx, "y": 68.0 * sy})
+                canvas.click(position={"x": btn_x * sx, "y": 77.0 * sy})
     raise StepError(f"click_deckcraft_gallery could not activate shape tool {target!r}")
 
 

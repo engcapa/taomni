@@ -30,7 +30,11 @@ steps:
 - drag_deckcraft_slide: {from_x_pt: 172.8, from_y_pt: 216.0, to_x_pt: 172.8, to_y_pt: 167.0}
 - assert_deckcraft_state: {has_connector: true, dirty: true}
 - press: Mod+z
+- press: Mod+z
+- press: Mod+z
 - assert_deckcraft_state: {has_connector: false, dirty: false}
+- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
+- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
 - press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
 - assert_deckcraft_state: {has_connector: true, dirty: true}
 - screenshot: ppt-straight-connector.png
@@ -53,17 +57,17 @@ verification:
   - id: ppt-connector-insert-undo-and-save
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-PAT-15]
     requirement: Drawing a straight connector between Slide 1 shapes creates a connector shape with Undo/Redo and saves p:cxnSp into slide1.xml.
-    actions: [15, 17, 19, 20, 22, 24, 28]
-    results: [16, 18, 21, 23, 25, 27, 29, 30]
+    actions: [15, 17, 19, 20, 22, 23, 24, 26, 27, 28, 32]
+    results: [16, 18, 21, 25, 29, 31, 33, 34]
     checkpoints:
     - {step: 16, expectation: Slide 1 starts without connectors.}
     - {step: 18, expectation: Insert ribbon tab opens.}
     - {step: 21, expectation: Dragging the connector between Shape 2 and Text 1 creates a connector shape and marks the deck dirty.}
-    - {step: 23, expectation: Undo removes the connector and clears dirty state.}
-    - {step: 25, expectation: Redo restores the connector.}
-    - {step: 27, expectation: Original ppt-review.pptx bytes remain intact before Save.}
-    - {step: 29, expectation: Saving acknowledges the committed revision.}
-    - {step: 30, expectation: Saved slide1.xml contains p:cxnSp while preserving Quarterly review.}
+    - {step: 25, expectation: Undo removes the connector and clears dirty state.}
+    - {step: 29, expectation: Redo restores the connector.}
+    - {step: 31, expectation: Original ppt-review.pptx bytes remain intact before Save.}
+    - {step: 33, expectation: Saving acknowledges the committed revision.}
+    - {step: 34, expectation: Saved slide1.xml contains p:cxnSp while preserving Quarterly review.}
   visual:
   - {check: "Straight connector attached on Slide 1", method: automated, reason: "Screenshot captures the connector spanning Shape 2 and Text 1."}
   native:
