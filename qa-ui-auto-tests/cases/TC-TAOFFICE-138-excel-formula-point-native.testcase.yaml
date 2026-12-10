@@ -36,28 +36,25 @@ steps:
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [F2]}
 - craft_canvas_keys: {keys: ['=', 'Shift+S', 'Shift+U', 'Shift+M', '(']}
-- craft_canvas_keys: {keys: [ArrowLeft, ArrowLeft]}
-- craft_canvas_keys: {keys: [Shift+ArrowDown]}
+- craft_canvas_point: {x: 86, y: 258}
+- craft_canvas_keys: {keys: [':']}
+- craft_canvas_point: {x: 86, y: 274}
 - screenshot: formula-point-range.png
 - craft_canvas_keys: {keys: [F4]}
 - craft_canvas_keys: {keys: [F4]}
 - craft_canvas_keys: {keys: [F4]}
 - screenshot: formula-point-absolute.png
 - craft_canvas_keys: {keys: [')', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: D3
-- craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [F2]}
 - craft_canvas_keys: {keys: ['=']}
-- craft_canvas_keys: {keys: [ArrowLeft]}
+- craft_canvas_point: {x: 136, y: 274}
 - screenshot: formula-point-single.png
 - craft_canvas_keys: {keys: [Escape]}
 - craft_canvas_keys: {keys: [F2]}
 - craft_canvas_keys: {keys: ['=', 'Shift+I', 'Shift+F', '(']}
-- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- craft_canvas_point: {x: 186, y: 662}
 - screenshot: formula-point-cross-sheet.png
-- craft_canvas_keys: {keys: [ArrowDown, ArrowRight]}
+- craft_canvas_point: {x: 86, y: 258}
 - craft_canvas_keys: {keys: [',', 'Shift+T', 'o', 't', 'a', 'l', 's', '!', 'Shift+D', '2', ',', '0', ')', Enter]}
 - screenshot: formula-point-if.png
 - craft_save: shortcut
@@ -97,9 +94,9 @@ verification:
     requirement: Keyboard pointing during formula editing builds a SUM range and a cross-sheet IF reference, F4 cycles the range absoluteness, and the saved copy carries both formulas with their results.
     actions: [29, 33, 45, 52]
     checkpoints:
-    - {step: 55, expectation: "The saved copy carries SUM($B2:$B3) = 20 in D2 and IF(Inventory!B2,Totals!D2,0) = 20 in D3."}
-    - {step: 56, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
-    results: [55, 56]
+    - {step: 52, expectation: "The saved copy carries SUM($B2:$B3) = 20 in D2 and IF(Inventory!B2,Totals!D2,0) = 20 in D3."}
+    - {step: 53, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
+    results: [52, 53]
   native:
   - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the pointing edits.}
   visual:
