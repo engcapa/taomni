@@ -44,9 +44,7 @@ steps:
 - wait: 1
 - craft_canvas_point: {x: 725, y: 242}
 - wait: 1
-- craft_canvas_point: {x: 725, y: 264}
-- wait: 1
-- craft_canvas_point: {x: 725, y: 269}
+- craft_canvas_point: {x: 725, y: 276}
 - wait: 1
 - screenshot: format-cells-double.png
 - craft_canvas_keys: {keys: [Enter]}
@@ -86,9 +84,9 @@ verification:
     requirement: The Format Cells Border tab applies a double outline to the selected range, the saved copy carries double edges on all four sides with the C2 formula intact, and the copy reopens in GridCraft.
     actions: [27, 31, 33, 35, 37, 39]
     checkpoints:
-    - {step: 47, expectation: "The saved copy styles carry double top, bottom, left and right borders and keep the original C2 formula."}
-    - {step: 48, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
-    results: [47, 48]
+    - {step: 45, expectation: "The saved copy styles carry double top, bottom, left and right borders and keep the original C2 formula."}
+    - {step: 46, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
+    results: [45, 46]
   native:
   - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the border edit.}
   visual:
