@@ -85,7 +85,7 @@ steps:
 - craft_canvas_paste: H8
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Shift+ArrowRight]}
-- craft_canvas_keys: {keys: [Control+m], macos_keys: [Meta+m]}
+- craft_canvas_keys: {keys: [F10, h, m, m]}
 - screenshot: merge-shortcut.png
 - craft_save: shortcut
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/merges.xlsx'}
