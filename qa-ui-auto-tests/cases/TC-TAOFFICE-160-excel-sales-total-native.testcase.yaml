@@ -133,10 +133,10 @@ verification:
     requirement: Edit a quarter on the Output worksheet, calculate and bold its SUM total, paste a two-by-two sales block from the system clipboard with undo and redo, run keyboard copy, cut, paste and clear operations, then independently read the saved workbook.
     actions: [18, 24, 30, 44]
     checkpoints:
-    - {step: 91, expectation: "The saved copy carries the pasted block values, the SUM formula with result 12300, the restored C11 value, and empty E11 and D11."}
-    - {step: 92, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
+    - {step: 93, expectation: "The saved copy carries the pasted block values, the SUM formula with result 12300, the restored C11 value, and empty E11 and D11."}
+    - {step: 94, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
     - {step: 103, expectation: The reopened copy shows the recalculated 12300 total in G5.}
-    results: [91, 92, 103]
+    results: [93, 94, 103]
   native:
   - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the sales edits.}
   visual:
