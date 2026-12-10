@@ -909,6 +909,8 @@
             "text": {"type": "string"},
             "value": {"type": ["string", "number", "boolean", "null"]},
             "formula": {"type": ["string", "null"]},
+            "merge": {"type": ["string", "null"]},
+            "picture": {"type": "object", "additionalProperties": false, "properties": {"mime": {"type": "string"}, "alt": {"type": "string"}, "bytes": {"type": "integer"}}},
             "style": {"type": "object", "additionalProperties": {"type": ["string", "boolean", "number", "object", "array", "null"]}}
           }
         },
@@ -934,7 +936,8 @@
           "required": ["cell"],
           "properties": {
             "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
-            "control": {"type": "boolean"}
+            "control": {"type": "boolean"},
+            "button": {"enum": ["left", "right"]}
           }
         },
         "drag_gridcraft_cells": {

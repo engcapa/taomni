@@ -109,7 +109,7 @@ class GridCraftStepsTest(unittest.TestCase):
         self.assertEqual(canvas.calls[0][1], {"cell": "C2", "sheet": "Totals"})
 
         with self.assertRaises(StepError):
-            gridcraft_cell(ctx_dry, {"cell": "C2", "style": {"font.bold": [True]}})
+            gridcraft_cell(ctx_dry, {"cell": "C2", "style": {"font.bold": (True,)}})
         styled = _FakeCanvas([
             {"cell": "C2", "style": {"align": {"h": "Center"}, "font": {"bold": True}}}
         ])

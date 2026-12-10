@@ -29,7 +29,7 @@ _STATE_FIELDS = {
     "message_text",
     "dirty",
 }
-_CELL_FIELDS = {"cell", "sheet", "text", "value", "formula", "style"}
+_CELL_FIELDS = {"cell", "sheet", "text", "value", "formula", "style", "merge", "picture"}
 
 
 def _canvas(ctx: StepContext):
@@ -52,6 +52,17 @@ def _validate_cell(args: Any) -> None:
         raise StepError("assert_gridcraft_cell expects cell address and at least one of text, value, or formula")
     if "sheet" in args and (not isinstance(args["sheet"], str) or not args["sheet"]):
         raise StepError("assert_gridcraft_cell.sheet expects a non-empty sheet name")
+    if "merge" in args and args["merge"] is not None and not isinstance(args["merge"], str):
+        raise StepError("assert_gridcraft_cell.merge expects a range string or null")
+    if "picture" in args:
+        picture = args["picture"]
+        if (
+            not isinstance(picture, dict)
+            or not picture
+            or set(picture) - {"mime", "alt", "bytes"}
+            or any(type(v) not in {str, int} for v in picture.values())
+        ):
+            raise StepError("assert_gridcraft_cell.picture expects a subset of {mime, alt, bytes}")
     if "style" in args:
         style = args["style"]
         if (
@@ -146,12 +157,19 @@ def gridcraft_cell(ctx: StepContext, args: Any) -> None:
             value: res?.value ?? null,
             formula: res?.formula ?? null,
             style: res?.style ?? null,
+            merge: res?.merge ?? null,
+            picture: res?.picture ?? null,
         };
     }"""
     expected = {k: v for k, v in args.items() if k not in {"cell", "sheet"}}
 
     def matches(actual: Any) -> bool:
         for key, value in expected.items():
+            if key == "picture":
+                picture = actual.get("picture")
+                if not isinstance(picture, dict) or any(picture.get(k) != v for k, v in value.items()):
+                    return False
+                continue
             if key != "style":
                 if actual.get(key) != value:
                     return False
@@ -245,13 +263,14 @@ def click_cell(ctx: StepContext, args: Any) -> None:
     """
     if (
         not isinstance(args, dict)
-        or set(args) - {"cell", "control"}
+        or set(args) - {"cell", "control", "button"}
         or "cell" not in args
         or not isinstance(args.get("cell"), str)
         or not _CELL_RE.match(args["cell"])
         or ("control" in args and type(args["control"]) is not bool)
+        or ("button" in args and args["button"] not in {"left", "right"})
     ):
-        raise StepError("click_gridcraft_cell expects {cell: '<address>', control?: bool}")
+        raise StepError("click_gridcraft_cell expects {cell: '<address>', control?: bool, button?: left|right}")
     if ctx.dry_run:
         return
     position = _scaled_point(ctx, args["cell"], bool(args.get("control")))
@@ -260,6 +279,8 @@ def click_cell(ctx: StepContext, args: Any) -> None:
         import platform
 
         options["modifiers"] = ["Meta"] if platform.system() == "Darwin" else ["Control"]
+    if args.get("button") == "right":
+        options["button"] = "right"
     _canvas(ctx).click(position={"x": position[0], "y": position[1]}, **options)  # type: ignore[arg-type]
 
 
