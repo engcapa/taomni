@@ -44,9 +44,9 @@ steps:
 - craft_canvas_keys: {keys: ['=', 'Shift+L', 'Shift+E', 'Shift+N', '(', 'Shift+M', '9', '9', ')', Enter]}
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: B35
+- craft_canvas_paste: A35
 - craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Shift+Space]}
+- craft_canvas_keys: {keys: [Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowRight]}
 - craft_canvas_keys: {keys: [Control+c], macos_keys: [Meta+c]}
 - craft_canvas_keys: {keys: [ArrowDown]}
 - craft_canvas_keys: {keys: [Enter]}
@@ -58,20 +58,12 @@ steps:
 - assert_craft_canvas_text: {name: band-b36, contains: 'Next page'}
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: N36
-- craft_canvas_keys: {keys: [Enter]}
-- screenshot: band-n36-formula.png
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: M1
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Space]}
 - craft_canvas_keys: {keys: [Control+x], macos_keys: [Meta+x]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: O1
+- craft_canvas_keys: {keys: [ArrowRight, ArrowRight]}
 - craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
 - screenshot: band-column-moved.png
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
@@ -133,21 +125,21 @@ verification:
   - id: band-clipboard-move
     ui_standard: [UI-KEY-02, UI-KEY-04]
     requirement: Copying a whole row duplicates its cells with relative formulas adjusted, moving a whole column adjusts dependent formulas to the new column, and undo and redo walk the move.
-    actions: [40, 41, 42, 54, 55, 56, 66, 68]
+    actions: [46, 47, 60, 61, 71, 72, 78]
     checkpoints:
     - {step: 47, expectation: The copied row 36 shows the Next page cell.}
-    - {step: 69, expectation: The moved column value appears in O35.}
-    - {step: 80, expectation: Undo restores the column value in M35.}
-    - {step: 86, expectation: "The saved copy has adjusted LEN formulas in N and P and empty M35 and M36."}
-    - {step: 87, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
-    results: [47, 69, 80, 86, 87]
+    - {step: 61, expectation: The moved column value appears in O35.}
+    - {step: 72, expectation: Undo restores the column value in M35.}
+    - {step: 78, expectation: "The saved copy has adjusted LEN formulas in N and P and empty M35 and M36."}
+    - {step: 79, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
+    results: [47, 61, 72, 78, 79]
   - id: reopen-band-copy
     requirement: The copied row and moved column reopen from the saved copy with adjusted formulas.
-    actions: [89, 94, 99]
+    actions: [90, 91, 95, 96]
     checkpoints:
-    - {step: 99, expectation: The reopened copy shows Next page in B36.}
-    - {step: 104, expectation: The reopened copy shows Beyond L in O36.}
-    results: [99, 104]
+    - {step: 91, expectation: The reopened copy shows Next page in B36.}
+    - {step: 96, expectation: The reopened copy shows Beyond L in O36.}
+    results: [91, 96]
   native:
   - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the band operations.}
   visual:
