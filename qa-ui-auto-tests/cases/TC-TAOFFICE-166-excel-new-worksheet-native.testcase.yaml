@@ -46,6 +46,7 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
 - assert_office_package:
     file: sales-new-sheet.xlsx
+    reference: SalesTemplate.xlsx
     attributes:
     - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[4]', name: name, value: Sheet2}
     xml:
