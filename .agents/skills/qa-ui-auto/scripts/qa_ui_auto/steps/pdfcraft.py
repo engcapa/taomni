@@ -1,5 +1,7 @@
 """Observe the active PdfCraft canvas and aim browser input at its visible pages."""
 
+import time
+
 from . import StepError, verb
 from .assertions import assert_readonly_result
 
@@ -59,8 +61,10 @@ def _validate_point(point, label):
 
 @verb("click_pdfcraft_page")
 def click_page(ctx, args):
-    if (not isinstance(args, dict) or set(args) != {"page", "x", "y"}
+    if (not isinstance(args, dict) or set(args) - {"page", "x", "y", "action"}
+            or not {"page", "x", "y"} <= set(args)
             or type(args["page"]) is not int or args["page"] < 1
+            or args.get("action", "click") not in {"click", "double"}
             or any(type(args[axis]) not in {int, float} or not 0 < args[axis] < 1 for axis in ("x", "y"))):
         raise StepError("click_pdfcraft_page expects a page number and relative x and y inside the page")
     if ctx.dry_run:
@@ -69,7 +73,10 @@ def click_page(ctx, args):
     position = target.evaluate(_PAGE_POINT_JS, args, timeout=2500)
     if not position:
         raise StepError(f"The requested point on PDF page {args['page']} is not visible")
-    target.click(position=position)
+    if args.get("action") == "double":
+        target.dblclick(position=position)
+    else:
+        target.click(position=position)
 
 
 @verb("drag_pdfcraft_page")
@@ -105,5 +112,10 @@ def drag_page(ctx, args):
     end_x, end_y = box["x"] + plan["to"]["x"], box["y"] + plan["to"]["y"]
     mouse.move(start_x, start_y)
     mouse.down()
-    mouse.move(end_x, end_y, steps=40)
+    # Glyph selection needs the pointer to dwell across frames as it crosses
+    # glyphs; one fast move coalesces into a single frame and selects nothing.
+    for i in range(1, 11):
+        t = i / 10
+        mouse.move(start_x + (end_x - start_x) * t, start_y + (end_y - start_y) * t)
+        time.sleep(0.06)
     mouse.up()

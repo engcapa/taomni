@@ -760,7 +760,8 @@
           "properties": {
             "page": {"type": "integer", "minimum": 1},
             "x": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
-            "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+            "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "action": {"enum": ["click", "double"]}
           }
         },
         "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "review-tab", "reading", "landscape"]},
