@@ -110,7 +110,7 @@ verification:
   - id: header-structure
     ui_standard: [UI-KEY-02, UI-KEY-03]
     requirement: Inserting and deleting rows and columns through the Home ribbon shifts the calculated pair, undo and redo walk the column deletion, and the saved copy keeps the adjusted formula with its result.
-    actions: [44, 51, 58, 65, 72, 79, 80]
+    actions: [38, 45, 52, 59, 66, 73]
     checkpoints:
     - {step: 76, expectation: "The saved copy has E6*2 with result 14 in F6 and keeps the original C2 formula."}
     - {step: 77, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
