@@ -38,16 +38,16 @@ steps:
 - craft_canvas_keys: {keys: [F10, h, b, m]}
 - wait: 1
 - screenshot: format-cells-border.png
-- craft_canvas_point: {x: 686, y: 186}
+- craft_canvas_point: {x: 725, y: 186}
 - wait: 1
-- craft_canvas_point: {x: 686, y: 214}
+- craft_canvas_point: {x: 725, y: 214}
 - wait: 1
-- craft_canvas_point: {x: 686, y: 242}
+- craft_canvas_point: {x: 725, y: 242}
 - wait: 1
-- craft_canvas_point: {x: 686, y: 269}
+- craft_canvas_point: {x: 725, y: 269}
 - wait: 1
 - screenshot: format-cells-double.png
-- craft_canvas_point: {x: 841, y: 459}
+- craft_canvas_point: {x: 855, y: 459}
 - wait: 1
 - screenshot: border-applied.png
 - craft_save: shortcut
