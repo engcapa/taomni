@@ -91,7 +91,7 @@ verification:
     actions: [22, 25, 32, 39, 46, 53, 60]
     checkpoints:
     - {step: 27, expectation: "The OS clipboard receives the copied cell value."}
-    - {step: 64, expectation: The saved copy contains 12 in F4 and H4, neither source retains a value, and the C2 formula is intact.}
+    - {step: 64, expectation: "The saved copy contains 12 in F4 and H4, neither source retains a value, and the C2 formula is intact."}
     - {step: 65, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
     results: [27, 64, 65]
   native:
