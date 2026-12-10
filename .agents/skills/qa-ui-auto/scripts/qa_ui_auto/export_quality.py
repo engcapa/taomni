@@ -15,7 +15,7 @@ EXPORT_KINDS |= VISIO_DRAWIO_KINDS | {
     "drawio-edited-label", "pdfcraft-inserted-page", "project-schedule-xlsx", "visio-drawio-edit", "visio-drawio-shape", "visio-vsdx-edit",
     "pdfcraft-reordered-review", "pdfcraft-single-page-review",
     "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions",
-    "pdfcraft-draft-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review",
+    "pdfcraft-draft-form", "pdfcraft-filled-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review",
     "pdfcraft-split-part", "pdfcraft-extracted-part",
     "craft-document-pdf", "deckcraft-edited-pdf",
 }
@@ -115,6 +115,9 @@ def inspect_quality(path, kind):
     if kind == "pdfcraft-draft-form":
         from .pdf_review_quality import inspect_draft_form
         return inspect_draft_form(path)
+    if kind == "pdfcraft-filled-form":
+        from .pdf_review_quality import inspect_filled_form
+        return inspect_filled_form(path)
     if kind in {"pdfcraft-text-markup", "pdfcraft-text-markup-single"}:
         from .pdf_review_quality import inspect_markup
         expected = ["/Highlight", "/Underline"] if kind == "pdfcraft-text-markup" else ["/Underline"]

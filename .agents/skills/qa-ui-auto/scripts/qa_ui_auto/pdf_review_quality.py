@@ -42,6 +42,23 @@ def inspect_draft_form(path):
     return {"fields": values, "pages": pages}
 
 
+def inspect_filled_form(path):
+    """The order-form fixture after filling Contact, Approved and Region on the canvas."""
+    reader = PdfReader(path, strict=True)
+    if reader.is_encrypted:
+        raise StepError("The filled form copy must stay unencrypted")
+    values = {name: str(field.get("/V", "")) for name, field in reader.get_fields().items()}
+    if values != {"Contact": "Avery", "Approved": "/Yes", "Region": "North"}:
+        raise StepError(f"Unexpected filled form values: {values!r}")
+    pages = [{"text": page.extract_text().strip(), "rotate": page.rotation} for page in reader.pages]
+    if pages != [
+        {"text": "Purchase request\nContact\nApproved", "rotate": 0},
+        {"text": "Delivery details\nDelivery region", "rotate": 0},
+    ]:
+        raise StepError(f"The filled form changed the original pages: {pages!r}")
+    return {"fields": values, "pages": pages}
+
+
 def inspect_markup(path, expected_subtypes):
     """Text-markup annotations on the report fixture's second page."""
     reader = PdfReader(path, strict=True)
