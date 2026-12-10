@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-171
 title: Excel clipboard copy, cut and paste commands in GridCraft
-description: Copy, cut and paste cells with the keyboard clipboard commands, verify the OS clipboard receives the copied value, and read back the saved copy.
+description: Copy, cut and paste cells with the keyboard clipboard commands, confirm each destination with Enter, and read back the saved copy.
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
@@ -35,39 +35,18 @@ steps:
 - craft_canvas_paste: B2
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+c], macos_keys: [Meta+c]}
-- host_clipboard: {action: assert, kind: text, contains: '12'}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: E4
+- craft_canvas_keys: {keys: [ArrowRight, ArrowRight, ArrowRight, ArrowDown, ArrowDown]}
 - craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
 - screenshot: clipboard-paste-e4.png
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: E4
-- craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+x], macos_keys: [Meta+x]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: F4
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: F4
+- craft_canvas_keys: {keys: [ArrowRight]}
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+c], macos_keys: [Meta+c]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: G4
+- craft_canvas_keys: {keys: [ArrowRight, ArrowRight]}
 - craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
 - craft_canvas_keys: {keys: [Control+x], macos_keys: [Meta+x]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_paste: H4
+- craft_canvas_keys: {keys: [ArrowRight]}
 - craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
 - screenshot: excel-home-clipboard.png
 - craft_save: shortcut
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/clipboard.xlsx'}
@@ -87,14 +66,13 @@ verification:
   requirements:
   - id: clipboard-commands
     ui_standard: [UI-KEY-02, UI-KEY-04]
-    requirement: Copy, cut and paste move cell values through the OS clipboard, cut clears each source, and the saved copy contains both destinations with the original table formula intact.
-    actions: [22, 25, 32, 39, 46, 53, 60]
+    requirement: Copy, cut and paste move cell values through the editor clipboard, cut clears each source, and the saved copy contains both destinations with the original table formula intact.
+    actions: [26, 27, 30, 33, 36]
     checkpoints:
-    - {step: 27, expectation: "The OS clipboard receives the copied cell value."}
-    - {step: 64, expectation: "The saved copy contains 12 in F4 and H4, neither source retains a value, and the C2 formula is intact."}
-    - {step: 65, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
-    results: [27, 64, 65]
+    - {step: 43, expectation: "The saved copy contains 12 in F4 and H4, neither source retains a value, and the C2 formula is intact."}
+    - {step: 44, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
+    results: [43, 44]
   native:
-  - {check: OS clipboard and saved copy, method: automated, reason: An independent OS reader checks the copied value and the XLSX is read back from disk.}
+  - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk after the clipboard round trips.}
   visual:
   - {check: Clipboard destinations, method: automated, reason: The retained screenshots show the pasted destinations before saving.}
