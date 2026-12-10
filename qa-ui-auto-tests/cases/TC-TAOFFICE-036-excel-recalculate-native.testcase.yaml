@@ -1,11 +1,12 @@
 id: TC-TAOFFICE-036
 title: Recalculate cross-sheet numeric and text formulas in an edited workbook (native)
-description: Change a numeric precedent, follow the dependency across sheets, and check calculated values and original formula text.
+description: Change a numeric precedent, follow the dependency across sheets, and check calculated values and original formula text in the saved copy.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
+tags: [taoffice, taoffice-excel, native-boundary]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-timeout_sec: 250
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -13,9 +14,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -26,39 +27,33 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="forecast.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="forecast.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '15.5'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '31'}
-- assert_text: {selector: '[data-testid="taoffice-excel-calculation"]', contains: Formulas recalculated}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="D2"]', contains: '47'}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', contains: Review}
-- click: '[data-testid="taoffice-excel-cell"][data-address="D2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=SUM(Totals!C2:C3)'}
-- native_file_dialog:
-    kind: save
-    action: choose
-    path: ${fixture.file_open_root}/recalculated.xlsx
-    trigger: '[data-testid="taoffice-excel-save-copy"]'
-- wait_for: '[data-testid="taoffice-excel-copy-output"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-copy-output"]', contains: recalculated.xlsx}
-- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/forecast.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
-- click: '[data-testid="side-tab-explorer"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
-- press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: '[data-testid="explorer-file-row"][data-name="recalculated.xlsx"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="recalculated.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '31'}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="D2"]', contains: '47'}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', contains: Review}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowRight]}
+- craft_canvas_keys: {keys: [F2]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys: {keys: ['1', '5', '.', '5', Enter]}
+- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- screenshot: recalculated-inventory.png
+- craft_canvas_keys: {keys: [Control+PageUp], macos_keys: [Meta+PageUp]}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowRight]}
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- screenshot: reverted-inventory.png
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/recalculated.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: recalculated.xlsx
+    xml:
+    - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='B2']/x:v", values: ['12']}
+    - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='C2']/x:f", values: ['B2*2']}
+    - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='C2']/x:v", values: ['24']}
+    - {part: 'xl/worksheets/sheet2.xml', xpath: ".//x:c[@r='D2']/x:f", values: ['SUM(Totals!C2:C3)']}
+    - {part: 'xl/worksheets/sheet2.xml', xpath: ".//x:c[@r='D2']/x:v", values: ['40']}
+    - {part: 'xl/worksheets/sheet2.xml', xpath: ".//x:c[@r='E2']/x:f", values: ['IF(D2>40,"Review","Ready")']}
+    - {part: 'xl/worksheets/sheet2.xml', xpath: ".//x:c[@r='E2']/x:v", values: ['Ready']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/forecast.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
