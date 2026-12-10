@@ -49,11 +49,11 @@ steps:
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+b], macos_keys: [Meta+b]}
 - screenshot: sales-total.png
-- host_clipboard: {action: set, kind: text, text: "5100\t7200\n405\t330"}
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: C5
 - craft_canvas_keys: {keys: [Enter]}
+- host_clipboard: {action: set, kind: text, text: "5100\t7200\n405\t330"}
 - craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
 - screenshot: sales-block-pasted.png
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
@@ -90,7 +90,7 @@ steps:
 - craft_canvas_keys: {keys: [Delete]}
 - craft_canvas_keys: {keys: [Shift+F11]}
 - screenshot: sales-new-sheet.png
-- craft_canvas_point: {x: 260, y: 545, action: double}
+- craft_canvas_point: {x: 296, y: 557, action: double}
 - screenshot: sales-rename.png
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_keys: {keys: ['Shift+S', 'u', 'm', 'm', 'a', 'r', 'y', Enter]}
@@ -107,6 +107,9 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
 - assert_office_package:
     file: sales-total.xlsx
+    attributes:
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[3]', name: name, value: Summary}
+    - {part: xl/worksheets/sheet3.xml, xpath: './/x:mergeCell', name: ref, value: 'B3:C3'}
     xml:
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5100']}
     - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D5"]/x:v', values: ['7200']}
