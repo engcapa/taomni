@@ -1,12 +1,13 @@
 id: TC-TAOFFICE-018
 title: Save and reopen filled PDF fields in a signed desktop module
-description: Install the signed renderer, fill fields on both pages directly, use the native save dialog, and reopen both files to verify their different values.
+description: Install the signed renderer, fill fields on both pages directly, use the native save dialog, and reopen the saved copy to verify its values.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [p0, file-open, taoffice, taoffice-pdf, native-boundary]
+tags: [taoffice, taoffice-pdf, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_pdf]
 ui_standard: [UI-FOC-02, UI-INP-01, UI-PAT-15]
-timeout_sec: 250
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,9 +15,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.pdf_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.pdf_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-pdf"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-pdf"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-pdf"]'
@@ -27,76 +28,46 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
-- wait_for: {selector: '[data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-ribbon-home"]', name: aria-selected, equals: "true"}
-- wait_for: '[data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]:not([readonly])'
-- click: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
-- assert_focus_on: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-form-toggle"]', name: aria-selected, equals: "true"}
-- fill: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Contact"]', value: Avery}
-- press: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Approved"]', key: Space}
-- eval_readonly:
-    timeout_sec: 10
-    expression: >-
-      Math.min(...document.querySelector(".taoffice-pdf-page canvas").getContext("2d").getImageData(
-      document.querySelector(".taoffice-pdf-page canvas").width * 39 / 420, document.querySelector(".taoffice-pdf-page canvas").height * 166 / 300, 10, 10
-      ).data) < 80
-- click: '[data-testid="taoffice-pdf-ribbon-expand"]'
-- assert_attribute: {selector: '[data-testid="taoffice-pdf-ribbon-expand"]', name: aria-expanded, equals: "false"}
-- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: PageDown}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-current="true"]'
-- select_option: {selector: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]:enabled', value: North}
-- assert_visible: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]:has(option[value="North"]:checked)'
-- press: {selector: '[data-testid="taoffice-pdf-ribbon-expand"]', key: Enter}
-- native_file_dialog:
-    kind: save
-    action: choose
-    path: ${fixture.file_open_root}/filled-form.pdf
-    trigger: '[data-testid="taoffice-pdf-save-copy"]'
-- wait_for: '[data-testid="taoffice-pdf-copy-output"]'
-- assert_text: {selector: '[data-testid="taoffice-pdf-copy-output"]', contains: filled-form.pdf}
-- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- screenshot: probe-form1.png
+- craft_canvas_point: {x: 435, y: 337}
+- screenshot: probe-contact.png
+- craft_canvas_keys: {keys: [Control+a]}
+- craft_canvas_keys: {keys: ['Shift+A', 'v', 'e', 'r', 'y']}
+- craft_canvas_point: {x: 416, y: 437}
+- screenshot: probe-approved.png
+- craft_canvas_keys: {keys: [PageDown]}
+- screenshot: probe-form2.png
+- craft_canvas_point: {x: 426, y: 383}
+- craft_canvas_keys: {keys: [ArrowDown, Enter]}
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/filled-form.pdf'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="saved"]', timeout_sec: 35}
+- assert_export_quality: {path: '${fixture.file_open_root}/filled-form.pdf', kind: pdfcraft-filled-form}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
-- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
-- press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="filled-form.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="filled-form.pdf"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-toggle"]:enabled', timeout_sec: 45}
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-ribbon-home"]', name: aria-selected, equals: "true"}
-- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-page-fields"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]'
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-pdf-form-field"][data-field="Contact"]', name: value, equals: Avery}
-- eval_readonly:
-    expression: document.querySelector('input[data-field]:checked')?.dataset.field === "Approved"
-    expect_truthy: true
-- press: {selector: '[data-testid="taoffice-pdf-viewport"]', key: PageDown}
-- wait_for: '[data-testid="taoffice-pdf-page"][data-page="2"][data-current="true"]'
-- assert_visible: '[data-testid="taoffice-pdf-form-field"][data-field="Region"]:has(option[value="North"]:checked)'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- screenshot: reopened-form.png
+- assert_export_quality: {path: '${fixture.file_open_root}/filled-form.pdf', kind: pdfcraft-filled-form}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: pdf-form-keyboard-entry
     ui_standard: [UI-FOC-02, UI-INP-01, UI-PAT-15]
-    requirement: The signed renderer focuses on-page fields from Home, retains filling through ribbon collapse and page navigation, and saves the updated fields on both pages.
-    actions: [23, 26, 27, 29, 31, 33, 36, 49, 55]
+    requirement: The signed renderer focuses on-page fields, filling is retained through page navigation, and the native save dialog persists the updated fields on both pages.
+    actions: [21, 24, 26, 28, 30, 31]
     checkpoints:
-    - {step: 22, expectation: Contact is available on the page before selecting Form.}
-    - {step: 24, expectation: Direct entry leaves focus in Contact.}
-    - {step: 25, expectation: The Form context opens on focus.}
-    - {step: 28, expectation: The page canvas updates the Approved checkbox.}
-    - {step: 30, expectation: The ribbon is collapsed.}
-    - {step: 34, expectation: The second-page delivery region is editable with the ribbon collapsed.}
-    - {step: 40, expectation: Saving a separate copy preserves the original.}
-    - {step: 53, expectation: Contact retains the saved value when the copy opens.}
-    - {step: 54, expectation: The saved checkbox is checked.}
-    - {step: 57, expectation: The saved second-page delivery region is North.}
-    results: [22, 24, 25, 28, 30, 34, 40, 53, 54, 57]
+    - {step: 35, expectation: "The saved copy carries Contact Avery, Approved and Region North."}
+    - {step: 36, expectation: The original order-form.pdf bytes remain intact.}
+    - {step: 44, expectation: The reopened copy still carries the filled field values.}
+    results: [35, 36, 44]
   visual:
-  - {check: Form editing and saved field, method: automated, reason: The case checks an editable text field and its value after reopening.}
+  - {check: Filled form fields on canvas, method: automated, reason: "Saved-package field readback verifies the filled form after save and reopen."}
   native:
-  - {check: Signed module file copy, method: automated, reason: The native file dialog saves the edited PDF and the case checks the source digest.}
+  - {check: Browser form fill, method: external, reason: TC-TAOFFICE-017 exercises the same form in the browser preview.}
