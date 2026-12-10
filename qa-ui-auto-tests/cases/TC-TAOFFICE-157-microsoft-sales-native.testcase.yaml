@@ -44,7 +44,7 @@ steps:
 - craft_canvas_keys: {keys: [Tab]}
 - screenshot: sales-merged-title-tab.png
 - craft_canvas_keys: {keys: [Escape]}
-- craft_canvas_point: {x: 116, y: 662}
+- craft_canvas_keys: {keys: [Control+PageUp], macos_keys: [Meta+PageUp]}
 - craft_canvas_point: {x: 116, y: 662, action: double}
 - screenshot: sales-tab-rename.png
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
