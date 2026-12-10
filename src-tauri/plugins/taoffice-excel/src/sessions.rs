@@ -1,8 +1,5 @@
-use crate::legacy_preview::{DecodeSlots, LegacyPreview, Viewport};
 use crate::legacy_workbook::{LegacyFormat, LegacyWorkbook};
-use crate::workbook::{MAX_INPUT_BYTES, Workbook};
-use crate::workbook_copy::{self, Edit};
-use crate::workbook_package::invalid;
+use crate::workbook_package::{MAX_INPUT_BYTES, invalid};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -20,63 +17,21 @@ use uuid::Uuid;
 const MAX_OPEN: usize = 6;
 const CHUNK_BYTES: usize = 768 * 1024;
 const TRANSFER_IDLE: Duration = Duration::from_secs(30);
-const WORKBOOK_IDLE: Duration = Duration::from_secs(20 * 60);
+const CONVERTED_IDLE: Duration = Duration::from_secs(20 * 60);
 
 pub struct Workbooks {
     sessions: Arc<Mutex<HashMap<Uuid, Session>>>,
-    legacy_slots: Arc<DecodeSlots>,
 }
 
 struct Session {
     touched: Instant,
     state: State,
-    copy: Option<CopyResult>,
-    preview: Option<EditedWorkbook>,
+    converted: Option<ConvertedResult>,
 }
 
-struct CopyResult {
+struct ConvertedResult {
     id: Uuid,
     bytes: Arc<[u8]>,
-}
-
-struct EditedWorkbook {
-    edits: Vec<Edit>,
-    workbook: Workbook,
-    recalculated: bool,
-}
-
-impl Session {
-    fn edited(
-        &mut self,
-        edits: Vec<Edit>,
-        operation: &Operation,
-    ) -> Result<&mut EditedWorkbook, RpcError> {
-        if !self
-            .preview
-            .as_ref()
-            .is_some_and(|preview| preview.edits == edits)
-        {
-            let workbook = match &self.state {
-                State::Open(OpenWorkbook::Xml(workbook)) => workbook,
-                State::Open(OpenWorkbook::Legacy(_)) => {
-                    return Err(invalid("This workbook format is read-only"));
-                }
-                State::LegacyPreview(_) => {
-                    return Err(invalid("This workbook format is read-only"));
-                }
-                State::Upload { .. } => return Err(invalid("Workbook transfer is incomplete")),
-            };
-            let copy = workbook_copy::create(workbook, &edits, || operation.check_current())?;
-            let preview = EditedWorkbook {
-                workbook: Workbook::open(copy.bytes)?,
-                recalculated: copy.recalculated,
-                edits,
-            };
-            operation.check_current()?;
-            self.preview = Some(preview);
-        }
-        self.preview.as_mut().ok_or_else(expired)
-    }
 }
 
 enum State {
@@ -85,34 +40,12 @@ enum State {
         bytes: Vec<u8>,
         format: Option<LegacyFormat>,
     },
-    Open(OpenWorkbook),
-    LegacyPreview(LegacyPreview),
-}
-
-enum OpenWorkbook {
-    Xml(Box<Workbook>),
-    Legacy(Box<LegacyWorkbook>),
-}
-
-impl OpenWorkbook {
-    fn sheets(&self) -> &[String] {
-        match self {
-            Self::Xml(workbook) => workbook.sheets(),
-            Self::Legacy(workbook) => workbook.sheets(),
-        }
-    }
+    Converted,
 }
 
 #[derive(Deserialize)]
 struct Identity {
     id: Uuid,
-}
-
-#[derive(Deserialize)]
-struct OpenRequest {
-    id: Uuid,
-    #[serde(default)]
-    background: bool,
 }
 
 #[derive(Deserialize)]
@@ -130,22 +63,10 @@ struct Append {
 }
 
 #[derive(Deserialize)]
-struct View {
-    id: Uuid,
-    sheet: String,
-    row: u32,
-    column: u32,
-    #[serde(default)]
-    edits: Vec<Edit>,
-    sequence: Option<u64>,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CopyRequest {
+struct ConvertRequest {
     id: Uuid,
     copy_id: Uuid,
-    edits: Vec<Edit>,
 }
 
 #[derive(Deserialize)]
@@ -182,7 +103,7 @@ fn append(state: &mut State, request: Append) -> Result<(), RpcError> {
         expected, bytes, ..
     } = state
     else {
-        return Err(invalid("Workbook is already open"));
+        return Err(invalid("Workbook is already converted"));
     };
     if request.offset != bytes.len() || request.data.len() > CHUNK_BYTES.div_ceil(3) * 4 {
         return Err(invalid("Workbook transfer is out of sequence"));
@@ -200,7 +121,7 @@ impl Workbooks {
         let sessions = Arc::new(Mutex::new(HashMap::<Uuid, Session>::new()));
         let active = Arc::downgrade(&sessions);
         thread::Builder::new()
-            .name("excel-preview-expiry".into())
+            .name("excel-convert-expiry".into())
             .spawn(move || {
                 loop {
                     thread::sleep(Duration::from_secs(10));
@@ -212,18 +133,14 @@ impl Workbooks {
                     };
                     sessions.retain(|_, session| {
                         let idle = match &session.state {
-                            State::Open(_) => WORKBOOK_IDLE,
-                            State::LegacyPreview(preview) if preview.is_open() => WORKBOOK_IDLE,
-                            _ => TRANSFER_IDLE,
+                            State::Converted => CONVERTED_IDLE,
+                            State::Upload { .. } => TRANSFER_IDLE,
                         };
                         session.touched.elapsed() < idle
                     });
                 }
             })?;
-        Ok(Self {
-            sessions,
-            legacy_slots: Arc::default(),
-        })
+        Ok(Self { sessions })
     }
 }
 
@@ -244,7 +161,7 @@ impl PluginHandler for Workbooks {
                 let Begin { id, size, format } = request(params)?;
                 if size == 0 || size > MAX_INPUT_BYTES {
                     return Err(invalid(
-                        "Workbook preview requires a file between 1 byte and 512 MiB",
+                        "Workbook conversion requires a file between 1 byte and 512 MiB",
                     ));
                 }
                 if sessions.len() >= MAX_OPEN {
@@ -262,132 +179,42 @@ impl PluginHandler for Workbooks {
                         bytes: Vec::new(),
                         format,
                     },
-                    preview: None,
-                    copy: None,
+                    converted: None,
                 });
             }
             "workbook/append" => {
                 let upload: Append = request(params)?;
                 append(&mut active(&mut sessions, upload.id)?.state, upload)?;
             }
-            "workbook/open" => {
-                let OpenRequest { id, background } = request(params)?;
-                if let State::LegacyPreview(preview) = &active(&mut sessions, id)?.state {
-                    return if background {
-                        preview.opened()
-                    } else {
-                        Err(invalid("Workbook is already open"))
-                    };
-                }
-                let session = sessions.remove(&id).ok_or_else(expired)?;
+            "workbook/convert" => {
+                let ConvertRequest { id, copy_id } = request(params)?;
+                let session = active(&mut sessions, id)?;
+                session.converted = None;
                 let State::Upload {
                     expected,
                     bytes,
                     format,
-                } = session.state
+                } = &mut session.state
                 else {
-                    sessions.insert(id, session);
-                    return Err(invalid("Workbook is already open"));
-                };
-                if bytes.len() != expected {
-                    return Err(invalid("An incomplete workbook was received"));
-                }
-                if background && let Some(format) = format {
-                    let preview = LegacyPreview::open(bytes, format, self.legacy_slots.clone())
-                        .map_err(|_| RpcError::from_code(ErrorCode::InternalError))?;
-                    let result = preview.opened()?;
-                    sessions.insert(
-                        id,
-                        Session {
-                            touched: Instant::now(),
-                            state: State::LegacyPreview(preview),
-                            preview: None,
-                            copy: None,
-                        },
-                    );
-                    return Ok(result);
-                }
-                let workbook = match format {
-                    Some(format) => {
-                        OpenWorkbook::Legacy(Box::new(LegacyWorkbook::open(bytes, format, || {
-                            operation.check_current()
-                        })?))
-                    }
-                    None => OpenWorkbook::Xml(Box::new(Workbook::open(bytes)?)),
-                };
-                operation.check_current()?;
-                let result = json!({ "sheets": workbook.sheets() });
-                sessions.insert(
-                    id,
-                    Session {
-                        touched: Instant::now(),
-                        state: State::Open(workbook),
-                        preview: None,
-                        copy: None,
-                    },
-                );
-                return Ok(result);
-            }
-            "workbook/sheet" => {
-                let View {
-                    id,
-                    sheet,
-                    row,
-                    column,
-                    edits,
-                    sequence,
-                } = request(params)?;
-                let session = active(&mut sessions, id)?;
-                if let State::LegacyPreview(preview) = &session.state {
-                    if !edits.is_empty() {
-                        return Err(invalid("This workbook format is read-only"));
-                    }
-                    return preview.read(Viewport {
-                        sequence: sequence
-                            .ok_or_else(|| invalid("Missing worksheet viewport sequence"))?,
-                        sheet,
-                        row,
-                        column,
-                    });
-                }
-                let State::Open(workbook) = &mut session.state else {
                     return Err(invalid("Workbook transfer is incomplete"));
                 };
-                let check_current = || operation.check_current();
-                let mut window = match workbook {
-                    OpenWorkbook::Xml(workbook) => {
-                        workbook.sheet(&sheet, row, column, check_current)?
-                    }
-                    OpenWorkbook::Legacy(workbook) => {
-                        if !edits.is_empty() {
-                            return Err(invalid("This workbook format is read-only"));
-                        }
-                        workbook.sheet(&sheet, row, column, check_current)?
-                    }
-                };
-                if edits.is_empty() {
-                    session.preview = None;
-                } else {
-                    let preview = session.edited(edits, operation)?;
-                    window.recalculated = Some(preview.recalculated);
-                    if preview.recalculated {
-                        window.apply_formula_values(preview.workbook.sheet(
-                            &sheet,
-                            row,
-                            column,
-                            || operation.check_current(),
-                        )?);
-                    }
+                if bytes.len() != *expected {
+                    return Err(invalid("An incomplete workbook was received"));
                 }
-                return serde_json::to_value(window).map_err(invalid);
-            }
-            "workbook/copy" => {
-                let CopyRequest { id, copy_id, edits } = request(params)?;
-                let session = active(&mut sessions, id)?;
-                session.copy = None;
-                let bytes = session.edited(edits, operation)?.workbook.shared_bytes();
-                let size = bytes.len();
-                session.copy = Some(CopyResult { id: copy_id, bytes });
+                let Some(format) = *format else {
+                    return Err(invalid("Workbook transfer is incomplete"));
+                };
+                let bytes = std::mem::take(bytes);
+                let mut workbook =
+                    LegacyWorkbook::open(bytes, format, || operation.check_current())?;
+                let converted = workbook.convert_xlsx(|| operation.check_current())?;
+                operation.check_current()?;
+                let size = converted.len();
+                session.state = State::Converted;
+                session.converted = Some(ConvertedResult {
+                    id: copy_id,
+                    bytes: Arc::from(converted.as_slice()),
+                });
                 return Ok(json!({ "size": size }));
             }
             "workbook/copyChunk" => {
@@ -396,20 +223,23 @@ impl PluginHandler for Workbooks {
                     copy_id,
                     offset,
                 } = request(params)?;
-                let copy = active(&mut sessions, id)?
-                    .copy
+                let converted = active(&mut sessions, id)?
+                    .converted
                     .as_ref()
-                    .filter(|copy| copy.id == copy_id && offset < copy.bytes.len())
-                    .ok_or_else(|| invalid("The workbook copy is unavailable"))?;
-                let end = copy.bytes.len().min(offset + CHUNK_BYTES);
-                return Ok(json!({ "data": STANDARD.encode(&copy.bytes[offset..end]) }));
+                    .filter(|converted| converted.id == copy_id && offset < converted.bytes.len())
+                    .ok_or_else(|| invalid("The converted workbook is unavailable"))?;
+                let end = converted.bytes.len().min(offset + CHUNK_BYTES);
+                return Ok(json!({ "data": STANDARD.encode(&converted.bytes[offset..end]) }));
             }
             "workbook/releaseCopy" => {
                 let CopyIdentity { id, copy_id } = request(params)?;
                 if let Some(session) = sessions.get_mut(&id)
-                    && session.copy.as_ref().is_some_and(|copy| copy.id == copy_id)
+                    && session
+                        .converted
+                        .as_ref()
+                        .is_some_and(|converted| converted.id == copy_id)
                 {
-                    session.copy = None;
+                    session.converted = None;
                 }
             }
             "workbook/close" => {

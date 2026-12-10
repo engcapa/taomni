@@ -1,128 +1,95 @@
 id: TC-TAOFFICE-050
-title: Open real XLS, XLSB and ODS files with the signed Excel module
-description: Install the signed module, start its matching native compatibility host, read worksheet windows and cached formulas from disk, and recover from a malformed workbook.
+title: Open real XLS, XLSB and ODS files in GridCraft with the signed Excel module
+description: Install the signed module, convert legacy workbooks into GridCraft through the packaged host converter, recover from a damaged workbook, and preserve source bytes.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [p0, crash-regression, file-open, taoffice, taoffice-excel, native-boundary]
+tags: [taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-TAB-02, UI-KEY-02]
-timeout_sec: 280
+ui_standard: [UI-TAB-02, UI-FND-03a, UI-FND-13]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
 - fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
-- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]:enabled', key: Enter}
-- wait_for: {selector: '[data-testid="module-action-disable-taoffice-excel"]', timeout_sec: 60}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="legacy-orders.xls"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.xls"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-readonly"]', contains: Read-only preview}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '21'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*3'}
-- assert_count: {selector: '[data-testid="taoffice-excel-sheet"]', equal: 2}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]:focus', equals: Stock}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: 上海}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: 'TRUE'}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Home}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell-address"]', equals: C2}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="taoffice-craft-conversion"]', contains: 'Imported XLS as XLSX'}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowRight, ArrowRight]}
+- screenshot: legacy-xls.png
+- craft_canvas_keys: {keys: [F2]}
+- craft_canvas_keys: {keys: [Escape]}
+- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- assert_craft_canvas_text: {name: legacy-sheet2, contains: '上海', language: chi_sim}
+- craft_canvas_keys: {keys: [Control+PageUp], macos_keys: [Meta+PageUp]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.xls', sha256: '${fixture.taoffice_xls_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="legacy-orders.xlsb"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.xlsb"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-grid"]', name: aria-readonly, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+End, macos_key: Meta+End}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="M35"]', equals: Far corner}
-- assert_count: {selector: '[data-testid="taoffice-excel-save-copy"]', equal: 0}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="taoffice-craft-conversion"]', contains: 'Imported XLSB as XLSX'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.xlsb', sha256: '${fixture.taoffice_xlsb_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="broken-legacy.xlsb"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="broken-legacy.xlsb"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-error"]', contains: 'Check the file format, encryption or damage.'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="failed"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="taoffice-craft-status"]', contains: 'Could not convert this file.'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="legacy-orders.ods"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.ods"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '21'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="taoffice-craft-conversion"]', contains: 'Imported ODS as XLSX'}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowRight, ArrowRight]}
+- screenshot: legacy-ods.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.ods', sha256: '${fixture.taoffice_ods_sha}'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+End, macos_key: Meta+End}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="M35"]', equals: Far corner}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="M35"]', key: Control+Home, macos_key: Meta+Home}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '21'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
-- screenshot: legacy-worksheet-native.png
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.xlsb"]'
-- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="legacy-orders.xlsb"]'
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-title="legacy-orders.ods"]'
-- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-formula"]', name: value, equals: '=[.B2]*3'}
-- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+End, macos_key: Meta+End}
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="M35"]', equals: Far corner}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-title="legacy-orders.xlsb"]'
-- assert_text_equals: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '7'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: legacy-sheets
+  - id: sheet-navigation
     ui_standard: [UI-TAB-02]
-    requirement: The signed host reads the numeric result and original XLS formula, then supports keyboard sheet selection and restoring the current cell.
-    actions: [10, 17, 20, 23, 27]
+    requirement: The converted worksheet opens in GridCraft and restores selection when the workbook sheet changes.
+    actions: [19, 22, 24, 26, 29]
     checkpoints:
-    - {step: 19, expectation: The real XLS displays its cached amount.}
-    - {step: 21, expectation: The formula bar shows the original XLS formula.}
-    - {step: 22, expectation: The hidden worksheet is excluded.}
-    - {step: 24, expectation: Arrow Right selects and focuses Stock.}
-    - {step: 25, expectation: The selected sheet exposes its Unicode cell.}
-    - {step: 28, expectation: The Orders selection returns to C2.}
-    results: [19, 21, 22, 24, 25, 28]
-  - id: legacy-window-recovery
-    requirement: The read-only XLSB window can reach the last worksheet cell and a parse error lets the user reopen another format.
-    actions: [32, 35, 41, 43, 45, 47]
+    - {step: 21, expectation: The conversion notice identifies the imported XLS workbook.}
+    - {step: 29, expectation: PageDown reaches the second sheet with its original text.}
+    - {step: 31, expectation: The XLS source bytes remain intact.}
+    results: [21, 29, 31]
+  - id: alternate-workbooks
+    ui_standard: [UI-FND-03a, UI-FND-13]
+    requirement: XLSB and ODS open through the same GridCraft conversion after closing the first document and recovering from a damaged workbook.
+    actions: [34, 35, 40, 41, 44, 45, 51]
     checkpoints:
-    - {step: 34, expectation: The XLSB grid is read-only.}
-    - {step: 36, expectation: The distant cell is visible with its stored text.}
-    - {step: 37, expectation: A save action never mounts for the XLSB file.}
-    - {step: 42, expectation: The error gives a reason to check the damaged file.}
-    - {step: 46, expectation: The host reads the ODS cached formula value after the error.}
-    - {step: 48, expectation: The ODS formula is visible in the formula bar.}
-    - {step: 49, expectation: The ODS digest matches the original.}
-    results: [34, 36, 37, 42, 46, 48, 49]
-  - id: ods-viewport-return
-    ui_standard: [UI-KEY-02]
-    requirement: Switching between the first ODS window and the last cell preserves the cached result and formula.
-    actions: [50, 52, 54]
-    results: [51, 53, 55]
-    checkpoints:
-    - {step: 51, expectation: The distant cell is read from the ODS worksheet.}
-    - {step: 53, expectation: Returning to the first window shows the original cached result.}
-    - {step: 55, expectation: The selected cell still exposes its stored formula.}
-  - id: independent-workbook-tabs
-    ui_standard: [UI-KEY-02]
-    requirement: The signed host retains both sessions and reads a different viewport in the original workbook after changing tabs.
-    actions: [58, 61, 63, 65]
-    results: [59, 60, 62, 64, 66]
-    checkpoints:
-    - {step: 59, expectation: The XLSB opens as the second active workbook.}
-    - {step: 60, expectation: The active workbook shows the XLSB cell.}
-    - {step: 62, expectation: Returning to the ODS restores its selected formula.}
-    - {step: 64, expectation: The keyboard requests the far ODS window while the XLSB remains open.}
-    - {step: 66, expectation: The XLSB remains readable after the ODS request.}
+    - {step: 37, expectation: The conversion notice identifies the imported XLSB workbook.}
+    - {step: 38, expectation: The XLSB source bytes remain intact.}
+    - {step: 43, expectation: The damaged workbook reaches the failed phase.}
+    - {step: 44, expectation: The damaged workbook shows the conversion failure.}
+    - {step: 50, expectation: The conversion notice identifies the imported ODS workbook.}
+    - {step: 55, expectation: The ODS source bytes remain intact.}
+    results: [37, 38, 43, 44, 50, 55]
   visual:
-  - {check: Legacy workbook surface, method: manual, reason: The case saves a screenshot of the native worksheet and formula bar.}
+  - {check: Converted legacy workbooks in GridCraft, method: automated, reason: "The conversion notices, sheet text and source byte digests are checked per format; screenshots retain the rendered grids."}
   native:
-  - {check: Signed package and original file bytes, method: automated, reason: The desktop installs the signed host and reads each fixture directly from disk.}
+  - {check: Browser legacy preview, method: external, reason: TC-TAOFFICE-049 exercises the same legacy files in the browser preview.}

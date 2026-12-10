@@ -1,7 +1,6 @@
 use std::io::Write;
 
 use super::*;
-use serde_json::Value;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 const XLS: &[u8] =
@@ -11,52 +10,43 @@ const XLSB: &[u8] =
 const ODS: &[u8] =
     include_bytes!("../../../../../qa-ui-auto-tests/fixtures/taoffice/legacy-orders.ods");
 
-fn cell(window: &Value, row: u32, column: u32) -> &Value {
-    window["cells"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|cell| cell["row"] == row && cell["column"] == column)
-        .unwrap_or_else(|| panic!("missing cell at ({row}, {column}) in {window}"))
-}
-
 #[test]
-fn reads_three_real_workbooks_without_editable_cells() {
+fn converts_three_real_workbooks_to_xlsx_packages() {
     for (format, bytes, formula) in [
         (LegacyFormat::Xls, XLS, Some("B2*3")),
         (LegacyFormat::Xlsb, XLSB, None),
-        (LegacyFormat::Ods, ODS, Some("[.B2]*3")),
+        (LegacyFormat::Ods, ODS, Some("B2*3")),
     ] {
-        let mut workbook = LegacyWorkbook::open(bytes.to_vec(), format, || Ok(()))
-            .unwrap_or_else(|error| panic!("{format:?} opening failed: {error:?}"));
+        let mut workbook = LegacyWorkbook::open(bytes.to_vec(), format, || Ok(())).unwrap();
         assert_eq!(workbook.sheets(), ["Orders", "Stock"]);
-        let orders = workbook.sheet("Orders", 0, 0, || Ok(())).unwrap();
-        let snapshot = serde_json::to_value(orders).unwrap();
-        assert_eq!(snapshot["rows"], 35);
-        assert_eq!(snapshot["columns"], 13);
-        let amount = cell(&snapshot, 1, 2);
-        assert_eq!(amount["value"], "21");
-        assert_eq!(amount["formula"].as_str(), formula);
-        assert!(amount.get("editType").is_none());
-        assert!(cell(&snapshot, 1, 1).get("editType").is_none());
-        let cached_name = workbook.cached_sheet.as_ref().map(|entry| entry.0.as_str());
-        assert_eq!(cached_name, formula.map(|_| "Orders"));
-
-        let far = workbook.sheet("Orders", 32, 12, || Ok(())).unwrap();
-        assert_eq!(
-            cell(&serde_json::to_value(far).unwrap(), 34, 12)["value"],
-            "Far corner"
-        );
-        let stock =
-            serde_json::to_value(workbook.sheet("Stock", 0, 0, || Ok(())).unwrap()).unwrap();
-        assert_eq!(cell(&stock, 1, 0)["value"], "上海");
-        assert_eq!(cell(&stock, 1, 1)["value"], "TRUE");
-        assert!(workbook.sheet("Internal", 0, 0, || Ok(())).is_err());
-        let cached_name = workbook.cached_sheet.as_ref().map(|entry| entry.0.as_str());
-        assert_eq!(cached_name, formula.map(|_| "Stock"));
-        let returned =
-            serde_json::to_value(workbook.sheet("Orders", 0, 0, || Ok(())).unwrap()).unwrap();
-        assert_eq!(returned, snapshot);
+        let converted = workbook.convert_xlsx(|| Ok(())).unwrap();
+        let mut xlsx: calamine::Xlsx<_> =
+            calamine::open_workbook_from_rs(Cursor::new(converted)).unwrap();
+        assert_eq!(xlsx.sheet_names(), ["Orders", "Stock"]);
+        let amount = xlsx
+            .worksheet_range("Orders")
+            .unwrap()
+            .get_value((1, 2))
+            .cloned()
+            .unwrap();
+        match amount {
+            calamine::Data::Float(value) if (value - 21.0).abs() < 0.001 => {}
+            calamine::Data::Int(value) if value == 21 => {}
+            other => panic!("{format:?}: Orders C2 converted to {other:?}, expected numeric 21"),
+        }
+        let converted_formula = xlsx
+            .worksheet_formula("Orders")
+            .unwrap()
+            .get_value((1, 2))
+            .cloned();
+        assert_eq!(converted_formula.as_deref(), formula, "{format:?} formula");
+        let stock = xlsx
+            .worksheet_range("Stock")
+            .unwrap()
+            .get_value((1, 0))
+            .cloned()
+            .unwrap();
+        assert_eq!(stock, calamine::Data::String("上海".to_owned()));
     }
 }
 
@@ -73,12 +63,8 @@ fn cancellation_and_invalid_format_leave_a_current_workbook_readable() {
         LegacyWorkbook::open(b"Damaged workbook".to_vec(), LegacyFormat::Ods, || Ok(())).is_err()
     );
     let mut workbook = LegacyWorkbook::open(XLSB.to_vec(), LegacyFormat::Xlsb, || Ok(())).unwrap();
-    assert!(
-        workbook
-            .sheet("Orders", 0, 0, || Err(invalid("Cancelled")))
-            .is_err()
-    );
-    assert!(workbook.sheet("Orders", 0, 0, || Ok(())).is_ok());
+    assert!(workbook.convert_xlsx(|| Err(invalid("Cancelled"))).is_err());
+    assert!(workbook.convert_xlsx(|| Ok(())).is_ok());
 }
 
 #[test]

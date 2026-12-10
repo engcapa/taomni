@@ -7,7 +7,7 @@ use cfb::{CompoundFile, Version};
 use taomni_plugin_api::RpcError;
 
 use super::{MAX_EAGER_CELLS, MAX_EAGER_TEXT, MAX_SHEETS, OPEN_ERROR};
-use crate::{workbook::MAX_INPUT_BYTES, workbook_package::invalid};
+use crate::workbook_package::{MAX_INPUT_BYTES, invalid};
 
 const BOF: u16 = 0x0809;
 const EOF: u16 = 0x000A;

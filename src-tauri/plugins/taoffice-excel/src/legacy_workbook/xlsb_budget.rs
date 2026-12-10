@@ -7,10 +7,7 @@ use taomni_plugin_api::RpcError;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use super::{MAX_SHEETS, OPEN_ERROR};
-use crate::{
-    workbook::{MAX_ENTRY_BYTES, MAX_EXPANDED_BYTES},
-    workbook_package::{MAX_COLUMNS, Source, invalid},
-};
+use crate::workbook_package::{MAX_COLUMNS, MAX_ENTRY_BYTES, MAX_EXPANDED_BYTES, Source, invalid};
 
 const BEGIN_SHEET_DATA: usize = 0x0091;
 const END_SHEET_DATA: usize = 0x0092;

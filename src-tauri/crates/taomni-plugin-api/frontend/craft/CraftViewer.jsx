@@ -35,11 +35,11 @@ export function craftViewer(editor) {
     const Compatibility = editor.compatibility;
     if (Compatibility && props.document.extension !== editor.extension) return <Compatibility {...props} />;
     return <CraftDocument source={props.document} editor={editor} active={props.active}
-      workspaceDocuments={props.workspaceDocuments} />;
+      api={props.api} workspaceDocuments={props.workspaceDocuments} />;
   };
 }
 
-function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
+function CraftDocument({ source, editor, active = true, api, workspaceDocuments }) {
   const { locale } = i18n.useLocale();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const preferredLanguages = useRef(languages);
@@ -315,7 +315,7 @@ function CraftDocument({ source, editor, active = true, workspaceDocuments }) {
           let bytes = original;
           if (converted) {
             try {
-              bytes = (await editor.convert(new Uint8Array(original), source.extension, abort.signal)).slice().buffer;
+              bytes = (await editor.convert(new Uint8Array(original), source.extension, abort.signal, api)).slice().buffer;
             } catch (error) {
               const detail = {
                 format: label("文件损坏或格式无效。", "The file is damaged or its format is invalid."),
