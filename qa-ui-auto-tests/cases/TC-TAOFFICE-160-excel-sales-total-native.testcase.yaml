@@ -90,7 +90,7 @@ steps:
 - craft_canvas_keys: {keys: [Delete]}
 - craft_canvas_keys: {keys: [Shift+F11]}
 - screenshot: sales-new-sheet.png
-- craft_canvas_point: {x: 296, y: 557, action: double}
+- craft_canvas_point: {x: 281, y: 662, action: double}
 - screenshot: sales-rename.png
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_keys: {keys: ['Shift+S', 'u', 'm', 'm', 'a', 'r', 'y', Enter]}
