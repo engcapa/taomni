@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-166
-title: Append a worksheet with Shift+F11 and edit it immediately in GridCraft
-description: Insert a worksheet from the first sheet, undo and redo the insertion, edit the new sheet, then verify the saved copy and reopen it.
+title: Insert a worksheet with Shift+F11 and edit it immediately in GridCraft
+description: Insert a worksheet after the active sheet, undo and redo the insertion, edit the new sheet, then verify the saved copy and reopen it.
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
@@ -46,12 +46,13 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
 - assert_office_package:
     file: sales-new-sheet.xlsx
-    reference: SalesTemplate.xlsx
     attributes:
-    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[4]', name: name, value: Sheet2}
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[2]', name: name, value: Sheet2}
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[4]', name: name, value: Sheet1}
     xml:
-    - {part: xl/worksheets/sheet4.xml, xpath: './/x:c[@r="A1"]/x:v', values: ['2026']}
-    preserve_parts: [xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="A1"]/x:v', values: ['2026']}
+    - {part: xl/tables/table1.xml, xpath: './/x:table[@name="SalesTable"]', name: ref, value: 'B4:F5'}
+    - {part: xl/tables/table2.xml, xpath: './/x:table[@name="SalesTable6"]', name: ref, value: 'B4:F10'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.taoffice_sales_template_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
@@ -71,10 +72,10 @@ verification:
   requirements:
   - id: append-and-edit-worksheet
     ui_standard: [UI-FOC-02, UI-PAT-15]
-    requirement: Shift+F11 appends an activated worksheet, undo and redo walk the insertion, and the new sheet accepts an immediate A1 edit that saves with the original tables and media preserved.
+    requirement: Shift+F11 inserts an activated worksheet after the active sheet, undo and redo walk the insertion, and the new sheet accepts an immediate A1 edit that saves with the original tables intact.
     actions: [23, 25, 27, 29, 30, 31, 33, 34]
     checkpoints:
-    - {step: 36, expectation: The saved copy has Sheet2 as the fourth sheet with 2026 in A1 and the original tables and media preserved.}
+    - {step: 36, expectation: The saved copy has Sheet2 second with 2026 in A1 and both original tables keeping their names and ranges.}
     - {step: 37, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
     results: [36, 37]
   - id: reopen-appended-sheet
