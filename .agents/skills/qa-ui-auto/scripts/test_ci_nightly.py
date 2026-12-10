@@ -30,16 +30,16 @@ class _Case:
 class NightLabelTests(unittest.TestCase):
     def test_evening_label_precedes_the_beijing_small_hours_run(self):
         # 2026-11-21 is a Saturday; a delayed run created at 00:20 UTC still
-        # belongs to Friday evening's nominal 19:17 UTC trigger.
+        # belongs to Friday evening's nominal 17:00 UTC trigger.
         self.assertEqual(nightly.night_label(dt.datetime(2026, 11, 21, 0, 20, tzinfo=dt.timezone.utc)),
                          dt.date(2026, 11, 20))
-        self.assertEqual(nightly.night_label(dt.datetime(2026, 11, 20, 19, 17, tzinfo=dt.timezone.utc)),
+        self.assertEqual(nightly.night_label(dt.datetime(2026, 11, 20, 17, 0, tzinfo=dt.timezone.utc)),
                          dt.date(2026, 11, 20))
-        self.assertEqual(nightly.night_label(dt.datetime(2026, 11, 20, 19, 16, tzinfo=dt.timezone.utc)),
+        self.assertEqual(nightly.night_label(dt.datetime(2026, 11, 20, 16, 59, tzinfo=dt.timezone.utc)),
                          dt.date(2026, 11, 19))
 
     def test_windows_runs_for_the_friday_to_sunday_beijing_small_hours_runs(self):
-        # The 03:17 Beijing runs on Fri/Sat/Sun come from nominal triggers on
+        # The 01:00 Beijing runs on Fri/Sat/Sun come from nominal triggers on
         # UTC Thursday/Friday/Saturday (the night label).
         nights = nightly.DEFAULT_WINDOWS_NIGHTS
         enabled = {date for date in (dt.date(2026, 11, 19) + dt.timedelta(days=offset)

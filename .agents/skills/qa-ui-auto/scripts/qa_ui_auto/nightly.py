@@ -11,8 +11,8 @@ import math
 
 PLATFORMS = ("Linux", "Windows", "macOS")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-NOMINAL_UTC_HOUR = 19
-NOMINAL_UTC_MINUTE = 17
+NOMINAL_UTC_HOUR = 17
+NOMINAL_UTC_MINUTE = 0
 DEFAULT_WINDOWS_NIGHTS = "thu,fri,sat"
 DEFAULT_SAMPLE_PERCENT = 20
 MAX_LABEL_SKEW = dt.timedelta(hours=36)
@@ -21,10 +21,11 @@ MAX_LABEL_SKEW = dt.timedelta(hours=36)
 def night_label(now: dt.datetime | None = None) -> dt.date:
     """Return the Beijing 'evening' date of the most recent nominal trigger.
 
-    The cron fires at 19:17 UTC, which is 03:17 Beijing on the next calendar
-    day; the evening that run represents is the UTC date of the nominal
-    trigger. GitHub may create the run hours later, so the nominal trigger is
-    not the run's own ``created_at``.
+    The cron fires at 17:00 UTC on Thu/Fri/Sat, which is 01:00 Beijing on
+    Fri/Sat/Sun; the evening that run represents is the UTC date of the
+    nominal trigger (Thu/Fri/Sat, matching ``DEFAULT_WINDOWS_NIGHTS``).
+    GitHub may create the run hours later, so the nominal trigger is not
+    the run's own ``created_at``.
     """
     now = now or dt.datetime.now(dt.timezone.utc)
     if now.tzinfo is None:

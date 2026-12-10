@@ -297,6 +297,9 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         return next(step for step in workflow['jobs']['entry']['steps'] if step.get('name') == name)
 
     def test_schedule_policy_and_capacity_gate_are_wired(self):
+        # 17:00 UTC Thu/Fri/Sat = 01:00 Beijing Fri/Sat/Sun (cron is UTC).
+        triggers = self.platforms.get(True) or self.platforms.get('on') or {}
+        self.assertEqual(triggers.get('schedule'), [{'cron': '0 17 * * 4,5,6'}])
         plan_job = self.platforms['jobs']['plan']
         gate = next(step for step in plan_job['steps']
                     if step.get('name') == 'Wait for earlier QA platform runs')
