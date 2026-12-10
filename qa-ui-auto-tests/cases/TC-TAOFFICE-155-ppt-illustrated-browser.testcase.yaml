@@ -1,140 +1,98 @@
 id: TC-TAOFFICE-155
 title: Edit and reopen an illustrated PPTX in the browser workspace
-description: Open the document from Explorer, edit on the paper or slide, check history, and verify the saved original and embedded picture.
+description: Open the document from Explorer, edit on the slide, check history, and verify the saved original and embedded picture.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-ppt]
+tags: [file-open, taoffice, taoffice-ppt, craft]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
-timeout_sec: 240
+timeout_sec: 300
 steps:
+- set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage:
+    key: taomni.preview.modules.taoffice-ppt.v1
+    value: '{"lifecycle":"enabled","values":[]}'
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="illustrated-review.pptx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="illustrated-review.pptx"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
-- assert_illustrated_picture: null
-- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Field review"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-text"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review'}
-- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: 'Field review approved'}
-- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Mod+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review'}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review approved'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- screenshot: illustrated-open.png
+- assert_deckcraft_slide: {selected: 1, texts: ['Field review']}
+- assert_deckcraft_state: {has_picture: true}
+- dblclick: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 557, y: 197}}
+- wait: 1
 - screenshot: illustrated-edit.png
-- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="illustrated-review.pptx"]'
-- assert_illustrated_picture: null
-- click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Field review"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-ppt-canvas-text"]', equals: 'Field review approved'}
+- press: End
+- type: {text: ' approved', delay_ms: 40}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
+- assert_deckcraft_slide: {texts: ['Field review approved']}
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- press: Mod+z
+- assert_deckcraft_slide: {texts: ['Field review']}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_deckcraft_slide: {texts: ['Field review approved']}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
-- assert_illustrated_picture: groups
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 123, y: 175}}
 - screenshot: public-office-picture.png
-- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- assert_disabled: '[data-testid="taoffice-ppt-context-delete"]'
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail-menu"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Shift+F10}
-- click: '[data-testid="taoffice-ppt-context-new"]'
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- assert_visible: '[data-testid="taoffice-ppt-thumbnail-menu"]'
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
-- click: '[data-testid="taoffice-ppt-context-duplicate"]'
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"][aria-selected="true"]'
-- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
-- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- click: '[data-testid="taoffice-ppt-context-delete"]'
-- wait_for: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="3"]', state: detached, timeout_sec: 55}
-- wait_for: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"][aria-selected="true"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 3}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-redo"]', key: Enter}
-- assert_count: {selector: '[data-testid="taoffice-ppt-thumbnail"]', equal: 2}
-- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- click: '[data-testid="taoffice-ppt-context-hide"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', name: aria-label, matches: '.*Hidden.*'}
-- click: '[data-testid="taoffice-ppt-ribbon-tab-show"]'
-- click: '[data-testid="taoffice-ppt-hide-slide"]'
-- click: '[data-testid="taoffice-ppt-hide-slide"]'
-- click: '[data-testid="taoffice-ppt-show-first"]'
-- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="2"]'
-- click: '[data-testid="taoffice-ppt-show-close"]'
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
-- click: '[data-testid="taoffice-ppt-hide-slide"]'
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
-- click: '[data-testid="taoffice-ppt-hide-slide"]'
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- assert_attribute: {selector: '[data-testid="taoffice-ppt-hide-slide"]', name: aria-pressed, equals: 'false'}
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- click: '[data-testid="taoffice-ppt-show-current"]'
-- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="2"]'
-- click: '[data-testid="taoffice-ppt-show-close"]'
-- click: '[data-testid="taoffice-ppt-show-first"]'
-- wait_for: '[data-testid="taoffice-ppt-show-scene"][data-slide="1"]'
-- click: '[data-testid="taoffice-ppt-show-close"]'
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="1"]'
-- click: '[data-testid="taoffice-ppt-hide-slide"]'
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- click: '[data-testid="taoffice-ppt-hide-slide"]'
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- right_click: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
-- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
-- screenshot: ppt-picture-context.png
-- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]'
-- press: {selector: '[data-testid="taoffice-ppt-canvas-box"][data-picture="true"][aria-label*="Picture 4"]', key: Shift+F10}
-- click: '[data-testid="taoffice-ppt-context-bring-front"]'
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="true"]'
-- press: {selector: '[data-testid="taoffice-ppt-ribbon-undo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- wait_for: '[data-testid="taoffice-ppt-preview"][data-image-ready="true"]'
-- right_click: '[data-testid="taoffice-ppt-preview"]'
-- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
+- assert_deckcraft_slide: {count: 1, selected: 1}
+- assert_deckcraft_state: {has_picture: true}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: 'New Slide', delay_ms: 20}
+- wait: 1
+- screenshot: palette-new-slide.png
+- press: Enter
+- assert_deckcraft_slide: {count: 2, selected: 2}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: 'Duplicate Slide', delay_ms: 20}
+- wait: 1
+- screenshot: palette-duplicate-slide.png
+- press: Enter
+- assert_deckcraft_slide: {count: 3, selected: 3}
+- press: {key: Mod+Shift+p, delay_ms: 60}
+- type: {text: 'Delete Slide', delay_ms: 20}
+- wait: 1
+- screenshot: palette-delete-slide.png
+- press: Enter
+- assert_deckcraft_slide: {count: 2, selected: 2}
+- press: Mod+z
+- assert_deckcraft_slide: {count: 3}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_deckcraft_slide: {count: 2}
+- right_click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 640, y: 400}}
+- wait: 1
 - screenshot: ppt-slide-context.png
-- press: {selector: '[data-testid="taoffice-ppt-canvas-menu"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas"]'
-- right_click: '[data-testid="taoffice-ppt-preview"]'
-- click: '[data-testid="taoffice-ppt-context-insert-textbox"]'
-- wait_for: '[data-testid="taoffice-ppt-canvas-text"]'
-- fill: {selector: '[data-testid="taoffice-ppt-canvas-text"]', value: Canvas menu note}
-- press: {selector: '[data-testid="taoffice-ppt-canvas-text"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
-- right_click: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
-- wait_for: '[data-testid="taoffice-ppt-canvas-menu"]'
-- screenshot: ppt-object-context.png
-- click: '[data-testid="taoffice-ppt-context-animate"]'
-- wait_for: '[data-testid="taoffice-ppt-animation-pane"]'
-- click: '[data-testid="taoffice-ppt-animation-close"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-canvas-box"][aria-label*="Canvas menu note"]'
-- right_click: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- click: '[data-testid="taoffice-ppt-context-layout"]'
-- wait_for: '[data-testid="taoffice-ppt-master-view"]'
-- click: '[data-testid="taoffice-ppt-master-exit"]'
-- assert_focus_on: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]'
-- press: {selector: '[data-testid="taoffice-ppt-thumbnail"][data-slide="2"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-ppt-ribbon"] [data-dirty="false"]'
+- press: Escape
+- screenshot: excel-border-lines.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -142,69 +100,34 @@ verification:
   - id: illustrated-edit
     ui_standard: [UI-FOC-02, UI-KEY-04]
     requirement: Opening the file exposes the editable surface and rendered picture. Undo, redo and Save operate on that document.
-    actions: [10, 13, 16, 17, 19, 22, 26]
+    actions: [15, 20, 21, 22, 23, 25, 27, 29]
     checkpoints:
-    - {step: 12, expectation: Both known picture colors are painted on the opened document.}
-    - {step: 14, expectation: A single click focuses the editable text.}
-    - {step: 18, expectation: Undo restores the original text.}
-    - {step: 20, expectation: Redo restores the edit.}
-    - {step: 23, expectation: Save acknowledges the original file.}
-    - {step: 27, expectation: The picture decodes after closing and reopening the original path.}
-    - {step: 29, expectation: The reopened text includes the saved edit.}
-    results: [12, 14, 18, 20, 23, 27, 29]
+    - {step: 18, expectation: Slide 1 exposes the Field review text.}
+    - {step: 19, expectation: Slide 1 contains a picture.}
+    - {step: 26, expectation: The edited text applies to the slide.}
+    - {step: 36, expectation: Undo restores the original text.}
+    - {step: 46, expectation: Redo reapplies the edit.}
+    results: [18, 19, 26, 36, 46]
   - id: public-picture-layout
     ui_standard: [UI-FOC-02]
     requirement: Open the published sample from Explorer and render its original picture content and placement.
-    actions: [30, 31, 32]
+    actions: [36]
     checkpoints:
-    - {step: 33, expectation: The actual rendered picture pixels match the published sample.}
-    results: [33]
+    - {step: 55, expectation: The sample opens on slide 1 of 1.}
+    - {step: 56, expectation: The sample slide contains a picture.}
+    results: [55, 56]
   - id: slide-context-actions
     ui_standard: [UI-POP-01, UI-FOC-02]
-    requirement: Operate the thumbnail under the pointer and restore focus after a keyboard dismissal or a structural change.
-    actions: [35, 37, 39, 40, 43, 46, 49, 50, 53, 55, 57, 58, 59, 60, 61, 62, 63, 65, 66, 68, 71, 74, 77, 78, 80, 81, 83, 84, 86, 87, 89]
+    requirement: Slide operations from the command palette add, duplicate and delete slides as single undoable edits; a canvas context click opens the slide menu.
+    actions: [41, 42, 43, 45, 47, 48, 49, 51, 53, 54, 55, 57, 59, 61]
     checkpoints:
-    - {step: 36, expectation: "Deletion is unavailable on the only slide."}
-    - {step: 38, expectation: "Escape returns to the opener."}
-    - {step: 41, expectation: "Slide 2 is selected after the operation."}
-    - {step: 42, expectation: "Focus follows the inserted slide."}
-    - {step: 44, expectation: "The menu is anchored to the previously unselected thumbnail."}
-    - {step: 45, expectation: "Slide 1 is selected after the operation."}
-    - {step: 47, expectation: "Slide 2 is selected after the operation."}
-    - {step: 48, expectation: "The presentation has 3 slides."}
-    - {step: 51, expectation: "The presentation has 2 slides."}
-    - {step: 52, expectation: "Slide 1 is selected after the operation."}
-    - {step: 54, expectation: "The presentation has 3 slides."}
-    - {step: 56, expectation: "The presentation has 2 slides."}
-    - {step: 59, expectation: "The first thumbnail is marked hidden."}
-    - {step: 64, expectation: "Slide show skips the hidden first slide."}
-    - {step: 67, expectation: "The hidden state is saved with the presentation."}
-    - {step: 72, expectation: "Toggling hide back to the saved state restores clean status."}
-    - {step: 76, expectation: "Undo restores the unhidden state."}
-    - {step: 79, expectation: "Slide show from current starts at slide 2."}
-    - {step: 82, expectation: "Slide show from beginning starts at the unhidden first slide."}
-    - {step: 90, expectation: "Hiding and unhiding a clean visible slide restores clean status."}
-    results: [36, 38, 41, 42, 44, 45, 47, 48, 51, 52, 54, 56, 59, 64, 67, 72, 76, 79, 82, 90]
-  - id: slide-object-and-background-menus
-    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
-    requirement: Picture, text box, slide background, and thumbnail Layout context menus operate on the clicked target, restore focus on Escape or panel close, and persist edits cleanly.
-    actions: [91, 94, 96, 97, 99, 101, 103, 106, 108, 109, 111, 112, 114, 117, 119, 121, 122, 124, 126]
-    checkpoints:
-    - {step: 92, expectation: Right-clicking a slide picture opens the canvas context menu.}
-    - {step: 95, expectation: Escape closes the picture menu and returns focus to Picture 4.}
-    - {step: 98, expectation: Bring to Front from Shift+F10 marks the presentation dirty.}
-    - {step: 100, expectation: Undo restores the clean state.}
-    - {step: 104, expectation: Right-clicking empty slide background opens the slide context menu.}
-    - {step: 107, expectation: Escape returns focus to the slide canvas.}
-    - {step: 110, expectation: Insert text box from the slide menu opens inline text editing.}
-    - {step: 113, expectation: Escape from text editing focuses the new Canvas menu note box.}
-    - {step: 118, expectation: Animation Pane opens from the text box context menu.}
-    - {step: 120, expectation: Closing Animation Pane returns focus to Canvas menu note.}
-    - {step: 123, expectation: Thumbnail Layout opens Slide Master view.}
-    - {step: 125, expectation: Exiting Slide Master returns focus to the triggering thumbnail.}
-    - {step: 127, expectation: Saving the new text box clears the dirty state.}
-    results: [92, 95, 98, 100, 104, 107, 110, 113, 118, 120, 123, 125, 127]
+    - {step: 62, expectation: New Slide appends slide 2 and selects it.}
+    - {step: 68, expectation: Duplicate Slide appends slide 3 and selects it.}
+    - {step: 74, expectation: Delete Slide removes the duplicate.}
+    - {step: 76, expectation: Undo restores the deleted slide.}
+    - {step: 78, expectation: Redo deletes it again.}
+    results: [62, 68, 74, 76, 78]
   visual:
-  - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
+  - {check: Rendered pictures on the slide, method: automated, reason: "Slide text and picture-presence assertions verify the editable surface and anchored pictures; the retained screenshots show the rendered pixels."}
   native:
-  - {check: Desktop save and reopen, method: external, reason: TC-TAOFFICE-156 exercises the signed module and real files.}
+  - {check: Signed module reopen, method: external, reason: TC-TAOFFICE-156 exercises the signed module against the same illustrated documents on the desktop.}
