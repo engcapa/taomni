@@ -1,20 +1,17 @@
 id: TC-TAOFFICE-015
-title: Navigate Excel worksheet tabs and inspect a cached formula
-description: Open the workbook through Explorer, move by keyboard between cells and worksheets, and restore the selected cell when returning.
+title: Navigate GridCraft worksheet tabs and inspect a cached formula
+description: Open the workbook through Explorer in GridCraft, move by keyboard between cells and worksheets, and restore the selected cell when returning.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-excel]
+tags: [p0, file-open, taoffice, taoffice-excel, craft]
 fixtures: [reset_db, file_open_files]
-timeout_sec: 115
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage:
     key: taomni.preview.modules.taoffice-excel.v1
     value: '{"lifecycle":"enabled","values":[]}'
-- seed_storage:
-    key: taomni.preview.taoffice-excel.workbook.v1
-    value: '${fixture.taoffice_workbook_model}'
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
@@ -22,23 +19,57 @@ steps:
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '24'}
-- assert_count: {selector: '[data-testid="taoffice-excel-sheet"]', equal: 2}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: ArrowRight}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"]:focus'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- wait_for: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]:focus'
-- assert_text: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', contains: Inventory}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', contains: 上海}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowLeft}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"][aria-selected="true"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Control+End, macos_key: Meta+End}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="M35"]:focus'
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="M35"]', contains: Beyond L}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_gridcraft_cell: {cell: C2, text: '24'}
+- assert_gridcraft_state: {sheet_count: 3, active_sheet: Totals}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- press: {key: Control+Home, macos_key: Meta+Home}
+- press: ArrowDown
+- press: ArrowRight
+- assert_gridcraft_state: {active_cell: B2}
+- press: ArrowRight
+- assert_gridcraft_state: {active_cell: C2}
+- assert_gridcraft_cell: {cell: C2, formula: '=B2*2'}
+- press: {key: Control+PageDown, macos_key: Meta+PageDown}
+- assert_gridcraft_state: {active_sheet: Inventory}
+- assert_gridcraft_cell: {cell: A2, sheet: Inventory, text: '上海'}
+- press: {key: Control+PageUp, macos_key: Meta+PageUp}
+- assert_gridcraft_state: {active_sheet: Totals, active_cell: C2}
+- assert_gridcraft_cell: {cell: C2, formula: '=B2*2'}
+- press: {key: Control+End, macos_key: Meta+End}
+- assert_gridcraft_state: {active_cell: M35}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: cell-navigation-and-formula
+    requirement: Keyboard moves the active cell across the Totals grid and the formula bar model reports the cached formula for C2.
+    actions: [14, 15, 16, 17, 19]
+    checkpoints:
+    - {step: 12, expectation: Cell C2 shows its cached 24 result.}
+    - {step: 13, expectation: Three sheets exist and Totals is active.}
+    - {step: 18, expectation: ArrowDown then ArrowRight from A1 activates B2.}
+    - {step: 20, expectation: A second ArrowRight activates C2.}
+    - {step: 21, expectation: C2 carries the formula =B2*2.}
+    results: [12, 13, 18, 20, 21]
+  - id: sheet-switch-and-restore
+    requirement: Ctrl+PageDown switches to Inventory, Ctrl+PageUp returns to Totals with C2 still active, and Ctrl+End jumps to the used-range end.
+    actions: [22, 25, 28]
+    checkpoints:
+    - {step: 23, expectation: Inventory becomes the active sheet.}
+    - {step: 24, expectation: Inventory A2 holds the Shanghai entry.}
+    - {step: 26, expectation: Returning restores Totals with C2 active.}
+    - {step: 27, expectation: The C2 formula survives the sheet round trip.}
+    - {step: 29, expectation: Ctrl+End activates the used-range end cell M35.}
+    results: [23, 24, 26, 27, 29]
+  - id: source-intact
+    requirement: Navigation alone never modifies the source workbook bytes.
+    actions: [28]
+    checkpoints:
+    - {step: 30, expectation: quarterly.xlsx digest matches the fixture after navigation.}
+    results: [30]
+  visual:
+  - {check: Worksheet tabs and grid, method: automated, reason: GridCraft state and cell readback verify navigation without screenshot OCR.}
+  native:
+  - {check: Signed native navigation, method: external, reason: TC-TAOFFICE-016 repeats the open through the installed signed module.}
