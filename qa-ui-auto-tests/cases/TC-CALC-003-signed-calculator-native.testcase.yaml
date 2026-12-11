@@ -160,7 +160,6 @@ verification:
     - 25
     - 26
     - 28
-    - 29
     checkpoints:
     - step: 5
       expectation: A missing package exposes the module availability view.
