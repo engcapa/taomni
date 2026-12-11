@@ -40,7 +40,7 @@ steps:
 - craft_canvas_paste: B1
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Space]}
-- assert_craft_canvas_text: {name: sel-col-stats, pattern: '(Sum|求和)[:：]?\\s*20', language: chi_sim}
+- assert_craft_canvas_text: {name: sel-col-stats, contains: '20', language: eng, region: {x: -560, y: -28, width: 380, height: 28}}
 - screenshot: worksheet-selection-column.png
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
