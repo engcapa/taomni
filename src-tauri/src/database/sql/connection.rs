@@ -118,15 +118,23 @@ pub async fn exec_control_postgres(pool: &Pool<Postgres>, sql: &'static str) -> 
         .map_err(|e| format!("{sql} failed: {e}"))
 }
 
-pub async fn connect_mysql(
+/// Build the sqlx connection options for a Taomni MySQL session.
+///
+/// `MySqlConnectOptions::new()` defaults `timezone` to `+00:00`, so sqlx writes
+/// `SET time_zone='+00:00'` on every handshake (new connections and pool
+/// reconnects alike). That pins `@@session.time_zone` to UTC and makes
+/// `NOW()`/`CURRENT_TIMESTAMP` and `TIMESTAMP` columns disagree with the server
+/// and every other client. Disabling the write lets the session inherit the
+/// server's global time zone, matching the existing StarRocks behaviour.
+/// See issue #946.
+pub(super) fn mysql_connect_options(
     config: &DbConfig,
     password: Option<&str>,
-    active_schema: ActiveSchemaSlot,
-    tx: TxSlot,
-) -> Result<DbHandle, String> {
+) -> MySqlConnectOptions {
     let mut opts = MySqlConnectOptions::new()
         .host(&config.host)
-        .port(config.port);
+        .port(config.port)
+        .timezone(None);
     if let Some(user) = config.username.as_deref().filter(|u| !u.is_empty()) {
         opts = opts.username(user);
     }
@@ -136,11 +144,20 @@ pub async fn connect_mysql(
     if let Some(db) = config.database.as_deref().filter(|d| !d.is_empty()) {
         opts = opts.database(db);
     }
-    opts = opts.ssl_mode(if config.ssl {
+    opts.ssl_mode(if config.ssl {
         MySqlSslMode::Preferred
     } else {
         MySqlSslMode::Disabled
-    });
+    })
+}
+
+pub async fn connect_mysql(
+    config: &DbConfig,
+    password: Option<&str>,
+    active_schema: ActiveSchemaSlot,
+    tx: TxSlot,
+) -> Result<DbHandle, String> {
+    let opts = mysql_connect_options(config, password);
 
     let pool = MySqlPoolOptions::new()
         .max_connections(1)

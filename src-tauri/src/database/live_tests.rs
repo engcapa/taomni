@@ -64,3 +64,79 @@ async fn hologres_postgres_session_lists_schemas_and_executes_query() {
 
     pool.close().await;
 }
+
+/// Live MySQL regression for issue #946. sqlx pins the session time zone to
+/// `+00:00` unless the options disable it, which shifts `NOW()` and every
+/// `TIMESTAMP` column away from the server. The test compares a Taomni session
+/// with the server global value and repeats it after an explicit reconnect,
+/// because the bug also re-applied on reconnect.
+#[tokio::test]
+#[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
+async fn mysql_session_inherits_server_time_zone() {
+    let host = std::env::var("TAOMNI_TEST_MYSQL_HOST")
+        .expect("TAOMNI_TEST_MYSQL_HOST must contain the MySQL host");
+    let username = std::env::var("TAOMNI_TEST_MYSQL_USER")
+        .expect("TAOMNI_TEST_MYSQL_USER must contain the MySQL user");
+    let password = std::env::var("TAOMNI_TEST_MYSQL_PASSWORD")
+        .expect("TAOMNI_TEST_MYSQL_PASSWORD must contain the MySQL password");
+    let port = std::env::var("TAOMNI_TEST_MYSQL_PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(3306);
+    let database = std::env::var("TAOMNI_TEST_MYSQL_DATABASE")
+        .ok()
+        .filter(|value| !value.is_empty());
+    let config = DbConfig {
+        engine: "MySQL".into(),
+        host,
+        port,
+        username: Some(username),
+        password: Some(password),
+        database,
+        catalog: None,
+        ssl: false,
+        timeout_secs: Some(30),
+        http_port: None,
+        protocol: None,
+        presto_dialect: None,
+        db_index: None,
+        network_settings: None,
+    };
+
+    for attempt in ["initial", "reconnect"] {
+        let active_schema = sql::new_active_schema_slot(&config);
+        let handle = sql::connect_mysql(
+            &config,
+            config.password.as_deref(),
+            active_schema,
+            tx::TxState::shared(),
+        )
+        .await
+        .expect("MySQL connect should succeed");
+        let pool = match handle {
+            DbHandle::MySql(pool) => pool,
+            _ => unreachable!("MySQL config must create a MySql pool"),
+        };
+
+        let result = sql::execute_mysql(
+            &pool,
+            "SELECT @@global.time_zone, @@session.time_zone, @@system_time_zone",
+            &CancellationToken::new(),
+        )
+        .await
+        .expect("MySQL time zone query should succeed");
+        let row = result
+            .rows
+            .first()
+            .expect("time zone query must return a row");
+        let global = row[0].clone();
+        let session = row[1].clone();
+        let system = row[2].clone();
+        assert_eq!(
+            session, global,
+            "{attempt} connection: @@session.time_zone ({session:?}) must inherit \
+             @@global.time_zone ({global:?}), server system zone {system:?}"
+        );
+        pool.close().await;
+    }
+}
