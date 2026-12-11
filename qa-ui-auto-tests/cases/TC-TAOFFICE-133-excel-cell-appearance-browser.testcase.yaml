@@ -180,12 +180,12 @@ verification:
   - id: font-and-toggles
     ui_standard: [UI-FOC-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-LST-05]
     requirement: Font size, bold, italic, strikethrough, wrap and underline toggles apply to the focused cell, and vertical alignment follows the Home commands.
-    actions: [85, 86, 87, 88, 90, 91, 92, 86, 87, 88, 90, 91, 92, 94, 95, 96, 98, 99, 100, 101, 102, 106, 107, 108, 109, 111, 112, 113, 115, 116, 117, 118, 119, 121, 122, 123, 124]
+    actions: [85, 86, 87, 88, 90, 91, 92, 94, 96, 98, 100, 102, 104, 106, 107, 108, 111, 112, 113, 115, 116, 117, 121, 122, 123]
     checkpoints:
     - {step: 93, expectation: The font size dropdown sets 14pt on C2.}
-    - {step: 89, expectation: Bold toggles on.}
-    - {step: 93, expectation: Bold toggles back off.}
-    - {step: 97, expectation: Bold toggles on again.}
+    - {step: 95, expectation: Bold toggles on.}
+    - {step: 97, expectation: Bold toggles back off.}
+    - {step: 99, expectation: Bold toggles on again.}
     - {step: 101, expectation: Italic toggles on.}
     - {step: 103, expectation: Strikethrough toggles on.}
     - {step: 105, expectation: Undo removes only the strikethrough.}
@@ -193,7 +193,7 @@ verification:
     - {step: 114, expectation: Underline turns on.}
     - {step: 120, expectation: Top Align sets vertical top.}
     - {step: 125, expectation: Middle Align sets vertical center.}
-    results: [93, 89, 93, 97, 101, 103, 105, 110, 114, 120, 125]
+    results: [93, 95, 97, 99, 101, 103, 105, 110, 114, 120, 125]
   - id: selected-range-borders
     ui_standard: [UI-BTN-08, UI-FOC-02, UI-MNU-01, UI-MNU-02]
     requirement: The Borders menu applies the All Borders preset to the complete worksheet selection as one undoable edit.
