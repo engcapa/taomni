@@ -120,7 +120,8 @@ steps:
     xml:
     - {part: word/document.xml, xpath: './/w:body/w:p[1]', values: ["Planning notes RTF reviewed"]}
     - {part: word/document.xml, xpath: './/w:body/w:p[2]', values: ['Baseline plan & owners']}
-    - {part: word/document.xml, xpath: './/w:tbl/w:tr[2]/w:tc[2]', values: [Ready]}
+    - {part: word/document.xml, xpath: './/w:tbl/w:tr[last()]/w:tc[1]', values: [Pilot]}
+    - {part: word/document.xml, xpath: './/w:tbl/w:tr[last()]/w:tc[2]', values: [Ready]}
     - {part: word/document.xml, xpath: './/w:body/w:p[last()]', values: ['Keep the next page unchanged.']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-notes.rtf', sha256: '${fixture.taoffice_word_rtf_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'

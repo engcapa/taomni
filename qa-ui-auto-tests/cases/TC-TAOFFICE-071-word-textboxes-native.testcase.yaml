@@ -40,7 +40,8 @@ steps:
 - craft_canvas_keys: {keys: [Escape]}
 - click_craft_canvas_text: {name: word-return-body, contains: Planning notes}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-- click_craft_canvas_text: {name: word-header-enter, contains: Operations planning, action: double}
+# Inactive header text is dimmed. Anchor the double-click to the body heading below it.
+- click_craft_canvas_text: {name: word-header-enter, contains: Planning notes, action: double, offset: {dx: 0, dy: -43}}
 - click_craft_canvas_text: {name: word-header-textbox-select, contains: Header textbox note}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '页眉合同备注'
@@ -69,10 +70,13 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 325, y: 325}
 - craft_canvas_keys: {keys: [F10, q]}
-- craft_canvas_paste: view.onePage
+- craft_canvas_paste: view.zoom100
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-reopened-body-textbox, contains: '正文合同备注', language: chi_sim}
 - assert_craft_canvas_text: {name: word-reopened-header-textbox, contains: '页眉合同备注', language: chi_sim}
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: view.onePage
+- craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-reopened-separate-textbox, contains: Separate textbox note}
 - screenshot: word-native-textboxes.png
 - assert_no_runtime_errors: null
@@ -98,8 +102,8 @@ verification:
     - {step: 41, expectation: "Independent OOXML readback finds the updated body and header text boxes and preserves their anchor geometry, the separate box, the table and relationships."}
     - {step: 51, expectation: The reopened canvas renders the updated Chinese body text box.}
     - {step: 52, expectation: The reopened canvas renders the updated Chinese header text box.}
-    - {step: 53, expectation: The unrelated separate text box remains visible.}
-    results: [38, 40, 41, 51, 52, 53]
+    - {step: 56, expectation: The unrelated separate text box remains visible.}
+    results: [38, 40, 41, 51, 52, 56]
   visual:
   - {check: Body and header text boxes render after saving, method: automated, reason: OCR verifies all three text boxes on the reopened canvas and captures the page.}
   native:

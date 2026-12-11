@@ -98,7 +98,7 @@ steps:
 - craft_canvas_point: *first-thumbnail
 - craft_canvas_keys: {keys: [End]}
 - assert_craft_canvas_text: {name: separate-appendix-title, contains: Delivery appendix}
-- assert_craft_canvas_text: {name: reopened-standalone-textbox, contains: 实机交付文本框, language: chi_sim}
+- assert_craft_canvas_text: {name: reopened-standalone-textbox, contains: 实机交付文本, language: chi_sim}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed

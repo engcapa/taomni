@@ -6,10 +6,9 @@ import re
 import subprocess
 import time
 
+from .craft_menu_input import _visible_selector
 from .office_frame_input import frame
 from .steps import StepError
-
-SELECTOR = '[data-testid="taoffice-craft"] iframe'
 
 
 def verify(ctx, app):
@@ -18,11 +17,12 @@ def verify(ctx, app):
     if getattr(ctx, "dry_run", False):
         return "dry-run ribbon collapse and expand"
     session = ctx.session
-    box = session.execute(f"""const r=document.querySelector('{SELECTOR}').getBoundingClientRect();
+    selector = _visible_selector(session)
+    box = session.execute(f"""const r=document.querySelector('{selector}').getBoundingClientRect();
         return {{x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight}}""")
     if platform.system() == "Darwin":
         from .office_macos import OfficeWindow
-        owner = OfficeWindow(ctx, SELECTOR)
+        owner = OfficeWindow(ctx, selector)
         activate = owner.input
     else:
         from native_pointer import click_viewport_point
@@ -44,7 +44,7 @@ def verify(ctx, app):
             text = subprocess.check_output(["tesseract", str(png.with_suffix(".strip.png")), "stdout", "-l", "eng",
                                             "--psm", "11"], text=True, encoding="utf-8", timeout=15)
             return {"labels": sorted(set(re.findall(r"[A-Za-z]{4,}", text.casefold())))}
-        with frame(session, SELECTOR):
+        with frame(session, selector):
             session.execute(f"""window.__qaRibbonLayout=null;
                 window.{app}.uiInspect().then(s=>window.__qaRibbonLayout={{
                     collapsed:s.ui.ribbonCollapsed ?? s.ui.ribbon_collapsed,
