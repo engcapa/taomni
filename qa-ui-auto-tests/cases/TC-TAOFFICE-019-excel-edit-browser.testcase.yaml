@@ -29,7 +29,7 @@ steps:
 - click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
 - press: {key: Control+Home, macos_key: Meta+Home}
 - assert_gridcraft_state: {active_cell: A1}
-- press: F2
+- press: {key: F2, delay_ms: 500}
 - type: 'X'
 - press: Escape
 - assert_gridcraft_state: {active_cell: A1, dirty: false}
@@ -37,13 +37,13 @@ steps:
 - press: ArrowDown
 - press: ArrowRight
 - assert_gridcraft_state: {active_cell: B2}
-- press: F2
+- press: {key: F2, delay_ms: 500}
 - press: Control+a
 - type: '17'
 - press: Escape
 - assert_gridcraft_cell: {cell: B2, text: '12'}
 - assert_gridcraft_state: {dirty: false}
-- press: F2
+- press: {key: F2, delay_ms: 500}
 - press: Control+a
 - type: '15.5'
 - press: Enter
@@ -62,7 +62,7 @@ steps:
 - press: {key: Control+Home, macos_key: Meta+Home}
 - press: ArrowDown
 - assert_gridcraft_state: {active_cell: A2}
-- press: F2
+- press: {key: F2, delay_ms: 500}
 - compose_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
     text: 审阅
@@ -72,7 +72,7 @@ steps:
 - assert_gridcraft_cell: {cell: A2, text: Keyboard}
 - press: ArrowRight
 - assert_gridcraft_state: {active_cell: B2}
-- press: F2
+- press: {key: F2, delay_ms: 500}
 - press: Control+a
 - type: '17'
 - press: Enter
@@ -84,12 +84,12 @@ steps:
 - press: ArrowRight
 - press: ArrowRight
 - assert_gridcraft_state: {active_cell: C2}
-- press: F2
+- press: {key: F2, delay_ms: 500}
 - press: Control+a
 - type: '=B2*9'
 - press: Escape
 - assert_gridcraft_cell: {cell: C2, text: '34', value: 34, formula: '=B2*2'}
-- press: F2
+- press: {key: F2, delay_ms: 500}
 - press: Control+a
 - type: '=B2*3'
 - press: Enter

@@ -94,7 +94,7 @@ steps:
 - type: Totals!C2
 - press: Enter
 - assert_gridcraft_state: {active_cell: C2}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: f
 - press: s
@@ -103,19 +103,19 @@ steps:
 - press: Enter
 - wait: 1
 - assert_gridcraft_cell: {cell: C2, style: {font.size: 14}}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: '1'
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: '1'
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: false}}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: '1'
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: '2'
 - assert_gridcraft_cell: {cell: C2, style: {font.italic: true}}
@@ -123,22 +123,22 @@ steps:
 - assert_gridcraft_cell: {cell: C2, style: {font.strike: true}}
 - press: {key: Control+z, macos_key: Meta+z}
 - assert_gridcraft_cell: {cell: C2, style: {font.strike: false}}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: w
 - press: w
 - assert_gridcraft_cell: {cell: C2, style: {align.wrap: true}}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: '3'
 - assert_gridcraft_cell: {cell: C2, style: {font.underline: Single}}
 - screenshot: excel-cell-appearance.png
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: a
 - press: t
 - assert_gridcraft_cell: {cell: C2, style: {align.v: Top}}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: a
 - press: m
@@ -151,7 +151,7 @@ steps:
 - press: Shift+ArrowRight
 - press: Shift+ArrowDown
 - assert_gridcraft_state: {selection: B2:C3}
-- press: F10
+- press: {key: F10, delay_ms: 400}
 - press: h
 - press: b
 - press: a
