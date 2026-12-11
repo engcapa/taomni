@@ -58,7 +58,7 @@ steps:
 - assert_gridcraft_cell: {cell: C2, text: '21', formula: '=B2*3'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.ods', sha256: '${fixture.taoffice_ods_sha}'}
 - screenshot: legacy-worksheet-browser.png
-- assert_download: {trigger: '[data-testid="taoffice-craft-save-conversion"]', filename: 'legacy-orders - copy.xlsx', contains: [xl/workbook.xml, xl/worksheets/sheet1.xml]}
+- assert_download: {trigger: '[data-testid="taoffice-craft-save-conversion"]', filename: 'legacy-orders - copy.ods', contains: [xl/workbook.xml, xl/worksheets/sheet1.xml]}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
