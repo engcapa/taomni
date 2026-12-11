@@ -71,7 +71,8 @@ steps:
 - hover: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Export as"'
 - click: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text=/^VSDX/'
 - eval_readonly:
-    expression: document.querySelector('dialog[open] select')?.value === "vsdx"
+    expression: document.querySelector('[data-testid\u003d"taoffice-drawio-save-format"]')?.value === "vsdx"
+    timeout_sec: 8
 - press: Escape
 - assert_focus_on: '[data-testid="taoffice-drawio-canvas"]'
 - click: {selector: '[data-testid="taoffice-drawio-canvas"]', position: {x: 33, y: 195}}

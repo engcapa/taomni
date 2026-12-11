@@ -27,7 +27,7 @@ steps:
 - assert_visible: '[data-testid="taoffice-craft-failed"]'
 - assert_text: {selector: '[data-testid="taoffice-craft-status"]', contains: timed out}
 - press: {selector: '[data-testid="taoffice-craft-retry"]', key: Enter}
-- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe >> internal:control=enter-frame >> canvas', timeout_sec: 75}
 - assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & owners'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-notes.docx', sha256: '${fixture.taoffice_word_sha}'}
 - assert_no_runtime_errors: null
