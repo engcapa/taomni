@@ -69,6 +69,9 @@ verification:
     actions: [25, 26, 30]
     results: [27, 28, 29, 31]
     checkpoints:
+    - {step: 27, expectation: The new terminal is active.}
+    - {step: 28, expectation: The collapsed rail remains visible.}
+    - {step: 29, expectation: The expanded sidebar is hidden.}
     - {step: 31, expectation: The Sessions rail opens the sidebar again.}
   - id: R1
     requirement: Five primary modes have the requested order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,

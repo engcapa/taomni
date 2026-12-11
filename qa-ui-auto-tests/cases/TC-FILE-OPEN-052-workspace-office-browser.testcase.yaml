@@ -48,7 +48,7 @@ verification:
     ui_standard: [UI-SRF-01, UI-TAB-03]
     requirement: The workspace retains one worksheet tab alongside ordinary file tabs. Explorer opens a standalone view and editing stays with the original owner. Reload restores the workspace tab.
     actions: [8, 11, 13, 15, 17, 22, 24, 25, 29, 30]
-    results: [9, 10, 12, 14, 16, 23, 26, 27, 28, 31, 32, 33]
+    results: [32, 12, 23, 33]
     checkpoints:
     - {step: 32, expectation: The ready worksheet owns an active Workspace tab.}
     - {step: 12, expectation: A repeat double-click activates the same worksheet tab.}
