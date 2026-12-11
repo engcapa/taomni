@@ -75,9 +75,9 @@ steps:
 - assert_craft_canvas_text: {name: reopened-delivery-appendix, contains: Delivery appendix}
 - assert_craft_canvas_text: {name: reopened-speaker-notes, contains: speaker notes}
 - screenshot: saved-independent-slide.png
-- craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: deckcraft-insert-tab, contains: Insert, region: {x: 0, y: 24, width: 130, height: 180}}
-- click_craft_canvas_text: {name: deckcraft-text-box, contains: Text Box, region: {x: -560, y: 32, width: 560, height: 110}}
+- craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
+- craft_canvas_paste: Text Box
+- craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_paste: 实机交付文本框
 - craft_canvas_keys: {keys: [Escape]}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
@@ -129,7 +129,7 @@ verification:
     results: [40, 42, 43, 48, 51, 52]
   - id: reopen-canvas-text-box
     ui_standard: [UI-FOC-02, UI-KEY-04, UI-FBK-02]
-    requirement: The ribbon enters text editing for a new shape. The original title and the new box are both saved and reopened.
+    requirement: Text Box in the command palette starts editing a new shape. The original title and the new box are both saved and reopened.
     actions: [54, 55, 56, 57, 58, 60, 65, 68]
     checkpoints:
     - {step: 59, expectation: Escape keeps focus within the editor.}

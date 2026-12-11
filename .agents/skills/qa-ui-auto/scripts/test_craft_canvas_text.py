@@ -28,15 +28,15 @@ class CraftCanvasTextTests(unittest.TestCase):
         ])
         self.assertEqual(craft_canvas_text.text_center(tsv, "Slide Show"), (170.0, 50.0))
 
-    def test_text_center_joins_split_cjk_character_tokens(self) -> None:
+    def test_text_center_joins_split_cjk_tokens_with_ocr_quotes(self) -> None:
         tsv = "\n".join([
             "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
-            "5\t1\t1\t1\t1\t1\t40\t80\t16\t18\t92\t关",
+            "5\t1\t1\t1\t1\t1\t40\t80\t16\t18\t92\t“关",
             "5\t1\t1\t1\t1\t2\t58\t80\t16\t18\t92\t闭",
             "5\t1\t1\t1\t1\t3\t76\t80\t16\t18\t92\t母",
             "5\t1\t1\t1\t1\t4\t94\t80\t16\t18\t92\t版",
             "5\t1\t1\t1\t1\t5\t112\t80\t16\t18\t92\t视",
-            "5\t1\t1\t1\t1\t6\t130\t80\t16\t18\t92\t图",
+            "5\t1\t1\t1\t1\t6\t130\t80\t16\t18\t92\t图”",
         ])
         self.assertEqual(craft_canvas_text.text_center(tsv, "关闭母版视图"), (93.0, 89.0))
 
@@ -85,11 +85,11 @@ class CraftCanvasTextTests(unittest.TestCase):
             ctx.session.screenshot.side_effect = lambda p: Image.new("RGB", (800, 600), color=(213, 226, 245)).save(p)
             empty_tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
             hit_tsv = empty_tsv + "5\t1\t1\t1\t1\t1\t400\t200\t80\t20\t95\tRowan\n"
-            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", side_effect=[empty_tsv, empty_tsv, hit_tsv]) as run_ocr, \
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", side_effect=[empty_tsv, empty_tsv, empty_tsv, hit_tsv]) as run_ocr, \
                  patch("qa_ui_auto.craft_canvas_input.point") as click_point:
                 result = craft_canvas_text.click(ctx, {"name": "original-contact", "contains": "Rowan"})
             self.assertIn("Rowan", result)
-            self.assertEqual(run_ocr.call_count, 3)
+            self.assertEqual(run_ocr.call_count, 4)
             self.assertTrue(run_ocr.call_args.args[0][1].endswith(".ink.png"))
             self.assertEqual(run_ocr.call_args.args[0][6], "3")
             click_point.assert_called_once_with(ctx, {"x": 220, "y": 105})
@@ -160,11 +160,11 @@ class CraftCanvasTextTests(unittest.TestCase):
                 "width": 800, "height": 600,
             }
             ctx.session.screenshot.side_effect = lambda path: Image.new("RGB", (800, 600), (213, 226, 245)).save(path)
-            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", side_effect=["Contact\n", "Protected contact\n"]) as ocr, \
+            with patch("qa_ui_auto.craft_canvas_text.subprocess.check_output", side_effect=["Contact\n"] * 3 + ["Protected contact\n"]) as ocr, \
                  patch("qa_ui_auto.craft_canvas_input.point") as pointer:
                 result = craft_canvas_text.verify(ctx, {"name": "reopened-form", "contains": "Protected contact"})
             self.assertIn("Protected contact", result)
-            self.assertEqual(ocr.call_count, 2)
+            self.assertEqual(ocr.call_count, 4)
             self.assertTrue(ocr.call_args.args[0][1].endswith(".ink.png"))
             self.assertEqual((case_dir / "reopened-form.txt").read_text(encoding="utf-8"), "Protected contact\n")
             pointer.assert_not_called()

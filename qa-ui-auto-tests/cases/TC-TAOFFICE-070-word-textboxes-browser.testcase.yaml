@@ -26,7 +26,7 @@ steps:
 - wait: 1
 - type: {text: view.onePage, delay_ms: 40}
 - press: Enter
-- wait: 1
+- set_viewport: {width: 1440, height: 1200}
 - press: F10
 - press: q
 - wait: 1
