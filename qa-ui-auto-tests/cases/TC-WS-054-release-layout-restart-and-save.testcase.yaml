@@ -7,7 +7,8 @@ description: 'Runs toolbar layouts through production controls and real editor/s
   save; preserves the LSP-decoration selection regression without retrying or replaying input. On X11, cold restart uses the verified QA owner''s normal
   window-manager close request, requires its exact native surface to disappear and app/storage processes to exit, and does not treat an empty WebDriver
   HTTP 500 as proof of closure. File-open migration: this IDE pane/layout lifecycle regression explicitly associates .md/.txt with Code Workspace. New viewer
-  defaults are tested separately by TC-FILE-OPEN-001..006; all original pane/content/PTY/save assertions are retained.'
+  defaults are tested separately by TC-FILE-OPEN-001..006; all original pane/content/PTY/save assertions are retained. Disable Notepad and Explorer
+  recovery in the isolated case profile so a previous WKWebView case cannot add an unrelated tab to the exit dialog.'
 modes:
 - native
 covers:
@@ -43,6 +44,12 @@ steps:
 - seed_storage:
     key: taomni.fileOpen.preferences.v1
     value: '{"associations":{"md":"workspace","txt":"workspace"}}'
+- seed_storage:
+    key: taomni.notepad.preferences.v1
+    value: '{"restoreSessionOnStartup":false}'
+- seed_storage:
+    key: taomni.explorer.restoreTabs.v1
+    value: 'false'
 - reload_window: null
 - wait_for: '[data-testid="nav-mode-workspaces"]'
 - click: '[data-testid="nav-mode-workspaces"]'
@@ -409,289 +416,289 @@ verification:
   - id: R1
     requirement: Release toolbar Grid/Split/Single works on four real files and saving writes the exact draft bytes.
     actions:
-    - 19
-    - 20
-    - 25
-    - 26
-    - 31
-    - 32
-    - 36
-    - 37
-    - 38
-    - 39
-    checkpoints:
-    - step: 21
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 22
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
-    - step: 23
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
-    - step: 24
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
-    - step: 27
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 28
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
-    - step: 29
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
-    - step: 30
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:README.md"]}}'
-    - step: 33
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 34
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
-    - step: 35
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 40
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
-    - step: 41
-      expectation: '{"assert_no_runtime_errors": null}'
-    results:
     - 21
     - 22
-    - 23
-    - 24
     - 27
     - 28
-    - 29
-    - 30
     - 33
     - 34
-    - 35
+    - 38
+    - 39
     - 40
     - 41
+    checkpoints:
+    - step: 23
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 24
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
+    - step: 25
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
+    - step: 26
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:Draft2.txt", "root:root-1:README.md", "root:root-1:Draft10.txt"]}}'
+    - step: 29
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 30
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
+    - step: 31
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
+    - step: 32
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:src/index.ts", "root:root-1:README.md"]}}'
+    - step: 35
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 36
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
+    - step: 37
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 42
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
+    - step: 43
+      expectation: '{"assert_no_runtime_errors": null}'
+    results:
+    - 23
+    - 24
+    - 25
+    - 26
+    - 29
+    - 30
+    - 31
+    - 32
+    - 35
+    - 36
+    - 37
+    - 42
+    - 43
   - id: R3
     requirement: Four consecutive narrow/wide cycles of sidebar and Documentation width changes while replacing and saving text preserve exact editor/disk
       bytes without ResizeObserver or other runtime errors.
     actions:
-    - 42
-    - 43
     - 44
     - 45
     - 46
-    - 66
-    - 67
+    - 47
+    - 48
     - 68
     - 69
     - 70
-    - 73
-    - 74
+    - 71
+    - 72
     - 75
     - 76
     - 77
-    - 81
-    - 82
+    - 78
+    - 79
     - 83
     - 84
     - 85
-    - 88
-    - 89
+    - 86
+    - 87
     - 90
     - 91
     - 92
-    - 96
-    - 97
+    - 93
+    - 94
     - 98
     - 99
     - 100
-    - 103
-    - 104
+    - 101
+    - 102
     - 105
     - 106
     - 107
-    - 111
-    - 112
+    - 108
+    - 109
     - 113
     - 114
     - 115
-    checkpoints:
-    - step: 47
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 48
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
-    - step: 65
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 71
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
-    - step: 72
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 78
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 2 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 79
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "cd1ce269962d4c655e3dbc2dcf3e7feaf5d887cddc8ba31d18915a7096d8f1d1"}}'
-    - step: 80
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 86
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
-    - step: 87
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 93
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 94
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
-    - step: 95
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 101
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
-    - step: 102
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 108
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 2 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 109
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "cd1ce269962d4c655e3dbc2dcf3e7feaf5d887cddc8ba31d18915a7096d8f1d1"}}'
-    - step: 110
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 116
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
-    - step: 117
-      expectation: '{"assert_no_runtime_errors": null}'
-    results:
-    - 47
-    - 48
-    - 65
-    - 71
-    - 72
-    - 78
-    - 79
-    - 80
-    - 86
-    - 87
-    - 93
-    - 94
-    - 95
-    - 101
-    - 102
-    - 108
-    - 109
-    - 110
     - 116
     - 117
+    checkpoints:
+    - step: 49
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 50
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
+    - step: 67
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 73
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
+    - step: 74
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 80
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 2 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 81
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "cd1ce269962d4c655e3dbc2dcf3e7feaf5d887cddc8ba31d18915a7096d8f1d1"}}'
+    - step: 82
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 88
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
+    - step: 89
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 95
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 96
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
+    - step: 97
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 103
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
+    - step: 104
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 110
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 2 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 111
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "cd1ce269962d4c655e3dbc2dcf3e7feaf5d887cddc8ba31d18915a7096d8f1d1"}}'
+    - step: 112
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 118
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
+    - step: 119
+      expectation: '{"assert_no_runtime_errors": null}'
+    results:
+    - 49
+    - 50
+    - 67
+    - 73
+    - 74
+    - 80
+    - 81
+    - 82
+    - 88
+    - 89
+    - 95
+    - 96
+    - 97
+    - 103
+    - 104
+    - 110
+    - 111
+    - 112
+    - 118
+    - 119
   - id: R2
     requirement: Cold restart restores all file tabs and reapplying Grid/Split keeps the saved content and disk checksum.
     actions:
-    - 118
     - 120
-    - 124
-    - 125
-    - 130
-    - 131
-    - 136
-    - 137
-    - 141
-    checkpoints:
-    - step: 122
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-tab\"]", "equal": 4}}'
-    - step: 123
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 126
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 127
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
-    - step: 128
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
-    - step: 129
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft10.txt", "root:root-1:Draft2.txt", "root:root-1:src/index.ts"]}}'
-    - step: 132
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 133
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
-    - step: 134
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
-    - step: 135
-      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
-        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt"]}}'
-    - step: 138
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 139
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
-    - step: 140
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
-    - step: 142
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "QA_RELEASE_CANVAS_SAVED"}}'
-    - step: 143
-      expectation: '{"assert_no_runtime_errors": null}'
-    - step: 144
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
-    results:
     - 122
-    - 123
     - 126
     - 127
-    - 128
-    - 129
     - 132
     - 133
-    - 134
-    - 135
     - 138
     - 139
-    - 140
-    - 142
     - 143
+    checkpoints:
+    - step: 124
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-tab\"]", "equal": 4}}'
+    - step: 125
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 128
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 129
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "grid"}}'
+    - step: 130
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 4}}'
+    - step: 131
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft10.txt", "root:root-1:Draft2.txt", "root:root-1:src/index.ts"]}}'
+    - step: 134
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 135
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "split"}}'
+    - step: 136
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 2}}'
+    - step: 137
+      expectation: '{"assert_items": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"] [data-editor-tab-key][data-active=\"true\"]",
+        "attribute": "data-editor-tab-key", "equals": ["root:root-1:README.md", "root:root-1:Draft2.txt"]}}'
+    - step: 140
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 141
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"workspace-canvas-panes\"]", "name": "data-layout", "equals": "single"}}'
+    - step: 142
+      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-file-editor\"] [data-testid=\"code-workspace-editor-pane\"]", "equal": 1}}'
+    - step: 144
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "QA_RELEASE_CANVAS_SAVED"}}'
+    - step: 145
+      expectation: '{"assert_no_runtime_errors": null}'
+    - step: 146
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "2686497ac79d66b9c2d8932067753d7452c411ff5faff19c8ffd85479471966b"}}'
+    results:
+    - 124
+    - 125
+    - 128
+    - 129
+    - 130
+    - 131
+    - 134
+    - 135
+    - 136
+    - 137
+    - 140
+    - 141
+    - 142
     - 144
+    - 145
+    - 146
   - id: R4
     requirement: After a width change and exact wide save, a separate non-adjacent one-character edit has exact undo/redo, dirty state and unchanged saved
       disk bytes; undo again restores the saved wide content.
     actions:
-    - 49
-    - 50
-    - 53
-    - 57
-    - 61
-    checkpoints:
-    - step: 51
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "!Workspace resize and save 1 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 52
-      expectation: '{"wait_for": "[data-testid=\"workspace-file-editor\"][data-dirty=\"true\"]"}'
-    - step: 54
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 55
-      expectation: '{"wait_for": {"selector": "[data-testid=\"workspace-file-editor\"][data-dirty]", "state": "detached"}}'
-    - step: 56
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
-    - step: 58
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "!Workspace resize and save 1 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 59
-      expectation: '{"wait_for": "[data-testid=\"workspace-file-editor\"][data-dirty=\"true\"]"}'
-    - step: 60
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
-    - step: 62
-      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
-        wide document content wide document content wide document content wide document content wide document content wide document content wide document
-        content wide document content"}}'
-    - step: 63
-      expectation: '{"wait_for": {"selector": "[data-testid=\"workspace-file-editor\"][data-dirty]", "state": "detached"}}'
-    - step: 64
-      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
-    results:
     - 51
     - 52
-    - 54
     - 55
-    - 56
-    - 58
     - 59
-    - 60
-    - 62
     - 63
+    checkpoints:
+    - step: 53
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "!Workspace resize and save 1 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 54
+      expectation: '{"wait_for": "[data-testid=\"workspace-file-editor\"][data-dirty=\"true\"]"}'
+    - step: 56
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 57
+      expectation: '{"wait_for": {"selector": "[data-testid=\"workspace-file-editor\"][data-dirty]", "state": "detached"}}'
+    - step: 58
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
+    - step: 60
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "!Workspace resize and save 1 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 61
+      expectation: '{"wait_for": "[data-testid=\"workspace-file-editor\"][data-dirty=\"true\"]"}'
+    - step: 62
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
+    - step: 64
+      expectation: '{"assert_text_equals": {"selector": "[data-testid=\"workspace-file-editor\"] .cm-content", "equals": "Workspace resize and save 1 -
+        wide document content wide document content wide document content wide document content wide document content wide document content wide document
+        content wide document content"}}'
+    - step: 65
+      expectation: '{"wait_for": {"selector": "[data-testid=\"workspace-file-editor\"][data-dirty]", "state": "detached"}}'
+    - step: 66
+      expectation: '{"assert_file_sha256": {"path": "${fixture.platform_workspace_root}/README.md", "equals": "c136116a215b155a15dd56886f7f44953b2fdaeef0bb56fc2242b39df5330bb9"}}'
+    results:
+    - 53
+    - 54
+    - 56
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
     - 64
+    - 65
+    - 66
   visual:
   - check: Pane topology, selected files and preserved editor content
     method: automated
