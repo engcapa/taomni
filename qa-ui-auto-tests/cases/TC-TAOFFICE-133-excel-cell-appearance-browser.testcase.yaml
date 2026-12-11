@@ -1,30 +1,11 @@
 id: TC-TAOFFICE-133
 title: Format an Excel range from the Home ribbon using the keyboard
 description: Align and color a numeric and formula range, toggle font attributes, and apply border presets with undo and redo.
-modes:
-- browser
-covers:
-- F-FILEOPEN-1
-tags:
-- file-open
-- taoffice
-- taoffice-excel
-- craft
-fixtures:
-- reset_db
-- file_open_files
-ui_standard:
-- UI-BTN-03
-- UI-BTN-08
-- UI-BTN-09
-- UI-FOC-02
-- UI-KEY-02
-- UI-KEY-03
-- UI-KEY-05
-- UI-KEY-06
-- UI-LST-05
-- UI-MNU-01
-- UI-MNU-02
+modes: [browser]
+covers: [F-FILEOPEN-1]
+tags: [file-open, taoffice, taoffice-excel, craft]
+fixtures: [reset_db, file_open_files]
+ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-FOC-02, UI-KEY-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-LST-05, UI-MNU-01, UI-MNU-02]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -35,48 +16,27 @@ steps:
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press:
-    selector: '[data-testid="explorer-tab"][data-active="true"]'
-    key: Control+l
-    macos_key: Meta+l
-- fill:
-    selector: '[data-testid="explorer-address"]'
-    value: ${fixture.file_open_root}
-- press:
-    selector: '[data-testid="explorer-address"]'
-    key: Enter
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
-    timeout_sec: 75
-- click:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-    position:
-      x: 80
-      y: 210
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
 - press: Mod+g
 - wait: 1
 - press: Control+a
 - type: Totals!B2
 - press: Enter
-- assert_gridcraft_state:
-    active_cell: B2
+- assert_gridcraft_state: {active_cell: B2}
 - press: Shift+ArrowRight
-- assert_gridcraft_state:
-    selection: B2:C2
+- assert_gridcraft_state: {selection: B2:C2}
 - press: F10
 - press: h
 - press: a
 - press: c
-- assert_gridcraft_cell:
-    cell: B2
-    style:
-      align.h: Center
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      align.h: Center
+- assert_gridcraft_cell: {cell: B2, style: {align.h: Center}}
+- assert_gridcraft_cell: {cell: C2, style: {align.h: Center}}
 - press: F10
 - press: h
 - press: h
@@ -97,18 +57,8 @@ steps:
 - wait: 1
 - press: Enter
 - wait: 1
-- assert_gridcraft_cell:
-    cell: B2
-    style:
-      fill.pattern: Solid
-      fill.fg:
-        Rgb: 16711680
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      fill.pattern: Solid
-      fill.fg:
-        Rgb: 16711680
+- assert_gridcraft_cell: {cell: B2, style: {fill.pattern: Solid, fill.fg: {Rgb: 16711680}}}
+- assert_gridcraft_cell: {cell: C2, style: {fill.pattern: Solid, fill.fg: {Rgb: 16711680}}}
 - press: F10
 - press: h
 - press: f
@@ -130,47 +80,21 @@ steps:
 - wait: 1
 - press: Enter
 - wait: 1
-- assert_gridcraft_cell:
-    cell: B2
-    style:
-      font.color:
-        Rgb: 16711680
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.color:
-        Rgb: 16711680
-- assert_gridcraft_cell:
-    cell: C2
-    text: '24'
-- assert_gridcraft_cell:
-    cell: B3
-    text: '8'
-- press:
-    key: Control+z
-    macos_key: Meta+z
-- assert_gridcraft_cell:
-    cell: B2
-    style:
-      font.color: Auto
-- press:
-    key: Control+Shift+z
-    macos_key: Meta+Shift+z
-- assert_gridcraft_cell:
-    cell: B2
-    style:
-      font.color:
-        Rgb: 16711680
+- assert_gridcraft_cell: {cell: B2, style: {font.color: {Rgb: 16711680}}}
+- assert_gridcraft_cell: {cell: C2, style: {font.color: {Rgb: 16711680}}}
+- assert_gridcraft_cell: {cell: C2, text: '24'}
+- assert_gridcraft_cell: {cell: B3, text: '8'}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: B2, style: {font.color: Auto}}
+- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
+- assert_gridcraft_cell: {cell: B2, style: {font.color: {Rgb: 16711680}}}
 - press: Mod+g
 - wait: 1
 - press: Control+a
 - type: Totals!C2
 - press: Enter
-- assert_gridcraft_state:
-    active_cell: C2
-- press:
-    key: F10
-    delay_ms: 400
+- assert_gridcraft_state: {active_cell: C2}
+- press: F10
 - press: h
 - press: f
 - press: s
@@ -178,101 +102,47 @@ steps:
 - type: '14'
 - press: Enter
 - wait: 1
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.size: 14
-- press: Mod+g
-- wait: 1
-- press: Control+a
-- type: Totals!C2
-- press: Enter
-- press:
-    key: Control+b
-    macos_key: Meta+b
-    delay_ms: 300
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.bold: true
-- press:
-    key: Control+b
-    macos_key: Meta+b
-    delay_ms: 300
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.bold: false
-- press:
-    key: Control+b
-    macos_key: Meta+b
-    delay_ms: 300
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.bold: true
-- press:
-    key: Control+i
-    macos_key: Meta+i
-    delay_ms: 300
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.italic: true
-- press:
-    key: Control+5
-    macos_key: Control+5
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.strike: true
-- press:
-    key: Control+z
-    macos_key: Meta+z
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.strike: false
-- press:
-    key: F10
-    delay_ms: 400
+- assert_gridcraft_cell: {cell: C2, style: {font.size: 14}}
+- press: F10
+- press: h
+- press: '1'
+- assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
+- press: F10
+- press: h
+- press: '1'
+- assert_gridcraft_cell: {cell: C2, style: {font.bold: false}}
+- press: F10
+- press: h
+- press: '1'
+- assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
+- press: F10
+- press: h
+- press: '2'
+- assert_gridcraft_cell: {cell: C2, style: {font.italic: true}}
+- press: {key: Control+5, macos_key: Meta+5}
+- assert_gridcraft_cell: {cell: C2, style: {font.strike: true}}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: C2, style: {font.strike: false}}
+- press: F10
 - press: h
 - press: w
 - press: w
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      align.wrap: true
-- press:
-    key: F10
-    delay_ms: 400
+- assert_gridcraft_cell: {cell: C2, style: {align.wrap: true}}
+- press: F10
 - press: h
 - press: '3'
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      font.underline: Single
+- assert_gridcraft_cell: {cell: C2, style: {font.underline: Single}}
 - screenshot: excel-cell-appearance.png
-- press:
-    key: F10
-    delay_ms: 400
+- press: F10
 - press: h
 - press: a
 - press: t
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      align.v: Top
-- press:
-    key: F10
-    delay_ms: 400
+- assert_gridcraft_cell: {cell: C2, style: {align.v: Top}}
+- press: F10
 - press: h
 - press: a
 - press: m
-- assert_gridcraft_cell:
-    cell: C2
-    style:
-      align.v: Center
+- assert_gridcraft_cell: {cell: C2, style: {align.v: Center}}
 - press: Mod+g
 - wait: 1
 - press: Control+a
@@ -280,222 +150,76 @@ steps:
 - press: Enter
 - press: Shift+ArrowRight
 - press: Shift+ArrowDown
-- assert_gridcraft_state:
-    selection: B2:C3
-- press:
-    key: F10
-    delay_ms: 400
+- assert_gridcraft_state: {selection: B2:C3}
+- press: F10
 - press: h
 - press: b
 - press: a
-- assert_gridcraft_cell:
-    cell: B2
-    style:
-      borders.top.style: Thin
-      borders.bottom.style: Thin
-- assert_gridcraft_cell:
-    cell: C3
-    style:
-      borders.bottom.style: Thin
-- press:
-    key: Control+z
-    macos_key: Meta+z
-- assert_gridcraft_cell:
-    cell: B2
-    style:
-      borders.top.style: None
-- assert_file_open_bytes:
-    path: ${fixture.file_open_root}/quarterly.xlsx
-    sha256: ${fixture.taoffice_workbook_sha}
+- assert_gridcraft_cell: {cell: B2, style: {borders.top.style: Thin, borders.bottom.style: Thin}}
+- assert_gridcraft_cell: {cell: C3, style: {borders.bottom.style: Thin}}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: B2, style: {borders.top.style: None}}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_download:
     key: Mod+Shift+s
     delay_ms: 60
     filename: quarterly - copy.xlsx
-    contains:
-    - xl/styles.xml
-    - xl/worksheets/sheet1.xml
+    contains: [xl/styles.xml, xl/worksheets/sheet1.xml]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: range-appearance
-    ui_standard:
-    - UI-BTN-03
-    - UI-BTN-08
-    - UI-BTN-09
-    - UI-KEY-02
-    - UI-LST-05
+    ui_standard: [UI-BTN-03, UI-BTN-08, UI-BTN-09, UI-KEY-02, UI-LST-05]
     requirement: Keyboard commands format the whole selected range while the calculation and adjacent data retain their values, with undo and redo around the font color.
-    actions:
-    - 20
-    - 22
-    - 23
-    - 24
-    - 25
-    - 28
-    - 29
-    - 30
-    - 32
-    - 34
-    - 36
-    - 38
-    - 40
-    - 42
-    - 44
-    - 51
-    - 53
-    - 55
-    - 57
-    - 59
-    - 61
-    - 63
-    - 65
-    - 67
-    - 69
-    - 75
-    - 77
+    actions: [20, 22, 23, 24, 25, 28, 29, 30, 32, 34, 36, 38, 40, 42, 44, 51, 53, 55, 57, 59, 61, 63, 65, 67, 69, 75, 77]
     checkpoints:
-    - step: 21
-      expectation: Shift+arrow selects B2:C2.
-    - step: 26
-      expectation: Align Center centers B2.
-    - step: 27
-      expectation: Align Center centers C2.
-    - step: 48
-      expectation: The fill palette applies solid standard red to B2.
-    - step: 49
-      expectation: The fill palette applies solid standard red to C2.
-    - step: 71
-      expectation: The font color palette applies standard red to B2.
-    - step: 73
-      expectation: The selected formula cell still calculates 24.
-    - step: 74
-      expectation: The adjacent B3 value is untouched.
-    - step: 76
-      expectation: Undo returns the font color to automatic.
-    - step: 78
-      expectation: Redo reapplies the red font color.
-    results:
-    - 21
-    - 26
-    - 27
-    - 48
-    - 49
-    - 71
-    - 73
-    - 74
-    - 76
-    - 78
+    - {step: 21, expectation: Shift+arrow selects B2:C2.}
+    - {step: 26, expectation: Align Center centers B2.}
+    - {step: 27, expectation: Align Center centers C2.}
+    - {step: 48, expectation: The fill palette applies solid standard red to B2.}
+    - {step: 49, expectation: The fill palette applies solid standard red to C2.}
+    - {step: 71, expectation: The font color palette applies standard red to B2.}
+    - {step: 73, expectation: The selected formula cell still calculates 24.}
+    - {step: 74, expectation: The adjacent B3 value is untouched.}
+    - {step: 76, expectation: Undo returns the font color to automatic.}
+    - {step: 78, expectation: Redo reapplies the red font color.}
+    results: [21, 26, 27, 48, 49, 71, 73, 74, 76, 78]
   - id: font-and-toggles
-    ui_standard:
-    - UI-FOC-02
-    - UI-KEY-03
-    - UI-KEY-05
-    - UI-KEY-06
-    - UI-LST-05
+    ui_standard: [UI-FOC-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-LST-05]
     requirement: Font size, bold, italic, strikethrough, wrap and underline toggles apply to the focused cell, and vertical alignment follows the Home commands.
-    actions:
-    - 85
-    - 86
-    - 87
-    - 88
-    - 90
-    - 91
-    - 92
-    - 107
-    - 109
-    - 111
-    - 112
-    - 113
-    - 116
-    - 117
-    - 118
-    - 120
-    - 121
-    - 122
-    - 126
-    - 127
-    - 128
+    actions: [85, 86, 87, 88, 90, 91, 92, 94, 95, 96, 98, 99, 100, 102, 103, 104, 106, 107, 108, 109, 110, 114, 115, 116, 117, 119, 120, 121, 123, 124, 125, 126, 127, 129, 130, 131, 132]
     checkpoints:
-    - step: 93
-      expectation: The font size dropdown sets 14pt on C2.
-    - step: 100
-      expectation: Bold toggles on.
-    - step: 102
-      expectation: Bold toggles back off.
-    - step: 104
-      expectation: Bold toggles on again.
-    - step: 106
-      expectation: Italic toggles on.
-    - step: 108
-      expectation: Strikethrough toggles on.
-    - step: 110
-      expectation: Undo removes only the strikethrough.
-    - step: 115
-      expectation: Wrap Text turns on.
-    - step: 119
-      expectation: Underline turns on.
-    - step: 125
-      expectation: Top Align sets vertical top.
-    - step: 130
-      expectation: Middle Align sets vertical center.
-    results:
-    - 93
-    - 100
-    - 102
-    - 104
-    - 106
-    - 108
-    - 110
-    - 115
-    - 119
-    - 125
-    - 130
+    - {step: 93, expectation: The font size dropdown sets 14pt on C2.}
+    - {step: 97, expectation: Bold toggles on.}
+    - {step: 101, expectation: Bold toggles back off.}
+    - {step: 105, expectation: Bold toggles on again.}
+    - {step: 109, expectation: Italic toggles on.}
+    - {step: 111, expectation: Strikethrough toggles on.}
+    - {step: 113, expectation: Undo removes only the strikethrough.}
+    - {step: 118, expectation: Wrap Text turns on.}
+    - {step: 122, expectation: Underline turns on.}
+    - {step: 128, expectation: Top Align sets vertical top.}
+    - {step: 133, expectation: Middle Align sets vertical center.}
+    results: [93, 97, 101, 105, 109, 111, 113, 118, 122, 128, 133]
   - id: selected-range-borders
-    ui_standard:
-    - UI-BTN-08
-    - UI-FOC-02
-    - UI-MNU-01
-    - UI-MNU-02
+    ui_standard: [UI-BTN-08, UI-FOC-02, UI-MNU-01, UI-MNU-02]
     requirement: The Borders menu applies the All Borders preset to the complete worksheet selection as one undoable edit.
-    actions:
-    - 136
-    - 137
-    - 139
-    - 140
-    - 141
-    - 142
-    - 145
+    actions: [139, 140, 142, 143, 144, 145, 148]
     checkpoints:
-    - step: 138
-      expectation: Shift+arrow selects B2:C3.
-    - step: 143
-      expectation: All Borders draws the B2 edges.
-    - step: 144
-      expectation: All Borders draws the C3 bottom edge.
-    - step: 146
-      expectation: One undo removes the whole border edit.
-    results:
-    - 138
-    - 143
-    - 144
-    - 146
+    - {step: 141, expectation: Shift+arrow selects B2:C3.}
+    - {step: 146, expectation: All Borders draws the B2 edges.}
+    - {step: 147, expectation: All Borders draws the C3 bottom edge.}
+    - {step: 149, expectation: One undo removes the whole border edit.}
+    results: [141, 146, 147, 149]
   - id: saved-appearance
-    ui_standard:
-    - UI-KEY-02
+    ui_standard: [UI-KEY-02]
     requirement: The regular save workflow persists the formatted workbook without touching the original file.
-    actions:
-    - 147
+    actions: [150]
     checkpoints:
-    - step: 148
-      expectation: Save Copy exports the styles and worksheet with the applied formatting.
-    results:
-    - 148
+    - {step: 151, expectation: Save Copy exports the styles and worksheet with the applied formatting.}
+    results: [151]
   visual:
-  - check: Formatted range appearance
-    method: automated
-    reason: Cell style assertions read alignment, fill, font and border attributes per cell without screenshot OCR.
+  - {check: Formatted range appearance, method: automated, reason: "Cell style assertions read alignment, fill, font and border attributes per cell without screenshot OCR."}
   native:
-  - check: Signed XLSX save and reopen
-    method: external
-    reason: TC-TAOFFICE-134 checks the desktop save path and packaged renderer.
+  - {check: Signed XLSX save and reopen, method: external, reason: TC-TAOFFICE-134 checks the desktop save path and packaged renderer.}
