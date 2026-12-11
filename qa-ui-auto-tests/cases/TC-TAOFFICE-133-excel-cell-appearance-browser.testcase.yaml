@@ -111,7 +111,7 @@ steps:
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
 - press: {key: Control+i, macos_key: Meta+i, delay_ms: 500}
 - assert_gridcraft_cell: {cell: C2, style: {font.italic: true}}
-- press: {key: Control+5, macos_key: Meta+5}
+- press: {key: Control+5, macos_key: Control+5}
 - assert_gridcraft_cell: {cell: C2, style: {font.strike: true}}
 - press: {key: Control+z, macos_key: Meta+z}
 - assert_gridcraft_cell: {cell: C2, style: {font.strike: false}}

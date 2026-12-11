@@ -55,7 +55,9 @@ if (action === "hover") {
   if (!process.frontmost()) throw new Error("The QA window lost keyboard focus");
   const codes = {"[": 33, "]": 30, Enter: 36, Tab: 48, Space: 49, Backspace: 51, Escape: 53, F10: 109,
     Home: 115, PageUp: 116, Delete: 117, End: 119, F2: 120, PageDown: 121,
-    ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126};
+    ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126,
+    F1: 122, F3: 99, F4: 118, F5: 96, F6: 97, F7: 98, F8: 100, F9: 101, F11: 103, F12: 111,
+    "=": 24, "-": 27, ".": 47, ",": 43, ";": 41};
   const modifiers = {Meta: "command down", Alt: "option down", Control: "control down", Shift: "shift down"};
   for (const chord of JSON.parse(read("QA_WEBVIEW_KEYS"))) {
     const parts = chord.split("+");
@@ -65,7 +67,7 @@ if (action === "hover") {
       return modifiers[part];
     });
     if (Object.prototype.hasOwnProperty.call(codes, key)) events.keyCode(codes[key], {using});
-    else if (/^[a-z0-9]$/i.test(key)) events.keystroke(key, {using});
+    else if (key.length === 1) events.keystroke(key, {using});
     else throw new Error("Unknown key " + key);
     $.NSThread.sleepForTimeInterval(0.15);
   }

@@ -28,7 +28,7 @@ steps:
 - press: F2
 - assert_count: {selector: '[data-testid="taoffice-craft-save-conversion"]', equal: 0}
 - press: Escape
-- press: {key: Control+PageDown, macos_key: Meta+PageDown}
+- press: {key: Control+PageDown, macos_key: Control+PageDown}
 - assert_gridcraft_state: {active_sheet: Sheet2}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-workbook.xlsm', sha256: '${fixture.taoffice_macro_excel_sha}'}
 - screenshot: macro-workbook-browser.png
