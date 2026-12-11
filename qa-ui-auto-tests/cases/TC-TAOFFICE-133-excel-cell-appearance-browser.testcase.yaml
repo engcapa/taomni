@@ -103,13 +103,13 @@ steps:
 - press: Enter
 - wait: 1
 - assert_gridcraft_cell: {cell: C2, style: {font.size: 14}}
-- press: {key: Control+b, macos_key: Meta+b}
+- press: {key: Control+b, macos_key: Meta+b, delay_ms: 500}
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
-- press: {key: Control+b, macos_key: Meta+b}
+- press: {key: Control+b, macos_key: Meta+b, delay_ms: 500}
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: false}}
-- press: {key: Control+b, macos_key: Meta+b}
+- press: {key: Control+b, macos_key: Meta+b, delay_ms: 500}
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
-- press: {key: Control+i, macos_key: Meta+i}
+- press: {key: Control+i, macos_key: Meta+i, delay_ms: 500}
 - assert_gridcraft_cell: {cell: C2, style: {font.italic: true}}
 - press: {key: Control+5, macos_key: Meta+5}
 - assert_gridcraft_cell: {cell: C2, style: {font.strike: true}}
