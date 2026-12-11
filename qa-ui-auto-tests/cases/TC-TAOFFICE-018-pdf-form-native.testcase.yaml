@@ -35,13 +35,11 @@ steps:
 - screenshot: probe-contact.png
 - craft_canvas_keys: {keys: [Control+a]}
 - craft_canvas_keys: {keys: ['Shift+A', 'v', 'e', 'r', 'y']}
-- craft_canvas_point: {x: 416, y: 437}
+- craft_canvas_keys: {keys: [Tab]}
+- craft_canvas_keys: {keys: [Space]}
 - screenshot: probe-approved.png
-- craft_canvas_keys: {keys: [PageDown]}
+- craft_canvas_keys: {keys: [Tab]}
 - screenshot: probe-form2.png
-- craft_canvas_point: {x: 426, y: 383, action: double}
-- wait: 1
-- screenshot: probe-region-list.png
 - craft_canvas_keys: {keys: [ArrowUp, Enter]}
 - craft_canvas_keys: {keys: [Escape]}
 - craft_save: copy
@@ -66,10 +64,10 @@ verification:
     requirement: The signed renderer focuses on-page fields, filling is retained through page navigation, and the native save dialog persists the updated fields on both pages.
     actions: [21, 24, 26, 28, 30, 31]
     checkpoints:
-    - {step: 39, expectation: "The saved copy carries Contact Avery, Approved and Region North."}
-    - {step: 40, expectation: The original order-form.pdf bytes remain intact.}
-    - {step: 48, expectation: The reopened copy still carries the filled field values.}
-    results: [39, 40, 48]
+    - {step: 37, expectation: "The saved copy carries Contact Avery, Approved and Region North."}
+    - {step: 38, expectation: The original order-form.pdf bytes remain intact.}
+    - {step: 46, expectation: The reopened copy still carries the filled field values.}
+    results: [37, 38, 46]
   visual:
   - {check: Filled form fields on canvas, method: automated, reason: "Saved-package field readback verifies the filled form after save and reopen."}
   native:
