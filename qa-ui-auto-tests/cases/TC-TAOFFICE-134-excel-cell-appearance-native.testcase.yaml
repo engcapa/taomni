@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-134
-title: Save alignment, colors and borders in the original workbook with the signed Excel plugin
-description: Format a range, save the original XLSX, reopen from Explorer, and confirm that a read-only macro workbook remains viewable.
+title: Save alignment, colors and borders to a copy with the signed Excel plugin
+description: Format a range, save a copy, verify the original bytes, and confirm that a read-only macro workbook remains viewable.
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
@@ -74,15 +74,16 @@ steps:
 - craft_canvas_keys: {keys: [F10, h, b, s]}
 - screenshot: excel-cell-appearance-native.png
 - craft_save: shortcut
-- native_file_dialog: {kind: save, action: choose, title: 'Save As', path: '${fixture.file_open_root}/quarterly.xlsx'}
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/formatted.xlsx'}
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
 - assert_office_package:
-    file: quarterly.xlsx
+    file: formatted.xlsx
     attributes:
     - {part: 'xl/styles.xml', xpath: ".//x:fgColor[@rgb='FFFF0000']", name: 'rgb', value: 'FFFF0000'}
     - {part: 'xl/styles.xml', xpath: ".//x:color[@rgb='FFFF0000']", name: 'rgb', value: 'FFFF0000'}
     xml:
     - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='C2']/x:v", values: ['24']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="macro-workbook.xlsm"]'
@@ -99,29 +100,29 @@ verification:
     requirement: The signed plugin writes worksheet styles through the normal save path. Reopening restores the style and formula with neighboring cells outside the selected range unchanged.
     actions: [21, 22, 25, 26, 27, 34]
     checkpoints:
-    - {step: 68, expectation: The saved original carries the red fill and font colors with the C2 formula result intact.}
+    - {step: 68, expectation: The saved copy carries the red fill and font colors with the C2 formula result intact.}
     results: [68]
   - id: compatibility-preview
     ui_standard: [UI-FBK-02]
     requirement: A macro-enabled workbook opens in GridCraft read-only with its explanation and original bytes.
-    actions: [68, 69]
+    actions: [68, 70]
     checkpoints:
-    - {step: 74, expectation: The macro workbook shows the read-only preview explanation.}
-    - {step: 75, expectation: The macro workbook bytes remain unchanged.}
-    results: [74, 75]
+    - {step: 75, expectation: The macro workbook shows the read-only preview explanation.}
+    - {step: 76, expectation: The macro workbook bytes remain unchanged.}
+    results: [75, 76]
   - id: underline-and-vertical-alignment
     ui_standard: [UI-FOC-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-KEY-07, UI-LST-05]
-    requirement: The signed worksheet applies underline and vertical alignment to the focused cell, retained by the original-path save.
+    requirement: The signed worksheet applies underline and vertical alignment to the focused cell, retained by the saved copy.
     actions: [51, 53, 55, 57]
     checkpoints:
-    - {step: 68, expectation: The saved original carries the red fill and font colors with the C2 formula result intact.}
+    - {step: 68, expectation: The saved copy carries the red fill and font colors with the C2 formula result intact.}
     results: [68]
   - id: border-export-and-reopen
     ui_standard: [UI-BTN-08, UI-FOC-02, UI-MNU-01, UI-MNU-02]
-    requirement: The signed Excel renderer saves the outside border with the original workbook.
+    requirement: The signed Excel renderer saves the outside border with the saved copy.
     actions: [58, 59, 63]
     checkpoints:
-    - {step: 68, expectation: The saved original carries the red fill and font colors with the C2 formula result intact.}
+    - {step: 68, expectation: The saved copy carries the red fill and font colors with the C2 formula result intact.}
     results: [68]
   visual:
   - {check: Formatted range appearance, method: automated, reason: "The saved-package assertions read the persisted fill and font colors; the retained screenshot shows the formatted range."}
