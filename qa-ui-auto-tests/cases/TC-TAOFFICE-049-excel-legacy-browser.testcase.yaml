@@ -58,6 +58,8 @@ steps:
 - assert_gridcraft_cell: {cell: C2, text: '21', formula: '=B2*3'}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.ods', sha256: '${fixture.taoffice_ods_sha}'}
 - screenshot: legacy-worksheet-browser.png
+- click: '[data-testid="taoffice-craft-save-conversion"]'
+- assert_download: {filename: 'legacy-orders.xlsx', contains: [xl/workbook.xml, xl/worksheets/sheet1.xml]}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -65,14 +67,15 @@ verification:
   - id: legacy-gridcraft-open
     ui_standard: [UI-TAB-02]
     requirement: XLS, XLSB and ODS workbooks open in GridCraft through the conversion path instead of a separate preview, with the converted formula readable and source bytes preserved.
-    actions: [11, 12, 30, 31, 44, 45]
+    actions: [11, 12, 30, 31, 44, 45, 51]
     checkpoints:
     - {step: 13, expectation: The conversion notice identifies the imported XLS workbook.}
     - {step: 14, expectation: GridCraft reports two sheets with Orders active.}
     - {step: 15, expectation: C2 shows its cached result and normalized formula.}
     - {step: 27, expectation: The XLS source digest matches the fixture.}
     - {step: 48, expectation: The ODS formula is normalized to A1 notation in GridCraft.}
-    results: [13, 14, 15, 27, 48]
+    - {step: 52, expectation: Save conversion downloads the converted ODS workbook package.}
+    results: [13, 14, 15, 27, 48, 52]
   - id: sheet-navigation
     ui_standard: [UI-TAB-02]
     requirement: Keyboard navigation moves between cells and worksheets and restores the selection when returning.
