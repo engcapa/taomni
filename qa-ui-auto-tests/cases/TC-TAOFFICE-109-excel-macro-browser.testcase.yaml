@@ -28,6 +28,7 @@ steps:
 - press: F2
 - assert_count: {selector: '[data-testid="taoffice-craft-save-conversion"]', equal: 0}
 - press: Escape
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
 - press: {key: Control+PageDown, macos_key: Control+PageDown}
 - assert_gridcraft_state: {active_sheet: Sheet2}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-workbook.xlsm', sha256: '${fixture.taoffice_macro_excel_sha}'}
@@ -39,15 +40,15 @@ verification:
   - id: xlsm-gridcraft-readonly
     ui_standard: [UI-FBK-02, UI-PAT-15]
     requirement: A real XLSM opens in GridCraft through macro stripping, shows the read-only reason, offers no save action, and supports keyboard worksheet navigation.
-    actions: [11, 16, 18, 21]
+    actions: [11, 16, 18, 22]
     checkpoints:
     - {step: 13, expectation: The status banner identifies why the macro workbook is read-only.}
     - {step: 14, expectation: GridCraft reports three sheets with Sheet1 active.}
     - {step: 15, expectation: The worksheet value from the XLSM is visible in A1.}
     - {step: 19, expectation: No conversion save action is offered for the read-only macro workbook.}
-    - {step: 22, expectation: Ctrl+PageDown activates Sheet2.}
-    - {step: 23, expectation: The source digest matches the fixture.}
-    results: [13, 14, 15, 19, 22, 23]
+    - {step: 23, expectation: Ctrl+PageDown activates Sheet2.}
+    - {step: 24, expectation: The source digest matches the fixture.}
+    results: [13, 14, 15, 19, 23, 24]
   visual:
   - {check: XLSM GridCraft opening, method: automated, reason: The case reads the real worksheet cell and the read-only status; the retained screenshot shows the grid.}
   native:
