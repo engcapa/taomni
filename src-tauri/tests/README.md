@@ -103,6 +103,44 @@ cargo test -- --ignored
 > Strategy 3 (a real third-party HTTP/SOCKS5 proxy via `TAOMNI_PROXY_*`) is not
 > wired up yet — add it once a proxy is available in the test environment.
 
+## Live tests (opt-in, real MySQL server)
+
+The MySQL session tests in `src/database/live_tests.rs` are `#[ignore]` and skip
+silently unless the variables below are set. They only create session-scoped
+`TEMPORARY TABLE`s, so they never leave objects behind, and they never contain
+hard-coded credentials.
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `TAOMNI_TEST_MYSQL_HOST` | MySQL host | (required) |
+| `TAOMNI_TEST_MYSQL_USER` | MySQL user | (required) |
+| `TAOMNI_TEST_MYSQL_PASSWORD` | MySQL password | (required) |
+| `TAOMNI_TEST_MYSQL_PORT` | MySQL port | `3306` |
+| `TAOMNI_TEST_MYSQL_DATABASE` | Default schema | none |
+
+```bash
+cargo test --lib mysql_ -- --ignored --test-threads=1
+```
+
+What they cover:
+
+- `mysql_session_inherits_server_time_zone` — `@@session.time_zone` equals
+  `@@global.time_zone` on the first connection and after a reconnect (#946).
+  A server whose global zone is already UTC cannot distinguish the pinned and
+  inherited values, so run it against a non-UTC server.
+- `mysql_timestamp_columns_decode_as_server_wall_clock` — TIMESTAMP columns
+  decode to the server wall clock, NULL is preserved and DATETIME is unchanged.
+- `mysql_zero_dates_render_like_the_mysql_client` — legacy `0000-00-00` values
+  render like the mysql client. The test disables strict mode on its own
+  session, which needs no privileges.
+- `mysql_caching_sha2_authenticates_without_tls` — plaintext
+  `caching_sha2_password` authentication. The RSA exchange only runs while the
+  account's auth cache is cold; the test clears it with `FLUSH PRIVILEGES` when
+  the account has RELOAD, and a fresh server or container is cold anyway.
+
+`.github/workflows/db-live-mysql.yml` runs the same command against `mysql:8.4`
+with `TZ=Asia/Shanghai` for a non-UTC server.
+
 ## Disk / profile notes
 
 `Cargo.toml` sets `profile.dev` / `profile.test` to `debug = 1` and turns off

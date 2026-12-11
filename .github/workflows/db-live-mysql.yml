@@ -1,0 +1,76 @@
+name: DB Live MySQL
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src-tauri/src/database/**'
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/Cargo.lock'
+      - '.github/workflows/db-live-mysql.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src-tauri/src/database/**'
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/Cargo.lock'
+      - '.github/workflows/db-live-mysql.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-live-mysql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mysql-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: mysql-root
+          MYSQL_DATABASE: test
+          MYSQL_USER: taomni
+          MYSQL_PASSWORD: taomni-test
+          # Non-UTC server so the session time-zone assertions can fail on a
+          # regressed handshake instead of matching either way.
+          TZ: Asia/Shanghai
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pmysql-root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      TAOMNI_TEST_MYSQL_HOST: 127.0.0.1
+      TAOMNI_TEST_MYSQL_PORT: '3306'
+      TAOMNI_TEST_MYSQL_USER: taomni
+      TAOMNI_TEST_MYSQL_PASSWORD: taomni-test
+      TAOMNI_TEST_MYSQL_DATABASE: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libkrb5-dev libasound2-dev libpipewire-0.3-dev libclang-dev \
+            libdbus-1-dev libudev-dev nasm
+      - name: Run live MySQL session tests
+        run: |
+          set -o pipefail
+          # The account is created with caching_sha2_password and its auth cache
+          # starts cold, so the first connection exercises the RSA exchange that
+          # the `rsa` feature provides.
+          cargo test --manifest-path src-tauri/Cargo.toml --lib mysql_ \
+            -- --ignored --test-threads=1 2>&1 | tee mysql-live-tests.log

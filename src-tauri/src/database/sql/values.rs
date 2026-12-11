@@ -1,8 +1,10 @@
 use sqlx_core::column::Column;
+use sqlx_core::decode::Decode;
 use sqlx_core::row::Row;
 use sqlx_core::type_info::TypeInfo;
 use sqlx_core::types::BigDecimal;
 use sqlx_core::types::Uuid;
+use sqlx_mysql::MySql;
 use sqlx_mysql::MySqlRow;
 use sqlx_postgres::PgRow;
 use tiberius::ColumnType as TdsColumnType;
@@ -18,6 +20,13 @@ use tiberius::Row as TdsRow;
 pub(super) fn mysql_value_to_string(row: &MySqlRow, i: usize) -> Option<String> {
     let col = &row.columns()[i];
     let type_name = col.type_info().name().to_uppercase();
+    // sqlx reports the all-zero date as NULL before any chrono decode runs, so
+    // check the raw payload first; a genuine NULL has no bytes at all.
+    if matches!(type_name.as_str(), "DATE" | "DATETIME" | "TIMESTAMP") {
+        if let Some(value) = mysql_zero_date(row, i, &type_name) {
+            return Some(value);
+        }
+    }
     macro_rules! try_as {
         ($t:ty) => {
             if let Ok(v) = row.try_get::<Option<$t>, _>(i) {
@@ -84,6 +93,28 @@ pub(super) fn mysql_value_to_string(row: &MySqlRow, i: usize) -> Option<String> 
         return v.map(|b| String::from_utf8_lossy(&b).into_owned());
     }
     None
+}
+
+/// MySQL sends the all-zero date as an empty binary payload, which sqlx reports
+/// as NULL (`MySqlValueRef::is_null` explicitly maps it), so chrono never gets a
+/// chance to decode it and the grid rendered NULL. Render the canonical zero
+/// date like the mysql client; a real NULL has no payload at all and stays
+/// `None`. Partially-zero dates (`2020-00-00`) still fail chrono parsing and
+/// remain NULL because their rendering needs a full date decoder.
+fn mysql_zero_date(row: &MySqlRow, i: usize, type_name: &str) -> Option<String> {
+    let raw = row.try_get_raw(i).ok()?;
+    let bytes = <&[u8] as Decode<'_, MySql>>::decode(raw).ok()?;
+    // Binary zero dates carry an empty payload; text-protocol values arrive as
+    // the literal `0000-00-00 ...` string, which also fails chrono parsing.
+    let is_zero_date = bytes.is_empty() || bytes == [0u8] || bytes.starts_with(b"0000-00-00");
+    if !is_zero_date {
+        return None;
+    }
+    Some(if type_name.eq_ignore_ascii_case("DATE") {
+        "0000-00-00".to_string()
+    } else {
+        "0000-00-00 00:00:00".to_string()
+    })
 }
 
 /// Decode the i-th column of a PostgreSQL row to an optional display string.

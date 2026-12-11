@@ -122,6 +122,12 @@ async fn mysql_live_pool(config: &DbConfig) -> Pool<MySql> {
 /// time-zone-dependent expression away from the server. The test compares a
 /// Taomni session with the server global value and repeats it after an explicit
 /// reconnect, because the bug also re-applied on reconnect.
+///
+/// A server whose global zone is already `+00:00` cannot distinguish the pinned
+/// and inherited values, so the equality assertion only catches regressions on
+/// non-UTC servers (the QA fixture runs `SYSTEM`). The reconnect round builds a
+/// fresh pool because sqlx exposes no reset hook for a live session; internal
+/// pool reconnects reuse the same handshake and `after_connect` path.
 #[tokio::test]
 #[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
 async fn mysql_session_inherits_server_time_zone() {
@@ -211,5 +217,84 @@ async fn mysql_timestamp_columns_decode_as_server_wall_clock() {
         "TIMESTAMP must keep the server wall clock and NULL must stay NULL"
     );
 
+    pool.close().await;
+}
+
+/// Live MySQL regression: sqlx decodes the all-zero date as an error, so the
+/// grid showed NULL for legacy `0000-00-00` rows. The test disables strict mode
+/// on its own session (allowed without privileges), inserts zero dates into a
+/// temporary table and asserts the mysql-client rendering while NULL stays NULL.
+#[tokio::test]
+#[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
+async fn mysql_zero_dates_render_like_the_mysql_client() {
+    let config = mysql_live_config();
+    let pool = mysql_live_pool(&config).await;
+    let token = CancellationToken::new();
+
+    sql::execute_mysql(&pool, "SET SESSION sql_mode = ''", &token)
+        .await
+        .expect("the session must accept an empty sql_mode");
+    sql::execute_mysql(
+        &pool,
+        "CREATE TEMPORARY TABLE taomni_zero_date_probe (\
+             d DATE NOT NULL, \
+             dt DATETIME NOT NULL, \
+             ts TIMESTAMP NULL, \
+             ts_null TIMESTAMP NULL)",
+        &token,
+    )
+    .await
+    .expect("temporary table creation should succeed");
+    sql::execute_mysql(
+        &pool,
+        "INSERT INTO taomni_zero_date_probe VALUES \
+             ('0000-00-00', '0000-00-00 00:00:00', '0000-00-00 00:00:00', NULL)",
+        &token,
+    )
+    .await
+    .expect("zero dates must be insertable with strict mode disabled");
+
+    let result = sql::execute_mysql(
+        &pool,
+        "SELECT d, dt, ts, ts_null FROM taomni_zero_date_probe",
+        &token,
+    )
+    .await
+    .expect("probe select should succeed");
+    assert_eq!(
+        result.rows,
+        vec![vec![
+            Some("0000-00-00".to_string()),
+            Some("0000-00-00 00:00:00".to_string()),
+            Some("0000-00-00 00:00:00".to_string()),
+            None,
+        ]],
+        "zero dates must render like the mysql client, and NULL must stay NULL"
+    );
+
+    pool.close().await;
+}
+
+/// Live MySQL guard for plaintext full authentication. MySQL 8 accounts use
+/// `caching_sha2_password`; without TLS and with a cold auth cache the server
+/// requires the RSA public-key exchange that sqlx only implements behind its
+/// `rsa` feature (disabling the feature fails this test with "RSA auth backend
+/// disabled"). `FLUSH PRIVILEGES` needs RELOAD, so the flush is best effort: a
+/// fresh server or container starts cold anyway.
+#[tokio::test]
+#[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
+async fn mysql_caching_sha2_authenticates_without_tls() {
+    let config = mysql_live_config();
+    let token = CancellationToken::new();
+
+    let pool = mysql_live_pool(&config).await;
+    let _ = sql::execute_mysql(&pool, "FLUSH PRIVILEGES", &token).await;
+    pool.close().await;
+
+    let pool = mysql_live_pool(&config).await;
+    let result = sql::execute_mysql(&pool, "SELECT 1", &token)
+        .await
+        .expect("a plaintext MySQL session must authenticate");
+    assert_eq!(result.rows[0][0].as_deref(), Some("1"));
     pool.close().await;
 }
