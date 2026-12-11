@@ -37,7 +37,18 @@ pub(super) fn mysql_value_to_string(row: &MySqlRow, i: usize) -> Option<String> 
         "DECIMAL" | "NUMERIC" => try_as!(BigDecimal),
         "DATE" => try_as!(chrono::NaiveDate),
         "TIME" => try_as!(chrono::NaiveTime),
-        "DATETIME" | "TIMESTAMP" => try_as!(chrono::NaiveDateTime),
+        "DATETIME" => try_as!(chrono::NaiveDateTime),
+        // sqlx declares `NaiveDateTime` as a DATETIME value, so a TIMESTAMP
+        // column fails that compatibility check and `try_get` returns an error
+        // (the grid showed NULL instead). `DateTime<Utc>` accepts both types and
+        // decodes the same wall clock the server rendered for the session time
+        // zone, so format that instead of shifting it by any offset.
+        "TIMESTAMP" => {
+            try_as!(chrono::NaiveDateTime);
+            if let Ok(v) = row.try_get::<Option<chrono::DateTime<chrono::Utc>>, _>(i) {
+                return v.map(|x| x.naive_utc().to_string());
+            }
+        }
         "JSON" => {
             if let Ok(v) = row.try_get::<Option<serde_json::Value>, _>(i) {
                 return v.map(|x| x.to_string());
