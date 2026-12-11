@@ -442,13 +442,13 @@ verification:
     checkpoints:
     - step: 93
       expectation: The font size dropdown sets 14pt on C2.
-    - step: 101
+    - step: 100
       expectation: Bold toggles on.
-    - step: 108
+    - step: 107
       expectation: Bold toggles back off.
-    - step: 115
+    - step: 114
       expectation: Bold toggles on again.
-    - step: 122
+    - step: 121
       expectation: Italic toggles on.
     - step: 123
       expectation: Strikethrough toggles on.
@@ -464,10 +464,10 @@ verification:
       expectation: Middle Align sets vertical center.
     results:
     - 93
-    - 101
-    - 108
-    - 115
-    - 122
+    - 100
+    - 107
+    - 114
+    - 121
     - 123
     - 125
     - 130
