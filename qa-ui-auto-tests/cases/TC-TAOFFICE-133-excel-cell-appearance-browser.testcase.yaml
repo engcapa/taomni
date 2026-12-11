@@ -182,6 +182,7 @@ steps:
     cell: C2
     style:
       font.size: 14
+- press: Escape
 - press: F10
 - wait: 1
 - press: h
@@ -401,55 +402,55 @@ verification:
     - 90
     - 91
     - 92
-    - 118
-    - 120
-    - 122
+    - 119
+    - 121
     - 123
     - 124
-    - 127
+    - 125
     - 128
     - 129
-    - 131
+    - 130
     - 132
     - 133
-    - 137
+    - 134
     - 138
     - 139
+    - 140
     checkpoints:
     - step: 93
       expectation: The font size dropdown sets 14pt on C2.
-    - step: 99
+    - step: 100
       expectation: Bold toggles on.
-    - step: 105
+    - step: 106
       expectation: Bold toggles back off.
-    - step: 111
+    - step: 112
       expectation: Bold toggles on again.
-    - step: 117
+    - step: 118
       expectation: Italic toggles on.
-    - step: 119
+    - step: 120
       expectation: Strikethrough toggles on.
-    - step: 121
+    - step: 122
       expectation: Undo removes only the strikethrough.
-    - step: 126
+    - step: 127
       expectation: Wrap Text turns on.
-    - step: 130
+    - step: 131
       expectation: Underline turns on.
-    - step: 136
+    - step: 137
       expectation: Top Align sets vertical top.
-    - step: 141
+    - step: 142
       expectation: Middle Align sets vertical center.
     results:
     - 93
-    - 99
-    - 105
-    - 111
-    - 117
-    - 119
-    - 121
-    - 126
-    - 130
-    - 136
-    - 141
+    - 100
+    - 106
+    - 112
+    - 118
+    - 120
+    - 122
+    - 127
+    - 131
+    - 137
+    - 142
   - id: selected-range-borders
     ui_standard:
     - UI-BTN-08
@@ -458,38 +459,38 @@ verification:
     - UI-MNU-02
     requirement: The Borders menu applies the All Borders preset to the complete worksheet selection as one undoable edit.
     actions:
-    - 147
     - 148
-    - 150
+    - 149
     - 151
     - 152
     - 153
-    - 156
+    - 154
+    - 157
     checkpoints:
-    - step: 149
+    - step: 150
       expectation: Shift+arrow selects B2:C3.
-    - step: 154
-      expectation: All Borders draws the B2 edges.
     - step: 155
+      expectation: All Borders draws the B2 edges.
+    - step: 156
       expectation: All Borders draws the C3 bottom edge.
-    - step: 157
+    - step: 158
       expectation: One undo removes the whole border edit.
     results:
-    - 149
-    - 154
+    - 150
     - 155
-    - 157
+    - 156
+    - 158
   - id: saved-appearance
     ui_standard:
     - UI-KEY-02
     requirement: The regular save workflow persists the formatted workbook without touching the original file.
     actions:
-    - 158
+    - 159
     checkpoints:
-    - step: 159
+    - step: 160
       expectation: Save Copy exports the styles and worksheet with the applied formatting.
     results:
-    - 159
+    - 160
   visual:
   - check: Formatted range appearance
     method: automated
