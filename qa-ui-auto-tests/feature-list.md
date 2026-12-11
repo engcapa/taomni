@@ -17163,6 +17163,8 @@ TC-TAOFFICE-149/150 验证 WordCraft 的长段落换页、手动分页、奇偶�
 TC-TAOFFICE-115 验证从资源管理器打开带签名的 APK 和 JAR、列出签名文件、提取条目及只读预览，并保持源文件摘要。
 TC-TAOFFICE-116/117 验证键盘新建 ZIP 与 7z、原生文件选择、在独立归档副本增删成员及精确提取。
 
+TC-TAOFFICE-204 验证 Word 和 PowerPoint 的快速访问功能区在打开另一个文档时沿用同一编辑器的设置。
+
 TC-FILE-OPEN-052 和 TC-FILE-OPEN-053 验证从 Workspace 双击打开工作簿与普通文件、复用并恢复标签，以及 Explorer 中的独立文档及其只读状态。
 
 <!-- feature

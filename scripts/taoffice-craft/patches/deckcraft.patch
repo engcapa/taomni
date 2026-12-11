@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 4f8d0f3..942afee 100644
+index 4f8d0f3..e92f222 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -2687,6 +2687,7 @@ version = "0.20.0"
+@@ -2687,11 +2687,13 @@ version = "0.20.0"
  dependencies = [
   "craft",
   "deckcraft-engine",
@@ -10,11 +10,17 @@ index 4f8d0f3..942afee 100644
   "deckcraft-ui-egui",
   "eframe",
   "egui",
+  "js-sys",
+  "log",
++ "serde",
+  "serde_json",
+  "wasm-bindgen",
+  "wasm-bindgen-futures",
 diff --git a/apps/deckcraft-web/Cargo.toml b/apps/deckcraft-web/Cargo.toml
-index 9692c7c..4dae974 100644
+index 9692c7c..db681f5 100644
 --- a/apps/deckcraft-web/Cargo.toml
 +++ b/apps/deckcraft-web/Cargo.toml
-@@ -16,6 +16,7 @@ path = "src/main.rs"
+@@ -16,9 +16,11 @@ path = "src/main.rs"
  [dependencies]
  craft = { workspace = true, features = ["ui", "automation", "window", "settings", "font-catalog"] }
  deckcraft-engine = { workspace = true }
@@ -22,14 +28,18 @@ index 9692c7c..4dae974 100644
  deckcraft-ui-egui = { workspace = true }
  egui = { workspace = true }
  log = { workspace = true }
-@@ -28,4 +29,4 @@ eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
++serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+ 
+ [target.'cfg(target_arch = "wasm32")'.dependencies]
+@@ -28,4 +30,4 @@ eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
  wasm-bindgen = "0.2"
  wasm-bindgen-futures = "0.4"
  js-sys = "0.3"
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
 +web-sys = { version = "0.3", features = ["CustomEvent", "CustomEventInit", "Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
 diff --git a/apps/deckcraft-web/src/host.rs b/apps/deckcraft-web/src/host.rs
-index a844af1..6cf10ef 100644
+index a844af1..7310938 100644
 --- a/apps/deckcraft-web/src/host.rs
 +++ b/apps/deckcraft-web/src/host.rs
 @@ -34,10 +34,11 @@
@@ -131,7 +141,7 @@ index a844af1..6cf10ef 100644
 +    }
 +}
 +
-+fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
++pub(super) fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
 +    let detail = js_sys::Object::new();
 +    for (key, value) in fields {
 +        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
@@ -159,18 +169,21 @@ index a844af1..6cf10ef 100644
 +    Ok(())
 +}
 diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
-index 1a6dc0a..dcd1751 100644
+index 1a6dc0a..0a24b00 100644
 --- a/apps/deckcraft-web/src/web.rs
 +++ b/apps/deckcraft-web/src/web.rs
-@@ -44,6 +44,7 @@ pub fn start() {
+@@ -44,6 +44,10 @@ pub fn start() {
              log::warn!("?host=parent needs a framing page on the same origin; saves download instead");
          }
          let app_bridge = bridge.clone();
 +        let taoffice = canvas.has_attribute("data-taoffice-embedded");
++        let toolbar = canvas
++            .get_attribute("data-taoffice-toolbar")
++            .and_then(|value| serde_json::from_str::<ToolbarPreferences>(&value).ok());
          let mut options = eframe::WebOptions::default();
          if query_has("webgl")
              && let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup
-@@ -90,7 +91,17 @@ pub fn start() {
+@@ -90,7 +94,17 @@ pub fn start() {
                          bridge.listen(cc.egui_ctx.clone());
                      }
                      let mut app = SlideApp::new(&cc.egui_ctx, platform).map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -182,17 +195,77 @@ index 1a6dc0a..dcd1751 100644
 +                    if taoffice {
 +                        // The sandbox only provides the slide canvas and cannot open a presenter window.
 +                        app.services.presenter = None;
-+                        app.services.displays = Some(Box::new(|| Some(1)));
++                        app.services.embedded_slide_show = true;
 +                    } else {
 +                        app.services.presenter = crate::presenter::opener(&cc.egui_ctx);
 +                    }
                      // In host mode the parent sends the presentation to edit; no sample meanwhile.
                      if app_bridge.is_some() {
                          if let Err(e) = app.start_for_host() {
-@@ -215,3 +226,28 @@ impl eframe::App for WebShell {
-         self.app.ui(ui);
-     }
+@@ -111,7 +125,11 @@ pub fn start() {
+                     {
+                         crate::host::Bridge::set_author(&mut app, &author);
+                     }
+-                    Ok(Box::new(WebShell { app, bridge: app_bridge, drops }))
++                    if let Some(toolbar) = toolbar {
++                        toolbar.restore(&mut app);
++                    }
++                    let toolbar = taoffice.then(|| ToolbarPreferences::capture(&app));
++                    Ok(Box::new(WebShell { app, bridge: app_bridge, drops, toolbar }))
+                 }),
+             )
+             .await;
+@@ -158,9 +176,41 @@ fn query_has(key: &str) -> bool {
+     web_sys::UrlSearchParams::new_with_str(&query()).is_ok_and(|q| q.has(key))
  }
+ 
++/// The sandbox forwards only the title toolbar and ribbon disclosure preferences.
++#[derive(serde::Serialize, serde::Deserialize)]
++struct ToolbarPreferences {
++    commands: Vec<deckcraft_ui_egui::qat::QatItem>,
++    collapsed: bool,
++}
++
++impl ToolbarPreferences {
++    fn capture(app: &SlideApp) -> Self {
++        Self {
++            commands: app.ui.qat.clone(),
++            collapsed: app.ui.ribbon_collapsed,
++        }
++    }
++
++    fn restore(self, app: &mut SlideApp) {
++        app.ui.qat = self.commands;
++        app.ui.ribbon_collapsed = self.collapsed;
++    }
++
++    fn notify_if_changed(&mut self, app: &SlideApp) {
++        if self.commands == app.ui.qat && self.collapsed == app.ui.ribbon_collapsed {
++            return;
++        }
++        *self = Self::capture(app);
++        if let Ok(state) = serde_json::to_string(self) {
++            crate::host::window_taoffice_event("taoffice:toolbar", &[("state", wasm_bindgen::JsValue::from_str(&state))]);
++        }
++    }
++}
++
+ /// Opens the embedding page's files before app logic and reports dirtiness afterwards.
+ struct WebShell {
+     app: SlideApp,
++    toolbar: Option<ToolbarPreferences>,
+     /// The parent page that keeps the files (`?host=parent`).
+     bridge: Option<crate::host::Bridge>,
+     /// Feeds the files dropped on the canvas into the app's intake once the browser has read them.
+@@ -213,5 +263,33 @@ impl eframe::App for WebShell {
+ 
+     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+         self.app.ui(ui);
++        if let Some(toolbar) = &mut self.toolbar {
++            toolbar.notify_if_changed(&self.app);
++        }
++    }
++}
 +
 +/// Font access stays in the embedding host. The sandbox only receives the faces
 +/// requested by this document and missing from its own font database.
@@ -201,7 +274,7 @@ index 1a6dc0a..dcd1751 100644
 +    let fonts = deckcraft_fonts::FontDb::global();
 +    if style == "Regular" {
 +        return fonts.has_family(family);
-+    }
+     }
 +    fonts.styles(family).iter().any(|name| name.eq_ignore_ascii_case(style))
 +}
 +
@@ -217,7 +290,7 @@ index 1a6dc0a..dcd1751 100644
 +        return false;
 +    };
 +    web_sys::window().is_some_and(|window| matches!(window.dispatch_event(&event), Ok(false)))
-+}
+ }
 diff --git a/craft-i18n.rev b/craft-i18n.rev
 index 2759ad3..f1add24 100644
 --- a/craft-i18n.rev
@@ -4566,10 +4639,10 @@ index faf252c..8cbe4ec 100644
          let dark = app.ui.brightness == state::Brightness::Dark;
          ToggleButton::new(crate::i18n::t_flat("Dark Mode"), Bind::given(dark))
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 65d1e0e..d684584 100644
+index 65d1e0e..63a809c 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
-@@ -1,6 +1,35 @@
+@@ -1,6 +1,37 @@
  /// The browser-owned connection to the presenter window.
  #[derive(Default)]
  pub struct Services {
@@ -4577,6 +4650,8 @@ index 65d1e0e..d684584 100644
 +    pub choose_document: Option<fn() -> bool>,
 +    /// Revisioned document writes and drafts are owned by the embedding desktop.
 +    pub taoffice: Option<TaOfficeHost>,
++    /// True when the embedding desktop only provides an audience canvas.
++    pub embedded_slide_show: bool,
      /// Presenter popup link; absent on native hosts.
      pub presenter: Option<Box<dyn craft::web_host::link::WindowLink>>,
  }
@@ -4618,6 +4693,19 @@ index d4bb0a0..72e3ffa 100644
      let mut h = harness_with(session, services, egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)), |_| {});
      h.state_mut().ui.presenter_view = true;
      h.run_steps(3);
+diff --git a/crates/ui-egui/src/show/ui.rs b/crates/ui-egui/src/show/ui.rs
+index af589c0..b1ae162 100644
+--- a/crates/ui-egui/src/show/ui.rs
++++ b/crates/ui-egui/src/show/ui.rs
+@@ -56,7 +56,7 @@ pub(crate) fn ui(app: &mut SlideApp, ui: &mut Ui, bcx: &mut BodyCx<'_>) {
+     let now = show.clock(frame::clock(&ctx));
+     show.observe_visible_frame(now, web_time::Instant::now());
+     if !show.started {
+-        show.presenter = match show.presenter_start {
++        show.presenter = !app.services.embedded_slide_show && match show.presenter_start {
+             PresenterStart::Off => false,
+             PresenterStart::Forced => true,
+             PresenterStart::Setting => crate::app::second_display(&ctx),
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 405196e..3e667ab 100644
 --- a/crates/ui-egui/src/theme.rs

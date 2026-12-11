@@ -1,0 +1,59 @@
+id: TC-TAOFFICE-204
+title: Word and PowerPoint new tabs retain Quick Access Toolbar commands
+description: Add Open to each editor toolbar and verify the next document receives that editor's configuration.
+modes: [browser]
+covers: [F-FILEOPEN-1]
+fixtures: [reset_db, file_open_files]
+tags: [file-open, taoffice, craft, ui-contract]
+ui_standard: [UI-SRF-01, UI-BTN-07]
+timeout_sec: 480
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-office-toolbars
+- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.modules.taoffice-ppt.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- assert_wordcraft_view: editor
+- craft_toolbar_open_command: {editor: wordcraft, action: add}
+- assert_localstorage: {key: taomni.taoffice.toolbar.docx.v1, contains: file.open}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="planning-reading.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- craft_toolbar_open_command: {editor: wordcraft, action: assert}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="ppt-review.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- craft_toolbar_open_command: {editor: deckcraft, action: add}
+- assert_localstorage: {key: taomni.taoffice.toolbar.pptx.v1, contains: app.openDialog}
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="54542_cropped_bitmap.pptx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- craft_toolbar_open_command: {editor: deckcraft, action: assert}
+- click: '[data-testid="side-tab-explorer"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: office-quick-access-toolbar
+    ui_standard: [UI-SRF-01, UI-BTN-07]
+    requirement: Each new document inherits the previous Quick Access Toolbar customization from the same editor.
+    actions: [14, 17, 23, 26]
+    results: [13, 15, 19, 24, 28, 30]
+    checkpoints:
+    - {step: 13, expectation: Word opens directly into the document view.}
+    - {step: 15, expectation: Word saves its Open button in the desktop profile.}
+    - {step: 19, expectation: Another Word document receives the Open button.}
+    - {step: 24, expectation: PowerPoint saves its own Open button in the desktop profile.}
+    - {step: 28, expectation: Another PowerPoint document receives the Open button.}
+    - {step: 30, expectation: The module renderers report no runtime errors.}
+  visual:
+  - {check: Quick Access Toolbar command list, method: automated, reason: Inspect the live ribbon model rendered by both editors.}
+  native:
+  - {check: Native toolbar drawing, method: external, reason: TC-TAOFFICE-175 and TC-TAOFFICE-177 exercise signed native ribbon controls.}

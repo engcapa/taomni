@@ -1,15 +1,35 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 17f5d35..5a01535 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -7643,6 +7643,7 @@ dependencies = [
+  "js-sys",
+  "log",
+  "rfd",
++ "serde",
+  "serde_json",
+  "wasm-bindgen",
+  "wasm-bindgen-futures",
 diff --git a/apps/wordcraft-web/Cargo.toml b/apps/wordcraft-web/Cargo.toml
-index 721ee5c..ae4378e 100644
+index 721ee5c..abd38d2 100644
 --- a/apps/wordcraft-web/Cargo.toml
 +++ b/apps/wordcraft-web/Cargo.toml
-@@ -33,4 +33,4 @@ rfd = { workspace = true }
+@@ -22,6 +22,7 @@ craft-web-api = { git = "https://github.com/storytold/craft-libs", rev = "93dac7
+ craft-web-host = { git = "https://github.com/storytold/craft-libs", rev = "93dac78c93a7f1fd66e2022edeb089233b1dc45a", version = "0.1.0" }
+ egui = { workspace = true }
+ log = { workspace = true }
++serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+ wordcraft-doc = { workspace = true }
+ wordcraft-fonts = { workspace = true }
+@@ -33,4 +34,4 @@ rfd = { workspace = true }
  wasm-bindgen = "0.2"
  wasm-bindgen-futures = "0.4"
  js-sys = "0.3"
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/wordcraft-web/src/host.rs b/apps/wordcraft-web/src/host.rs
-index 5977fd8..d5e9b34 100644
+index 5977fd8..61333e7 100644
 --- a/apps/wordcraft-web/src/host.rs
 +++ b/apps/wordcraft-web/src/host.rs
 @@ -30,10 +30,11 @@
@@ -100,7 +120,7 @@ index 5977fd8..d5e9b34 100644
 +    }
 +}
 +
-+fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
++pub(super) fn window_taoffice_event(kind: &str, fields: &[(&str, JsValue)]) -> bool {
 +    let detail = js_sys::Object::new();
 +    for (key, value) in fields {
 +        if js_sys::Reflect::set(&detail, &(*key).into(), value).is_err() {
@@ -132,7 +152,7 @@ index 5977fd8..d5e9b34 100644
  /// file. A host's file is untrusted input: an oversized one is refused before it is copied into
  /// the app's memory (the data's own length, not the host's claim). The crate has cleaned the name
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index b6f765d..f9dbdf3 100644
+index b6f765d..17c89c6 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
 @@ -3,6 +3,7 @@
@@ -143,15 +163,18 @@ index b6f765d..f9dbdf3 100644
  
  use wasm_bindgen::JsCast as _;
  use wordcraft_engine::Session;
-@@ -35,6 +36,7 @@ pub fn start() {
+@@ -35,6 +36,10 @@ pub fn start() {
          // on the canvas (`host`). The host guards leaving the page, so this one doesn't.
          let bridge = crate::host::Bridge::detect(&canvas);
          let app_bridge = bridge.clone();
 +        let taoffice = canvas.has_attribute("data-taoffice-embedded");
++        let toolbar = canvas
++            .get_attribute("data-taoffice-toolbar")
++            .and_then(|value| serde_json::from_str::<ToolbarPreferences>(&value).ok());
          let dirty = Rc::new(Cell::new(false));
          let saves = AsyncSaves::default();
          if bridge.is_none()
-@@ -69,13 +71,18 @@ pub fn start() {
+@@ -69,13 +74,18 @@ pub fn start() {
                      // In host mode the parent sends the document to edit; no sample meanwhile.
                      let sample = app_bridge.is_none() && query().contains("sample");
                      let doc = if sample { wordcraft_engine::sample::sample_document() } else { wordcraft_engine::blank_document(&region) };
@@ -171,7 +194,7 @@ index b6f765d..f9dbdf3 100644
                      let control = crate::api::install(cc.egui_ctx.clone());
                      let mut app = WordApp::new(session, services).with_control(control);
                      // Pasted pictures wait apart from dropped files: the app inserts one only when the page is the edit target (#1349).
-@@ -93,7 +100,7 @@ pub fn start() {
+@@ -93,7 +103,7 @@ pub fn start() {
                      }
                      let mut prefs = crate::prefs::PrefsSync::new(stored);
                      // No document to show: start on File › Home, as the desktop app does (#766).
@@ -180,7 +203,77 @@ index b6f765d..f9dbdf3 100644
                          app.start_screen();
                      }
                      // The host's name for the user signs this visit's work, but isn't stored as the
-@@ -261,6 +268,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
+@@ -105,7 +115,11 @@ pub fn start() {
+                         crate::host::Bridge::set_author(&mut app, &author);
+                         prefs.keep_own_author(&app.session.author, &own);
+                     }
+-                    Ok(Box::new(WebShell { app, inbox, messages, prefs }))
++                    if let Some(toolbar) = toolbar {
++                        toolbar.restore(&mut app);
++                    }
++                    let toolbar = taoffice.then(|| ToolbarPreferences::capture(&app));
++                    Ok(Box::new(WebShell { app, inbox, messages, prefs, toolbar }))
+                 }),
+             )
+             .await;
+@@ -133,10 +147,46 @@ fn query_param(key: &str) -> Option<String> {
+     web_sys::UrlSearchParams::new_with_str(&query()).ok()?.get(key)
+ }
+ 
++/// The sandbox forwards only the title toolbar and ribbon disclosure preferences.
++#[derive(serde::Serialize, serde::Deserialize)]
++struct ToolbarPreferences {
++    commands: Option<Vec<String>>,
++    visible: bool,
++    collapsed: bool,
++}
++
++impl ToolbarPreferences {
++    fn capture(app: &WordApp) -> Self {
++        Self {
++            commands: app.session.ribbon.qat.clone(),
++            visible: app.ui.quick_access_toolbar,
++            collapsed: app.ui.ribbon_collapsed,
++        }
++    }
++
++    fn restore(self, app: &mut WordApp) {
++        app.session.ribbon.qat = self.commands;
++        app.session.ribbon.retain_known(&app.session.registry);
++        app.ui.quick_access_toolbar = self.visible;
++        app.ui.ribbon_collapsed = self.collapsed;
++    }
++
++    fn notify_if_changed(&mut self, app: &WordApp) {
++        if self.commands == app.session.ribbon.qat && self.visible == app.ui.quick_access_toolbar && self.collapsed == app.ui.ribbon_collapsed {
++            return;
++        }
++        *self = Self::capture(app);
++        if let Ok(state) = serde_json::to_string(self) {
++            crate::host::window_taoffice_event("taoffice:toolbar", &[("state", wasm_bindgen::JsValue::from_str(&state))]);
++        }
++    }
++}
++
+ /// Wraps the app to read dropped files asynchronously (browsers can't read them synchronously)
+ /// and feed them through the inbox.
+ struct WebShell {
+     app: WordApp,
++    toolbar: Option<ToolbarPreferences>,
+     inbox: Inbox,
+     messages: Rc<RefCell<Vec<String>>>,
+     prefs: crate::prefs::PrefsSync,
+@@ -203,6 +253,9 @@ impl eframe::App for WebShell {
+             }
+         }
+         self.app.ui(ui);
++        if let Some(toolbar) = &mut self.toolbar {
++            toolbar.notify_if_changed(&self.app);
++        }
+     }
+ }
+ 
+@@ -261,6 +314,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
      let font_messages = messages.clone();
      Services {
          open_async: Some(Box::new(move |purpose: &str| {
@@ -190,7 +283,7 @@ index b6f765d..f9dbdf3 100644
              let inbox = open_inbox.clone();
              let ctx = ctx.clone();
              let dialog = if purpose == "picture" {
-@@ -671,3 +681,28 @@ fn mime_for(name: &str) -> &'static str {
+@@ -671,3 +727,28 @@ fn mime_for(name: &str) -> &'static str {
          _ => "application/octet-stream",
      }
  }

@@ -765,6 +765,13 @@
           }
         },
         "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "review-tab", "reading", "landscape"]},
+        "craft_toolbar_open_command": {
+          "type": "object", "additionalProperties": false, "required": ["editor", "action"],
+          "properties": {
+            "editor": {"enum": ["wordcraft", "deckcraft"]},
+            "action": {"enum": ["add", "assert"]}
+          }
+        },
         "assert_wordcraft_layout": {
           "type": "object",
           "minProperties": 1,

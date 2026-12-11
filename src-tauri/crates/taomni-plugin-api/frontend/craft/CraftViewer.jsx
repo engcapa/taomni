@@ -49,6 +49,8 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
   const zh = locale === "zh-CN";
   const label = (chinese, english) => zh ? chinese : english;
   const converted = Boolean(editor.convert && ![editor.extension, "docm"].includes(source.extension));
+  const toolbarKey = ["docx", "pptx"].includes(editor.extension)
+    ? `taomni.taoffice.toolbar.${editor.extension}.v1` : undefined;
   const frame = useRef(null);
   const session = useRef(null);
   const conversionFocus = useRef(null);
@@ -342,11 +344,16 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
             .flatMap((family) => ["regular", ...fontPlan.styles].map((style) => `${style}:${family}`)));
           const transfers = [bytes];
           if (wasm instanceof ArrayBuffer) transfers.push(wasm);
-          if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan,
+          let toolbar;
+          try { if (toolbarKey) toolbar = el.ownerDocument.defaultView?.localStorage.getItem(toolbarKey); } catch { /* unavailable */ }
+          if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan, toolbar,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
             canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
             documents: currentDocuments.current,
             canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, transfers);
+        } else if (data.type === "toolbar" && opened && activePane.current && toolbarKey
+          && typeof data.state === "string" && data.state.length <= 16384) {
+          try { el.ownerDocument.defaultView?.localStorage.setItem(toolbarKey, data.state); } catch { /* unavailable */ }
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }

@@ -1,6 +1,6 @@
 id: TC-WS-002
-title: Five primary modes and one bottom chat entry
-description: The primary rail is Home, Workspaces, Sessions, Explorer and Tools; Home launch actions remain available. Crew is retained on Home and in global search.
+title: Primary navigation and the Sessions sidebar
+description: The primary rail is Home, Workspaces, Sessions, Explorer, Tao Notepad, TaOffice and Tools; Home launch actions remain available. Crew is retained on Home and in global search.
 modes:
 - browser
 - native
@@ -34,6 +34,8 @@ steps:
     - nav-mode-workspaces
     - side-tab-sessions
     - side-tab-explorer
+    - side-tab-notepad
+    - side-tab-taoffice
     - side-tab-tools
 - click: '[data-testid="nav-mode-home"]'
 - wait_for: '[data-testid="collapsed-sidebar-rail"]'
@@ -74,7 +76,7 @@ verification:
     - {step: 29, expectation: The expanded sidebar is hidden.}
     - {step: 31, expectation: The Sessions rail opens the sidebar again.}
   - id: R1
-    requirement: Five primary modes have the requested order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
+    requirement: The primary rail has all seven entries in order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
       Explorer and Tools navigation works.
     actions:
     - 11
@@ -98,7 +100,7 @@ verification:
       expectation: '{"assert_visible": "[data-testid=\"sidebar-rail\"] [data-testid=\"side-tab-tools\"]"}'
     - step: 10
       expectation: '{"assert_items": {"selector": "[data-testid=\"sidebar-rail\"] [data-testid=\"rail-mode-group\"] button", "attribute": "data-testid",
-        "equals": ["nav-mode-home", "nav-mode-workspaces", "side-tab-sessions", "side-tab-explorer", "side-tab-tools"]}}'
+        "equals": ["nav-mode-home", "nav-mode-workspaces", "side-tab-sessions", "side-tab-explorer", "side-tab-notepad", "side-tab-taoffice", "side-tab-tools"]}}'
     - step: 12
       expectation: '{"wait_for": "[data-testid=\"collapsed-sidebar-rail\"]"}'
     - step: 13
@@ -140,7 +142,7 @@ verification:
     method: manual
     reason: Inspect the retained screenshots; functional assertions do not establish visual matching.
   native:
-  - check: Five primary modes have the requested order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
+  - check: The primary rail has all seven entries in order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
       Explorer and Tools navigation works.
     method: automated
     reason: Runs the isolated packaged application and explicitly asserts real native effects.
