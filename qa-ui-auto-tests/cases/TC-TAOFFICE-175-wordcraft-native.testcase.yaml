@@ -91,7 +91,7 @@ steps:
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_canvas_point: {x: 20, y: 18}
 - click_craft_canvas_text: {name: wordcraft-window-menu, contains: Window, region: {x: 0, y: 430, width: 160, height: 145}}
-- click_craft_canvas_text: {name: wordcraft-window-first, contains: VariousPictures.docx, region: {x: 105, y: 430, width: 440, height: 190}}
+- click_craft_canvas_text: {name: wordcraft-window-first, contains: VariousPictures.docx, region: {x: 105, y: 430, width: 440, height: 145}}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="VariousPictures.docx"]:not([title$="second-VariousPictures.docx"])'
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
 - craft_canvas_point: {x: 20, y: 18}

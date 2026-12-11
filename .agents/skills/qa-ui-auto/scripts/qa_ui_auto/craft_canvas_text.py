@@ -22,9 +22,10 @@ def text_center(tsv, expected, *, occurrence="unique"):
             key = (row["block_num"], row["par_num"], row["line_num"])
             lines[key].append(row)
     expected = expected.casefold().split()
+    punctuation = ".…:\"“”《》"
     matches = []
     for words in lines.values():
-        tokens = [word["text"].strip().casefold().strip(".…:") for word in words]
+        tokens = [word["text"].strip().casefold().strip(punctuation) for word in words]
         for index in range(len(words) - len(expected) + 1):
             end = index + len(expected)
             if tokens[index:end] != expected:
@@ -38,7 +39,7 @@ def text_center(tsv, expected, *, occurrence="unique"):
     compact = "".join(expected)
     if not matches and compact:
         for words in lines.values():
-            tokens = [word["text"].strip().casefold().strip(".…:") for word in words]
+            tokens = [word["text"].strip().casefold().strip(punctuation) for word in words]
             for start in range(len(words)):
                 if not tokens[start]:
                     continue
