@@ -2,6 +2,8 @@ use super::model::DbConfig;
 use super::session::DbHandle;
 use crate::database::sql;
 use crate::database::tx;
+use sqlx_core::pool::Pool;
+use sqlx_mysql::MySql;
 use sqlx_postgres::Postgres;
 use tokio_util::sync::CancellationToken;
 
@@ -65,14 +67,9 @@ async fn hologres_postgres_session_lists_schemas_and_executes_query() {
     pool.close().await;
 }
 
-/// Live MySQL regression for issue #946. sqlx pins the session time zone to
-/// `+00:00` unless the options disable it, which shifts `NOW()` and every
-/// `TIMESTAMP` column away from the server. The test compares a Taomni session
-/// with the server global value and repeats it after an explicit reconnect,
-/// because the bug also re-applied on reconnect.
-#[tokio::test]
-#[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
-async fn mysql_session_inherits_server_time_zone() {
+/// MySQL connection settings for the live session tests. Credentials and host
+/// come from the environment so the suite never embeds them.
+fn mysql_live_config() -> DbConfig {
     let host = std::env::var("TAOMNI_TEST_MYSQL_HOST")
         .expect("TAOMNI_TEST_MYSQL_HOST must contain the MySQL host");
     let username = std::env::var("TAOMNI_TEST_MYSQL_USER")
@@ -86,7 +83,7 @@ async fn mysql_session_inherits_server_time_zone() {
     let database = std::env::var("TAOMNI_TEST_MYSQL_DATABASE")
         .ok()
         .filter(|value| !value.is_empty());
-    let config = DbConfig {
+    DbConfig {
         engine: "MySQL".into(),
         host,
         port,
@@ -101,22 +98,37 @@ async fn mysql_session_inherits_server_time_zone() {
         presto_dialect: None,
         db_index: None,
         network_settings: None,
-    };
+    }
+}
+
+async fn mysql_live_pool(config: &DbConfig) -> Pool<MySql> {
+    let active_schema = sql::new_active_schema_slot(config);
+    let handle = sql::connect_mysql(
+        config,
+        config.password.as_deref(),
+        active_schema,
+        tx::TxState::shared(),
+    )
+    .await
+    .expect("MySQL connect should succeed");
+    match handle {
+        DbHandle::MySql(pool) => pool,
+        _ => unreachable!("MySQL config must create a MySql pool"),
+    }
+}
+
+/// Live MySQL regression for issue #946. sqlx pins the session time zone to
+/// `+00:00` unless the options disable it, which shifts `NOW()` and every
+/// time-zone-dependent expression away from the server. The test compares a
+/// Taomni session with the server global value and repeats it after an explicit
+/// reconnect, because the bug also re-applied on reconnect.
+#[tokio::test]
+#[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
+async fn mysql_session_inherits_server_time_zone() {
+    let config = mysql_live_config();
 
     for attempt in ["initial", "reconnect"] {
-        let active_schema = sql::new_active_schema_slot(&config);
-        let handle = sql::connect_mysql(
-            &config,
-            config.password.as_deref(),
-            active_schema,
-            tx::TxState::shared(),
-        )
-        .await
-        .expect("MySQL connect should succeed");
-        let pool = match handle {
-            DbHandle::MySql(pool) => pool,
-            _ => unreachable!("MySQL config must create a MySql pool"),
-        };
+        let pool = mysql_live_pool(&config).await;
 
         let result = sql::execute_mysql(
             &pool,
@@ -139,4 +151,65 @@ async fn mysql_session_inherits_server_time_zone() {
         );
         pool.close().await;
     }
+}
+
+/// Live MySQL regression. sqlx declares `NaiveDateTime` as a DATETIME value, so
+/// a TIMESTAMP column failed the `try_get` type check and the grid rendered
+/// NULL for every TIMESTAMP cell. The test keeps one temporary table per
+/// connection, so it proves the decode (including NULL and DATETIME) without
+/// leaving anything behind in the test database.
+#[tokio::test]
+#[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
+async fn mysql_timestamp_columns_decode_as_server_wall_clock() {
+    let config = mysql_live_config();
+    let pool = mysql_live_pool(&config).await;
+    let token = CancellationToken::new();
+
+    sql::execute_mysql(
+        &pool,
+        "CREATE TEMPORARY TABLE taomni_timestamp_probe (\
+             id INT PRIMARY KEY, \
+             ts TIMESTAMP NOT NULL, \
+             ts_null TIMESTAMP NULL, \
+             dt DATETIME NOT NULL)",
+        &token,
+    )
+    .await
+    .expect("temporary table creation should succeed");
+    sql::execute_mysql(
+        &pool,
+        "INSERT INTO taomni_timestamp_probe VALUES \
+             (1, '2026-01-02 03:04:05', NULL, '2026-01-02 03:04:05')",
+        &token,
+    )
+    .await
+    .expect("probe insert should succeed");
+
+    let result = sql::execute_mysql(
+        &pool,
+        "SELECT ts, ts_null, dt FROM taomni_timestamp_probe ORDER BY id",
+        &token,
+    )
+    .await
+    .expect("probe select should succeed");
+    assert_eq!(
+        result
+            .columns
+            .iter()
+            .map(|column| column.type_name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["TIMESTAMP", "TIMESTAMP", "DATETIME"],
+        "probe columns must expose the MySQL metadata types"
+    );
+    assert_eq!(
+        result.rows,
+        vec![vec![
+            Some("2026-01-02 03:04:05".to_string()),
+            None,
+            Some("2026-01-02 03:04:05".to_string()),
+        ]],
+        "TIMESTAMP must keep the server wall clock and NULL must stay NULL"
+    );
+
+    pool.close().await;
 }

@@ -266,7 +266,7 @@ plist = "1.9"
 # database-native numeric, UUID, JSON and time types where the driver exposes
 # them.
 sqlx-core = { version = "0.9", default-features = false, features = ["_rt-tokio", "_tls-rustls-ring-webpki", "chrono", "bigdecimal", "uuid", "json"] }
-sqlx-mysql = { version = "0.9", default-features = false, features = ["chrono", "bigdecimal", "uuid", "json"] }
+sqlx-mysql = { version = "0.9", default-features = false, features = ["chrono", "bigdecimal", "uuid", "json", "rsa"] }
 sqlx-postgres = { version = "0.9", default-features = false, features = ["chrono", "bigdecimal", "uuid", "json"] }
 tokio-opengauss = "0.1"
 oracle = { version = "0.6.3", features = ["chrono"] }
