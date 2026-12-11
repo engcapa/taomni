@@ -40,7 +40,7 @@ steps:
 - screenshot: probe-approved.png
 - craft_canvas_keys: {keys: [Tab]}
 - screenshot: probe-form2.png
-- craft_canvas_keys: {keys: [ArrowUp, Enter]}
+- craft_canvas_keys: {keys: [ArrowDown, Enter]}
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/filled-form.pdf'}
 - wait: 1
