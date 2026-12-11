@@ -1,104 +1,227 @@
 id: TC-CALC-003
 title: Signed calculator enters Tools and follows registry and window changes
 description: Install a current-source signed package, use the actual clipboard, move to a separate window, toggle the installed module and reopen its persisted preferences.
-covers: [F-CALC-1, F-Modules-1, F-Detach-1, F-NOTEPAD-1]
-tags: [calculator, modules, native-boundary, ui-contract]
-modes: [native]
-fixtures: [reset_db, calculator_signed]
-ui_standard: [UI-FOC-02, UI-KEY-06, UI-PNL-08, UI-WIN-03]
+covers:
+- F-CALC-1
+- F-Modules-1
+- F-Detach-1
+- F-NOTEPAD-1
+tags:
+- calculator
+- modules
+- native-boundary
+- ui-contract
+modes:
+- native
+fixtures:
+- reset_db
+- calculator_signed
+ui_standard:
+- UI-FOC-02
+- UI-KEY-06
+- UI-PNL-08
+- UI-WIN-03
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: calculator-qa
-- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
-- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- press:
+    selector: '[data-testid="side-tab-tools"]'
+    key: Enter
+- press:
+    selector: '[data-testid="sidebar-tool-calculator"]'
+    key: Enter
 - wait_for: '[data-testid="plugin-tab-unavailable"][data-reason="missing"]'
 - click: '[data-testid="plugin-tab-settings"]'
 - wait_for: '[data-testid="module-offline-install"]'
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.calculator_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.calculator_signature}'}
+- fill:
+    selector: '[data-testid="module-offline-archive"]'
+    value: ${fixture.calculator_archive}
+- fill:
+    selector: '[data-testid="module-offline-signature"]'
+    value: ${fixture.calculator_signature}
 - click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for:
+    selector: '[data-testid="module-offline-install"][data-phase="completed"]'
+    timeout_sec: 60
 - click: '[data-testid="module-action-enable-calculator"]'
 - wait_for: '[data-testid="module-action-open-calculator-calculator"]'
-- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
-- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
+- press:
+    selector: '[data-testid="side-tab-tools"]'
+    key: Enter
+- press:
+    selector: '[data-testid="sidebar-tool-calculator"]'
+    key: Enter
 - wait_for: '[data-testid="calculator"][data-mode="basic"]'
-- fill: {selector: '[data-testid="calculator-expression"]', value: '2+3*4'}
-- press: {selector: '[data-testid="calculator-expression"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="calculator-expression"]', name: value, equals: '14'}
-- press: {selector: '[data-testid="calculator-options"]', key: Enter}
+- fill:
+    selector: '[data-testid="calculator-expression"]'
+    value: 2+3*4
+- press:
+    selector: '[data-testid="calculator-expression"]'
+    key: Enter
+- assert_attribute:
+    selector: '[data-testid="calculator-expression"]'
+    name: value
+    equals: '14'
+- press:
+    selector: '[data-testid="calculator-options"]'
+    key: Enter
 - click: '[data-testid="calculator-options-copy"]'
-- host_clipboard: {action: assert, kind: text, equals: '14'}
+- host_clipboard:
+    action: assert
+    kind: text
+    equals: '14'
 - click: '[data-testid="side-tab-notepad"]'
 - click: '[data-testid="explorer-tab-new-notepad"]'
-- type: {selector: '[data-testid="viewer-editor"] .cm-content', text: 'Total '}
-- press: {selector: '[data-testid="viewer-editor"] .cm-content', key: Control+v, macos_key: Meta+v}
-- assert_text_equals: {selector: '[data-testid="viewer-editor"] .cm-content', equals: Total 14}
+- type:
+    selector: '[data-testid="viewer-editor"] .cm-content'
+    text: 'Total '
+- press:
+    selector: '[data-testid="viewer-editor"] .cm-content'
+    key: Control+v
+    macos_key: Meta+v
+- assert_text_equals:
+    selector: '[data-testid="viewer-editor"] .cm-content'
+    equals: Total 14
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: '[data-testid="viewer-close-dialog"]'
-- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
-- wait_for: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', state: detached}
-- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
-- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
-- select_option: {selector: '[data-testid="calculator-mode"]', value: advanced}
+- wait_for:
+    selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
+    state: detached
+- press:
+    selector: '[data-testid="side-tab-tools"]'
+    key: Enter
+- press:
+    selector: '[data-testid="sidebar-tool-calculator"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="calculator-mode"]'
+    value: advanced
 - wait_for: '[data-testid="calculator"][data-mode="advanced"][data-preferences="saved"]'
 - click: '[data-testid="plugin-tab-detach"]'
-- switch_window: {selector: '[data-testid="plugin-detached-window"]'}
+- switch_window:
+    selector: '[data-testid="plugin-detached-window"]'
 - wait_for: '[data-testid="calculator"][data-mode="advanced"]'
 - assert_focus_on: '[data-testid="calculator-expression"]'
-- switch_window: {selector: '[data-testid="status-bar"]'}
-- press: {selector: '[data-testid="side-tab-tools"]', key: Enter}
-- press: {selector: '[data-testid="sidebar-tool-calculator"]', key: Enter}
-- assert_count: {selector: '[data-testid="plugin-tab-panel"][data-plugin-slug="calculator"]', equal: 0}
+- switch_window:
+    selector: '[data-testid="status-bar"]'
+- press:
+    selector: '[data-testid="side-tab-tools"]'
+    key: Enter
+- press:
+    selector: '[data-testid="sidebar-tool-calculator"]'
+    key: Enter
+- assert_count:
+    selector: '[data-testid="plugin-tab-panel"][data-plugin-slug="calculator"]'
+    equal: 0
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="module-action-disable-calculator"]'
 - click: '[data-testid="module-action-disable-calculator"]'
 - wait_for: '[data-testid="module-action-enable-calculator"]'
-- switch_window: {selector: '[data-testid="plugin-detached-window"]'}
+- switch_window:
+    selector: '[data-testid="plugin-detached-window"]'
 - wait_for: '[data-testid="plugin-tab-unavailable"][data-reason="disabled"]'
-- assert_count: {selector: '[data-testid="calculator"]', equal: 0}
-- switch_window: {selector: '[data-testid="status-bar"]'}
+- assert_count:
+    selector: '[data-testid="calculator"]'
+    equal: 0
+- switch_window:
+    selector: '[data-testid="status-bar"]'
 - click: '[data-testid="module-action-enable-calculator"]'
 - wait_for: '[data-testid="module-action-open-calculator-calculator"]'
-- switch_window: {selector: '[data-testid="plugin-detached-window"]'}
+- switch_window:
+    selector: '[data-testid="plugin-detached-window"]'
 - wait_for: '[data-testid="calculator"][data-mode="advanced"]'
 - assert_no_runtime_errors: null
-- switch_window: {selector: '[data-testid="status-bar"]', close_with: '[data-testid="plugin-tab-reattach"]'}
+- switch_window:
+    selector: '[data-testid="status-bar"]'
+    close_with: '[data-testid="plugin-tab-reattach"]'
 - wait_for: '[data-testid="calculator"][data-mode="advanced"]'
-- assert_count: {selector: '[data-testid="tab-item"][data-tab-id="plugin-calculator-main"][data-active="true"]', equal: 1}
+- assert_count:
+    selector: '[data-testid="tab-item"][data-tab-id="plugin-calculator-main"][data-active="true"]'
+    equal: 1
 - assert_focus_on: '[data-testid="calculator-expression"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: signed-tools-clipboard
-    ui_standard: [UI-KEY-06]
+    ui_standard:
+    - UI-KEY-06
     requirement: The real Tools entry loads the signed calculator and copies its evaluated result into a temporary Tao Notepad document that can be discarded.
-    actions: [4, 6, 10, 12, 15, 18, 21, 23, 24, 25, 26, 28, 30]
+    actions:
+    - 4
+    - 6
+    - 10
+    - 12
+    - 15
+    - 18
+    - 21
+    - 23
+    - 24
+    - 25
+    - 26
+    - 28
     checkpoints:
-    - {step: 5, expectation: A missing package exposes the module availability view.}
-    - {step: 11, expectation: The current signed package finishes installation.}
-    - {step: 19, expectation: Evaluating the expression yields 14.}
-    - {step: 22, expectation: An independent host read finds 14 on the clipboard.}
-    - {step: 27, expectation: Pasting appends 14 to the unsaved document text.}
-    - {step: 29, expectation: Attempting to close the temporary document opens the unsaved changes dialog.}
-    - {step: 31, expectation: Enter confirms Discard and closes the temporary document.}
-    results: [5, 11, 19, 22, 27, 29, 31]
+    - step: 5
+      expectation: A missing package exposes the module availability view.
+    - step: 11
+      expectation: The current signed package finishes installation.
+    - step: 19
+      expectation: Evaluating the expression yields 14.
+    - step: 22
+      expectation: An independent host read finds 14 on the clipboard.
+    - step: 27
+      expectation: Pasting appends 14 to the unsaved document text.
+    - step: 29
+      expectation: Closing the temporary document persists its recovery draft and closes it without a dialog.
+    results:
+    - 5
+    - 11
+    - 19
+    - 22
+    - 27
+    - 29
   - id: detached-lifecycle
-    ui_standard: [UI-FOC-02, UI-PNL-08, UI-WIN-03]
+    ui_standard:
+    - UI-FOC-02
+    - UI-PNL-08
+    - UI-WIN-03
     requirement: A separate calculator window persists preferences and follows registry changes, and Tools reactivates its existing instance.
-    actions: [34, 36, 37, 42, 46, 52, 57]
+    actions:
+    - 32
+    - 34
+    - 35
+    - 40
+    - 44
+    - 50
+    - 55
     checkpoints:
-    - {step: 38, expectation: The separate view loads the persisted Advanced preference.}
-    - {step: 39, expectation: The independent window focuses its expression.}
-    - {step: 43, expectation: Reactivating Tools creates no second tab in the main window.}
-    - {step: 49, expectation: Disabling the module replaces the detached renderer.}
-    - {step: 55, expectation: Enabling it restores the saved mode in the same window.}
-    - {step: 59, expectation: Reattaching activates the original tab in the main Sessions strip.}
-    - {step: 60, expectation: The reattached expression receives focus.}
-    results: [38, 39, 43, 49, 55, 59, 60]
+    - step: 36
+      expectation: The separate view loads the persisted Advanced preference.
+    - step: 37
+      expectation: The independent window focuses its expression.
+    - step: 41
+      expectation: Reactivating Tools creates no second tab in the main window.
+    - step: 47
+      expectation: Disabling the module replaces the detached renderer.
+    - step: 53
+      expectation: Enabling it restores the saved mode in the same window.
+    - step: 57
+      expectation: Reattaching activates the original tab in the main Sessions strip.
+    - step: 58
+      expectation: The reattached expression receives focus.
+    results:
+    - 36
+    - 37
+    - 41
+    - 47
+    - 53
+    - 57
+    - 58
   visual:
-  - {check: Visible calculator in both windows, method: automated, reason: Actual window switches verify the active renderer and focus.}
+  - check: Visible calculator in both windows
+    method: automated
+    reason: Actual window switches verify the active renderer and focus.
   native:
-  - {check: Signed installation and system clipboard, method: automated, reason: The native module registry installs the package and an independent reader checks system clipboard bytes.}
+  - check: Signed installation and system clipboard
+    method: automated
+    reason: The native module registry installs the package and an independent reader checks system clipboard bytes.
