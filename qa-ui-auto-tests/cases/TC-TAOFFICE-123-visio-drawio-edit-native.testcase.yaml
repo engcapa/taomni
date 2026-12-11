@@ -11,6 +11,8 @@ steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.visio_archive}'}
@@ -103,45 +105,45 @@ verification:
   - id: editable-drawio-native
     ui_standard: [UI-FND-03a, UI-PAT-15, UI-DLG-06, UI-FOC-02, UI-OTH-03]
     requirement: The signed editor saves a changed graph to the original draw.io file and supports explicit conversion through the system picker.
-    actions: [22, 24, 26, 28, 32, 33, 34, 37, 49]
+    actions: [24, 26, 28, 30, 34, 35, 36, 39, 51]
     checkpoints:
-    - {step: 21, expectation: The Save action is legible.}
-    - {step: 23, expectation: The D shortcut inserts a rectangle and marks the graph dirty.}
-    - {step: 25, expectation: The format selector owns focus on opening the dialog.}
-    - {step: 27, expectation: Cancelling the native picker leaves the edits dirty.}
-    - {step: 29, expectation: Focus returns to the originating Save As button.}
-    - {step: 30, expectation: The default draw.io copy contains the new rectangle.}
-    - {step: 31, expectation: The original bytes survive the copy.}
-    - {step: 35, expectation: "The VSDX preserves editable page shapes, connector endpoints and the position of the relative label."}
-    - {step: 36, expectation: Converting keeps the draft dirty.}
-    - {step: 38, expectation: Saving the original clears the dirty flag.}
-    - {step: 39, expectation: Original file now contains the rectangle and both original pages.}
-    - {step: 50, expectation: The Visio viewer reopens the converted diagram.}
-    results: [21, 23, 25, 27, 29, 30, 31, 35, 36, 38, 39, 50]
+    - {step: 23, expectation: The Save action is legible.}
+    - {step: 25, expectation: The D shortcut inserts a rectangle and marks the graph dirty.}
+    - {step: 27, expectation: The format selector owns focus on opening the dialog.}
+    - {step: 29, expectation: Cancelling the native picker leaves the edits dirty.}
+    - {step: 31, expectation: Focus returns to the originating Save As button.}
+    - {step: 32, expectation: The default draw.io copy contains the new rectangle.}
+    - {step: 33, expectation: The original bytes survive the copy.}
+    - {step: 37, expectation: "The VSDX preserves editable page shapes, connector endpoints and the position of the relative label."}
+    - {step: 38, expectation: Converting keeps the draft dirty.}
+    - {step: 40, expectation: Saving the original clears the dirty flag.}
+    - {step: 41, expectation: Original file now contains the rectangle and both original pages.}
+    - {step: 52, expectation: The Visio viewer reopens the converted diagram.}
+    results: [23, 25, 27, 29, 31, 32, 33, 37, 38, 40, 41, 52]
   - id: saved-editor-language
     ui_standard: [UI-FBK-02]
     requirement: The installed editor reloads the saved diagram in the chosen language.
-    actions: [41, 45]
-    results: [42, 43, 46, 47]
+    actions: [43, 47]
+    results: [44, 45, 48, 49]
     checkpoints:
-    - {step: 42, expectation: The installed frame switches to the Chinese editor.}
-    - {step: 43, expectation: The loaded diagram is clean after the switch.}
-    - {step: 46, expectation: The installed frame switches back to English.}
-    - {step: 47, expectation: The same diagram reloads successfully.}
+    - {step: 44, expectation: The installed frame switches to the Chinese editor.}
+    - {step: 45, expectation: The loaded diagram is clean after the switch.}
+    - {step: 48, expectation: The installed frame switches back to English.}
+    - {step: 49, expectation: The same diagram reloads successfully.}
   - id: close-save-conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
     requirement: Closing with Save transfers a conflict to a single dialog and lets the user export a copy using the system picker.
-    actions: [56, 58, 59, 61, 64, 67, 69, 71]
-    results: [57, 62, 63, 66, 70, 73, 74, 75]
+    actions: [58, 60, 61, 63, 66, 69, 71, 73]
+    results: [59, 64, 65, 68, 72, 75, 76, 77]
     checkpoints:
-    - {step: 57, expectation: The active diagram has an unsaved rectangle.}
-    - {step: 62, expectation: The close dialog has been dismissed.}
-    - {step: 63, expectation: The conflict dialog gives initial focus to View disk version.}
-    - {step: 66, expectation: Escape returns focus to the unchanged canvas.}
-    - {step: 70, expectation: Cancelling the picker retains the conflict dialog.}
-    - {step: 73, expectation: The copy includes the added rectangle and both pages.}
-    - {step: 74, expectation: The original still matches the external write.}
-    - {step: 75, expectation: The original draft remains open and dirty.}
+    - {step: 59, expectation: The active diagram has an unsaved rectangle.}
+    - {step: 64, expectation: The close dialog has been dismissed.}
+    - {step: 65, expectation: The conflict dialog gives initial focus to View disk version.}
+    - {step: 68, expectation: Escape returns focus to the unchanged canvas.}
+    - {step: 72, expectation: Cancelling the picker retains the conflict dialog.}
+    - {step: 75, expectation: The copy includes the added rectangle and both pages.}
+    - {step: 76, expectation: The original still matches the external write.}
+    - {step: 77, expectation: The original draft remains open and dirty.}
   visual:
   - {check: Classic diagram editor, method: automated, reason: The loaded palette handles a real pointer action and commits independent file evidence.}
   native:

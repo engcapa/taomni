@@ -11,6 +11,8 @@ steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.media_archive}'}
@@ -75,26 +77,26 @@ verification:
   - id: native-save-cancellation
     ui_standard: [UI-BTN-04, UI-FBK-04, UI-FOC-02, UI-INP-07]
     requirement: Enter opens the native save chooser after conversion, and cancelling restores the enabled action and existing trim settings without writing to the destination.
-    actions: [19, 21, 22, 23, 24, 25, 26]
+    actions: [21, 23, 24, 25, 26, 27, 28]
     checkpoints:
-    - {step: 20, expectation: The opening action focuses the start time input.}
-    - {step: 27, expectation: The save action is enabled after cancellation.}
-    - {step: 28, expectation: Focus returns to the enabled Save video copy action.}
-    - {step: 29, expectation: The cancelled path does not exist.}
-    - {step: 30, expectation: 'Both time inputs, the output width and the MP4 selection are retained.'}
-    - {step: 31, expectation: Cancelling the chooser leaves the success message absent.}
-    results: [20, 27, 28, 29, 30, 31]
+    - {step: 22, expectation: The opening action focuses the start time input.}
+    - {step: 29, expectation: The save action is enabled after cancellation.}
+    - {step: 30, expectation: Focus returns to the enabled Save video copy action.}
+    - {step: 31, expectation: The cancelled path does not exist.}
+    - {step: 32, expectation: 'Both time inputs, the output width and the MP4 selection are retained.'}
+    - {step: 33, expectation: Cancelling the chooser leaves the success message absent.}
+    results: [22, 29, 30, 31, 32, 33]
   - id: native-save-copy
     ui_standard: [UI-FOC-02, UI-PAT-15]
     requirement: Keyboard submission saves the converted copy, returns focus to Export video and permits playback from the newly created file.
-    actions: [32, 33, 41, 44]
+    actions: [34, 35, 43, 46]
     checkpoints:
-    - {step: 34, expectation: The player confirms the video copy was saved.}
-    - {step: 35, expectation: Focus returns to Export video after the form closes.}
-    - {step: 36, expectation: The source AVI digest is unchanged.}
-    - {step: 43, expectation: The saved MP4 reopens with an 80 px width and a three-second duration.}
-    - {step: 45, expectation: The copy plays and advances its timeline.}
-    results: [34, 35, 36, 43, 45]
+    - {step: 36, expectation: The player confirms the video copy was saved.}
+    - {step: 37, expectation: Focus returns to Export video after the form closes.}
+    - {step: 38, expectation: The source AVI digest is unchanged.}
+    - {step: 45, expectation: The saved MP4 reopens with an 80 px width and a three-second duration.}
+    - {step: 47, expectation: The copy plays and advances its timeline.}
+    results: [36, 37, 38, 45, 47]
   visual:
   - {check: Export completion and opened copy, method: automated, reason: The native WebView reports the saved state and renders the copy's video surface.}
   native:

@@ -13,6 +13,8 @@ steps:
 - seed_storage: {key: taomni.preview.modules.taoffice-image.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - seed_storage: {key: taomni.uiFontSize, value: '10'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="theme-cycle"]'
 - wait_for: 'html[data-app-theme="light"]'
 - click: '[data-testid="side-tab-explorer"]'
@@ -103,50 +105,50 @@ verification:
   - id: heic-failure-cause
     ui_standard: [UI-FBK-03]
     requirement: Opening a corrupt HEIC explains the decode failure and an image with an oversized dimension reports the preview limit.
-    actions: [70, 73]
+    actions: [72, 75]
     checkpoints:
-    - {step: 71, expectation: The damaged photo reports the decode error.}
-    - {step: 74, expectation: The 9000-pixel photo reports the preview limit.}
-    - {step: 75, expectation: The malformed source retains its bytes.}
-    results: [71, 74, 75]
+    - {step: 73, expectation: The damaged photo reports the decode error.}
+    - {step: 76, expectation: The 9000-pixel photo reports the preview limit.}
+    - {step: 77, expectation: The malformed source retains its bytes.}
+    results: [73, 76, 77]
   - id: image-recovery
     ui_standard: [UI-BTN-04, UI-FBK-03, UI-KEY-06]
     requirement: Keyboard activation copies the RAW preview error, reports an unavailable system app and retries the original file.
-    actions: [13, 15, 18, 21]
+    actions: [15, 17, 20, 23]
     checkpoints:
-    - {step: 14, expectation: The viewer explains that the DNG has no supported embedded preview.}
-    - {step: 16, expectation: Copying reports success next to the error.}
-    - {step: 17, expectation: The clipboard includes the displayed RAW error.}
-    - {step: 19, expectation: System open reports the browser limitation.}
-    - {step: 20, expectation: The system open button becomes available after the failed request.}
-    - {step: 22, expectation: Retry reports the original preview error again.}
-    - {step: 23, expectation: Retrying clears the previous system open error.}
-    - {step: 24, expectation: The source DNG has its original digest.}
-    results: [14, 16, 17, 19, 20, 22, 23, 24]
+    - {step: 16, expectation: The viewer explains that the DNG has no supported embedded preview.}
+    - {step: 18, expectation: Copying reports success next to the error.}
+    - {step: 19, expectation: The clipboard includes the displayed RAW error.}
+    - {step: 21, expectation: System open reports the browser limitation.}
+    - {step: 22, expectation: The system open button becomes available after the failed request.}
+    - {step: 24, expectation: Retry reports the original preview error again.}
+    - {step: 25, expectation: Retrying clears the previous system open error.}
+    - {step: 26, expectation: The source DNG has its original digest.}
+    results: [16, 18, 19, 21, 22, 24, 25, 26]
   - id: image-controls
     ui_standard: [UI-FND-03a, UI-FND-13, UI-SEL-01]
     requirement: The read-only image uses keyboard zoom and remains legible at both font endpoints.
-    actions: [27, 34, 36, 38, 42, 44]
+    actions: [29, 36, 38, 40, 44, 46]
     checkpoints:
-    - {step: 29, expectation: The viewer identifies the source as a decoded HEIF preview.}
-    - {step: 30, expectation: The WebView reports the decoded HEIC dimensions.}
-    - {step: 31, expectation: A visible label identifies the read-only preview.}
-    - {step: 32, expectation: The toolbar uses the 10 px setting.}
-    - {step: 33, expectation: The dimensions have at least 4.5 to 1 contrast in light mode.}
-    - {step: 35, expectation: Typing 2 selects 200% and doubles the thumbnail width.}
-    - {step: 39, expectation: Selecting Fit to window restores fitted display in Dark.}
-    - {step: 45, expectation: The toolbar uses the 18 px setting.}
-    - {step: 46, expectation: The dimensions have at least 4.5 to 1 contrast in dark mode.}
-    results: [29, 30, 31, 32, 33, 35, 39, 45, 46]
+    - {step: 31, expectation: The viewer identifies the source as a decoded HEIF preview.}
+    - {step: 32, expectation: The WebView reports the decoded HEIC dimensions.}
+    - {step: 33, expectation: A visible label identifies the read-only preview.}
+    - {step: 34, expectation: The toolbar uses the 10 px setting.}
+    - {step: 35, expectation: The dimensions have at least 4.5 to 1 contrast in light mode.}
+    - {step: 37, expectation: Typing 2 selects 200% and doubles the thumbnail width.}
+    - {step: 41, expectation: Selecting Fit to window restores fitted display in Dark.}
+    - {step: 47, expectation: The toolbar uses the 18 px setting.}
+    - {step: 48, expectation: The dimensions have at least 4.5 to 1 contrast in dark mode.}
+    results: [31, 32, 33, 34, 35, 37, 41, 47, 48]
   - id: image-lifecycle
     requirement: PSD and DNG decode through the same viewer and closing the current file releases its preview before a fresh HEIC opens.
-    actions: [50, 57, 62, 65]
+    actions: [52, 59, 64, 67]
     checkpoints:
-    - {step: 53, expectation: The Photoshop composite loads with the expected intrinsic size.}
-    - {step: 60, expectation: The DNG embedded preview loads with the expected intrinsic size.}
-    - {step: 63, expectation: Closing the viewer detaches the last thumbnail.}
-    - {step: 67, expectation: The reopened HEIC decodes again with fit to window selected.}
-    results: [53, 60, 63, 67]
+    - {step: 55, expectation: The Photoshop composite loads with the expected intrinsic size.}
+    - {step: 62, expectation: The DNG embedded preview loads with the expected intrinsic size.}
+    - {step: 65, expectation: Closing the viewer detaches the last thumbnail.}
+    - {step: 69, expectation: The reopened HEIC decodes again with fit to window selected.}
+    results: [55, 62, 65, 69]
   visual:
   - {check: Intrinsic dimensions and displayed zoom, method: automated, reason: The case reads the decoded image dimensions and its computed size.}
   native:

@@ -14,6 +14,8 @@ steps:
     key: taomni.preview.modules.taoffice-visio.v1
     value: '{"lifecycle":"enabled","values":[]}'
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="ribbon-settings"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - press: {selector: '#ui-font-size-slider', key: Home}
@@ -98,48 +100,48 @@ verification:
   - id: R1
     ui_standard: [UI-BTN-03]
     requirement: Page navigation and search expose usable enabled and disabled states.
-    actions: [25, 31, 49, 54]
+    actions: [27, 33, 51, 56]
     checkpoints:
-    - {step: 28, expectation: Previous page is disabled on the first page.}
-    - {step: 34, expectation: Next page is disabled on the last page.}
-    - {step: 50, expectation: Clicking Next result wraps to the first matching page and displays it.}
-    - {step: 51, expectation: The result status reports the first of two matching pages.}
-    - {step: 56, expectation: An empty search result disables moving to the next match.}
-    results: [28, 34, 50, 51, 56]
+    - {step: 30, expectation: Previous page is disabled on the first page.}
+    - {step: 36, expectation: Next page is disabled on the last page.}
+    - {step: 52, expectation: Clicking Next result wraps to the first matching page and displays it.}
+    - {step: 53, expectation: The result status reports the first of two matching pages.}
+    - {step: 58, expectation: An empty search result disables moving to the next match.}
+    results: [30, 36, 52, 53, 58]
   - id: R2
     ui_standard: [UI-SRF-02, UI-FOC-02, UI-INP-03, UI-INP-06]
     requirement: A focused document opens Find with the standard shortcut and supports IME, result navigation and focus restoration.
-    actions: [39, 41, 44, 46, 57, 59]
+    actions: [41, 43, 46, 48, 59, 61]
     checkpoints:
-    - {step: 40, expectation: The search input receives focus.}
-    - {step: 43, expectation: Composing Enter leaves the currently visible page unchanged.}
-    - {step: 45, expectation: Ordinary Enter moves to the first matching page.}
-    - {step: 48, expectation: Shift+Enter reaches the last matching page.}
-    - {step: 58, expectation: The search input keeps focus after the first Escape.}
-    - {step: 60, expectation: A second Escape restores focus to the invoking viewport.}
-    results: [40, 43, 45, 48, 58, 60]
+    - {step: 42, expectation: The search input receives focus.}
+    - {step: 45, expectation: Composing Enter leaves the currently visible page unchanged.}
+    - {step: 47, expectation: Ordinary Enter moves to the first matching page.}
+    - {step: 50, expectation: Shift+Enter reaches the last matching page.}
+    - {step: 60, expectation: The search input keeps focus after the first Escape.}
+    - {step: 62, expectation: A second Escape restores focus to the invoking viewport.}
+    results: [42, 45, 47, 50, 60, 62]
   - id: R3
     ui_standard: [UI-FND-03a, UI-FND-13]
     requirement: The Visio toolbar and footer follow the live app appearance settings while document colors remain visible.
-    actions: [7, 9, 62, 64]
+    actions: [9, 11, 64, 66]
     checkpoints:
-    - {step: 29, expectation: The light toolbar resolves to the 10px setting.}
-    - {step: 30, expectation: The light footer text meets the 4.5:1 contrast threshold.}
-    - {step: 68, expectation: The same toolbar resolves to the 18px setting.}
-    - {step: 69, expectation: The dark footer text meets the 4.5:1 contrast threshold.}
-    - {step: 70, expectation: The browser decodes the second page at the expected diagram dimensions.}
-    - {step: 71, expectation: The exported second page retains the original shape fill.}
-    results: [29, 30, 68, 69, 70, 71]
+    - {step: 31, expectation: The light toolbar resolves to the 10px setting.}
+    - {step: 32, expectation: The light footer text meets the 4.5:1 contrast threshold.}
+    - {step: 70, expectation: The same toolbar resolves to the 18px setting.}
+    - {step: 71, expectation: The dark footer text meets the 4.5:1 contrast threshold.}
+    - {step: 72, expectation: The browser decodes the second page at the expected diagram dimensions.}
+    - {step: 73, expectation: The exported second page retains the original shape fill.}
+    results: [31, 32, 70, 71, 72, 73]
   - id: R4
     ui_standard: [UI-BTN-04]
     requirement: Open in system app shows an actionable failure in the browser, re-enables the action, and clears its feedback on retrying the preview.
-    actions: [18, 21]
+    actions: [20, 23]
     checkpoints:
-    - {step: 19, expectation: The alert explains why browser preview cannot open a system application.}
-    - {step: 20, expectation: The system-open action is available again.}
-    - {step: 22, expectation: Retry reports the damaged preview again.}
-    - {step: 23, expectation: The system-open alert has cleared.}
-    results: [19, 20, 22, 23]
+    - {step: 21, expectation: The alert explains why browser preview cannot open a system application.}
+    - {step: 22, expectation: The system-open action is available again.}
+    - {step: 24, expectation: Retry reports the damaged preview again.}
+    - {step: 25, expectation: The system-open alert has cleared.}
+    results: [21, 22, 24, 25]
   visual:
   - {check: Diagram geometry and document fill, method: automated, reason: Confirms the visible rendered SVG image dimensions and checks the exported shape geometry and original fill.}
   native:
