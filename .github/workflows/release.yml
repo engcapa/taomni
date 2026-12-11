@@ -566,9 +566,13 @@ jobs:
     if: needs.plan.outputs.modules != '[]' && needs.plan.outputs.candidate_run == '' && needs.plan.outputs.module_rehearsal_baseline_run == ''
     strategy:
       fail-fast: false
-      # Stagger module admission so a joint release does not register every
-      # macOS build at once (hosted macOS capacity failures).
-      max-parallel: 4
+      # GitHub Free gives this account 5 concurrent macOS jobs shared with every
+      # other workflow. A module contributes at most two macOS jobs at a time
+      # (its two darwin builds, then its two darwin sign jobs, because signing
+      # needs every build), so two modules plus the core Bundle (macOS) register
+      # five. Four modules registered nine and the surplus jobs waited out the
+      # hosted-runner acquisition window, which cancels them and fails the run.
+      max-parallel: 2
       # Queue all selected modules so their target jobs can use available runners.
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.modules) }}
