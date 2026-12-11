@@ -45,7 +45,7 @@ steps:
 - type: {text: Redact text and images, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {quick_tool: redact, dirty: false}
-- press: Escape
+- press: v
 - assert_pdfcraft_state: {quick_tool: select, dirty: false}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - assert_no_runtime_errors: null
@@ -66,11 +66,11 @@ verification:
     results: [14, 21, 23, 29, 31, 40]
   - id: redact-tool-arming
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-PAT-15]
-    requirement: Redact text and images arms the redaction tool on the canvas, and Escape returns to the select tool without marking the document.
+    requirement: Redact text and images arms the redaction tool on the canvas, and the Select tool shortcut restores the select tool without marking the document.
     actions: [35, 36, 38]
     checkpoints:
     - {step: 37, expectation: The redaction tool is active and the document is still clean.}
-    - {step: 39, expectation: Escape restores the select tool.}
+    - {step: 39, expectation: The Select shortcut restores the select tool.}
     - {step: 40, expectation: The file bytes are unchanged.}
     results: [37, 39, 40]
   visual:

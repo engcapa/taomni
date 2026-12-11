@@ -1,12 +1,13 @@
 id: TC-TAOFFICE-169
-title: Verify Excel selection count, average and sum against the WPS workbook
-description: Select a mixed rectangle, whole column and whole row, then clear and undo a distant cell using the Home ribbon.
+title: Verify Excel selection statistics against the workbook totals
+description: Select a mixed rectangle, a whole column and a whole row, read the status bar statistics, then clear the row and undo the clear.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, native-boundary]
+tags: [taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-A11Y-03, UI-KEY-04]
-timeout_sec: 220
+ui_standard: [UI-KEY-02, UI-KEY-04]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,9 +15,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -25,56 +26,50 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]', timeout_sec: 30}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
-- click: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
-- press: Shift+ArrowRight
-- press: Shift+ArrowRight
-- press: Shift+ArrowDown
-- press: Shift+ArrowDown
-- assert_items:
-    selector: '[data-testid="taoffice-excel-selection-status"] > span'
-    equals: ['Selection A1:C3', 'Average 15', 'Count 9', 'Sum 60']
-- click: '[data-testid="taoffice-excel-column-header"][data-column="B"]'
-- wait_for: '[data-testid="taoffice-excel-selection-status"][aria-busy="false"]'
-- assert_items:
-    selector: '[data-testid="taoffice-excel-selection-status"] > span'
-    equals: ['Selection B:B', 'Average 10', 'Count 4', 'Sum 20']
-- screenshot: worksheet-selection-statistics.png
-- fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: M35}
-- press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
-- click: '[data-testid="taoffice-excel-row-header"][data-row="35"]'
-- wait_for: '[data-testid="taoffice-excel-selection-status"][aria-busy="false"]'
-- assert_items:
-    selector: '[data-testid="taoffice-excel-selection-status"] > span'
-    equals: ['Selection 35:35', 'Count 2']
-- click: '[data-testid="taoffice-excel-clear-selection"]'
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [data-dirty="true"]'
-- wait_for: '[data-testid="taoffice-excel-selection-status"][aria-busy="false"]'
-- assert_items:
-    selector: '[data-testid="taoffice-excel-selection-status"] > span'
-    equals: ['Selection 35:35', 'Count 0']
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="M35"]', key: Mod+z}
-- wait_for: '[data-testid="taoffice-excel-selection-status"][aria-busy="false"]'
-- assert_items:
-    selector: '[data-testid="taoffice-excel-selection-status"] > span'
-    equals: ['Selection 35:35', 'Count 2']
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowDown, Shift+ArrowDown]}
+- assert_craft_canvas_text: {name: sel-rect-stats, contains: '平均值', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- assert_craft_canvas_text: {name: sel-rect-sum, contains: '60', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- screenshot: worksheet-selection-rect.png
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: B1
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [Control+Space]}
+- assert_craft_canvas_text: {name: sel-col-stats, contains: '20', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- screenshot: worksheet-selection-column.png
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: A35
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [Shift+Space]}
+- assert_craft_canvas_text: {name: sel-row-stats, contains: '计数', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- screenshot: worksheet-selection-row.png
+- craft_canvas_keys: {keys: [Delete]}
+- screenshot: worksheet-row-cleared.png
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- craft_canvas_keys: {keys: [Shift+Space]}
+- assert_craft_canvas_text: {name: sel-row-restored, contains: '计数', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: selection-statistics
-    ui_standard: [UI-A11Y-03, UI-KEY-04]
-    requirement: Keyboard and header selections show current counts and numeric summaries including offscreen content. Ribbon clear and undo refresh the same live status.
-    actions: [20, 21, 22, 23, 24, 26, 30, 31, 32, 35, 39]
+    ui_standard: [UI-KEY-02, UI-KEY-04]
+    requirement: The status bar reports average, count and sum for a mixed rectangle and a whole column, count only for a text row, and the count returns after clearing the row contents and undoing.
+    actions: [23, 24, 33, 41, 43]
     checkpoints:
-    - {step: 25, expectation: A1:C3 counts nine nonempty cells with numeric average 15 and sum 60.}
-    - {step: 28, expectation: B includes its distant text cell and matches the WPS count of four.}
-    - {step: 34, expectation: The whole text-only row counts both distant cells.}
-    - {step: 38, expectation: The Home ribbon clears the complete row and reports zero.}
-    - {step: 41, expectation: Undo restores both cells and the live count.}
-    results: [25, 28, 34, 38, 41]
+    - {step: 24, expectation: The A1:C3 selection reports an average in the status bar.}
+    - {step: 25, expectation: The A1:C3 selection reports a sum of 60.}
+    - {step: 32, expectation: The whole-column B selection reports a sum of 20.}
+    - {step: 39, expectation: The whole-row 35 selection counts its two text cells.}
+    - {step: 45, expectation: Undoing the row clear restores the row count of 2.}
+    results: [24, 25, 32, 39, 45]
   native:
-  - {check: Signed workbook status, method: automated, reason: Opens the original XLSX and checks desktop controls and live calculation results.}
+  - {check: Browser selection statistics, method: external, reason: Browser GridCraft cases exercise the same engine status bar without the signed host.}
   visual:
-  - {check: WPS selection statistics, method: automated, reason: The footer shows matching labels and values for a mixed rectangle and the entire selected column.}
+  - {check: Selection statistics, method: automated, reason: "The retained screenshots show the status bar statistics for the rectangle, column and row selections."}

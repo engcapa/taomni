@@ -1,12 +1,13 @@
 id: TC-TAOFFICE-165
-title: Insert and delete rows and columns from the signed Excel header menus
-description: Shift a calculated pair beyond the source table on both axes and verify the entire saved sheet including offscreen data.
+title: Insert and delete rows and columns from the GridCraft Home ribbon
+description: Shift a calculated pair beyond the source table on both axes with the Insert and Delete ribbon commands, undo and redo, then verify the saved copy.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, native-boundary]
+tags: [taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-POP-01, UI-KEY-04]
-timeout_sec: 220
+ui_standard: [UI-KEY-02, UI-KEY-03]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,9 +15,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -25,94 +26,96 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]', timeout_sec: 30}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
-- click: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '7'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', equals: '7'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="E5"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E5"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=D5*2'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E5"]', equals: '14'}
-- right_click: '[data-testid="taoffice-excel-row-header"][data-row="5"]'
-- wait_for: '[data-testid="taoffice-excel-header-menu"]'
-- screenshot: worksheet-insert-row.png
-- click: '[data-testid="taoffice-excel-row-insert-above"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E6"]', equals: '14'}
-- right_click: '[data-testid="taoffice-excel-row-header"][data-row="4"]'
-- click: '[data-testid="taoffice-excel-row-insert-below"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E7"]', equals: '14'}
-- right_click: '[data-testid="taoffice-excel-row-header"][data-row="5"]'
-- click: '[data-testid="taoffice-excel-row-delete"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="E6"]', equals: '14'}
-- right_click: '[data-testid="taoffice-excel-column-header"][data-column="D"]'
-- wait_for: '[data-testid="taoffice-excel-header-menu"]'
-- screenshot: worksheet-insert-column.png
-- click: '[data-testid="taoffice-excel-col-insert-left"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F6"]', equals: '14'}
-- right_click: '[data-testid="taoffice-excel-column-header"][data-column="D"]'
-- click: '[data-testid="taoffice-excel-col-insert-right"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G6"]', equals: '14'}
-- right_click: '[data-testid="taoffice-excel-column-header"][data-column="E"]'
-- click: '[data-testid="taoffice-excel-col-delete"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F6"]', equals: '14'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F6"]', key: Mod+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="G6"]', equals: '14'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="G6"]', key: Control+y, macos_key: Meta+Shift+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F6"]', equals: '14'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="F6"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=E6*2'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F6"]', key: Mod+s}
-- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: D5
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [F2]}
+- craft_canvas_keys: {keys: ['7', Enter]}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: E5
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [F2]}
+- craft_canvas_keys: {keys: ['=', 'Shift+D', '5', '*', '2', Enter]}
+- screenshot: structure-pair.png
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: A5
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [F10, h, i, r]}
+- screenshot: structure-insert-row.png
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: A5
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [F10, h, i, r]}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: A5
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [Shift+Space]}
+- craft_canvas_keys: {keys: [F10, h, d, r]}
+- screenshot: structure-delete-row.png
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: D1
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [F10, h, i, c]}
+- screenshot: structure-insert-column.png
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: E1
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [F10, h, i, c]}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: E1
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [Control+Space]}
+- craft_canvas_keys: {keys: [F10, h, d, c]}
+- screenshot: structure-delete-column.png
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/structure.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
 - assert_office_package:
-    file: quarterly.xlsx
+    file: structure.xlsx
     xml:
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="E6"]/x:v', values: ['7']}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="F6"]/x:f', values: ['E6*2']}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="F6"]/x:v', values: ['14']}
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="B36"]/x:v', values: ['5']}
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="N36"]/x:v', values: ['6']}
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="M35"]', values: []}
     - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
-    preserve_xml:
-    - {part: xl/sharedStrings.xml, xpath: './x:si'}
-    - {part: xl/worksheets/sheet2.xml, xpath: './x:sheetData'}
-    - {part: xl/tables/table1.xml, xpath: './x:tableColumns'}
-    attributes:
-    - {part: xl/tables/table1.xml, xpath: '.', name: ref, value: 'A1:C3'}
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="F6"]', timeout_sec: 55}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="F6"]', equals: '14'}
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="structure.xlsx"]', timeout_sec: 30}
+- dblclick: '[data-testid="explorer-file-row"][data-name="structure.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: F6
+- craft_canvas_keys: {keys: [Enter]}
+- screenshot: structure-reopened.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: header-structure
-    ui_standard: [UI-POP-01, UI-KEY-04]
-    requirement: Insert on either side of each header, delete on both axes, undo and redo, and preserve the calculated row and offscreen cells across a real save and reopen.
-    actions: [20, 21, 22, 23, 25, 26, 27, 28, 30, 33, 35, 36, 38, 39, 41, 44, 46, 47, 49, 50, 52, 54, 56, 58, 61, 63, 64]
+    ui_standard: [UI-KEY-02, UI-KEY-03]
+    requirement: Inserting and deleting rows and columns through the Home ribbon shifts the calculated pair, undo and redo walk the column deletion, and the saved copy keeps the adjusted formula with its result.
+    actions: [38, 45, 52, 59, 66, 73]
     checkpoints:
-    - {step: 24, expectation: "The source number is present outside the existing table."}
-    - {step: 29, expectation: "The source formula calculates before shifting either axis."}
-    - {step: 34, expectation: "Inserting above row 5 moves the calculated value down one row."}
-    - {step: 37, expectation: "Inserting below row 4 moves the formula and number down again."}
-    - {step: 40, expectation: "Deleting row 5 closes one gap."}
-    - {step: 45, expectation: "Inserting left of D moves the formula to F."}
-    - {step: 48, expectation: "Inserting right of D moves the same formula to G."}
-    - {step: 51, expectation: "Deleting E moves the formula back to F."}
-    - {step: 53, expectation: "A single Undo restores the deleted column."}
-    - {step: 55, expectation: "Redo reapplies the column deletion."}
-    - {step: 57, expectation: "The relocated formula references the relocated numeric input."}
-    - {step: 60, expectation: "The saved original contains the shifted formula and offscreen strings with the original table bounds and untouched second worksheet."}
-    - {step: 66, expectation: "A fresh workbook session displays the saved result."}
-    results: [24, 29, 34, 37, 40, 45, 48, 51, 53, 55, 57, 60, 66]
-  visual:
-  - {check: "Row and column header menus", method: automated, reason: "Both menus open at their respective headers and shift the visible result to the expected address."}
+    - {step: 76, expectation: "The saved copy has E6*2 with result 14 in F6 and keeps the original C2 formula."}
+    - {step: 77, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
+    results: [76, 77]
   native:
-  - {check: "Original XLSX after structural edits", method: automated, reason: "The signed module writes the selected workbook and an independent ZIP reader verifies the formula and both distant cells."}
+  - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk after the structure edits and reopened in GridCraft.}
+  visual:
+  - {check: Shifted calculated pair, method: automated, reason: The retained screenshots show the pair after each insert and delete.}

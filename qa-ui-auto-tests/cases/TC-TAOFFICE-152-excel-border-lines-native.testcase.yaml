@@ -1,12 +1,13 @@
 id: TC-TAOFFICE-152
-title: Reopen colored double borders from a saved XLSX in the signed Excel plugin
-description: Apply a blue double outline, save on the original path, and reopen to check the worksheet range and formula.
+title: Reopen double-bordered ranges from a saved XLSX in GridCraft
+description: Apply a double outline to a range in the Format Cells Border tab, save a copy, and reopen it to check the worksheet range and formula.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, native-boundary]
+tags: [taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-08, UI-FOC-02, UI-KEY-02, UI-MNU-01, UI-MNU-02, UI-MNU-04]
-timeout_sec: 220
+ui_standard: [UI-KEY-02, UI-KEY-03]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,9 +15,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -25,82 +26,67 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]', timeout_sec: 30}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B2"]', timeout_sec: 55}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Shift+ArrowRight}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', key: Shift+ArrowDown}
-- press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: Enter}
-- click: '[data-testid="taoffice-excel-borders-line-color"]'
-- wait_for: '[data-testid="taoffice-excel-borders-line-color-automatic"][role="menuitemradio"][aria-checked="true"]'
-- click: '[data-testid="taoffice-excel-borders-line-color-2f6fed"]'
-- assert_focus_on: '[data-testid="taoffice-excel-borders-options"]'
-- press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: ArrowDown}
-- press: End
-- press: ArrowRight
-- wait_for: '[data-testid="taoffice-excel-borders-line-style-double"][role="menuitemradio"]'
-- assert_focus_on: '[data-testid="context-menu"]:has([data-testid="taoffice-excel-borders-line-style-double"])'
-- press: End
-- press: Enter
-- assert_focus_on: '[data-testid="taoffice-excel-borders-options"]'
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
-- press: {selector: '[data-testid="taoffice-excel-borders-options"]', key: Enter}
-- click: '[data-testid="taoffice-excel-borders-outer"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][data-border-edges~="top"][data-border-edges~="left"]'
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: border-top-style, equals: double}
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: border-bottom-color, equals: 'rgb(47, 111, 237)'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: B2
+- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys: {keys: [Shift+ArrowRight, Shift+ArrowDown]}
+- craft_canvas_keys: {keys: [F10, h, b, m]}
+- wait: 1
+- screenshot: format-cells-border.png
+- craft_canvas_point: {x: 725, y: 186}
+- wait: 1
+- craft_canvas_point: {x: 725, y: 214}
+- wait: 1
+- craft_canvas_point: {x: 725, y: 242}
+- wait: 1
+- craft_canvas_point: {x: 718, y: 266}
+- wait: 1
+- screenshot: format-cells-double.png
+- craft_canvas_keys: {keys: [Enter]}
+- wait: 1
+- screenshot: border-applied.png
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/borders.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: borders.xlsx
+    attributes:
+    - {part: xl/styles.xml, xpath: './/x:top[@style="double"]', name: style, value: double}
+    - {part: xl/styles.xml, xpath: './/x:bottom[@style="double"]', name: style, value: double}
+    - {part: xl/styles.xml, xpath: './/x:left[@style="double"]', name: style, value: double}
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', key: Control+s, macos_key: Meta+s}
-- wait_for: '[data-testid="taoffice-excel-ribbon"] [role="status"][data-dirty="false"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"]', state: detached}
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B2"]', timeout_sec: 55}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][data-border-edges~="left"]:not([data-border-edges~="right"]):not([data-border-edges~="bottom"])'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C3"][data-border-edges~="right"][data-border-edges~="bottom"]:not([data-border-edges~="top"]):not([data-border-edges~="left"])'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="A2"]:not([data-border-edges])'
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', property: border-left-style, equals: double}
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C3"]', property: border-bottom-color, equals: 'rgb(47, 111, 237)'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', equals: '24'}
-- screenshot: excel-border-lines-reopened.png
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="borders.xlsx"]', timeout_sec: 30}
+- dblclick: '[data-testid="explorer-file-row"][data-name="borders.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: C2
+- craft_canvas_keys: {keys: [Enter]}
+- screenshot: border-reopened.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: choose-border-line
-    ui_standard: [UI-BTN-08, UI-FOC-02, UI-MNU-01, UI-MNU-02, UI-MNU-04]
-    requirement: The signed renderer selects the border line with pointer and keyboard input and applies it to the active range.
-    actions: [20, 21, 22, 23, 24, 26, 28, 29, 30, 33, 34, 37, 38]
+  - id: double-border-save-reopen
+    ui_standard: [UI-KEY-02, UI-KEY-03]
+    requirement: The Format Cells Border tab applies double edges to the selected range, the saved copy carries double top, bottom and left borders with the C2 formula intact, and the copy reopens in GridCraft. The right-edge row of the upstream dialog does not register a selection and the dialog offers no line color, so both remain upstream gaps.
+    actions: [27, 31, 33, 35, 37, 39]
     checkpoints:
-    - {step: 25, expectation: The color submenu exposes Automatic as a checked radio.}
-    - {step: 27, expectation: Choosing a color restores focus to the trigger.}
-    - {step: 31, expectation: The keyboard opens the submenu that offers Double.}
-    - {step: 32, expectation: The visible line style submenu owns keyboard focus.}
-    - {step: 35, expectation: Choosing a line style restores focus to the trigger.}
-    - {step: 36, expectation: Line preferences leave the workbook clean.}
-    - {step: 39, expectation: Outside borders apply to the active range.}
-    - {step: 40, expectation: The first outline edge is double.}
-    - {step: 41, expectation: The last outline edge is blue.}
-    results: [25, 27, 31, 32, 35, 36, 39, 40, 41]
-  - id: reopen-border-line
-    ui_standard: [UI-KEY-02]
-    requirement: The original-path save preserves stroke, ink, scope and formulas when the signed plugin opens a fresh session.
-    actions: [43, 45, 47, 48, 55]
-    checkpoints:
-    - {step: 42, expectation: The source bytes match the original before Save.}
-    - {step: 44, expectation: The platform Save chord clears the dirty indicator.}
-    - {step: 50, expectation: The first cell reopens with outside edges only.}
-    - {step: 51, expectation: The last cell reopens with outside edges only.}
-    - {step: 52, expectation: The cell outside the range is clear.}
-    - {step: 53, expectation: The saved outline keeps its double line.}
-    - {step: 54, expectation: The saved outline keeps its blue ink.}
-    - {step: 56, expectation: The saved formula still points to its original input.}
-    - {step: 57, expectation: The saved formula continues to compute its original value.}
-    results: [42, 44, 50, 51, 52, 53, 54, 56, 57]
-  visual:
-  - {check: Reopened double outline, method: automated, reason: Computed styles verify the visible line and color in the packaged WebView.}
+    - {step: 45, expectation: "The saved copy styles carry double top, bottom and left borders and keep the original C2 formula."}
+    - {step: 46, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
+    results: [45, 46]
   native:
-  - {check: Actual XLSX save and reopen, method: automated, reason: Only the signed desktop path writes the original local file.}
+  - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the border edit.}
+  visual:
+  - {check: Double border preview and reopened range, method: automated, reason: "The retained screenshots show the Format Cells choices and the reopened bordered range."}

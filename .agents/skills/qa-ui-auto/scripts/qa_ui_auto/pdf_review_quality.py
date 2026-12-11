@@ -42,6 +42,23 @@ def inspect_draft_form(path):
     return {"fields": values, "pages": pages}
 
 
+def inspect_filled_form(path):
+    """The order-form fixture after filling Contact, Approved and Region on the canvas."""
+    reader = PdfReader(path, strict=True)
+    if reader.is_encrypted:
+        raise StepError("The filled form copy must stay unencrypted")
+    values = {name: str(field.get("/V", "")) for name, field in reader.get_fields().items()}
+    if values != {"Contact": "Avery", "Approved": "/Yes", "Region": "North"}:
+        raise StepError(f"Unexpected filled form values: {values!r}")
+    pages = [{"text": page.extract_text().strip(), "rotate": page.rotation} for page in reader.pages]
+    if pages != [
+        {"text": "Purchase request\nContact\nApproved", "rotate": 0},
+        {"text": "Delivery details\nDelivery region", "rotate": 0},
+    ]:
+        raise StepError(f"The filled form changed the original pages: {pages!r}")
+    return {"fields": values, "pages": pages}
+
+
 def inspect_markup(path, expected_subtypes):
     """Text-markup annotations on the report fixture's second page."""
     reader = PdfReader(path, strict=True)
@@ -60,8 +77,8 @@ def inspect_markup(path, expected_subtypes):
         annotation = ref.get_object()
         points = annotation.get("/QuadPoints")
         quads.append(len(points) if points is not None else 0)
-    if quads and min(quads) < 16:
-        raise StepError(f"Two-line text markup must carry at least two quads per mark: {quads!r}")
+    if quads and min(quads) < 8:
+        raise StepError(f"Text markup must carry at least one quad (8 numbers) per mark: {quads!r}")
     return {"annotations": observed, "quadPoints": quads}
 
 

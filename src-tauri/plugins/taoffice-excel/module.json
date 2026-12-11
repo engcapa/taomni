@@ -3,7 +3,7 @@
   "slug": "taoffice-excel",
   "name": "TaOffice Excel",
   "description": "Open XLSX files offline in GridCraft and save changes to the original file or a copy.",
-  "version": "0.4.64",
+  "version": "0.4.65",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "stable",
@@ -12,8 +12,8 @@
   "document": { "fileKinds": ["excel"], "extensions": ["xlsx", "xlsm", "xls", "xlsb", "ods"] },
   "tabs": [],
   "commands": [
-    "workbook/begin", "workbook/append", "workbook/open", "workbook/sheet", "workbook/close",
-    "workbook/copy", "workbook/copyChunk", "workbook/releaseCopy"
+    "workbook/begin", "workbook/append", "workbook/convert", "workbook/copyChunk",
+    "workbook/releaseCopy", "workbook/close"
   ],
   "permissions": ["fs.readUserFile"],
   "dataDir": "plugins/taoffice-excel",

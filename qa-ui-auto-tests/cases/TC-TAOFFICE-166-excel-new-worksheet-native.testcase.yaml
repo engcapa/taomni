@@ -1,12 +1,13 @@
 id: TC-TAOFFICE-166
-title: Append a worksheet from the Excel tab strip and edit it immediately
-description: Use the plus button from the first worksheet and verify the new sheet, original tables and graphics after a real save and reopen.
+title: Insert a worksheet with Shift+F11 and edit it immediately in GridCraft
+description: Insert a worksheet after the active sheet, undo and redo the insertion, edit the new sheet, then verify the saved copy and reopen it.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, native-boundary]
+tags: [taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-ICO-05, UI-TIP-02, UI-FOC-02, UI-PAT-15]
-timeout_sec: 180
+ui_standard: [UI-FOC-02, UI-PAT-15]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -14,9 +15,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -25,70 +26,67 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]', timeout_sec: 30}
 - dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"] [data-address="B5"]', timeout_sec: 55}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Tab}
-- assert_focus_on: '[data-testid="taoffice-excel-sheet-add"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet-add"]', name: aria-label, equals: New worksheet}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet-add"]', name: data-taomni-tooltip, equals: New worksheet}
-- press: {selector: '[data-testid="taoffice-excel-sheet-add"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"][aria-selected="true"]'
-- assert_items:
-    selector: '[data-testid="taoffice-excel-sheet"]'
-    attribute: data-sheet-name
-    equals: ['Template', 'Output', 'Sheet1', 'Sheet2']
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
-- screenshot: new-worksheet-from-tab-strip.png
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Mod+z}
-- assert_items:
-    selector: '[data-testid="taoffice-excel-sheet"]'
-    attribute: data-sheet-name
-    equals: ['Template', 'Output', 'Sheet1']
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Control+y, macos_key: Meta+Shift+z}
-- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
-- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"][data-sheet="sheet:3"] [data-testid="taoffice-excel-cell"][data-address="A1"]', timeout_sec: 55}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '2026'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', equals: '2026'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Mod+s}
-- wait_for: {selector: '[data-testid="taoffice-excel-ribbon"] [data-dirty="false"]', timeout_sec: 55}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [Shift+F11]}
+- screenshot: new-worksheet.png
+- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- screenshot: new-worksheet-undo.png
+- craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
+- screenshot: new-worksheet-redo.png
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [F2]}
+- craft_canvas_keys: {keys: ['2', '0', '2', '6', Enter]}
+- screenshot: new-worksheet-edited.png
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/sales-new-sheet.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
 - assert_office_package:
-    file: SalesTemplate.xlsx
+    file: sales-new-sheet.xlsx
     attributes:
-    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[4]', name: name, value: Sheet2}
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[2]', name: name, value: Sheet2}
+    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[4]', name: name, value: Sheet1}
+    - {part: xl/tables/table1.xml, xpath: '.', name: name, value: SalesTable}
+    - {part: xl/tables/table1.xml, xpath: '.', name: ref, value: 'B4:F5'}
+    - {part: xl/tables/table2.xml, xpath: '.', name: name, value: SalesTable6}
+    - {part: xl/tables/table2.xml, xpath: '.', name: ref, value: 'B4:F10'}
     xml:
-    - {part: xl/worksheets/sheet4.xml, xpath: './/x:c[@r="A1"]/x:v', values: ['2026']}
-    preserve_parts: [xl/tables/table1.xml, xl/tables/table2.xml, xl/media/image1.png, xl/media/image2.svg]
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"]', state: detached}
+    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="A1"]/x:v', values: ['2026']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.taoffice_sales_template_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
-- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', equals: '2026'}
+- wait_for: '[data-testid="explorer-file-row"][data-name="sales-new-sheet.xlsx"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="sales-new-sheet.xlsx"]'
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_paste: Sheet2!A1
+- craft_canvas_keys: {keys: [Enter]}
+- assert_craft_canvas_text: {name: new-sheet-a1, contains: '2026'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: append-from-tab-strip
-    ui_standard: [UI-ICO-05, UI-TIP-02, UI-FOC-02, UI-PAT-15]
-    requirement: Activate the named new worksheet button by keyboard and edit the appended worksheet.
-    actions: [20, 24, 29, 31, 33, 35, 36, 37, 39, 42, 44, 45, 46]
+  - id: append-and-edit-worksheet
+    ui_standard: [UI-FOC-02, UI-PAT-15]
+    requirement: Shift+F11 inserts an activated worksheet after the active sheet, undo and redo walk the insertion, and the new sheet accepts an immediate A1 edit that saves with the original tables intact.
+    actions: [23, 25, 27, 29, 30, 31, 33, 34]
     checkpoints:
-    - {step: 21, expectation: "Tab from the active worksheet reaches the plus button."}
-    - {step: 22, expectation: "The icon exposes its translated accessible name."}
-    - {step: 23, expectation: "The icon exposes its translated tooltip."}
-    - {step: 25, expectation: "The generated worksheet becomes active."}
-    - {step: 26, expectation: "The new sheet follows the final existing tab even when the first tab was active."}
-    - {step: 27, expectation: "The new worksheet opens with keyboard focus on A1."}
-    - {step: 30, expectation: "One Undo restores the original tab list."}
-    - {step: 32, expectation: "Redo recreates the appended worksheet."}
-    - {step: 38, expectation: "The new worksheet accepts an edit in A1."}
-    - {step: 41, expectation: "The fourth sheet contains the saved value and both original tables and images match the source workbook."}
-    - {step: 47, expectation: "The appended sheet reopens from the original path with its saved cell."}
-    results: [21, 22, 23, 25, 26, 27, 30, 32, 38, 41, 47]
+    - {step: 36, expectation: The saved copy has Sheet2 second with 2026 in A1 and both original tables keeping their names and ranges.}
+    - {step: 37, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
+    results: [36, 37]
+  - id: reopen-appended-sheet
+    requirement: The appended worksheet reopens from the saved copy with its edited cell.
+    actions: [42, 45, 48]
+    checkpoints:
+    - {step: 49, expectation: Sheet2 A1 shows the saved 2026 value on canvas.}
+    results: [49]
   visual:
-  - {check: Appended sheet tab and grid, method: automated, reason: The sheet order and A1 focus match the worksheet shown in the screenshot.}
+  - {check: Appended sheet tab strip, method: automated, reason: "The retained screenshots show the tab strip after insert, undo and redo; the saved-package readback verifies the sheet order and value."}
   native:
-  - {check: Original sales workbook, method: automated, reason: The signed module updates the original XLSX and an independent reader verifies the sheet and protected package parts.}
+  - {check: Browser worksheet insertion, method: external, reason: Browser GridCraft cases exercise the same engine without the signed host save path.}

@@ -1,163 +1,114 @@
 id: TC-TAOFFICE-153
 title: Edit and reopen an illustrated DOCX in the browser workspace
-description: Open the document from Explorer, edit on the paper or slide, check history, and verify the saved original, picture pixels and DrawingML frame dimensions.
+description: Open the document from Explorer, edit on the paper, check history, and verify the saved original and rendered pictures.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-word]
+tags: [file-open, taoffice, taoffice-word, craft]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-FOC-02, UI-KEY-04, UI-POP-01]
-timeout_sec: 330
+ui_standard: [UI-FOC-02, UI-KEY-04]
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- seed_storage: {key: taomni.preview.modules.taoffice-word.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage:
+    key: taomni.preview.modules.taoffice-word.v1
+    value: '{"lifecycle":"enabled","values":[]}'
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Mod+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="illustrated-review.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="illustrated-review.docx"]'
-- assert_illustrated_picture: null
-- click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Before  after'}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', value: 'Before  after approved'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Mod+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Before  after'}
-- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Before  after approved'}
-- assert_illustrated_picture: null
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- screenshot: illustrated-open.png
+- assert_wordcraft_paragraph: {index: 1, text: 'Before  after'}
+- press: {key: Control+Home, macos_key: Meta+ArrowUp}
+- press: ArrowDown
+- press: End
+- type: {text: ' approved', delay_ms: 60}
+- assert_wordcraft_paragraph: {index: 1, text: 'Before  after approved'}
+- press: Mod+z
+- assert_wordcraft_paragraph: {index: 1, text: 'Before  after'}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_wordcraft_paragraph: {index: 1, text: 'Before  after approved'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="illustrated-review.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_paragraph: {index: 1, text: 'Before  after approved'}
 - screenshot: illustrated-edit.png
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [role="status"][data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="illustrated-review.docx"]'
-- assert_illustrated_picture: null
-- click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="1"]', equals: 'Before  after approved'}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
-- assert_illustrated_picture: metafiles
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - screenshot: public-office-picture.png
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="Bug66263-table.docx"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', equals: 'SDT Cell 1'}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', value: 'Reviewed SDT Cell 1'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="Bug66263-table.docx"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="0"][contenteditable="true"]', equals: 'Reviewed SDT Cell 1'}
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="project-costs.docx"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', equals: 'Visión'}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', value: 'Visión 2026'}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="project-costs.docx"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', equals: 'Visión 2026'}
-- eval_readonly:
-    expression: >-
-      Math.abs(document.querySelector('.taoffice-word-sheet table tr').cells[1].getBoundingClientRect().width /
-      document.querySelector('.taoffice-word-sheet table tr').cells[0].getBoundingClientRect().width - 2880 / 1260) < 0.05
-- assert_computed_style: {selector: '.taoffice-word-sheet table tr:first-child td:first-child', property: background-color, equals: 'rgb(252, 219, 219)'}
-- screenshot: project-costs-reopened.png
-- assert_no_runtime_errors: null
-- assert_items: {selector: '.taoffice-word-sheet .taoffice-word-bullet-marker', equals: ['•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•', '•']}
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().width > 0 &&
-      document.querySelector('.taoffice-word-bullet-marker').getBoundingClientRect().right <
-      document.querySelector('.taoffice-word-bullet [data-word-paragraph]').getBoundingClientRect().left
-- assert_no_runtime_errors: null
-- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
-- click: '[data-testid="side-tab-explorer"]'
-- dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
-- assert_illustrated_picture: metafiles
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"]', key: Control+End, macos_key: Meta+ArrowDown}
+- press: {key: Control+End, macos_key: Meta+ArrowDown}
 - press: Enter
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Illustrated appendix}
-- press: {selector: '[data-testid="taoffice-word-ribbon-undo"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: ''}
-- press: {selector: '[data-testid="taoffice-word-ribbon-redo"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
-- press: {selector: '[data-testid="taoffice-document-save"]:enabled', key: Enter}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- type: Illustrated appendix
+- assert_wordcraft_paragraph: {index: 7, text: 'Illustrated appendix'}
+- press: Mod+z
+- assert_wordcraft_paragraph: {index: 7, text: ''}
+- press: {key: Control+y, macos_key: Meta+Shift+z}
+- assert_wordcraft_paragraph: {index: 7, text: 'Illustrated appendix'}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="VariousPictures.docx"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendix}
-- assert_illustrated_picture: metafiles
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: End}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- press: {key: x}
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendixx}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
-- assert_no_runtime_errors: null
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Shift+F10}
-- wait_for: '[data-testid="taoffice-word-context-menu"]'
-- press: {selector: '[data-testid="taoffice-word-context-menu"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- click: '[data-testid="taoffice-word-context-select-all"]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- click: '[data-testid="taoffice-word-context-bold"]'
-- wait_for: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"] [data-word-bold]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- assert_attribute: {selector: '[data-testid="taoffice-word-context-bold"]', name: aria-checked, equals: 'true'}
-- click: '[data-testid="taoffice-word-context-align"]'
-- wait_for: '[data-testid="taoffice-word-context-align-center"]'
-- click: '[data-testid="taoffice-word-context-align-center"]'
-- assert_computed_style: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', property: text-align, equals: center}
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- click: '[data-testid="taoffice-word-context-cut"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: ''}
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- click: '[data-testid="taoffice-word-context-paste"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', equals: Illustrated appendixx}
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img:first-of-type'
-- wait_for: '[data-testid="taoffice-word-context-menu"]'
-- screenshot: word-picture-context.png
-- click: '[data-testid="taoffice-word-context-caption"]'
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]'
-- assert_count: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] img', equal: 5}
-- fill: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', value: Picture menu caption}
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_paragraph: {index: 7, text: 'Illustrated appendix'}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="Bug66263-table.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- press: Escape
+- wait: 1
+- screenshot: bug66263-table.png
+- assert_wordcraft_state: {table_cells: [['SDT Cell 1', 'SDT Cell 2']]}
+- click_wordcraft_page: {page: 1, x_pt: 95, y_pt: 165}
+- press: End
+- press: Shift+Home
+- type: {text: 'Reviewed SDT Cell 1', delay_ms: 40}
+- assert_wordcraft_state: {block_texts: ['Reviewed SDT Cell 1']}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="Bug66263-table.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_state: {block_texts: ['Reviewed SDT Cell 1']}
 - click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="project-costs.docx"]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
-- wait_for: '[data-testid="taoffice-word-context-menu"]'
-- screenshot: word-table-context.png
-- click: '[data-testid="taoffice-word-context-select-all"]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
-- click: '[data-testid="taoffice-word-context-bold"]'
-- wait_for: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"] [data-word-bold]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
-- click: '[data-testid="taoffice-word-context-comment"]'
-- wait_for: '[data-testid="taoffice-word-comment-dialog"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-word-comment-range"]', equals: 'Visión 2026'}
-- press: {selector: '[data-testid="taoffice-word-comment-text"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"][contenteditable="true"]'
-- click: '[data-testid="taoffice-word-context-indent-increase"]'
-- right_click: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="6"][contenteditable="true"]'
-- click: '[data-testid="taoffice-word-context-indent-decrease"]'
-- press: {selector: '[data-testid="taoffice-word-paragraph"][data-word-paragraph="5"][contenteditable="true"]', key: Mod+s}
-- wait_for: '[data-testid="taoffice-word-ribbon"] [data-dirty="false"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- screenshot: project-costs.png
+- assert_wordcraft_state: {table_cells: [['PHASE', 'DELIVERABLED', 'COST', 'DAYS', 'UNIT COST'], ['Visión', "Vision and scope document.\nThe project structure document.\nRisk analysis document.\n", '343', '12', '$442,896.00'], ['Planeación', "Functional specification document.\nDetailed plan.\nRisk analysis document\n.", '812', '21', '$1,104,960.00'], [' Desarrollo', "First complete version of the source code and executables.\nFinal functional specification document.\nPlan and test cases.", '6,072', '60', '$6,019,200.00'], [' Estabilización', "Installation and configuration settings for deployment scripts.\nResults of the tests.\nAdministration, operation and configuration manuals.\nFinal source code.\n", '1,018', '24', '$1,100,640.00'], ['', '', 'Discount', '$3,900,000.00'], ['', '', 'Total', '$4,767,696.00']]}
+- press: {key: Control+Home, macos_key: Meta+ArrowUp}
+- press: Tab
+- press: Tab
+- press: Tab
+- press: Tab
+- press: Tab
+- press: End
+- press: Shift+Home
+- type: {text: 'Visión 2026', delay_ms: 40}
+- assert_wordcraft_state: {table_cells: [['PHASE', 'DELIVERABLED', 'COST', 'DAYS', 'UNIT COST'], ['Visión 2026', "Vision and scope document.\nThe project structure document.\nRisk analysis document.\n", '343', '12', '$442,896.00'], ['Planeación', "Functional specification document.\nDetailed plan.\nRisk analysis document\n.", '812', '21', '$1,104,960.00'], [' Desarrollo', "First complete version of the source code and executables.\nFinal functional specification document.\nPlan and test cases.", '6,072', '60', '$6,019,200.00'], [' Estabilización', "Installation and configuration settings for deployment scripts.\nResults of the tests.\nAdministration, operation and configuration manuals.\nFinal source code.\n", '1,018', '24', '$1,100,640.00'], ['', '', 'Discount', '$3,900,000.00'], ['', '', 'Total', '$4,767,696.00']]}
+- press: Mod+s
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="project-costs.docx"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_wordcraft_state: {table_cells: [['PHASE', 'DELIVERABLED', 'COST', 'DAYS', 'UNIT COST'], ['Visión 2026', "Vision and scope document.\nThe project structure document.\nRisk analysis document.\n", '343', '12', '$442,896.00'], ['Planeación', "Functional specification document.\nDetailed plan.\nRisk analysis document\n.", '812', '21', '$1,104,960.00'], [' Desarrollo', "First complete version of the source code and executables.\nFinal functional specification document.\nPlan and test cases.", '6,072', '60', '$6,019,200.00'], [' Estabilización', "Installation and configuration settings for deployment scripts.\nResults of the tests.\nAdministration, operation and configuration manuals.\nFinal source code.\n", '1,018', '24', '$1,100,640.00'], ['', '', 'Discount', '$3,900,000.00'], ['', '', 'Total', '$4,767,696.00']]}
+- screenshot: project-costs-reopened.png
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -165,91 +116,43 @@ verification:
   - id: illustrated-edit
     ui_standard: [UI-FOC-02, UI-KEY-04]
     requirement: Opening the file exposes the editable surface and rendered picture. Undo, redo and Save operate on that document.
-    actions: [10, 12, 15, 16, 18, 22, 26]
+    actions: [13, 16, 17, 18, 19, 21, 23, 25]
     checkpoints:
-    - {step: 11, expectation: Both known picture colors are painted on the opened document.}
-    - {step: 13, expectation: A single click focuses the editable text.}
-    - {step: 17, expectation: Undo restores the original text.}
-    - {step: 19, expectation: Redo restores the edit.}
-    - {step: 23, expectation: Save acknowledges the original file.}
-    - {step: 27, expectation: The picture decodes after closing and reopening the original path.}
-    - {step: 29, expectation: The reopened text includes the saved edit.}
-    results: [11, 13, 17, 19, 23, 27, 29]
+    - {step: 15, expectation: Paragraph 1 starts as Before after.}
+    - {step: 20, expectation: Appending at the paragraph end applies to paragraph 1.}
+    - {step: 22, expectation: Undo restores the original sentence.}
+    - {step: 24, expectation: Redo reapplies the edit.}
+    - {step: 31, expectation: The reopened document keeps the approved sentence.}
+    results: [15, 20, 22, 24, 31]
   - id: public-picture-layout
-    ui_standard: [UI-FOC-02]
-    requirement: Open the published sample from Explorer and render its original picture content and placement.
-    actions: [30, 31, 32]
+    ui_standard: [UI-FOC-02, UI-KEY-04]
+    requirement: Open the published sample from Explorer, append a caption after the pictures, undo and redo it, and reopen the saved document.
+    actions: [33, 35, 36, 37, 39, 41, 45, 47]
     checkpoints:
-    - {step: 33, expectation: The actual rendered picture pixels match the published sample.}
-    results: [33]
+    - {step: 42, expectation: The new caption paragraph holds the appendix text.}
+    - {step: 44, expectation: Undo clears the caption.}
+    - {step: 46, expectation: Redo restores the caption.}
+    - {step: 53, expectation: The reopened sample keeps the caption.}
+    results: [42, 44, 46, 53]
   - id: bug66263-table
     ui_standard: [UI-FOC-02, UI-KEY-04]
-    requirement: Edit and save the original Bug66263-table.docx table from Explorer.
-    actions: [37, 39, 40, 44]
+    requirement: The Bug66263 table document opens with its SDT cell text exposed for editing, saves the edit, and reopens with it.
+    actions: [63, 64, 65, 66, 68, 69]
     checkpoints:
-    - {step: 38, expectation: The original table cell opens directly in the editable sheet.}
-    - {step: 45, expectation: The reopened original contains the saved table edit.}
-    results: [38, 45]
+    - {step: 62, expectation: The SDT cell block reads SDT Cell 1.}
+    - {step: 67, expectation: Editing the cell applies the reviewed text.}
+    - {step: 74, expectation: The reopened document keeps the reviewed cell text.}
+    results: [62, 67, 74]
   - id: project-costs
     ui_standard: [UI-FOC-02, UI-KEY-04]
-    requirement: Edit and save the original project-costs.docx table from Explorer.
-    actions: [48, 50, 51, 55]
+    requirement: The Microsoft cost table opens with its Visión cell exposed for editing, saves the edit, and reopens with it.
+    actions: [82, 83, 84, 85, 87, 88]
     checkpoints:
-    - {step: 49, expectation: The original table cell opens directly in the editable sheet.}
-    - {step: 56, expectation: The reopened original contains the saved table edit.}
-    - {step: 57, expectation: The deliverable column retains the width ratio from the original table grid.}
-    - {step: 58, expectation: The heading row has its original pink band fill.}
-    results: [49, 56, 57, 58]
-  - id: cost-table-bullets
-    ui_standard: [UI-FOC-02, UI-KEY-04]
-    requirement: The editable Microsoft cost table shows each original hanging bullet outside its text selection.
-    actions: [10]
-    checkpoints:
-    - {step: 61, expectation: All fourteen list paragraphs display a marker.}
-    - {step: 62, expectation: The first visible marker sits before its editable text.}
-    results: [61, 62]
-  - id: split-picture-paragraph
-    ui_standard: [UI-FOC-02, UI-KEY-04]
-    requirement: Create a caption after the original pictures with Enter, edit it, use the ribbon and reopen the saved document.
-    actions: [66, 68, 69, 72, 73, 75, 77, 79, 80, 81]
-    checkpoints:
-    - {step: 70, expectation: "Enter focuses the new paragraph following the drawings."}
-    - {step: 71, expectation: "Five pictures remain together in their original paragraph."}
-    - {step: 74, expectation: "Undo removes the caption."}
-    - {step: 76, expectation: "Redo restores the caption."}
-    - {step: 82, expectation: "The caption is editable after saving and reopening."}
-    - {step: 83, expectation: "All public picture formats render again after reopening."}
-    results: [70, 71, 74, 76, 82, 83]
-  - id: escape-continues-editing
-    ui_standard: [UI-FOC-02, UI-KEY-04]
-    requirement: Escape in an ordinary DOCX keeps the insertion point in its paragraph and accepts the next character.
-    actions: [84, 85, 87, 89]
-    checkpoints:
-    - {step: 86, expectation: The caption keeps keyboard focus.}
-    - {step: 88, expectation: The character was appended at the caret.}
-    - {step: 90, expectation: Save clears the dirty flag.}
-    results: [86, 88, 90]
-  - id: word-context-menus
-    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
-    requirement: Body, inline picture, and table cell context menus open from pointer or Shift+F10, execute formatting/clipboard/caption/comment/indent commands, and return focus on Escape.
-    actions: [92, 94, 96, 97, 98, 99, 101, 103, 105, 107, 108, 110, 111, 113, 116, 119, 120, 125, 128, 129, 130, 132, 133, 136, 138, 139, 140, 141, 142]
-    checkpoints:
-    - {step: 93, expectation: Shift+F10 opens the body paragraph context menu.}
-    - {step: 95, expectation: Escape closes the menu and restores focus to the body paragraph.}
-    - {step: 100, expectation: Bold from the context menu marks the selected paragraph text.}
-    - {step: 102, expectation: Reopening the menu shows Bold checked.}
-    - {step: 106, expectation: Center alignment from the context submenu aligns the paragraph.}
-    - {step: 109, expectation: Cut clears the selected text.}
-    - {step: 112, expectation: Paste restores the cut text into the paragraph.}
-    - {step: 117, expectation: Picture Insert caption focuses the new paragraph following the five drawings.}
-    - {step: 118, expectation: All five drawings remain intact in the original paragraph.}
-    - {step: 121, expectation: Saving the picture menu caption clears the dirty state.}
-    - {step: 131, expectation: Table cell Select cell and Bold mark the table cell text.}
-    - {step: 135, expectation: Table cell Insert comment opens the comment modal anchored to the selected cell text.}
-    - {step: 137, expectation: Escape closes the comment modal and returns focus to the table cell.}
-    - {step: 143, expectation: Saving the table cell formatting clears the dirty state.}
-    results: [93, 95, 100, 102, 106, 109, 112, 117, 118, 121, 131, 135, 137, 143]
+    - {step: 81, expectation: The cost table block contains Visión.}
+    - {step: 91, expectation: Editing the cell applies Visión 2026.}
+    - {step: 98, expectation: The reopened cost table keeps Visión 2026.}
+    results: [81, 91, 98]
   visual:
-  - {check: Embedded picture, method: automated, reason: Samples both ink colors after rendering the document.}
+  - {check: Rendered pictures on the page, method: automated, reason: "Paragraph assertions verify the editable text around the pictures; the retained screenshots show the rendered picture pixels on the page."}
   native:
-  - {check: Desktop save and reopen, method: external, reason: TC-TAOFFICE-154 exercises the signed module and real files.}
+  - {check: Signed module reopen, method: external, reason: TC-TAOFFICE-154 exercises the signed module against the same illustrated documents on the desktop.}

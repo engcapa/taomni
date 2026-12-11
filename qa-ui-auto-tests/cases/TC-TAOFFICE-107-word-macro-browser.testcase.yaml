@@ -28,6 +28,12 @@ steps:
 - press: F10
 - press: q
 - wait: 1
+- type: {text: view.zoom100, delay_ms: 60}
+- press: Enter
+- assert_wordcraft_layout: {zoom: 1.0}
+- press: F10
+- press: q
+- wait: 1
 - type: {text: view.zoomIn, delay_ms: 60}
 - press: Enter
 - assert_wordcraft_layout: {zoom: 1.1}
@@ -45,10 +51,11 @@ verification:
     - {step: 13, expectation: The status banner identifies why the macro document is read-only.}
     - {step: 14, expectation: The banner uses the configured 10px font size.}
     - {step: 16, expectation: The DOCM body text is loaded in the WordCraft document model.}
-    - {step: 23, expectation: Zoom In changes the canvas zoom to 110% without editing.}
-    - {step: 24, expectation: The read-only tab carries no unsaved-changes indicator.}
-    - {step: 25, expectation: The source digest matches the fixture.}
-    results: [13, 14, 16, 23, 24, 25]
+    - {step: 23, expectation: Zoom 100% sets the canvas to exactly 100% from the fit-width start.}
+    - {step: 29, expectation: Zoom In changes the canvas zoom to 110% without editing.}
+    - {step: 30, expectation: The read-only tab carries no unsaved-changes indicator.}
+    - {step: 31, expectation: The source digest matches the fixture.}
+    results: [13, 14, 16, 23, 29, 30, 31]
   visual:
   - {check: DOCM page preview, method: automated, reason: The WordCraft document model and read-only banner verify the macro document preview.}
   native:

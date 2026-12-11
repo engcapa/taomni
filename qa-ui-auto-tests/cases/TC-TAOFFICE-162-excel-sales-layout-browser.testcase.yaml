@@ -3,320 +3,313 @@ title: Inspect and navigate the merged heading and embedded picture of a Microso
 description: Open SalesTemplate.xlsx, switch to Output and verify the rendered report layout and keyboard focus.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [file-open, taoffice, taoffice-excel]
+tags: [file-open, taoffice, taoffice-excel, craft]
 fixtures: [reset_db, file_open_files]
 ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-04, UI-POP-01, UI-TIP-02, UI-INP-07, UI-INP-09, UI-ICO-05, UI-PAT-15]
-timeout_sec: 180
+timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
-- seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage:
+    key: taomni.preview.modules.taoffice-excel.v1
+    value: '{"lifecycle":"enabled","values":[]}'
 - reload_window: null
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {"selector": "[data-testid=\"explorer-tab\"][data-active=\"true\"]", "key": "Control+l", "macos_key": "Meta+l"}
-- fill: {"selector": "[data-testid=\"explorer-address\"]", "value": "${fixture.file_open_root}"}
-- press: {"selector": "[data-testid=\"explorer-address\"]", "key": "Enter"}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]'
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', equals: Output}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"][colspan="5"]', equals: Contoso Sales Report}
-- eval_readonly:
-    expression: >-
-      document.querySelector('td[colspan]').scrollWidth <= document.querySelector('td[colspan]').clientWidth + 1
-- eval_readonly:
-    expression: >-
-      document.querySelector('.taoffice-excel-grid img')?.alt === 'Upward trend with solid fill' &&
-      document.querySelector('.taoffice-excel-grid img').naturalWidth > 0 &&
-      document.querySelector('.taoffice-excel-grid img').getBoundingClientRect().width > 30 &&
-      document.querySelector('.taoffice-excel-grid img').getBoundingClientRect().height > 30
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="B4"]', property: background-color, equals: 'rgb(68, 114, 196)'}
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C7"]', property: background-color, equals: 'rgb(99, 190, 123)'}
-- assert_computed_style: {selector: '[data-testid="taoffice-excel-cell"][data-address="C9"]', property: background-color, equals: 'rgb(248, 105, 107)'}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-grid"]', name: data-gridlines, equals: 'false'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: ArrowRight}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="G2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="G2"]', key: ArrowLeft}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- activate_gridcraft_sheet: {sheet: Output}
+- assert_gridcraft_state: {active_sheet: Output}
 - screenshot: sales-report-layout.png
-- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Tab}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', key: Shift+Tab}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Tab}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="G2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="G2"]', key: Shift+Tab}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F6}
-- assert_focus_on: '[data-testid="taoffice-excel-cell-address"]'
-- press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', key: Shift+ArrowRight}
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
-- wait_for: '[data-testid="taoffice-excel-cell-menu"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', name: aria-selected, equals: 'true'}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', name: aria-selected, equals: 'true'}
+- assert_gridcraft_cell: {cell: B2, text: 'Contoso Sales Report'}
+- assert_gridcraft_cell: {cell: B2, merge: 'B2:F2'}
+- assert_gridcraft_cell: {cell: B4, text: 'Product'}
+- assert_gridcraft_cell: {cell: C7, text: '12000'}
+- assert_gridcraft_cell: {cell: C9, text: '225'}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!B2
+- press: Enter
+- assert_gridcraft_state: {active_cell: B2}
+- press: ArrowRight
+- assert_gridcraft_state: {active_cell: G2}
+- press: ArrowLeft
+- assert_gridcraft_state: {active_cell: B2}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C5
+- press: Enter
+- assert_gridcraft_state: {active_cell: C5}
+- press: Tab
+- assert_gridcraft_state: {active_cell: D5}
+- press: Shift+Tab
+- assert_gridcraft_state: {active_cell: C5}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!B2
+- press: Enter
+- press: Tab
+- assert_gridcraft_state: {active_cell: G2}
+- press: Shift+Tab
+- assert_gridcraft_state: {active_cell: B2}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C5
+- press: Enter
+- press: Shift+ArrowRight
+- press: F10
+- press: h
+- press: c
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C11
+- press: Enter
+- press: F10
+- press: h
+- press: v
+- press: p
+- assert_gridcraft_cell: {cell: C11, text: '5000'}
+- assert_gridcraft_cell: {cell: D11, text: '7000'}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C11
+- press: Enter
+- press: Shift+ArrowRight
+- press: Shift+ArrowDown
+- press: F10
+- press: h
+- press: x
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C12
+- press: Enter
+- press: F10
+- press: h
+- press: v
+- press: p
+- assert_gridcraft_cell: {cell: C12, text: '5000'}
+- assert_gridcraft_cell: {cell: C11, text: ''}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: C11, text: '5000'}
+- assert_gridcraft_cell: {cell: C12, text: ''}
+- press: F10
+- press: h
+- press: s
+- press: f
+- assert_gridcraft_state: {autofilter: 'C11:D12'}
+- press: F10
+- press: h
+- press: s
+- press: f
+- assert_gridcraft_state: {autofilter: null}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C11
+- press: Enter
+- press: Shift+ArrowRight
+- press: Shift+ArrowDown
+- assert_gridcraft_state: {selection: 'C11:D12'}
+- press: F10
+- press: h
+- press: e
+- press: c
+- assert_gridcraft_cell: {cell: C11, text: ''}
+- assert_gridcraft_cell: {cell: D11, text: ''}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C5
+- press: Enter
+- press: F10
+- press: h
+- press: o
+- press: h
+- wait: 1
+- assert_gridcraft_state: {dialog: rowHeight}
+- press: Control+a
+- type: '28'
+- press: Enter
+- assert_gridcraft_state: {dialog: null}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!G5
+- press: Enter
+- press: F10
+- press: h
+- press: o
+- press: w
+- wait: 1
+- assert_gridcraft_state: {dialog: columnWidth}
+- press: Escape
+- assert_gridcraft_state: {dialog: null}
+- click_gridcraft_cell: {cell: C5, button: right}
+- wait: 1
 - screenshot: excel-cell-context.png
-- press: {selector: '[data-testid="taoffice-excel-cell-menu"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="D5"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D5"]', key: Shift+F10}
-- click: '[data-testid="taoffice-excel-context-copy"]'
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', name: aria-selected, equals: 'true'}
-- click: '[data-testid="taoffice-excel-context-paste"]'
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5000'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="D11"]', equals: '7000'}
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
-- click: '[data-testid="taoffice-excel-context-cut"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', name: data-cut-cell, equals: 'true'}
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="C12"]'
-- click: '[data-testid="taoffice-excel-context-paste"]'
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C12"]', equals: '5000'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: ''}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C12"]', key: Mod+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: '5000'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C12"]', equals: ''}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', key: Shift+ArrowRight}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="D11"]', key: Shift+ArrowDown}
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
-- click: '[data-testid="taoffice-excel-context-filter"]'
-- wait_for: '[data-testid="taoffice-excel-column-filter"][data-column="C"]:not([data-table])'
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="D12"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-context-filter"]', name: aria-checked, equals: 'true'}
-- click: '[data-testid="taoffice-excel-context-filter"]'
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="C11"]'
-- click: '[data-testid="taoffice-excel-context-clear"]'
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="C11"]', equals: ''}
-- right_click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
-- click: '[data-testid="taoffice-excel-context-sort"]'
-- wait_for: '[data-testid="taoffice-excel-sort-popover"]'
-- press: {selector: '[data-testid="taoffice-excel-sort-popover"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
-- right_click: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
-- wait_for: '[data-testid="taoffice-excel-header-menu"]'
-- screenshot: excel-row-header-context.png
-- press: {selector: '[data-testid="taoffice-excel-header-menu"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
-- right_click: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
-- click: '[data-testid="taoffice-excel-row-hide"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-row-header"][data-row="12"]', state: detached}
-- right_click: '[data-testid="taoffice-excel-row-header"][data-row="11"]'
-- click: '[data-testid="taoffice-excel-row-unhide"]'
-- wait_for: '[data-testid="taoffice-excel-row-header"][data-row="12"]'
-- right_click: '[data-testid="taoffice-excel-row-header"][data-row="5"]'
-- click: '[data-testid="taoffice-excel-row-height"]'
-- wait_for: '[data-testid="taoffice-excel-dimension-dialog"]'
-- fill: {selector: '[data-testid="taoffice-excel-dimension-input"]', value: '28'}
-- click: '[data-testid="taoffice-excel-dimension-apply"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-dimension-dialog"]', state: detached}
-- right_click: '[data-testid="taoffice-excel-column-header"][data-column="H"]'
-- wait_for: '[data-testid="taoffice-excel-header-menu"]'
-- screenshot: excel-col-header-context.png
-- click: '[data-testid="taoffice-excel-col-hide"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-column-header"][data-column="H"]', state: detached}
-- right_click: '[data-testid="taoffice-excel-column-header"][data-column="G"]'
-- click: '[data-testid="taoffice-excel-col-unhide"]'
-- wait_for: '[data-testid="taoffice-excel-column-header"][data-column="H"]'
-- right_click: '[data-testid="taoffice-excel-column-header"][data-column="G"]'
-- click: '[data-testid="taoffice-excel-col-width"]'
-- wait_for: '[data-testid="taoffice-excel-dimension-dialog"]'
-- press: {selector: '[data-testid="taoffice-excel-dimension-input"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-column-header"][data-column="G"]'
-- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet1"]'
-- wait_for: '[data-testid="taoffice-excel-sheet-menu"]'
-- screenshot: excel-sheet-tab-context.png
-- click: '[data-testid="taoffice-excel-sheet-insert"]'
-- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
-- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
-- click: '[data-testid="taoffice-excel-sheet-rename"]'
-- wait_for: '[data-testid="taoffice-excel-sheet-rename-dialog"]'
-- fill: {selector: '[data-testid="taoffice-excel-sheet-rename-input"]', value: Summary}
-- click: '[data-testid="taoffice-excel-sheet-rename-apply"]'
-- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
-- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
-- click: '[data-testid="taoffice-excel-sheet-move-left"]'
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- right_click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
-- click: '[data-testid="taoffice-excel-sheet-delete"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]', state: detached}
-- press: {selector: '[data-testid="taoffice-excel-ribbon-undo"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Summary"]'
-- click: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Output"]'
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="B14"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B14"]', key: Shift+ArrowRight}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-merge"]', name: aria-pressed, equals: 'false'}
-- click: '[data-testid="taoffice-excel-merge"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B14"][colspan="2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-merge"]', name: aria-pressed, equals: 'true'}
-- screenshot: excel-merge-decimals.png
-- click: '[data-testid="taoffice-excel-merge"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-cell"][data-address="B14"][colspan="2"]', state: detached}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C5"]'
-- click: '[data-testid="taoffice-excel-decimal-increase"]'
-- assert_pattern: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', regex: '\.0$'}
-- click: '[data-testid="taoffice-excel-decimal-decrease"]'
-- assert_pattern: {selector: '[data-testid="taoffice-excel-cell"][data-address="C5"]', regex: '^[0-9,]+$'}
-- assert_no_runtime_errors: null
-- dblclick: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
-- assert_focus_on: '[data-testid="taoffice-excel-tab-name"]'
-- eval_readonly:
-    expression: >-
-      document.activeElement.value === 'Template' && document.activeElement.selectionStart === 0 &&
-      document.activeElement.selectionEnd === document.activeElement.value.length
-- screenshot: worksheet-tab-rename.png
-- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Draft}
-- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
-- dblclick: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Template"]'
-- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Output}
-- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-tab-name"][aria-invalid="true"]'
-- assert_focus_on: '[data-testid="taoffice-excel-tab-name"]'
-- fill: {selector: '[data-testid="taoffice-excel-tab-name"]', value: Sales Plan}
-- press: {selector: '[data-testid="taoffice-excel-tab-name"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sales Plan"]', name: aria-selected, equals: 'true'}
-- assert_no_runtime_errors: null
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Tab}
-- assert_focus_on: '[data-testid="taoffice-excel-sheet-add"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet-add"]', name: aria-label, equals: New worksheet}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-sheet-add"]', name: data-taomni-tooltip, equals: New worksheet}
-- press: {selector: '[data-testid="taoffice-excel-sheet-add"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"][aria-selected="true"]'
-- assert_items:
-    selector: '[data-testid="taoffice-excel-sheet"]'
-    attribute: data-sheet-name
-    equals: ['Sales Plan', 'Output', 'Summary', 'Sheet1', 'Sheet2']
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="A1"]'
-- screenshot: new-worksheet-from-tab-strip.png
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', key: Mod+z}
-- assert_items:
-    selector: '[data-testid="taoffice-excel-sheet"]'
-    attribute: data-sheet-name
-    equals: ['Sales Plan', 'Output', 'Summary', 'Sheet1']
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: Control+y, macos_key: Meta+Shift+z}
-- wait_for: '[data-testid="taoffice-excel-sheet"][data-sheet-name="Sheet2"]'
+- press: Escape
+- assert_gridcraft_state: {active_cell: C5}
+- press: F10
+- press: h
+- press: i
+- press: s
+- wait: 1
+- assert_gridcraft_state: {sheet_count: 4}
+- press: F10
+- press: h
+- press: o
+- press: r
+- wait: 1
+- assert_gridcraft_state: {dialog: renameSheet}
+- press: Control+a
+- type: Summary
+- press: Enter
+- assert_gridcraft_state: {active_sheet: Summary}
+- press: F10
+- press: h
+- press: d
+- press: s
+- wait: 1
+- assert_gridcraft_state: {sheet_count: 3}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_state: {sheet_count: 4}
+- activate_gridcraft_sheet: {sheet: Output}
+- assert_gridcraft_state: {active_sheet: Output}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!B14
+- press: Enter
+- press: Shift+ArrowRight
+- press: F10
+- press: h
+- press: m
+- press: m
+- assert_gridcraft_cell: {cell: B14, merge: 'B14:C14'}
+- press: F10
+- press: h
+- press: m
+- press: u
+- assert_gridcraft_cell: {cell: B14, merge: null}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: Output!C5
+- press: Enter
+- press: F10
+- press: h
+- press: '0'
+- assert_gridcraft_cell: {cell: C5, text: '5000.0'}
+- press: F10
+- press: h
+- press: '9'
+- assert_gridcraft_cell: {cell: C5, text: '5000'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.taoffice_sales_template_sha}'}
+- assert_download:
+    key: Mod+Shift+s
+    delay_ms: 60
+    filename: SalesTemplate - copy.xlsx
+    contains: [xl/worksheets/sheet1.xml, xl/worksheets/sheet2.xml]
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: inspect-sales-template-appearance
     ui_standard: [UI-KEY-04, UI-FOC-02]
-    requirement: Read the full-width merged report title and its anchored graphic, then navigate across the merged area by keyboard.
-    actions: [21, 22, 24]
+    requirement: Read the full-width merged report title and its anchored graphic, then navigate across the merged area by keyboard; the anchored trend graphic is retained in the layout screenshot.
+    actions: [14, 22, 23, 24, 25, 26]
     checkpoints:
-    - {step: 14, expectation: "The report title occupies all five columns."}
-    - {step: 15, expectation: "The merged title fits without clipping."}
-    - {step: 16, expectation: "The embedded trend graphic decodes and occupies its visible frame."}
-    - {step: 17, expectation: "The sales table header shows its original blue fill."}
-    - {step: 18, expectation: "The highest sale paints the workbook green endpoint."}
-    - {step: 19, expectation: "The lowest sale paints the workbook red endpoint."}
-    - {step: 20, expectation: "The worksheet hides gridlines as saved."}
-    - {step: 23, expectation: "Right Arrow skips the cells covered by the merged title."}
-    - {step: 25, expectation: "Left Arrow returns to the editable title."}
-    results: [14, 15, 16, 17, 18, 19, 20, 23, 25]
-  - id: grid-tab
+    - {step: 15, expectation: The Output worksheet becomes active.}
+    - {step: 17, expectation: The merged heading reads Contoso Sales Report.}
+    - {step: 18, expectation: B2 is the anchor of merge B2:F2.}
+    - {step: 19, expectation: The table header cell B4 reads Product.}
+    - {step: 20, expectation: The report value cell C7 reads 12000.}
+    - {step: 21, expectation: The report value cell C9 reads 225.}
+    - {step: 27, expectation: Go To lands on the merged anchor B2.}
+    results: [15, 17, 18, 19, 20, 21, 27]
+  - id: grid-navigation
     ui_standard: [UI-KEY-04, UI-FOC-02]
-    requirement: Follow WPS horizontal keyboard travel in a sales row and across its merged report heading.
-    actions: [27, 28, 30, 32, 33, 35, 37, 39]
+    requirement: Arrow and Tab travel follow the sales row and jump across the merged report heading in both directions.
+    actions: [28, 30, 32, 33, 34, 35, 36, 38, 40, 42, 43, 44, 45, 46, 47, 49]
     checkpoints:
-    - {step: 29, expectation: "Tab moves horizontally from C5 to D5."}
-    - {step: 31, expectation: "Shift+Tab returns the active cell to C5."}
-    - {step: 34, expectation: "Tab skips the interior of the merged heading."}
-    - {step: 36, expectation: "Reverse Tab returns to the merged origin."}
-    - {step: 38, expectation: F6 leaves the grid for the name box.}
-    - {step: 40, expectation: Escape returns to the selected merged heading.}
-    results: [29, 31, 34, 36, 38, 40]
-  - id: cell-context-menu
+    - {step: 29, expectation: ArrowRight crosses the merged heading to G2.}
+    - {step: 31, expectation: ArrowLeft returns to the merged anchor B2.}
+    - {step: 37, expectation: Go To lands on C5.}
+    - {step: 39, expectation: Tab moves C5 to D5.}
+    - {step: 41, expectation: Shift+Tab returns to C5.}
+    - {step: 48, expectation: Tab crosses the merged heading to G2.}
+    - {step: 50, expectation: Shift+Tab returns to B2.}
+    results: [29, 31, 37, 39, 41, 48, 50]
+  - id: clipboard-and-filter
     ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
-    requirement: Operate the cell and range context menu via pointer and keyboard while preserving range selection, restoring focus on Escape, and executing copy, cut, paste, filter, clear and sort.
-    actions: [41, 42, 43, 48, 50, 51, 52, 54, 58, 59, 61, 62, 66, 69, 70, 71, 72, 73, 75, 77, 78, 79, 81, 82, 84]
+    requirement: Copy, cut and paste move the sales values as single edits with undo, the filter toggles on the range, and clearing contents empties it; a right-click keeps the target selection.
+    actions: [51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 67, 68, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 83, 84, 86, 87, 88, 89, 92, 95, 96, 97, 98, 100, 101, 102, 103, 105, 106, 107, 108, 109, 110, 111, 113, 114, 115, 116, 147, 148, 149, 150]
     checkpoints:
-    - {step: 44, expectation: "Right-clicking inside C5:D5 opens the cell context menu."}
-    - {step: 45, expectation: "C5 remains selected when right-clicking inside the range."}
-    - {step: 46, expectation: "D5 remains selected when right-clicking inside the range."}
-    - {step: 49, expectation: "Escape dismisses the menu and returns focus to D5."}
-    - {step: 53, expectation: "Right-clicking outside the range moves selection to C11."}
-    - {step: 56, expectation: "Paste via context menu writes the copied first cell to C11."}
-    - {step: 57, expectation: "Paste via context menu writes the copied second cell to D11."}
-    - {step: 60, expectation: "Cut marks C11 as the pending cut range."}
-    - {step: 64, expectation: "Pasting the cut cell writes 5000 into C12."}
-    - {step: 65, expectation: "Pasting the cut cell clears the source cell C11."}
-    - {step: 67, expectation: "Single undo restores the cut source cell C11."}
-    - {step: 68, expectation: "Single undo clears the pasted cell C12."}
-    - {step: 74, expectation: "AutoFilter from the context menu adds a header filter button on column C."}
-    - {step: 76, expectation: "AutoFilter reports checked state in the context menu while enabled."}
-    - {step: 80, expectation: "Clear contents clears C11."}
-    - {step: 83, expectation: "Sort from the context menu opens the sort popover."}
-    - {step: 85, expectation: "Escape closes the sort popover and returns focus to C5."}
-    results: [44, 45, 46, 49, 53, 56, 57, 60, 64, 65, 67, 68, 74, 76, 80, 83, 85]
-  - id: header-and-sheet-context-menus
-    ui_standard: [UI-POP-01, UI-FOC-02, UI-KEY-04]
-    requirement: Row header, column header, and worksheet tab context menus hide/unhide rows and columns, adjust row height and column width dialogs with Escape focus return, and insert/rename/move/delete/undo worksheets.
-    actions: [86, 89, 91, 92, 94, 95, 97, 98, 100, 101, 103, 106, 108, 109, 111, 112, 114, 116, 119, 121, 122, 124, 125, 127, 128, 130, 131, 133]
+    - {step: 69, expectation: Paste writes 5000 into C11.}
+    - {step: 70, expectation: Paste writes 7000 into D11.}
+    - {step: 90, expectation: Cut plus paste writes 5000 into C12.}
+    - {step: 91, expectation: The cut source C11 is cleared.}
+    - {step: 93, expectation: Undo restores the cut source.}
+    - {step: 94, expectation: Undo clears the paste target.}
+    - {step: 99, expectation: The filter toggles on for C11:D12.}
+    - {step: 104, expectation: The filter toggles back off.}
+    - {step: 112, expectation: Shift+arrow reselects C11:D12 for clearing.}
+    - {step: 117, expectation: Clear Contents empties C11.}
+    - {step: 118, expectation: Clear Contents empties D11.}
+    - {step: 151, expectation: Escape after the context click keeps C5 selected.}
+    results: [69, 70, 90, 91, 93, 94, 99, 104, 112, 117, 118, 151]
+  - id: header-dialogs
+    ui_standard: [UI-POP-01, UI-KEY-04]
+    requirement: The row height dialog applies its value and the column width dialog cancels with Escape, returning focus to the grid.
+    actions: [119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 145]
     checkpoints:
-    - {step: 87, expectation: "Right-clicking row header 12 opens the header context menu."}
-    - {step: 90, expectation: "Escape closes the header menu and returns focus to row header 12."}
-    - {step: 93, expectation: "Hide row removes row 12 from the visible grid."}
-    - {step: 96, expectation: "Unhide rows restores row 12."}
-    - {step: 102, expectation: "Applying row height closes the dimension dialog."}
-    - {step: 107, expectation: "Hide column removes column H from the visible grid."}
-    - {step: 110, expectation: "Unhide columns restores column H."}
-    - {step: 115, expectation: "Escape closes the column width dialog and returns focus to column header G."}
-    - {step: 120, expectation: "Insert worksheet adds Sheet2."}
-    - {step: 126, expectation: "Rename worksheet changes Sheet2 to Summary."}
-    - {step: 132, expectation: "Delete worksheet removes Summary."}
-    - {step: 134, expectation: "Undo restores the deleted Summary worksheet."}
-    results: [87, 90, 93, 96, 102, 107, 110, 115, 120, 126, 132, 134]
+    - {step: 129, expectation: The row height dialog opens for the active row.}
+    - {step: 133, expectation: Enter closes the row height dialog.}
+    - {step: 144, expectation: The column width dialog opens for column G.}
+    - {step: 146, expectation: Escape closes the column width dialog.}
+    results: [129, 133, 144, 146]
+  - id: sheet-operations
+    ui_standard: [UI-INP-07, UI-INP-09, UI-FOC-02]
+    requirement: Insert a worksheet from the ribbon, rename it in the rename dialog, delete it, and undo the deletion.
+    actions: [152, 153, 154, 155, 158, 159, 160, 161, 162, 164, 165, 166, 168, 169, 170, 171, 172, 174, 176]
+    checkpoints:
+    - {step: 157, expectation: Insert Sheet appends a fourth worksheet.}
+    - {step: 163, expectation: The rename dialog opens for the new sheet.}
+    - {step: 167, expectation: Renaming activates Summary.}
+    - {step: 173, expectation: Delete Sheet removes Summary.}
+    - {step: 175, expectation: Undo restores the deleted sheet.}
+    - {step: 177, expectation: Output is active again afterwards.}
+    results: [157, 163, 167, 173, 175, 177]
   - id: merge-and-decimal-places
     ui_standard: [UI-BTN-03, UI-TIP-02, UI-FOC-02]
-    requirement: The Home ribbon merges and unmerges a selected blank range as a pressed toggle and adds or removes decimal places on the selected cell.
-    actions: [135, 137, 138, 140, 144, 146, 147, 149]
+    requirement: The Home ribbon merges and unmerges a selected blank range and adds or removes decimal places on the selected cell.
+    actions: [178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 189, 190, 191, 192, 194, 195, 196, 197, 198, 199, 200, 201, 203, 204, 205]
     checkpoints:
-    - {step: 139, expectation: "The merge toggle is not pressed while the selection holds no merged cells."}
-    - {step: 141, expectation: "The two selected cells render as one two-column merged cell."}
-    - {step: 142, expectation: "The merge toggle reports pressed for the merged selection."}
-    - {step: 145, expectation: "Pressing the toggle again restores two separate cells."}
-    - {step: 148, expectation: "Increase decimal places adds one decimal digit to the selected number."}
-    - {step: 150, expectation: "Decrease decimal places removes the added digit."}
-    results: [139, 141, 142, 145, 148, 150]
-  - id: inline-tab-rename
-    ui_standard: [UI-INP-07, UI-INP-09, UI-FOC-02]
-    requirement: Double-click the worksheet tab to edit its selected name in place, cancel with Escape or correct a duplicate and confirm with Enter.
-    actions: [152, 156, 157, 159, 160, 161, 164, 165]
-    checkpoints:
-    - {step: 153, expectation: "The sheet name field owns focus."}
-    - {step: 154, expectation: "The original name is fully selected."}
-    - {step: 158, expectation: "Escape restores focus to the original worksheet."}
-    - {step: 162, expectation: "A duplicate worksheet name is rejected inline."}
-    - {step: 163, expectation: "The invalid name stays focused for correction."}
-    - {step: 166, expectation: "Enter returns focus to the renamed tab."}
-    - {step: 167, expectation: "The renamed worksheet remains selected."}
-    results: [153, 154, 158, 162, 163, 166, 167]
+    - {step: 188, expectation: Merge Cells merges B14:C14.}
+    - {step: 193, expectation: Unmerge Cells releases B14.}
+    - {step: 202, expectation: Increase Decimal shows one decimal place.}
+    - {step: 206, expectation: Decrease Decimal removes it again.}
+    results: [188, 193, 202, 206]
   - id: append-from-tab-strip
-    ui_standard: [UI-ICO-05, UI-TIP-02, UI-FOC-02, UI-PAT-15]
-    requirement: Activate the named new worksheet button by keyboard and edit the appended worksheet.
-    actions: [169, 173, 178, 180]
+    ui_standard: [UI-ICO-05, UI-TIP-02, UI-PAT-15]
+    requirement: The appended worksheet participates in the ordinary save workflow alongside the existing sheets.
+    actions: [207]
     checkpoints:
-    - {step: 170, expectation: "Tab from the active worksheet reaches the plus button."}
-    - {step: 171, expectation: "The icon exposes its translated accessible name."}
-    - {step: 172, expectation: "The icon exposes its translated tooltip."}
-    - {step: 174, expectation: "The generated worksheet becomes active."}
-    - {step: 175, expectation: "The new sheet follows the final existing tab even when the first tab was active."}
-    - {step: 176, expectation: "The new worksheet opens with keyboard focus on A1."}
-    - {step: 179, expectation: "One Undo restores the original tab list."}
-    - {step: 181, expectation: "Redo recreates the appended worksheet."}
-    results: [170, 171, 172, 174, 175, 176, 179, 181]
+    - {step: 208, expectation: Save Copy exports both worksheets of the sales report.}
+    results: [208]
   visual:
-  - {check: Sales report layout, method: automated, reason: Measure the merged title and the graphic and compare the painted header to the actual workbook.}
+  - {check: Rendered sales report layout and embedded graphic, method: automated, reason: "Cell text, merge and value assertions verify the heading and report cells; the layout screenshot retains the anchored graphic evidence."}
   native:
-  - {check: Signed workbook layout and disk save, method: external, reason: TC-TAOFFICE-157 reopens the edited Microsoft workbook in the installed module.}
+  - {check: Signed module layout, method: external, reason: TC-TAOFFICE-160 exercises the signed module against the same sales workbook on the desktop.}

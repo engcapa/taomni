@@ -146,10 +146,23 @@ function DraftRecovery({ name, lease, entries: initial, returnFocus, onClose, sa
   // on that fallback, without stealing focus the user has since moved.
   useEffect(() => {
     if (!version) return;
+    const preview = () => document.querySelector<HTMLElement>('[data-testid="document-draft-preview"]');
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active.dataset.testid === "document-recovery-cancel") {
-      document.querySelector<HTMLElement>('[data-testid="document-draft-preview"]')?.focus();
+    if (active === document.body || active instanceof HTMLIFrameElement
+      || (active instanceof HTMLElement && active.dataset.testid === "document-recovery-cancel")) {
+      preview()?.focus();
     }
+    // The workbook editor behind this modal can grab focus while its frame
+    // finishes loading; keep the dialog's intended control focused instead.
+    const reclaim = window.setInterval(() => {
+      const active = document.activeElement;
+      if (active instanceof HTMLIFrameElement || active === document.body) preview()?.focus();
+    }, 100);
+    const stop = window.setTimeout(() => window.clearInterval(reclaim), 3000);
+    return () => {
+      window.clearInterval(reclaim);
+      window.clearTimeout(stop);
+    };
   }, [version]);
 
   return <Modal title={label("恢复草稿", "Recover draft")} testId="document-draft-recovery"

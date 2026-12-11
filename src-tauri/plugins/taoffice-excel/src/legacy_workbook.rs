@@ -1,31 +1,27 @@
 use std::{
-    collections::BTreeMap,
+    collections::HashSet,
     io::{Cursor, Read, Seek, sink},
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
-use calamine::{Data, DataRef, Ods, Range, Reader, Xls, Xlsb, open_workbook_from_rs};
+use calamine::{Ods, Range, Reader, SheetType, SheetVisible, Xls, Xlsb, open_workbook_from_rs};
 use serde::Deserialize;
 use taomni_plugin_api::RpcError;
+use zip::ZipArchive;
 
-use crate::{
-    workbook::{
-        Cell, SheetWindow, WINDOW_COLUMNS, WINDOW_ROWS, check_package, excerpt, value_text,
-        visible_sheets,
-    },
-    workbook_package::{MAX_COLUMNS, MAX_ROWS, Source, invalid},
-};
+use crate::workbook_package::{MAX_ENTRY_BYTES, MAX_EXPANDED_BYTES, Source, invalid};
 
+mod legacy_convert;
 mod ods_budget;
 mod xls_budget;
 mod xlsb_budget;
 
 const MAX_EAGER_CELLS: usize = 500_000;
 const MAX_EAGER_TEXT: usize = 16 * 1024 * 1024;
-const MAX_CACHED_SHEET_BYTES: usize = 64 * 1024 * 1024;
+const MAX_PARTS: usize = 4096;
 const MAX_SHEETS: usize = 256;
 const OPEN_ERROR: &str =
-    "This preview could not read the workbook. Check the file format, encryption or damage.";
+    "This file could not be read as a legacy workbook. Check the format, encryption or damage.";
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -44,11 +40,10 @@ enum LegacyFile {
 pub(crate) struct LegacyWorkbook {
     file: LegacyFile,
     sheets: Vec<String>,
-    cached_sheet: Option<(String, EagerSheet)>,
 }
 
 struct EagerSheet {
-    values: Range<Data>,
+    values: Range<calamine::Data>,
     formulas: Range<String>,
 }
 
@@ -56,11 +51,55 @@ fn decode<T>(operation: impl FnOnce() -> Result<T, RpcError>) -> Result<T, RpcEr
     catch_unwind(AssertUnwindSafe(operation)).unwrap_or_else(|_| Err(invalid(OPEN_ERROR)))
 }
 
+fn check_package<'a>(bytes: &'a [u8]) -> Result<Source<'a>, RpcError> {
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid(OPEN_ERROR))?;
+    let mut compressed_total = 0u64;
+    let mut expanded_total = 0u64;
+    if zip.len() > MAX_PARTS {
+        return Err(invalid("The workbook contains too many parts"));
+    }
+    let mut names = HashSet::new();
+    for index in 0..zip.len() {
+        let part = zip.by_index_raw(index).map_err(invalid)?;
+        let name = part.name().map_err(invalid)?.into_owned();
+        if part.encrypted() || !names.insert(name.clone()) {
+            return Err(invalid(
+                "The workbook contains an encrypted or duplicate part",
+            ));
+        }
+        let size = part.size();
+        let compressed = part.compressed_size();
+        compressed_total = compressed_total.saturating_add(compressed);
+        expanded_total = expanded_total.saturating_add(size);
+        if (size > MAX_ENTRY_BYTES && !name.starts_with("xl/media/"))
+            || expanded_total > MAX_EXPANDED_BYTES + bytes.len() as u64
+            || compressed_total > bytes.len() as u64
+        {
+            return Err(invalid("The workbook exceeds the expanded size limit"));
+        }
+    }
+    Ok(zip)
+}
+
+fn visible_sheets<R: Read + Seek>(reader: &impl Reader<R>) -> Result<Vec<String>, RpcError> {
+    let sheets: Vec<String> = reader
+        .sheets_metadata()
+        .iter()
+        .filter(|sheet| sheet.typ == SheetType::WorkSheet && sheet.visible == SheetVisible::Visible)
+        .map(|sheet| sheet.name.clone())
+        .collect();
+    if sheets.is_empty() || sheets.len() > MAX_SHEETS || sheets.iter().any(|name| name.len() > 256)
+    {
+        return Err(invalid("The workbook has no supported visible worksheets"));
+    }
+    Ok(sheets)
+}
+
 fn checked_archive<'a>(
     bytes: &'a [u8],
     check_current: &mut impl FnMut() -> Result<(), RpcError>,
 ) -> Result<Source<'a>, RpcError> {
-    let mut package = check_package(bytes, OPEN_ERROR)?;
+    let mut package = check_package(bytes)?;
     for index in 0..package.len() {
         check_current()?;
         let part = package.by_index(index).map_err(invalid)?;
@@ -112,70 +151,13 @@ impl LegacyWorkbook {
                 }
             };
             check_current()?;
-            Ok(Self {
-                file,
-                sheets,
-                cached_sheet: None,
-            })
+            Ok(Self { file, sheets })
         })
     }
 
+    #[allow(dead_code)]
     pub(crate) fn sheets(&self) -> &[String] {
         &self.sheets
-    }
-
-    pub(crate) fn sheet(
-        &mut self,
-        name: &str,
-        row: u32,
-        column: u32,
-        mut check_current: impl FnMut() -> Result<(), RpcError>,
-    ) -> Result<SheetWindow, RpcError> {
-        if !self.sheets.iter().any(|sheet| sheet == name)
-            || row >= MAX_ROWS
-            || column >= MAX_COLUMNS
-        {
-            return Err(invalid(
-                "The selected worksheet or cell range is unavailable",
-            ));
-        }
-        check_current()?;
-        decode(|| {
-            if let LegacyFile::Xlsb(file) = &mut self.file {
-                let window = xlsb_window(file, name, row, column, &mut check_current)?;
-                check_current()?;
-                return Ok(window);
-            }
-            if let Some((cached_name, sheet)) = &self.cached_sheet
-                && cached_name == name
-            {
-                let window = sheet.window(row, column);
-                check_current()?;
-                return Ok(window);
-            }
-            self.cached_sheet = None;
-            let sheet = match &mut self.file {
-                LegacyFile::Xls(file) => EagerSheet::load(file, name),
-                LegacyFile::Ods(file) => EagerSheet::load(file, name),
-                LegacyFile::Xlsb(_) => unreachable!("handled by the streaming reader"),
-            }?;
-            let window = sheet.window(row, column);
-            let cacheable = sheet.estimated_bytes() <= MAX_CACHED_SHEET_BYTES;
-            check_current()?;
-            if cacheable {
-                self.cached_sheet = Some((name.to_owned(), sheet));
-            }
-            Ok(window)
-        })
-    }
-}
-
-fn format_data(value: &Data) -> (String, bool) {
-    match value {
-        Data::String(value) | Data::DateTimeIso(value) | Data::DurationIso(value) => excerpt(value),
-        Data::Bool(value) => value_text(&DataRef::Bool(*value)),
-        Data::DateTime(value) => value_text(&DataRef::DateTime(*value)),
-        _ => excerpt(&value.to_string()),
     }
 }
 
@@ -189,110 +171,6 @@ impl EagerSheet {
             .map_err(|_| invalid(OPEN_ERROR))?;
         Ok(Self { values, formulas })
     }
-
-    fn estimated_bytes(&self) -> usize {
-        let values = self.values.cells().map(|(_, _, value)| {
-            size_of::<Data>()
-                + match value {
-                    Data::String(text) | Data::DateTimeIso(text) | Data::DurationIso(text) => {
-                        text.capacity()
-                    }
-                    _ => 0,
-                }
-        });
-        let formulas = self
-            .formulas
-            .cells()
-            .map(|(_, _, text)| size_of::<String>() + text.capacity());
-        values.chain(formulas).sum()
-    }
-
-    fn window(&self, start_row: u32, start_column: u32) -> SheetWindow {
-        let end = self.values.end().into_iter().chain(self.formulas.end());
-        let (rows, columns) = end.fold((1, 1), |(rows, columns), (row, column)| {
-            (rows.max(row + 1), columns.max(column + 1))
-        });
-        let mut cells = Vec::new();
-        for row in start_row..(start_row + WINDOW_ROWS).min(rows) {
-            for column in start_column..(start_column + WINDOW_COLUMNS).min(columns) {
-                let value = self
-                    .values
-                    .get_value((row, column))
-                    .map_or_else(|| (String::new(), false), format_data);
-                let formula = self
-                    .formulas
-                    .get_value((row, column))
-                    .map(String::as_str)
-                    .map(|formula| {
-                        formula
-                            .strip_prefix("of:=")
-                            .or_else(|| formula.strip_prefix("oooc:="))
-                            .unwrap_or(formula)
-                    });
-                cells.extend(Cell::read_only(row, column, value, formula));
-            }
-        }
-        SheetWindow::read_only(rows, columns, cells)
-    }
-}
-
-fn xlsb_window(
-    file: &mut Xlsb<Cursor<Vec<u8>>>,
-    name: &str,
-    start_row: u32,
-    start_column: u32,
-    mut check_current: impl FnMut() -> Result<(), RpcError>,
-) -> Result<SheetWindow, RpcError> {
-    let mut reader = file.worksheet_cells_reader(name).map_err(invalid)?;
-    let end = reader.dimensions().end;
-    let mut rows = end.0.saturating_add(1).clamp(1, MAX_ROWS);
-    let mut columns = end.1.saturating_add(1).clamp(1, MAX_COLUMNS);
-    let in_window = |row, column| {
-        (start_row..start_row + WINDOW_ROWS).contains(&row)
-            && (start_column..start_column + WINDOW_COLUMNS).contains(&column)
-    };
-    let mut cells = BTreeMap::new();
-    let mut scanned = 0usize;
-    while let Some(cell) = reader.next_cell().map_err(invalid)? {
-        if scanned.is_multiple_of(128) {
-            check_current()?;
-        }
-        scanned += 1;
-        let (row, column) = cell.get_position();
-        if row >= MAX_ROWS || column >= MAX_COLUMNS {
-            return Err(invalid("Worksheet cell is outside the Excel range"));
-        }
-        rows = rows.max(row + 1);
-        columns = columns.max(column + 1);
-        if in_window(row, column)
-            && cells
-                .insert((row, column), (value_text(cell.get_value()), None))
-                .is_some()
-        {
-            return Err(invalid("Worksheet contains duplicate cell entries"));
-        }
-    }
-    drop(reader);
-    let mut reader = file.worksheet_cells_reader(name).map_err(invalid)?;
-    // A formula that this reader cannot decode leaves its cached cell value usable.
-    while let Ok(Some(formula)) = reader.next_formula() {
-        if scanned.is_multiple_of(128) {
-            check_current()?;
-        }
-        scanned += 1;
-        let (row, column) = formula.get_position();
-        if in_window(row, column) {
-            let entry = cells.entry((row, column)).or_default();
-            entry.1 = Some(formula.get_value().clone());
-        }
-    }
-    let cells = cells
-        .into_iter()
-        .filter_map(|((row, column), (value, formula))| {
-            Cell::read_only(row, column, value, formula.as_deref())
-        })
-        .collect();
-    Ok(SheetWindow::read_only(rows, columns, cells))
 }
 
 #[cfg(test)]

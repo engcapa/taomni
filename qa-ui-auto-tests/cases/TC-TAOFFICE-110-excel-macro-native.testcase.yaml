@@ -1,9 +1,10 @@
 id: TC-TAOFFICE-110
-title: Open a macro-enabled XLSM through the signed Excel plugin
-description: Install the signed Excel module, read the worksheet and preserve the original macro package.
+title: Open a macro-enabled XLSM in GridCraft through the signed Excel plugin
+description: Install the signed Excel module, convert the macro workbook into GridCraft read-only, read the worksheet, and preserve the original macro package.
 modes: [native]
+native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [file-open, taoffice, taoffice-excel, compatibility, macros, native-boundary]
+tags: [taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
 ui_standard: [UI-FBK-02, UI-PAT-15]
 timeout_sec: 360
@@ -14,9 +15,9 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -25,33 +26,35 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="macro-workbook.xlsm"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="macro-workbook.xlsm"]'
-- wait_for: {selector: '[data-testid="taoffice-excel-grid"][aria-busy="false"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: Read-only preview for macro-enabled files}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', equals: This is a macro workbook}
-- assert_attribute: {selector: '[data-testid="taoffice-excel-cell"][data-address="A1"]', name: aria-readonly, equals: 'true'}
-- press: {selector: '[data-testid="taoffice-excel-grid"]', key: F2}
-- assert_count: {selector: '[data-testid="taoffice-excel-input"], [data-testid="taoffice-excel-save-copy"]', equal: 0}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]:focus', equals: Sheet2}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_text: {selector: '[data-testid="document-readonly"][role="status"]', contains: 'Read-only preview for macro-enabled files'}
+- assert_text: {selector: '[data-testid="taoffice-craft-conversion"]', contains: 'Imported XLSM as XLSX'}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- assert_craft_canvas_text: {name: macro-a1, contains: 'macro workbook'}
+- screenshot: macro-readonly.png
+- assert_count: {selector: '[data-testid="taoffice-craft-save-conversion"]', equal: 0}
+- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- screenshot: macro-sheet2.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/macro-workbook.xlsm', sha256: '${fixture.taoffice_macro_excel_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
-  - id: signed-xlsm-read
+  - id: signed-xlsm-gridcraft-read
     ui_standard: [UI-FBK-02, UI-PAT-15]
-    requirement: The signed Excel host reads XLSM cells, keyboard navigation stays available and the preview preserves the source bytes.
-    actions: [8, 11, 18, 23, 25]
+    requirement: A macro-enabled XLSM opens in GridCraft read-only with its explanation, the worksheet text is readable on canvas, no save action is offered, and the preview preserves the source bytes.
+    actions: [19, 23, 24, 28]
     checkpoints:
-    - {step: 20, expectation: The status banner identifies why the macro workbook is read-only.}
-    - {step: 21, expectation: The signed host returns the original worksheet cell value.}
-    - {step: 22, expectation: Accessibility properties identify A1 as read-only.}
-    - {step: 24, expectation: F2 leaves the cell in read-only mode and offers no save action.}
-    - {step: 26, expectation: Right Arrow selects and focuses Sheet2.}
-    - {step: 27, expectation: The original digest matches the input fixture.}
-    results: [20, 21, 22, 24, 26, 27]
+    - {step: 21, expectation: The status banner identifies why the macro workbook is read-only.}
+    - {step: 22, expectation: The conversion notice identifies the imported XLSM workbook.}
+    - {step: 25, expectation: The canvas shows the original worksheet text in A1.}
+    - {step: 27, expectation: No conversion save action is offered for the read-only macro workbook.}
+    - {step: 30, expectation: The original digest matches the input fixture.}
+    results: [21, 22, 25, 27, 30]
   visual:
-  - {check: Macro workbook preview, method: automated, reason: 'The case checks the read-only notice, worksheet value and selected tab.'}
+  - {check: Macro workbook GridCraft opening, method: automated, reason: "The case checks the read-only notice and the rendered worksheet text on canvas; screenshots retain both sheets."}
   native:
-  - {check: Signed workbook read, method: automated, reason: The installed host parses the real XLSM from disk and returns Sheet1 A1.}
+  - {check: Signed workbook conversion, method: automated, reason: "The installed module converts the real XLSM from disk and opens it in GridCraft."}

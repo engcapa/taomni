@@ -1,11 +1,11 @@
 id: TC-TAOFFICE-016
 title: Parse workbooks in the installed signed Excel host
-description: Install and enable Excel, verify real worksheet cells and formulas, cancel a boolean edit, check a malformed workbook, then disable Excel while its document remains open.
+description: Install and enable Excel, verify real worksheet cells and formulas from a saved GridCraft copy, cancel a boolean edit, check a malformed workbook, then disable Excel while its document remains open.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [p0, file-open, taoffice, taoffice-excel, native-boundary]
+tags: [p0, file-open, taoffice, taoffice-excel, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-timeout_sec: 235
+timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -13,40 +13,48 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}'}
-- click: '[data-testid="module-offline-submit"]'
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="C2"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="C2"]', contains: '24'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_attribute: {selector: '[data-testid="taoffice-excel-formula"]', name: value, equals: '=B2*2'}
-- assert_count: {selector: '[data-testid="taoffice-excel-sheet"]', equal: 2}
-- press: {selector: '[data-testid="taoffice-excel-sheet"][aria-selected="true"]', key: ArrowRight}
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"][aria-busy="false"] [data-testid="taoffice-excel-cell"][data-address="B2"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', contains: 上海}
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: 'TRUE'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- assert_visible: '[data-testid="taoffice-excel-formula"]:not([readonly])'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: F2}
-- assert_focus_on: '[data-testid="taoffice-excel-input"]'
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: 'FALSE'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- assert_text: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', contains: 'TRUE'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_visible: '[data-testid="taoffice-craft-copy-only"]'
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowRight, ArrowRight]}
+- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowRight]}
+- craft_canvas_keys: {keys: [F2]}
+- craft_canvas_keys: {keys: [F, A, L, S, E]}
+- craft_canvas_keys: {keys: [Escape]}
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/quarterly-readback.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- assert_office_package:
+    file: quarterly-readback.xlsx
+    xml:
+    - {part: xl/worksheets/sheet1.xml, xpath: ".//x:c[@r='C2']/x:f", values: ['B2*2']}
+    - {part: xl/worksheets/sheet1.xml, xpath: ".//x:c[@r='C2']/x:v", values: ['24']}
+    - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='上海']", values: ['上海']}
+    - {part: xl/worksheets/sheet2.xml, xpath: ".//x:c[@r='B2']/x:v", values: ['1']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="broken.xlsx"]'
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-error"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-error"]', contains: Check for encryption or file damage}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="failed"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft-status"]', contains: invalid zip data}
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - click: '[data-testid="module-action-disable-taoffice-excel"]'
@@ -54,5 +62,35 @@ steps:
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-excel"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-excel"] [data-testid="document-module-state"]'
-- assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-excel-grid"]', equal: 0}
+- assert_count: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"]', equal: 0}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: signed-workbook-read
+    requirement: The signed GridCraft module installs through the offline form and reads real Totals cells and formulas from quarterly.xlsx, proven by the saved copy readback.
+    actions: [23, 24, 25]
+    checkpoints:
+    - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection in the signed editor.}
+    - {step: 37, expectation: The saved copy carries the C2 formula B2*2 and cached 24 on Totals.}
+    results: [22, 37]
+  - id: inventory-and-edit-cancel
+    requirement: Inventory cells read back through the signed module, and an F2 edit cancelled with Escape leaves the boolean TRUE cell and source bytes unchanged in the saved copy.
+    actions: [26, 30, 31, 32]
+    checkpoints:
+    - {step: 33, expectation: Escape after the cancelled FALSE edit returns the editor to the ready phase.}
+    - {step: 37, expectation: The saved copy carries the Shanghai string and the Inventory B2 boolean 1.}
+    - {step: 38, expectation: quarterly.xlsx digest matches the fixture.}
+    results: [33, 37, 38]
+  - id: broken-and-disable
+    requirement: A malformed workbook surfaces the editor failed state, and disabling the module while a document is open replaces the editor with the module state notice.
+    actions: [40, 45]
+    checkpoints:
+    - {step: 41, expectation: broken.xlsx reaches the Craft failed phase within 45 seconds.}
+    - {step: 42, expectation: The failed status explains the document could not be opened.}
+    - {step: 50, expectation: The disabled module document shows the module state notice with no editor frame.}
+    results: [41, 42, 50]
+  visual:
+  - {check: Signed GridCraft sheet and error states, method: automated, reason: "Copy-only notice, saved-phase readback, failed phase, and module-state assertions verify the native signed flows."}
+  native:
+  - {check: Browser preview equivalent, method: external, reason: TC-TAOFFICE-015 covers the same navigation in browser preview.}

@@ -125,6 +125,7 @@ def setup(ctx: Any) -> None:
         create(TAOFFICE_ASSETS / "VariousPictures.docx", ctx.case_dir / "large-original.docx", Path(root) / "128MiB.docx")
     if ctx.case_id in {"TC-TAOFFICE-157", "TC-TAOFFICE-160", "TC-TAOFFICE-162", "TC-TAOFFICE-166"}:
         files["SalesTemplate.xlsx"] = (TAOFFICE_ASSETS / "SalesTemplate.xlsx").read_bytes()
+        ctx.values["taoffice_sales_template_sha"] = hashlib.sha256(files["SalesTemplate.xlsx"]).hexdigest()
     if ctx.case_id == "TC-TAOFFICE-002":
         files["records.tsv"] = 'City\tNote\r\nTokyo\t"Metro, East"\r\nParis\t"Line 1\nLine 2"\r\n'.encode()
     if ctx.case_id == "TC-TAOFFICE-004":

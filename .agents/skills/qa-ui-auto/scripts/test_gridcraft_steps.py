@@ -12,7 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from qa_ui_auto.steps import StepError  # noqa: E402
 from qa_ui_auto.steps.gridcraft import (  # noqa: E402
+    activate_sheet,
+    click_cell,
     click_gridcraft_pivot_field,
+    drag_cells,
     gridcraft_cell,
     gridcraft_state,
 )
@@ -30,6 +33,9 @@ class _FakeCanvas:
 
     def click(self, position=None):
         self.clicks.append(position)
+
+    def bounding_box(self):
+        return {"x": 10, "y": 20, "width": 1000, "height": 600}
 
 
 class _FakeCtx:
@@ -101,6 +107,51 @@ class GridCraftStepsTest(unittest.TestCase):
         with patch("qa_ui_auto.steps.gridcraft.assert_readonly_result", side_effect=lambda _o, fn: fn()):
             gridcraft_cell(ctx, {"cell": "C2", "sheet": "Totals", "text": "-42", "formula": "=B2*2"})
         self.assertEqual(canvas.calls[0][1], {"cell": "C2", "sheet": "Totals"})
+
+        with self.assertRaises(StepError):
+            gridcraft_cell(ctx_dry, {"cell": "C2", "style": {"font.bold": (True,)}})
+        styled = _FakeCanvas([
+            {"cell": "C2", "style": {"align": {"h": "Center"}, "font": {"bold": True}}}
+        ])
+        with patch("qa_ui_auto.steps.gridcraft.assert_readonly_result", side_effect=lambda _o, fn: fn()):
+            gridcraft_cell(_FakeCtx(styled), {"cell": "C2", "style": {"align.h": "Center", "font.bold": True}})
+            with self.assertRaises(StepError):
+                gridcraft_cell(_FakeCtx(_FakeCanvas([{"cell": "C2", "style": {"align": {"h": "Left"}}}])), {"cell": "C2", "style": {"align.h": "Center"}})
+
+    def test_activate_sheet_validation_and_execute(self):
+        ctx_dry = _FakeCtx(_FakeCanvas([]), dry_run=True)
+        with self.assertRaises(StepError):
+            activate_sheet(ctx_dry, {"sheet": ""})
+        with self.assertRaises(StepError):
+            activate_sheet(ctx_dry, {"name": "Inventory"})
+
+        canvas = _FakeCanvas([None])
+        ctx = _FakeCtx(canvas)
+        activate_sheet(ctx, {"sheet": "Inventory"})
+        self.assertIn("sheet.activate", canvas.calls[0][0])
+        self.assertEqual(canvas.calls[0][1], "Inventory")
+
+    def test_click_and_drag_cell_validation(self):
+        ctx_dry = _FakeCtx(_FakeCanvas([]), dry_run=True)
+        with self.assertRaises(StepError):
+            click_cell(ctx_dry, {"cell": "bad!"})
+        with self.assertRaises(StepError):
+            click_cell(ctx_dry, "A2")
+        with self.assertRaises(StepError):
+            click_cell(ctx_dry, {"cell": "A2", "control": "yes"})
+        with self.assertRaises(StepError):
+            drag_cells(ctx_dry, {"from": "A2"})
+        with self.assertRaises(StepError):
+            drag_cells(ctx_dry, {"from": "A2", "to": "1A"})
+
+    def test_click_cell_scales_centre_to_canvas_box(self):
+        canvas = _FakeCanvas([
+            {"center": {"x": 100.0, "y": 50.0}, "window": [1000, 600]},
+            [1000, 600],
+        ])
+        ctx = _FakeCtx(canvas)
+        click_cell(ctx, {"cell": "M32"})
+        self.assertEqual(canvas.clicks, [{"x": 100.0, "y": 50.0}])
 
     def test_click_pivot_field_toggles_and_verifies(self):
         canvas = _FakeCanvas([

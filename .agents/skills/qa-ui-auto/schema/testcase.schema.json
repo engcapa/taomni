@@ -760,7 +760,8 @@
           "properties": {
             "page": {"type": "integer", "minimum": 1},
             "x": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
-            "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+            "y": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "action": {"enum": ["click", "double"]}
           }
         },
         "assert_wordcraft_view": {"enum": ["editor", "file", "view-tab", "layout-tab", "home-tab", "review-tab", "reading", "landscape"]},
@@ -908,7 +909,10 @@
             "sheet": {"type": "string", "minLength": 1},
             "text": {"type": "string"},
             "value": {"type": ["string", "number", "boolean", "null"]},
-            "formula": {"type": ["string", "null"]}
+            "formula": {"type": ["string", "null"]},
+            "merge": {"type": ["string", "null"]},
+            "picture": {"type": "object", "additionalProperties": false, "properties": {"mime": {"type": "string"}, "alt": {"type": "string"}, "bytes": {"type": "integer"}}},
+            "style": {"type": "object", "additionalProperties": {"type": ["string", "boolean", "number", "object", "array", "null"]}}
           }
         },
         "click_gridcraft_pivot_field": {
@@ -917,6 +921,33 @@
           "required": ["field"],
           "properties": {
             "field": {"type": "string", "minLength": 1}
+          }
+        },
+        "activate_gridcraft_sheet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sheet"],
+          "properties": {
+            "sheet": {"type": "string", "minLength": 1}
+          }
+        },
+        "click_gridcraft_cell": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell"],
+          "properties": {
+            "cell": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
+            "control": {"type": "boolean"},
+            "button": {"enum": ["left", "right"]}
+          }
+        },
+        "drag_gridcraft_cells": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": {
+            "from": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"},
+            "to": {"type": "string", "pattern": "^[A-Z]+[1-9][0-9]*$"}
           }
         },
         "assert_deckcraft_file_view": {"type": "boolean"},
@@ -1038,7 +1069,7 @@
           },
           "description": "Independent exact UTF-8/SHA256/absence oracle inside file_open_files fixture or a DOM-observed controlled viewer temp. remember stores the observed path for post-close absence checks. Browser reads VFS only; native reads real host bytes."
         },
-        "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-reordered-review", "pdfcraft-single-page-review", "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions", "pdfcraft-draft-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review", "pdfcraft-split-part", "pdfcraft-extracted-part", "craft-document-pdf", "deckcraft-edited-pdf", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
+        "assert_export_quality": {"type":"object","additionalProperties":false,"required":["path","kind"],"properties":{"path":{"type":"string","minLength":1},"kind":{"enum":["pdf","docx","png-doc","drawio","drawio-png","testing-pdf","testing-docx","visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-reordered-review", "pdfcraft-single-page-review", "pdfcraft-protected-form", "pdfcraft-recovered-form", "pdfcraft-form-revisions", "pdfcraft-draft-form", "pdfcraft-filled-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review", "pdfcraft-split-part", "pdfcraft-extracted-part", "craft-document-pdf", "deckcraft-edited-pdf", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]}}},
         "assert_office_package": {
           "type": "object", "additionalProperties": false, "required": ["file"],
           "anyOf": [{"required": ["xml"]}, {"required": ["slides"]}],
@@ -1080,11 +1111,12 @@
           "oneOf": [{"required": ["trigger"]}, {"required": ["key"]}],
           "properties": {
             "trigger": {"$ref": "#/$defs/selector"},
+            "trigger_position": {"type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {"x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0}}, "description": "CSS-pixel click offset inside the trigger element (for canvas-drawn controls)."},
             "key": {"type": "string", "minLength": 1},
             "macos_key": {"type": "string", "minLength": 1},
             "delay_ms": {"type": "integer", "minimum": 0, "maximum": 1000},
             "filename": {"type": "string", "minLength": 1},
-            "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-single-page-review", "pdfcraft-draft-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review", "pdfcraft-split-part", "pdfcraft-extracted-part", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
+            "artifact": {"enum": ["pdf", "docx", "png-doc", "drawio", "drawio-png", "testing-pdf", "testing-docx", "visio-review-pdf", "visio-drawio-all", "visio-drawio-current", "visio-drawio-legacy", "visio-drawio-edit", "visio-drawio-shape", "drawio-edited-label", "pdfcraft-inserted-page", "pdfcraft-single-page-review", "pdfcraft-draft-form", "pdfcraft-filled-form", "pdfcraft-text-markup", "pdfcraft-text-markup-single", "pdfcraft-redacted-review", "pdfcraft-split-part", "pdfcraft-extracted-part", "visio-vsdx-edit", "project-schedule-xlsx", "taoffice-raster-png", "taoffice-raster-jpeg"]},
             "office": {
               "type": "object", "additionalProperties": false, "minProperties": 1,
               "properties": {

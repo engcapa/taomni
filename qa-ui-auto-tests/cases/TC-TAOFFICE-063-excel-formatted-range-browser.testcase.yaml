@@ -1,22 +1,22 @@
 id: TC-TAOFFICE-063
 title: Excel edits through the formula bar and saves formatting, column widths and frozen panes
-description: Verify the packaged workbook engine, keyboard selection and the explicit save workflow.
+description: Verify GridCraft GoTo and cell editing, percent formatting with undo/redo, column width and freeze panes saved into a copy, mixed-reference copy/paste, and Find/Replace.
 modes: [browser]
 covers: [F-FILEOPEN-1]
-tags: [p0, file-open, taoffice, taoffice-excel]
+tags: [p0, file-open, taoffice, taoffice-excel, craft]
 fixtures: [reset_db, file_open_files]
-ui_standard: [UI-TAB-02, UI-INP-06, UI-FOC-02, UI-LST-05, UI-KEY-02, UI-DLG-05, UI-POP-01, UI-PNL-04, UI-TIP-01]
-timeout_sec: 260
+ui_standard: [UI-INP-06, UI-FOC-02, UI-LST-05, UI-TAB-02, UI-KEY-02, UI-DLG-05]
+timeout_sec: 300
 steps:
+- set_viewport: {width: 1280, height: 800}
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - seed_storage:
     key: taomni.preview.modules.taoffice-excel.v1
     value: '{"lifecycle":"enabled","values":[]}'
-- seed_storage:
-    key: taomni.preview.taoffice-excel.workbook.v1
-    value: '${fixture.taoffice_workbook_model}'
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -24,157 +24,163 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="C2"]'
-- assert_visible: '[data-testid="taoffice-excel-ribbon"]'
-- fill: {selector: '[data-testid="taoffice-excel-cell-address"]', value: B2}
-- press: {selector: '[data-testid="taoffice-excel-cell-address"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- click: '[data-testid="taoffice-excel-formula"]'
-- assert_focus_on: '[data-testid="taoffice-excel-formula"]'
-- fill: {selector: '[data-testid="taoffice-excel-formula"]', value: '0.25'}
-- press: {selector: '[data-testid="taoffice-excel-formula"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="B3"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="B2"]'
-- press: {selector: '[data-testid="taoffice-excel-percent"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B3"]', equals: '8'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+z, macos_key: Meta+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '0.25'}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', key: Control+y, macos_key: Meta+Shift+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="B2"]', equals: '25%'}
-- fill: {selector: '[data-testid="taoffice-excel-column-width"]', value: '24'}
-- press: {selector: '[data-testid="taoffice-excel-apply-width"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-cell"][data-address="B2"][style*="width: 168px"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-home"]', key: End}
-- assert_focus_on: '[data-testid="taoffice-excel-ribbon-tab-view"]'
-- press: {selector: '[data-testid="taoffice-excel-freeze"]', key: Enter}
-- wait_for: 'tr[data-frozen-row="true"] [data-testid="taoffice-excel-cell"][data-address="A1"][data-frozen-column="true"]'
-- press: {selector: '[data-testid="taoffice-excel-ribbon-tab-view"]', key: Home}
-- assert_download:
-    trigger: '[data-testid="taoffice-excel-save-copy"]'
-    filename: quarterly - copy.xlsx
-    contains: ['xl/styles.xml', 'xl/workbook.xml']
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
-- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: F2}
-- fill: {selector: '[data-testid="taoffice-excel-input"]', value: '=B2+$B$2+B$2+$B2'}
-- press: {selector: '[data-testid="taoffice-excel-input"]', key: Enter}
-- wait_for: '[data-testid="taoffice-excel-grid"][aria-busy="false"]'
-- click: '[data-testid="taoffice-excel-cell"][data-address="E2"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="E2"]', key: Control+c, macos_key: Meta+c}
-- click: '[data-testid="taoffice-excel-cell"][data-address="F3"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+v, macos_key: Meta+v}
-- wait_for: '[data-testid="taoffice-excel-formula"][value="=C3+$B$2+C$2+$B3"]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+z, macos_key: Meta+z}
-- wait_for: '[data-testid="taoffice-excel-formula"][value=""]'
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="F3"]', key: Control+f, macos_key: Meta+f}
-- assert_focus_on: '[data-testid="taoffice-excel-find-input"]'
-- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: keyboard}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 80, y: 210}}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- assert_gridcraft_state: {dialog: goTo}
+- type: 'Totals!B2'
 - press: Enter
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
+- assert_gridcraft_state: {active_cell: B2}
+- press: F2
+- wait: 1
+- press: Control+a
+- type: '0.25'
+- press: Enter
+- assert_gridcraft_state: {active_cell: B3}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: 'Totals!B2'
+- press: Enter
+- assert_gridcraft_state: {active_cell: B2}
+- press: F10
+- press: h
+- press: p
+- assert_gridcraft_cell: {cell: B2, text: '25%'}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: B2, text: '0.25'}
+- press: {key: Control+Shift+z, macos_key: Meta+Shift+z}
+- assert_gridcraft_cell: {cell: B2, text: '25%'}
+- press: F10
+- press: h
+- press: o
+- press: w
+- type: '24'
+- press: Enter
+- assert_gridcraft_state: {dialog: null}
+- press: F10
+- press: w
+- press: f
+- press: f
+- assert_download:
+    key: Mod+Shift+s
+    delay_ms: 60
+    filename: quarterly - copy.xlsx
+    contains: [xl/styles.xml, xl/workbook.xml]
+    office:
+      attributes:
+      - {part: xl/worksheets/sheet1.xml, xpath: ".//x:sheetViews/x:sheetView/x:pane", name: topLeftCell, value: B2}
+      - {part: xl/worksheets/sheet1.xml, xpath: ".//x:sheetViews/x:sheetView/x:pane", name: state, value: frozen}
+      - {part: xl/worksheets/sheet1.xml, xpath: ".//x:cols/x:col[@min='2']", name: width, value: '24.7109375'}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: 'Totals!E2'
+- press: Enter
+- assert_gridcraft_state: {active_cell: E2}
+- press: F2
+- wait: 1
+- press: Control+a
+- type: '=B2+$B$2+B$2+$B2'
+- press: Enter
+- assert_gridcraft_cell: {cell: E2, formula: '=B2+$B$2+B$2+$B2'}
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- wait: 1
+- type: 'Totals!E2'
+- press: Enter
+- assert_gridcraft_state: {active_cell: E2}
+- press: F10
+- press: h
+- press: c
+- press: Mod+g
+- wait: 1
+- press: Control+a
+- type: 'Totals!F3'
+- press: Enter
+- press: F10
+- press: h
+- press: v
+- press: p
+- assert_gridcraft_cell: {cell: F3, formula: '=C3+$B$2+C$2+$B3'}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: F3, text: ''}
+- press: Mod+f
+- assert_gridcraft_state: {dialog: find, dialog_tab: Find}
+- type: keyboard
+- press: Enter
+- assert_gridcraft_state: {active_cell: A2}
 - press: Escape
-- assert_not_visible: '[data-testid="taoffice-excel-find-dialog"]'
-- assert_focus_on: '[data-testid="taoffice-excel-cell"][data-address="F3"]'
-- wait_for: '[data-testid="taoffice-excel-cell-address"][value="A2"]'
-- press: {selector: '[data-testid="taoffice-excel-replace"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: keyboard}
-- fill: {selector: '[data-testid="taoffice-excel-replacement"]', value: Mouse}
-- press: {selector: '[data-testid="taoffice-excel-replace-all"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Replaced text in 1 cell.'}
-- press: {selector: '[data-testid="taoffice-excel-find-close"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Mouse}
-- press: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', key: Control+z, macos_key: Meta+z}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-cell"][data-address="A2"]', equals: Keyboard}
-- press: {selector: '[data-testid="taoffice-excel-find"]', key: Enter}
-- fill: {selector: '[data-testid="taoffice-excel-find-input"]', value: Keyboard}
-- press: {selector: '[data-testid="taoffice-excel-find-next"]', key: Enter}
-- assert_text_equals: {selector: '[data-testid="taoffice-excel-find-status"]', equals: 'Found in A2.'}
-- press: {selector: '[data-testid="taoffice-excel-find-close"]', key: Enter}
-- set_viewport: {width: 740, height: 760}
-- assert_not_visible: '[data-testid="taoffice-excel-find"]'
-- press: {selector: '[data-testid="taoffice-ribbon-more"]', key: Enter}
-- assert_attribute: {selector: '[data-testid="taoffice-ribbon-more"]', name: aria-expanded, equals: 'true'}
-- assert_focus_within: '[data-testid="taoffice-ribbon-overflow"][data-open="true"]'
-- assert_element_geometry: {selector: '[data-testid="taoffice-excel-find"]', min_width: 24, min_height: 24, viewport_margin: 0}
-- press: {selector: '[data-testid="taoffice-excel-find"]', key: Enter}
-- assert_focus_on: '[data-testid="taoffice-excel-find-input"]'
-- press: {selector: '[data-testid="taoffice-excel-find-input"]', key: Escape}
-- assert_focus_on: '[data-testid="taoffice-excel-find"]'
-- assert_text: {selector: '[role="tooltip"]', contains: Find}
+- assert_gridcraft_state: {dialog: null}
+- assert_focus_on: *frame
+- press: {key: Control+h, macos_key: Meta+Shift+h}
+- assert_gridcraft_state: {dialog: find, dialog_tab: Replace}
+- type: Keyboard
+- press: Tab
+- type: Mouse
+- press: Tab
+- press: Tab
+- press: Tab
+- press: Tab
+- press: Space
+- assert_gridcraft_cell: {cell: A2, text: Mouse}
 - press: Escape
-- assert_not_visible: '[role="tooltip"]'
-- assert_focus_on: '[data-testid="taoffice-excel-find"]'
+- assert_gridcraft_state: {dialog: null}
+- press: {key: Control+z, macos_key: Meta+z}
+- assert_gridcraft_cell: {cell: A2, text: Keyboard}
+- press: Mod+f
+- type: Keyboard
+- press: Enter
+- assert_gridcraft_state: {active_cell: A2}
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-ribbon-more"]'
-- assert_not_visible: '[data-testid="taoffice-excel-find"]'
-- set_viewport: {width: 1440, height: 960}
-- assert_visible: '[data-testid="taoffice-excel-find"]'
-- assert_count: {selector: '[data-testid="taoffice-ribbon-more"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: name-formula-workflow
     ui_standard: [UI-INP-06, UI-FOC-02]
-    requirement: The Name box moves the selection, the formula bar enters editing, and Enter moves to the cell below.
-    actions: [16, 18, 21]
+    requirement: GoTo moves the selection, F2 enters cell editing, and Enter moves to the cell below.
+    actions: [16, 17, 27, 28]
     checkpoints:
-    - {step: 17, expectation: B2 receives grid focus.}
-    - {step: 19, expectation: The formula bar contains the active editor.}
-    - {step: 22, expectation: B3 receives the focus after committing the B2 edit.}
-    results: [17, 19, 22]
+    - {step: 23, expectation: GoTo activates B2.}
+    - {step: 29, expectation: Enter after the B2 edit moves the active cell to B3.}
+    results: [23, 29]
   - id: formatting-and-view
     ui_standard: [UI-LST-05, UI-TAB-02]
-    requirement: Ribbon and grid commands update one worksheet, including history, shape and selected view.
-    actions: [24, 27, 29, 32, 34, 36]
+    requirement: Percent style, undo/redo, column width and freeze panes apply to the worksheet and persist into the saved copy.
+    actions: [36, 40, 42, 44, 51]
     checkpoints:
-    - {step: 25, expectation: B2 displays 25 percent.}
-    - {step: 26, expectation: B3 keeps its original format and value.}
-    - {step: 28, expectation: Undo restores the unformatted number.}
-    - {step: 30, expectation: Redo restores the percent display.}
-    - {step: 33, expectation: The grid applies the selected column width.}
-    - {step: 35, expectation: End selects the View ribbon tab.}
-    - {step: 37, expectation: The leading row and column are marked frozen.}
-    results: [25, 26, 28, 30, 33, 35, 37]
+    - {step: 39, expectation: Percent style displays B2 as 25%.}
+    - {step: 41, expectation: Undo restores the unformatted 0.25 display.}
+    - {step: 43, expectation: Redo restores the percent display.}
+    - {step: 55, expectation: "The saved copy carries the percent style, column width 24 and frozen pane."}
+    results: [39, 41, 43, 55]
   - id: copy-mixed-formulas
     ui_standard: [UI-FOC-02]
     requirement: Copy and paste shifts relative formula coordinates while retaining anchored rows and columns, with one undo.
-    actions: [47, 49, 51]
+    actions: [62, 75, 83]
     checkpoints:
-    - {step: 50, expectation: The destination formula contains the shifted relative reference and the retained absolute reference.}
-    - {step: 52, expectation: Undo removes the pasted formula in the current cell.}
-    results: [50, 52]
+    - {step: 87, expectation: The pasted F3 formula contains the shifted relative reference and retained absolute references.}
+    - {step: 89, expectation: Undo removes the pasted formula.}
+    results: [87, 89]
   - id: find-and-replace
     ui_standard: [UI-FOC-02, UI-KEY-02, UI-DLG-05]
-    requirement: The shortcut searches forward from the active cell and the ribbon replaces matching text as one undoable action.
-    actions: [53, 56, 58, 62, 65, 67, 69]
+    requirement: Find searches forward from the active cell and Replace updates matching text as one undoable action.
+    actions: [90, 98, 107, 111, 113]
     checkpoints:
-    - {step: 54, expectation: The keyboard shortcut focuses the search field.}
-    - {step: 57, expectation: Enter locates A2 after wrapping from F3.}
-    - {step: 60, expectation: Escape restores focus to the opener.}
-    - {step: 61, expectation: The Name box shows A2 as the active cell.}
-    - {step: 66, expectation: The dialog reports that one text cell changed.}
-    - {step: 68, expectation: The replacement is visible in cell A2.}
-    - {step: 70, expectation: One undo restores the original value.}
-    results: [54, 57, 60, 61, 66, 68, 70]
-  - id: narrow-ribbon
-    ui_standard: [UI-POP-01, UI-FOC-02, UI-PNL-04, UI-TIP-01]
-    requirement: When the workspace runs out of room, More exposes complete command groups. Escape closes the focused dialog, tooltip and popover in order. The command returns to the ribbon when the width accommodates it.
-    actions: [76, 78, 82, 84, 87, 90, 93]
-    checkpoints:
-    - {step: 79, expectation: More reports its commands expanded.}
-    - {step: 80, expectation: Keyboard focus moves to a command in the popover.}
-    - {step: 81, expectation: The Find command has a full hit target inside the window.}
-    - {step: 83, expectation: The Find command opens its dialog directly from More.}
-    - {step: 85, expectation: Closing the dialog restores focus to Find inside More.}
-    - {step: 86, expectation: Focused Find shows its tooltip after the dialog closes.}
-    - {step: 88, expectation: Escape dismisses the focused tooltip.}
-    - {step: 89, expectation: Dismissing the tooltip keeps focus on Find.}
-    - {step: 91, expectation: Closing More restores focus to its trigger.}
-    - {step: 94, expectation: A wider workspace shows the Find command in the ribbon again.}
-    - {step: 95, expectation: More disappears when the complete ribbon fits.}
-    results: [79, 80, 81, 83, 85, 86, 88, 89, 91, 94, 95]
+    - {step: 91, expectation: Mod+f opens the Find tab.}
+    - {step: 94, expectation: Enter locates Keyboard at A2.}
+    - {step: 96, expectation: Escape closes Find.}
+    - {step: 97, expectation: Focus returns to the GridCraft frame.}
+    - {step: 108, expectation: Replace All updates A2 to Mouse.}
+    - {step: 112, expectation: Undo restores Keyboard in A2.}
+    - {step: 116, expectation: Find again locates A2.}
+    results: [91, 94, 96, 97, 108, 112, 116]
   visual:
-  - {check: Percent display and worksheet columns, method: automated, reason: The case observes the formatted text and rendered column geometry.}
+  - {check: Percent display and worksheet columns, method: automated, reason: "Cell readback verifies percent display and saved package parts verify width and freeze."}
   native:
   - {check: Save and reopen the original with formatting, method: external, reason: TC-TAOFFICE-064 exercises original-path saving with the signed Excel module.}

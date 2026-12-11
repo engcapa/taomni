@@ -137,11 +137,19 @@ def assert_download(ctx: StepContext, args: Any) -> None:
     from pathlib import Path
     import hashlib
     from .keyboard import step_press
-    allowed = {"trigger", "key", "macos_key", "delay_ms", "filename", "contains", "artifact", "office"}
+    allowed = {"trigger", "trigger_position", "key", "macos_key", "delay_ms", "filename", "contains", "artifact", "office"}
     has_trigger = isinstance(args, dict) and bool(args.get("trigger"))
     has_key = isinstance(args, dict) and bool(args.get("key"))
     if not isinstance(args, dict) or set(args) - allowed or has_trigger == has_key or not args.get("filename"):
         raise StepError("assert_download: expected filename, one of trigger or key, and optional contains, artifact or office checks")
+    trigger_position = args.get("trigger_position") if isinstance(args, dict) else None
+    if trigger_position is not None and (
+        not has_trigger
+        or not isinstance(trigger_position, dict)
+        or set(trigger_position) != {"x", "y"}
+        or any(type(value) is not int or value < 0 for value in trigger_position.values())
+    ):
+        raise StepError("assert_download: trigger_position expects integer x and y offsets and requires trigger")
     office = args.get("office")
     if office is not None and (not isinstance(office, dict) or not office or set(office) - {"xml", "attributes", "slide_count", "slides"}):
         raise StepError("assert_download: office expects XML, attribute or slide checks on the downloaded package")
@@ -151,7 +159,10 @@ def assert_download(ctx: StepContext, args: Any) -> None:
     try:
         with ctx.page.expect_download(timeout=90000) as pending:
             if has_trigger:
-                ctx.page.locator(args["trigger"]).click()
+                if trigger_position is not None:
+                    ctx.page.locator(args["trigger"]).click(position=trigger_position)
+                else:
+                    ctx.page.locator(args["trigger"]).click()
             else:
                 press_args: dict[str, Any] = {"key": args["key"]}
                 if "macos_key" in args:

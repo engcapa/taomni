@@ -52,6 +52,7 @@ steps:
 - press: Escape
 - wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & owners Pilot moves to Tuesday'}
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - press: F10
 - press: q
 - wait: 1
@@ -92,34 +93,34 @@ verification:
   - id: body-and-table-edits
     ui_standard: [UI-FOC-02, UI-FND-04, UI-KEY-02]
     requirement: Keyboard appends update both body paragraphs, Find selects the table cell text for replacement, and Undo/Redo toggles only the cell edit.
-    actions: [15, 18, 24, 35, 61, 63]
+    actions: [15, 18, 24, 35, 62, 64]
     checkpoints:
     - {step: 19, expectation: The first body paragraph carries the appended pilot text.}
     - {step: 25, expectation: The second body paragraph carries the appended approval note.}
     - {step: 36, expectation: The Pilot table cell holds the replacement text.}
-    - {step: 62, expectation: Undo restores the original Pilot cell.}
-    - {step: 64, expectation: Redo reapplies the cell replacement.}
-    results: [19, 25, 36, 62, 64]
+    - {step: 63, expectation: Undo restores the original Pilot cell.}
+    - {step: 65, expectation: Redo reapplies the cell replacement.}
+    results: [19, 25, 36, 63, 65]
   - id: close-cancel-and-zoom
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02, UI-ZOOM-02]
     requirement: The dirty-close prompt focuses Cancel, Escape dismisses it keeping the edits visible, and palette zoom commands step to 110% and back to 100%.
-    actions: [38, 40, 46, 58]
+    actions: [38, 40, 47, 59]
     checkpoints:
     - {step: 39, expectation: Cancel owns focus in the close prompt.}
     - {step: 41, expectation: Escape detaches the close prompt.}
     - {step: 42, expectation: The edited paragraph remains visible after dismissal.}
-    - {step: 48, expectation: Zoom 100% restores the original scale before stepping up.}
-    - {step: 54, expectation: Zoom In reports 110% canvas zoom.}
-    - {step: 60, expectation: Zoom 100% restores the original scale.}
-    results: [39, 41, 42, 48, 54, 60]
+    - {step: 49, expectation: Zoom 100% restores the original scale before stepping up.}
+    - {step: 55, expectation: Zoom In reports 110% canvas zoom.}
+    - {step: 61, expectation: Zoom 100% restores the original scale.}
+    results: [39, 41, 42, 49, 55, 61]
   - id: save-copy
     ui_standard: [UI-FOC-02]
     requirement: Saving a copy downloads a DOCX whose paragraphs, table, and header match the canvas edits while the source file stays byte-identical.
-    actions: [65]
+    actions: [66]
     checkpoints:
-    - {step: 65, expectation: 'Independent OOXML readback finds both edited paragraphs, the edited table, and the untouched header in the copy.'}
-    - {step: 66, expectation: The original file bytes are unchanged.}
-    results: [65, 66]
+    - {step: 66, expectation: 'Independent OOXML readback finds both edited paragraphs, the edited table, and the untouched header in the copy.'}
+    - {step: 67, expectation: The original file bytes are unchanged.}
+    results: [66, 67]
   visual:
   - {check: Edited paragraphs and table on the canvas, method: automated, reason: Browser assertions read the WordCraft document model and the downloaded package.}
   native:
