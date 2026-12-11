@@ -4,7 +4,7 @@ description: Install the signed module, convert legacy workbooks into GridCraft 
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [taoffice, taoffice-excel, native-boundary, craft]
+tags: [p0, crash-regression, file-open, taoffice, taoffice-excel, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
 ui_standard: [UI-TAB-02, UI-FND-03a, UI-FND-13]
 timeout_sec: 360
