@@ -39,12 +39,12 @@ steps:
 - screenshot: probe-approved.png
 - craft_canvas_keys: {keys: [PageDown]}
 - screenshot: probe-form2.png
-- craft_canvas_point: {x: 676, y: 383}
+- craft_canvas_point: {x: 426, y: 383}
 - wait: 1
 - screenshot: probe-region-list.png
-- craft_canvas_keys: {keys: [ArrowDown, Enter]}
+- craft_canvas_keys: {keys: [ArrowDown, ArrowDown, Enter]}
 - craft_canvas_keys: {keys: [Escape]}
-- craft_save: shortcut
+- craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/filled-form.pdf'}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="saved"]', timeout_sec: 35}
 - assert_export_quality: {path: '${fixture.file_open_root}/filled-form.pdf', kind: pdfcraft-filled-form}
