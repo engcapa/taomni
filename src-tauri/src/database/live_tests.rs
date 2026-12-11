@@ -117,6 +117,42 @@ async fn mysql_live_pool(config: &DbConfig) -> Pool<MySql> {
     }
 }
 
+/// Live MySQL regression for issue #946. sqlx pins the session time zone to
+/// `+00:00` unless the options disable it, which shifts `NOW()` and every
+/// time-zone-dependent expression away from the server. The test compares a
+/// Taomni session with the server global value and repeats it after an explicit
+/// reconnect, because the bug also re-applied on reconnect.
+#[tokio::test]
+#[ignore = "requires TAOMNI_TEST_MYSQL_HOST/TAOMNI_TEST_MYSQL_USER/TAOMNI_TEST_MYSQL_PASSWORD and a reachable MySQL server"]
+async fn mysql_session_inherits_server_time_zone() {
+    let config = mysql_live_config();
+
+    for attempt in ["initial", "reconnect"] {
+        let pool = mysql_live_pool(&config).await;
+
+        let result = sql::execute_mysql(
+            &pool,
+            "SELECT @@global.time_zone, @@session.time_zone, @@system_time_zone",
+            &CancellationToken::new(),
+        )
+        .await
+        .expect("MySQL time zone query should succeed");
+        let row = result
+            .rows
+            .first()
+            .expect("time zone query must return a row");
+        let global = row[0].clone();
+        let session = row[1].clone();
+        let system = row[2].clone();
+        assert_eq!(
+            session, global,
+            "{attempt} connection: @@session.time_zone ({session:?}) must inherit \
+             @@global.time_zone ({global:?}), server system zone {system:?}"
+        );
+        pool.close().await;
+    }
+}
+
 /// Live MySQL regression. sqlx declares `NaiveDateTime` as a DATETIME value, so
 /// a TIMESTAMP column failed the `try_get` type check and the grid rendered
 /// NULL for every TIMESTAMP cell. The test keeps one temporary table per

@@ -1,3 +1,4 @@
+use super::connection::mysql_connect_options;
 use super::mysql_catalog::add_mysql_schema_name;
 use super::mysql_catalog::mysql_table_kind;
 use super::schema_helpers::quote_mysql_ident;
@@ -8,7 +9,47 @@ use super::schema_helpers::sqlserver_qualified;
 use super::statements::is_query;
 use super::statements::needs_mysql_text_protocol;
 use super::statements::parse_default_schema_switch;
+use crate::database::DbConfig;
 use std::collections::BTreeSet;
+
+fn mysql_test_config() -> DbConfig {
+    DbConfig {
+        engine: "MySQL".into(),
+        host: "127.0.0.1".into(),
+        port: 3306,
+        username: Some("tester".into()),
+        password: Some("test-password".into()),
+        database: Some("app".into()),
+        catalog: None,
+        ssl: false,
+        timeout_secs: None,
+        http_port: None,
+        protocol: None,
+        presto_dialect: None,
+        db_index: None,
+        network_settings: None,
+    }
+}
+
+/// Issue #946: `MySqlConnectOptions::new()` defaults `timezone` to `+00:00`,
+/// so sqlx rewrites `SET time_zone` on every handshake and pins
+/// `@@session.time_zone` to UTC. The options expose no time-zone getter, so
+/// read the field back from the derived `Debug` output instead.
+#[test]
+fn mysql_connect_options_leave_session_time_zone_unset() {
+    let opts = mysql_connect_options(&mysql_test_config(), Some("test-password"));
+    let debug = format!("{opts:?}");
+    let timezone = debug
+        .split("timezone: ")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .map(str::trim);
+    assert_eq!(
+        timezone,
+        Some("None"),
+        "MySQL sessions must inherit the server time zone, not sqlx's UTC default"
+    );
+}
 
 #[test]
 fn mysql_schema_names_include_visible_databases_and_deduplicate() {
