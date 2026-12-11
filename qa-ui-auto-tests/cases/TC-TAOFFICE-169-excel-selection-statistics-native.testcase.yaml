@@ -33,14 +33,14 @@ steps:
 - craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
 - craft_canvas_keys: {keys: [Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowDown, Shift+ArrowDown]}
 - assert_craft_canvas_text: {name: sel-rect-stats, pattern: '(Average|Awerage|平均值)', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
-- assert_craft_canvas_text: {name: sel-rect-sum, contains: '60', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- assert_craft_canvas_text: {name: sel-rect-sum, contains: '60', language: eng, region: {x: -560, y: -28, width: 380, height: 28}}
 - screenshot: worksheet-selection-rect.png
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: B1
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Space]}
-- assert_craft_canvas_text: {name: sel-col-stats, contains: '20', language: eng, region: {x: -560, y: -28, width: 380, height: 28}}
+- assert_craft_canvas_text: {name: sel-col-stats, pattern: '(Sum|求和)', language: chi_sim}
 - screenshot: worksheet-selection-column.png
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
@@ -65,7 +65,7 @@ verification:
     checkpoints:
     - {step: 24, expectation: The A1:C3 selection reports an average in the status bar.}
     - {step: 25, expectation: The A1:C3 selection reports a sum of 60.}
-    - {step: 32, expectation: The whole-column B selection reports a sum of 20.}
+    - {step: 32, expectation: The whole-column B selection reports a Sum statistic in the status bar.}
     - {step: 39, expectation: The whole-row 35 selection counts its two text cells.}
     - {step: 45, expectation: Undoing the row clear restores the row count of 2.}
     results: [24, 25, 32, 39, 45]

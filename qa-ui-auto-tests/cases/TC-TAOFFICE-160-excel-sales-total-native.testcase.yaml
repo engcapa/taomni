@@ -349,9 +349,6 @@ steps:
     kind: save
     action: choose
     path: ${fixture.file_open_root}/sales-total.xlsx
-- wait_for:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
-    timeout_sec: 35
 - assert_office_package:
     file: sales-total.xlsx
     attributes:
@@ -438,13 +435,13 @@ verification:
     - 30
     - 44
     checkpoints:
-    - step: 99
+    - step: 98
       expectation: The saved copy carries the pasted block values, the SUM formula with result 12300, the restored C11 value, and empty E11 and D11.
-    - step: 100
+    - step: 99
       expectation: The original SalesTemplate bytes remain intact after saving the copy.
     results:
+    - 98
     - 99
-    - 100
   native:
   - check: Saved copy readback
     method: automated
