@@ -126,7 +126,6 @@ def verify(ctx, args, *, click_text=False):
         if not (left <= x and top <= y and x + region["width"] <= right and y + region["height"] <= bottom):
             raise StepError("Craft OCR region must fit inside the visible frame")
         left, top, right, bottom = x, y, x + region["width"], y + region["height"]
-    scale = 4 if region is not None else 2
     pad = 16 if region is not None else 0
     path = ctx.case_dir / f"{name}.png"
     report = path.with_suffix(".tsv" if click_text else ".txt")
@@ -151,6 +150,7 @@ def verify(ctx, args, *, click_text=False):
         return text_center(text, expected, occurrence=occurrence) if click_text else read_text(text)
 
     for attempt in range(3):
+        scale = 4 if region is not None else 2 + attempt
         session.screenshot(path)
         with Image.open(path) as image:
             sx, sy = image.width / bounds["width"], image.height / bounds["height"]
@@ -166,12 +166,15 @@ def verify(ctx, args, *, click_text=False):
         text = recognize(crop, "6" if region is not None else "11")
         report.write_text(text, encoding="utf-8")
         found = match(text)
-        if found is None and region is None and not click_text:
-            # Block segmentation keeps highlighted table values with the rest of their row.
-            block_text = recognize(crop, "6")
-            found = match(block_text)
+        if found is None and region is None:
+            # Alternate segmentation can recover text that sparse OCR splits across regions.
+            alternate_text = recognize(crop, "3" if click_text else "6")
+            found = match(alternate_text)
+            if found is None and not click_text:
+                alternate_text = recognize(crop, "3")
+                found = match(alternate_text)
             if found is not None:
-                report.write_text(block_text, encoding="utf-8")
+                report.write_text(alternate_text, encoding="utf-8")
         if found is None:
             # Sparse OCR on a crop avoids joining adjacent labels. For the
             # whole frame, remove tinted fills so form values remain legible.

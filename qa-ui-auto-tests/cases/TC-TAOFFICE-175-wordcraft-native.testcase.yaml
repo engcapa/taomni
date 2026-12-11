@@ -90,30 +90,30 @@ steps:
 - craft_canvas_paste: ' PDF draft'
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: wordcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 220, height: 160}}
-- click_craft_canvas_text: {name: wordcraft-export-page, contains: Export, region: {x: 0, y: 0, width: 210, height: 500}}
-- click_craft_canvas_text: {name: wordcraft-pdf-format, contains: PDF document, region: {x: 170, y: 200, width: 610, height: 260}}
-- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/draft-word.pdf'}
-- assert_export_quality: {path: '${fixture.file_open_root}/draft-word.pdf', kind: craft-document-pdf}
-- assert_visible: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/second-VariousPictures.docx', sha256: '${fixture.craft_source_sha}'}
-- craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: wordcraft-window-menu, contains: Window, region: {x: 0, y: 0, width: 240, height: 460}}
-- click_craft_canvas_text: {name: wordcraft-window-first, contains: VariousPictures, region: {x: 100, y: 0, width: 460, height: 460}}
+- click_craft_canvas_text: {name: wordcraft-window-menu, contains: Window, region: {x: 0, y: 430, width: 160, height: 145}}
+- click_craft_canvas_text: {name: wordcraft-window-first, contains: VariousPictures.docx, region: {x: 105, y: 430, width: 440, height: 190}}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="VariousPictures.docx"]:not([title$="second-VariousPictures.docx"])'
 - wait_for: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="saved"]'
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: wordcraft-close-clean, contains: Close, region: {x: 0, y: 180, width: 240, height: 340}}
+- click_craft_canvas_text: {name: wordcraft-close-clean, contains: Close, region: {x: 0, y: 430, width: 175, height: 145}}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][title$="second-VariousPictures.docx"]'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 1}
 - craft_canvas_point: {x: 20, y: 18}
-- click_craft_canvas_text: {name: wordcraft-close-dirty, contains: Close, region: {x: 0, y: 180, width: 240, height: 340}}
+- click_craft_canvas_text: {name: wordcraft-close-dirty, contains: Close, region: {x: 0, y: 430, width: 175, height: 145}}
 - wait_for: '[data-testid="viewer-close-dialog"]'
 - assert_focus_on: '[data-testid="viewer-close-cancel"]'
 - press: Escape
 - assert_not_visible: '[data-testid="viewer-close-dialog"]'
 - assert_focus_on: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"] iframe'
 - assert_visible: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- craft_canvas_point: {x: 20, y: 18}
+- click_craft_canvas_text: {name: wordcraft-pdf-file, contains: File, region: {x: 0, y: 0, width: 220, height: 160}}
+- click_craft_canvas_text: {name: wordcraft-export-page, contains: Export, region: {x: 0, y: 0, width: 210, height: 500}}
+- click_craft_canvas_text: {name: wordcraft-pdf-format, contains: PDF document, region: {x: 180, y: 80, width: 500, height: 320}}
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/draft-word.pdf'}
+- assert_export_quality: {path: '${fixture.file_open_root}/draft-word.pdf', kind: craft-document-pdf}
+- assert_visible: '.file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="dirty"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/second-VariousPictures.docx', sha256: '${fixture.craft_source_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -157,26 +157,26 @@ verification:
   - id: pdf-export-preserves-draft
     ui_standard: [UI-DLG-04, UI-MNU-05]
     requirement: File Export writes a separate, readable PDF while the Word document retains its pending edit.
-    actions: [70, 72, 73, 74, 75, 76]
-    results: [71, 77, 78, 79]
+    actions: [70, 89, 90, 91, 92, 93]
+    results: [71, 94, 95, 96]
     checkpoints:
     - {step: 71, expectation: The second Word document has a pending edit.}
-    - {step: 77, expectation: An independent PDF reader finds content in the published file.}
-    - {step: 78, expectation: The source Word tab stays dirty after exporting.}
-    - {step: 79, expectation: The selected DOCX retains its input bytes.}
+    - {step: 94, expectation: An independent PDF reader finds content in the published file.}
+    - {step: 95, expectation: The source Word tab stays dirty after exporting.}
+    - {step: 96, expectation: The selected DOCX retains its input bytes.}
   - id: craft-menu-window-and-close
     ui_standard: [UI-DLG-04, UI-FOC-02, UI-MNU-05, UI-TAB-03]
     requirement: WordCraft's menu switches between open workspace documents and delegates Close through the owning tab's unsaved-changes guard with focus return on Cancel.
-    actions: [80, 81, 82, 85, 86, 89, 90, 93]
-    results: [83, 84, 87, 88, 92, 95, 96]
+    actions: [72, 73, 74, 77, 78, 81, 82, 85]
+    results: [75, 76, 79, 80, 84, 87, 88]
     checkpoints:
-    - {step: 83, expectation: Choosing the first document in the Window submenu activates its workspace tab.}
-    - {step: 84, expectation: The switched tab shows its previously saved WordCraft state.}
-    - {step: 87, expectation: Closing the clean tab via the Craft menu activates the remaining dirty Word tab.}
-    - {step: 88, expectation: Only one Word workspace tab remains open.}
-    - {step: 92, expectation: Closing the dirty tab via the Craft menu opens the close dialog with Cancel focused.}
-    - {step: 95, expectation: Cancelling returns keyboard focus to the active WordCraft editor frame.}
-    - {step: 96, expectation: The dirty Word document remains open with its pending edit.}
+    - {step: 75, expectation: Choosing the first document in the Window submenu activates its workspace tab.}
+    - {step: 76, expectation: The switched tab shows its previously saved WordCraft state.}
+    - {step: 79, expectation: Closing the clean tab via the Craft menu activates the remaining dirty Word tab.}
+    - {step: 80, expectation: Only one Word workspace tab remains open.}
+    - {step: 84, expectation: Closing the dirty tab via the Craft menu opens the close dialog with Cancel focused.}
+    - {step: 87, expectation: Cancelling returns keyboard focus to the active WordCraft editor frame.}
+    - {step: 88, expectation: The dirty Word document remains open with its pending edit.}
   native:
   - {check: Original path save, method: automated, reason: Inspect the package on disk after both desktop save entry points.}
   visual:
