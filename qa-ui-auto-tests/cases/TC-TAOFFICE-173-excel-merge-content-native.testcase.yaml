@@ -1,120 +1,355 @@
 id: TC-TAOFFICE-173
 title: Excel merge keeps anchor content and unmerge clears the rest in GridCraft
 description: Fill a two-by-two block, merge it, undo and redo, unmerge it, then merge a formula with a neighbouring value and verify the saved copy.
-modes: [native]
-native_platforms: [Linux, Windows, macOS]
-covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [taoffice, taoffice-excel, native-boundary, craft]
-fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-KEY-02, UI-KEY-03]
+modes:
+- native
+native_platforms:
+- Linux
+- Windows
+- macOS
+covers:
+- F-FILEOPEN-1
+- F-Modules-1
+tags:
+- taoffice
+- taoffice-excel
+- native-boundary
+- craft
+fixtures:
+- reset_db
+- file_open_files
+- taoffice_signed_excel
+ui_standard:
+- UI-KEY-02
+- UI-KEY-03
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
-- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: module store
+- fill:
+    selector: '[data-testid="module-offline-archive"]'
+    value: ${fixture.excel_archive}
+- fill:
+    selector: '[data-testid="module-offline-signature"]'
+    value: ${fixture.excel_signature}
+    method: paste
+- press:
+    selector: '[data-testid="module-offline-submit"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="module-offline-install"][data-phase="completed"]'
+    timeout_sec: 120
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
-- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- press:
+    selector: '[data-testid="module-action-enable-taoffice-excel"]'
+    key: Enter
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
-- press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]', timeout_sec: 30}
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+    timeout_sec: 30
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 80, y: 210}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- wait_for:
+    selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+    timeout_sec: 75
+- craft_canvas_point:
+    x: 80
+    y: 210
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: E4
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['Shift+N', 'o', 'r', 't', 'h', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - Shift+N
+    - o
+    - r
+    - t
+    - h
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: F4
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['Shift+W', 'e', 's', 't', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - Shift+W
+    - e
+    - s
+    - t
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: E5
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['4', '7', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - '4'
+    - '7'
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: F5
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['Shift+L', 'a', 's', 't', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - Shift+L
+    - a
+    - s
+    - t
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: H4
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['=', 'Shift+B', '2', '*', '3', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - '='
+    - Shift+B
+    - '2'
+    - '*'
+    - '3'
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: I4
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['Shift+W', 'e', 's', 't', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - Shift+W
+    - e
+    - s
+    - t
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: E4
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Shift+ArrowRight]}
-- craft_canvas_keys: {keys: [Shift+ArrowDown]}
-- craft_canvas_keys: {keys: [F10, h, m, m]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Shift+ArrowRight
+- craft_canvas_keys:
+    keys:
+    - Shift+ArrowDown
+- craft_canvas_keys:
+    keys:
+    - F10
+    - h
+    - m
+    - m
 - screenshot: merge-block.png
-- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- craft_canvas_keys:
+    keys:
+    - Control+z
+    macos_keys:
+    - Meta+z
 - screenshot: merge-undo.png
-- craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
+- craft_canvas_keys:
+    keys:
+    - Control+y
+    macos_keys:
+    - Meta+Shift+z
 - screenshot: merge-redo.png
-- craft_canvas_keys: {keys: [F10, h, m, u]}
+- craft_canvas_keys:
+    keys:
+    - F10
+    - h
+    - m
+    - u
 - screenshot: merge-unmerged.png
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: H4
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Shift+ArrowRight]}
-- craft_canvas_keys: {keys: [F10, h, m, m]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Shift+ArrowRight
+- craft_canvas_keys:
+    keys:
+    - F10
+    - h
+    - m
+    - m
 - screenshot: merge-formula.png
 - craft_save: shortcut
-- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/merge-content.xlsx'}
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/merge-content.xlsx
 - assert_office_package:
     file: merge-content.xlsx
     attributes:
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:mergeCell[@ref="H4:I4"]', name: ref, value: 'H4:I4'}
+    - part: xl/worksheets/sheet1.xml
+      xpath: .//x:mergeCell[@ref="H4:I4"]
+      name: ref
+      value: H4:I4
     xml:
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="H4"]/x:f', values: ['B2*3']}
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="I4"]/x:v', values: []}
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:mergeCell[@ref="E4:F5"]', values: []}
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="F4"]/x:v', values: []}
-    - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='North']", values: ['North']}
-    - {part: xl/worksheets/sheet1.xml, xpath: './/x:c[@r="C2"]/x:f', values: ['B2*2']}
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
+    - part: xl/worksheets/sheet1.xml
+      xpath: .//x:c[@r="H4"]/x:f
+      values:
+      - B2*3
+    - part: xl/worksheets/sheet1.xml
+      xpath: .//x:c[@r="I4"]/x:v
+      values: []
+    - part: xl/worksheets/sheet1.xml
+      xpath: .//x:mergeCell[@ref="E4:F5"]
+      values: []
+    - part: xl/worksheets/sheet1.xml
+      xpath: .//x:c[@r="F4"]/x:v
+      values: []
+    - part: xl/sharedStrings.xml
+      xpath: .//x:t[.='North']
+      values:
+      - North
+    - part: xl/worksheets/sheet1.xml
+      xpath: .//x:c[@r="C2"]/x:f
+      values:
+      - B2*2
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/quarterly.xlsx
+    sha256: ${fixture.taoffice_workbook_sha}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: merge-anchor-content
-    ui_standard: [UI-KEY-02, UI-KEY-03]
+    ui_standard:
+    - UI-KEY-02
+    - UI-KEY-03
     requirement: Merge & Center keeps the anchor cell content, undo restores every merged value, unmerge leaves only the anchor content, and merging a formula cell keeps its formula in the saved copy.
-    actions: [64, 67, 69, 71, 78]
+    actions:
+    - 64
+    - 67
+    - 69
+    - 71
+    - 78
     checkpoints:
-    - {step: 83, expectation: "The saved copy keeps the H4:I4 merge with its B2*3 formula, an empty I4, no E4:F5 merge and the anchor North text after unmerge."}
-    - {step: 84, expectation: The original quarterly.xlsx bytes remain intact after saving the copy.}
-    results: [83, 84]
+    - step: 82
+      expectation: The saved copy keeps the H4:I4 merge with its B2*3 formula, an empty I4, no E4:F5 merge and the anchor North text after unmerge.
+    - step: 83
+      expectation: The original quarterly.xlsx bytes remain intact after saving the copy.
+    results:
+    - 82
+    - 83
   native:
-  - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk after the merge and unmerge round trips.}
+  - check: Saved copy readback
+    method: automated
+    reason: The XLSX is read back from disk after the merge and unmerge round trips.
   visual:
-  - {check: Merged and unmerged ranges, method: automated, reason: "The retained screenshots show the block merge, its undo and redo, the unmerge, and the formula merge."}
+  - check: Merged and unmerged ranges
+    method: automated
+    reason: The retained screenshots show the block merge, its undo and redo, the unmerge, and the formula merge.

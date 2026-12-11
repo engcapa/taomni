@@ -36,7 +36,7 @@ steps:
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: clear-m35-before, contains: 'Beyond L'}
 - craft_canvas_keys: {keys: [Shift+Space]}
-- craft_canvas_keys: {keys: [Delete]}
+- craft_canvas_keys: {keys: [Delete], macos_keys: [Backspace]}
 - screenshot: clear-row.png
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
@@ -54,7 +54,7 @@ steps:
 - craft_canvas_paste: M1
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Space]}
-- craft_canvas_keys: {keys: [Delete]}
+- craft_canvas_keys: {keys: [Delete], macos_keys: [Backspace]}
 - screenshot: clear-column.png
 - craft_save: shortcut
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/cleared.xlsx'}
