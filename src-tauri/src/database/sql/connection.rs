@@ -87,6 +87,11 @@ pub(super) async fn restore_postgres_schema(
 
 /// MySQL `after_connect`: restore the schema, record the new connection, and
 /// keep manual-commit sessions in `autocommit=0` across reconnects.
+///
+/// The session time zone is deliberately not restored: every handshake inherits
+/// the server's `@@global.time_zone` (issue #946), so a manual `SET time_zone`
+/// lasts for the current connection only. Persisting it would be a separate
+/// session-setting feature, not part of this restore slot.
 pub(super) async fn prepare_mysql_connection(
     conn: &mut sqlx_mysql::MySqlConnection,
     active_schema: &ActiveSchemaSlot,
