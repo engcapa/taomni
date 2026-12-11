@@ -11,6 +11,7 @@ import { notepadBackupList, notepadBackupPrune, notepadBackupRead } from "../lib
 import { recoveryDraftName, writeRecoveryDraft } from "../lib/notepad/persistence/recoveryDraft";
 import { useNotepadPreferences } from "./notepadPreferences";
 import { useNotepadStore } from "./notepadStore";
+import type { FileViewerTabInfo } from "../types";
 
 export interface ViewerCloseRequest {
   paths: string[];
@@ -23,6 +24,7 @@ export interface ModuleDocumentCloseSave {
 }
 export interface ModuleDocumentDraft {
   path: string;
+  owner?: FileViewerTabInfo;
   saveMode?: "original" | "copy";
   save: (closing?: ModuleDocumentCloseSave) => Promise<boolean>;
   discard: () => void | Promise<void>;

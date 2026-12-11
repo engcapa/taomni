@@ -55,6 +55,8 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
         tabs: nextTabs,
         activeTabId: tab.id,
         activeSideTab,
+        ...(activeSideTab === "sessions" && tab.type !== "welcome"
+          ? { sidebarCollapsed: true, sidebarCollapsedForNewTabId: tab.id } : {}),
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         // A freshly opened tab must be visible, so drop any active focus filter.
@@ -128,6 +130,8 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       return {
         tabs: next,
         activeTabId: copy.id,
+        ...(s.activeSideTab === "sessions"
+          ? { sidebarCollapsed: true, sidebarCollapsedForNewTabId: copy.id } : {}),
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         // A freshly opened tab must be visible, so drop any active focus filter.
@@ -139,7 +143,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   removeTab: (id) => {
     const viewer = get().tabs.find((tab) => tab.id === id)?.fileViewer;
-    if (viewer && viewerHasChanges(viewer.path) && !isDirtyCloseBypassed(viewer.path)) {
+    if (viewer && viewerHasChanges(viewer) && !isDirtyCloseBypassed(viewer.path)) {
       guardViewerClose([viewer], () => get().removeTab(id));
       return;
     }
@@ -186,7 +190,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   removeTabs: (ids) => {
     const viewers = get().tabs.filter((tab) => ids.includes(tab.id)).flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : []);
-    if (viewers.some(({ path }) => viewerHasChanges(path) && !isDirtyCloseBypassed(path))) {
+    if (viewers.some((viewer) => viewerHasChanges(viewer) && !isDirtyCloseBypassed(viewer.path))) {
       guardViewerClose(viewers, () => get().removeTabs(ids));
       return;
     }
@@ -314,7 +318,9 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       }
       return {
         activeTabId: id,
-        ...(s.mergeToolWindowRail && tab?.type !== "welcome" ? { sidebarCollapsed: s.sidebarCollapsedByGroup[sidebarRailGroup(tab?.type)] } : {}),
+        ...(id === s.sidebarCollapsedForNewTabId ? { sidebarCollapsed: true }
+          : s.mergeToolWindowRail && tab?.type !== "welcome" ? { sidebarCollapsed: s.sidebarCollapsedByGroup[sidebarRailGroup(tab?.type)] } : {}),
+        ...(id !== s.activeTabId ? { sidebarCollapsedForNewTabId: undefined } : {}),
         activeSideTab: tab?.type === "welcome" ? "home" : s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "agents" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab) ? "sessions" : s.activeSideTab,
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,

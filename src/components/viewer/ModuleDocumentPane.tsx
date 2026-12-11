@@ -27,6 +27,9 @@ import { documentPathKey } from "../../lib/openFile/pathIdentity";
 import { PluginTabPane } from "../plugins/PluginTabPane";
 import { DocumentRecoveryDialogs } from "./DocumentRecoveryDialogs";
 import { useViewerLabels } from "./viewerLabels";
+import { useModuleDocumentEditOwner } from "./useModuleDocumentEditOwner";
+import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
+import { useAppStore } from "../../stores/appStore";
 import "./moduleDocument.css";
 
 export interface WorkspaceDocumentEntry {
@@ -76,13 +79,16 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }: {
+export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, workspaceId }: {
   viewer: FileViewerTabInfo;
   active: boolean;
   pdfSurface?: HTMLDivElement | null;
   workspaceTab?: { id: string; workspace: DocumentWorkspace };
+  workspaceId?: string;
 }) {
   const label = useViewerLabels();
+  const currentViewer = useRef(viewer);
+  currentViewer.current = viewer;
   const activePane = useRef(active);
   activePane.current = active;
   const currentLabel = useRef(label);
@@ -115,10 +121,14 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
   }>();
   const discovered = useRef<DocumentEditLease | null>(null);
   const macroReadOnly = extension === "docm" || extension === "xlsm";
-  const readOnlyReason = viewer.readOnlyReason || (macroReadOnly
+  const intrinsicReadOnlyReason = viewer.readOnlyReason || (macroReadOnly
     ? label("只读预览（包含宏的文件）", "Read-only preview for macro-enabled files") : undefined);
-  const readOnly = !!readOnlyReason || (!!viewer.source && viewer.source !== "local");
   const path = viewer.path;
+  const intrinsicallyReadOnly = !!intrinsicReadOnlyReason || (!!viewer.source && viewer.source !== "local");
+  const ownsEditor = useModuleDocumentEditOwner(path, slug, enabled && !intrinsicallyReadOnly);
+  const readOnly = intrinsicallyReadOnly || (enabled && ownsEditor === false);
+  const readOnlyReason = intrinsicReadOnlyReason || (!intrinsicallyReadOnly && readOnly
+    ? label("此文档已在另一个标签页中编辑", "This document is already open for editing in another tab") : undefined);
   const originalPath = viewer.originalPath ?? path;
   const declaredWrite = record?.manifest?.backupPaths.includes(`plugins/${slug}/data/document-versions`) === true;
   const declaredDrafts = record?.manifest?.backupPaths.includes(`plugins/${slug}/data/document-drafts`) === true;
@@ -138,7 +148,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
         id: tab.id,
         title: tab.title,
         active: tab.id === activeWorkspaceTabId,
-        dirty: Boolean(tab.fileViewer && viewerHasChanges(tab.fileViewer.path, snapshot)),
+        dirty: Boolean(tab.fileViewer && viewerHasChanges(tab.fileViewer, snapshot)),
       }));
     const prev = previousDocuments.current;
     if (prev.length === next.length && prev.every((item, index) => item.id === next[index].id
@@ -155,7 +165,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
     setInput(undefined);
     setEditLease(undefined);
     setRecovery(undefined);
-    if (!enabled || !version) { setInput(undefined); return; }
+    if (!enabled || !version || ownsEditor === undefined) return;
     const maxBytes = officeOpenBytes();
     let alive = true;
     const ensureCurrent = () => {
@@ -171,7 +181,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
     let editLease: DocumentEditLease | undefined;
     const trackDraft = readOnly ? undefined : (draft: Omit<ModuleDocumentDraft, "path">) => {
       ensureCurrent();
-      const release = trackModuleDocumentDraft({ path, ...draft });
+      const release = trackModuleDocumentDraft({ path, ...draft, get owner() { return currentViewer.current; } });
       drafts.add(release);
       return () => { if (drafts.delete(release)) release(); };
     };
@@ -201,7 +211,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
                 if (!activePane.current || !trigger.isConnected) return false;
                 try { ensureCurrent(); return true; } catch { return false; }
               };
-              await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current);
+              await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current, workspaceId);
             } : undefined,
           closeDocument: craftWorkspace && workspaceTabId && workspaceScope
             ? (trigger, all = false) => {
@@ -258,7 +268,18 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
             await openReadOnlyDocument(name, new Uint8Array(await observed.arrayBuffer()), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
           }),
           revealSaveConflict: conflictWorkspace && (() => {
-            if (!activePane.current) activateDocumentWorkspaceTab(conflictWorkspace, path);
+            if (activePane.current) return;
+            if (!workspaceId) {
+              activateDocumentWorkspaceTab(conflictWorkspace, path);
+              return;
+            }
+            const store = useWorkspacePlatformStore.getState();
+            const tab = store.getWorkspace(workspaceId)?.openTabs.find((item) => item.fileViewer?.path === path);
+            if (tab) {
+              store.setActiveWorkspace(workspaceId);
+              store.setActiveWorkspaceTab(workspaceId, tab.id);
+              useAppStore.getState().setActiveSideTab("workspaces");
+            }
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
           saveCopy: readOnly ? undefined : async (bytes, options) => {
@@ -325,7 +346,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
       for (const token of transfers) void releasePluginTransfer(slug, token).catch(() => {});
       transfers.clear();
     };
-  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, workspaceTabId, workspaceScope, epoch, version, readOnly, declaredWrite, declaredDrafts, revision]);
+  }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision]);
 
   useEffect(() => {
     if (!active || !editLease?.drafts || discovered.current === editLease) return;
@@ -373,11 +394,13 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab }:
         } });
         setRecovery(undefined);
       }} />}
-    {enabled && input ? <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
+    {enabled && input ? <div className="min-h-0 flex-1" inert={!intrinsicallyReadOnly && readOnly}>
+      <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
       active={active} componentProps={slug === "taoffice-pdf"
         ? { ...input, pdfSurface, recoveryOpen: !!recovery, workspaceDocuments }
         : workspaceDocuments ? { ...input, workspaceDocuments } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
+    </div>
       : loading || enabled ? <span role="status">{loading
         ? label("正在读取模块状态…", "Checking module status…")
         : label("正在打开文档…", "Opening document…")}</span>

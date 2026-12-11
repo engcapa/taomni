@@ -3,7 +3,7 @@
   "slug": "taoffice-word",
   "name": "TaOffice Word",
   "description": "Edit DOCX files offline in WordCraft or import DOC, ODT and RTF and save a DOCX copy.",
-  "version": "0.6.51",
+  "version": "0.6.52",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "stable",

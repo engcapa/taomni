@@ -392,7 +392,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
             </SettingsAnchor>
             <SettingsAnchor id="module-store">
               <ModuleNetworkSettings />
-              <ModuleDownloads />
+              <ModuleDownloads installed={moduleCatalog} />
               <ModuleMarketplace />
               <ModuleOfflineInstall onRegistryChanged={onModuleRegistryChanged} />
               <ModuleStorePanel

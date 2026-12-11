@@ -747,6 +747,44 @@ index 9c083bc..4b0936c 100644
      /// On a Windows machine with Malgun Gothic, the real file carries its Korean name.
      #[cfg(windows)]
      #[test]
+diff --git a/crates/ui-egui/src/grid/quadrant.rs b/crates/ui-egui/src/grid/quadrant.rs
+index a222222..3991064 100644
+--- a/crates/ui-egui/src/grid/quadrant.rs
++++ b/crates/ui-egui/src/grid/quadrant.rs
+@@ -69,10 +69,10 @@ fn mirror_shape(shape: &mut egui::Shape, axis: f32) {
+     }
+ }
+ 
+-/// Restrict top-aligned wrapped text to complete lines inside the cell.
++/// Clip top-aligned wrapped text to the visible cell.
+ ///
+ /// Preserve the cell and viewport clip when every line fits. Otherwise,
+-/// exclude overflowing lines while retaining the visible fitting lines.
++/// keep complete lines when they fit, or the visible part of the first line.
+ fn wrapped_text_clip(p: &Painter, rect: Rect, galley: &egui::Galley, y: f32, valign: VAlign) -> Rect {
+     let mut clip = rect.intersect(p.clip_rect());
+     if valign != VAlign::Top {
+@@ -89,7 +89,9 @@ fn wrapped_text_clip(p: &Painter, rect: Rect, galley: &egui::Galley, y: f32, val
+ 
+     let last_full_bottom = galley.rows.iter().map(|row| y + row.rect().bottom()).rfind(|bottom| *bottom <= rect.bottom() + 0.01);
+ 
+-    clip.max.y = last_full_bottom.map(|bottom| clip.bottom().min(bottom)).unwrap_or(clip.top()).max(clip.top());
++    if let Some(bottom) = last_full_bottom {
++        clip.max.y = clip.bottom().min(bottom).max(clip.top());
++    }
+ 
+     clip
+ }
+@@ -109,8 +111,7 @@ pub(crate) struct QuadrantPaint<'a> {
+ 
+ /// Paint a worksheet quadrant, including backgrounds, borders, and text.
+ ///
+-/// For top-aligned wrapped text, painting is limited to complete lines
+-/// fitting within the cell height while respecting viewport clipping.
++/// For top-aligned wrapped text, a short cell can show a partial first line.
+ /// Other vertical alignment modes retain their existing behavior.
+ pub(crate) fn paint_quadrant(mut quadrant: QuadrantPaint<'_>) {
+     let (r0, r1) = quadrant.rows;
 diff --git a/crates/ui-egui/src/i18n/zh.rs b/crates/ui-egui/src/i18n/zh.rs
 index 738c19d..70a511d 100644
 --- a/crates/ui-egui/src/i18n/zh.rs
@@ -1107,3 +1145,26 @@ index 72f5058..8ed0128 100644
      drop_unparseable_fonts(&mut fonts);
      // Only families egui still has data for count as bound (a dropped face can empty a chain).
      bound.retain(|f| fonts.families.get(&FontFamily::Name(f.as_str().into())).is_some_and(|c| !c.is_empty()));
+diff --git a/crates/ui-egui/tests/it/text_overflow_scroll.rs b/crates/ui-egui/tests/it/text_overflow_scroll.rs
+index 4790674..6464628 100644
+--- a/crates/ui-egui/tests/it/text_overflow_scroll.rs
++++ b/crates/ui-egui/tests/it/text_overflow_scroll.rs
+@@ -237,7 +237,7 @@ fn wrapped_text_in_fixed_height_row_shows_only_complete_lines() {
+ /// Issue #2752: a row shorter than a text line must not
+ /// render a fragment of wrapped text.
+ #[test]
+-fn wrapped_text_in_tiny_row_has_no_partial_lines() {
++fn wrapped_text_in_tiny_row_keeps_visible_first_line() {
+     const TEXT: &str = "This wrapped text should not be partly painted.";
+ 
+     let h = harness(|s| {
+@@ -274,7 +274,8 @@ fn wrapped_text_in_tiny_row_has_no_partial_lines() {
+ 
+     assert!(clip.top() >= cell.top() - 0.5 && clip.bottom() <= cell.bottom() + 0.5, "text clip must remain inside its cell");
+ 
+-    assert!(clip.height() <= 0.5, "no partial line should be visible: clip={clip:?}");
++    assert!(clip.height() > 0.5, "the visible part of the first line must be painted: clip={clip:?}");
++    assert!((clip.bottom() - cell.bottom()).abs() <= 0.5, "short rows retain the full cell clip");
+ }
+ 
+ /// Issue #2752: the viewport bottom can cut through a line

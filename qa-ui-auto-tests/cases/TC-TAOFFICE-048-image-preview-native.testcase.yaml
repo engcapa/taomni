@@ -11,6 +11,8 @@ steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.image_archive}'}
@@ -94,40 +96,40 @@ verification:
   - id: native-image-failure
     ui_standard: [UI-FBK-03, UI-KEY-06]
     requirement: A damaged HEIC can copy its decode error to the desktop clipboard and reports it again on retry. An oversized HEIC reports the preview limit.
-    actions: [17, 19, 22, 66]
+    actions: [19, 21, 24, 68]
     checkpoints:
-    - {step: 18, expectation: The damaged image reaches the decoder error state.}
-    - {step: 20, expectation: Copying reports success next to the error.}
-    - {step: 21, expectation: The system clipboard contains the HEIC decode error.}
-    - {step: 23, expectation: Retry finishes and again reports the decode error.}
-    - {step: 24, expectation: The damaged file has no rendered thumbnail.}
-    - {step: 25, expectation: Opening the original with a system app remains available.}
-    - {step: 67, expectation: Opening a 9000-pixel photo reaches the size limit error.}
-    - {step: 68, expectation: The malformed source retains its bytes.}
-    results: [18, 20, 21, 23, 24, 25, 67, 68]
+    - {step: 20, expectation: The damaged image reaches the decoder error state.}
+    - {step: 22, expectation: Copying reports success next to the error.}
+    - {step: 23, expectation: The system clipboard contains the HEIC decode error.}
+    - {step: 25, expectation: Retry finishes and again reports the decode error.}
+    - {step: 26, expectation: The damaged file has no rendered thumbnail.}
+    - {step: 27, expectation: Opening the original with a system app remains available.}
+    - {step: 69, expectation: Opening a 9000-pixel photo reaches the size limit error.}
+    - {step: 70, expectation: The malformed source retains its bytes.}
+    results: [20, 22, 23, 25, 26, 27, 69, 70]
   - id: native-image-reads
     ui_standard: [UI-SEL-01]
     requirement: The installed module decodes local files with the expected dimensions and exposes read-only zoom through a native select.
-    actions: [10, 28, 32, 37, 43]
+    actions: [12, 30, 34, 39, 45]
     checkpoints:
-    - {step: 30, expectation: The HEIC preview decodes at 160 by 96.}
-    - {step: 31, expectation: The viewer shows its read-only state.}
-    - {step: 33, expectation: The 100 percent choice displays the intrinsic HEIC width.}
-    - {step: 34, expectation: The source HEIC digest matches the original.}
-    - {step: 39, expectation: The Photoshop composite decodes at 96 by 64.}
-    - {step: 40, expectation: The source PSD digest matches the original.}
-    - {step: 46, expectation: The camera RAW embedded preview decodes at 96 by 64.}
-    - {step: 47, expectation: The source DNG digest matches the original.}
-    results: [30, 31, 33, 34, 39, 40, 46, 47]
+    - {step: 32, expectation: The HEIC preview decodes at 160 by 96.}
+    - {step: 33, expectation: The viewer shows its read-only state.}
+    - {step: 35, expectation: The 100 percent choice displays the intrinsic HEIC width.}
+    - {step: 36, expectation: The source HEIC digest matches the original.}
+    - {step: 41, expectation: The Photoshop composite decodes at 96 by 64.}
+    - {step: 42, expectation: The source PSD digest matches the original.}
+    - {step: 48, expectation: The camera RAW embedded preview decodes at 96 by 64.}
+    - {step: 49, expectation: The source DNG digest matches the original.}
+    results: [32, 33, 35, 36, 41, 42, 48, 49]
   - id: native-image-lifecycle
     requirement: Disabling the module removes the current preview and re-enabling it reopens the same file with default zoom.
-    actions: [50, 53, 58, 61]
+    actions: [52, 55, 60, 63]
     checkpoints:
-    - {step: 54, expectation: The current document displays the disabled module state.}
-    - {step: 55, expectation: No stale image surface remains mounted.}
-    - {step: 62, expectation: The same DNG is visible again.}
-    - {step: 63, expectation: The reopened image has the decoded dimensions and fit-to-window zoom.}
-    results: [54, 55, 62, 63]
+    - {step: 56, expectation: The current document displays the disabled module state.}
+    - {step: 57, expectation: No stale image surface remains mounted.}
+    - {step: 64, expectation: The same DNG is visible again.}
+    - {step: 65, expectation: The reopened image has the decoded dimensions and fit-to-window zoom.}
+    results: [56, 57, 64, 65]
   visual:
   - {check: Loaded thumbnail and intrinsic zoom, method: automated, reason: The case checks decoded dimensions and the rendered width of the preview.}
   native:

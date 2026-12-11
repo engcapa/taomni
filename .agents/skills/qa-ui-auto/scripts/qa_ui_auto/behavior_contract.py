@@ -47,6 +47,8 @@ def is_check(step: dict) -> bool:
         return isinstance(args, dict) and args.get("action") == "clipboard"
     if verb == "file_clipboard":
         return args.get("action") == "assert"
+    if verb == "craft_toolbar_open_command":
+        return args.get("action") == "assert"
     if verb == "system_file_paste":
         return True  # Real action plus independent exact target byte/tree check.
     if verb in {"tao_real_provider_scenarios", "tao_real_provider_documents", "tao_real_provider_expanded"}:

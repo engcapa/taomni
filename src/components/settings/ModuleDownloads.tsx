@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useT } from "../../lib/i18n";
 import { isModuleDownloadActive, useModuleDownloadStore } from "../../stores/moduleDownloadStore";
+import { useModuleMarketplaceStore } from "../../stores/moduleMarketplaceStore";
+import type { ModuleStoreCatalogEntry } from "./ModuleStorePanel";
 
 function bytes(value: number): string {
   if (value < 1024) return `${value} B`;
@@ -10,8 +12,9 @@ function bytes(value: number): string {
 
 /** Observing transfers never controls their lifetime. A new native instance
  * discovers safe partials and exposes explicit Resume instead of networking. */
-export function ModuleDownloads() {
+export function ModuleDownloads({ installed = [] }: { installed?: readonly ModuleStoreCatalogEntry[] }) {
   const t = useT();
+  const catalog = useModuleMarketplaceStore((store) => store.catalog?.catalog.plugins);
   const { tasks, recoveryErrors, error, errors, busy, loaded, refresh, cancel, resume, forget } = useModuleDownloadStore();
   useEffect(() => {
     let closed = false;
@@ -37,13 +40,17 @@ export function ModuleDownloads() {
         const total = progress.total;
         const percent = total && total > 0 ? Math.min(100, progress.downloaded * 100 / total) : null;
         const active = isModuleDownloadActive(task);
-        const title = task.completedPath.split(/[/\\]/).pop() ?? task.id;
-        return <li key={task.id} data-testid="module-download-task" data-download-id={task.id} data-phase={progress.phase}
+        // Marketplace task ids retain the slug across catalog and app restarts.
+        const slug = /^module-(.+)-[a-f0-9]{64}$/i.exec(task.id)?.[1];
+        const title = (slug && (installed.find((entry) => entry.slug === slug)?.name
+          ?? Object.values(catalog ?? {}).find((entry) => entry.slug === slug)?.name
+          ?? slug)) || (task.completedPath.split(/[/\\]/).pop() || task.id);
+        return <li key={task.id} data-testid="module-download-task" aria-label={title} data-download-id={task.id} data-phase={progress.phase}
           data-downloaded={progress.downloaded} data-total={total ?? "unknown"} data-busy={busy[task.id] === true}
           className="rounded border border-[var(--taomni-divider)] p-2 text-ui-body">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 break-all font-medium">{title}</span>
-            <span data-testid="module-download-phase">{t(`plugins.downloadPhase${progress.phase}`)}</span>
+            <span data-testid="module-download-phase" aria-live="polite">{t(`plugins.downloadPhase${progress.phase}`)}</span>
           </div>
           <progress data-testid="module-download-progress" aria-label={title} max={100} value={percent ?? undefined} className="my-2 h-1.5 w-full" />
           <p data-testid="module-download-bytes" className="text-[var(--taomni-text-muted)]">

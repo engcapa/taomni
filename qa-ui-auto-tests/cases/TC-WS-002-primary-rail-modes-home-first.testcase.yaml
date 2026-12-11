@@ -1,6 +1,6 @@
 id: TC-WS-002
-title: Five primary modes and one bottom chat entry
-description: The primary rail is Home, Workspaces, Sessions, Explorer and Tools; Home launch actions remain available. Crew is retained on Home and in global search.
+title: Primary navigation and the Sessions sidebar
+description: The primary rail is Home, Workspaces, Sessions, Explorer, Tao Notepad, TaOffice and Tools; Home launch actions remain available. Crew is retained on Home and in global search.
 modes:
 - browser
 - native
@@ -14,6 +14,7 @@ tags:
 - regression
 fixtures:
 - reset_db
+ui_standard: [UI-PNL-03]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -33,6 +34,8 @@ steps:
     - nav-mode-workspaces
     - side-tab-sessions
     - side-tab-explorer
+    - side-tab-notepad
+    - side-tab-taoffice
     - side-tab-tools
 - click: '[data-testid="nav-mode-home"]'
 - wait_for: '[data-testid="collapsed-sidebar-rail"]'
@@ -52,11 +55,28 @@ steps:
 - click: '[data-testid="side-tab-tools"]'
 - wait_for: '[data-testid="sidebar-tools-panel"]'
 - screenshot: ws-002-primary-rail-modes.png
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="new-local-terminal"]'
+- wait_for: '[data-testid="tab-item"][data-tab-type="terminal"][data-active="true"]'
+- assert_visible: '[data-testid="collapsed-sidebar-rail"]'
+- assert_not_visible: '[data-testid="expanded-sidebar-panel"]'
+- click: '[data-testid="side-tab-sessions"]'
+- assert_visible: '[data-testid="session-tree"]'
 verification:
   review: reviewed
   requirements:
+  - id: requested-regression
+    ui_standard: ['UI-PNL-03']
+    requirement: A new Sessions tab collapses the sidebar and the Sessions rail button reopens it.
+    actions: [25, 26, 30]
+    results: [27, 28, 29, 31]
+    checkpoints:
+    - {step: 27, expectation: The new terminal is active.}
+    - {step: 28, expectation: The collapsed rail remains visible.}
+    - {step: 29, expectation: The expanded sidebar is hidden.}
+    - {step: 31, expectation: The Sessions rail opens the sidebar again.}
   - id: R1
-    requirement: Five primary modes have the requested order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
+    requirement: The primary rail has all seven entries in order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
       Explorer and Tools navigation works.
     actions:
     - 11
@@ -80,7 +100,7 @@ verification:
       expectation: '{"assert_visible": "[data-testid=\"sidebar-rail\"] [data-testid=\"side-tab-tools\"]"}'
     - step: 10
       expectation: '{"assert_items": {"selector": "[data-testid=\"sidebar-rail\"] [data-testid=\"rail-mode-group\"] button", "attribute": "data-testid",
-        "equals": ["nav-mode-home", "nav-mode-workspaces", "side-tab-sessions", "side-tab-explorer", "side-tab-tools"]}}'
+        "equals": ["nav-mode-home", "nav-mode-workspaces", "side-tab-sessions", "side-tab-explorer", "side-tab-notepad", "side-tab-taoffice", "side-tab-tools"]}}'
     - step: 12
       expectation: '{"wait_for": "[data-testid=\"collapsed-sidebar-rail\"]"}'
     - step: 13
@@ -122,7 +142,7 @@ verification:
     method: manual
     reason: Inspect the retained screenshots; functional assertions do not establish visual matching.
   native:
-  - check: Five primary modes have the requested order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
+  - check: The primary rail has all seven entries in order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions,
       Explorer and Tools navigation works.
     method: automated
     reason: Runs the isolated packaged application and explicitly asserts real native effects.

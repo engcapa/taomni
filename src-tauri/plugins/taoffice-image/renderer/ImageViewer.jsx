@@ -11,7 +11,7 @@ const { React, i18n } = globalThis.__taomniHost;
 const { useEffect, useState } = React;
 
 export default function ImageViewer({ document: source, active }) {
-  const { locale } = i18n.useLocale();
+  const locale = (i18n.useDocumentLocale ?? (() => i18n.useLocale().locale))();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
   return <>
     <style>{styles}</style>

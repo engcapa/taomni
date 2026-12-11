@@ -202,7 +202,7 @@ export function WorkspaceTabStrip() {
         {KIND_LABEL[tab.kind]}
       </span>}
       <span className="truncate">{tab.title}</span>
-      {tab.fileViewer && <ViewerDirtyIndicator path={tab.fileViewer.path} />}
+      {tab.fileViewer && <ViewerDirtyIndicator viewer={tab.fileViewer} />}
       {tab.closable && (
         <button
           type="button"

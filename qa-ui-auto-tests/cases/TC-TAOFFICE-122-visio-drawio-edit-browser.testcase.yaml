@@ -14,6 +14,8 @@ steps:
     key: taomni.preview.modules.taoffice-visio.v1
     value: '{"lifecycle":"enabled","values":[]}'
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -125,68 +127,68 @@ verification:
   - id: diagrams-net-editor
     ui_standard: [UI-FND-03a, UI-PAT-15]
     requirement: Edit a label in the classic canvas and retain the two pages through undo and redo.
-    actions: [16, 17, 18, 20, 22, 24]
+    actions: [18, 19, 20, 22, 24, 26]
     checkpoints:
-    - {step: 14, expectation: The host Save action remains legible.}
-    - {step: 15, expectation: The shape library is available in the editing frame.}
-    - {step: 19, expectation: The graph mutation is recorded as unsaved.}
-    - {step: 21, expectation: Undo restores the original canvas label.}
-    - {step: 23, expectation: Redo restores the new canvas label.}
-    - {step: 25, expectation: The second page still contains its original object.}
-    results: [14, 15, 19, 21, 23, 25]
+    - {step: 16, expectation: The host Save action remains legible.}
+    - {step: 17, expectation: The shape library is available in the editing frame.}
+    - {step: 21, expectation: The graph mutation is recorded as unsaved.}
+    - {step: 23, expectation: Undo restores the original canvas label.}
+    - {step: 25, expectation: Redo restores the new canvas label.}
+    - {step: 27, expectation: The second page still contains its original object.}
+    results: [16, 17, 21, 23, 25, 27]
   - id: document-formats
     ui_standard: [UI-DLG-06, UI-FOC-02, UI-OTH-03, UI-PAT-15]
     requirement: Save As defaults to draw.io, explicitly selected VSDX makes an editable copy, and the Save shortcut commits the original.
-    actions: [26, 28, 30, 33, 34, 37, 49, 50, 51, 52, 54]
+    actions: [28, 30, 32, 35, 36, 39, 51, 52, 53, 54, 56]
     checkpoints:
-    - {step: 27, expectation: Opening the format dialog moves focus to its selector.}
-    - {step: 29, expectation: Escape returns focus to Save as.}
-    - {step: 31, expectation: The default copy has the draw.io suffix and keeps the actual graph.}
-    - {step: 32, expectation: Saving a copy preserves the source bytes.}
-    - {step: 35, expectation: Explicit VSDX export produces editable parts and preserves the relative connector label position.}
-    - {step: 36, expectation: Converting keeps the source edits dirty.}
-    - {step: 38, expectation: The commit acknowledgement clears the dirty state.}
-    - {step: 53, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}
-    - {step: 55, expectation: Cancelling the export returns focus to the originating editor.}
-    results: [27, 29, 31, 32, 35, 36, 38, 53, 55]
+    - {step: 29, expectation: Opening the format dialog moves focus to its selector.}
+    - {step: 31, expectation: Escape returns focus to Save as.}
+    - {step: 33, expectation: The default copy has the draw.io suffix and keeps the actual graph.}
+    - {step: 34, expectation: Saving a copy preserves the source bytes.}
+    - {step: 37, expectation: Explicit VSDX export produces editable parts and preserves the relative connector label position.}
+    - {step: 38, expectation: Converting keeps the source edits dirty.}
+    - {step: 40, expectation: The commit acknowledgement clears the dirty state.}
+    - {step: 55, expectation: Explicit VSDX export from the File menu opens the host dialog with VSDX selected.}
+    - {step: 57, expectation: Cancelling the export returns focus to the originating editor.}
+    results: [29, 31, 33, 34, 37, 38, 40, 55, 57]
   - id: editor-appearance-and-undo
     ui_standard: [UI-FND-14, UI-FND-03a, UI-PAT-10]
     requirement: Theme changes keep the editor open, and undoing a new shape restores the saved state.
-    actions: [40, 42, 45, 47]
+    actions: [42, 44, 47, 49]
     checkpoints:
-    - {step: 41, expectation: The open editor applies light theme.}
-    - {step: 43, expectation: The same editor applies dark theme.}
-    - {step: 44, expectation: The host Save action remains legible in dark theme.}
-    - {step: 46, expectation: Clicking a palette shape changes the diagram.}
-    - {step: 48, expectation: Undo returns to the saved graph and clears the dirty flag.}
-    results: [41, 43, 44, 46, 48]
+    - {step: 43, expectation: The open editor applies light theme.}
+    - {step: 45, expectation: The same editor applies dark theme.}
+    - {step: 46, expectation: The host Save action remains legible in dark theme.}
+    - {step: 48, expectation: Clicking a palette shape changes the diagram.}
+    - {step: 50, expectation: Undo returns to the saved graph and clears the dirty flag.}
+    results: [43, 45, 46, 48, 50]
   - id: language-after-save
     ui_standard: [UI-FBK-02, UI-MNU-01]
     requirement: A language change waits for the current edit to be saved and reopens the saved diagram in the selected language.
-    actions: [56, 59, 62, 66, 68, 71]
-    results: [60, 61, 64, 65, 67, 69, 72]
+    actions: [58, 61, 64, 68, 70, 73]
+    results: [62, 63, 66, 67, 69, 71, 74]
     checkpoints:
-    - {step: 60, expectation: The requested language waits for the dirty draft.}
-    - {step: 61, expectation: The live draft retains its editor until save.}
-    - {step: 64, expectation: The saved diagram reloads.}
-    - {step: 65, expectation: The menu button uses the chosen Chinese language.}
-    - {step: 67, expectation: Opening the menu shows the translated File category.}
-    - {step: 69, expectation: The language notice clears after the switch.}
-    - {step: 72, expectation: The same diagram can switch back to English.}
+    - {step: 62, expectation: The requested language waits for the dirty draft.}
+    - {step: 63, expectation: The live draft retains its editor until save.}
+    - {step: 66, expectation: The saved diagram reloads.}
+    - {step: 67, expectation: The menu button uses the chosen Chinese language.}
+    - {step: 69, expectation: Opening the menu shows the translated File category.}
+    - {step: 71, expectation: The language notice clears after the switch.}
+    - {step: 74, expectation: The same diagram can switch back to English.}
   - id: save-conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02]
     requirement: A save conflict offers the current disk diagram read-only and can write a separate copy of the still-dirty draft.
-    actions: [80, 84, 87, 90, 92, 94]
-    results: [86, 88, 89, 91, 94, 96, 97, 98]
+    actions: [82, 86, 89, 92, 94, 96]
+    results: [88, 90, 91, 93, 96, 98, 99, 100]
     checkpoints:
-    - {step: 86, expectation: The read-only action has initial focus.}
-    - {step: 88, expectation: The disk diagram opens read-only.}
-    - {step: 89, expectation: The disk diagram shows its distinct label.}
-    - {step: 91, expectation: Closing the disk view returns to the dirty original tab.}
-    - {step: 94, expectation: Independent parsing confirms the downloaded draft has the edit and both pages.}
-    - {step: 96, expectation: The conflict dialog restores focus to the originating Save button.}
-    - {step: 97, expectation: The source draft is still dirty.}
-    - {step: 98, expectation: The file at the original path still has the external bytes.}
+    - {step: 88, expectation: The read-only action has initial focus.}
+    - {step: 90, expectation: The disk diagram opens read-only.}
+    - {step: 91, expectation: The disk diagram shows its distinct label.}
+    - {step: 93, expectation: Closing the disk view returns to the dirty original tab.}
+    - {step: 96, expectation: Independent parsing confirms the downloaded draft has the edit and both pages.}
+    - {step: 98, expectation: The conflict dialog restores focus to the originating Save button.}
+    - {step: 99, expectation: The source draft is still dirty.}
+    - {step: 100, expectation: The file at the original path still has the external bytes.}
   visual:
   - {check: Classic editor surface, method: automated, reason: Checks the shape library and two drawn pages in the opaque frame.}
   native:

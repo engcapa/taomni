@@ -86,6 +86,7 @@ from . import mfa          # noqa: E402,F401
 from . import language_startup  # noqa: E402,F401
 from . import file_open  # noqa: E402,F401
 from . import wordcraft  # noqa: E402,F401
+from . import craft_toolbar  # noqa: E402,F401
 from . import gridcraft  # noqa: E402,F401
 from . import deckcraft  # noqa: E402,F401
 from . import pdfcraft  # noqa: E402,F401

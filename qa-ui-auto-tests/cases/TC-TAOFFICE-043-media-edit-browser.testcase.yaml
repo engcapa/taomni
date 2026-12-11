@@ -12,6 +12,8 @@ steps:
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-video.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -56,25 +58,25 @@ verification:
   - id: export-focus
     ui_standard: [UI-FOC-02, UI-PAT-15]
     requirement: Keyboard activation opens the trim form, Escape returns focus, and a confirmed export returns focus when the form closes.
-    actions: [12, 21, 24, 27, 28, 30]
+    actions: [14, 23, 26, 29, 30, 32]
     checkpoints:
-    - {step: 13, expectation: The start time owns focus when the form opens.}
-    - {step: 22, expectation: Escape returns focus to the export trigger.}
-    - {step: 29, expectation: The selected width is 80 px and keyboard preview pauses at the 2 second start.}
-    - {step: 30, expectation: The download has a WebM header with VP8 video and Opus audio tracks.}
-    - {step: 32, expectation: A successful export returns focus to its trigger.}
-    - {step: 33, expectation: The source video keeps its original digest.}
-    results: [13, 22, 29, 30, 32, 33]
+    - {step: 15, expectation: The start time owns focus when the form opens.}
+    - {step: 24, expectation: Escape returns focus to the export trigger.}
+    - {step: 31, expectation: The selected width is 80 px and keyboard preview pauses at the 2 second start.}
+    - {step: 32, expectation: The download has a WebM header with VP8 video and Opus audio tracks.}
+    - {step: 34, expectation: A successful export returns focus to its trigger.}
+    - {step: 35, expectation: The source video keeps its original digest.}
+    results: [15, 24, 31, 32, 34, 35]
   - id: invalid-trim
     ui_standard: [UI-BTN-03, UI-INP-02, UI-INP-07]
     requirement: An invalid time range disables export, links the error to the input, and blocks Enter.
-    actions: [14, 15, 19]
+    actions: [16, 17, 21]
     checkpoints:
-    - {step: 16, expectation: The save button is disabled.}
-    - {step: 17, expectation: The end time is marked invalid.}
-    - {step: 18, expectation: The visible error describes the order required for the time range.}
-    - {step: 20, expectation: The explanatory error stays visible after Enter.}
-    results: [16, 17, 18, 20]
+    - {step: 18, expectation: The save button is disabled.}
+    - {step: 19, expectation: The end time is marked invalid.}
+    - {step: 20, expectation: The visible error describes the order required for the time range.}
+    - {step: 22, expectation: The explanatory error stays visible after Enter.}
+    results: [18, 19, 20, 22]
   visual:
   - {check: Export state and focus, method: automated, reason: The case checks the live form controls and the exact active element.}
   native:

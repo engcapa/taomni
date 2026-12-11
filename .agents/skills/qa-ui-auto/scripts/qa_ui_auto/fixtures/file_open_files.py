@@ -67,6 +67,11 @@ def setup(ctx: Any) -> None:
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    if ctx.case_id in {"TC-FILE-OPEN-052", "TC-FILE-OPEN-053"}:
+        files.update(recovery_fixture(TAOFFICE_ASSETS, ctx.values))
+    if ctx.case_id == "TC-TAOFFICE-204":
+        for name in ("planning-notes.docx", "planning-reading.docx", "ppt-review.pptx", "54542_cropped_bitmap.pptx"):
+            files[name] = (TAOFFICE_ASSETS / name).read_bytes()
     craft_samples = {"TC-TAOFFICE-175": "VariousPictures.docx", "TC-TAOFFICE-176": "SalesTemplate.xlsx",
                      "TC-TAOFFICE-177": "54542_cropped_bitmap.pptx", "TC-TAOFFICE-189": "54542_cropped_bitmap.pptx"}
     if ctx.case_id in {"TC-TAOFFICE-125", "TC-TAOFFICE-180"}:

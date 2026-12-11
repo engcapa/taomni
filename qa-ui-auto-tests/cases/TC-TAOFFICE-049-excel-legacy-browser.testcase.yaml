@@ -13,6 +13,8 @@ steps:
 - seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - seed_storage: {key: taomni.preview.taoffice-excel.workbook.v1, value: '${fixture.taoffice_workbook_model}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -66,36 +68,36 @@ verification:
   - id: legacy-gridcraft-open
     ui_standard: [UI-TAB-02]
     requirement: XLS, XLSB and ODS workbooks open in GridCraft through the conversion path instead of a separate preview, with the converted formula readable and source bytes preserved.
-    actions: [11, 12, 30, 31, 44, 45]
+    actions: [13, 14, 32, 33, 46, 47]
     checkpoints:
-    - {step: 13, expectation: The conversion notice identifies the imported XLS workbook.}
-    - {step: 14, expectation: GridCraft reports two sheets with Orders active.}
-    - {step: 15, expectation: C2 shows its cached result and normalized formula.}
-    - {step: 27, expectation: The XLS source digest matches the fixture.}
-    - {step: 48, expectation: The ODS formula is normalized to A1 notation in GridCraft.}
-    - {step: 51, expectation: Save conversion downloads the converted ODS workbook package.}
-    results: [13, 14, 15, 27, 48, 51]
+    - {step: 15, expectation: The conversion notice identifies the imported XLS workbook.}
+    - {step: 16, expectation: GridCraft reports two sheets with Orders active.}
+    - {step: 17, expectation: C2 shows its cached result and normalized formula.}
+    - {step: 29, expectation: The XLS source digest matches the fixture.}
+    - {step: 50, expectation: The ODS formula is normalized to A1 notation in GridCraft.}
+    - {step: 53, expectation: Save conversion downloads the converted ODS workbook package.}
+    results: [15, 16, 17, 29, 50, 53]
   - id: sheet-navigation
     ui_standard: [UI-TAB-02]
     requirement: Keyboard navigation moves between cells and worksheets and restores the selection when returning.
-    actions: [16, 22, 25]
+    actions: [18, 24, 27]
     checkpoints:
-    - {step: 21, expectation: Keyboard navigation activates C2.}
-    - {step: 23, expectation: Ctrl+PageDown activates Stock.}
-    - {step: 24, expectation: Stock A2 holds the original text.}
-    - {step: 26, expectation: Returning restores Orders with C2 active.}
-    results: [21, 23, 24, 26]
+    - {step: 23, expectation: Keyboard navigation activates C2.}
+    - {step: 25, expectation: Ctrl+PageDown activates Stock.}
+    - {step: 26, expectation: Stock A2 holds the original text.}
+    - {step: 28, expectation: Returning restores Orders with C2 active.}
+    results: [23, 25, 26, 28]
   - id: alternate-workbooks
     requirement: XLSB and ODS open through the same GridCraft path after closing the first document, and a damaged workbook surfaces a conversion error.
-    actions: [31, 39, 45]
+    actions: [33, 41, 47]
     checkpoints:
-    - {step: 33, expectation: The conversion notice identifies the imported XLSB workbook.}
-    - {step: 34, expectation: XLSB displays the source numeric cell.}
-    - {step: 35, expectation: The XLSB source digest matches the fixture.}
-    - {step: 41, expectation: The damaged workbook shows the conversion failure.}
-    - {step: 47, expectation: The conversion notice identifies the imported ODS workbook.}
-    - {step: 49, expectation: The ODS source digest matches the fixture.}
-    results: [33, 34, 35, 41, 47, 49]
+    - {step: 35, expectation: The conversion notice identifies the imported XLSB workbook.}
+    - {step: 36, expectation: XLSB displays the source numeric cell.}
+    - {step: 37, expectation: The XLSB source digest matches the fixture.}
+    - {step: 43, expectation: The damaged workbook shows the conversion failure.}
+    - {step: 49, expectation: The conversion notice identifies the imported ODS workbook.}
+    - {step: 51, expectation: The ODS source digest matches the fixture.}
+    results: [35, 36, 37, 43, 49, 51]
   visual:
   - {check: Converted GridCraft worksheets, method: automated, reason: GridCraft state and cell readback verify each converted workbook; the retained screenshot shows the ODS grid.}
   native:

@@ -166,6 +166,12 @@ def verify(ctx, args, *, click_text=False):
         text = recognize(crop, "6" if region is not None else "11")
         report.write_text(text, encoding="utf-8")
         found = match(text)
+        if found is None and region is None and not click_text:
+            # Block segmentation keeps highlighted table values with the rest of their row.
+            block_text = recognize(crop, "6")
+            found = match(block_text)
+            if found is not None:
+                report.write_text(block_text, encoding="utf-8")
         if found is None:
             # Sparse OCR on a crop avoids joining adjacent labels. For the
             # whole frame, remove tinted fills so form values remain legible.

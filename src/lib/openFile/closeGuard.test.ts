@@ -145,4 +145,23 @@ describe("viewer closing and application exit", () => {
     release();
     expect(viewerHasChanges(path)).toBe(false);
   });
+
+  it("closes a second Office view without resolving the owner's draft", () => {
+    const owner = { path: "/shared.xlsx", kind: "document" as const };
+    const preview = { ...owner };
+    const discard = vi.fn();
+    const release = trackModuleDocumentDraft({ path: owner.path, owner, save: vi.fn(), discard });
+    const proceed = vi.fn();
+
+    guardViewerClose([preview], proceed);
+    expect(proceed).toHaveBeenCalledOnce();
+    expect(useDocumentStore.getState().closeRequest).toBeUndefined();
+    expect(discard).not.toHaveBeenCalled();
+    expect(viewerHasChanges(owner)).toBe(true);
+
+    guardViewerClose([preview, owner], proceed);
+    expect(proceed).toHaveBeenCalledOnce();
+    expect(useDocumentStore.getState().closeRequest?.paths).toEqual([owner.path]);
+    release();
+  });
 });

@@ -18,9 +18,14 @@ export function trackModuleDocumentDraft(draft: ModuleDocumentDraft): () => void
   });
 }
 
-export function viewerHasChanges(path: string, state = useDocumentStore.getState()): boolean {
-  const key = documentPathKey(path);
-  return Boolean(state.moduleDrafts?.[key] || state.documents[key]?.dirty);
+function ownsModuleDraft(draft: ModuleDocumentDraft | undefined, target: FileViewerTabInfo | string): boolean {
+  return !draft?.owner || typeof target === "string" || draft.owner === target;
+}
+
+export function viewerHasChanges(target: FileViewerTabInfo | string, state = useDocumentStore.getState()): boolean {
+  const key = documentPathKey(typeof target === "string" ? target : target.path);
+  const draft = state.moduleDrafts?.[key];
+  return Boolean((draft && ownsModuleDraft(draft, target)) || state.documents[key]?.dirty);
 }
 
 export async function saveViewerChanges(path: string, closing?: ViewerCloseRequest): Promise<boolean> {
@@ -118,7 +123,7 @@ export function guardViewerClose(
   for (const target of targets) {
     const path = typeof target === "string" ? target : target.path;
     const key = documentPathKey(path);
-    if (dirtyCloseBypass.has(key)) continue;
+    if (dirtyCloseBypass.has(key) || !ownsModuleDraft(store.moduleDrafts[key], target)) continue;
     paths.set(key, path);
     if (!store.moduleDrafts[key] && (isUntitledKey(key) || typeof target !== "string" && isLocalNotepadViewer(target))) {
       drafts.add(key);

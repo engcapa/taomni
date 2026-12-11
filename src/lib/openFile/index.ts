@@ -50,7 +50,7 @@ const opening = new Map<string, Promise<string | void>>();
 function activateMain(id: string): string {
   const app = useAppStore.getState();
   app.clearTabFilter();
-  app.setActiveSideTab("sessions");
+  if (app.activeSideTab !== "sessions") app.setActiveSideTab("sessions");
   app.setActiveTab(id);
   return id;
 }
@@ -68,9 +68,10 @@ function existingViewer(key: string, workspaceId?: string): string | undefined {
   if (tab) return activateMain(tab.id);
 }
 
-function codeOwner(path: string): { workspaceId: string; rootId: string; relative: string } | undefined {
+function codeOwner(path: string, workspaceId?: string): { workspaceId: string; rootId: string; relative: string } | undefined {
   const key = documentPathKey(path);
   for (const workspace of useWorkspacePlatformStore.getState().workspaces) {
+    if (workspaceId && workspace.id !== workspaceId) continue;
     for (const root of workspace.rootFolders) {
       const rootKey = documentPathKey(root.path);
       if (key.startsWith(`${rootKey}/`)) return { workspaceId: workspace.id, rootId: root.id, relative: path.replace(/\\/g, "/").slice(root.path.replace(/\\/g, "/").replace(/\/+$/, "").length + 1) };
@@ -78,8 +79,8 @@ function codeOwner(path: string): { workspaceId: string; rootId: string; relativ
   }
 }
 function openCode(path: string, workspaceId?: string): string {
-  const owner = codeOwner(path);
-  if (owner && (!workspaceId || owner.workspaceId === workspaceId)) {
+  const owner = codeOwner(path, workspaceId);
+  if (owner) {
     const store = useWorkspacePlatformStore.getState();
     store.setActiveWorkspace(owner.workspaceId);
     const tab = store.openFileInWorkspace(owner.workspaceId, { rootId: owner.rootId, path: owner.relative });
@@ -140,9 +141,13 @@ export function openUntitledNotepadDocument(options: {
   return docId;
 }
 
-export function openFile(target: OpenFileTarget | string, options: OpenFileOptions = { context: "global" }): Promise<string | void> {
+export function openFile(target: OpenFileTarget | string, request: OpenFileOptions = { context: "global" }): Promise<string | void> {
   const input: OpenFileTarget = typeof target === "string" ? { path: target } : target;
   if (!input.path.trim()) return Promise.reject(new Error("not_found: File path is empty"));
+  const fromExplorer = request.context === "explorer" || request.context.startsWith("explorer-");
+  const options = fromExplorer && request.workspaceId ? { ...request, workspaceId: undefined, host: "explorer" as const } : request;
+  const insideWorkspace = !!options.workspaceId && !options.alternate
+    && (options.context === "workspace-tree" || options.context === "workspace-file");
   const scope = options.workspaceId ?? "main";
   const queueKey = scope;
   const previous = opening.get(queueKey) ?? Promise.resolve();
@@ -152,10 +157,11 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     const preferences = useFileOpenPreferences.getState();
     const extension = fileExtension(input.path);
     let mode: OpenFileMode = options.mode ?? preferences.associations[extension] ?? preferences.defaultHandler;
+    if (insideWorkspace && mode !== "workspace") mode = "taomni";
     if (options.alternate) mode = mode === "system" ? "taomni" : "system";
     const projectXml = extension === "xml" && (mode === "taomni" || mode === "taoffice") && await isProjectXml(path);
     const classified = classifyFile(input.path);
-    const provider = documentProvider(input.path, projectXml, mode === "taoffice");
+    const provider = documentProvider(input.path, projectXml, mode === "taoffice" || insideWorkspace);
     const kind = projectXml || ((classified === "binary" || classified === "image") && provider) ? "document" : classified;
 
     const descriptor = mode === "source" ? getFileHandler("notepad") : getFileHandler(mode);
@@ -164,10 +170,10 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
     }
 
     const explicitNotepad = mode === "notepad" || mode === "source";
-    if (mode === "system" || (!explicitNotepad && !supportsFileViewer(kind) && kind !== "source")) {
+    if (mode === "system" || (!insideWorkspace && !explicitNotepad && !supportsFileViewer(kind) && kind !== "source")) {
       return sftpOpenPath(path);
     }
-    if (mode === "workspace" && provider) mode = "taomni";
+    if (mode === "workspace" && (provider || (insideWorkspace && !codeOwner(path, options.workspaceId)))) mode = "taomni";
 
     const key = documentPathKey(path);
     const readOnlyReason = input.readOnlyReason ?? (input.source && input.source !== "local" ? "只读副本 / Read-only copy" : undefined);
@@ -176,8 +182,8 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
       mode === "taomni" && !provider && kind === "text" && !options.workspaceId && !isDelimitedFile(input.path)
     );
     const workspace = useNotepad ? "notepad" : provider && isDocumentWorkspace(provider.slug) ? provider.slug : undefined;
-    if (workspace) {
-      if (!explicitNotepad && workspace === "notepad" && !readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty) {
+    if (workspace && (!options.workspaceId || (!insideWorkspace && options.context !== "viewer-save-as"))) {
+      if (!fromExplorer && !explicitNotepad && workspace === "notepad" && !readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty) {
         const code = activateCodeDocument(path);
         if (code) return code;
       }
@@ -232,10 +238,10 @@ export function openFile(target: OpenFileTarget | string, options: OpenFileOptio
         mode = "taomni";
       } else {
         removeCleanViewerTabs(path);
-        return activateCodeDocument(path) ?? openCode(path, options.workspaceId);
+        return (insideWorkspace ? undefined : activateCodeDocument(path)) ?? openCode(path, options.workspaceId);
       }
     }
-    if (!readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty && !explicitNotepad) {
+    if (!insideWorkspace && !readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty && !explicitNotepad) {
       const code = activateCodeDocument(path);
       if (code) return code;
     }

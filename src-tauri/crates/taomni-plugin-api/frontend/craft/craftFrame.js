@@ -204,6 +204,10 @@ export function connectCraft(app, init, fonts) {
       finishFontEngine(false);
       fail(e.detail.error);
     });
+    window.addEventListener("taoffice:toolbar", (event) => {
+      const state = event.detail?.state;
+      if (typeof state === "string" && state.length <= 16384) port.postMessage({ type: "toolbar", state });
+    });
     canvas.addEventListener(app + ":dirty", (e) => {
       if (!revisioned && e.detail.dirty) port.postMessage({ type: "edited" });
     });
@@ -258,6 +262,9 @@ export function connectCraft(app, init, fonts) {
           canvas.toggleAttribute("data-recovery-versions", data.canRestore === true);
           canvas.toggleAttribute("data-recovery-drafts", data.canRecover === true);
           languages = data.languages;
+          if (typeof data.toolbar === "string" && data.toolbar.length <= 16384) {
+            canvas.setAttribute("data-taoffice-toolbar", data.toolbar);
+          }
           file = { name: data.name, bytes: data.bytes };
           // Host font reads can overlap WASM startup. Register the faces once the
           // engine exposes its bundled fonts and before it opens the document.

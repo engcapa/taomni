@@ -217,6 +217,7 @@ requires_plugin:
   TC-TAOFFICE-201: taoffice-word
   TC-TAOFFICE-202: taoffice-word
   TC-TAOFFICE-203: taoffice-excel
+  TC-FILE-OPEN-053: taoffice-excel
   TC-UIC-DLG-pdf-password-browser: taoffice-pdf
   TC-UIC-DLG-pdf-password-native: taoffice-pdf
   TC-UIC-DLG-taoffice-image-crop-browser: taoffice-image
@@ -654,6 +655,8 @@ cases:
 - TC-FILE-OPEN-004
 - TC-FILE-OPEN-005
 - TC-FILE-OPEN-006
+- TC-FILE-OPEN-052
+- TC-FILE-OPEN-053
 - TC-TAO-HOME-001
 - TC-TAO-HOME-002
 - TC-TAO-HOME-003
@@ -749,6 +752,7 @@ cases:
 - TC-TAOFFICE-201
 - TC-TAOFFICE-202
 - TC-TAOFFICE-203
+- TC-TAOFFICE-204
 - TC-UIC-DLG-mail-attachment-reminder
 - TC-UIC-DLG-workspace-build-tools
 - TC-MOBILE-001

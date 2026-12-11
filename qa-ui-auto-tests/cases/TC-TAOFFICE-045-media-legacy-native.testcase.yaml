@@ -11,6 +11,8 @@ steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.media_archive}'}
@@ -73,26 +75,26 @@ verification:
   - id: media-playback-keys
     ui_standard: [UI-KEY-03, UI-KEY-05, UI-KEY-06]
     requirement: The player shows the playback shortcut hint, and its focused HTML media control owns unmodified ArrowRight and Space in each native WebView.
-    actions: [17, 21, 23, 26]
+    actions: [19, 23, 25, 28]
     checkpoints:
-    - {step: 19, expectation: The AVI has the expected dimensions and duration after native conversion.}
-    - {step: 20, expectation: The playback hint documents Space and seeking.}
-    - {step: 22, expectation: One Right Arrow seeks five seconds from the beginning.}
-    - {step: 24, expectation: Space starts playback and the media timeline advances.}
-    - {step: 27, expectation: Switching away pauses the source.}
-    - {step: 28, expectation: The AVI digest matches the original fixture.}
-    results: [19, 20, 22, 24, 27, 28]
+    - {step: 21, expectation: The AVI has the expected dimensions and duration after native conversion.}
+    - {step: 22, expectation: The playback hint documents Space and seeking.}
+    - {step: 24, expectation: One Right Arrow seeks five seconds from the beginning.}
+    - {step: 26, expectation: Space starts playback and the media timeline advances.}
+    - {step: 29, expectation: Switching away pauses the source.}
+    - {step: 30, expectation: The AVI digest matches the original fixture.}
+    results: [21, 22, 24, 26, 29, 30]
   - id: media-legacy-formats
     requirement: The signed host decodes each additional legacy container and leaves its input unchanged.
-    actions: [29, 34, 39]
+    actions: [31, 36, 41]
     checkpoints:
-    - {step: 31, expectation: The FLV player loads the expected dimensions and duration.}
-    - {step: 32, expectation: The FLV digest matches the original fixture.}
-    - {step: 36, expectation: The WMV player loads the expected dimensions and duration.}
-    - {step: 37, expectation: The WMV digest matches the original fixture.}
-    - {step: 41, expectation: The RealMedia player loads the expected dimensions and duration.}
-    - {step: 42, expectation: The RealMedia digest matches the original fixture.}
-    results: [31, 32, 36, 37, 41, 42]
+    - {step: 33, expectation: The FLV player loads the expected dimensions and duration.}
+    - {step: 34, expectation: The FLV digest matches the original fixture.}
+    - {step: 38, expectation: The WMV player loads the expected dimensions and duration.}
+    - {step: 39, expectation: The WMV digest matches the original fixture.}
+    - {step: 43, expectation: The RealMedia player loads the expected dimensions and duration.}
+    - {step: 44, expectation: The RealMedia digest matches the original fixture.}
+    results: [33, 34, 38, 39, 43, 44]
   visual:
   - {check: Visible legacy media player, method: automated, reason: The case waits for the active video surface and checks the actual decoded dimensions.}
   native:

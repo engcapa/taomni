@@ -62,14 +62,15 @@ export const createLayoutSlice: StateCreator<AppState, [], [], Pick<AppState, "s
   toggleSidebar: () =>
     set((s) => {
       const sidebarCollapsed = !s.sidebarCollapsed;
-      return { sidebarCollapsed, ...rememberSidebarChange(s, sidebarCollapsed) };
+      return { sidebarCollapsed, sidebarCollapsedForNewTabId: undefined, ...rememberSidebarChange(s, sidebarCollapsed) };
     }),
   setSidebarCollapsed: (collapsed) => {
-    set((s) => ({ sidebarCollapsed: collapsed, ...rememberSidebarChange(s, collapsed) }));
+    set((s) => ({ sidebarCollapsed: collapsed, sidebarCollapsedForNewTabId: undefined, ...rememberSidebarChange(s, collapsed) }));
   },
   setActiveSideTab: (tab) => {
     set((s) => ({
       activeSideTab: tab,
+      sidebarCollapsedForNewTabId: undefined,
       ...(tab === "sessions" && s.tabs.find((candidate) => candidate.id === s.activeTabId)?.type === "welcome"
         ? { activeTabId: [...s.tabs].reverse().find((candidate) => candidate.type !== "welcome")?.id ?? s.activeTabId }
         : {}),
@@ -96,7 +97,8 @@ export const createLayoutSlice: StateCreator<AppState, [], [], Pick<AppState, "s
     const s = get();
     // Rail-only surfaces never consume a remembered group sidebar state: doing
     // so used to re-expand an empty Explorer panel after navigation/resize.
-    if (!s.mergeToolWindowRail || s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab)) return;
+    if (!s.mergeToolWindowRail || s.sidebarCollapsedForNewTabId === s.activeTabId
+      || s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab)) return;
     const active = s.tabs.find((tab) => tab.id === s.activeTabId);
     const collapsed = s.sidebarCollapsedByGroup[sidebarRailGroup(active?.type)];
     if (collapsed === s.sidebarCollapsed) return;
