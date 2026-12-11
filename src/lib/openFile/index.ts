@@ -68,9 +68,10 @@ function existingViewer(key: string, workspaceId?: string): string | undefined {
   if (tab) return activateMain(tab.id);
 }
 
-function codeOwner(path: string): { workspaceId: string; rootId: string; relative: string } | undefined {
+function codeOwner(path: string, workspaceId?: string): { workspaceId: string; rootId: string; relative: string } | undefined {
   const key = documentPathKey(path);
   for (const workspace of useWorkspacePlatformStore.getState().workspaces) {
+    if (workspaceId && workspace.id !== workspaceId) continue;
     for (const root of workspace.rootFolders) {
       const rootKey = documentPathKey(root.path);
       if (key.startsWith(`${rootKey}/`)) return { workspaceId: workspace.id, rootId: root.id, relative: path.replace(/\\/g, "/").slice(root.path.replace(/\\/g, "/").replace(/\/+$/, "").length + 1) };
@@ -78,8 +79,8 @@ function codeOwner(path: string): { workspaceId: string; rootId: string; relativ
   }
 }
 function openCode(path: string, workspaceId?: string): string {
-  const owner = codeOwner(path);
-  if (owner && (!workspaceId || owner.workspaceId === workspaceId)) {
+  const owner = codeOwner(path, workspaceId);
+  if (owner) {
     const store = useWorkspacePlatformStore.getState();
     store.setActiveWorkspace(owner.workspaceId);
     const tab = store.openFileInWorkspace(owner.workspaceId, { rootId: owner.rootId, path: owner.relative });
@@ -156,7 +157,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
     const preferences = useFileOpenPreferences.getState();
     const extension = fileExtension(input.path);
     let mode: OpenFileMode = options.mode ?? preferences.associations[extension] ?? preferences.defaultHandler;
-    if (insideWorkspace) mode = "taomni";
+    if (insideWorkspace && mode !== "workspace") mode = "taomni";
     if (options.alternate) mode = mode === "system" ? "taomni" : "system";
     const projectXml = extension === "xml" && (mode === "taomni" || mode === "taoffice") && await isProjectXml(path);
     const classified = classifyFile(input.path);
@@ -172,7 +173,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
     if (mode === "system" || (!insideWorkspace && !explicitNotepad && !supportsFileViewer(kind) && kind !== "source")) {
       return sftpOpenPath(path);
     }
-    if (mode === "workspace" && provider) mode = "taomni";
+    if (mode === "workspace" && (provider || (insideWorkspace && !codeOwner(path, options.workspaceId)))) mode = "taomni";
 
     const key = documentPathKey(path);
     const readOnlyReason = input.readOnlyReason ?? (input.source && input.source !== "local" ? "只读副本 / Read-only copy" : undefined);
@@ -237,7 +238,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         mode = "taomni";
       } else {
         removeCleanViewerTabs(path);
-        return activateCodeDocument(path) ?? openCode(path, options.workspaceId);
+        return (insideWorkspace ? undefined : activateCodeDocument(path)) ?? openCode(path, options.workspaceId);
       }
     }
     if (!insideWorkspace && !readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty && !explicitNotepad) {
