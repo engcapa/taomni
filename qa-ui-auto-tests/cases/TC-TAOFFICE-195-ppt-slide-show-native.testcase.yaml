@@ -5,7 +5,7 @@ modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [file-open, taoffice, taoffice-ppt, craft, native-boundary, ui-contract]
 fixtures: [reset_db, file_open_files, taoffice_signed_ppt]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+ui_standard: [UI-BTN-03, UI-BTN-04, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
 timeout_sec: 400
 steps:
 - open: ${cfg.app.base_url}
@@ -20,6 +20,7 @@ steps:
 - wait_for: '[data-testid="module-action-enable-taoffice-ppt"]:enabled'
 - press: {selector: '[data-testid="module-action-enable-taoffice-ppt"]', key: Enter}
 - wait_for: '[data-testid="module-action-disable-taoffice-ppt"]'
+- assert_focus_on: '[data-testid="module-action-disable-taoffice-ppt"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
@@ -45,18 +46,25 @@ steps:
 verification:
   review: reviewed
   requirements:
-  - id: native-ppt-slide-show-focus-return
-    ui_standard: [UI-BTN-03, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
-    requirement: Signed native DeckCraft starts Slide Show from Start and Current Slide, advances slides by keyboard, returns focus to the editor frame on Escape, and preserves ppt-review.pptx bytes.
-    actions: [22, 23, 25, 27, 29, 31]
-    results: [24, 26, 28, 30, 32, 33]
+  - id: module-enable-focus
+    ui_standard: [UI-BTN-04]
+    requirement: Enabling a module keeps focus on the same action after the registry refresh.
+    actions: [11]
+    results: [13]
     checkpoints:
-    - {step: 24, expectation: Starting Slide Show from Start displays Slide 1 Quarterly review.}
-    - {step: 26, expectation: ArrowRight advances Slide Show to Slide 2 Delivery appendix.}
-    - {step: 28, expectation: Escape closes Slide Show and keeps focus in the DeckCraft frame.}
-    - {step: 30, expectation: Starting Slide Show from Current Slide displays Delivery appendix.}
-    - {step: 32, expectation: Second Escape exits Slide Show and keeps focus in the DeckCraft frame.}
-    - {step: 33, expectation: Source ppt-review.pptx retains its exact SHA-256 checksum.}
+    - {step: 13, expectation: Focus stays on the updated module action.}
+  - id: native-ppt-slide-show-focus-return
+    ui_standard: [UI-BTN-03, UI-BTN-04, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-15]
+    requirement: Signed native DeckCraft starts Slide Show from Start and Current Slide, advances slides by keyboard, returns focus to the editor frame on Escape, and preserves ppt-review.pptx bytes.
+    actions: [23, 24, 26, 28, 30, 32]
+    results: [25, 27, 29, 31, 33, 34]
+    checkpoints:
+    - {step: 25, expectation: Starting Slide Show from Start displays Slide 1 Quarterly review.}
+    - {step: 27, expectation: ArrowRight advances Slide Show to Slide 2 Delivery appendix.}
+    - {step: 29, expectation: Escape closes Slide Show and keeps focus in the DeckCraft frame.}
+    - {step: 31, expectation: Starting Slide Show from Current Slide displays Delivery appendix.}
+    - {step: 33, expectation: Second Escape exits Slide Show and keeps focus in the DeckCraft frame.}
+    - {step: 34, expectation: Source ppt-review.pptx retains its exact SHA-256 checksum.}
   visual:
   - {check: "Native Slide Show slides 1 and 2", method: automated, reason: "OCR artifacts verify Quarterly review and Delivery appendix during native Slide Show playback."}
   native:

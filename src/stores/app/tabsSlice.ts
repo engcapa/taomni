@@ -55,6 +55,8 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
         tabs: nextTabs,
         activeTabId: tab.id,
         activeSideTab,
+        ...(activeSideTab === "sessions" && tab.type !== "welcome"
+          ? { sidebarCollapsed: true, sidebarCollapsedForNewTabId: tab.id } : {}),
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         // A freshly opened tab must be visible, so drop any active focus filter.
@@ -128,6 +130,8 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       return {
         tabs: next,
         activeTabId: copy.id,
+        ...(s.activeSideTab === "sessions"
+          ? { sidebarCollapsed: true, sidebarCollapsedForNewTabId: copy.id } : {}),
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         // A freshly opened tab must be visible, so drop any active focus filter.
@@ -314,7 +318,9 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
       }
       return {
         activeTabId: id,
-        ...(s.mergeToolWindowRail && tab?.type !== "welcome" ? { sidebarCollapsed: s.sidebarCollapsedByGroup[sidebarRailGroup(tab?.type)] } : {}),
+        ...(id === s.sidebarCollapsedForNewTabId ? { sidebarCollapsed: true }
+          : s.mergeToolWindowRail && tab?.type !== "welcome" ? { sidebarCollapsed: s.sidebarCollapsedByGroup[sidebarRailGroup(tab?.type)] } : {}),
+        ...(id !== s.activeTabId ? { sidebarCollapsedForNewTabId: undefined } : {}),
         activeSideTab: tab?.type === "welcome" ? "home" : s.activeSideTab === "home" || s.activeSideTab === "workspaces" || s.activeSideTab === "agents" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab) ? "sessions" : s.activeSideTab,
         recentWorkspaces: recentResult.recentWorkspaces,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,

@@ -57,7 +57,7 @@ export function ViewerShell(props: ViewerShellProps) {
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
     return <OnFirstVisit key={viewer.path} active={active}>
-      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} viewer={viewer} active={active} />
+      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} />
     </OnFirstVisit>;
   }
   if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)

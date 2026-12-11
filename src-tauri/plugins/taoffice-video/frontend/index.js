@@ -17,7 +17,7 @@ const formats = {
 };
 
 export default function MediaPlayer({ document: source, active, api }) {
-  const { locale } = i18n.useLocale();
+  const locale = (i18n.useDocumentLocale ?? (() => i18n.useLocale().locale))();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
   const mime = formats[source.extension];
   const exportFormats = Object.keys(outputFormats).filter((format) => source.copyExtensions?.includes(format));

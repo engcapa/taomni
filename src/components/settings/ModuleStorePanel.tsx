@@ -252,16 +252,17 @@ export function ModuleStorePanel({
       )}
       {catalogError && <div role="alert" data-testid="module-store-catalog-error" className="mb-3 rounded border border-ui-danger-border bg-ui-danger-surface p-2 text-ui-body text-ui-danger">{catalogError}</div>}
       {error && <div role="alert" data-testid="module-store-error" className="mb-3 rounded border border-ui-danger-border bg-ui-danger-surface p-2 text-ui-body text-ui-danger">{error}</div>}
-      {catalogLoading ? (
+      {catalogLoading && entries.length === 0 ? (
         <div data-testid="module-store-loading" className="rounded border border-dashed border-[var(--taomni-divider)] p-4 text-ui-body text-[var(--taomni-text-muted)]">{t("settings.moduleStoreLoading")}</div>
       ) : entries.length === 0 ? (
         <div data-testid="module-store-empty" className="rounded border border-dashed border-[var(--taomni-divider)] p-4 text-ui-body text-[var(--taomni-text-muted)]">{t("settings.moduleStoreEmpty")}</div>
       ) : (
-        <div data-testid="module-store-list" className="space-y-2">
+        <div data-testid="module-store-list" className="space-y-2" aria-busy={catalogLoading}>
           {entries.map((entry) => {
             const record = records[entry.slug];
             const compatible = entry.coreApiVersion === coreApiVersion;
             const isBusy = busy?.startsWith(`${entry.slug}:`) === true;
+            const enabled = record?.lifecycle === "enabled";
             return (
               <article key={entry.slug} data-testid={`module-card-${entry.slug}`} className="rounded border border-[var(--taomni-divider)] p-3">
                 <div className="flex flex-wrap items-start gap-2">
@@ -289,10 +290,14 @@ export function ModuleStorePanel({
                     <button type="button" data-testid={`module-action-install-${entry.slug}`} className="taomni-btn inline-flex h-7 items-center gap-1 px-2.5 text-ui-small" disabled={!compatible || isBusy} onClick={() => void install(entry)}>
                       {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} {t("settings.moduleStoreInstall")}
                     </button>
-                  ) : record.lifecycle === "enabled" ? (
-                    <button type="button" data-testid={`module-action-disable-${entry.slug}`} className="taomni-btn h-7 px-2.5 text-ui-small" disabled={isBusy} onClick={() => void disable(entry)}>{t("settings.moduleStoreDisable")}</button>
                   ) : record.lifecycle !== "rollback" && (
-                    <button type="button" data-testid={`module-action-enable-${entry.slug}`} className="taomni-btn h-7 px-2.5 text-ui-small" disabled={!compatible || isBusy} onClick={() => void enable(entry)}>{t("settings.moduleStoreEnable")}</button>
+                    <button type="button" data-testid={`module-action-${enabled ? "disable" : "enable"}-${entry.slug}`}
+                      className="taomni-btn inline-flex h-7 items-center gap-1 px-2.5 text-ui-small"
+                      aria-busy={isBusy || undefined} aria-disabled={isBusy || undefined} disabled={!enabled && !compatible}
+                      onClick={() => { if (!isBusy) void (enabled ? disable(entry) : enable(entry)); }}>
+                      {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                      {t(enabled ? "settings.moduleStoreDisable" : "settings.moduleStoreEnable")}
+                    </button>
                   )}
                   {record && record.lifecycle !== "uninstalled" && record.lifecycle !== "rollback" && <>
                     <button type="button" data-testid={`module-action-uninstall-${entry.slug}`} className="taomni-btn inline-flex h-7 items-center gap-1 px-2.5 text-ui-small" disabled={isBusy} onClick={() => void uninstall(entry)}><Trash2 className="h-3.5 w-3.5" /> {t("settings.moduleStoreUninstall")}</button>

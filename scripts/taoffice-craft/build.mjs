@@ -75,7 +75,7 @@ export function craftConfig(app, moduleUrl) {
           writeFileSync(join(output, "craft-editor.sandbox.html"), `<!DOCTYPE html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden}</style>
-<canvas id="${app === "pdfcraft" ? app : app + "_canvas"}" data-host="page"></canvas><script>${code}</script>`);
+<canvas id="${app === "pdfcraft" ? app : app + "_canvas"}" data-host="page" data-taoffice-embedded></canvas><script>${code}</script>`);
           cpSync(join(bindings, "editor_bg.wasm"), join(output, "craft-editor.wasm"));
           const notices = [readFileSync(join(here, "fonts/DroidSansFallback-LICENSE.txt"), "utf8")];
           const localeNotice = join(temp, "i18n-notices.txt");

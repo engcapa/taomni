@@ -147,6 +147,16 @@ export function useDocumentLanguages(): string {
   return useSyncExternalStore(subscribeDocumentLanguage, documentLanguagePreferences, () => FALLBACK_LOCALE);
 }
 
+/** TaOffice chrome supports the same two dictionaries as the shell. The
+ * editor canvas can use the full ordered list in useDocumentLanguages. */
+export function useDocumentLocale(): LocaleCode {
+  for (const language of useDocumentLanguages().split(",")) {
+    if (/^zh(?:[-_]|$)/i.test(language)) return "zh-CN";
+    if (/^en(?:[-_]|$)/i.test(language)) return "en";
+  }
+  return FALLBACK_LOCALE;
+}
+
 function normalizeLocale(value: unknown): LocaleCode {
   if (typeof value !== "string") return FALLBACK_LOCALE;
   if (value in dictionaries) return value as LocaleCode;

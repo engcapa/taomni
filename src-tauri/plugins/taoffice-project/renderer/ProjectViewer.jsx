@@ -23,7 +23,7 @@ const dateLabel = (value) => value?.slice(0, 10) ?? "—";
 const extentLabel = (value) => new Date(value).toISOString().slice(0, 10);
 
 export default function ProjectViewer({ document: source, active, api }) {
-  const { locale } = i18n.useLocale();
+  const locale = (i18n.useDocumentLocale ?? (() => i18n.useLocale().locale))();
   const label = (zh, en) => locale === "zh-CN" ? zh : en;
   const [state, setState] = useState(null);
   const [retry, setRetry] = useState(0);

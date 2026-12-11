@@ -1,0 +1,68 @@
+id: TC-FILE-OPEN-053
+title: Workspace tree files open in workspace tabs and coexist with standalone Excel
+description: Open and recover a worksheet in Workspace alongside text and Markdown tabs, then open the same worksheet through Explorer.
+modes: [native]
+covers: [F-FILEOPEN-1, F-WS-2, F-EXPLORER-1]
+tags: [file-open, taoffice-excel, workspace, ui-contract]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-SRF-01, UI-TAB-03]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-workspace-office
+- seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}', method: paste}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 60}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="quarterly.xlsx"]'
+- wait_for: {selector: '[data-testid="workspace-main-panel"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- assert_visible: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"][data-active="true"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="quarterly.xlsx"]'
+- assert_count: {selector: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"]', equal: 1}
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="notes.txt"]'
+- assert_text: {selector: '[data-testid="workspace-file-editor"] .cm-content', contains: File open original}
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="live.md"]'
+- assert_visible: '[data-testid="workspace-tab"][data-tab-title="live.md"][data-active="true"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="document-readonly"]:visible'
+- click: '[data-testid="nav-mode-workspaces"]'
+- click: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"]'
+- assert_visible: '[data-testid="workspace-main-panel"] [data-testid="taoffice-craft"][data-phase="ready"]'
+- assert_not_visible: '[data-testid="workspace-main-panel"] [data-testid="document-readonly"]'
+- assert_localstorage: {key: taomni.platformWorkspaces.v1, contains: quarterly.xlsx}
+- reload_window: null
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: {selector: '[data-testid="workspace-main-panel"] [data-testid="taoffice-craft"][data-phase="ready"]', timeout_sec: 100}
+- assert_visible: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"][data-active="true"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: workspace-file-tab-ownership
+    ui_standard: [UI-SRF-01, UI-TAB-03]
+    requirement: The workspace retains one worksheet tab alongside ordinary file tabs. Explorer opens a standalone view and editing stays with the original owner. Reload restores the workspace tab.
+    actions: [16, 19, 21, 23, 25, 30, 32, 33, 37, 38]
+    results: [17, 18, 20, 22, 24, 31, 34, 35, 36, 39, 40, 41]
+    checkpoints:
+    - {step: 40, expectation: The ready worksheet owns an active Workspace tab.}
+    - {step: 20, expectation: A repeat double-click activates the same worksheet tab.}
+    - {step: 31, expectation: Explorer opens a read-only view in standalone Excel.}
+    - {step: 41, expectation: Reload restores the workspace without runtime errors.}
+  visual:
+  - {check: Document is rendered inside the active tab, method: automated, reason: The visible editor reaches its ready state and owns the active tab.}
+  native:
+  - {check: Signed Excel opens through the desktop Workspace, method: automated, reason: The case installs the signed module and opens the actual file.}

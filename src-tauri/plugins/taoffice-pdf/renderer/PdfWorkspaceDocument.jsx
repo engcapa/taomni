@@ -33,7 +33,7 @@ function PdfNotice({ kind, title, detail, retry, retryLabel, dismiss, label }) {
 }
 
 export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true, recoveryOpen = false, workspaceDocuments }) {
-  const { locale } = i18n.useLocale();
+  const locale = (i18n.useDocumentLocale ?? (() => i18n.useLocale().locale))();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const label = (chinese, english) => locale === "zh-CN" ? chinese : english;
   const handle = React.useRef(null);

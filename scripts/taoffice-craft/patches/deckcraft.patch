@@ -159,21 +159,37 @@ index a844af1..6cf10ef 100644
 +    Ok(())
 +}
 diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
-index 1a6dc0a..550d028 100644
+index 1a6dc0a..dcd1751 100644
 --- a/apps/deckcraft-web/src/web.rs
 +++ b/apps/deckcraft-web/src/web.rs
-@@ -90,6 +90,10 @@ pub fn start() {
+@@ -44,6 +44,7 @@ pub fn start() {
+             log::warn!("?host=parent needs a framing page on the same origin; saves download instead");
+         }
+         let app_bridge = bridge.clone();
++        let taoffice = canvas.has_attribute("data-taoffice-embedded");
+         let mut options = eframe::WebOptions::default();
+         if query_has("webgl")
+             && let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup
+@@ -90,7 +91,17 @@ pub fn start() {
                          bridge.listen(cc.egui_ctx.clone());
                      }
                      let mut app = SlideApp::new(&cc.egui_ctx, platform).map_err(|error| std::io::Error::other(error.to_string()))?;
+-                    app.services.presenter = crate::presenter::opener(&cc.egui_ctx);
 +                    app.services.choose_document = Some(choose_taoffice_document);
 +                    if let Some(bridge) = &app_bridge {
 +                        bridge.configure_taoffice(&mut app);
 +                    }
-                     app.services.presenter = crate::presenter::opener(&cc.egui_ctx);
++                    if taoffice {
++                        // The sandbox only provides the slide canvas and cannot open a presenter window.
++                        app.services.presenter = None;
++                        app.services.displays = Some(Box::new(|| Some(1)));
++                    } else {
++                        app.services.presenter = crate::presenter::opener(&cc.egui_ctx);
++                    }
                      // In host mode the parent sends the presentation to edit; no sample meanwhile.
                      if app_bridge.is_some() {
-@@ -215,3 +219,28 @@ impl eframe::App for WebShell {
+                         if let Err(e) = app.start_for_host() {
+@@ -215,3 +226,28 @@ impl eframe::App for WebShell {
          self.app.ui(ui);
      }
  }

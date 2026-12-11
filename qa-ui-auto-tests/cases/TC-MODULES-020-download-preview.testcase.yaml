@@ -15,6 +15,7 @@ modes:
 fixtures:
 - reset_db
 - module_download_preview
+ui_standard: [UI-A11Y-03]
 timeout_sec: 90
 steps:
 - open: ${cfg.app.base_url}
@@ -29,12 +30,12 @@ steps:
     contains: connection settings could not be read
 - click: '[data-testid="module-network-retry"]'
 - wait_for: '[data-testid="module-network-mode"]'
-- wait_for: '[data-testid="module-download-task"][data-download-id="preview-known"]'
+- wait_for: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"][aria-label="taoffice-excel"]'
 - assert_text:
-    selector: '[data-testid="module-download-task"][data-download-id="preview-known"] [data-testid="module-download-bytes"]'
+    selector: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] [data-testid="module-download-bytes"]'
     contains: 4.0 KiB / 8.0 KiB · 50.0%
 - assert_attribute:
-    selector: '[data-testid="module-download-task"][data-download-id="preview-known"] [data-testid="module-download-progress"]'
+    selector: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] [data-testid="module-download-progress"]'
     name: value
     equals: '50'
 - assert_count:
@@ -54,23 +55,23 @@ steps:
 - fill:
     selector: '[data-testid="settings-search-input"]'
     value: module store
-- wait_for: '[data-testid="module-download-task"][data-download-id="preview-known"][data-phase="downloading"] [data-testid="module-download-phase"]'
-- click: '[data-testid="module-download-task"][data-download-id="preview-known"] [data-testid="module-download-cancel"]'
-- wait_for: '[data-testid="module-download-task"][data-download-id="preview-known"][data-phase="cancelled"][data-downloaded="4096"]'
-- click: '[data-testid="module-download-task"][data-download-id="preview-known"] [data-testid="module-download-resume"]'
-- wait_for: '[data-testid="module-download-task"][data-download-id="preview-known"][data-phase="completed"][data-downloaded="8192"]'
+- wait_for: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"][data-phase="downloading"] [data-testid="module-download-phase"]'
+- click: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] [data-testid="module-download-cancel"]'
+- wait_for: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"][data-phase="cancelled"][data-downloaded="4096"]'
+- click: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] [data-testid="module-download-resume"]'
+- wait_for: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"][data-phase="completed"][data-downloaded="8192"][aria-label="taoffice-excel"]'
 - assert_text:
-    selector: '[data-testid="module-download-task"][data-download-id="preview-known"] [data-testid="module-download-bytes"]'
+    selector: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] [data-testid="module-download-bytes"]'
     contains: 100.0%
 - assert_count:
-    selector: '[data-testid="module-download-task"][data-download-id="preview-known"] [data-testid="module-download-cancel"]'
+    selector: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] [data-testid="module-download-cancel"]'
     equal: 0
 - click: '[data-testid="module-download-task"][data-download-id="preview-unknown"] [data-testid="module-download-resume"]'
 - wait_for: '[data-testid="module-download-task"][data-download-id="preview-unknown"][data-phase="completed"]'
 - assert_count:
     selector: '[data-testid="module-download-task"][data-download-id="preview-unknown"] [data-testid="module-download-error"]'
     equal: 0
-- click: '[data-testid="module-download-task"][data-download-id="preview-known"] [data-testid="module-download-forget"]'
+- click: '[data-testid="module-download-task"][data-download-id="module-taoffice-excel-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] [data-testid="module-download-forget"]'
 - click: '[data-testid="module-download-task"][data-download-id="preview-unknown"] [data-testid="module-download-forget"]'
 - wait_for: '[data-testid="module-downloads-empty"]'
 - assert_count:
@@ -82,6 +83,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-A11Y-03]
     requirement: Progress distinguishes known and unknown totals and exposes actionable errors.
     actions:
     - 3

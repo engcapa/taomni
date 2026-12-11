@@ -5,7 +5,7 @@ import { useModuleDownloadStore } from "../../stores/moduleDownloadStore";
 import { ModuleDownloads } from "./ModuleDownloads";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), cancel: vi.fn(), resume: vi.fn(), forget: vi.fn() }));
-vi.mock("../../lib/ipc/plugin", () => ({ listPluginDownloads: mocks.list, cancelPluginDownload: mocks.cancel, resumePluginDownload: mocks.resume, forgetPluginDownload: mocks.forget }));
+vi.mock("../../lib/ipc/plugin", async (original) => ({ ...await original<typeof import("../../lib/ipc/plugin")>(), listPluginDownloads: mocks.list, cancelPluginDownload: mocks.cancel, resumePluginDownload: mocks.resume, forgetPluginDownload: mocks.forget }));
 const task = { id: "hello", completedPath: "/modules/hello.pkg", progress: { revision: 3, phase: "downloading" as const, downloaded: 4096, total: 8192 } };
 
 describe("ModuleDownloads", () => {

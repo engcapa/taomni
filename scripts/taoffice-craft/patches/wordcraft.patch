@@ -132,7 +132,7 @@ index 5977fd8..d5e9b34 100644
  /// file. A host's file is untrusted input: an oversized one is refused before it is copied into
  /// the app's memory (the data's own length, not the host's claim). The crate has cleaned the name
 diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
-index b6f765d..01b9559 100644
+index b6f765d..f9dbdf3 100644
 --- a/apps/wordcraft-web/src/web.rs
 +++ b/apps/wordcraft-web/src/web.rs
 @@ -3,6 +3,7 @@
@@ -143,7 +143,15 @@ index b6f765d..01b9559 100644
  
  use wasm_bindgen::JsCast as _;
  use wordcraft_engine::Session;
-@@ -69,13 +70,18 @@ pub fn start() {
+@@ -35,6 +36,7 @@ pub fn start() {
+         // on the canvas (`host`). The host guards leaving the page, so this one doesn't.
+         let bridge = crate::host::Bridge::detect(&canvas);
+         let app_bridge = bridge.clone();
++        let taoffice = canvas.has_attribute("data-taoffice-embedded");
+         let dirty = Rc::new(Cell::new(false));
+         let saves = AsyncSaves::default();
+         if bridge.is_none()
+@@ -69,13 +71,18 @@ pub fn start() {
                      // In host mode the parent sends the document to edit; no sample meanwhile.
                      let sample = app_bridge.is_none() && query().contains("sample");
                      let doc = if sample { wordcraft_engine::sample::sample_document() } else { wordcraft_engine::blank_document(&region) };
@@ -163,7 +171,16 @@ index b6f765d..01b9559 100644
                      let control = crate::api::install(cc.egui_ctx.clone());
                      let mut app = WordApp::new(session, services).with_control(control);
                      // Pasted pictures wait apart from dropped files: the app inserts one only when the page is the edit target (#1349).
-@@ -261,6 +267,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
+@@ -93,7 +100,7 @@ pub fn start() {
+                     }
+                     let mut prefs = crate::prefs::PrefsSync::new(stored);
+                     // No document to show: start on File › Home, as the desktop app does (#766).
+-                    if !sample {
++                    if !sample && !taoffice {
+                         app.start_screen();
+                     }
+                     // The host's name for the user signs this visit's work, but isn't stored as the
+@@ -261,6 +268,9 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
      let font_messages = messages.clone();
      Services {
          open_async: Some(Box::new(move |purpose: &str| {
@@ -173,7 +190,7 @@ index b6f765d..01b9559 100644
              let inbox = open_inbox.clone();
              let ctx = ctx.clone();
              let dialog = if purpose == "picture" {
-@@ -671,3 +680,28 @@ fn mime_for(name: &str) -> &'static str {
+@@ -671,3 +681,28 @@ fn mime_for(name: &str) -> &'static str {
          _ => "application/octet-stream",
      }
  }

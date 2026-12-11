@@ -95,6 +95,8 @@ TC-FILE-OPEN-003: []
 TC-FILE-OPEN-004: []
 TC-FILE-OPEN-005: []
 TC-FILE-OPEN-006: []
+TC-FILE-OPEN-052: []
+TC-FILE-OPEN-053: []
 # Explorer cases own isolated input/byte fixtures and do not depend on another case's state.
 TC-TAO-HOME-001: []
 TC-TAO-HOME-002: []

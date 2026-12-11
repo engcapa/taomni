@@ -40,7 +40,7 @@ export function craftViewer(editor) {
 }
 
 function CraftDocument({ source, editor, active = true, api, workspaceDocuments }) {
-  const { locale } = i18n.useLocale();
+  const locale = (i18n.useDocumentLocale ?? (() => i18n.useLocale().locale))();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const preferredLanguages = useRef(languages);
   preferredLanguages.current = languages;

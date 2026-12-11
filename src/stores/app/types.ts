@@ -146,6 +146,7 @@ export interface AppState {
   mergeToolWindowRail: boolean;
   /** Sidebar collapsed state remembered per tab group (see sidebarRailPolicy). */
   sidebarCollapsedByGroup: SidebarCollapsedByGroup;
+  sidebarCollapsedForNewTabId?: string;
   activeSideTab: SideTab;
   /** Bottom-left floating MFA authenticator window (v6.1 AC-04). */
   floatingMfa: FloatingMfaWindowState;
