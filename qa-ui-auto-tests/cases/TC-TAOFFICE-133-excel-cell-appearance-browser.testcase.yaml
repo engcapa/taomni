@@ -182,11 +182,6 @@ steps:
     cell: C2
     style:
       font.size: 14
-- click:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-    position:
-      x: 80
-      y: 210
 - press: F10
 - wait: 1
 - press: h
@@ -196,11 +191,6 @@ steps:
     cell: C2
     style:
       font.bold: true
-- click:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-    position:
-      x: 80
-      y: 210
 - press: F10
 - wait: 1
 - press: h
@@ -210,11 +200,6 @@ steps:
     cell: C2
     style:
       font.bold: false
-- click:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-    position:
-      x: 80
-      y: 210
 - press: F10
 - wait: 1
 - press: h
@@ -224,11 +209,6 @@ steps:
     cell: C2
     style:
       font.bold: true
-- click:
-    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-    position:
-      x: 80
-      y: 210
 - press: F10
 - wait: 1
 - press: h
@@ -421,59 +401,55 @@ verification:
     - 90
     - 91
     - 92
-    - 94
-    - 101
-    - 108
-    - 115
+    - 118
+    - 120
     - 122
+    - 123
     - 124
-    - 126
     - 127
     - 128
+    - 129
     - 131
     - 132
     - 133
-    - 135
-    - 136
     - 137
-    - 141
-    - 142
-    - 143
+    - 138
+    - 139
     checkpoints:
     - step: 93
       expectation: The font size dropdown sets 14pt on C2.
-    - step: 100
+    - step: 99
       expectation: Bold toggles on.
-    - step: 107
+    - step: 105
       expectation: Bold toggles back off.
-    - step: 114
+    - step: 111
       expectation: Bold toggles on again.
-    - step: 121
+    - step: 117
       expectation: Italic toggles on.
-    - step: 123
+    - step: 119
       expectation: Strikethrough toggles on.
-    - step: 125
+    - step: 121
       expectation: Undo removes only the strikethrough.
-    - step: 130
+    - step: 126
       expectation: Wrap Text turns on.
-    - step: 134
+    - step: 130
       expectation: Underline turns on.
-    - step: 140
+    - step: 136
       expectation: Top Align sets vertical top.
-    - step: 145
+    - step: 141
       expectation: Middle Align sets vertical center.
     results:
     - 93
-    - 100
-    - 107
-    - 114
+    - 99
+    - 105
+    - 111
+    - 117
+    - 119
     - 121
-    - 123
-    - 125
+    - 126
     - 130
-    - 134
-    - 140
-    - 145
+    - 136
+    - 141
   - id: selected-range-borders
     ui_standard:
     - UI-BTN-08
@@ -482,38 +458,38 @@ verification:
     - UI-MNU-02
     requirement: The Borders menu applies the All Borders preset to the complete worksheet selection as one undoable edit.
     actions:
+    - 147
+    - 148
+    - 150
     - 151
     - 152
-    - 154
-    - 155
+    - 153
     - 156
-    - 157
-    - 160
     checkpoints:
-    - step: 153
+    - step: 149
       expectation: Shift+arrow selects B2:C3.
-    - step: 158
+    - step: 154
       expectation: All Borders draws the B2 edges.
-    - step: 159
+    - step: 155
       expectation: All Borders draws the C3 bottom edge.
-    - step: 161
+    - step: 157
       expectation: One undo removes the whole border edit.
     results:
-    - 153
-    - 158
-    - 159
-    - 161
+    - 149
+    - 154
+    - 155
+    - 157
   - id: saved-appearance
     ui_standard:
     - UI-KEY-02
     requirement: The regular save workflow persists the formatted workbook without touching the original file.
     actions:
-    - 162
+    - 158
     checkpoints:
-    - step: 163
+    - step: 159
       expectation: Save Copy exports the styles and worksheet with the applied formatting.
     results:
-    - 163
+    - 159
   visual:
   - check: Formatted range appearance
     method: automated
