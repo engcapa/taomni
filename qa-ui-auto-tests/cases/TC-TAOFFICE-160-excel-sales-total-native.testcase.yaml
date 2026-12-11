@@ -1,134 +1,426 @@
 id: TC-TAOFFICE-160
 title: Calculate a quarterly sales total in the Microsoft sales workbook with GridCraft
 description: Edit a quarter on the Output worksheet, calculate and format its total, paste a sales block, run keyboard clipboard operations, insert and rename a worksheet, merge a heading, and read back the saved copy.
-modes: [native]
-native_platforms: [Linux, Windows, macOS]
-covers: [F-FILEOPEN-1, F-Modules-1]
-tags: [taoffice, taoffice-excel, native-boundary, craft]
-fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-KEY-02, UI-KEY-04]
+modes:
+- native
+native_platforms:
+- Linux
+- Windows
+- macOS
+covers:
+- F-FILEOPEN-1
+- F-Modules-1
+tags:
+- taoffice
+- taoffice-excel
+- native-boundary
+- craft
+fixtures:
+- reset_db
+- file_open_files
+- taoffice_signed_excel
+ui_standard:
+- UI-KEY-02
+- UI-KEY-04
 timeout_sec: 600
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
-- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
-- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
-- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
-- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: module store
+- fill:
+    selector: '[data-testid="module-offline-archive"]'
+    value: ${fixture.excel_archive}
+- fill:
+    selector: '[data-testid="module-offline-signature"]'
+    value: ${fixture.excel_signature}
+    method: paste
+- press:
+    selector: '[data-testid="module-offline-submit"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="module-offline-install"][data-phase="completed"]'
+    timeout_sec: 120
 - wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
-- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- press:
+    selector: '[data-testid="module-action-enable-taoffice-excel"]'
+    key: Enter
 - wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
-- press: {selector: '[data-testid="explorer-address"]', key: Enter}
-- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]', timeout_sec: 30}
+- press:
+    selector: '[data-testid="explorer-tab"][data-active="true"]'
+    key: Control+l
+    macos_key: Meta+l
+- fill:
+    selector: '[data-testid="explorer-address"]'
+    value: ${fixture.file_open_root}
+- press:
+    selector: '[data-testid="explorer-address"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
+    timeout_sec: 30
 - dblclick: '[data-testid="explorer-file-row"][data-name="SalesTemplate.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 80, y: 210}
-- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- wait_for:
+    selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+    timeout_sec: 75
+- craft_canvas_point:
+    x: 80
+    y: 210
+- craft_canvas_keys:
+    keys:
+    - Control+PageDown
+    macos_keys:
+    - Meta+PageDown
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: C5
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['5', '0', '1', '7', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - '5'
+    - '0'
+    - '1'
+    - '7'
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: G5
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [F2]}
-- craft_canvas_keys: {keys: ['=', 'Shift+S', 'Shift+U', 'Shift+M', '(', 'Shift+C', '5', ':', 'Shift+D', '5', ')', Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - F2
+- craft_canvas_keys:
+    keys:
+    - '='
+    - Shift+S
+    - Shift+U
+    - Shift+M
+    - (
+    - Shift+C
+    - '5'
+    - ':'
+    - Shift+D
+    - '5'
+    - )
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: G5
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+b], macos_keys: [Meta+b]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+b
+    macos_keys:
+    - Meta+b
 - screenshot: sales-total.png
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: C5
-- craft_canvas_keys: {keys: [Enter]}
-- host_clipboard: {action: set, kind: text, text: "5100\t7200\n405\t330"}
-- craft_canvas_keys: {keys: [Control+v], macos_keys: [Meta+v]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- host_clipboard:
+    action: set
+    kind: text
+    text: "5100\t7200\n405\t330"
+- craft_canvas_keys:
+    keys:
+    - Control+v
+    macos_keys:
+    - Meta+v
 - screenshot: sales-block-pasted.png
-- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
+- craft_canvas_keys:
+    keys:
+    - Control+z
+    macos_keys:
+    - Meta+z
 - screenshot: sales-block-undo.png
-- craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Control+y
+    macos_keys:
+    - Meta+Shift+z
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: C5
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Shift+ArrowRight]}
-- craft_canvas_keys: {keys: [Control+c], macos_keys: [Meta+c]}
-- craft_canvas_keys: {keys: [ArrowDown, ArrowDown, ArrowDown, ArrowDown, ArrowDown, ArrowDown]}
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Shift+ArrowRight
+- craft_canvas_keys:
+    keys:
+    - Control+c
+    macos_keys:
+    - Meta+c
+- craft_canvas_keys:
+    keys:
+    - ArrowDown
+    - ArrowDown
+    - ArrowDown
+    - ArrowDown
+    - ArrowDown
+    - ArrowDown
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: C11
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+x], macos_keys: [Meta+x]}
-- craft_canvas_keys: {keys: [ArrowRight, ArrowRight]}
-- craft_canvas_keys: {keys: [Enter]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Control+x
+    macos_keys:
+    - Meta+x
+- craft_canvas_keys:
+    keys:
+    - ArrowRight
+    - ArrowRight
+- craft_canvas_keys:
+    keys:
+    - Enter
 - screenshot: sales-cell-moved.png
-- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Control+z
+    macos_keys:
+    - Meta+z
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: C5
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Delete]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Delete
 - screenshot: sales-c5-cleared.png
-- craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Control+z
+    macos_keys:
+    - Meta+z
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: D11
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Delete]}
-- craft_canvas_keys: {keys: [Shift+F11]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Delete
+- craft_canvas_keys:
+    keys:
+    - Shift+F11
 - screenshot: sales-new-sheet.png
-- craft_canvas_point: {x: 281, y: 662, action: double}
+- craft_canvas_point:
+    x: 281
+    y: -32
+    action: double
 - screenshot: sales-rename.png
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
-- craft_canvas_keys: {keys: ['Shift+S', 'u', 'm', 'm', 'a', 'r', 'y', Enter]}
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
+- craft_canvas_keys:
+    keys:
+    - Shift+S
+    - u
+    - m
+    - m
+    - a
+    - r
+    - y
+    - Enter
 - screenshot: sales-renamed.png
-- craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
-- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
+- craft_canvas_keys:
+    keys:
+    - Control+g
+    macos_keys:
+    - Meta+g
+- craft_canvas_keys:
+    keys:
+    - Control+a
+    macos_keys:
+    - Meta+a
 - craft_canvas_paste: B3
-- craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Shift+ArrowRight]}
-- craft_canvas_keys: {keys: [F10, h, m, m]}
+- craft_canvas_keys:
+    keys:
+    - Enter
+- craft_canvas_keys:
+    keys:
+    - Shift+ArrowRight
+- wait: 1
+- craft_canvas_keys:
+    keys:
+    - Escape
+- craft_canvas_keys:
+    keys:
+    - F10
+    - h
+    - m
+    - m
 - screenshot: sales-merged-heading.png
 - craft_save: shortcut
-- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/sales-total.xlsx'}
-- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 35}
+- native_file_dialog:
+    kind: save
+    action: choose
+    path: ${fixture.file_open_root}/sales-total.xlsx
+- wait_for:
+    selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"] iframe'
+    timeout_sec: 35
 - assert_office_package:
     file: sales-total.xlsx
     attributes:
-    - {part: xl/workbook.xml, xpath: './x:sheets/x:sheet[3]', name: name, value: Summary}
-    - {part: xl/worksheets/sheet3.xml, xpath: './/x:mergeCell', name: ref, value: 'B3:C3'}
+    - part: xl/workbook.xml
+      xpath: ./x:sheets/x:sheet[3]
+      name: name
+      value: Summary
+    - part: xl/worksheets/sheet3.xml
+      xpath: .//x:mergeCell
+      name: ref
+      value: B3:C3
     xml:
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C5"]/x:v', values: ['5100']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D5"]/x:v', values: ['7200']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C6"]/x:v', values: ['405']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D6"]/x:v', values: ['330']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:f', values: ['SUM(C5:D5)']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="G5"]/x:v', values: ['12300']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="C11"]/x:v', values: ['5100']}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="E11"]/x:v', values: []}
-    - {part: xl/worksheets/sheet2.xml, xpath: './/x:c[@r="D11"]/x:v', values: []}
-- assert_file_open_bytes: {path: '${fixture.file_open_root}/SalesTemplate.xlsx', sha256: '${fixture.taoffice_sales_template_sha}'}
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="C5"]/x:v
+      values:
+      - '5100'
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="D5"]/x:v
+      values:
+      - '7200'
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="C6"]/x:v
+      values:
+      - '405'
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="D6"]/x:v
+      values:
+      - '330'
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="G5"]/x:f
+      values:
+      - SUM(C5:D5)
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="G5"]/x:v
+      values:
+      - '12300'
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="C11"]/x:v
+      values:
+      - '5100'
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="E11"]/x:v
+      values: []
+    - part: xl/worksheets/sheet2.xml
+      xpath: .//x:c[@r="D11"]/x:v
+      values: []
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/SalesTemplate.xlsx
+    sha256: ${fixture.taoffice_sales_template_sha}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
+- wait_for:
+    selector: '[data-testid="taoffice-craft"] iframe'
+    state: detached
 - click: '[data-testid="side-tab-explorer"]'
-- wait_for: {selector: '[data-testid="explorer-file-row"][data-name="sales-total.xlsx"]', timeout_sec: 30}
+- wait_for:
+    selector: '[data-testid="explorer-file-row"][data-name="sales-total.xlsx"]'
+    timeout_sec: 30
 - dblclick: '[data-testid="explorer-file-row"][data-name="sales-total.xlsx"]'
-- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- craft_canvas_point: {x: 80, y: 210}
-- craft_canvas_keys: {keys: [Control+PageDown], macos_keys: [Meta+PageDown]}
+- wait_for:
+    selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe'
+    timeout_sec: 75
+- craft_canvas_point:
+    x: 80
+    y: 210
+- craft_canvas_keys:
+    keys:
+    - Control+PageDown
+    macos_keys:
+    - Meta+PageDown
 - screenshot: sales-reopened-total.png
 - screenshot: sales-reopened.png
 - assert_no_runtime_errors: null
@@ -136,14 +428,28 @@ verification:
   review: reviewed
   requirements:
   - id: excel-sales-total
-    ui_standard: [UI-KEY-02, UI-KEY-04]
+    ui_standard:
+    - UI-KEY-02
+    - UI-KEY-04
     requirement: Edit a quarter on the Output worksheet, calculate and bold its SUM total, paste a two-by-two sales block from the system clipboard with undo and redo, run keyboard copy, cut, paste and clear operations, then independently read the saved workbook.
-    actions: [18, 24, 30, 44]
+    actions:
+    - 18
+    - 24
+    - 30
+    - 44
     checkpoints:
-    - {step: 97, expectation: "The saved copy carries the pasted block values, the SUM formula with result 12300, the restored C11 value, and empty E11 and D11."}
-    - {step: 98, expectation: The original SalesTemplate bytes remain intact after saving the copy.}
-    results: [97, 98]
+    - step: 99
+      expectation: The saved copy carries the pasted block values, the SUM formula with result 12300, the restored C11 value, and empty E11 and D11.
+    - step: 100
+      expectation: The original SalesTemplate bytes remain intact after saving the copy.
+    results:
+    - 99
+    - 100
   native:
-  - {check: Saved copy readback, method: automated, reason: The XLSX is read back from disk and reopened after the sales edits.}
+  - check: Saved copy readback
+    method: automated
+    reason: The XLSX is read back from disk and reopened after the sales edits.
   visual:
-  - {check: Sales total and clipboard operations, method: automated, reason: "The retained screenshots show the total, the pasted block, the moved cell and the cleared cell before saving."}
+  - check: Sales total and clipboard operations
+    method: automated
+    reason: The retained screenshots show the total, the pasted block, the moved cell and the cleared cell before saving.

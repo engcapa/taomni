@@ -94,7 +94,7 @@ steps:
 - type: Totals!C2
 - press: Enter
 - assert_gridcraft_state: {active_cell: C2}
-- press: {key: F10, delay_ms: 400}
+- press: F10
 - press: h
 - press: f
 - press: s
@@ -103,34 +103,42 @@ steps:
 - press: Enter
 - wait: 1
 - assert_gridcraft_cell: {cell: C2, style: {font.size: 14}}
-- press: {key: Control+b, macos_key: Meta+b, delay_ms: 500}
+- press: F10
+- press: h
+- press: '1'
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
-- press: {key: Control+b, macos_key: Meta+b, delay_ms: 500}
+- press: F10
+- press: h
+- press: '1'
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: false}}
-- press: {key: Control+b, macos_key: Meta+b, delay_ms: 500}
+- press: F10
+- press: h
+- press: '1'
 - assert_gridcraft_cell: {cell: C2, style: {font.bold: true}}
-- press: {key: Control+i, macos_key: Meta+i, delay_ms: 500}
+- press: F10
+- press: h
+- press: '2'
 - assert_gridcraft_cell: {cell: C2, style: {font.italic: true}}
 - press: {key: Control+5, macos_key: Meta+5}
 - assert_gridcraft_cell: {cell: C2, style: {font.strike: true}}
 - press: {key: Control+z, macos_key: Meta+z}
 - assert_gridcraft_cell: {cell: C2, style: {font.strike: false}}
-- press: {key: F10, delay_ms: 400}
+- press: F10
 - press: h
 - press: w
 - press: w
 - assert_gridcraft_cell: {cell: C2, style: {align.wrap: true}}
-- press: {key: F10, delay_ms: 400}
+- press: F10
 - press: h
 - press: '3'
 - assert_gridcraft_cell: {cell: C2, style: {font.underline: Single}}
 - screenshot: excel-cell-appearance.png
-- press: {key: F10, delay_ms: 400}
+- press: F10
 - press: h
 - press: a
 - press: t
 - assert_gridcraft_cell: {cell: C2, style: {align.v: Top}}
-- press: {key: F10, delay_ms: 400}
+- press: F10
 - press: h
 - press: a
 - press: m
@@ -143,7 +151,7 @@ steps:
 - press: Shift+ArrowRight
 - press: Shift+ArrowDown
 - assert_gridcraft_state: {selection: B2:C3}
-- press: {key: F10, delay_ms: 400}
+- press: F10
 - press: h
 - press: b
 - press: a
@@ -180,37 +188,37 @@ verification:
   - id: font-and-toggles
     ui_standard: [UI-FOC-02, UI-KEY-03, UI-KEY-05, UI-KEY-06, UI-LST-05]
     requirement: Font size, bold, italic, strikethrough, wrap and underline toggles apply to the focused cell, and vertical alignment follows the Home commands.
-    actions: [85, 86, 87, 88, 90, 91, 92, 94, 96, 98, 100, 102, 104, 106, 107, 108, 111, 112, 113, 115, 116, 117, 121, 122, 123]
+    actions: [85, 86, 87, 88, 90, 91, 92, 94, 95, 96, 98, 99, 100, 102, 103, 104, 106, 107, 108, 109, 110, 114, 115, 116, 117, 119, 120, 121, 123, 124, 125, 126, 127, 129, 130, 131, 132]
     checkpoints:
     - {step: 93, expectation: The font size dropdown sets 14pt on C2.}
-    - {step: 95, expectation: Bold toggles on.}
-    - {step: 97, expectation: Bold toggles back off.}
-    - {step: 99, expectation: Bold toggles on again.}
-    - {step: 101, expectation: Italic toggles on.}
-    - {step: 103, expectation: Strikethrough toggles on.}
-    - {step: 105, expectation: Undo removes only the strikethrough.}
-    - {step: 110, expectation: Wrap Text turns on.}
-    - {step: 114, expectation: Underline turns on.}
-    - {step: 120, expectation: Top Align sets vertical top.}
-    - {step: 125, expectation: Middle Align sets vertical center.}
-    results: [93, 95, 97, 99, 101, 103, 105, 110, 114, 120, 125]
+    - {step: 97, expectation: Bold toggles on.}
+    - {step: 101, expectation: Bold toggles back off.}
+    - {step: 105, expectation: Bold toggles on again.}
+    - {step: 109, expectation: Italic toggles on.}
+    - {step: 111, expectation: Strikethrough toggles on.}
+    - {step: 113, expectation: Undo removes only the strikethrough.}
+    - {step: 118, expectation: Wrap Text turns on.}
+    - {step: 122, expectation: Underline turns on.}
+    - {step: 128, expectation: Top Align sets vertical top.}
+    - {step: 133, expectation: Middle Align sets vertical center.}
+    results: [93, 97, 101, 105, 109, 111, 113, 118, 122, 128, 133]
   - id: selected-range-borders
     ui_standard: [UI-BTN-08, UI-FOC-02, UI-MNU-01, UI-MNU-02]
     requirement: The Borders menu applies the All Borders preset to the complete worksheet selection as one undoable edit.
-    actions: [131, 132, 134, 135, 136, 137, 140]
+    actions: [139, 140, 142, 143, 144, 145, 148]
     checkpoints:
-    - {step: 133, expectation: Shift+arrow selects B2:C3.}
-    - {step: 138, expectation: All Borders draws the B2 edges.}
-    - {step: 139, expectation: All Borders draws the C3 bottom edge.}
-    - {step: 141, expectation: One undo removes the whole border edit.}
-    results: [133, 138, 139, 141]
+    - {step: 141, expectation: Shift+arrow selects B2:C3.}
+    - {step: 146, expectation: All Borders draws the B2 edges.}
+    - {step: 147, expectation: All Borders draws the C3 bottom edge.}
+    - {step: 149, expectation: One undo removes the whole border edit.}
+    results: [141, 146, 147, 149]
   - id: saved-appearance
     ui_standard: [UI-KEY-02]
     requirement: The regular save workflow persists the formatted workbook without touching the original file.
-    actions: [142]
+    actions: [150]
     checkpoints:
-    - {step: 143, expectation: Save Copy exports the styles and worksheet with the applied formatting.}
-    results: [143]
+    - {step: 151, expectation: Save Copy exports the styles and worksheet with the applied formatting.}
+    results: [151]
   visual:
   - {check: Formatted range appearance, method: automated, reason: "Cell style assertions read alignment, fill, font and border attributes per cell without screenshot OCR."}
   native:

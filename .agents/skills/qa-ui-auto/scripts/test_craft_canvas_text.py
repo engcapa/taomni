@@ -235,7 +235,9 @@ class MacosKeycodeCoverageTests(unittest.TestCase):
         script = (Path(__file__).resolve().parent / "qa_ui_auto" / "html_preview_macos.js").read_text(encoding="utf-8")
         match = re.search(r"const codes\s*=\s*\{([^}]+)\}", script)
         self.assertIsNotNone(match, "Expected codes table in html_preview_macos.js")
-        supported = set(re.findall(r'"?([A-Za-z0-9\[\]]+)"?\s*:\s*\d+', match.group(1)))
+        supported = set(re.findall(r'"([^"]+)"\s*:\s*\d+', match.group(1))) | set(
+            re.findall(r'([A-Za-z0-9\[\]]+)\s*:\s*\d+', match.group(1))
+        )
         self.assertTrue({"Space", "Backspace", "Delete", "PageUp", "PageDown", "F10", "Home", "End"} <= supported)
 
         for case_file in sorted((root / "qa-ui-auto-tests" / "cases").glob("*.testcase.yaml")):
@@ -247,7 +249,9 @@ class MacosKeycodeCoverageTests(unittest.TestCase):
                 chords = args.get("macos_keys", args.get("keys", []))
                 for chord in chords:
                     key = chord.split("+")[-1]
-                    if not re.fullmatch(r"[A-Za-z0-9]", key):
+                    # The bridge sends every single-character key via keystroke;
+                    # longer names must be present in the explicit codes table.
+                    if not re.fullmatch(r"[A-Za-z0-9]", key) and len(key) > 1:
                         self.assertIn(key, supported, f"{case_file.name} uses unsupported macOS key {key!r}")
 
 

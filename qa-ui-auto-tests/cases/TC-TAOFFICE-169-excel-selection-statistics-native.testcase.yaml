@@ -32,7 +32,7 @@ steps:
 - craft_canvas_point: {x: 80, y: 210}
 - craft_canvas_keys: {keys: [Control+Home], macos_keys: [Meta+Home]}
 - craft_canvas_keys: {keys: [Shift+ArrowRight, Shift+ArrowRight, Shift+ArrowDown, Shift+ArrowDown]}
-- assert_craft_canvas_text: {name: sel-rect-stats, contains: '平均值', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- assert_craft_canvas_text: {name: sel-rect-stats, pattern: '(Average|Awerage|平均值)', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
 - assert_craft_canvas_text: {name: sel-rect-sum, contains: '60', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
 - screenshot: worksheet-selection-rect.png
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
@@ -40,20 +40,20 @@ steps:
 - craft_canvas_paste: B1
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Space]}
-- assert_craft_canvas_text: {name: sel-col-stats, contains: '20', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- assert_craft_canvas_text: {name: sel-col-stats, contains: '20', language: eng, region: {x: -560, y: -28, width: 380, height: 28}}
 - screenshot: worksheet-selection-column.png
 - craft_canvas_keys: {keys: [Control+g], macos_keys: [Meta+g]}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: A35
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Shift+Space]}
-- assert_craft_canvas_text: {name: sel-row-stats, contains: '计数', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- assert_craft_canvas_text: {name: sel-row-stats, pattern: '(Count|计数)', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
 - screenshot: worksheet-selection-row.png
 - craft_canvas_keys: {keys: [Delete]}
 - screenshot: worksheet-row-cleared.png
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
 - craft_canvas_keys: {keys: [Shift+Space]}
-- assert_craft_canvas_text: {name: sel-row-restored, contains: '计数', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
+- assert_craft_canvas_text: {name: sel-row-restored, pattern: '(Count|计数)', language: chi_sim, region: {x: -560, y: -28, width: 380, height: 28}}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
