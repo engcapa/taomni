@@ -76,7 +76,8 @@ steps:
 - assert_craft_canvas_text: {name: reopened-speaker-notes, contains: speaker notes}
 - screenshot: saved-independent-slide.png
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Text Box
+- craft_canvas_keys: {keys: [t, e, x, t, Space, b, o, x]}
+- assert_craft_canvas_text: {name: deckcraft-text-box-command, contains: Text Box}
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_paste: 实机交付文本框
 - craft_canvas_keys: {keys: [Escape]}
@@ -130,14 +131,15 @@ verification:
   - id: reopen-canvas-text-box
     ui_standard: [UI-FOC-02, UI-KEY-04, UI-FBK-02]
     requirement: Text Box in the command palette starts editing a new shape. The original title and the new box are both saved and reopened.
-    actions: [54, 55, 56, 57, 58, 60, 65, 68]
+    actions: [54, 55, 57, 58, 59, 61, 66, 69]
     checkpoints:
-    - {step: 59, expectation: Escape keeps focus within the editor.}
-    - {step: 61, expectation: The second save commits the new text box.}
-    - {step: 62, expectation: 'The file contains the independent text box, original title, chart and notes.'}
-    - {step: 69, expectation: The original appendix title is still visible after reopening.}
-    - {step: 70, expectation: The new box paints its Chinese text after reopening the original.}
-    results: [59, 61, 62, 69, 70]
+    - {step: 56, expectation: The command palette shows the Text Box command before Enter.}
+    - {step: 60, expectation: Escape keeps focus within the editor.}
+    - {step: 62, expectation: The second save commits the new text box.}
+    - {step: 63, expectation: 'The file contains the independent text box, original title, chart and notes.'}
+    - {step: 70, expectation: The original appendix title is still visible after reopening.}
+    - {step: 71, expectation: The new box paints its Chinese text after reopening the original.}
+    results: [56, 60, 62, 63, 70, 71]
   visual:
   - {check: The selected duplicate displays its title and speaker notes, method: automated, reason: The case samples those regions from the installed canvas.}
   native:
