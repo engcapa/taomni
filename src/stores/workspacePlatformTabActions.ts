@@ -44,7 +44,7 @@ export function createWorkspaceTabActions(
   },
   closeWorkspaceTab: (workspaceId, tabId) => {
     const viewer = get().getWorkspace(workspaceId)?.openTabs.find((tab) => tab.id === tabId)?.fileViewer;
-    if (viewer && viewerHasChanges(viewer.path) && !isDirtyCloseBypassed(viewer.path)) {
+    if (viewer && viewerHasChanges(viewer) && !isDirtyCloseBypassed(viewer.path)) {
       guardViewerClose([viewer], () => get().closeWorkspaceTab(workspaceId, tabId));
       return;
     }

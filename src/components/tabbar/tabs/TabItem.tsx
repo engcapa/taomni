@@ -196,7 +196,7 @@ export function TabItem(props: TabItemProps) {
           onKeyDown={(e) => e.stopPropagation()}
         />
       )}
-      {tab.fileViewer && <ViewerDirtyIndicator path={tab.fileViewer.path} />}
+      {tab.fileViewer && <ViewerDirtyIndicator viewer={tab.fileViewer} />}
       <div className="relative flex-shrink-0">
         <TabIcon tab={tab} />
         {tab.hasNewOutput && (

@@ -143,7 +143,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   removeTab: (id) => {
     const viewer = get().tabs.find((tab) => tab.id === id)?.fileViewer;
-    if (viewer && viewerHasChanges(viewer.path) && !isDirtyCloseBypassed(viewer.path)) {
+    if (viewer && viewerHasChanges(viewer) && !isDirtyCloseBypassed(viewer.path)) {
       guardViewerClose([viewer], () => get().removeTab(id));
       return;
     }
@@ -190,7 +190,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], Pick<AppState, "tab
 
   removeTabs: (ids) => {
     const viewers = get().tabs.filter((tab) => ids.includes(tab.id)).flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : []);
-    if (viewers.some(({ path }) => viewerHasChanges(path) && !isDirtyCloseBypassed(path))) {
+    if (viewers.some((viewer) => viewerHasChanges(viewer) && !isDirtyCloseBypassed(viewer.path))) {
       guardViewerClose(viewers, () => get().removeTabs(ids));
       return;
     }

@@ -87,6 +87,8 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
   workspaceId?: string;
 }) {
   const label = useViewerLabels();
+  const currentViewer = useRef(viewer);
+  currentViewer.current = viewer;
   const activePane = useRef(active);
   activePane.current = active;
   const currentLabel = useRef(label);
@@ -124,7 +126,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
   const path = viewer.path;
   const intrinsicallyReadOnly = !!intrinsicReadOnlyReason || (!!viewer.source && viewer.source !== "local");
   const ownsEditor = useModuleDocumentEditOwner(path, slug, enabled && !intrinsicallyReadOnly);
-  const readOnly = intrinsicallyReadOnly || ownsEditor === false;
+  const readOnly = intrinsicallyReadOnly || (enabled && ownsEditor === false);
   const readOnlyReason = intrinsicReadOnlyReason || (!intrinsicallyReadOnly && readOnly
     ? label("此文档已在另一个标签页中编辑", "This document is already open for editing in another tab") : undefined);
   const originalPath = viewer.originalPath ?? path;
@@ -146,7 +148,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
         id: tab.id,
         title: tab.title,
         active: tab.id === activeWorkspaceTabId,
-        dirty: Boolean(tab.fileViewer && viewerHasChanges(tab.fileViewer.path, snapshot)),
+        dirty: Boolean(tab.fileViewer && viewerHasChanges(tab.fileViewer, snapshot)),
       }));
     const prev = previousDocuments.current;
     if (prev.length === next.length && prev.every((item, index) => item.id === next[index].id
@@ -179,7 +181,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
     let editLease: DocumentEditLease | undefined;
     const trackDraft = readOnly ? undefined : (draft: Omit<ModuleDocumentDraft, "path">) => {
       ensureCurrent();
-      const release = trackModuleDocumentDraft({ path, ...draft });
+      const release = trackModuleDocumentDraft({ path, ...draft, get owner() { return currentViewer.current; } });
       drafts.add(release);
       return () => { if (drafts.delete(release)) release(); };
     };

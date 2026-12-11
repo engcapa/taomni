@@ -398,7 +398,7 @@ export const useWorkspacePlatformStore = create<WorkspacePlatformState>((set, ge
     const target = state.workspaces.find((workspace) => workspace.id === workspaceId);
     if (!target || target.isDefault || target.id === DEFAULT_WORKSPACE_ID || target.id === NOTES_WORKSPACE_ID) return false;
     const viewers = target.openTabs.flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : []);
-    if (viewers.some(({ path }) => viewerHasChanges(path) && !isDirtyCloseBypassed(path))) {
+    if (viewers.some((viewer) => viewerHasChanges(viewer) && !isDirtyCloseBypassed(viewer.path))) {
       guardViewerClose(viewers, () => get().deleteWorkspace(workspaceId));
       return false;
     }

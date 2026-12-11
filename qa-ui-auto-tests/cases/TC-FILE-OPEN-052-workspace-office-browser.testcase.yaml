@@ -20,6 +20,10 @@ steps:
 - assert_visible: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"][data-active="true"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="quarterly.xlsx"]'
 - assert_count: {selector: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"]', equal: 1}
+- click: {selector: '[data-testid="workspace-main-panel"] [data-testid="taoffice-craft"] iframe', position: {x: 90, y: 230}}
+- type: Workspace edit retained
+- press: Enter
+- wait_for: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"] [data-testid="viewer-tab-dirty"]'
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="notes.txt"]'
 - assert_text: {selector: '[data-testid="workspace-file-editor"] .cm-content', contains: File open original}
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="live.md"]'
@@ -31,10 +35,17 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="quarterly.xlsx"]'
 - wait_for: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="document-readonly"]:visible'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
+- click: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="tab-close"]'
+- assert_not_visible: '[data-testid="viewer-close-dialog"]'
 - click: '[data-testid="nav-mode-workspaces"]'
 - click: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"]'
-- assert_visible: '[data-testid="workspace-main-panel"] [data-testid="taoffice-craft"][data-phase="ready"]'
+- assert_visible: '[data-testid="workspace-main-panel"] [data-testid="taoffice-craft"][data-phase="dirty"]'
 - assert_not_visible: '[data-testid="workspace-main-panel"] [data-testid="document-readonly"]'
+- wait_for: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"] [data-testid="viewer-tab-dirty"]'
+- click: {selector: '[data-testid="workspace-main-panel"] [data-testid="taoffice-craft"] iframe', position: {x: 90, y: 230}}
+- press: Mod+s
+- wait_for: {selector: '[data-testid="workspace-tab"][data-tab-title="quarterly.xlsx"] [data-testid="viewer-tab-dirty"]', state: hidden}
 - assert_localstorage: {key: taomni.platformWorkspaces.v1, contains: quarterly.xlsx}
 - reload_window: null
 - click: '[data-testid="nav-mode-workspaces"]'
@@ -46,14 +57,18 @@ verification:
   requirements:
   - id: workspace-file-tab-ownership
     ui_standard: [UI-SRF-01, UI-TAB-03]
-    requirement: The workspace retains one worksheet tab alongside ordinary file tabs. Explorer opens a standalone view and editing stays with the original owner. Reload restores the workspace tab.
-    actions: [8, 11, 13, 15, 17, 22, 24, 25, 29, 30]
-    results: [32, 12, 23, 33]
+    requirement: The workspace restores the same worksheet tab alongside ordinary files. A standalone view opened through Explorer can close while the original workspace editor keeps its unsaved changes and can save them.
+    actions: [11, 14, 26, 29, 37, 41]
+    results: [12, 16, 27, 28, 30, 38, 43, 44]
     checkpoints:
-    - {step: 32, expectation: The ready worksheet owns an active Workspace tab.}
     - {step: 12, expectation: A repeat double-click activates the same worksheet tab.}
-    - {step: 23, expectation: Explorer opens a read-only view in standalone Excel.}
-    - {step: 33, expectation: Reload restores the workspace without runtime errors.}
+    - {step: 16, expectation: Edited workbook is dirty in Workspace.}
+    - {step: 27, expectation: Explorer opens the same workbook in standalone Excel.}
+    - {step: 28, expectation: The standalone view carries no dirty indicator.}
+    - {step: 30, expectation: Closing the standalone view leaves the workspace draft alone.}
+    - {step: 38, expectation: Saving in Workspace clears the dirty indicator.}
+    - {step: 43, expectation: Reload restores an active and ready worksheet tab.}
+    - {step: 44, expectation: Reload completes without runtime errors.}
   visual:
   - {check: Document is rendered inside the active tab, method: automated, reason: The visible editor reaches its ready state and owns the active tab.}
   native:

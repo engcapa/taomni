@@ -142,7 +142,7 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
         togglePin: () => togglePinTab(tab.id),
         closeLeft: () => closeTabsLeft(tab.id),
         closeRight: () => closeTabsRight(tab.id),
-        closeUnmodified: () => closeUnmodifiedTabs((item) => Boolean(item.fileViewer && viewerHasChanges(item.fileViewer.path)), workspace),
+        closeUnmodified: () => closeUnmodifiedTabs((item) => Boolean(item.fileViewer && viewerHasChanges(item.fileViewer)), workspace),
         closeUnpinned: () => closeUnpinnedTabs(workspace),
       },
     });
@@ -240,7 +240,7 @@ export function ExplorerTabStrip({ workspace }: { workspace?: DocumentWorkspace 
             />
           ) : tab.title}
         </span>
-        {tab.fileViewer && <ViewerDirtyIndicator path={tab.fileViewer.path} />}
+        {tab.fileViewer && <ViewerDirtyIndicator viewer={tab.fileViewer} />}
         <X
           data-testid="tab-close"
           aria-label={label("关闭标签", "Close tab")}
