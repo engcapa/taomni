@@ -398,10 +398,6 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/SalesTemplate.xlsx
     sha256: ${fixture.taoffice_sales_template_sha}
-- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
-- wait_for:
-    selector: '[data-testid="taoffice-craft"] iframe'
-    state: detached
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for:
     selector: '[data-testid="explorer-file-row"][data-name="sales-total.xlsx"]'
