@@ -74,7 +74,11 @@ test("artifact-only selection controls builders and cannot enter the publishing 
 test("joint releases queue every selected module from the same source and require all package jobs", () => {
   const pack = workflow.split("  package-modules:\n")[1].split("  verify-candidate-roster:\n")[0];
   assert.match(pack, /^      fail-fast: false$/m);
-  assert.match(pack, /^\s*max-parallel: 4$/m, "stagger module admission to avoid hosted macOS capacity cancellation");
+  assert.match(
+    pack,
+    /^\s*max-parallel: 2$/m,
+    "stagger module admission so the release stays inside the account's macOS runner budget",
+  );
   assert.match(pack, /module: \$\{\{ fromJSON\(needs\.plan\.outputs\.modules\) \}\}/);
   assert.match(pack, /head: \$\{\{ github\.sha \}\}/);
   assert.match(pack, /uses: \.\/\.github\/workflows\/release-modules\.yml/);

@@ -17,6 +17,25 @@ export const TIMEOUT_PATTERNS = [
   /process.*timeout/i,
 ];
 
+// GitHub returns 5xx/429 for transient conditions (and 502 for very large job
+// payloads, which is why the run below is paged in 50-job slices). A single
+// transient response used to abort the monitor before it reran an
+// infrastructure-only failure, so every request is retried.
+export const TRANSIENT_API_PATTERNS = [
+  /HTTP (?:429|5\d\d)\b/i,
+  /Server Error/i,
+  /rate limit/i,
+  /timed out/i,
+  /\b(?:ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EPIPE|ENOTFOUND)\b/,
+  /socket hang up/i,
+  /Bad Gateway|Service Unavailable|Gateway Timeout/i,
+];
+
+export const JOBS_PAGE_SIZE = 50;
+export const MAX_API_ATTEMPTS = 6;
+const BASE_RETRY_DELAY_MS = 2_000;
+const MAX_RETRY_DELAY_MS = 30_000;
+
 function annotationText(annotations) {
   return annotations.map((a) => `${a.title ?? ""} ${a.message ?? ""}`).join("\n");
 }
@@ -100,31 +119,83 @@ export function formatMonitorSummary(summary) {
   return lines.join("\n");
 }
 
-function gh(args) {
-  return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+function sleepSync(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 }
 
-export function fetchAllJobs(repo, runId) {
+function errorText(error) {
+  if (!error) return "";
+  const parts = [error.message];
+  for (const field of ["stderr", "stdout"]) {
+    const value = error[field];
+    if (typeof value === "string") parts.push(value);
+    else if (Buffer.isBuffer(value)) parts.push(value.toString("utf8"));
+    else if (value) parts.push(String(value));
+  }
+  return parts.filter(Boolean).join("\n");
+}
+
+export function isTransientApiError(error) {
+  const text = errorText(error);
+  return TRANSIENT_API_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+export function withApiRetries(operation, options = {}) {
+  const attempts = options.attempts ?? MAX_API_ATTEMPTS;
+  const baseDelayMs = options.baseDelayMs ?? BASE_RETRY_DELAY_MS;
+  const maxDelayMs = options.maxDelayMs ?? MAX_RETRY_DELAY_MS;
+  const wait = options.wait ?? sleepSync;
+  const warn = options.warn ?? ((message) => console.error(message));
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return operation(attempt);
+    } catch (error) {
+      if (!isTransientApiError(error) || attempt >= attempts) throw error;
+      const delayMs = Math.min(baseDelayMs * 2 ** (attempt - 1), maxDelayMs);
+      const firstLine = errorText(error).split("\n").find((line) => line.trim()) ?? "";
+      warn(`GitHub API attempt ${attempt}/${attempts} failed (${firstLine.trim()}); retrying in ${delayMs}ms.`);
+      wait(delayMs);
+    }
+  }
+}
+
+export function gh(args) {
+  return withApiRetries(() =>
+    execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }),
+  );
+}
+
+/**
+ * One retrying JSON API request. `runner` and `retry` are injectable so the
+ * retry path itself is covered by unit tests instead of a live GitHub call.
+ */
+export function apiJson(args, { runner = (argv) => gh(argv), retry = {} } = {}) {
+  return withApiRetries(() => JSON.parse(runner(args)), retry);
+}
+
+export const ghJson = (args) => apiJson(args);
+
+export function fetchAllJobs(repo, runId, api = ghJson) {
   const jobs = [];
   let page = 1;
-  let total = Number.POSITIVE_INFINITY;
-  while (jobs.length < total) {
-    const raw = JSON.parse(gh(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=100&page=${page}`]));
-    total = raw.total_count ?? raw.jobs.length;
-    if (!raw.jobs.length) break;
-    jobs.push(...raw.jobs);
+  for (;;) {
+    const raw = api(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=${JOBS_PAGE_SIZE}&page=${page}`]);
+    const list = Array.isArray(raw?.jobs) ? raw.jobs : [];
+    if (!list.length) break;
+    jobs.push(...list);
+    const total = Number(raw?.total_count);
+    if (list.length < JOBS_PAGE_SIZE) break;
+    if (Number.isFinite(total) && total > 0 && jobs.length >= total) break;
     page += 1;
   }
   return jobs;
 }
 
-export function fetchAnnotations(repo, checkRunId) {
+export function fetchAnnotations(repo, checkRunId, api = ghJson) {
   const annotations = [];
   let page = 1;
   for (;;) {
-    const raw = JSON.parse(
-      gh(["api", `repos/${repo}/check-runs/${checkRunId}/annotations?per_page=100&page=${page}`]),
-    );
+    const raw = api(["api", `repos/${repo}/check-runs/${checkRunId}/annotations?per_page=100&page=${page}`]);
     const list = Array.isArray(raw) ? raw : [];
     annotations.push(...list);
     if (list.length < 100) break;
@@ -133,14 +204,14 @@ export function fetchAnnotations(repo, checkRunId) {
   return annotations;
 }
 
-export function collectRunSummary(repo, runId) {
-  const run = JSON.parse(gh(["api", `repos/${repo}/actions/runs/${runId}`]));
-  const jobs = fetchAllJobs(repo, runId);
+export function collectRunSummary(repo, runId, api = ghJson) {
+  const run = api(["api", `repos/${repo}/actions/runs/${runId}`]);
+  const jobs = fetchAllJobs(repo, runId, api);
   const annotationsByJobId = new Map();
   for (const job of jobs) {
     if (job.conclusion === "success" || job.conclusion === "skipped" || job.conclusion === "neutral") continue;
     try {
-      annotationsByJobId.set(job.id, fetchAnnotations(repo, job.id));
+      annotationsByJobId.set(job.id, fetchAnnotations(repo, job.id, api));
     } catch {
       annotationsByJobId.set(job.id, []);
     }
