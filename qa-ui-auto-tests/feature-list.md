@@ -18003,6 +18003,9 @@ controls:
   - id: taoffice-menu-active-window
     selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]'
     kind: interactive
+  - id: taoffice-menu-window-item
+    selector: '[role="menu"] [role="menuitemradio"]'
+    kind: interactive
   - id: taoffice-menu-new
     selector: '[data-testid="taoffice-menu-new"]'
     kind: interactive
