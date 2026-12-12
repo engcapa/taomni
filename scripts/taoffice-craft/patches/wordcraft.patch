@@ -29,7 +29,7 @@ index 721ee5c..abd38d2 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Event", "EventTarget", "BeforeUnloadEvent", "ClipboardEvent", "DataTransfer", "FileList", "File", "DomStringList", "IdbFactory", "IdbOpenDbRequest", "IdbRequest", "IdbDatabase", "IdbObjectStore", "IdbTransaction", "IdbTransactionMode", "MediaQueryList", "Storage", "MessageEvent", "UrlSearchParams", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/wordcraft-web/src/host.rs b/apps/wordcraft-web/src/host.rs
-index 5977fd8..3495a66 100644
+index 5977fd8..6116591 100644
 --- a/apps/wordcraft-web/src/host.rs
 +++ b/apps/wordcraft-web/src/host.rs
 @@ -30,10 +30,11 @@
@@ -117,7 +117,7 @@ index 5977fd8..3495a66 100644
 +        }),
 +        close: Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])),
 +        switch: Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])),
-+        new: Box::new(|| window_taoffice_event("taoffice:new-document", &[])),
++        new: Box::new(|template| window_taoffice_event("taoffice:new-document", &[("template", template.into())])),
 +    }
 +}
 +
@@ -707,7 +707,7 @@ index 96dba9b..8ca2dd6 100644
              printing: Default::default(),
              print_feedback_seen: None,
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 76d27fc..0eceb8b 100644
+index 76d27fc..8d3c9bc 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
 @@ -37,6 +37,14 @@ impl WordApp {
@@ -719,7 +719,7 @@ index 76d27fc..0eceb8b 100644
 +        }
 +        // The workspace tab is bound to one file: a new document opens in its own tab
 +        // instead of replacing this one under the original file's name and save target.
-+        if matches!(id, "file.new" | "file.newFromTemplate") && self.taoffice_new() {
++        if matches!(id, "file.new" | "file.newFromTemplate") && self.taoffice_new(id == "file.newFromTemplate" || params["template"].as_str().is_some_and(|t| t != "blank")) {
 +            return Ok(json!({"delegated": true}));
 +        }
          if id == "file.recover" && params.as_object().is_none_or(|p| p.is_empty()) {
@@ -781,10 +781,10 @@ index 6ff9ad9..3050c19 100644
  
 diff --git a/crates/ui-egui/src/app/taoffice.rs b/crates/ui-egui/src/app/taoffice.rs
 new file mode 100644
-index 0000000..52929c0
+index 0000000..61902f9
 --- /dev/null
 +++ b/crates/ui-egui/src/app/taoffice.rs
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,176 @@
 +use super::{Value, WordApp, json, panes};
 +use crate::services::TaOfficeDocument;
 +
@@ -792,6 +792,7 @@ index 0000000..52929c0
 +    pub(super) fn taoffice_command(&mut self, id: &str, params: &Value) -> Option<Result<Value, String>> {
 +        if id == "taoffice.workspaceDocuments" {
 +            self.taoffice_workspace.can_new = params["canNew"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.display_name = params["displayName"].as_str().map(str::to_owned);
 +            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.documents = params["documents"]
@@ -845,11 +846,11 @@ index 0000000..52929c0
 +        delegated
 +    }
 +
-+    pub(crate) fn taoffice_new(&mut self) -> bool {
++    pub(crate) fn taoffice_new(&mut self, template: bool) -> bool {
 +        if !self.taoffice_workspace.can_new {
 +            return false;
 +        }
-+        let delegated = self.services.taoffice.as_ref().is_some_and(|host| (host.new)());
++        let delegated = self.services.taoffice.as_ref().is_some_and(|host| (host.new)(template));
 +        if delegated {
 +            self.ui.backstage = false;
 +        }
@@ -916,7 +917,8 @@ index 0000000..52929c0
 +                switched_ref.borrow_mut().push(id.to_string());
 +                true
 +            }),
-+            new: Box::new(move || {
++            new: Box::new(move |template| {
++                assert_eq!(template, *created_ref.borrow() == 2);
 +                *created_ref.borrow_mut() += 1;
 +                true
 +            }),
@@ -978,7 +980,7 @@ index a49d2f7..2a456d4 100644
      // Properties at the reading start, so at the right in a mirrored interface, Statistics after.
      let (first, second) = if crate::rtl::on() { (1, 0) } else { (0, 1) };
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
-index 4db9a10..d234a46 100644
+index 4db9a10..ceb715a 100644
 --- a/crates/ui-egui/src/chrome.rs
 +++ b/crates/ui-egui/src/chrome.rs
 @@ -339,6 +339,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
@@ -1001,6 +1003,15 @@ index 4db9a10..d234a46 100644
                          // The room left of the account button and its space, less the spaces between the
                          // three controls and a gap from the Quick Access Toolbar.
                          let room = ui.available_width() - control_h - 8.0 - 3.0 * ui.spacing().item_spacing.x - 8.0;
+@@ -437,7 +443,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
+             } else {
+                 format!(
+                     "{} — {}",
+-                    crate::i18n::isolate(&app.title_stem()),
++                    crate::i18n::isolate(&app.taoffice_workspace.display_name.clone().unwrap_or_else(|| app.title_stem())),
+                     if app.session.dirty {
+                         tl!("Edited")
+                     } else if app.session.path.is_some() {
 diff --git a/crates/ui-egui/src/dialogs/dispatch.rs b/crates/ui-egui/src/dialogs/dispatch.rs
 index fa08d11..ad88242 100644
 --- a/crates/ui-egui/src/dialogs/dispatch.rs
@@ -1565,7 +1576,7 @@ index 813d239..fcc7532 100644
 +    response
 +}
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index baaff42..f6a020f 100644
+index baaff42..f79442c 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
 @@ -49,6 +49,8 @@ pub struct Services {
@@ -1577,7 +1588,7 @@ index baaff42..f6a020f 100644
      /// Web: told whether the document has unsaved changes after each pass, for the browser's
      /// leave-page guard (`beforeunload` runs between frames and can't ask the app).
      pub on_dirty: Option<Box<dyn Fn(bool)>>,
-@@ -119,3 +121,30 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+@@ -119,3 +121,31 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
  /// [`Services::host_save`]: `(file name, bytes, save_as)`. An error means the page didn't get
  /// the file, and the save failed.
  pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
@@ -1594,6 +1605,7 @@ index baaff42..f6a020f 100644
 +pub struct TaOfficeWorkspace {
 +    pub documents: Vec<TaOfficeDocument>,
 +    pub can_new: bool,
++    pub display_name: Option<String>,
 +    pub can_close: bool,
 +    pub can_switch: bool,
 +}
@@ -1606,7 +1618,7 @@ index baaff42..f6a020f 100644
 +    pub close: Box<dyn Fn() -> bool>,
 +    pub switch: Box<dyn Fn(&str) -> bool>,
 +    /// Asks the embedding workspace to create a document in its own tab.
-+    pub new: Box<dyn Fn() -> bool>,
++    pub new: Box<dyn Fn(bool) -> bool>,
 +}
 diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
 index 25a3421..3c5a567 100644

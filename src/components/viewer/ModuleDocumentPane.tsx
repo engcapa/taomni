@@ -61,6 +61,8 @@ export interface ModuleDocumentInput {
     readOriginal?: () => Promise<Blob>;
     openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
     createDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
+    openLastCopy?: () => Promise<void>;
+    downloadOnly?: boolean;
     closeDocument?: (trigger: HTMLIFrameElement, all?: boolean) => void;
     switchDocument?: (tabId: string) => void;
     readSystemFont?: typeof readDocumentSystemFont;
@@ -202,6 +204,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
       if (!alive) return;
       const nativeEdit = editLease;
       const original = canSaveOriginal && nativeEdit?.originalWrite !== false ? nativeEdit : undefined;
+      let lastCopy: string | undefined;
       setEditLease(nativeEdit);
       setInput({
         document: {
@@ -294,9 +297,25 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
             }
           }),
           copyExtensions: readOnly ? undefined : moduleCopyExtensions(slug),
+          downloadOnly: !isTauriRuntime(),
+          openLastCopy: !readOnly && isTauriRuntime() && craftWorkspace ? async () => {
+            ensureCurrent();
+            const saved = lastCopy;
+            if (!saved || !activePane.current) return;
+            await openFile(saved, {
+              context: workspaceId ? "workspace-file" : "document-workspace",
+              workspaceId, mode: "taoffice",
+              stillCurrent: () => {
+                ensureCurrent();
+                return saved === lastCopy && activePane.current;
+              },
+            });
+          } : undefined,
           saveCopy: readOnly ? undefined : async (bytes, options) => {
             ensureCurrent();
-            return saveModuleDocumentCopy(path, name, slug, version, bytes, options);
+            const saved = await saveModuleDocumentCopy(path, name, slug, version, bytes, options);
+            if (saved && !options?.extension) lastCopy = saved;
+            return saved;
           },
           choosePicture: !readOnly && slug === "taoffice-ppt" && isTauriRuntime() ? async () => {
             ensureCurrent();

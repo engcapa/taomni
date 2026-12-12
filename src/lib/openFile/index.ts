@@ -38,6 +38,8 @@ export interface OpenFileTarget {
 }
 export type OpenFileMode = "taomni" | "notepad" | "workspace" | "system" | "source" | "taoffice";
 export interface OpenFileOptions {
+  /** A queued open must not reactivate a document the user has left. */
+  stillCurrent?: () => boolean;
   context: string;
   workspaceId?: string;
   mode?: OpenFileMode;
@@ -154,6 +156,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
   const result = previous.catch(() => undefined).then(async () => {
     let path = input.path;
     try { path = await explorerCanonicalPath(path); } catch { /* Missing paths still have a recoverable viewer error state. */ }
+    if (options.stillCurrent && !options.stillCurrent()) return;
     const preferences = useFileOpenPreferences.getState();
     const extension = fileExtension(input.path);
     let mode: OpenFileMode = options.mode ?? preferences.associations[extension] ?? preferences.defaultHandler;

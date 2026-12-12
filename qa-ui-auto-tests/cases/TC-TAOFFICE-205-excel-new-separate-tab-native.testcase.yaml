@@ -44,11 +44,49 @@ steps:
 - native_file_dialog: {kind: save, action: choose, title: New file, path: '${fixture.file_open_root}/second-new.xlsx'}
 - wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane', equal: 2}
-- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
-- click: '[data-testid="taoffice-menu-window"]'
-- assert_text: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', contains: second-new.xlsx}
-- assert_visible: '[role="menu"] [role="menuitemradio"][aria-checked="false"]:has-text("first-new.xlsx")'
-- press: Escape
-- press: Escape
+- assert_text: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"]', contains: second-new.xlsx}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home, '2', Enter], macos_keys: [Meta+Home, '2', Enter]}
+- craft_save: shortcut
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]:has-text("first-new.xlsx")'
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home, '1', Enter], macos_keys: [Meta+Home, '1', Enter]}
+- craft_save: shortcut
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"]'
+- assert_office_package:
+    file: first-new.xlsx
+    xml:
+    - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='A1']/x:v", values: ['1']}
+- assert_office_package:
+    file: second-new.xlsx
+    xml:
+    - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='A1']/x:v", values: ['2']}
 - screenshot: excel-new-separate-tab.png
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: empty-menu
+    ui_standard: [UI-BTN-03, UI-POP-01]
+    requirement: The empty toolbar and File menu both expose New.
+    actions: [16, 19, 20]
+    checkpoints:
+    - {step: 17, expectation: The enabled New file button is labelled.}
+    - {step: 21, expectation: Keyboard navigation exposes the enabled New file item.}
+    results: [17, 21]
+  - id: independent-workbooks
+    ui_standard: [UI-FOC-02, UI-PAT-15]
+    requirement: New activates a second workbook without rebinding the first editor or its save target.
+    actions: [25, 26, 30, 31, 36, 37, 39, 41, 42]
+    checkpoints:
+    - {step: 28, expectation: One workbook is open after toolbar New.}
+    - {step: 33, expectation: Keyboard New creates a second pane.}
+    - {step: 34, expectation: The active tab names the second file.}
+    - {step: 44, expectation: The first file contains 1.}
+    - {step: 45, expectation: The second file still contains 2.}
+    results: [28, 33, 34, 44, 45]
+  visual:
+  - {check: Active tab, method: automated, reason: The active tab text is checked after the chooser closes.}
+  native:
+  - {check: Independent writes, method: automated, reason: The real native chooser creates both files and their XML is read from disk.}

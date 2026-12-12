@@ -98,6 +98,7 @@ export function connectCraft(app, init, fonts) {
     let languageChange = Promise.resolve();
     let workspaceDocuments = [], canNew = false, canClose = false, canSwitch = false;
     let documentsChange = Promise.resolve();
+    let displayName;
     function updateLanguage() {
       if (!languageReady || !languages) return;
       languageChange = languageChange.then(() => applyCraftLanguage(app, window[app], languages)).catch(fail);
@@ -106,7 +107,7 @@ export function connectCraft(app, init, fonts) {
     function updateDocuments() {
       if (!languageReady) return;
       const api = window[app];
-      const payload = { documents: workspaceDocuments, canNew, canClose, canSwitch };
+      const payload = { documents: workspaceDocuments, canNew, canClose, canSwitch, displayName };
       if (revisioned && typeof api?.execute === "function") {
         documentsChange = documentsChange.then(() => api.execute("taoffice.workspaceDocuments", payload)).catch(() => {});
       } else if (app === "pdfcraft" && typeof api?.request === "function") {
@@ -162,6 +163,7 @@ export function connectCraft(app, init, fonts) {
       ensureInputScriptFonts(event.data ?? "");
     }, true);
     let serializing = false;
+    let saveId;
     let saveCopy = false;
     // Save As uses the desktop chooser even when the editor's web UI offers a download.
     window.addEventListener("keydown", (event) => {
@@ -233,7 +235,7 @@ export function connectCraft(app, init, fonts) {
         port.postMessage({ type: "exportDocument", name, bytes: buffer }, [buffer]);
         return;
       }
-      port.postMessage({ type: "saveDocument", name, saveAs: saveAs || saveCopy, exported, docUid, epoch, bytes: buffer }, [buffer]);
+      port.postMessage({ type: "saveDocument", saveId, name, saveAs: saveAs || saveCopy, exported, docUid, epoch, bytes: buffer }, [buffer]);
     });
     port.onmessage = async ({ data }) => {
       try {
@@ -255,7 +257,9 @@ export function connectCraft(app, init, fonts) {
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
-          canNew = data.canNew === true;
+          // Even on older hosts, embedded New must never replace the bound document.
+          canNew = revisioned || data.canNew === true;
+          displayName = data.displayName;
           canClose = data.canClose === true;
           canSwitch = data.canSwitch === true;
           workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];
@@ -307,9 +311,21 @@ export function connectCraft(app, init, fonts) {
           } catch (error) {
             port.postMessage({ type: "draftUnavailable", requestId, message: String(error?.message ?? error) });
           }
-        } else if (data.type === "save" && started && !serializing) {
+        } else if (data.type === "save" && started) {
+          if (serializing) {
+            port.postMessage({ type: "error", saveId: data.id, message: "Save already in progress. Try again." });
+            return;
+          }
           serializing = true;
-          try { await window[app].execute("file.save", {}); } finally { serializing = false; }
+          saveId = data.id;
+          try {
+            await window[app].execute("file.save", {});
+          } catch (error) {
+            port.postMessage({ type: "error", saveId, message: String(error?.message ?? error) });
+          } finally {
+            serializing = false;
+            saveId = undefined;
+          }
         }
       } catch (error) { fail(error); }
     };

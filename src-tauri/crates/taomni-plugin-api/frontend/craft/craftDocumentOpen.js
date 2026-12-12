@@ -15,7 +15,8 @@ export function connectCraftDocumentOpen(port) {
   window.addEventListener("taoffice:new-document", (event) => {
     if (!canNew) return;
     event.preventDefault();
-    port.postMessage({ type: "newDocument" });
+    port.postMessage(event.detail?.template === true
+      ? { type: "newDocument", template: true } : { type: "newDocument" });
   });
   window.addEventListener("taoffice:close-document", (event) => {
     if (!canClose) return;

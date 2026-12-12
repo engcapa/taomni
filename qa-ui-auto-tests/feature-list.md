@@ -18964,6 +18964,14 @@ controls:
     selector: '[data-testid="taoffice-craft-save-conversion"]'
     description: Saves an imported document to a copy in the current Office format.
     kind: interactive
+  - id: taoffice-craft-source-name
+    selector: '[data-testid="taoffice-craft-source-name"]'
+    description: Shows the original name of the imported document in compatibility mode.
+    kind: display
+  - id: taoffice-craft-open-copy
+    selector: '[data-testid="taoffice-craft-open-copy"]'
+    description: Opens the last successfully written Office copy in its own tab.
+    kind: interactive
   - id: taoffice-craft-conversion-output
     selector: '[data-testid="taoffice-craft-conversion-output"]'
     description: Shows the name of the saved copy.

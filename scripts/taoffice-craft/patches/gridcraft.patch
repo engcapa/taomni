@@ -9,7 +9,7 @@ index 2b27a5d..36d67e5 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
-index a59e39a..1365131 100644
+index a59e39a..555b680 100644
 --- a/apps/gridcraft-web/src/host.rs
 +++ b/apps/gridcraft-web/src/host.rs
 @@ -15,7 +15,7 @@
@@ -75,7 +75,7 @@ index a59e39a..1365131 100644
 +                emit_document_state(&state_canvas, &last_state, (doc, revision, dirty));
 +            }));
 +            services.host_close = Some(Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])));
-+            services.host_new = Some(Box::new(|| window_taoffice_event("taoffice:new-document", &[])));
++            services.host_new = Some(Box::new(|template| window_taoffice_event("taoffice:new-document", &[("template", template.into())])));
 +            services.host_switch = Some(Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])));
 +        }
 +        let bridge = self.clone();
@@ -250,7 +250,7 @@ index e5480eb..5bd9944 100644
              fonts_han: None,
              effective_dark: false,
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 68694b0..aeae93c 100644
+index 68694b0..7969191 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
 @@ -4,6 +4,13 @@ use super::{
@@ -267,7 +267,7 @@ index 68694b0..aeae93c 100644
      /// Runs an engine command (or a UI command) and handles UI requests it makes.
      pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
          let r = self.run_command(id, params);
-@@ -17,12 +24,84 @@ impl SheetApp {
+@@ -17,12 +24,85 @@ impl SheetApp {
      }
  
      pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
@@ -299,6 +299,7 @@ index 68694b0..aeae93c 100644
 +        }
 +        if id == "taoffice.workspaceDocuments" {
 +            self.taoffice_workspace.can_new = params["canNew"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.display_name = params["displayName"].as_str().map(str::to_owned);
 +            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.documents = params["documents"]
@@ -346,13 +347,13 @@ index 68694b0..aeae93c 100644
 +        }
 +        // The workspace tab is bound to one file: a new workbook opens in its own tab
 +        // instead of replacing this one under the original file's name and save target.
-+        if id == "file.new" && self.taoffice_new() {
++        if id == "file.new" && self.taoffice_new(params.get("sample").is_some()) {
 +            return Ok(json!({"delegated": true}));
 +        }
          if matches!(id, "file.save" | "file.saveAs" | "file.saveBytes") {
              self.store_view_state();
          }
-@@ -46,6 +125,14 @@ impl SheetApp {
+@@ -46,6 +126,14 @@ impl SheetApp {
          ) {
              self.commit_text_box_edit()?;
          }
@@ -367,7 +368,7 @@ index 68694b0..aeae93c 100644
          if let Some(r) = self.run_ui_command(id, &params) {
              return r;
          }
-@@ -117,6 +204,60 @@ impl SheetApp {
+@@ -117,6 +205,60 @@ impl SheetApp {
          r
      }
  
@@ -387,11 +388,11 @@ index 68694b0..aeae93c 100644
 +        delegated
 +    }
 +
-+    pub(crate) fn taoffice_new(&mut self) -> bool {
++    pub(crate) fn taoffice_new(&mut self, template: bool) -> bool {
 +        if !self.taoffice_workspace.can_new {
 +            return false;
 +        }
-+        let delegated = self.services.host_new.as_ref().is_some_and(|new| new());
++        let delegated = self.services.host_new.as_ref().is_some_and(|new| new(template));
 +        if delegated {
 +            self.backstage = None;
 +        }
@@ -428,7 +429,7 @@ index 68694b0..aeae93c 100644
      pub fn run_or_alert(&mut self, id: &str, params: Json) {
          // A menu/shortcut opens the settings first; the Print page's button submits explicitly.
          if id == "file.print" {
-@@ -458,6 +599,7 @@ impl SheetApp {
+@@ -458,6 +600,7 @@ impl SheetApp {
                      self.open_path(&path);
                  }
              }
@@ -1005,7 +1006,7 @@ index d42f912..e9d0d12 100644
 +    response
 +}
 diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
-index e6de96f..94792da 100644
+index e6de96f..04bb457 100644
 --- a/crates/ui-egui/src/ribbon/title_bar.rs
 +++ b/crates/ui-egui/src/ribbon/title_bar.rs
 @@ -47,6 +47,7 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
@@ -1026,6 +1027,16 @@ index e6de96f..94792da 100644
                  let __k = icon_button(ui, Icon::Search, t.text_dim, "Search commands", vec2(28.0, ch));
                  control_keytip(app, ui, &__k, "commandSearch");
                  if __k.clicked() {
+@@ -160,7 +164,8 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+                 ui.min_rect().left()
+             });
+             // Centred title, cut with "…" so it never runs under the controls on either side.
+-            let title = app.session.active().map(|d| d.display_title()).unwrap_or_default();
++            let title = app.taoffice_workspace.display_name.clone()
++                .unwrap_or_else(|| app.session.active().map(|d| d.display_title()).unwrap_or_default());
+             let dirty = app.session.active().is_some_and(|d| d.is_dirty());
+             let max_w = title_max_width(rect.center().x, left_end, right.inner);
+             paint_title(ui, rect.center(), &title, dirty, max_w, t.text);
 diff --git a/crates/ui-egui/src/ribbon/view.rs b/crates/ui-egui/src/ribbon/view.rs
 index e803d11..f4be3a3 100644
 --- a/crates/ui-egui/src/ribbon/view.rs
@@ -1050,7 +1061,7 @@ index e803d11..f4be3a3 100644
              let label = theme::available_text(ui, &format!("{}{}", if w.active { "✓ " } else { "    " }, w.label()));
              if ui.add(egui::Button::selectable(w.active, label).min_size(vec2(220.0, 22.0))).clicked() {
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 20b8da8..1f92bc3 100644
+index 20b8da8..4aacef8 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
 @@ -3,6 +3,8 @@ use super::printing;
@@ -1075,7 +1086,7 @@ index 20b8da8..1f92bc3 100644
 +    /// Delegate closing the workbook tab to the embedding workspace.
 +    pub host_close: Option<Box<dyn Fn() -> bool>>,
 +    /// Delegate New to the embedding workspace, which opens the blank workbook in its own tab.
-+    pub host_new: Option<Box<dyn Fn() -> bool>>,
++    pub host_new: Option<Box<dyn Fn(bool) -> bool>>,
 +    /// Delegate switching workspace tabs to the embedding workspace.
 +    pub host_switch: Option<Box<dyn Fn(&str) -> bool>>,
 +    /// Available recovery views and the action that opens each in the embedding window.
@@ -1083,7 +1094,7 @@ index 20b8da8..1f92bc3 100644
      /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
      pub open_async: Option<Box<dyn Fn()>>,
      /// Files delivered asynchronously (name, bytes), opened on the next frame.
-@@ -46,6 +62,23 @@ pub struct Services {
+@@ -46,6 +62,24 @@ pub struct Services {
      pub print: Option<PrintPdf>,
  }
  
@@ -1100,6 +1111,7 @@ index 20b8da8..1f92bc3 100644
 +pub struct TaOfficeWorkspace {
 +    pub documents: Vec<TaOfficeDocument>,
 +    pub can_new: bool,
++    pub display_name: Option<String>,
 +    pub can_close: bool,
 +    pub can_switch: bool,
 +}
