@@ -1,5 +1,6 @@
 import { documentWorkspaceName, type DocumentWorkspace } from "../documentWorkspaces";
 import { localCreateEntry } from "../explorer";
+import { confirmAppDialog } from "../appDialogs";
 import { basename, parentPath } from "../filePaths";
 import { selectNewFilePath } from "../ipc/files";
 import { openFile } from "./index";
@@ -49,14 +50,27 @@ export async function createWorkspaceDocument(
       ? basename(chosen) : `${basename(chosen)}.${type.extension}`;
     const content = await createOfficeDocument(type.extension, label);
     if (!current()) return;
-    // Exclusive creation: an existing file is never replaced, a numbered name is used instead.
+    // The native content writer publishes exclusively and rejects existing names.
     const path = await localCreateEntry(parentPath(chosen), name, false, content);
-    if (!current()) return path;
-    await openFile(path, {
-      context: options.workspaceId ? "workspace-file" : "document-workspace",
-      workspaceId: options.workspaceId,
-      mode: "taoffice",
-    });
+    while (current()) {
+      try {
+        await openFile(path, {
+          context: options.workspaceId ? "workspace-file" : "document-workspace",
+          workspaceId: options.workspaceId,
+          mode: "taoffice",
+          stillCurrent: current,
+        });
+        break;
+      } catch (error) {
+        if (!current() || !await confirmAppDialog({
+          title: label("文件已创建，打开失败", "File created, but could not open it"),
+          message: path + "\n" + (error instanceof Error ? error.message : String(error)),
+          confirmLabel: label("重试打开", "Retry opening"),
+          cancelLabel: label("关闭", "Close"),
+          danger: false,
+        })) break;
+      }
+    }
     return path;
   } finally {
     pending.delete(document);
