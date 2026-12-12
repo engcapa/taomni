@@ -11,6 +11,7 @@ type MenuCommands = {
 type WorkspaceActions = {
   attach: (node: HTMLSpanElement | null) => void;
   open: (trigger: HTMLButtonElement) => void;
+  create?: (trigger: HTMLButtonElement) => void;
   busy: boolean;
   close?: () => void;
   windows: MenuItem[];
@@ -23,7 +24,11 @@ export function WorkspaceMenu({ actions, fileItems = [], groups = [] }: MenuComm
   const label = useViewerLabels();
   return <ApplicationMenuButton label={label("主菜单", "Main menu")} testId="taoffice-main-menu"
     items={(opener) => {
-      const files: MenuItem[] = actions ? [{
+      const create: MenuItem[] = actions?.create ? [{
+        label: label("新建文件…", "New file…"), testId: "taoffice-menu-new",
+        disabled: actions.busy, onClick: () => actions.create?.(opener),
+      }] : [];
+      const files: MenuItem[] = actions ? [...create, {
         label: label("打开文件…", "Open file…"), testId: "taoffice-menu-open",
         disabled: actions.busy, onClick: () => actions.open(opener),
       }, ...fileItems, {

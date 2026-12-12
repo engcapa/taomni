@@ -348,6 +348,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           try { if (toolbarKey) toolbar = el.ownerDocument.defaultView?.localStorage.getItem(toolbarKey); } catch { /* unavailable */ }
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan, toolbar,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
+            canNew: Boolean(source.createDocument),
             canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
             documents: currentDocuments.current,
             canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, transfers);
@@ -357,6 +358,10 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
         } else if (data.type === "chooseDocument" && opened && source.openDocument) {
           setOpenError("");
           try { await source.openDocument(el); }
+          catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
+        } else if (data.type === "newDocument" && opened && activePane.current && source.createDocument) {
+          setOpenError("");
+          try { await source.createDocument(el); }
           catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
         } else if (data.type === "closeDocument" && opened && activePane.current && source.closeDocument) {
           source.closeDocument(el, data.all === true);

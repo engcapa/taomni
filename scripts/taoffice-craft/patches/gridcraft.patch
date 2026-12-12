@@ -9,7 +9,7 @@ index 2b27a5d..36d67e5 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 +web-sys = { version = "0.3", features = ["EventInit", "Window", "Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "Location", "CssStyleDeclaration", "Clipboard", "ClipboardItem", "Navigator", "MessageEvent", "UrlSearchParams", "AddEventListenerOptions", "Storage", "CustomEvent", "CustomEventInit"] }
 diff --git a/apps/gridcraft-web/src/host.rs b/apps/gridcraft-web/src/host.rs
-index a59e39a..554b7df 100644
+index a59e39a..1365131 100644
 --- a/apps/gridcraft-web/src/host.rs
 +++ b/apps/gridcraft-web/src/host.rs
 @@ -15,7 +15,7 @@
@@ -47,7 +47,7 @@ index a59e39a..554b7df 100644
      }
  
      /// Send saved and exported files to the host instead of downloading them, and hear files
-@@ -76,8 +77,35 @@ impl Bridge {
+@@ -76,8 +77,36 @@ impl Bridge {
      pub fn connect(&self, services: &mut Services, inbox: Inbox, ctx: egui::Context) {
          self.listen(inbox, ctx);
          let bridge = self.clone();
@@ -75,6 +75,7 @@ index a59e39a..554b7df 100644
 +                emit_document_state(&state_canvas, &last_state, (doc, revision, dirty));
 +            }));
 +            services.host_close = Some(Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])));
++            services.host_new = Some(Box::new(|| window_taoffice_event("taoffice:new-document", &[])));
 +            services.host_switch = Some(Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])));
 +        }
 +        let bridge = self.clone();
@@ -84,7 +85,7 @@ index a59e39a..554b7df 100644
                  log::error!("couldn't hand {name} to the page: {e}");
              }
          }));
-@@ -106,12 +134,21 @@ impl Bridge {
+@@ -106,12 +135,21 @@ impl Bridge {
          let saved = std::mem::take(&mut *self.saved.borrow_mut());
          sync_saved(&saved, app);
          self.host.post_dirty(app.session.documents().iter().any(|d| d.is_dirty()));
@@ -109,7 +110,7 @@ index a59e39a..554b7df 100644
          Ok(())
      }
  
-@@ -124,6 +161,57 @@ impl Bridge {
+@@ -124,6 +162,57 @@ impl Bridge {
      }
  }
  
@@ -167,7 +168,7 @@ index a59e39a..554b7df 100644
  /// A save-only adapter: the pinned host crate's `post_save` cannot add app-specific fields.
  /// All other messages and transport detection still go through `Host`.
  enum SaveTarget {
-@@ -132,15 +220,19 @@ enum SaveTarget {
+@@ -132,15 +221,19 @@ enum SaveTarget {
  }
  
  impl SaveTarget {
@@ -249,7 +250,7 @@ index e5480eb..5bd9944 100644
              fonts_han: None,
              effective_dark: false,
 diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
-index 68694b0..3521a09 100644
+index 68694b0..aeae93c 100644
 --- a/crates/ui-egui/src/app/commands.rs
 +++ b/crates/ui-egui/src/app/commands.rs
 @@ -4,6 +4,13 @@ use super::{
@@ -266,7 +267,7 @@ index 68694b0..3521a09 100644
      /// Runs an engine command (or a UI command) and handles UI requests it makes.
      pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
          let r = self.run_command(id, params);
-@@ -17,12 +24,78 @@ impl SheetApp {
+@@ -17,12 +24,84 @@ impl SheetApp {
      }
  
      pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
@@ -297,6 +298,7 @@ index 68694b0..3521a09 100644
 +            }));
 +        }
 +        if id == "taoffice.workspaceDocuments" {
++            self.taoffice_workspace.can_new = params["canNew"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.documents = params["documents"]
@@ -342,10 +344,15 @@ index 68694b0..3521a09 100644
 +        if matches!(id, "file.close" | "window.close") && self.taoffice_close() {
 +            return Ok(json!({"delegated": true}));
 +        }
++        // The workspace tab is bound to one file: a new workbook opens in its own tab
++        // instead of replacing this one under the original file's name and save target.
++        if id == "file.new" && self.taoffice_new() {
++            return Ok(json!({"delegated": true}));
++        }
          if matches!(id, "file.save" | "file.saveAs" | "file.saveBytes") {
              self.store_view_state();
          }
-@@ -46,6 +119,14 @@ impl SheetApp {
+@@ -46,6 +125,14 @@ impl SheetApp {
          ) {
              self.commit_text_box_edit()?;
          }
@@ -360,7 +367,7 @@ index 68694b0..3521a09 100644
          if let Some(r) = self.run_ui_command(id, &params) {
              return r;
          }
-@@ -117,6 +198,49 @@ impl SheetApp {
+@@ -117,6 +204,60 @@ impl SheetApp {
          r
      }
  
@@ -374,6 +381,17 @@ index 68694b0..3521a09 100644
 +            report(doc.uid, doc.revision, doc.is_dirty() || self.has_host_edit());
 +        }
 +        let delegated = self.services.host_close.as_ref().is_some_and(|close| close());
++        if delegated {
++            self.backstage = None;
++        }
++        delegated
++    }
++
++    pub(crate) fn taoffice_new(&mut self) -> bool {
++        if !self.taoffice_workspace.can_new {
++            return false;
++        }
++        let delegated = self.services.host_new.as_ref().is_some_and(|new| new());
 +        if delegated {
 +            self.backstage = None;
 +        }
@@ -410,7 +428,7 @@ index 68694b0..3521a09 100644
      pub fn run_or_alert(&mut self, id: &str, params: Json) {
          // A menu/shortcut opens the settings first; the Print page's button submits explicitly.
          if id == "file.print" {
-@@ -458,6 +582,7 @@ impl SheetApp {
+@@ -458,6 +599,7 @@ impl SheetApp {
                      self.open_path(&path);
                  }
              }
@@ -1032,7 +1050,7 @@ index e803d11..f4be3a3 100644
              let label = theme::available_text(ui, &format!("{}{}", if w.active { "✓ " } else { "    " }, w.label()));
              if ui.add(egui::Button::selectable(w.active, label).min_size(vec2(220.0, 22.0))).clicked() {
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 20b8da8..cc79efb 100644
+index 20b8da8..1f92bc3 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
 @@ -3,6 +3,8 @@ use super::printing;
@@ -1044,7 +1062,7 @@ index 20b8da8..cc79efb 100644
  type Download = Box<dyn Fn(&str, &[u8])>;
  type PrintPdf = Box<dyn Fn(&[u8])>;
  
-@@ -37,6 +39,18 @@ pub struct Services {
+@@ -37,6 +39,20 @@ pub struct Services {
      pub paste_image: Option<Box<dyn FnMut() -> Option<image::RgbaImage>>>,
      /// Web: deliver a file to the user (name, bytes).
      pub download: Option<Download>,
@@ -1056,6 +1074,8 @@ index 20b8da8..cc79efb 100644
 +    pub host_state: Option<Box<dyn Fn(u64, u64, bool)>>,
 +    /// Delegate closing the workbook tab to the embedding workspace.
 +    pub host_close: Option<Box<dyn Fn() -> bool>>,
++    /// Delegate New to the embedding workspace, which opens the blank workbook in its own tab.
++    pub host_new: Option<Box<dyn Fn() -> bool>>,
 +    /// Delegate switching workspace tabs to the embedding workspace.
 +    pub host_switch: Option<Box<dyn Fn(&str) -> bool>>,
 +    /// Available recovery views and the action that opens each in the embedding window.
@@ -1063,7 +1083,7 @@ index 20b8da8..cc79efb 100644
      /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
      pub open_async: Option<Box<dyn Fn()>>,
      /// Files delivered asynchronously (name, bytes), opened on the next frame.
-@@ -46,6 +60,22 @@ pub struct Services {
+@@ -46,6 +62,23 @@ pub struct Services {
      pub print: Option<PrintPdf>,
  }
  
@@ -1079,6 +1099,7 @@ index 20b8da8..cc79efb 100644
 +#[derive(Clone, Debug, Default, PartialEq, Eq)]
 +pub struct TaOfficeWorkspace {
 +    pub documents: Vec<TaOfficeDocument>,
++    pub can_new: bool,
 +    pub can_close: bool,
 +    pub can_switch: bool,
 +}

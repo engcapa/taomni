@@ -66,6 +66,19 @@ export async function selectSaveFilePath(
   return saveDialog(options);
 }
 
+export async function selectNewFilePath(options: {
+  title: string;
+  defaultName: string;
+  nearPath?: string;
+  filter: { name: string; extensions: string[] };
+}): Promise<string | null> {
+  return saveDialog({
+    title: options.title,
+    defaultPath: saveDialogDefaultPath(options.defaultName, options.nearPath),
+    filters: [options.filter],
+  });
+}
+
 export async function selectFilePath(currentPath?: string): Promise<string | null> {
   return selectOnePath({
     title: "Select file to open",
