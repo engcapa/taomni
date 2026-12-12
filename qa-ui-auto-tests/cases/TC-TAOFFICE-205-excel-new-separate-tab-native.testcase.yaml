@@ -1,0 +1,54 @@
+id: TC-TAOFFICE-205
+title: New Excel workbooks open in their own workspace tab and never replace the open file
+description: From the empty Excel workspace create a workbook with New, then press Ctrl+N inside GridCraft and check that the second workbook opens in a separate tab while the first keeps its own tab and name.
+modes: [native]
+native_platforms: [Linux, Windows, macOS]
+covers: [F-FILEOPEN-1, F-Modules-1]
+tags: [taoffice, taoffice-excel, taoffice-workspace, native-boundary, craft]
+fixtures: [reset_db, file_open_files, taoffice_signed_excel]
+ui_standard: [UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PAT-15]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: taoffice-document
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.excel_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.excel_signature}', method: paste}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 120}
+- wait_for: '[data-testid="module-action-enable-taoffice-excel"]:enabled'
+- press: {selector: '[data-testid="module-action-enable-taoffice-excel"]', key: Enter}
+- wait_for: '[data-testid="module-action-disable-taoffice-excel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-excel"]'
+# The empty workspace offers New before Open, in the toolbar and in File.
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-new-file"][aria-label="New file"]:enabled'
+- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- press: ArrowRight
+- assert_enabled: '[data-testid="taoffice-menu-new"]'
+- press: Escape
+- press: Escape
+- screenshot: excel-empty-workspace-new.png
+- click: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-new-file"]'
+- native_file_dialog: {kind: save, action: choose, title: New file, path: '${fixture.file_open_root}/first-new.xlsx'}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane', equal: 1}
+# GridCraft's own New (Ctrl+N) goes to the workspace: a second tab, not Book1 in this one.
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+n], macos_keys: [Meta+n]}
+- native_file_dialog: {kind: save, action: choose, title: New file, path: '${fixture.file_open_root}/second-new.xlsx'}
+- wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane:not([hidden]) [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane', equal: 2}
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- click: '[data-testid="taoffice-menu-window"]'
+- assert_text: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', contains: second-new.xlsx}
+- assert_visible: '[role="menu"] [role="menuitemradio"][aria-checked="false"]:has-text("first-new.xlsx")'
+- press: Escape
+- press: Escape
+- screenshot: excel-new-separate-tab.png
+- assert_no_runtime_errors: null

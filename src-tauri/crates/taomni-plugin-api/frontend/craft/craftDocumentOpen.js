@@ -1,13 +1,21 @@
-// The signed editor asks the owning window to open, close, or switch workspace
-// documents. The sandbox supplies neither paths nor bytes.
+// The signed editor asks the owning window to open, create, close, or switch
+// workspace documents. The sandbox supplies neither paths nor bytes.
 export function connectCraftDocumentOpen(port) {
   let canOpen = false;
+  let canNew = false;
   let canClose = false;
   let canSwitch = false;
   window.addEventListener("taoffice:choose-document", (event) => {
     if (!canOpen) return;
     event.preventDefault();
     port.postMessage({ type: "chooseDocument" });
+  });
+  // A new document gets its own workspace tab, so the editor must not replace
+  // the document it already shows. Cancelling the event tells it the host owns it.
+  window.addEventListener("taoffice:new-document", (event) => {
+    if (!canNew) return;
+    event.preventDefault();
+    port.postMessage({ type: "newDocument" });
   });
   window.addEventListener("taoffice:close-document", (event) => {
     if (!canClose) return;
@@ -25,6 +33,7 @@ export function connectCraftDocumentOpen(port) {
       return;
     }
     canOpen = value?.open === true;
+    canNew = value?.new === true;
     canClose = value?.close === true;
     canSwitch = value?.switch === true;
   };

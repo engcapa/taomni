@@ -20,6 +20,7 @@ import { officeOpenBytes } from "../../lib/openFile/preferences";
 import { openFile } from "../../lib/openFile";
 import { activateDocumentWorkspaceTab } from "../../lib/openFile/openDocumentWorkspace";
 import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocument";
+import { createWorkspaceDocument, workspaceCreateType } from "../../lib/openFile/createWorkspaceDocument";
 import { viewerCreateTemp, viewerReleaseTemp } from "../../lib/viewer";
 import { useDocumentStore, type ModuleDocumentDraft } from "../../stores/documentStore";
 import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
@@ -59,6 +60,7 @@ export interface ModuleDocumentInput {
     stageTransferInput?: () => Promise<{ token: string; size: number; release: () => void }>;
     readOriginal?: () => Promise<Blob>;
     openDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
+    createDocument?: (trigger: HTMLIFrameElement) => Promise<void>;
     closeDocument?: (trigger: HTMLIFrameElement, all?: boolean) => void;
     switchDocument?: (tabId: string) => void;
     readSystemFont?: typeof readDocumentSystemFont;
@@ -212,6 +214,16 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
                 try { ensureCurrent(); return true; } catch { return false; }
               };
               await chooseWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current, workspaceId);
+            } : undefined,
+          // Editor "New" commands open a separate tab; they never replace this tab's document.
+          createDocument: craftWorkspace && workspaceCreateType(craftWorkspace)
+            ? async (trigger) => {
+              const current = () => {
+                if (!activePane.current || !trigger.isConnected) return false;
+                try { ensureCurrent(); return true; } catch { return false; }
+              };
+              await createWorkspaceDocument(craftWorkspace, trigger, current, currentLabel.current,
+                { workspaceId, nearPath: originalPath });
             } : undefined,
           closeDocument: craftWorkspace && workspaceTabId && workspaceScope
             ? (trigger, all = false) => {

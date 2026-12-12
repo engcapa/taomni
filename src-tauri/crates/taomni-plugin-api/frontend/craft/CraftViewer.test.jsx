@@ -377,6 +377,33 @@ it("syncs workspace documents without restarting and routes close and switch req
   expect(closeDocument).toHaveBeenCalledTimes(1);
 });
 
+it("routes editor New to the workspace without replacing the open document, only while active", async () => {
+  const createDocument = vi.fn(async () => {});
+  const source = { extension: "xlsx", name: "benchi-openapi.xlsx", readOnly: true, createDocument };
+  const result = render(<Viewer document={source} active />);
+  const frame = result.container.querySelector("iframe");
+  const connect = vi.spyOn(frame.contentWindow, "postMessage").mockImplementation(() => {});
+  window.dispatchEvent(new MessageEvent("message", {
+    source: frame.contentWindow, origin: "null", data: "taoffice-craft-ready",
+  }));
+  const [, , [port]] = connect.mock.calls[0];
+  const receive = (message) => act(async () => { port.postMessage(message); });
+  await receive({ type: "newDocument" });
+  expect(createDocument).not.toHaveBeenCalled();
+  await receive({ type: "opened" });
+  await receive({ type: "newDocument" });
+  expect(createDocument).toHaveBeenCalledWith(frame);
+  expect(result.container.querySelector("iframe")).toBe(frame);
+
+  createDocument.mockRejectedValueOnce(new Error("Install TaOffice Excel from the module store."));
+  await receive({ type: "newDocument" });
+  expect(result.getByRole("alert").textContent).toBe("Install TaOffice Excel from the module store.");
+
+  result.rerender(<Viewer document={source} active={false} />);
+  await receive({ type: "newDocument" });
+  expect(createDocument).toHaveBeenCalledTimes(2);
+});
+
 it("serves allowlisted on-demand CJK script fallback fonts once per script", async () => {
   const fontBytes = Uint8Array.of(1, 2, 3, 4).buffer;
   const readSystemFont = vi.fn(async (family) => (family === "Noto Sans CJK SC" ? fontBytes : null));

@@ -1749,6 +1749,7 @@
 - `[data-testid="sidebar-tool-taoffice-image"]` — interactive — F-FILEOPEN-1.sidebar-tool-taoffice-image
 - `[data-testid="sidebar-tool-taoffice-video"]` — interactive — F-FILEOPEN-1.sidebar-tool-taoffice-video
 - `[data-testid="document-workspace"]` — display — F-FILEOPEN-1.document-workspace
+- `[data-testid="taoffice-new-file"]` — interactive — F-FILEOPEN-1.taoffice-new-file
 - `[data-testid="taoffice-open-file"]` — interactive — F-FILEOPEN-1.taoffice-open-file
 - `[data-testid="taoffice-main-menu"]` — interactive — F-FILEOPEN-1.taoffice-main-menu
 - `[data-testid="taoffice-main-menu-popup"]` — display — F-FILEOPEN-1.taoffice-main-menu-popup
@@ -1756,6 +1757,7 @@
 - `[data-testid="taoffice-menu-close"]` — interactive — F-FILEOPEN-1.taoffice-menu-close
 - `[data-testid="taoffice-menu-window"]` — interactive — F-FILEOPEN-1.taoffice-menu-window
 - `[role="menu"] [role="menuitemradio"][aria-checked="true"]` — interactive — F-FILEOPEN-1.taoffice-menu-active-window
+- `[data-testid="taoffice-menu-new"]` — interactive — F-FILEOPEN-1.taoffice-menu-new
 - `[data-testid="taoffice-menu-open"]` — interactive — F-FILEOPEN-1.taoffice-menu-open
 - `[data-testid="taoffice-menu-edit"]` — interactive — F-FILEOPEN-1.taoffice-menu-edit
 - `[data-testid="taoffice-menu-view"]` — interactive — F-FILEOPEN-1.taoffice-menu-view

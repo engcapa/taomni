@@ -1,13 +1,14 @@
 import { WorkspaceMenu, WorkspaceToolbarContext } from "./WorkspaceFileSlot";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import { useMemo, useRef, useState } from "react";
-import { FolderOpen, Loader2 } from "lucide-react";
+import { FilePlus, FolderOpen, Loader2 } from "lucide-react";
 import { IconButton } from "../ui/IconButton";
 import { useViewerLabels } from "../viewer/viewerLabels";
 import { documentWorkspaceName, type DocumentWorkspace } from "../../lib/documentWorkspaces";
 import { activeFileWorkspaceTab, useExplorerStore } from "../../stores/explorerStore";
 import { ViewerShell } from "../viewer/ViewerShell";
 import { chooseWorkspaceDocument } from "../../lib/openFile/chooseWorkspaceDocument";
+import { createWorkspaceDocument, workspaceCreateType } from "../../lib/openFile/createWorkspaceDocument";
 
 export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWorkspace }) {
   const allTabs = useExplorerStore((state) => state.tabs);
@@ -27,7 +28,7 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
   const [failure, setFailure] = useState<{ workspace: DocumentWorkspace; message: string }>();
   const name = workspace && documentWorkspaceName(workspace);
 
-  async function choose(owner: Exclude<DocumentWorkspace, "notepad">, trigger: HTMLButtonElement) {
+  async function run(owner: Exclude<DocumentWorkspace, "notepad">, trigger: HTMLButtonElement, create: boolean) {
     if (pending.current) return;
     const requestGeneration = generation.current;
     const current = () => scope.current === owner && generation.current === requestGeneration;
@@ -35,7 +36,13 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
     setBusy(true);
     setFailure(undefined);
     try {
-      await chooseWorkspaceDocument(owner, trigger, current, label);
+      if (create) {
+        const state = useExplorerStore.getState();
+        const activeTab = state.tabs.find((tab) => tab.id === activeFileWorkspaceTab(state, owner));
+        await createWorkspaceDocument(owner, trigger, current, label, { nearPath: activeTab?.fileViewer?.path });
+      } else {
+        await chooseWorkspaceDocument(owner, trigger, current, label);
+      }
     } catch (error) {
       if (current()) setFailure({ workspace: owner, message: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -44,17 +51,28 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
     }
   }
 
-  const openButton = workspace && workspace !== "notepad" && <IconButton label={label("打开文件", "Open file")}
-    className="taomni-btn" data-variant="ghost" data-testid="taoffice-open-file" disabled={busy} aria-busy={busy || undefined}
-    onClick={(event) => void choose(workspace, event.currentTarget)}>
-    {busy ? <Loader2 size={16} aria-hidden="true" className="animate-spin" /> : <FolderOpen size={16} aria-hidden="true" />}
+  const office = workspace && workspace !== "notepad" ? workspace : undefined;
+  const creatable = Boolean(office && workspaceCreateType(office));
+  const newButton = office && creatable && <IconButton label={label("新建文件", "New file")}
+    className="taomni-btn" data-variant="ghost" data-testid="taoffice-new-file" disabled={busy} aria-busy={busy || undefined}
+    onClick={(event) => void run(office, event.currentTarget, true)}>
+    <FilePlus size={16} aria-hidden="true" />
   </IconButton>;
-  const actions = workspace && workspace !== "notepad" ? {
+  const openButton = office && <>
+    {newButton}
+    <IconButton label={label("打开文件", "Open file")}
+      className="taomni-btn" data-variant="ghost" data-testid="taoffice-open-file" disabled={busy} aria-busy={busy || undefined}
+      onClick={(event) => void run(office, event.currentTarget, false)}>
+      {busy ? <Loader2 size={16} aria-hidden="true" className="animate-spin" /> : <FolderOpen size={16} aria-hidden="true" />}
+    </IconButton>
+  </>;
+  const actions = office ? {
     attach: setToolbarSlot,
     busy,
-    open: (trigger: HTMLButtonElement) => void choose(workspace, trigger),
+    open: (trigger: HTMLButtonElement) => void run(office, trigger, false),
+    create: creatable ? (trigger: HTMLButtonElement) => void run(office, trigger, true) : undefined,
     close: active ? () => useExplorerStore.getState().closeTab(active) : undefined,
-    windows: tabs.filter((tab) => tab.fileWorkspace === workspace).map((tab) => ({
+    windows: tabs.filter((tab) => tab.fileWorkspace === office).map((tab) => ({
       label: tab.title, checked: tab.id === active, role: "menuitemradio" as const,
       onClick: () => useExplorerStore.getState().setActiveTab(tab.id),
     })),

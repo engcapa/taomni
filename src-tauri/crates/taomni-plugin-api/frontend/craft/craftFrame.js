@@ -96,7 +96,7 @@ export function connectCraft(app, init, fonts) {
     let file;
     let languages, languageReady = false;
     let languageChange = Promise.resolve();
-    let workspaceDocuments = [], canClose = false, canSwitch = false;
+    let workspaceDocuments = [], canNew = false, canClose = false, canSwitch = false;
     let documentsChange = Promise.resolve();
     function updateLanguage() {
       if (!languageReady || !languages) return;
@@ -106,7 +106,7 @@ export function connectCraft(app, init, fonts) {
     function updateDocuments() {
       if (!languageReady) return;
       const api = window[app];
-      const payload = { documents: workspaceDocuments, canClose, canSwitch };
+      const payload = { documents: workspaceDocuments, canNew, canClose, canSwitch };
       if (revisioned && typeof api?.execute === "function") {
         documentsChange = documentsChange.then(() => api.execute("taoffice.workspaceDocuments", payload)).catch(() => {});
       } else if (app === "pdfcraft" && typeof api?.request === "function") {
@@ -255,10 +255,11 @@ export function connectCraft(app, init, fonts) {
           models.delete(data.name);
         } else if (data.type === "start" && !started) {
           started = true;
+          canNew = data.canNew === true;
           canClose = data.canClose === true;
           canSwitch = data.canSwitch === true;
           workspaceDocuments = Array.isArray(data.documents) ? data.documents : [];
-          enableDocumentOpen({ open: data.canOpen, close: canClose, switch: canSwitch });
+          enableDocumentOpen({ open: data.canOpen, new: canNew, close: canClose, switch: canSwitch });
           canvas.toggleAttribute("data-recovery-versions", data.canRestore === true);
           canvas.toggleAttribute("data-recovery-drafts", data.canRecover === true);
           languages = data.languages;

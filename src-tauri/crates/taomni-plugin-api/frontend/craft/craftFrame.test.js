@@ -103,22 +103,29 @@ it("requests the first fonts during WASM startup and registers them before openi
   }
 });
 
-it("routes workspace close and switch events and syncs workspace documents to Craft", async () => {
+it("routes workspace new, close and switch events and syncs workspace documents to Craft", async () => {
   const port = { postMessage: vi.fn() };
   const update = connectCraftDocumentOpen(port);
   const ignoredClose = new CustomEvent("taoffice:close-document", { cancelable: true, detail: { all: false } });
   expect(window.dispatchEvent(ignoredClose)).toBe(true);
+  // Without a workspace owner, New stays inside the editor.
+  expect(window.dispatchEvent(new CustomEvent("taoffice:new-document", { cancelable: true }))).toBe(true);
   expect(port.postMessage).not.toHaveBeenCalled();
 
-  update({ open: true, close: true, switch: true });
+  update({ open: true, new: true, close: true, switch: true });
+  expect(window.dispatchEvent(new CustomEvent("taoffice:new-document", { cancelable: true }))).toBe(false);
   const closeEvent = new CustomEvent("taoffice:close-document", { cancelable: true, detail: { all: true } });
   expect(window.dispatchEvent(closeEvent)).toBe(false);
   const switchEvent = new CustomEvent("taoffice:switch-document", { cancelable: true, detail: { id: "doc-2" } });
   expect(window.dispatchEvent(switchEvent)).toBe(false);
   expect(port.postMessage.mock.calls).toEqual([
+    [{ type: "newDocument" }],
     [{ type: "closeDocument", all: true }],
     [{ type: "switchDocument", id: "doc-2" }],
   ]);
+  update({ open: true, close: true, switch: true });
+  expect(window.dispatchEvent(new CustomEvent("taoffice:new-document", { cancelable: true }))).toBe(true);
+  expect(port.postMessage).toHaveBeenCalledTimes(3);
 
   const canvas = document.body.appendChild(document.createElement("canvas"));
   canvas.dataset.host = "page";
@@ -133,16 +140,16 @@ it("routes workspace close and switch events and syncs workspace documents to Cr
     const initial = [{ id: "doc-1", title: "sample.docx", active: true, dirty: false }];
     await framePort.onmessage({ data: {
       type: "start", name: "sample.docx", bytes: new ArrayBuffer(1), wasm: new ArrayBuffer(1),
-      fontPlan: { families: [], fallbacks: [] }, canClose: true, canSwitch: true, documents: initial,
+      fontPlan: { families: [], fallbacks: [] }, canNew: true, canClose: true, canSwitch: true, documents: initial,
     } });
     canvas.dispatchEvent(new Event("wordcraft:ready"));
     await vi.waitFor(() => expect(execute).toHaveBeenCalledWith("taoffice.workspaceDocuments", {
-      documents: initial, canClose: true, canSwitch: true,
+      documents: initial, canNew: true, canClose: true, canSwitch: true,
     }));
     const next = [...initial, { id: "doc-2", title: "other.docx", active: false, dirty: true }];
     await framePort.onmessage({ data: { type: "documents", documents: next } });
     expect(execute).toHaveBeenLastCalledWith("taoffice.workspaceDocuments", {
-      documents: next, canClose: true, canSwitch: true,
+      documents: next, canNew: true, canClose: true, canSwitch: true,
     });
   } finally {
     canvas.remove();
