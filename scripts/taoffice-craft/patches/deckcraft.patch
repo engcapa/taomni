@@ -39,7 +39,7 @@ index 9692c7c..db681f5 100644
 -web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
 +web-sys = { version = "0.3", features = ["CustomEvent", "CustomEventInit", "Event", "EventInit", "EventTarget", "Window", "Document", "Element", "HtmlCanvasElement", "Location", "UrlSearchParams"] }
 diff --git a/apps/deckcraft-web/src/host.rs b/apps/deckcraft-web/src/host.rs
-index a844af1..ef5281a 100644
+index a844af1..ca4f76e 100644
 --- a/apps/deckcraft-web/src/host.rs
 +++ b/apps/deckcraft-web/src/host.rs
 @@ -34,10 +34,11 @@
@@ -138,7 +138,7 @@ index a844af1..ef5281a 100644
 +        }),
 +        close: Box::new(|| window_taoffice_event("taoffice:close-document", &[("all", false.into())])),
 +        switch: Box::new(|id| window_taoffice_event("taoffice:switch-document", &[("id", id.into())])),
-+        new: Box::new(|| window_taoffice_event("taoffice:new-document", &[])),
++        new: Box::new(|template| window_taoffice_event("taoffice:new-document", &[("template", template.into())])),
 +    }
 +}
 +
@@ -3422,10 +3422,10 @@ index ff16797..f6fdb96 100644
              uid,
 diff --git a/crates/ui-egui/src/app/taoffice.rs b/crates/ui-egui/src/app/taoffice.rs
 new file mode 100644
-index 0000000..78ba740
+index 0000000..da09af8
 --- /dev/null
 +++ b/crates/ui-egui/src/app/taoffice.rs
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,191 @@
 +use super::{SlideApp, Value, json};
 +use super::files::SaveOutcome;
 +use crate::services::TaOfficeDocument;
@@ -3435,6 +3435,7 @@ index 0000000..78ba740
 +    pub(super) fn taoffice_command(&mut self, id: &str, params: &Value) -> Option<Result<Value, String>> {
 +        if id == "taoffice.workspaceDocuments" {
 +            self.taoffice_workspace.can_new = params["canNew"].as_bool().unwrap_or(false);
++            self.taoffice_workspace.display_name = params["displayName"].as_str().map(str::to_owned);
 +            self.taoffice_workspace.can_close = params["canClose"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.can_switch = params["canSwitch"].as_bool().unwrap_or(false);
 +            self.taoffice_workspace.documents = params["documents"]
@@ -3461,7 +3462,7 @@ index 0000000..78ba740
 +        // The workspace tab is bound to one file: a new presentation opens in its own tab
 +        // instead of replacing this one under the original file's name and save target.
 +        // Host startup's own blank presentation runs before the workspace enables this.
-+        if id == "file.new" && self.taoffice_new() {
++        if id == "file.new" && self.taoffice_new(params.get("theme").is_some() || params.get("template").is_some()) {
 +            return Some(Ok(json!({"delegated": true})));
 +        }
 +        if !matches!(id, "taoffice.confirmSave" | "taoffice.cancelSave" | "taoffice.draftSnapshot") || self.services.taoffice.is_none() {
@@ -3514,11 +3515,11 @@ index 0000000..78ba740
 +        delegated
 +    }
 +
-+    pub(crate) fn taoffice_new(&mut self) -> bool {
++    pub(crate) fn taoffice_new(&mut self, template: bool) -> bool {
 +        if !self.taoffice_workspace.can_new {
 +            return false;
 +        }
-+        let delegated = self.services.taoffice.as_ref().is_some_and(|host| (host.new)());
++        let delegated = self.services.taoffice.as_ref().is_some_and(|host| (host.new)(template));
 +        if delegated {
 +            self.close_backstage();
 +        }
@@ -3562,7 +3563,8 @@ index 0000000..78ba740
 +                recovery: Box::new(|_, _| false),
 +                close: Box::new(|| true),
 +                switch: Box::new(|_| true),
-+                new: Box::new(move || {
++                new: Box::new(move |template| {
++                    assert!(!template);
 +                    created.set(created.get() + 1);
 +                    true
 +                }),
@@ -4517,10 +4519,17 @@ index b0539d7..8489d34 100644
                          if MenuItem::command(CommandRef::with_params("table.cellMargins", json!({"preset": preset}))).label(label).show(ui).ran {
                              cx.request_close();
 diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
-index 04d4460..65e621d 100644
+index 04d4460..65e6a7d 100644
 --- a/crates/ui-egui/src/ribbon/title_bar.rs
 +++ b/crates/ui-egui/src/ribbon/title_bar.rs
-@@ -17,11 +17,16 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+@@ -12,16 +12,22 @@ use crate::icons::Icon;
+ 
+ /// Shows the document title and command bars using the host's window frame.
+ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+-    let text = app.session.active().map(|doc| doc.title().to_string()).unwrap_or_else(|| "DeckCraft".into());
++    let text = app.taoffice_workspace.display_name.clone()
++        .unwrap_or_else(|| app.session.active().map(|doc| doc.title().to_string()).unwrap_or_else(|| "DeckCraft".into()));
+     let dirty = app.session.active().is_some_and(|doc| doc.is_dirty());
      let title = if dirty { Title::unsaved(text).mark(UnsavedMark::Edited) } else { Title::new(text) };
      let dark = app.ui.brightness == crate::state::Brightness::Dark;
      let mut switch_appearance = false;
@@ -4538,7 +4547,7 @@ index 04d4460..65e621d 100644
          |ui, _| {
              // The icon names the appearance, so the button rests flat in both, as the old title bar's did: no on plate.
              switch_appearance =
-@@ -33,8 +38,13 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+@@ -33,8 +39,13 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
                  .show(ui);
              Button::command(CommandRef::new("show.fromCurrent")).label(tl!("  Present  ").trim()).variant(Variant::PRIMARY).show(ui);
              IconButton::command(Icon::Search.id(), "app.palette").label(tl!("Search commands")).show(ui);
@@ -4732,10 +4741,10 @@ index faf252c..8cbe4ec 100644
          let dark = app.ui.brightness == state::Brightness::Dark;
          ToggleButton::new(crate::i18n::t_flat("Dark Mode"), Bind::given(dark))
 diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
-index 65d1e0e..2b565ca 100644
+index 65d1e0e..af167d3 100644
 --- a/crates/ui-egui/src/services.rs
 +++ b/crates/ui-egui/src/services.rs
-@@ -1,6 +1,40 @@
+@@ -1,6 +1,41 @@
  /// The browser-owned connection to the presenter window.
  #[derive(Default)]
  pub struct Services {
@@ -4761,6 +4770,7 @@ index 65d1e0e..2b565ca 100644
 +pub struct TaOfficeWorkspace {
 +    pub documents: Vec<TaOfficeDocument>,
 +    pub can_new: bool,
++    pub display_name: Option<String>,
 +    pub can_close: bool,
 +    pub can_switch: bool,
 +}
@@ -4774,7 +4784,7 @@ index 65d1e0e..2b565ca 100644
 +    pub close: Box<dyn Fn() -> bool>,
 +    pub switch: Box<dyn Fn(&str) -> bool>,
 +    /// Asks the embedding workspace to create a presentation in its own tab.
-+    pub new: Box<dyn Fn() -> bool>,
++    pub new: Box<dyn Fn(bool) -> bool>,
 +}
 diff --git a/crates/ui-egui/src/show/tests.rs b/crates/ui-egui/src/show/tests.rs
 index d4bb0a0..72e3ffa 100644

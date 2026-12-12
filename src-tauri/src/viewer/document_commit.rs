@@ -154,6 +154,10 @@ impl DocumentKind {
     }
 }
 
+pub(super) fn verify_converted_copy(slug: &str, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    DocumentKind::of(slug, path)?.verify(bytes)
+}
+
 impl DocumentEdits {
     pub(crate) fn open(
         &self,

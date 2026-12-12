@@ -1,6 +1,6 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 
 let Viewer, LegacyViewer, GridViewer;
 
@@ -18,6 +18,7 @@ beforeAll(async () => {
   GridViewer = craftViewer({ name: "GridCraft", extension: "xlsx" });
 });
 
+afterEach(cleanup);
 afterAll(() => vi.unstubAllGlobals());
 
 function mountViewer(source, DocumentViewer = Viewer) {
@@ -121,6 +122,38 @@ it("keeps a cancelled pristine conversion clean and releases edited drafts only 
   expect(release).toHaveBeenCalledOnce();
   expect(phase()).toBe("saved");
   expect(getByTestId("taoffice-craft-conversion-output").textContent).toBe("Saved copy review-copy.pptx");
+});
+
+it.each(["save", "copy", "close", "edit", "retry"])("separates conversion intent and disk receipts: %s", async (intent) => {
+  const source = {
+    extension: "ppt", name: "review.ppt", trackDraft: vi.fn(() => vi.fn()),
+    saveCopy: vi.fn().mockResolvedValue("C:/reports/revised.pptx"),
+    openLastCopy: vi.fn().mockResolvedValue(undefined),
+  };
+  if (intent === "retry") source.openLastCopy.mockRejectedValueOnce(new Error("offline"));
+  const viewer = mountViewer(source, LegacyViewer);
+  const deck = deckMessages(viewer);
+  await viewer.receive({ type: "opened" });
+  await deck.edit(1);
+  expect(viewer.getByTestId("taoffice-craft-source-name").textContent).toContain("review.ppt");
+  let closing;
+  if (intent === "close") act(() => { closing = source.trackDraft.mock.calls[0][0].save({}); });
+  if (intent === "copy") fireEvent.click(viewer.getByTestId("taoffice-craft-save-conversion"));
+  await deck.save(1, Uint8Array.of(9), { saveId: "stale" });
+  expect(source.saveCopy).not.toHaveBeenCalled();
+  await deck.save(1, Uint8Array.of(9));
+  if (intent === "edit") await deck.edit(2);
+  await deck.confirm(1);
+  if (closing) expect(await closing).toBe(true);
+  expect(source.openLastCopy).toHaveBeenCalledTimes(["save", "retry"].includes(intent) ? 1 : 0);
+  expect(viewer.phase()).toBe(intent === "edit" ? "dirty" : "saved");
+  expect(viewer.getByTestId("taoffice-craft-conversion-output").textContent).toContain("revised.pptx");
+  if (intent === "retry") expect(viewer.getByRole("alert").textContent).toContain("offline");
+  if (intent === "retry" || intent === "copy") {
+    fireEvent.click(viewer.getByTestId("taoffice-craft-open-copy"));
+    expect(source.openLastCopy).toHaveBeenCalledTimes(intent === "retry" ? 2 : 1);
+  }
+  expect(source.saveCopy).toHaveBeenCalledOnce();
 });
 
 it("keeps an original's draft after writing a copy and commits the same snapshot when closing", async () => {

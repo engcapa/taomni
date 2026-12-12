@@ -4,6 +4,8 @@ const selectNewFilePath = vi.fn();
 const localCreateEntry = vi.fn();
 const openFile = vi.fn();
 const createOfficeDocument = vi.fn();
+const retry = vi.fn();
+vi.mock("../appDialogs", () => ({ confirmAppDialog: (...args: unknown[]) => retry(...args) }));
 
 vi.mock("../ipc/files", () => ({ selectNewFilePath: (...args: unknown[]) => selectNewFilePath(...args) }));
 vi.mock("../explorer", () => ({ localCreateEntry: (...args: unknown[]) => localCreateEntry(...args) }));
@@ -45,8 +47,37 @@ describe("createWorkspaceDocument", () => {
     }));
     expect(createOfficeDocument).toHaveBeenCalledWith("xlsx", label);
     expect(localCreateEntry).toHaveBeenCalledWith("/home/u/docs", "report.xlsx", false, bytes);
-    expect(openFile).toHaveBeenCalledWith("/home/u/docs/report.xlsx", { context: "document-workspace", workspaceId: undefined, mode: "taoffice" });
+    expect(openFile).toHaveBeenCalledWith("/home/u/docs/report.xlsx", {
+      context: "document-workspace", workspaceId: undefined, mode: "taoffice", stillCurrent: expect.any(Function),
+    });
     expect(path).toBe("/home/u/docs/report.xlsx");
+    trigger.remove();
+  });
+
+  it("retries the actual published path without creating a second file", async () => {
+    selectNewFilePath.mockResolvedValue("/w/New Word document.docx");
+    localCreateEntry.mockResolvedValue("/w/New Word document (2).docx");
+    openFile.mockRejectedValueOnce(new Error("not ready"));
+    retry.mockResolvedValueOnce(true);
+    const trigger = document.body.appendChild(document.createElement("button"));
+    await createWorkspaceDocument("taoffice-word", trigger, () => true, label, { workspaceId: "ws-1" });
+    expect(localCreateEntry).toHaveBeenCalledWith("/w", "New Word document.docx", false, bytes);
+    expect(localCreateEntry).toHaveBeenCalledOnce();
+    expect(retry).toHaveBeenCalledWith(expect.objectContaining({ message: "/w/New Word document (2).docx\nnot ready" }));
+    expect(openFile).toHaveBeenCalledTimes(2);
+    expect(openFile).toHaveBeenLastCalledWith("/w/New Word document (2).docx", {
+      context: "workspace-file", workspaceId: "ws-1", mode: "taoffice", stillCurrent: expect.any(Function),
+    });
+    trigger.remove();
+  });
+
+  it("never opens an existing document after exclusive creation fails", async () => {
+    selectNewFilePath.mockResolvedValue("/w/existing.xlsx");
+    localCreateEntry.mockRejectedValueOnce(new Error("already exists"));
+    const trigger = document.body.appendChild(document.createElement("button"));
+    await expect(createWorkspaceDocument("taoffice-excel", trigger, () => true, label)).rejects.toThrow("already exists");
+    expect(retry).not.toHaveBeenCalled();
+    expect(openFile).not.toHaveBeenCalled();
     trigger.remove();
   });
 
@@ -59,7 +90,7 @@ describe("createWorkspaceDocument", () => {
     const path = await createWorkspaceDocument("taoffice-word", trigger, () => true, label, { workspaceId: "ws-1" });
     expect(localCreateEntry).toHaveBeenNthCalledWith(1, "/w", "New Word document.docx", false, bytes);
     expect(localCreateEntry).toHaveBeenNthCalledWith(2, "/w", "New Word document (2).docx", false, bytes);
-    expect(openFile).toHaveBeenCalledWith("/w/New Word document (2).docx", { context: "workspace-file", workspaceId: "ws-1", mode: "taoffice" });
+    expect(openFile).toHaveBeenCalledWith("/w/New Word document (2).docx", { context: "workspace-file", workspaceId: "ws-1", mode: "taoffice", stillCurrent: expect.any(Function) });
     expect(path).toBe("/w/New Word document (2).docx");
     trigger.remove();
   });
@@ -73,6 +104,29 @@ describe("createWorkspaceDocument", () => {
     expect(localCreateEntry).toHaveBeenCalledTimes(1);
     expect(openFile).not.toHaveBeenCalled();
     trigger.remove();
+  });
+
+  it("stops retrying names when the workspace changes during exclusive creation", async () => {
+    selectNewFilePath.mockResolvedValue("/w/a.xlsx");
+    let active = true;
+    localCreateEntry.mockImplementationOnce(async () => {
+      active = false;
+      throw new Error("already_exists: a.xlsx");
+    });
+    await createWorkspaceDocument("taoffice-excel", document.createElement("button"), () => active, label);
+    expect(localCreateEntry).toHaveBeenCalledOnce();
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
+  it("reports exhaustion without opening an existing file or regenerating its content", async () => {
+    selectNewFilePath.mockResolvedValue("/w/v1.report.xlsx");
+    localCreateEntry.mockRejectedValue("already_exists: occupied");
+    await expect(createWorkspaceDocument("taoffice-excel", document.createElement("button"), () => true, label))
+      .rejects.toThrow("Too many files");
+    expect(createOfficeDocument).toHaveBeenCalledOnce();
+    expect(localCreateEntry).toHaveBeenCalledTimes(99);
+    expect(localCreateEntry).toHaveBeenLastCalledWith("/w", "v1.report (99).xlsx", false, bytes);
+    expect(openFile).not.toHaveBeenCalled();
   });
 
   it("numbers a taken name through (99) and keeps the extension", () => {

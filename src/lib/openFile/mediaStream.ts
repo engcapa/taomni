@@ -63,6 +63,9 @@ export function saveModuleDocumentCopy(
   const filename = name.replace(/\.([^.]+)$/, (_suffix, extension: string) => {
     if (outputExtension !== undefined) return " - copy." + outputExtension;
     const defaultExtension = slug === "taoffice-project" && extension.toLowerCase() === "mpx" ? "xml" : extension;
+    if (slug === "taoffice-excel" && ["xls", "xlsb", "ods"].includes(extension.toLowerCase())) {
+      return " - copy.xlsx";
+    }
     if (slug === "taoffice-ppt" && ["ppt", "odp"].includes(extension.toLowerCase())) {
       return " - copy.pptx";
     }

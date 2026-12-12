@@ -6,7 +6,7 @@ native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, crash-regression, file-open, taoffice, taoffice-excel, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-TAB-02, UI-FND-03a, UI-FND-13]
+ui_standard: [UI-TAB-02, UI-FND-03a, UI-FND-13, UI-PAT-15, UI-FOC-02]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -67,10 +67,53 @@ steps:
 - craft_canvas_keys: {keys: [ArrowDown, ArrowRight, ArrowRight]}
 - screenshot: legacy-ods.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.ods', sha256: '${fixture.taoffice_ods_sha}'}
+- press: {selector: '[data-testid="taoffice-craft-save-conversion"]', key: Enter}
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/ods-copy.xlsx'}
+- wait_for: '[data-testid="taoffice-craft-open-copy"]:enabled'
+- assert_text: {selector: '[data-testid="taoffice-craft-source-name"]', contains: 'legacy-orders.ods'}
+- click: '[data-testid="taoffice-craft-open-copy"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- click: '[data-testid="side-tab-explorer"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="legacy-orders.xls"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home, ArrowDown, ArrowRight, '4', '2', Enter], macos_keys: [Meta+Home, ArrowDown, ArrowRight, '4', '2', Enter]}
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: cancel}
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"]'
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/xls-import.xlsx'}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_office_package:
+    file: xls-import.xlsx
+    xml:
+    - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='B2']/x:v", values: ['42']}
+- craft_canvas_point: {x: 80, y: 210}
+- craft_canvas_keys: {keys: [Control+Home, ArrowDown, ArrowRight, '4', '3', Enter], macos_keys: [Meta+Home, ArrowDown, ArrowRight, '4', '3', Enter]}
+- craft_save: shortcut
+- wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="saved"]'
+- assert_office_package:
+    file: xls-import.xlsx
+    xml:
+    - {part: 'xl/worksheets/sheet1.xml', xpath: ".//x:c[@r='B2']/x:v", values: ['43']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/legacy-orders.xls', sha256: '${fixture.taoffice_xls_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
+  - id: save-intent
+    ui_standard: [UI-PAT-15, UI-FOC-02]
+    requirement: Save a copy stays in the source; ordinary Save continues in a writable new workbook.
+    actions: [59, 63, 71, 72, 75, 80, 81]
+    checkpoints:
+    - {step: 62, expectation: The ODS view is still active after explicit copy.}
+    - {step: 74, expectation: Cancelling the chooser leaves the current XLS edits dirty.}
+    - {step: 78, expectation: The new XLSX has the saved 42 value.}
+    - {step: 83, expectation: The next keyboard save updates the same XLSX to 43.}
+    - {step: 84, expectation: The imported XLS bytes remain intact.}
+    results: [62, 74, 78, 83, 84]
   - id: sheet-navigation
     ui_standard: [UI-TAB-02]
     requirement: The converted worksheet opens in GridCraft and restores selection when the workbook sheet changes.

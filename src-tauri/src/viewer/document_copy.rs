@@ -18,6 +18,16 @@ pub(crate) fn validate(source: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+fn converted_extension(source: &Path, slug: &str) -> Option<&'static str> {
+    let ext = source.extension()?.to_str()?.to_ascii_lowercase();
+    match (slug, ext.as_str()) {
+        ("taoffice-excel", "xls" | "xlsb" | "ods") => Some("xlsx"),
+        ("taoffice-word", "doc" | "odt" | "rtf") => Some("docx"),
+        ("taoffice-ppt", "ppt" | "odp") => Some("pptx"),
+        _ => None,
+    }
+}
+
 fn extension<'a>(
     source: &'a Path,
     slug: &str,
@@ -46,19 +56,8 @@ fn extension<'a>(
     if slug == "taoffice-visio" && extension.eq_ignore_ascii_case("drawio") {
         return Ok(OsStr::new("drawio"));
     }
-    if slug == "taoffice-ppt"
-        && ["ppt", "odp"]
-            .iter()
-            .any(|legacy| extension.eq_ignore_ascii_case(legacy))
-    {
-        return Ok(OsStr::new("pptx"));
-    }
-    if slug == "taoffice-word"
-        && ["doc", "odt", "rtf"]
-            .iter()
-            .any(|legacy| extension.eq_ignore_ascii_case(legacy))
-    {
-        return Ok(OsStr::new("docx"));
+    if let Some(target) = converted_extension(source, slug) {
+        return Ok(OsStr::new(target));
     }
     Ok(
         if slug == "taoffice-project" && extension.eq_ignore_ascii_case("mpx") {
@@ -89,18 +88,23 @@ pub(crate) fn select_destination(
     let name = suggested_name(source, slug, output)?;
     let expected = extension(source, slug, output)?;
     let parent = source.parent().ok_or("Missing document directory")?;
-    let selected = window
+    let converted = converted_extension(source, slug).filter(|_| output.is_none());
+    let dialog = window
         .dialog()
         .file()
         .set_parent(window)
         .set_title("Save as")
         .set_directory(parent)
-        .set_file_name(name)
-        .blocking_save_file();
+        .set_file_name(name);
+    let dialog = match converted {
+        Some(ext) => dialog.add_filter(ext.to_ascii_uppercase(), &[ext]),
+        None => dialog,
+    };
+    let selected = dialog.blocking_save_file();
     selected
         .map(|file| {
             let path = file.into_path().map_err(|error| error.to_string())?;
-            if slug == "taoffice-visio" && path.extension().is_none() {
+            if (slug == "taoffice-visio" || converted.is_some()) && path.extension().is_none() {
                 Ok(display(&path.with_extension(expected)))
             } else {
                 Ok(display(&path))
@@ -133,6 +137,9 @@ pub(crate) fn write(
             "permission: Save with the .{} extension",
             expected.to_string_lossy()
         ));
+    }
+    if output.is_none() && converted_extension(source, slug).is_some() {
+        super::document_commit::verify_converted_copy(slug, selected, bytes)?;
     }
     if slug == "taoffice-visio" {
         if expected == "drawio" {
@@ -360,24 +367,46 @@ mod tests {
     }
 
     #[test]
-    fn legacy_word_copies_require_docx_and_keep_the_original() {
+    fn legacy_copies_require_the_matching_office_package_and_keep_the_original() {
         let root = tempfile::tempdir().unwrap();
-        for extension in ["DOC", "odt", "Rtf"] {
-            let source = root.path().join(format!("notes.{extension}"));
-            let target = root.path().join(format!("notes-{extension}.docx"));
-            let invalid = root.path().join(format!("duplicate.{extension}"));
-            let slug = "taoffice-word";
-            fs::write(&source, b"legacy document").unwrap();
-            assert_eq!(
-                suggested_name(&source, slug, None).unwrap(),
-                "notes - copy.docx"
-            );
-            assert!(write(&source, slug, invalid.to_str().unwrap(), &[], b"docx", None).is_err());
-            assert!(!invalid.exists());
-            assert!(suggested_name(&source, slug, Some("rtf")).is_err());
-            write(&source, slug, target.to_str().unwrap(), &[], b"docx", None).unwrap();
-            assert_eq!(fs::read(&source).unwrap(), b"legacy document");
-            assert_eq!(fs::read(&target).unwrap(), b"docx");
+        let fixtures =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../qa-ui-auto-tests/fixtures/taoffice");
+        for (slug, extensions, modern, fixture) in [
+            (
+                "taoffice-word",
+                "DOC odt Rtf",
+                "docx",
+                "planning-notes.docx",
+            ),
+            ("taoffice-excel", "XLS xlsb Ods", "xlsx", "quarterly.xlsx"),
+            ("taoffice-ppt", "PPT oDp", "pptx", "ppt-review.pptx"),
+        ] {
+            let bytes = fs::read(fixtures.join(fixture)).unwrap();
+            for ext in extensions.split_whitespace() {
+                let source = root.path().join(format!("notes.v2.{ext}"));
+                let target = root.path().join(format!("notes-{ext}.{modern}"));
+                let invalid = root.path().join(format!("duplicate.{ext}"));
+                let path = target.to_str().unwrap();
+                fs::write(&source, b"legacy document").unwrap();
+                assert_eq!(
+                    suggested_name(&source, slug, None).unwrap(),
+                    format!("notes.v2 - copy.{modern}")
+                );
+                assert!(
+                    write(&source, slug, invalid.to_str().unwrap(), &[], &bytes, None).is_err()
+                );
+                assert!(write(&source, slug, path, &[], b"not a package", None).is_err());
+                assert!(!invalid.exists() && !target.exists());
+                assert!(suggested_name(&source, slug, Some("rtf")).is_err());
+                assert_eq!(
+                    suggested_name(&source, slug, Some("pdf")).unwrap(),
+                    "notes.v2 - copy.pdf"
+                );
+                write(&source, slug, path, &[], &bytes, None).unwrap();
+                assert!(write(&source, slug, path, &[], &bytes, None).is_err());
+                assert_eq!(fs::read(&source).unwrap(), b"legacy document");
+                assert_eq!(fs::read(&target).unwrap(), bytes);
+            }
         }
     }
 

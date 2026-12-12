@@ -59,6 +59,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
   const [retry, restart] = useState(0);
   const [status, setStatus] = useState({ phase: "opening" });
   const [openError, setOpenError] = useState("");
+  const [receipt, setReceipt] = useState(null);
   const [exportError, setExportError] = useState("");
   const [copiedExportError, setCopiedExportError] = useState(null);
   const [saveConflict, setSaveConflict] = useState(null);
@@ -78,6 +79,20 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
     let recovered = Boolean(source.recovered);
     let opened = false;
     let savedCopy;
+    let openingCopy = false;
+    setReceipt(null);
+    async function openCopy() {
+      if (!source.openLastCopy || !live() || !activePane.current || openingCopy) return;
+      openingCopy = true;
+      setOpenError("");
+      try {
+        await source.openLastCopy();
+      } catch (error) {
+        if (live()) setOpenError(label("副本已保存，打开失败。", "Copy saved, but could not open it.") + " " + (error.message ?? String(error)));
+      } finally {
+        openingCopy = false;
+      }
+    }
     let fontRequests = new Set();
     const loadedFallbackScripts = new Set();
     const chargedFontPayloads = new Set();
@@ -204,7 +219,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
       if (writing) return writing;
       if (request) return request.promise;
       const focus = focusTarget ?? el.ownerDocument.activeElement;
-      if (pending && pending.edit === revision) {
+      if (!converted && pending && pending.edit === revision) {
         const target = !copy && canSaveOriginal ? "original" : "copy";
         if (pending.target !== target) pending = { ...pending, target };
         return write(pending, focus);
@@ -212,9 +227,10 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
       let resolve;
       const promise = new Promise((done) => { resolve = done; });
       const timer = setTimeout(() => { settle(false); update("error", "The editor did not return a document."); }, 30000);
-      request = { promise, resolve, timer, copy, focus };
+      const id = crypto.randomUUID();
+      request = { promise, resolve, timer, copy, focus, id };
       update("saving");
-      port.postMessage({ type: "save" });
+      port.postMessage({ type: "save", id });
       return promise;
     }
     async function write(snapshot, focus) {
@@ -231,6 +247,10 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           if (releaseDraft) update("dirty");
           else update(savedCopy ? "saved" : "ready", savedCopy);
           return false;
+        }
+        if (converted) {
+          savedCopy = path;
+          setReceipt({ source, path });
         }
         if (drafts && snapshot.target === "original") {
           drafts.acknowledge(snapshot.revision);
@@ -266,9 +286,9 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
         releaseDraft?.();
         releaseDraft = undefined;
         pending = null;
-        if (converted) savedCopy = path;
         setSaveConflict(null);
         update("saved", path);
+        if (snapshot.continueEditing && !closeSave && activePane.current) await openCopy();
         return true;
       }).catch((error) => {
         if (!live()) return false;
@@ -348,7 +368,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           try { if (toolbarKey) toolbar = el.ownerDocument.defaultView?.localStorage.getItem(toolbarKey); } catch { /* unavailable */ }
           if (live()) port.postMessage({ type: "start", wasm, bytes, name, fontPlan, toolbar,
             languages: preferredLanguages.current, canOpen: Boolean(source.openDocument),
-            canNew: Boolean(source.createDocument),
+            canNew: Boolean(source.createDocument), displayName: converted ? source.name : undefined,
             canClose: Boolean(source.closeDocument), canSwitch: Boolean(source.switchDocument),
             documents: currentDocuments.current,
             canRestore: Boolean(drafts && source.openRecovery), canRecover: Boolean(drafts && source.openDrafts) }, transfers);
@@ -359,7 +379,13 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           setOpenError("");
           try { await source.openDocument(el); }
           catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
-        } else if (data.type === "newDocument" && opened && activePane.current && source.createDocument) {
+        } else if (data.type === "newDocument" && opened && activePane.current) {
+          if (data.template || !source.createDocument) {
+            setOpenError(data.template
+              ? label("暂不支持从模板或示例新建，请选择空白文档。", "Templates and samples are unavailable. Choose a blank document.")
+              : label("请更新应用以新建文档。", "Update the application to create a document."));
+            return;
+          }
           setOpenError("");
           try { await source.createDocument(el); }
           catch (error) { if (live()) setOpenError(error.message ?? String(error)); }
@@ -447,6 +473,8 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
             if (live()) setExportError(error.message ?? String(error));
           }).finally(() => { exporting = undefined; });
         } else if (data.type === "saveDocument") {
+          if (data.saveId && data.saveId !== request?.id) return;
+          if (writing) return;
           if (exporting) await exporting;
           if (!live()) return;
           if (!writable) throw new Error(zh ? "此文件为只读。" : "This file is read-only.");
@@ -456,11 +484,13 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
           }
           const engine = observeRevision({ ...data, dirty: true }) ? { docUid: data.docUid, epoch: data.epoch } : undefined;
           if (revisioned && !engine) throw new Error("The editor save did not identify the current revision.");
-          pending = { target, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes, engine };
+          const continueEditing = converted && !closeSave && !(request?.copy ?? data.saveAs);
+          pending = { target, continueEditing, edit: revision, revision: ++serial, requestId: crypto.randomUUID(), bytes: data.bytes, engine };
           if (request) clearTimeout(request.timer);
           settle(await write(pending, request?.focus ?? el));
           clearCleanDraft();
         } else if (data.type === "error") {
+          if (data.saveId && data.saveId !== request?.id) return;
           throw new Error(data.message);
         }
       } catch (error) {
@@ -478,6 +508,7 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
       el.contentWindow.postMessage("taoffice-craft-connect", "*", [channel.port2]);
     }
     session.current = {
+      openCopy,
       language: (value) => port?.postMessage({ type: "language", languages: value }),
       documents: (value) => port?.postMessage({ type: "documents", documents: value }),
       save,
@@ -570,6 +601,8 @@ function CraftDocument({ source, editor, active = true, api, workspaceDocuments 
         "This workbook contains content that may change on save. Save creates an XLSX copy and preserves the original file.")}
     </p>}
     {showConversion && <CraftConversionNotice sourceFormat={source.extension} format={editor.extension}
+      sourceName={source.name} output={receipt?.source === source ? receipt.path : undefined}
+      downloadOnly={source.downloadOnly} openCopy={source.openLastCopy && (() => session.current?.openCopy())}
       label={label} phase={phase} message={message} canSave={!source.readOnly && Boolean(source.trackDraft && source.saveCopy)}
       save={async (trigger) => {
         conversionFocus.current = trigger;
