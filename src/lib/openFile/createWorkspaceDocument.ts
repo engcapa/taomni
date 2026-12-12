@@ -11,6 +11,8 @@ type Label = (zh: string, en: string) => string;
 
 const pending = new WeakSet<Document>();
 
+const lastNumberedName = 99;
+
 /** The blank format a workspace creates, or nothing when it only opens files. */
 export function workspaceCreateType(workspace: OfficeWorkspace) {
   return officeFileTypes.find(({ extension }) => officialDocumentFormats.get(extension)?.slug === workspace);
@@ -19,6 +21,21 @@ export function workspaceCreateType(workspace: OfficeWorkspace) {
 export function newWorkspaceFileName(extension: OfficeCreateExtension, label: Label): string {
   const type = officeFileTypes.find((item) => item.extension === extension)!;
   return `${label("新建", "New")} ${label(type.zh, type.en)}.${extension}`;
+}
+
+/** True when exclusive creation failed because the chosen name is already taken. */
+export function isAlreadyExistsError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.trimStart().startsWith("already_exists:");
+}
+
+/** The chosen name first, then `名称 (2).ext` through `名称 (99).ext`. */
+export function numberedFileNames(name: string, last = lastNumberedName): string[] {
+  const dot = name.lastIndexOf(".");
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : "";
+  return Array.from({ length: last }, (_, index) =>
+    index === 0 ? name : `${base} (${index + 1})${extension}`);
 }
 
 /**
@@ -49,8 +66,20 @@ export async function createWorkspaceDocument(
       ? basename(chosen) : `${basename(chosen)}.${type.extension}`;
     const content = await createOfficeDocument(type.extension, label);
     if (!current()) return;
-    // Exclusive creation: an existing file is never replaced, a numbered name is used instead.
-    const path = await localCreateEntry(parentPath(chosen), name, false, content);
+    // Exclusive creation: an existing file is never replaced. A taken name is retried
+    // as "name (2).ext" through "name (99).ext" and the created path is what opens.
+    const directory = parentPath(chosen);
+    let path: string | undefined;
+    for (const candidate of numberedFileNames(name)) {
+      if (!current()) return;
+      try {
+        path = await localCreateEntry(directory, candidate, false, content);
+        break;
+      } catch (error) {
+        if (!isAlreadyExistsError(error)) throw error;
+      }
+    }
+    if (!path) throw new Error(label("同名文件过多，请换一个名称。", "Too many files with this name; choose another name."));
     if (!current()) return path;
     await openFile(path, {
       context: options.workspaceId ? "workspace-file" : "document-workspace",

@@ -13,7 +13,8 @@ vi.mock("./documentCreation", async (original) => ({
   createOfficeDocument: (...args: unknown[]) => createOfficeDocument(...args),
 }));
 
-const { createWorkspaceDocument, newWorkspaceFileName, workspaceCreateType } = await import("./createWorkspaceDocument");
+const { createWorkspaceDocument, isAlreadyExistsError, newWorkspaceFileName, numberedFileNames, workspaceCreateType } =
+  await import("./createWorkspaceDocument");
 const label = (zh: string, en: string) => en || zh;
 const bytes = Uint8Array.of(80, 75, 3, 4);
 
@@ -49,14 +50,45 @@ describe("createWorkspaceDocument", () => {
     trigger.remove();
   });
 
-  it("opens the numbered file when the chosen name already exists", async () => {
+  it("retries with a numbered name when exclusive creation reports already_exists", async () => {
     selectNewFilePath.mockResolvedValue("/w/New Word document.docx");
-    localCreateEntry.mockResolvedValue("/w/New Word document (2).docx");
+    localCreateEntry
+      .mockRejectedValueOnce("already_exists: create new file /w/New Word document.docx: File exists (os error 17)")
+      .mockResolvedValueOnce("/w/New Word document (2).docx");
     const trigger = document.body.appendChild(document.createElement("button"));
-    await createWorkspaceDocument("taoffice-word", trigger, () => true, label, { workspaceId: "ws-1" });
-    expect(localCreateEntry).toHaveBeenCalledWith("/w", "New Word document.docx", false, bytes);
+    const path = await createWorkspaceDocument("taoffice-word", trigger, () => true, label, { workspaceId: "ws-1" });
+    expect(localCreateEntry).toHaveBeenNthCalledWith(1, "/w", "New Word document.docx", false, bytes);
+    expect(localCreateEntry).toHaveBeenNthCalledWith(2, "/w", "New Word document (2).docx", false, bytes);
     expect(openFile).toHaveBeenCalledWith("/w/New Word document (2).docx", { context: "workspace-file", workspaceId: "ws-1", mode: "taoffice" });
+    expect(path).toBe("/w/New Word document (2).docx");
     trigger.remove();
+  });
+
+  it("rethrows other creation failures without opening a tab", async () => {
+    selectNewFilePath.mockResolvedValue("/w/report.docx");
+    localCreateEntry.mockRejectedValueOnce("permission_denied: create new file /w/report.docx: Permission denied (os error 13)");
+    const trigger = document.body.appendChild(document.createElement("button"));
+    await expect(createWorkspaceDocument("taoffice-word", trigger, () => true, label))
+      .rejects.toThrow("permission_denied: create new file /w/report.docx");
+    expect(localCreateEntry).toHaveBeenCalledTimes(1);
+    expect(openFile).not.toHaveBeenCalled();
+    trigger.remove();
+  });
+
+  it("numbers a taken name through (99) and keeps the extension", () => {
+    const names = numberedFileNames("Report final.xlsx");
+    expect(names[0]).toBe("Report final.xlsx");
+    expect(names[1]).toBe("Report final (2).xlsx");
+    expect(names[98]).toBe("Report final (99).xlsx");
+    expect(names).toHaveLength(99);
+    expect(numberedFileNames("notes", 3)).toEqual(["notes", "notes (2)", "notes (3)"]);
+  });
+
+  it("recognises the native already_exists prefix on strings and errors", () => {
+    expect(isAlreadyExistsError("already_exists: create new file /w/a.docx: File exists (os error 17)")).toBe(true);
+    expect(isAlreadyExistsError(new Error("already_exists: create new file"))).toBe(true);
+    expect(isAlreadyExistsError("not_found: create new file /w/a.docx")).toBe(false);
+    expect(isAlreadyExistsError("permission_denied: already_exists")).toBe(false);
   });
 
   it("does nothing when the dialog is cancelled or the workspace changed", async () => {

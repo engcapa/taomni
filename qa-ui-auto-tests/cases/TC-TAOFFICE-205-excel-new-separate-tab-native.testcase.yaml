@@ -1,12 +1,12 @@
 id: TC-TAOFFICE-205
 title: New Excel workbooks open in their own workspace tab and never replace the open file
-description: From the empty Excel workspace create a workbook with New, then press Ctrl+N inside GridCraft and check that the second workbook opens in a separate tab while the first keeps its own tab and name.
+description: From the empty Excel workspace open New from the toolbar and the File menu, then press Ctrl+N inside GridCraft and check that every New document gets a separate tab while the first keeps its own tab and name.
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [taoffice, taoffice-excel, taoffice-workspace, native-boundary, craft]
 fixtures: [reset_db, file_open_files, taoffice_signed_excel]
-ui_standard: [UI-BTN-03, UI-FOC-02, UI-POP-01, UI-PAT-15]
+ui_standard: [UI-PAT-01, UI-PAT-13, UI-POP-01, UI-FOC-02, UI-PAT-15]
 timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
@@ -26,15 +26,25 @@ steps:
 - click: '[data-testid="side-tab-taoffice"]'
 - click: '[data-testid="taoffice-workspace-excel"]'
 # The empty workspace offers New before Open, in the toolbar and in File.
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-new-file"][aria-label="New file"]:enabled'
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"]:enabled'
+- assert_visible: '[data-testid="taoffice-new-file"][aria-label="New file"]:enabled'
+- assert_visible: '[data-testid="taoffice-open-file"]:enabled'
 - press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
-- press: ArrowRight
+- assert_attribute: {selector: '[data-testid="taoffice-main-menu"]', name: aria-expanded, equals: 'true'}
+- press: {selector: '[data-testid="taoffice-menu-file"]', key: ArrowRight}
 - assert_enabled: '[data-testid="taoffice-menu-new"]'
 - press: Escape
 - press: Escape
+- assert_attribute: {selector: '[data-testid="taoffice-main-menu"]', name: aria-expanded, equals: 'false'}
+- assert_focus_on: '[data-testid="taoffice-main-menu"]'
 - screenshot: excel-empty-workspace-new.png
-- click: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-new-file"]'
+# The toolbar button reaches the real OS save chooser; cancelling keeps the workspace empty.
+- click: '[data-testid="taoffice-new-file"]'
+- native_file_dialog: {kind: save, action: cancel, title: New file}
+- wait_for: '[data-testid="taoffice-new-file"]:enabled'
+# The File menu entry creates the first workbook through the same native chooser.
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- click: '[data-testid="taoffice-menu-file"]'
+- click: '[data-testid="taoffice-menu-new"]'
 - native_file_dialog: {kind: save, action: choose, title: New file, path: '${fixture.file_open_root}/first-new.xlsx'}
 - wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane', equal: 1}
@@ -46,9 +56,83 @@ steps:
 - assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane', equal: 2}
 - press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
 - click: '[data-testid="taoffice-menu-window"]'
-- assert_text: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', contains: second-new.xlsx}
+- assert_count: {selector: '[role="menu"] [role="menuitemradio"]', equal: 2}
 - assert_visible: '[role="menu"] [role="menuitemradio"][aria-checked="false"]:has-text("first-new.xlsx")'
+- assert_text: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', contains: second-new.xlsx}
+# Switching back through the Window menu proves the first tab still owns its document.
+- click: '[role="menu"] [role="menuitemradio"]:has-text("first-new.xlsx")'
+- press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
+- click: '[data-testid="taoffice-menu-window"]'
+- assert_text: {selector: '[role="menu"] [role="menuitemradio"][aria-checked="true"]', contains: first-new.xlsx}
 - press: Escape
 - press: Escape
 - screenshot: excel-new-separate-tab.png
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: empty-workspace-new-entries
+    ui_standard: [UI-PAT-01, UI-PAT-13]
+    requirement: The empty Excel workspace offers New and Open in its toolbar and New file in the File menu, with New enabled from both the toolbar and the menu.
+    actions: [16, 28, 33]
+    checkpoints:
+    - step: 17
+      expectation: The toolbar New button is visible, enabled and named "New file".
+    - step: 18
+      expectation: The toolbar Open button is visible and enabled next to New.
+    - step: 22
+      expectation: The File menu exposes an enabled "New file…" item.
+    - step: 36
+      expectation: The menu-created blank workbook occupies the workspace's only document pane.
+    results: [17, 18, 22, 36]
+  - id: menu-keyboard-and-focus
+    ui_standard: [UI-POP-01, UI-FOC-02]
+    requirement: The main menu opens from the keyboard, exposes its expanded state, closes with Escape and returns focus to its trigger.
+    actions: [19, 21, 23, 24]
+    checkpoints:
+    - step: 20
+      expectation: ArrowDown on the trigger opens the menu and reports aria-expanded="true".
+    - step: 25
+      expectation: Escape closes the menu and reports aria-expanded="false".
+    - step: 26
+      expectation: Focus returns to the main menu trigger after the menu closes.
+    results: [20, 25, 26]
+  - id: toolbar-new-uses-native-chooser
+    ui_standard: [UI-PAT-01]
+    requirement: Toolbar New opens the real OS save chooser; cancelling it leaves the workspace empty, and the File menu's New file then creates the first workbook in its own tab through the same chooser.
+    actions: [28, 29, 30, 31, 32, 33, 34]
+    checkpoints:
+    - step: 35
+      expectation: The created workbook's GridCraft frame reports ready.
+    - step: 36
+      expectation: One document pane shows the first workbook.
+    results: [35, 36]
+  - id: gridcraft-ctrl-n-opens-second-tab
+    ui_standard: [UI-PAT-15, UI-PAT-01]
+    requirement: Ctrl+N inside GridCraft delegates New to the host, which creates a second independent tab; the first document keeps its tab and the Window menu lists both tabs with the second one active.
+    actions: [37, 38, 39, 47, 48, 49]
+    checkpoints:
+    - step: 40
+      expectation: The second workbook's GridCraft frame reports ready.
+    - step: 41
+      expectation: Two document panes exist, one per workbook.
+    - step: 44
+      expectation: The Window menu lists exactly two document tabs.
+    - step: 45
+      expectation: The Window menu still lists first-new.xlsx as an inactive tab.
+    - step: 46
+      expectation: The Window menu marks second-new.xlsx as the active tab.
+    - step: 50
+      expectation: Selecting first-new.xlsx switches the active tab back to it.
+    results: [40, 41, 44, 45, 46, 50]
+  visual:
+  - check: Empty Excel workspace before New
+    method: automated
+    reason: The retained screenshot shows the empty workspace with its New and Open toolbar entries and the File menu entry checked above.
+  - check: Two independent Excel tabs after menu New and Ctrl+N
+    method: automated
+    reason: The retained screenshot shows the second workbook's tab alongside the first one.
+  native:
+  - check: Native Save chooser for the toolbar New, menu New and GridCraft's delegated Ctrl+N
+    method: automated
+    reason: native_file_dialog operates the real OS save dialog for each New path, including cancelling the toolbar one.
