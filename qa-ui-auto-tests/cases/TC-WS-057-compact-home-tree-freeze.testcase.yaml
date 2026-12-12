@@ -32,6 +32,13 @@ steps:
 - seed_storage:
     key: taomni.fileOpen.preferences.v1
     value: '{"associations":{"md":"workspace","txt":"workspace"}}'
+# An earlier WKWebView case may have left an unsaved Notepad document.
+- seed_storage:
+    key: taomni.notepad.preferences.v1
+    value: '{"restoreSessionOnStartup":false}'
+- seed_storage:
+    key: taomni.explorer.restoreTabs.v1
+    value: 'false'
 - reload_window: null
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="nav-mode-workspaces"]'
@@ -112,93 +119,93 @@ verification:
       stays collapsed.
     actions:
     - 3
-    - 7
     - 9
-    - 10
     - 11
-    - 16
-    - 17
-    - 19
-    - 20
-    results:
+    - 12
     - 13
-    - 14
-    - 15
     - 18
+    - 19
     - 21
     - 22
+    results:
+    - 15
+    - 16
+    - 17
+    - 20
+    - 23
+    - 24
     checkpoints:
-    - step: 13
-      expectation: The restored directory view is Compact.
-    - step: 14
-      expectation: AppData remains collapsed.
     - step: 15
+      expectation: The restored directory view is Compact.
+    - step: 16
+      expectation: AppData remains collapsed.
+    - step: 17
       expectation: Collapsed AppData does not render child rows.
-    - step: 18
+    - step: 20
       expectation: The compact source endpoint opens the actual App.java contents.
-    - step: 21
+    - step: 23
       expectation: The document opens with the fixture text.
-    - step: 22
+    - step: 24
       expectation: No runtime errors occurred during navigation or file opening.
   - id: R2
     requirement: Home navigation and reload preserve expanded Compact endpoints and document contents without expanding AppData.
     actions:
-    - 23
-    - 24
-    - 28
-    - 29
-    results:
     - 25
     - 26
-    - 27
+    - 30
     - 31
-    - 32
+    results:
+    - 27
+    - 28
+    - 29
     - 33
     - 34
+    - 35
+    - 36
     checkpoints:
-    - step: 25
-      expectation: The expanded source endpoint is still visible after mode navigation.
-    - step: 26
-      expectation: The document row is still visible after mode navigation.
     - step: 27
+      expectation: The expanded source endpoint is still visible after mode navigation.
+    - step: 28
+      expectation: The document row is still visible after mode navigation.
+    - step: 29
       expectation: Mode navigation caused no runtime errors.
-    - step: 31
-      expectation: The document directory remains expanded after reload.
-    - step: 32
-      expectation: AppData remains collapsed after reload.
     - step: 33
-      expectation: The document content is restored after reload.
+      expectation: The document directory remains expanded after reload.
     - step: 34
+      expectation: AppData remains collapsed after reload.
+    - step: 35
+      expectation: The document content is restored after reload.
+    - step: 36
       expectation: Reload and restoration caused no runtime errors.
   - id: R3
     requirement: Appearance can disable and enable Compact and the restored source endpoint remains usable.
     actions:
-    - 35
-    - 36
     - 37
-    - 40
-    - 41
-    - 42
-    - 45
-    results:
     - 38
     - 39
+    - 42
     - 43
     - 44
-    - 46
     - 47
+    results:
+    - 40
+    - 41
+    - 45
+    - 46
+    - 48
+    - 49
     checkpoints:
-    - step: 38
+    - step: 40
       expectation: Disabling Compact selects Tree mode.
-    - step: 39
+    - step: 41
       expectation: Tree mode displays the uncompressed src row.
-    - step: 43
+    - step: 45
       expectation: Enabling Compact selects Compact mode.
-    - step: 44
-      expectation: The expanded compact endpoint is visible again.
     - step: 46
+      expectation: The expanded compact endpoint is visible again.
+    - step: 48
       expectation: The sibling source file opens with its actual contents.
-    - step: 47
+    - step: 49
       expectation: Repeated Compact transitions caused no runtime errors.
   visual:
   - check: Inspect compressed directory labels and file rows in compact-home-responsive.png.
