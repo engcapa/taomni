@@ -1178,6 +1178,85 @@ index 72f5058..8ed0128 100644
      drop_unparseable_fonts(&mut fonts);
      // Only families egui still has data for count as bound (a dropped face can empty a chain).
      bound.retain(|f| fonts.families.get(&FontFamily::Name(f.as_str().into())).is_some_and(|c| !c.is_empty()));
+diff --git a/crates/ui-egui/tests/it/file_menu.rs b/crates/ui-egui/tests/it/file_menu.rs
+index d17f943..5aa6992 100644
+--- a/crates/ui-egui/tests/it/file_menu.rs
++++ b/crates/ui-egui/tests/it/file_menu.rs
+@@ -767,3 +767,74 @@ fn control_requests_route_to_a_window_and_list_windows() {
+     let r = call(&mut h, "engine.execute", serde_json::json!({"command": "cell.get", "params": {"cell": "A1"}, "window": 999}));
+     assert_eq!(r["ok"], false, "{r}");
+ }
++
++#[test]
++fn taoffice_new_delegates_to_the_host_and_keeps_the_current_workbook() {
++    let created = Arc::new(Mutex::new(0));
++    let capture = created.clone();
++    let mut app = SheetApp::new(
++        crate::support::blank_session(),
++        Services {
++            host_new: Some(Box::new(move |template| {
++                assert!(!template);
++                *capture.lock().unwrap() += 1;
++                true
++            })),
++            ..Default::default()
++        },
++    );
++    let before = app.session.documents().len();
++    let uid = app.session.active().unwrap().uid;
++    app.run(
++        "taoffice.workspaceDocuments",
++        serde_json::json!({
++            "canNew": true,
++            "canClose": true,
++            "canSwitch": true,
++            "documents": [
++                {"id": "doc-1", "title": "first.xlsx", "active": true, "dirty": false}
++            ]
++        }),
++    )
++    .unwrap();
++    app.run("ui.backstage", serde_json::json!({"page": "home"})).unwrap();
++    assert!(app.backstage.is_some());
++    let result = app.run("file.new", serde_json::json!({})).unwrap();
++    assert_eq!(result["delegated"], true);
++    assert_eq!(*created.lock().unwrap(), 1, "the workspace New runs once");
++    assert_eq!(
++        app.session.documents().len(),
++        before,
++        "a delegated New must not add a workbook to the current editor"
++    );
++    assert_eq!(app.session.active().unwrap().uid, uid, "the open workbook stays active");
++    assert!(app.backstage.is_none(), "a delegated New returns to the sheet");
++}
++
++#[test]
++fn taoffice_new_stays_local_when_the_workspace_does_not_delegate() {
++    let created = Arc::new(Mutex::new(0));
++    let capture = created.clone();
++    let mut app = SheetApp::new(
++        crate::support::blank_session(),
++        Services {
++            host_new: Some(Box::new(move |template| {
++                assert!(!template);
++                *capture.lock().unwrap() += 1;
++                true
++            })),
++            ..Default::default()
++        },
++    );
++    let before = app.session.documents().len();
++    app.run("taoffice.workspaceDocuments", serde_json::json!({"canNew": false}))
++        .unwrap();
++    let result = app.run("file.new", serde_json::json!({})).unwrap();
++    assert_eq!(result.get("delegated"), None);
++    assert_eq!(*created.lock().unwrap(), 0, "without canNew the host is not asked");
++    assert_eq!(
++        app.session.documents().len(),
++        before + 1,
++        "the editor's own New still creates a workbook"
++    );
++}
 diff --git a/crates/ui-egui/tests/it/text_overflow_scroll.rs b/crates/ui-egui/tests/it/text_overflow_scroll.rs
 index 4790674..6464628 100644
 --- a/crates/ui-egui/tests/it/text_overflow_scroll.rs

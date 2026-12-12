@@ -3422,10 +3422,10 @@ index ff16797..f6fdb96 100644
              uid,
 diff --git a/crates/ui-egui/src/app/taoffice.rs b/crates/ui-egui/src/app/taoffice.rs
 new file mode 100644
-index 0000000..5e9f7be
+index 0000000..da09af8
 --- /dev/null
 +++ b/crates/ui-egui/src/app/taoffice.rs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,191 @@
 +use super::{SlideApp, Value, json};
 +use super::files::SaveOutcome;
 +use crate::services::TaOfficeDocument;
@@ -3540,6 +3540,81 @@ index 0000000..5e9f7be
 +        let host = self.services.taoffice.as_ref().unwrap();
 +        (host.draft)(request, &bytes, doc.uid, doc.revision)?;
 +        Ok(json!({"status": "snapshot"}))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::cell::Cell;
++    use std::rc::Rc;
++
++    use serde_json::json;
++
++    use crate::services::TaOfficeHost;
++    use crate::Session;
++
++    fn hosted(created: Rc<Cell<usize>>) -> crate::Services {
++        crate::Services {
++            taoffice: Some(TaOfficeHost {
++                save: Box::new(|_, _, _, _, _| Ok(())),
++                export_pdf: Box::new(|_, _| Ok(())),
++                draft: Box::new(|_, _, _, _| Ok(())),
++                state: Box::new(|_, _, _| {}),
++                recovery: Box::new(|_, _| false),
++                close: Box::new(|| true),
++                switch: Box::new(|_| true),
++                new: Box::new(move |template| {
++                    assert!(!template);
++                    created.set(created.get() + 1);
++                    true
++                }),
++            }),
++            ..Default::default()
++        }
++    }
++
++    #[test]
++    fn workspace_new_delegates_and_keeps_the_current_presentation() {
++        let created = Rc::new(Cell::new(0));
++        let mut h = crate::test_harness::harness_with(
++            Session::new(),
++            hosted(created.clone()),
++            egui_kittest::Harness::builder()
++                .with_size(egui::vec2(1400.0, 900.0))
++                .with_step_dt(1.0 / 60.0),
++            |_| {},
++        );
++        h.state_mut().start_for_host().unwrap();
++        assert_eq!(created.get(), 0, "host mode's starting blank presentation is not a delegated New");
++        assert_eq!(h.state().session.documents().len(), 1);
++        let uid = h.state().session.active().unwrap().uid;
++
++        h.state_mut()
++            .run(
++                "taoffice.workspaceDocuments",
++                json!({
++                    "canNew": true,
++                    "canClose": true,
++                    "canSwitch": true,
++                    "documents": [
++                        {"id": "doc-1", "title": "first.pptx", "active": true, "dirty": false}
++                    ]
++                }),
++            )
++            .unwrap();
++        h.state_mut().run("app.backstage", json!({"page": "home"})).unwrap();
++        assert!(h.state().backstage.is_some());
++
++        let result = h.state_mut().run("file.new", json!({})).unwrap();
++        assert_eq!(result["delegated"], true);
++        assert_eq!(created.get(), 1);
++        assert_eq!(
++            h.state().session.documents().len(),
++            1,
++            "a delegated New must not add a presentation to the current editor"
++        );
++        assert_eq!(h.state().session.active().unwrap().uid, uid, "the open presentation stays active");
++        assert!(h.state().backstage.is_none(), "a delegated New returns to the slide");
 +    }
 +}
 diff --git a/crates/ui-egui/src/backstage/info.rs b/crates/ui-egui/src/backstage/info.rs

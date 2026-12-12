@@ -1757,6 +1757,7 @@
 - `[data-testid="taoffice-menu-close"]` — interactive — F-FILEOPEN-1.taoffice-menu-close
 - `[data-testid="taoffice-menu-window"]` — interactive — F-FILEOPEN-1.taoffice-menu-window
 - `[role="menu"] [role="menuitemradio"][aria-checked="true"]` — interactive — F-FILEOPEN-1.taoffice-menu-active-window
+- `[role="menu"] [role="menuitemradio"]` — interactive — F-FILEOPEN-1.taoffice-menu-window-item
 - `[data-testid="taoffice-menu-new"]` — interactive — F-FILEOPEN-1.taoffice-menu-new
 - `[data-testid="taoffice-menu-open"]` — interactive — F-FILEOPEN-1.taoffice-menu-open
 - `[data-testid="taoffice-menu-edit"]` — interactive — F-FILEOPEN-1.taoffice-menu-edit
