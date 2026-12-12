@@ -1,172 +1,77 @@
-# Repository Guidelines
+# Taomni repository guidelines
 
-## Project Structure & Module Organization
+Taomni is a Tauri 2 desktop workspace with a React 19/TypeScript frontend, a Rust core and independently released modules.
 
-Taomni is a cross-platform desktop workspace built with Tauri 2, React 19, TypeScript, and Rust.
+## Find the owner
 
-- `src/`: frontend; feature UI in `components/`, state in `stores/`, IPC/utilities in `lib/`, and browser mocks in `stubs/`.
-- `src-tauri/src/`: Rust backend; integration tests in `src-tauri/tests/`, bundled assets in `src-tauri/resources/` and `src-tauri/icons/`.
-- `qa-ui-auto-tests/`: browser/native automation and YAML cases. `docs-feature/` and `docs-issue/` hold designs.
+- `src/` holds desktop layouts, components, Zustand stores, IPC clients in `lib/` and browser mocks in `stubs/`. `mobile-web/` builds separately. Rust core code lives in `src-tauri/src/`.
+- Keep module code in `src-tauri/plugins/<slug>/`. Modules may use `taomni-plugin-api` and approved shared crates in `src-tauri/crates/`. A module must never depend on the core crate or another module.
+- Core owns the registry, renderer host, lifecycle, permissions, profile leases, scoped Vault services and backup coordination. Under `<app-data>/plugins/<slug>/`, `active.json` selects a version in `versions/`. Uninstall removes versions and `runtime/`. Disable and uninstall preserve `data/` unless the user confirms permanent deletion.
+- Follow the [manifest schema](src-tauri/crates/taomni-plugin-api/schema/module.schema.json). Frontend-only renderers need no native host. Use `minCoreVersion` for a minimum core release. Change `coreApiVersion` only for a breaking contract.
+- Keep manifests, registry entries, permissions, migrations, backup fixtures, platform/signing matrices and browser/native coverage in sync. For core changes update compatibility contracts and core-only regression selection.
 
-## Modular Product Development
+## Code and local checks
 
-Taomni is released as a core application plus independently versioned official
-modules. Keep module implementation in `src-tauri/plugins/<slug>/` and keep
-shared protocol or platform-neutral code in `src-tauri/crates/`. A module must
-provide `module.json`, its native host when required, its frontend entry, data
-and backup ownership declarations, migration declarations, and its registry
-integration. A module may depend on `taomni-plugin-api` and approved shared
-crates. It must not depend on the core crate or another module.
+Use Node 22, pnpm 10 and Rust 1.94+. See [native prerequisites](README.md#requirements) and [development commands](README.md#development). Install with `pnpm install`.
 
-The core owns the registry, lifecycle, permissions, profile leases, Vault
-scoped services, backup coordination, and the renderer host. Installed module
-code lives under `<app-data>/plugins/<slug>/versions/<version>/`, the active
-version is selected by `active.json`, and module data lives under
-`<app-data>/plugins/<slug>/data/`. Disabling or uninstalling a module keeps its
-data until the user explicitly confirms permanent deletion.
-Derived module binaries and caches staged under `<app-data>/plugins/<slug>/runtime/`
-are removed with the version directories during uninstall.
+- Use strict TypeScript, two spaces, double quotes, semicolons, PascalCase components and camelCase functions. Use Rust 2024, snake_case and rustfmt.
+- Aim for 200–500 physical lines. Review boundaries above 500. Cap new or extracted files at 800, including tests and scripts. Never grow oversized files or compress code to fit. Justify [exceptions](scripts/source-file-size.mjs) and record follow-up work in the [refactoring record](docs-issue/refactor-p0-p5-implementation-20261021.md).
+- Extract one responsibility with typed inputs, state, effects, cancellation and cleanup. Preserve public APIs, IPC, persistence, stale-result guards, retries and assertions. Avoid circular dependencies and reverse imports into facades.
+- Before committing run `pnpm check:refactor` for contracts, dependency boundaries, size and UI lint. Keep the UI lint baseline empty. `pnpm build` also type-checks and builds mobile and desktop frontends. Build affected module renderers separately with their production Vite configs.
+- From `src-tauri/`, check Rust formatting with `cargo fmt -- --check`.
 
-Every module change updates the module manifest, browser and native cases,
-feature-list and testid catalogs, migration and backup fixtures, and the
-platform build and signing matrix. Core changes update the core compatibility
-contract and core-only regression selection. Keep the `coreApiVersion` stable
-for compatible changes and raise it only for a breaking plugin contract.
+## Desktop UI
 
-Release artifacts use two independent manifests. The core uses `latest.json`.
-Modules use `.taomni-plugin` packages, detached `.minisig` signatures,
-`SHA256SUMS`, and the signed `modules.json` catalog. Upload every referenced
-package and signature before uploading the catalog. Publish `latest.json` only
-after all core assets have passed signature verification.
+Read [UI-STANDARD](docs-feature/ui-standard/UI-STANDARD.md) and [enforcement](docs-feature/ui-standard/ENFORCEMENT.md) before editing shell, module, detached window or overlay UI. Identify controls, rule IDs and §9 exceptions. Register deviations there and cite IDs in designs and PRs.
 
-Use the release workflow according to the changed ownership. A core-only
-change builds and publishes new core installers and `latest.json`, then carries
-forward the last verified `modules.json` and its signature without rebuilding
-module packages. A module-only change builds and publishes that module for all
-declared platforms, preserves the other catalog entries and the frozen
-`legacyUpgrade` roster, increments the catalog sequence, and publishes the new
-signed catalog and packages to a module release. It then updates the catalog
-assets on the latest core release. A change that
-touches both produces both asset sets in one draft release and publishes both
-manifests after their respective gates pass. Module assets remain separate
-GitHub Release assets and are never embedded into the core installer.
+- Reuse `src/components/ui/`, theme tokens and window-local `src/lib/appDialogs.tsx`. Preserve content styling and the original target of asynchronous decisions. Packaged renderers use `src-tauri/crates/taomni-plugin-api/frontend/ui/`, translated labels and host React. Include shared code and styles in signed build source checks.
+- Verify keyboard completion, IME, focus return, busy/disabled/error states, both themes, font-size endpoints and window ownership. Follow the [macOS matrix](.agents/skills/qa-ui-auto/references/macos-ui-compatibility.md) for AppKit menus, window controls and shortcuts. Preserve terminal Control signals. For shortcuts record the platform chord, focus context, menu accelerator and visible result. Check editable fields, IME and duplicate dispatch. Verify OS key delivery and native window controls separately from WebView events.
 
-Local validation is limited to unit, contract, static, formatting, dependency
-boundary, and build checks. Run browser, native, real installation, upgrade,
-cross-process, signing, and system-permission validation through GitHub
-workflows. Each product run includes affected cases and the complete
-`crash-regression` collection. Download completed shards during execution and
-record the source SHA, selection, build identity, case digest, receipt, and
-summary. Existing failures may be isolated only with evidence that they are
-unrelated to the current change.
+## Network and downloads
 
-The modular release gate is closed only when G1 through G11 each have a
-matching-source GitHub receipt. G1 covers macOS host execution and signing,
-G2 system permission ownership, G3 Windows protection, G4 Linux `noexec`, G5
-frame throughput, G6 forced-exit cleanup, G7 no-restart lifecycle, G8 package
-and catalog tamper rejection, G9 core-only dependency closure, G10 RPC
-timeouts/cancellation/repeated requests, and G11 profile/mode leases plus
-re-exec entry ownership. Unit results or a green aggregate job without the
-platform-specific receipt do not close a gate. The final release record must
-bind every gate to the source SHA, runner image, package identity, and raw
-artifact path.
+- Offer the Settings proxy by default, a separately persisted feature proxy, and direct mode. Reuse Settings UI and backend resolution. Direct mode bypasses system/environment proxies. Report proxy failures without direct fallback.
+- Keep one background task per artifact across view changes. Restore progress on reopen. Show connection, download, verification and final status with actionable errors. Always show bytes received. Show total and percent when known, indeterminate progress otherwise.
+- Support explicit cancellation and resume across restarts. Stop network I/O on cancellation. Keep safe partials separate, validate Range/Content-Range and report any restart. Verify available checksums before atomic replacement. Test these paths with native networking.
 
-Match the OS signing policy on `main` for G1 and G3. On macOS, verify the
-fixed signing identity of the core and host, retain the Gatekeeper assessment,
-and exercise the installed host and system permissions. On Windows, record
-Authenticode status and exercise downloaded hosts with Defender enabled.
-An unsigned Windows installer and an unnotarized macOS app are accepted under
-this policy. Module, catalog and updater signature verification is required.
+## Tests and qa-ui-auto
 
-For G5, accept input-to-frame p95 up to twice the existing 65 ms reference.
-Record the 130 ms limit and the observed p95 in the modular QA evidence. Apply
-the reviewed RDP case checks for first graphics, frame rate, bandwidth, and
-sample completeness.
+Use the [qa-ui-auto skill](.agents/skills/qa-ui-auto/SKILL.md) for case design and verification. Limit local validation to unit, contract, static, formatting, dependency and build checks. Run browser/native cases, real installs, upgrades, cross-process, signing and permission checks through [GitHub workflows](qa-ui-auto-tests/ci/README.md).
 
-## Build, Test, and Development Commands
+### Scope and focused tests
 
-Use pnpm 10 and Node.js 22 to match CI. Native builds require Rust 1.94+, `protoc`, a complete Perl distribution, and Tauri system dependencies; see `README.md`.
+- Before editing, identify intended changes and [behaviors to preserve](.agents/skills/qa-ui-auto/references/regression-protection.md). Trace shared callers, state and IPC consumers. Check the baseline for risky paths. Reproduce defects before fixing when possible and keep a regression that exposes the failure.
+- Colocate `*.test.ts` and `*.test.tsx` with frontend code using Vitest, jsdom and Testing Library. Run `pnpm exec vitest run <path>` without `--` before filters, `pnpm test` for all Vitest tests and `pnpm test:tools` for Node script contracts.
+- Use Rust `#[cfg(test)]` modules and `cargo test --lib <filter>` from `src-tauri/`. Add integration scenarios to [tests/integration/](src-tauri/tests/integration/) and run `cargo test --test integration <filter>` in CI. [Live SSH tests](src-tauri/tests/README.md) require explicit opt-in and environment credentials.
 
-- `pnpm install`: install frontend dependencies.
-- `pnpm dev`: browser preview at `http://localhost:5000`, using Tauri stubs.
-- `pnpm tauri dev`: full desktop development app.
-- `pnpm build`: TypeScript checks and production frontend output in `dist/`.
-- `pnpm tauri build`: build and package the desktop app.
-- `pnpm test`: run Vitest.
-- From `src-tauri/`, run `cargo test --lib` for backend unit tests or `cargo test --test integration` for integration tests.
+### Executable cases
 
-## Coding Style & Naming Conventions
+- In the same change, update or add [`cases/TC-<id>-<slug>.testcase.yaml`](qa-ui-auto-tests/cases/) for each changed user workflow or native boundary. Follow the [authoring guide](.agents/skills/qa-ui-auto/references/authoring.md). Specify stable `id`, `covers`, `fixtures` and `modes`.
+- Register exact IDs in [policy](qa-ui-auto-tests/ci/policy.yaml) and required prerequisites in [dependencies](qa-ui-auto-tests/ci/dependencies.yaml). Sync the [feature list](qa-ui-auto-tests/feature-list.md) and regenerate [test IDs](.agents/skills/qa-ui-auto/references/testid-catalog.md) when controls change.
+- Exercise real entry points and assert observable results, side effects, cancellation, failure and recovery as applicable. Never weaken assertions to pass a regression. Desktop renderer changes require a changed case mapping [`ui_standard` IDs](.agents/skills/qa-ui-auto/references/ui-standard-verification.md) to requirement steps. For internal changes needing no case edits, explain why and identify retained coverage in the PR.
+- Before product review, check the committed diff against the PR base and inspect uncommitted changes separately. Run these static checks from the root with the PR base and comma-separated case IDs.
 
-Follow nearby code: TypeScript uses two-space indentation, double quotes, and semicolons. Use PascalCase for React components, camelCase for functions/variables, and `use...` for hooks. Keep TypeScript strict checks passing.
+```powershell
+$env:PYTHONPATH = ".agents/skills/qa-ui-auto/scripts"
+python -m qa_ui_auto.dev_contract --base origin/main --head HEAD
+python -m qa_ui_auto.audit --gate
+python -m qa_ui_auto.ci plan --scope selected --case-ids "<IDs>" --native-release
+```
 
-Rust uses snake_case modules/functions and rustfmt's four-space indentation with edition 2024. Check formatting with `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`.
+### Hosted runs and evidence
 
-## Source File Size & Responsibility Boundaries
+- Use browser cases for renderer behavior. Require native evidence for real IPC, disk, processes, dialogs, clipboard, OS input, IME, windows and WebView-specific risks. Use isolated `com.taomni.app.qa` builds and disposable data. Keep native execution serial within each test environment.
+- Before review, run affected cases plus the complete [crash-regression suite](qa-ui-auto-tests/ci/crash-regressions.md) in browser and native modes with a matching QA release binary for native. Include `ui-contract` for UI changes. Every reported crash needs a regression asserting content and lifecycle alongside `assert_no_runtime_errors`.
+- [Platforms](.github/workflows/qa-ui-auto-platforms.yml) adds both tags to product PRs and focused `selected`/`impacted` runs. **PR plans exclude cases requiring `signed-*` capabilities and their dependents.** Cover gaps with a trusted dispatch on matching source using `scope=selected`, `case_ids`, `modes=browser,native` and `native_release=true`.
+- Download shards as they finish. Check `passed` and gaps in `ci-summary.json` against `selection.json` and each shard’s `summary.json` and `runner_receipt.json`. Verify source SHA, case digest, runner, build, platform and mode. Report passed, failed, skipped and unrun cases and any capability gaps.
+- Plans, audits and dry runs provide no [execution evidence](.agents/skills/qa-ui-auto/references/verification.md). Preserve failures, rerun affected cases after fixes and use the latest matching results. Missing, stale, skipped or failed required checks block completion. Isolate unrelated failures only with baseline evidence.
 
-- Keep hand-maintained source files focused on one responsibility. Aim for 200–500 physical lines per file, including comments and blank lines; review the boundaries once a file exceeds 500 lines.
-- New files and modules extracted during refactoring must stay within 800 lines. Split larger implementations before committing, using feature, state ownership, lifecycle, protocol, or platform boundaries. Keep UI shells limited to composing views and connecting feature owners.
-- Existing files above 800 lines are refactoring debt: do not add unrelated responsibilities or increase their size. When changing their behavior, extract the affected responsibility with its state, effects, cancellation, and cleanup; do not just move a large component into another oversized controller.
-- Use explicit, typed module inputs and outputs. Preserve public APIs, IPC/event names, persistence formats, asynchronous ownership, stale-result guards, and failure/retry semantics. Avoid circular dependencies and imports from an implementation module back into its shell or facade.
-- Keep tests focused by behavior/scenario and share fixtures through dedicated harness modules. Move large Rust inline test suites into test modules when they obscure production responsibilities. Do not reduce line counts by compressing formatting, deleting assertions, or hiding code in generated strings.
-- Generated bindings, protocol schemas, locale dictionaries, and indivisible fixtures may exceed the limit. Other exceptions need a concrete technical reason and an explicit follow-up boundary recorded in the relevant design or refactoring document; file size alone is not a reason to split generated or homogeneous declarative data.
-- For each split, run the affected behavior tests and required boundary/contract checks. Verify native side effects in native tests; a successful build or a smaller line count does not establish behavioral equivalence.
-- Run `pnpm check:refactor` before committing. It checks compatibility, dependency boundaries, and the 800-line limit for product sources, tests, fixtures, and build scripts; `pnpm build` runs the same checks. Keep any generated/declarative exceptions explicit in `scripts/source-file-size.mjs` and explain them in the refactoring document.
+## Changes and releases
 
-## UI & Interaction Standard
+Use focused Conventional Commits. PRs explain behavior, link issues/designs, list checks and platforms, and include UI screenshots. Resolve applicable CI failures before merge.
 
-All desktop UI changes in the shell, core and official modules follow
-[UI-STANDARD](docs-feature/ui-standard/UI-STANDARD.md) and its
-[enforcement and acceptance criteria](docs-feature/ui-standard/ENFORCEMENT.md).
-Apply the same rules to detached windows, overlays and standalone desktop entry points.
-
-- Identify affected control types, rule IDs and registered exceptions before implementation.
-  Document deviations in UI-STANDARD §9 and cite the applicable IDs in the design and PR.
-- Reuse shared controls, theme tokens, effective platform bindings and window-local
-  app dialogs. Preserve content-specific appearance and the original object of an async decision.
-- Shared controls for independently packaged renderers live in
-  `src-tauri/crates/taomni-plugin-api/frontend/ui/`. Pass translated labels and
-  use the renderer host's React instance. Build each affected module with its
-  production Vite config and include shared control and stylesheet inputs in
-  the signed frontend workflow's source check.
-- Verify the required interaction matrix for each affected entry, including keyboard
-  completion, IME, focus return, disabled/busy/error states, both themes, font-size
-  endpoints and the owning window where applicable.
-- Declare `ui_standard` on changed UI cases and map each ID to requirement steps
-  with observable results. Run affected unit, browser and native cases together
-  with `ui-contract` and `crash-regression`. Record platform, mode, source and receipt.
-- Keep the desktop UI lint baseline empty and run `pnpm check:refactor`. The
-  development case check fails desktop renderer changes without a changed
-  rule-mapped case.
-
-## External Network Access & Downloads
-
-Apply these requirements when adding or changing features that access external networks, including downloads, API requests, and update checks.
-
-- Provide three proxy modes: use the application proxy configured in Settings (default), use an independently persisted feature-specific proxy, or use no proxy. Reuse the Settings proxy configuration UI and shared backend proxy resolution; feature-specific settings must not overwrite application settings.
-- No proxy must bypass implicit system/environment proxies. Surface configured proxy failures instead of silently falling back to a direct connection.
-- Downloads must display their state and progress: connecting, downloading, verifying where applicable, completed, cancelled, or failed. Show downloaded bytes, total size, and percentage when available; use an indeterminate indicator when the total is unknown, and expose actionable errors.
-- Support explicit cancellation, resumable downloads, and background downloading. Closing a dialog or leaving its view must not cancel a task; reopening must restore the current task state and progress. Keep task ownership independent of UI component lifetime and prevent duplicate downloads of the same artifact.
-- Cancellation must stop network activity and retain safe partial data for resuming. Discover reusable partial downloads after retries or application restarts. Validate HTTP Range/Content-Range responses; if the server cannot resume, safely restart with clear feedback rather than append a full response to partial data.
-- Verify available checksums/integrity before publishing the completed file. Failed or cancelled downloads must not replace a working artifact; keep partial files distinct from completed files.
-- Verify proxy modes, progress restoration, cancellation, resume, and failure handling with focused tests appropriate to the change. Browser stubs alone do not validate native networking behavior.
-
-## Testing Guidelines
-
-Frontend tests use Vitest, jsdom, and Testing Library. Colocate `*.test.ts` or `*.test.tsx` with source; run focused tests with `pnpm exec vitest run src/path/example.test.ts`. Do not put `--` before file filters: Vitest treats subsequent arguments as passthrough and can run the full suite. Rust unit tests live in `#[cfg(test)]` modules.
-
-Cover changed behavior and regressions; Vitest has no configured numeric coverage threshold. UI cases use `TC-XXX-<slug>.testcase.yaml`; follow `qa-ui-auto-tests/README.md` for browser/native runs. Verify native behavior in the desktop app because browser tests use stubs. Live SSH tests require environment credentials and explicit opt-in; see `src-tauri/tests/README.md`.
-
-Every new feature, UI refactor and component upgrade must also run the complete `crash-regression` tagged browser/native suite before review, using a matching QA release binary for native. Run affected feature cases in addition to this suite. Keep a regression for every user-reported crash, reproduce it before the fix where possible, and assert actual pane/content/lifecycle results as well as `assert_no_runtime_errors`. See `qa-ui-auto-tests/ci/crash-regressions.md`. The platforms workflow automatically includes this suite on product PRs and focused hosted runs; failed or missing crash evidence blocks completion.
-
-## macOS UI and Shortcut Compatibility
-
-- Design and test macOS desktop UI against its AppKit application menu, native traffic-light controls and overlay title bar. Browser preview has a renderer menu and different chrome; do not require Windows/Linux custom controls on macOS or infer native compatibility from browser screenshots.
-- Follow macOS shortcut conventions for standard actions: Command for application/editing commands, `Cmd+,` for Settings, `Cmd+Q` for Quit, `Cmd+W` for closing the current document/tab (or window when appropriate), and `Cmd+Shift+Z` for Redo. Preserve system Hide/Minimize/fullscreen shortcuts. Keep Control-based terminal signals and intentional editor/keymap bindings distinct; do not mechanically replace every Ctrl with Cmd. Display macOS modifier names/symbols consistently with the actual binding.
-- For changed shortcuts, specify the action, exact platform chord, focus/context, menu accelerator and visible result. Check native-menu/frontend duplicate dispatch, conflicting system shortcuts, editable-field ownership, IME composition, disabled contexts and focus restoration. Use `Mod` only for an intentional Cmd/Ctrl equivalent; use explicit `Meta`, `Control` and `Alt`/Option or `macos_key` for platform-specific behavior.
-- Use `.agents/skills/qa-ui-auto/references/macos-ui-compatibility.md` and its linked native runbook for case design. WKWebView bridge `press` and AppKit menu activation do not establish OS key delivery, actual menu-bar clicking or native window control behavior. Keep those checks and untested macOS versions/architectures explicit; record existing deviations as gaps rather than changing expectations to match them.
-
-## Commit & Pull Request Guidelines
-
-Follow the history's Conventional Commit pattern: `fix(screenshot): repair capture controls`, `feat(filebrowser): add folder suggestions`, or `test(rdp): verify viewport`. Keep commits focused.
-
-PRs should explain the problem and resulting behavior, link relevant issues/designs, list validation commands and platforms, and include screenshots for UI changes. Resolve applicable CI failures before merging.
+- For modular releases, run `crash-regression` with both `core-only` and `full` profiles on the same SHA. Supply `first_release_run` for the full native profile.
+- Use [version tooling](scripts/bump-version.mjs). Match each Cargo version to its own manifest (core `package.json` or plugin `module.json`) and sync `src-tauri/Cargo.lock`. Regenerate workflow choices with `node scripts/gen-workflow-choices.mjs` when module eligibility changes.
+- [Release Bundle](.github/workflows/release.yml) carries forward the verified signed catalog for core-only releases. Joint releases build both asset sets in one draft. Keep module packages outside installers. Publish `latest.json` only after updater signature verification.
+- Use [single](.github/workflows/release-modules.yml) or [batch](.github/workflows/release-modules-batch.yml) workflows for module-only releases. Build every declared platform, preserve unrelated entries and frozen `legacyUpgrade`, increment catalog sequence and upload `.taomni-plugin` packages, `.minisig` signatures and `SHA256SUMS` before signed `modules.json`. Update the latest core release catalog.
+- Close [G1–G11](docs-feature/taomni-modular-split-design.md) (§5.0 and §13.4) only with per-gate GitHub receipts binding source SHA, runner image, package identity and raw artifacts. Verify the fixed macOS core/host identity and retain Gatekeeper results. Record Windows Authenticode and run downloaded hosts with Defender enabled. Main permits unnotarized macOS apps and unsigned Windows installers. Module, catalog and updater signatures remain mandatory.
+- For G5 record input-to-frame p95 against the 130 ms limit, first graphics, frame rate, bandwidth and sample completeness.
