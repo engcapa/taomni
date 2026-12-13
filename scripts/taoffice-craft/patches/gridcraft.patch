@@ -501,56 +501,147 @@ index 0148442..d68b4a4 100644
      egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
          ui.label(RichText::new(lang.tr("Location")).color(t.text_dim));
 diff --git a/crates/ui-egui/src/dialogs/find.rs b/crates/ui-egui/src/dialogs/find.rs
-index 9d67aea..e1d6434 100644
+index 9d67aea..a9162f1 100644
 --- a/crates/ui-egui/src/dialogs/find.rs
 +++ b/crates/ui-egui/src/dialogs/find.rs
-@@ -5,6 +5,16 @@ use super::{Dialog, Json, Key, SheetApp, json};
+@@ -5,6 +5,13 @@ use super::{Dialog, Json, Key, SheetApp, json};
  
  /// Draws the Find/Replace form with case, whole-cell and workbook options, requests field focus once, and runs find/replace with the current parameters.
  pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
-+    let traverse = app.message.is_none() && ui.input(|i| {
-+        i.key_pressed(Key::Tab) && (!i.modifiers.any() || i.modifiers.shift_only())
-+    });
++    let mut controls = Vec::with_capacity(11);
 +    let navigation = ui.scope_id().with("find-traversal");
 +    if !d.values.contains_key("focused") || app.message.is_some()
 +        || ui.input(|i| i.pointer.any_pressed() || i.key_pressed(Key::Escape))
 +    {
 +        ui.data_mut(|data| data.remove::<egui::Id>(navigation));
 +    }
-+    let start = ui.memory(|m| m.focus_candidates().len());
      // The dialog stays open over the sheet, so Undo and Redo reach the workbook (a Replace All
      // is undone without closing it first); inside a text box they edit the typed text instead.
      // A modal message blocks workbook shortcuts; otherwise use the grid's own shortcut table.
-@@ -124,6 +134,32 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+@@ -20,7 +27,9 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+     }
+     ui.horizontal(|ui| {
+         for tab in ["Find", "Replace"] {
+-            if ui.selectable_label(d.tab == tab, tab).clicked() {
++            let response = ui.selectable_label(d.tab == tab, tab);
++            controls.push(response.id);
++            if response.clicked() {
+                 d.tab = tab.into();
+             }
+         }
+@@ -30,6 +39,7 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+     ui.horizontal(|ui| {
+         let label = ui.label("Find what:");
+         let r = ui.add(egui::TextEdit::singleline(&mut what).desired_width(260.0)).labelled_by(label.id);
++        controls.push(r.id);
+         // Like Excel, the cursor starts in "Find what" - asked for once, so clicking another field still works.
+         if !d.values.contains_key("focused") {
+             r.request_focus();
+@@ -39,16 +49,17 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+     if d.tab == "Replace" {
+         ui.horizontal(|ui| {
+             let label = ui.label("Replace with:");
+-            ui.add(egui::TextEdit::singleline(&mut with).desired_width(244.0)).labelled_by(label.id);
++            let response = ui.add(egui::TextEdit::singleline(&mut with).desired_width(244.0)).labelled_by(label.id);
++            controls.push(response.id);
+         });
+     }
+     let mut case = d.values.get("matchCase").and_then(Json::as_bool).unwrap_or(false);
+     let mut whole = d.values.get("wholeCell").and_then(Json::as_bool).unwrap_or(false);
+     let mut wb = d.values.get("within").and_then(Json::as_str) == Some("workbook");
+     ui.horizontal(|ui| {
+-        ui.checkbox(&mut case, "Match case");
+-        ui.checkbox(&mut whole, "Match entire cell contents");
+-        ui.checkbox(&mut wb, "Within workbook");
++        controls.push(ui.checkbox(&mut case, "Match case").id);
++        controls.push(ui.checkbox(&mut whole, "Match entire cell contents").id);
++        controls.push(ui.checkbox(&mut wb, "Within workbook").id);
+     });
+     d.values.insert("what".into(), json!(what));
+     d.values.insert("with".into(), json!(with));
+@@ -72,7 +83,9 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+     let base = json!({"what": what, "matchCase": case, "wholeCell": whole, "within": within});
+     ui.horizontal(|ui| {
+         if d.tab == "Replace" {
+-            if ui.button("Replace All").clicked() {
++            let response = ui.button("Replace All");
++            controls.push(response.id);
++            if response.clicked() {
+                 let mut p = base.clone();
+                 p["with"] = json!(with);
+                 p["all"] = json!(true);
+@@ -81,7 +94,9 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+                     Err(e) => app.message = Some(("Find and Replace".into(), crate::clean_error(&e))),
+                 }
+             }
+-            if ui.button("Replace").clicked() {
++            let response = ui.button("Replace");
++            controls.push(response.id);
++            if response.clicked() {
+                 let mut p = base.clone();
+                 p["with"] = json!(with);
+                 p["all"] = json!(false);
+@@ -89,12 +104,16 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+                 let _ = app.run("edit.find", base.clone());
+             }
+         }
+-        if ui.button("Find All").clicked() {
++        let response = ui.button("Find All");
++        controls.push(response.id);
++        if response.clicked() {
+             let mut p = base.clone();
+             p["all"] = json!(true);
+             d.result = app.run("edit.find", p).ok();
+         }
+-        if ui.button("Find Next").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
++        let response = ui.button("Find Next");
++        controls.push(response.id);
++        if response.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+             if let Err(e) = app.run("edit.find", base.clone()) {
+                 app.message = Some(("Find and Replace".into(), crate::clean_error(&e)));
+             }
+@@ -114,7 +133,9 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+                     item["cell"].as_str().unwrap_or(""),
+                     item["value"].as_str().unwrap_or("")
+                 );
+-                if ui.selectable_label(false, label).clicked() {
++                let response = ui.selectable_label(false, label);
++                controls.push(response.id);
++                if response.clicked() {
+                     if let Some(s) = item["sheet"].as_str() {
+                         let _ = app.run("sheet.activate", json!({"sheet": s}));
+                     }
+@@ -124,6 +145,33 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
              }
          });
      }
-+    // The sheet remains interactive behind Find. Keep Tab within its controls
-+    // when leaving a text field, including the WebView's IME focus handoff.
-+    let previous = ui.data(|data| data.get_temp::<egui::Id>(navigation));
-+    if traverse || previous.is_some() {
-+        let layer = ui.layer_id();
-+        let backwards = ui.input(|i| i.modifiers.shift);
-+        ui.memory_mut(|m| {
-+            let order = &m.focus_candidates()[start..];
-+            let previous = previous.filter(|&id| order.iter().any(|widget| widget.id == id));
-+            if traverse && let Some(index) = order.iter().position(|widget| {
-+                widget.layer == layer && previous.map_or_else(
-+                    || m.had_focus_last_frame(widget.id),
-+                    |id| id == widget.id,
-+                )
-+            }) {
-+                let step = if backwards { order.len() - 1 } else { 1 };
-+                let next = order[(index + step) % order.len()].id;
-+                m.data.insert_temp(navigation, next);
-+                m.request_focus(next);
-+            } else if let Some(id) = previous && m.focused().is_none() {
-+                // WebView2 blurs the IME input when Tab reaches the first
-+                // checkbox. Restore that control before the next keystroke.
-+                m.request_focus(id);
-+            }
-+        });
++    if app.message.is_none() {
++        find_tab_order(ui, navigation, &controls);
 +    }
++}
++
++/// The modeless window shares a frame with the ribbon and the sheet. Traverse
++/// only the live form controls, skipping labels and other accessibility nodes.
++fn find_tab_order(ui: &egui::Ui, navigation: egui::Id, controls: &[egui::Id]) {
++    let direction = ui.input(|input| input.raw.events.iter().find_map(|event| match event {
++        egui::Event::Key { key: Key::Tab, pressed: true, modifiers, .. }
++            if !modifiers.any() || modifiers.shift_only() => Some(modifiers.shift),
++        _ => None,
++    }));
++    ui.memory_mut(|m| {
++        let last = m.data.get_temp::<egui::Id>(navigation).filter(|id| controls.contains(id));
++        if let Some(backwards) = direction {
++            let source = last.or_else(|| controls.iter().copied().find(|&id| m.had_focus_last_frame(id)));
++            if let Some(index) = controls.iter().position(|&id| Some(id) == source) {
++                let step = if backwards { controls.len() - 1 } else { 1 };
++                let target = controls[(index + step) % controls.len()];
++                m.data.insert_temp(navigation, target);
++                m.request_focus(target);
++            }
++        } else if let Some(id) = last && m.focused().is_none() {
++            m.request_focus(id);
++        }
++    });
  }
  
  /// What the Go To dialog lists: the named ranges of every sheet, then the references gone to
