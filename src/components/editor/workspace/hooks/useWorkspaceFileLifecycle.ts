@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { workspaceReadFile, workspaceReadLooseFile, workspaceReadFileWithEncoding, workspaceReadLooseFileWithEncoding } from "../../../../lib/editor/workspace";
 import { type LspExternalFileChange } from "../../../../lib/editor/lsp";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -134,7 +134,7 @@ export function useWorkspaceFileLifecycle(context: UseWorkspaceFileLifecycleCont
     ));
   }, [absolutePathForOpenFile]);
 
-  const handleExternalFileChange = useCallback(createHandleExternalFileChange({
+  const handleExternalFileChange = useMemo(() => createHandleExternalFileChange({
     workspaceStyleControllerRef,
     semanticIndex,
     openFilesRef,
@@ -156,6 +156,29 @@ export function useWorkspaceFileLifecycle(context: UseWorkspaceFileLifecycleCont
     setOpenFiles,
     setStatusMessage,
   ]);
+
+  useEffect(() => {
+    const prevSaving = new Set<string>();
+    const syncSavingTransitions = (openFiles: Record<string, OpenFileState>) => {
+      for (const key of Array.from(prevSaving)) {
+        const current = openFiles[key];
+        if (!current) {
+          prevSaving.delete(key);
+        } else if (!current.saving) {
+          prevSaving.delete(key);
+          void handleExternalFileChange.flushPendingAfterSave(key);
+        }
+      }
+      for (const [key, file] of Object.entries(openFiles)) {
+        if (file.saving) prevSaving.add(key);
+      }
+    };
+    const initial = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId).openFiles;
+    syncSavingTransitions(initial);
+    return useCodeWorkspaceStore.subscribe((state) => {
+      syncSavingTransitions(selectCodeWorkspaceUi(state, workspaceInstanceId).openFiles);
+    });
+  }, [handleExternalFileChange, workspaceInstanceId]);
 
   useEffect(() => {
     if (!isTauriRuntime()) return undefined;

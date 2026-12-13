@@ -20,7 +20,7 @@ index 32d5875..56a7967 100644
          });
          if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
 diff --git a/apps/pdfcraft-web/src/main.rs b/apps/pdfcraft-web/src/main.rs
-index a1fe76c..97e091a 100644
+index a1fe76c..4c5e1ce 100644
 --- a/apps/pdfcraft-web/src/main.rs
 +++ b/apps/pdfcraft-web/src/main.rs
 @@ -17,7 +17,9 @@ fn main() {
@@ -34,7 +34,7 @@ index a1fe76c..97e091a 100644
              .start(
                  canvas,
                  options,
-@@ -84,6 +86,12 @@ fn main() {
+@@ -84,6 +86,13 @@ fn main() {
                          }
                          bridge.listen(opens.clone());
                          app.host_save = Some(bridge.save_fn());
@@ -42,12 +42,13 @@ index a1fe76c..97e091a 100644
 +                            host::set_workspace(workspace_runner, cc.egui_ctx.clone());
 +                            cc.egui_ctx.data_mut(|data| data.insert_temp(eframe::egui::Id::new("taoffice-shared-tabs"), true));
 +                            app.host_documents = Some(bridge.document_states(canvas.clone()));
++                            app.host_export = Some(bridge.export_part(canvas.clone()));
 +                            app.host_draft = Some(bridge.draft_snapshot(canvas));
 +                        }
                          app.host_dirty = Some(bridge.dirty_fn());
                          bridge.post_ready();
                      } else if query_param("host").as_deref() == Some("parent") {
-@@ -93,10 +101,10 @@ fn main() {
+@@ -93,10 +102,10 @@ fn main() {
                      }
                      // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
                      // channel keeps the accessibility tree of every frame.
@@ -60,7 +61,7 @@ index a1fe76c..97e091a 100644
                      }
                      Ok(Box::new(app))
                  }),
-@@ -183,11 +191,45 @@ mod host {
+@@ -183,11 +192,45 @@ mod host {
      use std::sync::Arc;
  
      use craft::platform::open::IntakeSender;
@@ -106,7 +107,7 @@ index a1fe76c..97e091a 100644
      /// The name a file gets when the host sent none (the crate says `document` for a blank name).
      const DEFAULT_NAME: &str = "document.pdf";
  
-@@ -228,7 +270,41 @@ mod host {
+@@ -228,7 +271,65 @@ mod host {
  
          pub fn save_fn(&self) -> pdfcraft_ui_egui::HostSaveFn {
              let host = self.host.clone();
@@ -127,6 +128,30 @@ index a1fe76c..97e091a 100644
 +                    let _ = canvas.dispatch_event(&event);
 +                }
 +                previous = states;
++            })
++        }
++
++        pub fn export_part(&self, canvas: web_sys::HtmlCanvasElement) -> pdfcraft_ui_egui::HostExportFn {
++            Box::new(move |batch_id, doc, revision, index, count, name, bytes, delete_after| {
++                if bytes.is_empty() || bytes.len() > MAX_OPEN_BYTES as usize {
++                    return Err("Export size is outside the PDF limit".into());
++                }
++                let detail = js_sys::Object::new();
++                let event = (|| {
++                    js_sys::Reflect::set(&detail, &"batchId".into(), &batch_id.to_string().into())?;
++                    js_sys::Reflect::set(&detail, &"doc".into(), &(doc as f64).into())?;
++                    js_sys::Reflect::set(&detail, &"revision".into(), &(revision as f64).into())?;
++                    js_sys::Reflect::set(&detail, &"index".into(), &(index as f64).into())?;
++                    js_sys::Reflect::set(&detail, &"count".into(), &(count as f64).into())?;
++                    js_sys::Reflect::set(&detail, &"name".into(), &name.into())?;
++                    js_sys::Reflect::set(&detail, &"deleteAfter".into(), &delete_after.into())?;
++                    js_sys::Reflect::set(&detail, &"bytes".into(), &js_sys::Uint8Array::from(bytes).buffer().into())?;
++                    let options = web_sys::CustomEventInit::new();
++                    options.set_detail(&detail);
++                    web_sys::CustomEvent::new_with_event_init_dict("pdfcraft:export-part", &options)
++                })().map_err(|error| format!("{error:?}"))?;
++                canvas.dispatch_event(&event).map_err(|error| format!("{error:?}"))?;
++                Ok(())
 +            })
 +        }
 +
@@ -500,21 +525,24 @@ index eb9102e..06968f3 100644
  [dev-dependencies]
  # The fixture and suite runner the component trials drive the app's components with.
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index d5ff9df..089d156 100644
+index d5ff9df..8c89832 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
-@@ -421,6 +421,10 @@ impl PdfCraftApp {
+@@ -421,6 +421,13 @@ impl PdfCraftApp {
              screen_mode_before_full_screen: Default::default(),
              host_save: None,
              host_dirty: None,
 +            host_documents: None,
 +            host_draft: None,
++            host_export: None,
++            taoffice_export_batch_seq: 0,
++            taoffice_pending_export_deletes: Default::default(),
 +            taoffice_saves: Default::default(),
 +            taoffice_workspace: Default::default(),
              os_events: None,
              close_guard: None,
              close_guard_dialog: None,
-@@ -719,6 +723,11 @@ impl PdfCraftApp {
+@@ -719,6 +726,11 @@ impl PdfCraftApp {
  }
  
  impl eframe::App for PdfCraftApp {
@@ -526,7 +554,7 @@ index d5ff9df..089d156 100644
      /// The runtime's fired commands and this frame's root values, before egui reads the input.
      fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
          self.prepare_raw_input(ctx, raw);
-@@ -835,6 +844,11 @@ impl PdfCraftApp {
+@@ -835,6 +847,11 @@ impl PdfCraftApp {
                  report(dirty);
              }
          }
@@ -896,10 +924,10 @@ index b489a0a..e498e78 100644
                  "fit": format!("{:?}", v.view.fit),
                  "layout": format!("{:?}", v.view.display),
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
-index 3338b81..f387ebd 100644
+index 3338b81..dfd7feb 100644
 --- a/crates/ui-egui/src/control/requests.rs
 +++ b/crates/ui-egui/src/control/requests.rs
-@@ -39,6 +39,121 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
+@@ -39,6 +39,153 @@ pub(super) fn handle(app: &mut PdfCraftApp, ctx: &egui::Context, method: &str, p
              }
              Ok(state)
          }
@@ -995,6 +1023,38 @@ index 3338b81..f387ebd 100644
 +            let doc = p.get("doc").and_then(Value::as_u64).ok_or("Missing document id")?;
 +            let revision = p.get("revision").and_then(Value::as_u64).ok_or("Missing edit revision")?;
 +            Ok(json!({"clean": app.confirm_taoffice_save(ctx, pdfcraft_engine::DocId(doc), revision)}))
++        }
++        #[cfg(target_arch = "wasm32")]
++        "taoffice.confirmExportDelete" if app.host_documents.is_some() => {
++            let doc = p.get("doc").and_then(Value::as_u64).ok_or("Missing document id")?;
++            let revision = p.get("revision").and_then(Value::as_u64).ok_or("Missing edit revision")?;
++            let batch_id = p.get("batchId")
++                .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok())))
++                .ok_or("Missing export batch id")?;
++            let Some(pending) = app.taoffice_pending_export_deletes.remove(&batch_id) else {
++                return Ok(json!({ "deleted": false }));
++            };
++            let target = pdfcraft_engine::DocId(doc);
++            let unchanged = pending.doc == target
++                && pending.revision == revision
++                && app.session.get(target).map(|d| d.edit_generation()) == Some(revision);
++            if unchanged && app.active_ids().map(|(_, active)| active) == Some(target) {
++                app.apply_edit(ctx, pdfcraft_engine::Edit::DeletePages { pages: pending.pages });
++                ctx.request_repaint();
++                Ok(json!({ "deleted": true }))
++            } else {
++                app.notify_tr("The pages were extracted but not deleted, because the document changed while you were choosing a destination.");
++                ctx.request_repaint();
++                Ok(json!({ "deleted": false }))
++            }
++        }
++        #[cfg(target_arch = "wasm32")]
++        "taoffice.cancelExportBatch" if app.host_documents.is_some() => {
++            let batch_id = p.get("batchId")
++                .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok())))
++                .ok_or("Missing export batch id")?;
++            app.taoffice_pending_export_deletes.remove(&batch_id);
++            Ok(json!({ "cancelled": true }))
 +        }
 +        #[cfg(target_arch = "wasm32")]
 +        "taoffice.activate" | "taoffice.close" | "taoffice.save" if app.host_save.is_some() => {
@@ -1110,7 +1170,7 @@ index 4b80f08..a3cde99 100644
 -pub type HostSaveFn = Box<dyn Fn(&str, &[u8], bool) -> Result<(), String>>;
 +pub type HostSaveFn = Box<dyn Fn(u64, u64, &str, &[u8], bool) -> Result<(), String>>;
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index 8a35f51..5415b36 100644
+index 8a35f51..8728c96 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
 @@ -38,6 +38,7 @@ macro_rules! tl_ctx {
@@ -1121,11 +1181,19 @@ index 8a35f51..5415b36 100644
  mod commands;
  pub mod control;
  mod menus;
-@@ -123,6 +124,22 @@ use dialogs::standards_ui;
+@@ -123,6 +124,30 @@ use dialogs::standards_ui;
  use dialogs::word_count_ui;
  pub use home::folders_ui;
  pub use hooks::{HostDirtyFn, HostSaveFn};
 +pub type HostDraftFn = Box<dyn Fn(u64, &[u8]) -> Result<(), String>>;
++pub type HostExportFn = Box<dyn FnMut(u64, u64, u64, usize, usize, &str, &[u8], bool) -> Result<(), String>>;
++
++#[derive(Clone, Debug)]
++pub(crate) struct PendingExportDelete {
++    pub doc: DocId,
++    pub revision: u64,
++    pub pages: Vec<usize>,
++}
 +
 +#[derive(Clone, Debug, PartialEq, Eq)]
 +pub struct TaOfficeDocument {
@@ -1144,7 +1212,7 @@ index 8a35f51..5415b36 100644
  use menus::tab_context;
  use panels::all_tools_ui;
  use panels::comments_panel;
-@@ -544,6 +561,13 @@ pub struct PdfCraftApp {
+@@ -544,6 +569,17 @@ pub struct PdfCraftApp {
      pub host_save: Option<HostSaveFn>,
      /// Reports unsaved work, or an open OCR review, to the embedding page (web, see [`HostDirtyFn`]).
      pub host_dirty: Option<HostDirtyFn>,
@@ -1152,6 +1220,10 @@ index 8a35f51..5415b36 100644
 +    pub host_documents: Option<Box<dyn FnMut(Vec<(u64, u64, bool)>)>>,
 +    /// Delivers a revision's recovery bytes without changing its saved baseline.
 +    pub host_draft: Option<HostDraftFn>,
++    /// Delivers an exported PDF part with batch metadata so the host confirms real persistence.
++    pub host_export: Option<HostExportFn>,
++    pub(crate) taoffice_export_batch_seq: u64,
++    pub(crate) taoffice_pending_export_deletes: std::collections::HashMap<u64, PendingExportDelete>,
 +    // A shared workspace save owns these bytes until the matching receipt arrives.
 +    taoffice_saves: std::collections::HashMap<DocId, (u64, std::sync::Arc<Vec<u8>>)>,
 +    pub(crate) taoffice_workspace: TaOfficeWorkspace,
@@ -1193,20 +1265,112 @@ index 45b2f02..76f9c78 100644
          if *self.window_menu_bar != bar {
              *self.window_menu_bar = bar;
 diff --git a/crates/ui-egui/src/workflows/files.rs b/crates/ui-egui/src/workflows/files.rs
-index d13c4ac..b7c56da 100644
+index d13c4ac..a93a6c3 100644
 --- a/crates/ui-egui/src/workflows/files.rs
 +++ b/crates/ui-egui/src/workflows/files.rs
-@@ -553,6 +553,13 @@ impl PdfCraftApp {
+@@ -537,10 +537,19 @@ impl PdfCraftApp {
+             };
+             #[cfg(not(target_arch = "wasm32"))]
+             self.write_files_then(named, tl!("Choose a folder for the extracted pages"), delete);
+-            // The web has no folder to ask for: the files download now, and the pages go with them.
+             #[cfg(target_arch = "wasm32")]
+-            if self.download_files(&named) {
+-                delete(self, ctx);
++            if self.host_export.is_some() {
++                self.export_to_host(id, &named, opts.delete.then_some(doomed));
++                return;
++            }
++            // Browser downloads cannot prove disk persistence; allow pure export without auto-deleting source pages.
++            #[cfg(target_arch = "wasm32")]
++            {
++                let _ = delete;
++                let _ = self.download_files(&named);
++                if opts.delete {
++                    self.notify_tr("The pages were exported, but automatic page deletion requires confirmed host file saving.");
++                }
+             }
+             return;
+         }
+@@ -553,6 +562,21 @@ impl PdfCraftApp {
                  };
                  // Save As offers the tab's name, so a name typed in the dialog is kept.
                  let name = if renamed { format!("{base}.pdf") } else { format!("{stem} (extract).pdf") };
-+                // A workspace only shows tabs opened by its host. Export a copy
-+                // through the file service instead of activating an unowned tab.
++                // A workspace only shows tabs opened by its host. Export through
++                // the host file service instead of activating an unowned tab, and
++                // defer page deletion until the host confirms real disk persistence.
 +                #[cfg(target_arch = "wasm32")]
-+                if self.host_documents.is_some() && !opts.delete {
-+                    self.download_files(&[(name, bytes)]);
++                if self.host_documents.is_some() {
++                    if self.host_export.is_some() {
++                        self.export_to_host(id, &[(name, bytes)], opts.delete.then_some(doomed));
++                    } else {
++                        let _ = self.download_files(&[(name, bytes)]);
++                        if opts.delete {
++                            self.notify_tr("The pages were exported, but automatic page deletion requires confirmed host file saving.");
++                        }
++                    }
 +                    return;
 +                }
                  self.open_created(&name, bytes, &message)
              }
              Err(e) => {
+@@ -612,6 +636,48 @@ impl PdfCraftApp {
+         }
+     }
+ 
++    /// Deliver a numbered export batch to the embedding host so each part is saved
++    /// sequentially and optional page deletion only runs after confirmed persistence.
++    #[cfg(target_arch = "wasm32")]
++    pub(crate) fn export_to_host(
++        &mut self,
++        id: DocId,
++        named: &[(String, Arc<Vec<u8>>)],
++        delete_pages: Option<Vec<usize>>,
++    ) -> bool {
++        if named.is_empty() || !self.plain_file_names(named) {
++            return false;
++        }
++        let Some(revision) = self.session.get(id).map(|d| d.edit_generation()) else {
++            return false;
++        };
++        let delete_after = delete_pages.as_ref().is_some_and(|p| !p.is_empty());
++        self.taoffice_export_batch_seq = self.taoffice_export_batch_seq.saturating_add(1);
++        let batch_id = self.taoffice_export_batch_seq;
++        let count = named.len();
++        let mut dispatched = true;
++        if let Some(export_fn) = self.host_export.as_mut() {
++            for (index, (name, bytes)) in named.iter().enumerate() {
++                if let Err(e) = export_fn(batch_id, id.0, revision, index, count, name, bytes, delete_after) {
++                    self.notify_fmt("Couldn't export {name}: {e}", &[("name", name), ("e", &e)]);
++                    dispatched = false;
++                    break;
++                }
++            }
++        } else {
++            dispatched = false;
++        }
++        if dispatched && delete_after {
++            if let Some(pages) = delete_pages {
++                self.taoffice_pending_export_deletes.insert(
++                    batch_id,
++                    crate::PendingExportDelete { doc: id, revision, pages },
++                );
++            }
++        }
++        dispatched
++    }
++
+     /// The web's [`Self::write_files`]: there is no folder to ask for, so each file is a download.
+     /// Returns `true` once every file is handed over.
+     #[cfg(target_arch = "wasm32")]
+@@ -703,6 +769,11 @@ impl PdfCraftApp {
+                 (unique, bytes)
+             })
+             .collect();
++        #[cfg(target_arch = "wasm32")]
++        if self.host_export.is_some() {
++            self.export_to_host(id, &named, None);
++            return;
++        }
+         self.write_files(&named, "Choose a folder for the split files");
+     }
+ 

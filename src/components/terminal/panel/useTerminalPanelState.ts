@@ -299,6 +299,7 @@ export function useTerminalPanelState(context: UseTerminalPanelStateContext) {
   const zmodemRef = useRef<ZmodemSession | null>(null);
   const zmodemSaveDirRef = useRef<string | undefined>(undefined);
   const [conflictDialogState, setConflictDialogState] = useState<{
+    operationId: number;
     fileName: string;
     hasMore: boolean;
     mode: "receive" | "send";

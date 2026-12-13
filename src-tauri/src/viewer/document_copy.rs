@@ -68,7 +68,84 @@ fn extension<'a>(
     )
 }
 
-fn suggested_name(source: &Path, slug: &str, output: Option<&str>) -> Result<String, String> {
+fn is_windows_reserved_device_stem(stem: &str) -> bool {
+    let base = stem.split('.').next().unwrap_or("");
+    matches!(
+        base.to_ascii_lowercase().as_str(),
+        "con"
+            | "prn"
+            | "aux"
+            | "nul"
+            | "com1"
+            | "com2"
+            | "com3"
+            | "com4"
+            | "com5"
+            | "com6"
+            | "com7"
+            | "com8"
+            | "com9"
+            | "lpt1"
+            | "lpt2"
+            | "lpt3"
+            | "lpt4"
+            | "lpt5"
+            | "lpt6"
+            | "lpt7"
+            | "lpt8"
+            | "lpt9"
+    )
+}
+
+pub(crate) fn validate_pdf_export_name(
+    source: &Path,
+    slug: &str,
+    output: Option<&str>,
+    pdf_export_name: &str,
+) -> Result<String, String> {
+    if slug != "taoffice-pdf" || output.is_some() {
+        return Err("permission: PDF export names are only allowed for native PDF exports".into());
+    }
+    if pdf_export_name.is_empty()
+        || pdf_export_name.len() > 200
+        || pdf_export_name.ends_with([' ', '.'])
+        || pdf_export_name.starts_with(char::is_whitespace)
+    {
+        return Err("permission: Invalid PDF export name".into());
+    }
+    let validated = file_name(pdf_export_name)?;
+    let path = Path::new(validated);
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    {
+        return Err("permission: PDF export name must end with .pdf".into());
+    }
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .trim();
+    if stem.is_empty() || is_windows_reserved_device_stem(stem) {
+        return Err("permission: Invalid PDF export name".into());
+    }
+    if let Some(source_name) = source.file_name().and_then(|n| n.to_str())
+        && validated.eq_ignore_ascii_case(source_name)
+    {
+        return Err("permission: PDF export name must differ from the source document".into());
+    }
+    Ok(validated.to_string())
+}
+
+fn suggested_name(
+    source: &Path,
+    slug: &str,
+    output: Option<&str>,
+    pdf_export_name: Option<&str>,
+) -> Result<String, String> {
+    if let Some(export_name) = pdf_export_name {
+        return validate_pdf_export_name(source, slug, output, export_name);
+    }
     let base = source
         .file_stem()
         .and_then(|name| name.to_str())
@@ -84,8 +161,9 @@ pub(crate) fn select_destination(
     source: &Path,
     slug: &str,
     output: Option<&str>,
+    pdf_export_name: Option<&str>,
 ) -> Result<Option<String>, String> {
-    let name = suggested_name(source, slug, output)?;
+    let name = suggested_name(source, slug, output, pdf_export_name)?;
     let expected = extension(source, slug, output)?;
     let parent = source.parent().ok_or("Missing document directory")?;
     let converted = converted_extension(source, slug).filter(|_| output.is_none());
@@ -201,7 +279,7 @@ mod tests {
             let target = output.to_str().unwrap();
             fs::write(&source, b"original").unwrap();
             assert_eq!(
-                suggested_name(&source, slug, Some("pdf")).unwrap(),
+                suggested_name(&source, slug, Some("pdf"), None).unwrap(),
                 "input - copy.pdf"
             );
             assert!(
@@ -228,10 +306,10 @@ mod tests {
         for name in ["layout.vsd", "layout.VSDX"] {
             let source = Path::new(name);
             assert_eq!(
-                suggested_name(source, "taoffice-visio", Some("drawio")).unwrap(),
+                suggested_name(source, "taoffice-visio", Some("drawio"), None).unwrap(),
                 "layout - copy.drawio"
             );
-            assert!(suggested_name(source, "taoffice-pdf", Some("drawio")).is_err());
+            assert!(suggested_name(source, "taoffice-pdf", Some("drawio"), None).is_err());
         }
     }
 
@@ -243,14 +321,14 @@ mod tests {
         fs::write(&source, contents).unwrap();
         let slug = "taoffice-visio";
         assert_eq!(
-            suggested_name(&source, slug, None).unwrap(),
+            suggested_name(&source, slug, None, None).unwrap(),
             "route - copy.drawio"
         );
         assert_eq!(
-            suggested_name(&source, slug, Some("vsdx")).unwrap(),
+            suggested_name(&source, slug, Some("vsdx"), None).unwrap(),
             "route - copy.vsdx"
         );
-        assert!(suggested_name(Path::new("old.vsd"), slug, Some("vsdx")).is_err());
+        assert!(suggested_name(Path::new("old.vsd"), slug, Some("vsdx"), None).is_err());
         let path = root.path().join("copy.vsdx");
         let destination = path.to_str().unwrap();
         assert!(write(&source, slug, destination, &[], contents, None).is_err());
@@ -273,7 +351,7 @@ mod tests {
         let protected = [config.as_path()];
         let slug = "taoffice-pdf";
         assert_eq!(
-            suggested_name(&original, slug, None).unwrap(),
+            suggested_name(&original, slug, None, None).unwrap(),
             "report - copy.pdf"
         );
         assert!(
@@ -335,7 +413,7 @@ mod tests {
         fs::write(&source, b"original").unwrap();
         let slug = "taoffice-project";
         assert_eq!(
-            suggested_name(&source, slug, None).unwrap(),
+            suggested_name(&source, slug, None, None).unwrap(),
             "plan - copy.xml"
         );
         assert!(write(&source, slug, invalid.to_str().unwrap(), &[], b"xml", None).is_err());
@@ -347,7 +425,7 @@ mod tests {
         ] {
             let selected = root.path().join(format!("schedule.{extension}"));
             assert_eq!(
-                suggested_name(&source, slug, Some(extension)).unwrap(),
+                suggested_name(&source, slug, Some(extension), None).unwrap(),
                 format!("plan - copy.{extension}")
             );
             write(
@@ -360,7 +438,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(fs::read(selected).unwrap(), bytes);
-            assert!(suggested_name(&source, "taoffice-word", Some(extension)).is_err());
+            assert!(suggested_name(&source, "taoffice-word", Some(extension), None).is_err());
         }
         assert_eq!(fs::read(&source).unwrap(), b"original");
         assert_eq!(fs::read(&valid).unwrap(), b"xml");
@@ -389,7 +467,7 @@ mod tests {
                 let path = target.to_str().unwrap();
                 fs::write(&source, b"legacy document").unwrap();
                 assert_eq!(
-                    suggested_name(&source, slug, None).unwrap(),
+                    suggested_name(&source, slug, None, None).unwrap(),
                     format!("notes.v2 - copy.{modern}")
                 );
                 assert!(
@@ -397,9 +475,9 @@ mod tests {
                 );
                 assert!(write(&source, slug, path, &[], b"not a package", None).is_err());
                 assert!(!invalid.exists() && !target.exists());
-                assert!(suggested_name(&source, slug, Some("rtf")).is_err());
+                assert!(suggested_name(&source, slug, Some("rtf"), None).is_err());
                 assert_eq!(
-                    suggested_name(&source, slug, Some("pdf")).unwrap(),
+                    suggested_name(&source, slug, Some("pdf"), None).unwrap(),
                     "notes.v2 - copy.pdf"
                 );
                 write(&source, slug, path, &[], &bytes, None).unwrap();
@@ -417,7 +495,7 @@ mod tests {
             let source = root.path().join(format!("review.{extension}"));
             fs::write(&source, b"original").unwrap();
             assert_eq!(
-                suggested_name(&source, "taoffice-ppt", None).unwrap(),
+                suggested_name(&source, "taoffice-ppt", None, None).unwrap(),
                 "review - copy.pptx"
             );
             assert!(
@@ -442,7 +520,7 @@ mod tests {
         fs::write(&source, b"diagram").unwrap();
         let slug = "taoffice-visio";
         for ext in ["svg", "pdf"] {
-            let filename = suggested_name(&source, slug, Some(ext)).unwrap();
+            let filename = suggested_name(&source, slug, Some(ext), None).unwrap();
             assert_eq!(filename, format!("plan - copy.{ext}"));
             let output = root.path().join(filename);
             let path = output.to_str().unwrap();
@@ -461,8 +539,8 @@ mod tests {
             assert!(write(&source, slug, path, &[], b"replacement", Some(ext)).is_err());
             assert_eq!(fs::read(output).unwrap(), b"export");
         }
-        assert!(suggested_name(&source, slug, Some("png")).is_err());
-        assert!(suggested_name(&source, "taoffice-video", Some("pdf")).is_err());
+        assert!(suggested_name(&source, slug, Some("png"), None).is_err());
+        assert!(suggested_name(&source, "taoffice-video", Some("pdf"), None).is_err());
         assert_eq!(fs::read(source).unwrap(), b"diagram");
     }
 
@@ -473,11 +551,11 @@ mod tests {
         let target = root.path().join("review.webm");
         fs::write(&source, b"source").unwrap();
         assert_eq!(
-            suggested_name(&source, "taoffice-video", Some("webm")).unwrap(),
+            suggested_name(&source, "taoffice-video", Some("webm"), None).unwrap(),
             "recording - copy.webm"
         );
-        assert!(suggested_name(&source, "taoffice-video", Some("mov")).is_err());
-        assert!(suggested_name(&source, "taoffice-ppt", Some("webm")).is_err());
+        assert!(suggested_name(&source, "taoffice-video", Some("mov"), None).is_err());
+        assert!(suggested_name(&source, "taoffice-ppt", Some("webm"), None).is_err());
         assert!(
             write(
                 &source,
@@ -508,7 +586,7 @@ mod tests {
         let source = root.path().join("photo.jpg");
         fs::write(&source, b"original photo").unwrap();
         for extension in ["png", "jpg"] {
-            let name = suggested_name(&source, "taoffice-image", Some(extension)).unwrap();
+            let name = suggested_name(&source, "taoffice-image", Some(extension), None).unwrap();
             assert_eq!(name, format!("photo - copy.{extension}"));
             let destination = root.path().join(name);
             let result = write(
@@ -522,7 +600,52 @@ mod tests {
             assert!(result.is_ok());
             assert_eq!(fs::read(destination).unwrap(), b"edited photo");
         }
-        assert!(suggested_name(&source, "taoffice-image", Some("webp")).is_err());
+        assert!(suggested_name(&source, "taoffice-image", Some("webp"), None).is_err());
         assert_eq!(fs::read(source).unwrap(), b"original photo");
+    }
+
+    #[test]
+    fn validates_distinct_pdf_export_suggested_names_and_rejects_unsafe_inputs() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("Report.pdf");
+        fs::write(&source, b"%PDF-1.7\n%%EOF\n").unwrap();
+
+        assert_eq!(
+            suggested_name(&source, "taoffice-pdf", None, Some("Report (page 1).pdf")).unwrap(),
+            "Report (page 1).pdf"
+        );
+        assert_eq!(
+            suggested_name(&source, "taoffice-pdf", None, Some("Report (page 2).pdf")).unwrap(),
+            "Report (page 2).pdf"
+        );
+        assert_eq!(
+            suggested_name(&source, "taoffice-pdf", None, None).unwrap(),
+            "Report - copy.pdf"
+        );
+
+        for invalid in [
+            "report.pdf",
+            "REPORT.PDF",
+            "../escape.pdf",
+            "dir/part.pdf",
+            "dir\\part.pdf",
+            "C:part.pdf",
+            "bad\nname.pdf",
+            "CON.pdf",
+            "nul.pdf",
+            "COM1.pdf",
+            "LPT9.extra.pdf",
+            ".pdf",
+            "part.exe",
+            "trailing .pdf ",
+            "",
+        ] {
+            assert!(
+                suggested_name(&source, "taoffice-pdf", None, Some(invalid)).is_err(),
+                "expected invalid pdfExportName {invalid:?} to fail"
+            );
+        }
+        assert!(suggested_name(&source, "taoffice-word", None, Some("part.pdf")).is_err());
+        assert!(suggested_name(&source, "taoffice-pdf", Some("pdf"), Some("part.pdf")).is_err());
     }
 }

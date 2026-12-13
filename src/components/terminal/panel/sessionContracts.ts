@@ -72,7 +72,7 @@ export interface TerminalSessionLifecycleContext {
   zmodemSaveDirRef: import("react").RefObject<string | undefined>;
   selectZmodemSendFiles: () => Promise<ZmodemSendFile[]>;
   focusTerminal: () => void;
-  setConflictDialogState: import("react").Dispatch<import("react").SetStateAction<{ fileName: string; hasMore: boolean; mode: "receive" | "send"; resolve: (action: ConflictAction | SendConflictAction) => void; } | null>>;
+  setConflictDialogState: import("react").Dispatch<import("react").SetStateAction<{ operationId: number; fileName: string; hasMore: boolean; mode: "receive" | "send"; resolve: (action: ConflictAction | SendConflictAction) => void; } | null>>;
   pendingMfaRequestIdRef: import("react").RefObject<string | null>;
   setMfaPrompt: import("react").Dispatch<import("react").SetStateAction<SshAuthPromptPayload | null>>;
   setRegisteredSessionId: import("react").Dispatch<import("react").SetStateAction<string | null>>;

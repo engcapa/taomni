@@ -100,7 +100,7 @@ export function NotepadEditor({
 
   const backupMgr = useMemo(() => getSharedNotepadBackupManager(), []);
 
-  useEffect(() => () => backupMgr.cancelDoc(docKey), [backupMgr, docKey]);
+  useEffect(() => backupMgr.acquireDoc(docKey), [backupMgr, docKey]);
 
   useEffect(() => {
     useNotepadStore.getState().ensureDoc(docKey, docState.titleHint);

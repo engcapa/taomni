@@ -39,8 +39,10 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
   const handle = React.useRef(null);
   const [unlockButton, setUnlockButton] = React.useState(null);
   const [passwordDismissed, dismissPassword] = React.useState(false);
-  const [{ phase, message, openError, draftError, saveError, saveConflict, runtimeError, activationError, passwordRejected }, setStatus] =
-    React.useState({ phase: "opening" });
+  const [{
+    phase, message, openError, draftError, saveError, exportError, exporting, exportStatus,
+    saveConflict, runtimeError, activationError, passwordRejected,
+  }, setStatus] = React.useState({ phase: "opening" });
   React.useEffect(() => {
     setStatus({ phase: "opening" });
     dismissPassword(false);
@@ -80,6 +82,22 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
       title={label("无法保存 PDF。", "Could not save the PDF.")}
       retry={() => void handle.current?.retrySave()} retryLabel={label("重试保存", "Retry saving")}
       dismiss={() => dismiss("saveError")} />}
+    {exportError && <PdfNotice kind="export" label={label} detail={exportError}
+      title={label("无法导出 PDF。", "Could not export the PDF.")}
+      dismiss={() => dismiss("exportError")} />}
+    {!exportError && exportStatus && (exporting || (exportStatus.completed > 0 && exportStatus.state !== "completed")) && (
+      <div className="fv-banner" data-testid="taoffice-pdf-export-status" role="status">
+        {exporting
+          ? label(
+            `正在导出 PDF（已完成 ${exportStatus.completed}/${exportStatus.total}）…`,
+            `Exporting PDF (${exportStatus.completed}/${exportStatus.total} saved)…`,
+          )
+          : label(
+            `已保留已导出的 ${exportStatus.completed}/${exportStatus.total} 个 PDF 文件。`,
+            `Kept ${exportStatus.completed}/${exportStatus.total} exported PDF files.`,
+          )}
+      </div>
+    )}
     {active && saveConflict && <DocumentSaveConflict label={label} source={source}
       returnFocus={saveConflict.returnFocus ?? pdfSurface.querySelector("iframe")}
       saveCopy={() => handle.current?.saveCopy()} saveError={saveError}
