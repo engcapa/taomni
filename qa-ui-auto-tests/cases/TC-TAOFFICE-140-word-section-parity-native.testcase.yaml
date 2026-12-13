@@ -58,7 +58,7 @@ steps:
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
 - assert_craft_canvas_text: {name: word-parity-undone, contains: Work and schedule.}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-- craft_canvas_keys: {keys: [Control+y], macos_keys: [Meta+Shift+z]}
+- craft_canvas_keys: {keys: [Control+y, Home], macos_keys: [Meta+Shift+z, Meta+ArrowLeft]}
 - assert_craft_canvas_text: {name: word-parity-redone, contains: Work and updated schedule.}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/planning-parity.docx', sha256: '${fixture.taoffice_word_parity_sha}'}
 - screenshot: word-parity-editing.png

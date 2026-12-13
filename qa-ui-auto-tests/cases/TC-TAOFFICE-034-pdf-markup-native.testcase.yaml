@@ -25,7 +25,7 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
-- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="report.pdf"]'
@@ -56,7 +56,7 @@ steps:
 - craft_canvas_point: {x: 390, y: 230}
 - craft_canvas_point: {x: 99, y: 234}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'
-- craft_save: copy
+- craft_canvas_keys: {keys: [Control+Shift+s], macos_keys: [Meta+Shift+s]}
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/reviewed.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/reviewed.pdf', kind: pdfcraft-single-page-review}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.pdf', sha256: '${fixture.taoffice_pdf_sha}'}

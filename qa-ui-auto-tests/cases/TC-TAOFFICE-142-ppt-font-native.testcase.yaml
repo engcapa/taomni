@@ -36,11 +36,11 @@ steps:
 - craft_canvas_keys: {keys: [Control+a, Control+b, Control+b, Control+i, Control+u, Control+e], macos_keys: [Meta+a, Meta+b, Meta+b, Meta+i, Meta+u, Meta+e]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Bullets
+- craft_canvas_keys: {keys: [b, u, l, l, e, t, s]}
 - assert_craft_canvas_text: {name: ppt-bullets-command, contains: Bullets}
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: 'Font…'
+- craft_canvas_keys: {keys: [f, o, n, t]}
 - assert_craft_canvas_text: {name: ppt-font-command, contains: Font}
 - craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
