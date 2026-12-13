@@ -55,6 +55,7 @@ steps:
 # Delete the report appendix after moving it to the first position.
 - craft_canvas_point: {x: 390, y: 230}
 - craft_canvas_point: {x: 99, y: 234}
+- assert_focus_on: '[data-testid="taoffice-craft"] iframe'
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/reviewed.pdf'}
 - assert_export_quality: {path: '${fixture.file_open_root}/reviewed.pdf', kind: pdfcraft-single-page-review}
@@ -80,19 +81,19 @@ verification:
   - id: signed-page-and-annotation-commands
     ui_standard: [UI-FOC-02, UI-OTH-03, UI-TAB-03, UI-KEY-02]
     requirement: The signed PDF editor retains the sticky note through page assembly and saves both copies to the system-selected paths.
-    actions: [21, 23, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 37, 38, 40, 41, 43, 44, 45, 46, 50, 57]
-    results: [30, 42, 47, 48, 49, 52, 58, 60, 61, 62]
+    actions: [21, 23, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 37, 38, 40, 41, 43, 44, 46, 47, 51, 58]
+    results: [30, 42, 48, 49, 50, 53, 59, 61, 62, 63]
     checkpoints:
     - {step: 30, expectation: Posting the note anchored on the report page marks the PDF dirty.}
     - {step: 42, expectation: The page-grid shortcut moves the annotated page after the appendix and only the annotated page has intrinsic rotation.}
-    - {step: 47, expectation: The final copy contains the rotated report and its original sticky note.}
-    - {step: 48, expectation: The original retains its checksum.}
-    - {step: 49, expectation: The copy leaves unsaved edits attached to the original PDF.}
-    - {step: 52, expectation: Closing the saved tab releases the PDF canvas.}
-    - {step: 58, expectation: The reopened copy is active under its own filename.}
-    - {step: 60, expectation: Reopening the annotated PDF displays the Comments pane.}
-    - {step: 61, expectation: The reopened Comments pane paints the note text.}
-    - {step: 62, expectation: The route completes without runtime errors.}
+    - {step: 48, expectation: The final copy contains the rotated report and its original sticky note.}
+    - {step: 49, expectation: The original retains its checksum.}
+    - {step: 50, expectation: The copy leaves unsaved edits attached to the original PDF.}
+    - {step: 53, expectation: Closing the saved tab releases the PDF canvas.}
+    - {step: 59, expectation: The reopened copy is active under its own filename.}
+    - {step: 61, expectation: Reopening the annotated PDF displays the Comments pane.}
+    - {step: 62, expectation: The reopened Comments pane paints the note text.}
+    - {step: 63, expectation: The route completes without runtime errors.}
   visual:
   - {check: PDF note and reordered thumbnails, method: automated, reason: Records the canvas and reads the reopened sticky note through OCR.}
   native:
