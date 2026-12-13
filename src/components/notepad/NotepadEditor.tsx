@@ -7,7 +7,11 @@ import { isImeComposing, useNotepadKeymap } from "../../lib/notepad/commands/key
 import { createHostContext, viewerTabHost } from "../../lib/notepad/host/viewerTabHost";
 import { notepadListDirTextFiles } from "../../lib/notepad/ipc";
 import { loadValidatedMacros, normalizeMacroSteps } from "../../lib/notepad/macro/macroManager";
-import { NotepadBackupManager } from "../../lib/notepad/persistence/backupManager";
+import {
+  acquireSharedPeriodicBackup,
+  collectDirtyNotepadSnapshots,
+  getSharedNotepadBackupManager,
+} from "../../lib/notepad/persistence/sharedBackupCoordinator";
 import { documentPathKey, isUntitledKey } from "../../lib/openFile/pathIdentity";
 import { writeText } from "../../lib/clipboard";
 import { VIEWER_TEXT_HARD_LIMIT, type ViewerDocument } from "../../lib/viewer";
@@ -53,10 +57,18 @@ export function NotepadEditor({
   const docKey = documentPathKey(document.path);
   const hostCtx = useMemo(() => createHostContext(host, workspaceId), [host, workspaceId]);
   const prefs = useNotepadPreferences();
-  const store = useNotepadStore();
+  const storedDocState = useNotepadStore((s) => s.docs[docKey]);
+  const symbols = useNotepadStore((s) => s.symbols);
+  const panels = useNotepadStore((s) => s.panels);
+  const ui = useNotepadStore((s) => s.ui);
+  const viewMode = useNotepadStore((s) => s.viewMode);
+  const insertMode = useNotepadStore((s) => s.insertMode);
+  const virtualSpace = useNotepadStore((s) => s.virtualSpace);
+  const macro = useNotepadStore((s) => s.macro);
+  const compare = useNotepadStore((s) => s.compare);
   const recentFiles = useRecentFilesStore((s) => s.recentFiles);
 
-  const docState = store.docs[docKey] ?? createDefaultDocState(docKey);
+  const docState = useMemo(() => storedDocState ?? createDefaultDocState(docKey), [storedDocState, docKey]);
   const effectiveReadOnly = document.readOnly || (document.large && !docState.largeEditConfirmed);
 
   const viewsRef = useRef<[EditorView | null, EditorView | null]>([null, null]);
@@ -86,18 +98,9 @@ export function NotepadEditor({
   const [pickerModal, setPickerModal] = useState<NotepadPickerDialog>(null);
   const [contextMenuRequest, setContextMenuRequest] = useState<NotepadContextMenuRequest | null>(null);
 
-  const backupMgr = useMemo(
-    () =>
-      new NotepadBackupManager((targetDocId, backupState) => {
-        useNotepadStore.getState().patchDoc(targetDocId, {
-          backupState,
-          lastBackupAt: backupState === "saved" ? Date.now() : undefined,
-        });
-      }),
-    [],
-  );
+  const backupMgr = useMemo(() => getSharedNotepadBackupManager(), []);
 
-  useEffect(() => () => backupMgr.dispose(), [backupMgr]);
+  useEffect(() => () => backupMgr.cancelDoc(docKey), [backupMgr, docKey]);
 
   useEffect(() => {
     useNotepadStore.getState().ensureDoc(docKey, docState.titleHint);
@@ -130,29 +133,15 @@ export function NotepadEditor({
     document.savedHash,
   ]);
 
-  // Periodic backup interval aligned with user preferences
-  useEffect(() => {
-    return backupMgr.startPeriodicBackup(prefs.backupSec, () => {
-      const all = Object.values(useDocumentStore.getState().documents);
-      return all
-        .filter((d) => d.dirty && d.kind === "text")
-        .map((d) => ({
-          docId: d.key,
-          path: isUntitledKey(d.path) ? null : d.path,
-          name: useNotepadStore.getState().docs[d.key]?.titleHint || d.path.split(/[\\/]/).pop() || "Untitled",
-          content: d.content,
-          encoding: d.encoding,
-          bom: d.bom,
-          eol: d.eol,
-          savedHash: d.savedHash,
-          dirty: d.dirty,
-        }));
-    });
-  }, [backupMgr, prefs.backupSec]);
+  // Shared single periodic backup interval aligned with user preferences
+  useEffect(
+    () => acquireSharedPeriodicBackup(prefs.backupSec, collectDirtyNotepadSnapshots),
+    [prefs.backupSec],
+  );
 
   // Validate macro integrity on first load
   useEffect(() => {
-    if (store.macro.loaded) return;
+    if (macro.loaded) return;
     void loadValidatedMacros()
       .then((res) => {
         useNotepadStore.getState().patchMacro({
@@ -171,7 +160,7 @@ export function NotepadEditor({
         }
       })
       .catch(() => useNotepadStore.getState().patchMacro({ loaded: true }));
-  }, [store.macro.loaded]);
+  }, [macro.loaded]);
 
   const zoom = useNotepadZoom(prefs.fontSize, docState.split ? docState.activePane : 0);
   const zoomRoot = useRef<HTMLDivElement>(null);
@@ -280,15 +269,15 @@ export function NotepadEditor({
   const eolLabel: "LF" | "CRLF" | "CR" = document.eol === "CRLF" || document.eol === "CR" ? document.eol : "LF";
   const symbolConfig = useMemo(
     () => ({
-      ...store.symbols,
+      ...symbols,
       eolLabel,
       showRuler: prefs.showRuler,
       rulerCol: prefs.rulerCol,
       tabSize: 4,
     }),
-    [store.symbols, eolLabel, prefs.showRuler, prefs.rulerCol],
+    [symbols, eolLabel, prefs.showRuler, prefs.rulerCol],
   );
-  const allSymbolsOn = Object.values(store.symbols).every(Boolean);
+  const allSymbolsOn = Object.values(symbols).every(Boolean);
 
   const activeHostDoc = viewerTabHost.getActiveDoc(hostCtx);
   const menuDocuments = viewerTabHost.listOpenDocs(hostCtx).map((hostDoc) => ({
@@ -298,32 +287,32 @@ export function NotepadEditor({
   }));
   const menuChecks: Record<string, boolean> = {
     "view.wordWrap": prefs.wrap,
-    "view.showWhitespace": store.symbols.space,
-    "view.showTab": store.symbols.tab,
-    "view.showEol": store.symbols.eol,
-    "view.showNonPrinting": store.symbols.nonprint,
-    "view.indentGuide": store.symbols.indent,
+    "view.showWhitespace": symbols.space,
+    "view.showTab": symbols.tab,
+    "view.showEol": symbols.eol,
+    "view.showNonPrinting": symbols.nonprint,
+    "view.indentGuide": symbols.indent,
     "view.showAllSymbols": allSymbolsOn,
     "view.toggleSplit": docState.split,
     "view.toggleSyncV": docState.syncScrollV,
     "view.toggleSyncH": docState.syncScrollH,
-    "view.toggleDocMap": store.panels.minimap.open,
-    "view.toggleDocList": store.panels.doclist.open,
-    "view.toggleCharPanel": store.panels.chars.open,
-    "view.toggleSearchResults": store.panels.results.open,
+    "view.toggleDocMap": panels.minimap.open,
+    "view.toggleDocList": panels.doclist.open,
+    "view.toggleCharPanel": panels.chars.open,
+    "view.toggleSearchResults": panels.results.open,
     "view.toggleLineNumbers": prefs.showLineNumbers,
     "view.toggleRuler": prefs.showRuler,
-    "view.toggleMenubar": store.ui.menubar,
-    "view.toggleToolbar": store.ui.toolbar,
-    "view.toggleStatusbar": store.ui.statusbar,
-    "view.fullscreen": store.viewMode === "fullscreen",
-    "view.postIt": store.viewMode === "postit",
-    "view.distractionFree": store.viewMode === "focus",
+    "view.toggleMenubar": ui.menubar,
+    "view.toggleToolbar": ui.toolbar,
+    "view.toggleStatusbar": ui.statusbar,
+    "view.fullscreen": viewMode === "fullscreen",
+    "view.postIt": viewMode === "postit",
+    "view.distractionFree": viewMode === "focus",
     "edit.toggleChangeHistory": prefs.showChangeHistory,
-    "edit.toggleOverwrite": !store.insertMode,
-    "edit.toggleVirtualSpace": store.virtualSpace,
+    "edit.toggleOverwrite": !insertMode,
+    "edit.toggleVirtualSpace": virtualSpace,
     "file.toggleReadonly": effectiveReadOnly,
-    "macro.toggleRecord": store.macro.recording,
+    "macro.toggleRecord": macro.recording,
   };
 
   const selectionText = useMemo(() => {
@@ -380,7 +369,7 @@ export function NotepadEditor({
 
   return (
     <div
-      className={`np-workbench ${store.viewMode ? `np-mode-${store.viewMode}` : ""}`}
+      className={`np-workbench ${viewMode ? `np-mode-${viewMode}` : ""}`}
       ref={zoomRoot} data-testid="notepad-workbench"
       onKeyDown={(e) => {
         if (e.defaultPrevented || isImeComposing(e.nativeEvent)) return;
@@ -396,12 +385,12 @@ export function NotepadEditor({
           if (sessionModal) { e.preventDefault(); e.stopPropagation(); setSessionModal(null); return; }
           if (prefsOpen) { e.preventDefault(); e.stopPropagation(); setPrefsOpen(false); return; }
           if (mapperOpen) { e.preventDefault(); e.stopPropagation(); setMapperOpen(false); return; }
-          if (store.compare) { e.preventDefault(); e.stopPropagation(); store.setCompare(null); return; }
+          if (compare) { e.preventDefault(); e.stopPropagation(); useNotepadStore.getState().setCompare(null); return; }
           if (aboutOpen) { e.preventDefault(); e.stopPropagation(); setAboutOpen(false); return; }
-          if (store.viewMode) {
+          if (viewMode) {
             e.preventDefault();
             e.stopPropagation();
-            store.setViewMode("");
+            useNotepadStore.getState().setViewMode("");
             queueMicrotask(focusActiveEditor);
             return;
           }
@@ -432,13 +421,13 @@ export function NotepadEditor({
         }
       }}
     >
-      {store.viewMode && (
+      {viewMode && (
         <button
           type="button"
           className="np-exit-view-mode"
           data-testid="notepad-exit-view-mode"
           onClick={() => {
-            store.setViewMode("");
+            useNotepadStore.getState().setViewMode("");
             queueMicrotask(focusActiveEditor);
           }}
         >
@@ -455,15 +444,15 @@ export function NotepadEditor({
         onJumpHit={handleJumpSearchHit}
       />
       <div className="np-command-row">
-        {store.ui.menubar && (
+        {ui.menubar && (
           <NotepadMenuBar docKey={docKey}
             dirty={document.dirty}
             readOnly={effectiveReadOnly}
-            recordingMacro={store.macro.recording}
-            recordedSteps={store.macro.buffer.length}
-            hasRecordedBuffer={store.macro.buffer.length > 0}
+            recordingMacro={macro.recording}
+            recordedSteps={macro.buffer.length}
+            hasRecordedBuffer={macro.buffer.length > 0}
             recentFiles={recentFiles.map((r) => r.path)}
-            savedMacros={store.macro.saved.map((m) => ({ name: m.name, shortcut: m.key }))}
+            savedMacros={macro.saved.map((m) => ({ name: m.name, shortcut: m.key }))}
             documents={menuDocuments}
             checks={menuChecks}
             capabilities={{ pinTabs: hostCtx.host !== "workspace" }}
@@ -472,15 +461,15 @@ export function NotepadEditor({
             onOpenAllRecent={() => void actions.registry.execute("file.openAllRecentFiles")}
             onClearRecent={() => void actions.registry.execute("file.clearRecentFiles")}
             onOpenSavedMacro={(name) => {
-              const macro = useNotepadStore.getState().macro.saved.find((m) => m.name === name);
-              if (macro) void actions.sessionAndMacroHelpers.runSavedMacro(macro);
+              const saved = useNotepadStore.getState().macro.saved.find((m) => m.name === name);
+              if (saved) void actions.sessionAndMacroHelpers.runSavedMacro(saved);
             }}
             onValidateMacros={() => void actions.registry.execute("tools.validateMacros")}
             onActivateDocument={(targetDocKey) => viewerTabHost.activateDoc(targetDocKey, hostCtx)}
           />
         )}
 
-        {store.ui.toolbar && (
+        {ui.toolbar && (
           <NotepadToolbar
             dirty={document.dirty}
             readOnly={effectiveReadOnly}
@@ -490,13 +479,13 @@ export function NotepadEditor({
             allSymbols={allSymbolsOn}
             split={docState.split}
             syncScroll={docState.syncScrollV || docState.syncScrollH}
-            hasRecordedBuffer={store.macro.buffer.length > 0}
+            hasRecordedBuffer={macro.buffer.length > 0}
             panels={{
-              minimap: store.panels.minimap.open,
-              doclist: store.panels.doclist.open,
-              chars: store.panels.chars.open,
+              minimap: panels.minimap.open,
+              doclist: panels.doclist.open,
+              chars: panels.chars.open,
             }}
-            recordingMacro={store.macro.recording}
+            recordingMacro={macro.recording}
             onCommand={(id) => void actions.registry.execute(id)}
           />
         )}
@@ -561,7 +550,7 @@ export function NotepadEditor({
         find={docState.find}
         statusText={findStatus}
         searchingFiles={searchingFiles}
-        onPatch={(patch) => store.patchFind(docKey, patch)}
+        onPatch={(patch) => useNotepadStore.getState().patchFind(docKey, patch)}
         onFindNext={actions.searchActions.findNext}
         onFindPrev={actions.searchActions.findPrev}
         onIncrementalSearch={actions.searchActions.incrementalSearch}
@@ -575,7 +564,7 @@ export function NotepadEditor({
         onCancelFindInFiles={actions.searchActions.cancelFindInFiles}
         onReplaceInFiles={() => void actions.searchActions.replaceInFiles()}
         onMarkAll={actions.searchActions.markAll}
-        onClearMarks={() => store.clearMarks(docKey)}
+        onClearMarks={() => useNotepadStore.getState().clearMarks(docKey)}
         onCopyMarked={() => {
           const txt = extractMarkedMatchesText(document.content, docState.marks);
           void writeText(txt).catch((error: unknown) => onError(String(error)));
@@ -586,7 +575,7 @@ export function NotepadEditor({
           );
         }}
         onClose={() => {
-          store.patchFind(docKey, { open: false });
+          useNotepadStore.getState().patchFind(docKey, { open: false });
           queueMicrotask(focusActiveEditor);
         }}
       />
@@ -606,8 +595,8 @@ export function NotepadEditor({
             wrap={prefs.wrap}
             showLineNumbers={prefs.showLineNumbers}
             fontSizes={zoom.sizes}
-            insertMode={store.insertMode}
-            virtualSpace={store.virtualSpace}
+            insertMode={insertMode}
+            virtualSpace={virtualSpace}
             showChangeHistory={prefs.showChangeHistory}
             symbols={symbolConfig}
             bookmarks={docState.bookmarks}
@@ -653,13 +642,13 @@ export function NotepadEditor({
                 }
               }
             }}
-            onToggleBookmark={(ln0) => store.toggleBookmark(docKey, ln0)}
-            onToggleInsertMode={(ins) => store.setInsertMode(ins)}
-            onFocusPane={(pane) => store.patchDoc(docKey, { activePane: pane })}
+            onToggleBookmark={(ln0) => useNotepadStore.getState().toggleBookmark(docKey, ln0)}
+            onToggleInsertMode={(ins) => useNotepadStore.getState().setInsertMode(ins)}
+            onFocusPane={(pane) => useNotepadStore.getState().patchDoc(docKey, { activePane: pane })}
             onViewsChanged={(views) => { viewsRef.current = views; }}
             onContextMenuRequest={(request) => {
               if (request.paneIndex !== docState.activePane) {
-                store.patchDoc(docKey, { activePane: request.paneIndex });
+                useNotepadStore.getState().patchDoc(docKey, { activePane: request.paneIndex });
               }
               setContextMenuRequest(request);
             }}
@@ -688,7 +677,7 @@ export function NotepadEditor({
         />
       </div>
 
-      {store.ui.statusbar && (
+      {ui.statusbar && (
         <NotepadStatusBar
           length={document.content.length}
           lines={document.content.split("\n").length}
@@ -699,18 +688,18 @@ export function NotepadEditor({
           eol={eolLabel}
           encoding={document.encoding}
           bom={document.bom}
-          insertMode={store.insertMode}
+          insertMode={insertMode}
           readOnly={effectiveReadOnly}
           readOnlyLocked={Boolean(document.readOnlyReason) || (document.large && !docState.largeEditConfirmed)}
           remote={Boolean(document.readOnlyReason)}
-          recording={store.macro.recording}
+          recording={macro.recording}
           backupIntervalSec={prefs.backupSec}
           lastBackupAt={docState.lastBackupAt}
           zoomPct={zoom.percent}
           backupState={docState.backupState ?? "idle"}
           onCycleEol={() => void actions.sessionAndMacroHelpers.cycleEol()}
           onOpenEncoding={() => setEncodingOpen(true)}
-          onToggleInsertMode={() => store.setInsertMode(!store.insertMode)}
+          onToggleInsertMode={() => useNotepadStore.getState().setInsertMode(!useNotepadStore.getState().insertMode)}
           onToggleReadonly={() => void actions.registry.execute("file.toggleReadonly")}
           onResetZoom={() => zoom.change("reset")}
         />
@@ -746,9 +735,9 @@ export function NotepadEditor({
         setPickerModal={setPickerModal}
         aboutOpen={aboutOpen}
         setAboutOpen={setAboutOpen}
-        compare={store.compare}
+        compare={compare}
         tamperInfo={tamperInfo}
-        savedMacros={store.macro.saved}
+        savedMacros={macro.saved}
         onError={onError}
         onSaveAs={actions.handleSaveAs}
         onRename={actions.handleRename}

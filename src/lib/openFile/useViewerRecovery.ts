@@ -100,13 +100,18 @@ export function useViewerRecovery(): void {
         const tabs = state.tabs.filter((tab) => tab.type === "file-viewer" && tab.fileViewer && (!tab.fileViewer.source || tab.fileViewer.source === "local"));
         const activeTabId = ["sessions", "tools"].includes(state.activeSideTab) && tabs.some((tab) => tab.id === state.activeTabId) ? state.activeTabId : null;
         const serialized = JSON.stringify({ tabs, activeTabId });
-        localStorage.setItem(VIEWER_TABS_KEY, serialized); observed = serialized;
+        if (serialized !== observed) {
+          localStorage.setItem(VIEWER_TABS_KEY, serialized);
+          observed = serialized;
+        }
         useDocumentStore.getState().flushDrafts();
       } catch { /* Document store exposes draft-storage failures in its banner. */ }
     };
     const schedule = () => { if (!timer) timer = setTimeout(flush, 150); };
     const unsubscribe = useAppStore.subscribe((state, previous) => { if (state.tabs !== previous.tabs || state.activeTabId !== previous.activeTabId || state.activeSideTab !== previous.activeSideTab) schedule(); });
-    const unsubscribeWorkspace = useWorkspacePlatformStore.subscribe(schedule);
+    const unsubscribeWorkspace = useWorkspacePlatformStore.subscribe((state, previous) => {
+      if (state.workspaces !== previous.workspaces) schedule();
+    });
     const beforeUnload = (event: BeforeUnloadEvent) => {
       flush();
       const store = useDocumentStore.getState();

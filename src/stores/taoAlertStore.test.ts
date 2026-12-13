@@ -103,4 +103,61 @@ describe("taoAlertStore history", () => {
   it("uses alert id plus fire time as the history key", () => {
     expect(taoAlertHistoryKey(alert({ id: "mail:tab", fireAt: 42 }))).toBe("mail:tab:42");
   });
+
+  it("coalesces repeated mail_new alerts for the same account instead of growing history", () => {
+    useTaoAlertStore.getState().pushMailNew("tab-1", "acct-1", "Inbox", 1);
+    vi.advanceTimersByTime(60_000);
+    useTaoAlertStore.getState().pushMailNew("tab-1", "acct-1", "Inbox", 2);
+    vi.advanceTimersByTime(60_000);
+    useTaoAlertStore.getState().pushMailNew("tab-2", "acct-1", "Inbox", 1);
+
+    const history = useTaoAlertStore.getState().history;
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      source: "mail",
+      kind: "mail_new",
+      mailAccountId: "acct-1",
+    });
+
+    // Different account keeps its own coalesced entry.
+    useTaoAlertStore.getState().pushMailNew("tab-3", "acct-2", "Work", 1);
+    expect(useTaoAlertStore.getState().history).toHaveLength(2);
+  });
+
+  it("skips localStorage persistence and preserves lastSeenAt when recordHistory sees unchanged alerts", () => {
+    const sample = alert({ id: "note:n1", source: "notes", kind: "note_reminder", title: "Standup", fireAt: 200 });
+    useTaoAlertStore.getState().recordHistory([sample]);
+    const initialLastSeen = useTaoAlertStore.getState().history[0]?.lastSeenAt;
+
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    vi.advanceTimersByTime(120_000);
+    useTaoAlertStore.getState().recordHistory([sample]);
+
+    expect(setItemSpy).not.toHaveBeenCalled();
+    expect(useTaoAlertStore.getState().history[0]?.lastSeenAt).toBe(initialLastSeen);
+    setItemSpy.mockRestore();
+  });
+
+  it("compacts legacy duplicated mail_new history entries on module load", async () => {
+    const legacy = Array.from({ length: 12 }, (_, idx) => ({
+      id: "mail:tab-1",
+      source: "mail",
+      kind: "mail_new",
+      title: "Inbox",
+      count: idx + 1,
+      mailTabId: "tab-1",
+      mailAccountId: "acct-1",
+      fireAt: 1000 + idx * 60,
+      historyId: `mail:tab-1:${1000 + idx * 60}`,
+      firstSeenAt: 1000 + idx * 60,
+      lastSeenAt: 1000 + idx * 60,
+    }));
+    window.localStorage.setItem("taomni.taoAlerts.history.v1", JSON.stringify(legacy));
+
+    vi.resetModules();
+    const fresh = await import("./taoAlertStore");
+    const history = fresh.useTaoAlertStore.getState().history;
+    expect(history).toHaveLength(1);
+    expect(history[0]?.count).toBe(12);
+  });
 });
