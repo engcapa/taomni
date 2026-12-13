@@ -186,7 +186,7 @@ export function useWorkspaceHostFiles(dependencies: WorkspaceHostFilesDependenci
           : Object.values(ui.editorGroups).find((group) => group.openOrder.includes(key))?.id;
         if (groupId && ui.activeKey !== key) {
           const mixedEntry = ui.workspaceEntries[key];
-          if (mixedEntry && mixedEntry.editor !== "code") {
+          if (mixedEntry || ui.openFiles[key]) {
             const store = useCodeWorkspaceStore.getState();
             store.setLeafActiveTab(current.session.workspaceInstanceId, groupId, key);
             store.setActiveEditorGroup(current.session.workspaceInstanceId, groupId);

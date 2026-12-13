@@ -363,7 +363,7 @@ export function createCloseFile(controllerContext: CloseFileContext) {
         || live.workspaceEntries[key]?.docKey !== entry?.docKey
         || live.workspaceEntries[key]?.editor !== entry?.editor
         || live.workspaceEntries[key]?.viewIdByGroup?.[groupId] !== entry?.viewIdByGroup?.[groupId]
-        || (file && live.openFiles[key]?.documentRevision !== file.documentRevision)) return;
+        || (file && controllerContext.openFilesRef.current[key]?.documentRevision !== file.documentRevision)) return;
       const lastUsedMap = new Map(controllerContext.mruFileKeysRef.current.map((k, idx) => [k, 1_000_000 - idx]));
       controllerContext.closeLayoutTabInLeaf(controllerContext.workspaceInstanceId, groupId, key, controllerContext.tabPolicyRef.current, lastUsedMap);
       if (Object.values(live.editorGroups).some((candidate) =>
