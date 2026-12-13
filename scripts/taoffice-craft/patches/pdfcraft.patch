@@ -766,7 +766,7 @@ index 79c4d67..876bed5 100644
      let selected = if place == Place::Main && app.combine_showing() {
          Some(StripTab::Combine)
 diff --git a/crates/ui-egui/src/chrome/mode_bar.rs b/crates/ui-egui/src/chrome/mode_bar.rs
-index c22a375..ae5ec99 100644
+index c22a375..29b137c 100644
 --- a/crates/ui-egui/src/chrome/mode_bar.rs
 +++ b/crates/ui-egui/src/chrome/mode_bar.rs
 @@ -51,6 +51,17 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
@@ -787,6 +787,31 @@ index c22a375..ae5ec99 100644
          // Production replaces the search field with its icon when the field cannot keep its minimum width.
          let compact_search = ui.available_width() < 140.0 + 116.0;
          // Below room for the current mode, the search icon and the three document buttons, the buttons give way
+@@ -104,10 +115,13 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+     }
+ }
+ 
+-/// What the palette searches: the menus' commands, each ready tool group, and the catalogue items
+-/// that are not commands of their own.
++/// Include ready catalogue items that have no menu row, even when registered as commands.
+ fn palette_entries(app: &PdfCraftApp, ctx: &egui::Context) -> Vec<HelpEntry> {
+     let mut entries = app.menu_bar(ctx).help_entries(crate::menus::shell_target(ctx), &crate::menus::layout_options());
++    // Apply is a panel button, not a catalogue item. Offer it when marks exist.
++    if let Some(spec) = pdfcraft_engine::commands::command("redact.apply").filter(|spec| app.command_enabled(spec)) {
++        entries.push(HelpEntry::new(spec.id, tl!(spec.label)).with_path([tl!("Redact a PDF")]));
++    }
+     for group in TOOL_GROUPS {
+         if group.availability == Availability::Ready {
+             let select = CommandRef::with_params("tool.group", serde_json::json!({ "group": group.id }));
+@@ -115,7 +129,7 @@ fn palette_entries(app: &PdfCraftApp, ctx: &egui::Context) -> Vec<HelpEntry> {
+         }
+         for section in group.sections {
+             for item in section.items {
+-                if item.availability == Availability::Ready && pdfcraft_engine::commands::command(item.command).is_none() {
++                if item.availability == Availability::Ready && pdfcraft_engine::commands::command(item.command).is_none_or(|spec| spec.menu.is_none()) {
+                     entries.push(HelpEntry::new(item.command, tl!(item.label)).with_path([tl!(group.label)]));
+                 }
+             }
 diff --git a/crates/ui-egui/src/commands.rs b/crates/ui-egui/src/commands.rs
 index 76729bd..c1822f3 100644
 --- a/crates/ui-egui/src/commands.rs

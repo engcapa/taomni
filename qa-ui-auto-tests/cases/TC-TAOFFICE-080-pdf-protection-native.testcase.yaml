@@ -41,11 +41,11 @@ steps:
 - craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
 - craft_canvas_paste: Redact text and images
 - craft_canvas_keys: {keys: [Enter]}
-- click_craft_canvas_text: {name: pdf-sensitive-word, contains: REVIEW-SENSITIVE, action: double}
+- click_craft_canvas_text: {name: pdf-sensitive-word, contains: REVIEW-SENSITIVE-TEXT-4C81, action: double}
 - craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
 - craft_canvas_paste: Apply redactions
 - craft_canvas_keys: {keys: [Enter]}
-- assert_craft_canvas_text: {name: pdf-apply-dialog, contains: Apply redactions}
+- assert_craft_canvas_text: {name: pdf-apply-dialog, contains: removed permanently}
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 60}
@@ -81,6 +81,6 @@ verification:
     - {step: 46, expectation: Reopening the rewritten file prompts for its password again.}
     results: [41, 42, 46]
   visual:
-  - {check: Sensitive token and apply confirmation, method: automated, reason: 'OCR reads the token and the confirmation title on the signed canvas, and the saved file is read back independently.'}
+  - {check: Sensitive token and apply confirmation, method: automated, reason: 'OCR reads the token and the permanent removal warning on the signed canvas, and the saved file is read back independently.'}
   native:
   - {check: Signed native protection rewrite, method: automated, reason: The case reads the rewritten encrypted PDF through an independent reader and reopens it by password.}

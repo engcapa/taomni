@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-079
 title: PDF protection and redaction commands open their dialogs on the canvas
-description: Open Protect using password, Remove hidden information, and the redaction tool from the PdfCraft command palette, dismiss each without applying, and verify the document stays clean.
+description: Open Protect using password, Security properties, Remove hidden information, and the redaction tool from the PdfCraft command palette, dismiss each without applying, and verify the document stays clean.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
@@ -42,6 +42,14 @@ steps:
 - press: Mod+k
 - wait: 1
 - assert_pdfcraft_state: {palette_open: true}
+- type: {text: Remove hidden information, delay_ms: 60}
+- press: Enter
+- assert_pdfcraft_state: {palette_open: false, dirty: false}
+- press: Escape
+- assert_pdfcraft_state: {palette_open: false, dirty: false}
+- press: Mod+k
+- wait: 1
+- assert_pdfcraft_state: {palette_open: true}
 - type: {text: Redact text and images, delay_ms: 60}
 - press: Enter
 - assert_pdfcraft_state: {quick_tool: redact, dirty: false}
@@ -54,25 +62,27 @@ verification:
   requirements:
   - id: protection-dialogs
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
-    requirement: The command palette opens the password protection and security dialogs on the PdfCraft canvas, and Escape dismisses each without modifying the document.
-    actions: [16, 19, 20, 22, 27, 28, 30]
+    requirement: The command palette opens the password protection and security dialogs and the hidden-information tool on the PdfCraft canvas, and Escape dismisses each without modifying the document.
+    actions: [16, 19, 20, 22, 27, 28, 30, 32, 35, 36, 38]
     checkpoints:
     - {step: 14, expectation: The opened document starts clean with the select tool active.}
     - {step: 21, expectation: Protect using password executes from the palette (palette closes) without dirtying the document.}
     - {step: 23, expectation: Escape after the protection command leaves the document clean.}
     - {step: 29, expectation: Security properties executes from the palette (palette closes) without dirtying the document.}
     - {step: 31, expectation: Escape after the security properties command leaves the document clean.}
-    - {step: 40, expectation: The original file bytes remain unchanged after all dismissed protection flows.}
-    results: [14, 21, 23, 29, 31, 40]
+    - {step: 37, expectation: The hidden-information command runs and closes the palette without dirtying the document.}
+    - {step: 39, expectation: Dismissing hidden information leaves the original clean.}
+    - {step: 48, expectation: The original file bytes remain unchanged after all dismissed protection flows.}
+    results: [14, 21, 23, 29, 31, 37, 39, 48]
   - id: redact-tool-arming
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-PAT-15]
     requirement: Redact text and images arms the redaction tool on the canvas, and the Select tool shortcut restores the select tool without marking the document.
-    actions: [35, 36, 38]
+    actions: [43, 44, 46]
     checkpoints:
-    - {step: 37, expectation: The redaction tool is active and the document is still clean.}
-    - {step: 39, expectation: The Select shortcut restores the select tool.}
-    - {step: 40, expectation: The file bytes are unchanged.}
-    results: [37, 39, 40]
+    - {step: 45, expectation: The redaction tool is active and the document is still clean.}
+    - {step: 47, expectation: The Select shortcut restores the select tool.}
+    - {step: 48, expectation: The file bytes are unchanged.}
+    results: [45, 47, 48]
   visual:
   - {check: Protection dialogs over the document canvas, method: automated, reason: The case observes dialog state transitions and the unchanged clean document.}
   native:

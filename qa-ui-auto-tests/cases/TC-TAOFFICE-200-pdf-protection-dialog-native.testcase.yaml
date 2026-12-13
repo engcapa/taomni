@@ -33,7 +33,7 @@ steps:
 - craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
 - craft_canvas_paste: Remove hidden information
 - craft_canvas_keys: {keys: [Enter]}
-- assert_craft_canvas_text: {name: pdf-hidden-info-dialog, contains: hidden}
+- assert_craft_canvas_text: {name: pdf-hidden-info-dialog, contains: Form fields are flattened}
 - craft_canvas_keys: {keys: [Escape]}
 - assert_craft_canvas_text: {name: pdf-hidden-dismissed, contains: Purchase request}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]', equal: 0}
