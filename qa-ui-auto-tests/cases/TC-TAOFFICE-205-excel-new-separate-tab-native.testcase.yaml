@@ -48,6 +48,10 @@ steps:
 - native_file_dialog: {kind: save, action: choose, title: New file, path: '${fixture.file_open_root}/first-new.xlsx'}
 - wait_for: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_count: {selector: '[data-testid="document-workspace"][data-workspace="taoffice-excel"] .file-workspace-pane', equal: 1}
+- assert_office_package:
+    file: first-new.xlsx
+    xml:
+    - {part: 'xl/styles.xml', xpath: ".//x:cellXfs/x:xf[@fontId='0'][@fillId='0'][@borderId='0'][@xfId='0']", values: ['']}
 # GridCraft's own New (Ctrl+N) goes to the workspace: a second tab, not Book1 in this one.
 - craft_canvas_point: {x: 80, y: 210}
 - craft_canvas_keys: {keys: [Control+n], macos_keys: [Meta+n]}
@@ -90,7 +94,9 @@ verification:
       expectation: The File menu exposes an enabled "New file…" item.
     - step: 36
       expectation: The menu-created blank workbook occupies the workspace's only document pane.
-    results: [17, 18, 22, 36]
+    - step: 37
+      expectation: The blank workbook includes a default cell format before its first edit.
+    results: [17, 18, 22, 36, 37]
   - id: menu-keyboard-and-focus
     ui_standard: [UI-POP-01, UI-FOC-02]
     requirement: The main menu opens from the keyboard, exposes its expanded state, closes with Escape and returns focus to its trigger.
@@ -116,14 +122,14 @@ verification:
   - id: gridcraft-ctrl-n-opens-second-tab
     ui_standard: [UI-PAT-15, UI-PAT-01]
     requirement: Ctrl+N creates a separate tab. The new and previous workbooks keep independent save targets.
-    actions: [37, 38, 39, 44, 45, 47, 49, 50]
+    actions: [38, 39, 40, 45, 46, 48, 50, 51]
     checkpoints:
-    - {step: 40, expectation: The second workbook's frame is ready.}
-    - {step: 41, expectation: Two workbook panes exist.}
-    - {step: 42, expectation: The new workbook is active.}
-    - {step: 52, expectation: Switching back and saving writes 1 to first-new.xlsx.}
-    - {step: 53, expectation: The independent second-new.xlsx still contains 2.}
-    results: [40, 41, 42, 52, 53]
+    - {step: 41, expectation: The second workbook's frame is ready.}
+    - {step: 42, expectation: Two workbook panes exist.}
+    - {step: 43, expectation: The new workbook is active.}
+    - {step: 53, expectation: Switching back and saving writes 1 to first-new.xlsx.}
+    - {step: 54, expectation: The independent second-new.xlsx still contains 2.}
+    results: [41, 42, 43, 53, 54]
   visual:
   - check: Empty Excel workspace before New
     method: automated
