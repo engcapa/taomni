@@ -27,6 +27,7 @@ steps:
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
 - fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}', method: paste}
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-textboxes.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 325, y: 325}
@@ -73,7 +74,9 @@ steps:
 - craft_canvas_paste: view.zoom100
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-reopened-body-textbox, contains: '正文合同备注', language: chi_sim}
+- click_craft_canvas_text: {name: word-reopen-header-enter, contains: Planning notes, action: double, offset: {dx: 0, dy: -90}}
 - assert_craft_canvas_text: {name: word-reopened-header-textbox, contains: '页眉合同备注', language: chi_sim}
+- craft_canvas_keys: {keys: [Escape]}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.onePage
 - craft_canvas_keys: {keys: [Enter]}
@@ -86,24 +89,24 @@ verification:
   - id: edit-page-and-header-boxes
     ui_standard: [UI-FOC-02, UI-PAT-15]
     requirement: At 100% zoom the body and header boxes are legible. Clicking the body box and double-clicking into the header edit their respective text boxes while keeping keyboard focus on the WordCraft frame.
-    actions: [22, 23, 24, 25, 26, 28, 30, 31, 33, 34, 36, 37]
+    actions: [23, 24, 25, 26, 27, 29, 31, 32, 34, 35, 37, 38]
     checkpoints:
-    - {step: 29, expectation: Editing the body box marks the document tab dirty.}
-    - {step: 32, expectation: Returning to the body preserves WordCraft frame focus.}
-    - {step: 41, expectation: Both edits are written into their respective DOCX stories.}
-    results: [29, 32, 41]
+    - {step: 30, expectation: Editing the body box marks the document tab dirty.}
+    - {step: 33, expectation: Returning to the body preserves WordCraft frame focus.}
+    - {step: 42, expectation: Both edits are written into their respective DOCX stories.}
+    results: [30, 33, 42]
   - id: saved-textbox-contents
     ui_standard: [UI-KEY-02, UI-FBK-03]
     requirement: The original remains byte-identical until Save. Independent package inspection and reopening confirm both edited boxes and the untouched neighbor.
-    actions: [39, 42, 45, 47, 48, 49, 50]
+    actions: [40, 43, 46, 48, 49, 50, 51, 53, 55, 56, 57, 58]
     checkpoints:
-    - {step: 38, expectation: Unsaved edits leave the original byte digest intact.}
-    - {step: 40, expectation: Saving through the platform shortcut acknowledges the saved state.}
-    - {step: 41, expectation: "Independent OOXML readback finds the updated body and header text boxes and preserves their anchor geometry, the separate box, the table and relationships."}
-    - {step: 51, expectation: The reopened canvas renders the updated Chinese body text box.}
-    - {step: 52, expectation: The reopened canvas renders the updated Chinese header text box.}
-    - {step: 56, expectation: The unrelated separate text box remains visible.}
-    results: [38, 40, 41, 51, 52, 56]
+    - {step: 39, expectation: Unsaved edits leave the original byte digest intact.}
+    - {step: 41, expectation: Saving through the platform shortcut acknowledges the saved state.}
+    - {step: 42, expectation: "Independent OOXML readback finds the updated body and header text boxes and preserves their anchor geometry, the separate box, the table and relationships."}
+    - {step: 52, expectation: The reopened canvas renders the updated Chinese body text box.}
+    - {step: 54, expectation: The reopened canvas renders the updated Chinese header text box.}
+    - {step: 59, expectation: The unrelated separate text box remains visible.}
+    results: [39, 41, 42, 52, 54, 59]
   visual:
   - {check: Body and header text boxes render after saving, method: automated, reason: OCR verifies all three text boxes on the reopened canvas and captures the page.}
   native:

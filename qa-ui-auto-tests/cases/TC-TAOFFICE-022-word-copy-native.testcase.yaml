@@ -70,10 +70,12 @@ steps:
 - assert_craft_canvas_text: {name: word-reopened-table, contains: Waiting for approval}
 - craft_canvas_point: {x: 325, y: 325}
 - craft_canvas_keys: {keys: [F10, q]}
+- wait: 1
 - craft_canvas_paste: view.zoom100
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-copy-zoom-100, contains: '100%', region: {x: -64, y: -28, width: 64, height: 28}}
 - craft_canvas_keys: {keys: [F10, q]}
+- wait: 1
 - craft_canvas_paste: view.zoomIn
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-copy-zoom-110, contains: '110%', region: {x: -64, y: -28, width: 64, height: 28}}
@@ -95,15 +97,15 @@ verification:
   - id: chooser-cancel-and-reopen
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-ZOOM-02]
     requirement: Cancelling the native save chooser keeps the dirty draft, choosing a path writes the copy, and reopening it shows the edits at palette zoom.
-    actions: [40, 41, 43, 44, 61]
+    actions: [40, 41, 43, 44, 63]
     checkpoints:
     - {step: 35, expectation: The close confirmation focuses Cancel.}
     - {step: 42, expectation: The cancelled chooser leaves the document dirty and unsaved.}
     - {step: 52, expectation: The reopened copy shows the edited first paragraph.}
     - {step: 53, expectation: The reopened copy shows the edited table cell.}
-    - {step: 62, expectation: Zoom In reports 110% on the reopened copy.}
-    - {step: 63, expectation: The reopened saved copy carries no unsaved-changes indicator.}
-    results: [35, 42, 52, 53, 62, 63]
+    - {step: 64, expectation: Zoom In reports 110% on the reopened copy.}
+    - {step: 65, expectation: The reopened saved copy carries no unsaved-changes indicator.}
+    results: [35, 42, 52, 53, 64, 65]
   visual:
   - {check: Edited paragraphs and table in the saved copy, method: automated, reason: OCR reads the reopened canvas and the package is verified independently.}
   native:

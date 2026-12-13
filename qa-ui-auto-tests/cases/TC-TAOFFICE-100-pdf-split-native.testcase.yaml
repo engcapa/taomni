@@ -29,11 +29,12 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="order-form.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- assert_craft_canvas_text: {name: pdf-source-loaded, contains: Purchase request}
 - craft_canvas_point: {x: 375, y: 200}
 - craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
 - craft_canvas_paste: Extract pages
 - craft_canvas_keys: {keys: [Enter]}
-- assert_craft_canvas_text: {name: pdf-extract-dialog, contains: Extract pages}
+- assert_craft_canvas_text: {name: pdf-extract-dialog, contains: Delete pages after extracting}
 - craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '2'
 - craft_canvas_keys: {keys: [Tab]}
@@ -52,14 +53,14 @@ verification:
   - id: extract-signed-pdf
     ui_standard: [UI-BTN-03, UI-DLG-06, UI-PAT-15, UI-FBK-02]
     requirement: The signed Extract pages dialog writes page two to the system-chosen path while the source document and file stay unchanged.
-    actions: [23, 24, 25, 27, 28, 29, 30, 31, 32, 33]
+    actions: [24, 25, 26, 28, 29, 30, 31, 32, 33, 34]
     checkpoints:
-    - {step: 26, expectation: The Extract pages dialog opens in the signed canvas.}
-    - {step: 34, expectation: Independent PDF readback finds only page two in the chosen file.}
-    - {step: 35, expectation: The source file retains its original digest.}
-    - {step: 36, expectation: Extraction without deletion leaves the tab clean.}
-    - {step: 37, expectation: The source canvas still shows page one.}
-    results: [26, 34, 35, 36, 37]
+    - {step: 27, expectation: The Extract pages dialog opens in the signed canvas.}
+    - {step: 35, expectation: Independent PDF readback finds only page two in the chosen file.}
+    - {step: 36, expectation: The source file retains its original digest.}
+    - {step: 37, expectation: Extraction without deletion leaves the tab clean.}
+    - {step: 38, expectation: The source canvas still shows page one.}
+    results: [27, 35, 36, 37, 38]
   visual:
   - {check: Extract dialog and intact source page, method: automated, reason: OCR reads the dialog title and the source canvas after extraction.}
   native:
