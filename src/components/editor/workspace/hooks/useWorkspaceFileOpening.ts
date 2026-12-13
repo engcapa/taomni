@@ -20,6 +20,8 @@ import { useWorkspaceTreeOpening } from "./useWorkspaceTreeOpening";
 import { useWorkspaceDropImport } from "./useWorkspaceDropImport";
 import { useWorkspaceZoom } from "./useWorkspaceZoom";
 import { useWorkspaceHost } from "../workspaceHostIntegration";
+import { useWorkspaceDocumentRouter } from "../documents/useWorkspaceDocumentRouter";
+import type { Location } from "../../../../lib/openFile/editorRouting";
 
 
 export interface UseWorkspaceFileOpeningContext {
@@ -112,6 +114,32 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
       host?.onActivateFile,
     ],
   );
+  const revealCodeLocation = useCallback((
+    key: string,
+    location: Extract<Location, { kind: "text" }>,
+    focus: boolean,
+  ) => {
+    surfaceState.revealNonceRef.current += 1;
+    surfaceState.setRevealTarget({
+      key,
+      line: Math.max(0, location.line - 1),
+      character: Math.max(0, location.column - 1),
+      end: location.endLine !== undefined && location.endColumn !== undefined
+        ? { line: Math.max(0, location.endLine - 1), character: Math.max(0, location.endColumn - 1) }
+        : undefined,
+      nonce: surfaceState.revealNonceRef.current,
+      focus,
+    });
+  }, []);
+
+  const documentRouter = useWorkspaceDocumentRouter(session.workspaceInstanceId, {
+    openCodeFile: openFile,
+    revealCodeLocation,
+    getRoots: () => project.projectTree.rootsRef.current,
+    getTabPolicy: () => session.tabPolicyOwner.tabPolicyRef.current,
+    onActivateFile: host?.onActivateFile,
+  });
+
   const treeOpening = useWorkspaceTreeOpening({
     treeFocus: session.treeFocus,
     workspaceInstanceId: session.workspaceInstanceId,
@@ -120,6 +148,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     buffers: project.buffers,
     splitLayoutLeaf: session.storeActions.splitLayoutLeaf,
     openFile,
+    openDocument: documentRouter.openDocument,
   });
   const recoveryActions = useWorkspaceRecoveryActions({
     recoveryState: project.recoveryState,
@@ -154,6 +183,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     openFilesRef: session.bufferState.openFilesRef,
     loadFlatFiles: project.projectTree.treeData.loadFlatFiles,
     openFile,
+    openDocument: documentRouter.openDocument,
     revealLocation: revealNavLocation,
     setSearchEverywhereMode: project.uiActions.setSearchEverywhereMode,
     setSearchEverywhereOpen: project.uiActions.setSearchEverywhereOpen,
@@ -308,6 +338,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     resetTreeData: project.projectTree.treeData.reset,
     removeTreeDataRoot: project.projectTree.treeData.removeRoot,
     openFile,
+    openDocument: documentRouter.openDocument,
     applyResourceOperation: applyFileActionResourceOperation,
     notifyWorkspacePathGitChanged: project.gitSnapshotOwner.notifyWorkspacePathGitChanged,
     onStatus: session.setStatusMessage,
@@ -338,6 +369,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
   });
   return {
     openFile,
+    openDocument: documentRouter.openDocument,
     fileActions,
     importDroppedPaths,
     pendingClosedFilesRef,

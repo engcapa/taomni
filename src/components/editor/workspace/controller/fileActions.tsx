@@ -6,6 +6,9 @@ import { workspaceFileIdentity } from "../workspaceRecovery";
 import { enforceTabPolicy, pushClosedTab, buildReopenTreeRoute, type ClosedTabEntry, type WorkspaceTabPolicyV3 } from "../workspaceTabPolicy";
 import { findLeafNode } from "../recursiveLayoutTree";
 import { confirmAppDialog } from "../../../../lib/appDialogs";
+import { workspaceDocumentSessions } from "../../../../lib/openFile/documentSessions";
+import { guardViewerClose, isDirtyCloseBypassed, viewerHasChanges } from "../../../../lib/openFile/closeGuard";
+import { useDocumentStore } from "../../../../stores/documentStore";
 import { WorkspaceResourceRecoveryCoordinator, type ResourceCleanupHandlers, type ResourceCleanupOutcome } from "../workspaceResourceRecoveryCoordinator";
 import type { CodeWorkspaceFileRef, CodeWorkspaceLooseFileInfo, CodeWorkspaceRootInfo } from "../../../../types";
 import { type LibraryBufferInfo, type LspFileState, type MarkdownViewMode, type OpenFileState, errorMessage, fileKey, fileMeta, makeLibraryFile, makeLoadingFile, normalizeEditorText } from "../codeWorkspaceModel";
@@ -340,6 +343,7 @@ export function createCloseFile(controllerContext: CloseFileContext) {
       const group = currentUi.editorGroups[groupId];
       if (!group.openOrder.includes(key)) return;
       const file = controllerContext.openFilesRef.current[key];
+      const entry = currentUi.workspaceEntries[key];
       const usedByOtherGroup = Object.values(currentUi.editorGroups).some(
         (candidate) => candidate.id !== groupId && candidate.openOrder.includes(key),
       );
@@ -351,6 +355,42 @@ export function createCloseFile(controllerContext: CloseFileContext) {
           danger: true,
         });
         if (!confirmed) return;
+      } else if (!file && entry && !usedByOtherGroup && !options.discard) {
+        const viewerInfo = {
+          path: entry.path,
+          kind: (entry.editor === "notepad" ? "text" : entry.editor === "markdown" ? "markdown" : entry.editor === "module" ? (entry.fileKind === "pdf" ? "pdf" : "document") : "text") as import("../../../../types").FileViewerTabInfo["kind"],
+          mode: (entry.editor === "notepad" ? "notepad" : "taomni") as import("../../../../types").FileViewerTabInfo["mode"],
+          readOnlyReason: entry.readOnlyReason,
+          source: entry.source ?? "local",
+          title: entry.title,
+        };
+        const sessionDirty = Boolean(
+          useDocumentStore.getState().documents[entry.docKey]?.dirty
+          || workspaceDocumentSessions.get(entry.docKey)?.getSnapshot().dirty
+          || viewerHasChanges(viewerInfo),
+        );
+        if (sessionDirty && !isDirtyCloseBypassed(entry.path)) {
+          const allowed = await new Promise<boolean>((resolve) => {
+            let settled = false;
+            let unsubscribe: (() => void) | null = null;
+            const finish = (value: boolean) => {
+              if (settled) return;
+              settled = true;
+              unsubscribe?.();
+              unsubscribe = null;
+              resolve(value);
+            };
+            guardViewerClose([viewerInfo], () => finish(true));
+            if (!settled) {
+              unsubscribe = useDocumentStore.subscribe((state, prev) => {
+                if (prev.closeRequest && !state.closeRequest) {
+                  finish(false);
+                }
+              });
+            }
+          });
+          if (!allowed) return;
+        }
       }
       const lastUsedMap = new Map(controllerContext.mruFileKeysRef.current.map((k, idx) => [k, 1_000_000 - idx]));
       controllerContext.closeLayoutTabInLeaf(controllerContext.workspaceInstanceId, groupId, key, controllerContext.tabPolicyRef.current, lastUsedMap);
@@ -362,12 +402,13 @@ export function createCloseFile(controllerContext: CloseFileContext) {
       const pendingClosedFile: PendingClosedFile | null = file
         ? { cleanup: null, didCloseCompleted: false }
         : null;
-      const closedTabEntry: ClosedTabEntry | null = file
+      const closedRef = file?.ref ?? entry?.ref;
+      const closedTabEntry: ClosedTabEntry | null = closedRef
         ? {
-            fileIdentity: workspaceFileIdentity(file.ref),
-            ref: file.ref,
-            title: file.title,
-            subtitle: file.subtitle,
+            fileIdentity: workspaceFileIdentity(closedRef),
+            ref: closedRef,
+            title: file?.title ?? entry?.title ?? key,
+            subtitle: file?.subtitle ?? entry?.subtitle ?? key,
             leafPath: [groupId],
             closedAt: Date.now(),
             location: {
@@ -430,6 +471,7 @@ export function createCloseFile(controllerContext: CloseFileContext) {
             delete next[key];
             return next;
           });
+          useCodeWorkspaceStore.getState().removeWorkspaceEntry(controllerContext.workspaceInstanceId, key);
         },
         history: () => {
           // History was published with the committed layout above. Keeping

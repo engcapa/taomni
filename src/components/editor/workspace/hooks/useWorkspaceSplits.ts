@@ -1,23 +1,27 @@
 import { useCallback } from "react";
-import { useCodeWorkspaceStore,type CodeWorkspaceEditorGroupState,type EditorGroupId,type EditorSplitOrientation } from "../../../../stores/codeWorkspaceStore";
-import { getAllLeafNodes,navigateLeafOrder } from "../recursiveLayoutTree";
+import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type CodeWorkspaceEditorGroupState, type EditorGroupId, type EditorSplitOrientation } from "../../../../stores/codeWorkspaceStore";
+import type { WorkspaceSplitDirection } from "../../../../lib/openFile/editorRouting";
+import { getAllLeafNodes, navigateLeafOrder } from "../recursiveLayoutTree";
 
 
 export interface UseWorkspaceSplitsContext {
-  updateEditorGroup: (groupId: EditorGroupId,updater: CodeWorkspaceEditorGroupState|((prev: CodeWorkspaceEditorGroupState) => CodeWorkspaceEditorGroupState)) => void;
-  closeFile: (key: string,groupId?: EditorGroupId,options?: { discard?: boolean; }) => Promise<void>;
-  activeKey: string|null;
+  updateEditorGroup: (groupId: EditorGroupId, updater: CodeWorkspaceEditorGroupState | ((prev: CodeWorkspaceEditorGroupState) => CodeWorkspaceEditorGroupState)) => void;
+  closeFile: (key: string, groupId?: EditorGroupId, options?: { discard?: boolean; }) => Promise<void>;
+  activeKey: string | null;
   activeEditorGroupId: string;
-  openFilesRef: import("react").RefObject<Record<string,import("../editorGroupTypes").OpenFileViewModel>>;
-  splitLayoutLeaf: (instanceId: string,leafId: string,orientation: "horizontal"|"vertical",newFileKey?: string) => void;
+  openFilesRef: import("react").RefObject<Record<string, import("../editorGroupTypes").OpenFileViewModel>>;
+  splitLayoutLeaf: (instanceId: string, leafId: string, orientation: "horizontal" | "vertical", newFileKey?: string, placement?: "before" | "after") => void;
+  splitLayoutLeafDirection?: (instanceId: string, leafId: string, direction: WorkspaceSplitDirection, newFileKey?: string) => void;
   workspaceInstanceId: string;
-  closeLayoutLeaf: (instanceId: string,leafId: string) => void;
+  closeLayoutLeaf: (instanceId: string, leafId: string) => void;
   workspaceUi: Omit<import("../../../../stores/codeWorkspaceStore").CodeWorkspaceInstanceUi, "treeSelection">;
-  setStoreActiveEditorGroup: (instanceId: string,groupId: EditorGroupId) => void;
+  setStoreActiveEditorGroup: (instanceId: string, groupId: EditorGroupId) => void;
   setStatusMessage: (message: string) => void;
-  moveLayoutTabStore: (instanceId: string,sourceLeafId: string,targetLeafId: string,fileKey: string) => void;
-  equalizeLayoutRatiosStore: (instanceId: string,leafId: string) => void;
-  stretchLayoutLeafStore: (instanceId: string,leafId: string,options?: { step?: number; max?: number; }) => void;
+  moveLayoutTabStore: (instanceId: string, sourceLeafId: string, targetLeafId: string, fileKey: string) => void;
+  duplicateLayoutTabStore?: (instanceId: string, sourceLeafId: string, targetLeafId: string, fileKey: string) => void;
+  reorderLayoutTabStore?: (instanceId: string, leafId: string, fileKey: string, targetIndex: number) => void;
+  equalizeLayoutRatiosStore: (instanceId: string, leafId: string) => void;
+  stretchLayoutLeafStore: (instanceId: string, leafId: string, options?: { step?: number; max?: number; }) => void;
   unsplitAllLayoutStore: (instanceId: string) => void;
 }
 
@@ -29,16 +33,19 @@ export function useWorkspaceSplits(context: UseWorkspaceSplitsContext) {
     activeEditorGroupId,
     openFilesRef,
     splitLayoutLeaf,
+    splitLayoutLeafDirection,
     workspaceInstanceId,
     closeLayoutLeaf,
     workspaceUi,
     setStoreActiveEditorGroup,
     setStatusMessage,
     moveLayoutTabStore,
+    duplicateLayoutTabStore,
+    reorderLayoutTabStore,
     equalizeLayoutRatiosStore,
     stretchLayoutLeafStore,
     unsplitAllLayoutStore,
-  }=context;
+  } = context;
 
   const promotePreviewTab=useCallback((groupId: EditorGroupId,key: string) => {
     updateEditorGroup(groupId,(group) => ({
@@ -61,14 +68,112 @@ export function useWorkspaceSplits(context: UseWorkspaceSplitsContext) {
     for(const key of keys) await closeFile(key,groupId);
   },[closeFile]);
 
-  const splitEditor=useCallback((
+  const hasKnownEntry = useCallback((key: string | null): key is string => {
+    if (!key) return false;
+    if (openFilesRef.current[key]) return true;
+    const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
+    return Boolean(ui.workspaceEntries[key]);
+  }, [openFilesRef, workspaceInstanceId]);
+
+  const splitEditor = useCallback((
     orientation: EditorSplitOrientation,
-    key=activeKey,
-    sourceGroupId=activeEditorGroupId,
+    key = activeKey,
+    sourceGroupId = activeEditorGroupId,
   ) => {
-    if(!key||!openFilesRef.current[key]) return;
-    splitLayoutLeaf(workspaceInstanceId,sourceGroupId,orientation,key);
-  },[activeEditorGroupId,activeKey,splitLayoutLeaf,workspaceInstanceId]);
+    if (!hasKnownEntry(key)) return;
+    splitLayoutLeaf(workspaceInstanceId, sourceGroupId, orientation, key);
+  }, [activeEditorGroupId, activeKey, hasKnownEntry, splitLayoutLeaf, workspaceInstanceId]);
+
+  const splitEditorDirection = useCallback((
+    direction: WorkspaceSplitDirection,
+    key = activeKey,
+    sourceGroupId = activeEditorGroupId,
+  ) => {
+    if (!hasKnownEntry(key)) return;
+    if (splitLayoutLeafDirection) {
+      splitLayoutLeafDirection(workspaceInstanceId, sourceGroupId, direction, key);
+    } else {
+      const orientation: EditorSplitOrientation = direction === "left" || direction === "right" ? "vertical" : "horizontal";
+      const placement: "before" | "after" = direction === "left" || direction === "up" ? "before" : "after";
+      splitLayoutLeaf(workspaceInstanceId, sourceGroupId, orientation, key, placement);
+    }
+  }, [activeEditorGroupId, activeKey, hasKnownEntry, splitLayoutLeaf, splitLayoutLeafDirection, workspaceInstanceId]);
+
+  const duplicateTabToAdjacentSplitFrom = useCallback((
+    sourceLeafId: EditorGroupId,
+    key: string,
+    direction: 1 | -1 = 1,
+  ): boolean => {
+    const target = navigateLeafOrder(workspaceUi.layoutTreeV2, sourceLeafId, direction);
+    if (!target || target.id === sourceLeafId) return false;
+    if (duplicateLayoutTabStore) {
+      duplicateLayoutTabStore(workspaceInstanceId, sourceLeafId, target.id, key);
+    } else {
+      useCodeWorkspaceStore.getState().duplicateLayoutTab(workspaceInstanceId, sourceLeafId, target.id, key);
+    }
+    return true;
+  }, [duplicateLayoutTabStore, workspaceInstanceId, workspaceUi.layoutTreeV2]);
+
+  const moveTabBetweenGroups = useCallback((
+    sourceLeafId: EditorGroupId,
+    targetLeafId: EditorGroupId,
+    key: string,
+  ) => {
+    if (sourceLeafId === targetLeafId) return;
+    moveLayoutTabStore(workspaceInstanceId, sourceLeafId, targetLeafId, key);
+  }, [moveLayoutTabStore, workspaceInstanceId]);
+
+  const duplicateTabBetweenGroups = useCallback((
+    sourceLeafId: EditorGroupId,
+    targetLeafId: EditorGroupId,
+    key: string,
+  ) => {
+    if (sourceLeafId === targetLeafId) return;
+    if (duplicateLayoutTabStore) {
+      duplicateLayoutTabStore(workspaceInstanceId, sourceLeafId, targetLeafId, key);
+    } else {
+      useCodeWorkspaceStore.getState().duplicateLayoutTab(workspaceInstanceId, sourceLeafId, targetLeafId, key);
+    }
+  }, [duplicateLayoutTabStore, workspaceInstanceId]);
+
+  const splitDropTab = useCallback((
+    sourceLeafId: EditorGroupId,
+    targetLeafId: EditorGroupId,
+    key: string,
+    direction: WorkspaceSplitDirection,
+    duplicate: boolean,
+  ) => {
+    if (!hasKnownEntry(key)) return;
+    const store = useCodeWorkspaceStore.getState();
+    const beforeLeaves = new Set(getAllLeafNodes(selectCodeWorkspaceUi(store, workspaceInstanceId).layoutTreeV2).map((l) => l.id));
+    if (splitLayoutLeafDirection) {
+      splitLayoutLeafDirection(workspaceInstanceId, targetLeafId, direction, key);
+    } else {
+      const orientation: EditorSplitOrientation = direction === "left" || direction === "right" ? "vertical" : "horizontal";
+      const placement: "before" | "after" = direction === "left" || direction === "up" ? "before" : "after";
+      splitLayoutLeaf(workspaceInstanceId, targetLeafId, orientation, key, placement);
+    }
+    if (!duplicate) {
+      const afterUi = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
+      const createdLeaf = getAllLeafNodes(afterUi.layoutTreeV2).find((l) => !beforeLeaves.has(l.id));
+      if (createdLeaf && createdLeaf.id !== sourceLeafId && afterUi.editorGroups[sourceLeafId]?.openOrder.includes(key)) {
+        useCodeWorkspaceStore.getState().closeLayoutTabInLeaf(workspaceInstanceId, sourceLeafId, key);
+        useCodeWorkspaceStore.getState().setActiveEditorGroup(workspaceInstanceId, createdLeaf.id);
+      }
+    }
+  }, [hasKnownEntry, splitLayoutLeaf, splitLayoutLeafDirection, workspaceInstanceId]);
+
+  const reorderTabInGroup = useCallback((
+    leafId: EditorGroupId,
+    key: string,
+    targetIndex: number,
+  ) => {
+    if (reorderLayoutTabStore) {
+      reorderLayoutTabStore(workspaceInstanceId, leafId, key, targetIndex);
+    } else {
+      useCodeWorkspaceStore.getState().reorderLayoutTab(workspaceInstanceId, leafId, key, targetIndex);
+    }
+  }, [reorderLayoutTabStore, workspaceInstanceId]);
 
   const closeSplit=useCallback(() => {
     closeLayoutLeaf(workspaceInstanceId,activeEditorGroupId);
@@ -130,5 +235,5 @@ export function useWorkspaceSplits(context: UseWorkspaceSplitsContext) {
     setStatusMessage("Closed all splits — tabs kept in one editor");
     return true;
   },[setStatusMessage,unsplitAllLayoutStore,workspaceInstanceId,workspaceUi.layoutTreeV2]);
-  return { splitEditor,goToAdjacentSplit,moveActiveTabToAdjacentSplit,equalizeActiveSplitRatios,stretchActiveSplit,unsplitAllWindows,setTabPinned,promotePreviewTab,closeGroupFiles,moveTabToAdjacentSplitFrom,closeSplit };
+  return { splitEditor, splitEditorDirection, duplicateTabToAdjacentSplitFrom, moveTabBetweenGroups, duplicateTabBetweenGroups, splitDropTab, reorderTabInGroup, goToAdjacentSplit, moveActiveTabToAdjacentSplit, equalizeActiveSplitRatios, stretchActiveSplit, unsplitAllWindows, setTabPinned, promotePreviewTab, closeGroupFiles, moveTabToAdjacentSplitFrom, closeSplit };
 }

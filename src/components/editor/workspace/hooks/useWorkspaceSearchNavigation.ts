@@ -2,6 +2,8 @@ import { useCallback, useMemo } from "react";
 import { lspWorkspaceSymbolResolve, type LspLocation } from "../../../../lib/editor/lsp";
 import type { StructuralMatch } from "../../../../lib/editor/structuralSearch";
 import type { WorkspaceSearchMatch } from "../../../../lib/editor/workspaceSearch";
+import { classifyFile } from "../../../../lib/openFile/classifyFile";
+import type { OpenOutcome, WorkspaceOpenRequest } from "../../../../lib/openFile/editorRouting";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
 import type { CodeWorkspaceFileRef } from "../../../../types";
 import type { EditorRevealTarget } from "../EditorGroup";
@@ -38,6 +40,7 @@ export interface UseWorkspaceSearchNavigationContext {
   revealNonceRef: import("react").RefObject<number>;
   setRevealTarget: import("react").Dispatch<import("react").SetStateAction<EditorRevealTarget | null>>;
   openFile: (ref: CodeWorkspaceFileRef, options?: { preview?: boolean; groupId?: EditorGroupId; activate?: boolean; restoring?: boolean; isCurrent?: () => boolean; }) => Promise<{ canonicalFileKey: string; groupId: string; error: string | null; } | null>;
+  openDocument?: (request: Omit<WorkspaceOpenRequest, "workspaceId" | "workspaceInstanceId"> & { workspaceId?: string }) => Promise<OpenOutcome>;
   toolWindowRouting: ReturnType<typeof useWorkspaceToolWindowRouting>;
 }
 
@@ -58,6 +61,7 @@ export function useWorkspaceSearchNavigation(context: UseWorkspaceSearchNavigati
     revealNonceRef,
     setRevealTarget,
     openFile,
+    openDocument,
     toolWindowRouting,
   } = context;
 
@@ -143,6 +147,20 @@ export function useWorkspaceSearchNavigation(context: UseWorkspaceSearchNavigati
         return;
       }
       const ref: CodeWorkspaceFileRef = { kind: "root", rootId: root.id, path };
+      const columnUtf16 = codePointOffsetToUtf16Offset(match.lineText, match.matchStart);
+      if (openDocument && classifyFile(absolute) !== "source") {
+        void openDocument({
+          target: ref,
+          origin: "search",
+          preview: options.preview,
+          location: {
+            kind: "text",
+            line: Math.max(1, match.lineNumber),
+            column: Math.max(1, columnUtf16 + 1),
+          },
+        });
+        return;
+      }
       // Backend line numbers are 1-based; reveal targets follow LSP 0-based.
       // ED-IMPROVE-004: backend offsets are code points, reveal ranges are UTF-16.
       const line = Math.max(0, match.lineNumber - 1);
@@ -150,13 +168,13 @@ export function useWorkspaceSearchNavigation(context: UseWorkspaceSearchNavigati
       setRevealTarget({
         key: fileKey(ref),
         line,
-        character: codePointOffsetToUtf16Offset(match.lineText, match.matchStart),
+        character: columnUtf16,
         nonce: revealNonceRef.current,
         focus: !options.preview,
       });
       void openFile(ref, { preview: options.preview });
     },
-    [openFile, setStatusMessage],
+    [openDocument, openFile, setStatusMessage],
   );
 
   // ED-PARITY-009: Structural Search session (dialog + result tool window).

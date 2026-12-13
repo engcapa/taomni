@@ -166,6 +166,7 @@ export function useWorkspaceSemanticFeatures(context: UseWorkspaceSemanticFeatur
     revealNonceRef: surfaceState.revealNonceRef,
     setRevealTarget: surfaceState.setRevealTarget,
     openFile: files.openFile,
+    openDocument: files.openDocument,
     toolWindowRouting: project.toolWindowRouting,
   });
 

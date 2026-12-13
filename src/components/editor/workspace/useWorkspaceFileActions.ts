@@ -79,6 +79,7 @@ interface UseWorkspaceFileActionsOptions {
   resetTreeData: (options?: { retainListings?: boolean }) => void;
   removeTreeDataRoot: (rootId: string) => void;
   openFile: (ref: CodeWorkspaceFileRef, options?: { preview?: boolean }) => Promise<unknown>;
+  openDocument?: (request: Omit<import("../../../lib/openFile/editorRouting").WorkspaceOpenRequest, "workspaceId" | "workspaceInstanceId"> & { workspaceId?: string }) => Promise<import("../../../lib/openFile/editorRouting").OpenOutcome>;
   applyResourceOperation: (
     operation: Exclude<LspWorkspaceEditOperation, { kind: "text" }>,
   ) => Promise<void>;
@@ -144,6 +145,7 @@ export function useWorkspaceFileActions({
   resetTreeData,
   removeTreeDataRoot,
   openFile,
+  openDocument,
   applyResourceOperation,
   notifyWorkspacePathGitChanged,
   onStatus,
@@ -206,6 +208,15 @@ export function useWorkspaceFileActions({
     if (!path) return;
     const kind = classifyFile(path);
     if (kind !== "source") {
+      if (openDocument) {
+        const outcome = await openDocument({
+          target: { kind: "absolute", path },
+          origin: "picker",
+          preview: false,
+        });
+        if (outcome.kind === "failed") onStatus(outcome.detail);
+        return;
+      }
       await openSharedFile({ path }, { context: "workspace-file", workspaceId: fileOpenWorkspaceId(workspaceId) });
       return;
     }
@@ -216,7 +227,7 @@ export function useWorkspaceFileActions({
     const ref: CodeWorkspaceFileRef = { kind: "loose", id: file.id, path: file.path };
     setSelected({ kind: "file", ref });
     await openFile(ref);
-  }, [openFile, setLooseFiles, setSelected, workspaceId]);
+  }, [onStatus, openDocument, openFile, setLooseFiles, setSelected, workspaceId]);
 
   const openLooseFile = useCallback(async () => {
     const path = await selectFilePath();

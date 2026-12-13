@@ -39,6 +39,7 @@ export function splitLeafNode(
   orientation: "horizontal" | "vertical",
   newLeafId = generateLayoutId("leaf"),
   newFileKey?: string,
+  placement: "before" | "after" = "after",
 ): LayoutNode {
   const target = findLeafNode(root, leafId);
   if (!target) {
@@ -63,7 +64,7 @@ export function splitLeafNode(
           type: "split",
           id: generateLayoutId("split"),
           orientation,
-          children: [node, newLeaf],
+          children: placement === "before" ? [newLeaf, node] : [node, newLeaf],
           ratios: [0.5, 0.5],
         };
       }
@@ -287,4 +288,60 @@ export function unsplitAllLeaves(
   if (activeKey != null && !keys.includes(activeKey)) activeKey = null;
 
   return { tree: { type: "leaf", id: survivor.id, openFileKeys: keys, activeKey }, mergedKeys: keys };
+}
+
+/**
+ * Pure reducer: Duplicate a file key from sourceLeaf into targetLeaf (reusing if already present).
+ */
+export function duplicateTabBetweenLeaves(
+  root: LayoutNode,
+  sourceLeafId: string,
+  targetLeafId: string,
+  fileKey: string,
+): LayoutNode {
+  if (sourceLeafId === targetLeafId) return root;
+  const sourceLeaf = findLeafNode(root, sourceLeafId);
+  const targetLeaf = findLeafNode(root, targetLeafId);
+  if (!sourceLeaf || !targetLeaf || !sourceLeaf.openFileKeys.includes(fileKey)) {
+    return root;
+  }
+  const updateRecursive = (node: LayoutNode): LayoutNode => {
+    if (node.type === "leaf") {
+      if (node.id === targetLeafId) {
+        const keys = node.openFileKeys.includes(fileKey) ? node.openFileKeys : [...node.openFileKeys, fileKey];
+        return { ...node, openFileKeys: keys, activeKey: fileKey };
+      }
+      return node;
+    }
+    return { ...node, children: node.children.map(updateRecursive) };
+  };
+  return updateRecursive(root);
+}
+
+/**
+ * Pure reducer: Reorder a file key within a leaf to `targetIndex`.
+ */
+export function reorderTabInLeaf(
+  root: LayoutNode,
+  leafId: string,
+  fileKey: string,
+  targetIndex: number,
+): LayoutNode {
+  const leaf = findLeafNode(root, leafId);
+  if (!leaf) return root;
+  const fromIndex = leaf.openFileKeys.indexOf(fileKey);
+  if (fromIndex < 0) return root;
+  const clamped = Math.max(0, Math.min(Math.trunc(targetIndex), leaf.openFileKeys.length - 1));
+  if (clamped === fromIndex) return root;
+  const updateRecursive = (node: LayoutNode): LayoutNode => {
+    if (node.type === "leaf") {
+      if (node.id !== leafId) return node;
+      const next = [...node.openFileKeys];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(clamped, 0, moved);
+      return { ...node, openFileKeys: next };
+    }
+    return { ...node, children: node.children.map(updateRecursive) };
+  };
+  return updateRecursive(root);
 }

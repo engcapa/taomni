@@ -19,9 +19,38 @@ import { isDocumentWorkspace } from "../documentWorkspaces";
 import { openDocumentWorkspace } from "./openDocumentWorkspace";
 import { documentProvider } from "./documentProvider";
 import { isProjectXml } from "./projectXml";
+import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
+import {
+  hasWorkspaceDocumentOpener,
+  openWorkspaceDocument,
+  type EditorKind,
+  type Location,
+  type WorkspaceOpenOrigin,
+  type WorkspaceSplitDirection,
+} from "./editorRouting";
 
 export { classifyFile, fileExtension, supportsFileViewer } from "./classifyFile";
 export type { FileKind } from "./classifyFile";
+export {
+  canSwitchEditorToCode,
+  clampTextLocation,
+  hasWorkspaceDocumentOpener,
+  isTextReadableKind,
+  normalizeLocationFromLsp,
+  openWorkspaceDocument,
+  registerWorkspaceDocumentOpener,
+  resolveEditor,
+  type EditorKind,
+  type EditorResolution,
+  type EditorResolutionAction,
+  type EditorResolutionInput,
+  type Location,
+  type OpenOutcome,
+  type WorkspaceDocumentOpener,
+  type WorkspaceOpenOrigin,
+  type WorkspaceOpenRequest,
+  type WorkspaceSplitDirection,
+} from "./editorRouting";
 export {
   getFileHandler,
   isHandlerAvailable,
@@ -43,9 +72,29 @@ export interface OpenFileOptions {
   context: string;
   workspaceId?: string;
   mode?: OpenFileMode;
+  /** Explicit internal editor override (distinct from `mode: "source"` text view). */
+  editor?: EditorKind;
+  groupId?: string;
+  split?: WorkspaceSplitDirection;
+  preview?: boolean;
+  location?: Location;
   line?: number;
   alternate?: boolean;
   host?: "explorer";
+}
+
+function originFromOpenContext(context: string): WorkspaceOpenOrigin {
+  if (context === "workspace-tree") return "tree";
+  if (context === "workspace-file") return "picker";
+  if (context === "terminal-link") return "terminal";
+  if (context === "viewer-save-as" || context === "module") return "module";
+  if (context === "search") return "search";
+  if (context === "git") return "git";
+  if (context === "markdown-link" || context === "link") return "link";
+  if (context === "goto") return "goto";
+  if (context === "history") return "history";
+  if (context === "restore") return "restore";
+  return "tree";
 }
 const opening = new Map<string, Promise<string | void>>();
 
@@ -154,6 +203,43 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
   const queueKey = scope;
   const previous = opening.get(queueKey) ?? Promise.resolve();
   const result = previous.catch(() => undefined).then(async () => {
+    if (options.workspaceId && !fromExplorer && !options.alternate && options.mode !== "system") {
+      const targetWorkspace = useWorkspacePlatformStore.getState().getWorkspace(options.workspaceId);
+      if (!targetWorkspace) {
+        throw new Error("Workspace closed or unavailable");
+      }
+      if (hasWorkspaceDocumentOpener(options.workspaceId)) {
+        const location: Location | undefined = options.location
+          ?? (options.line !== undefined ? { kind: "text", line: Math.max(1, options.line), column: 1 } : undefined);
+        const explicitEditor: EditorKind | undefined = options.editor
+          ?? (options.mode === "notepad" || options.mode === "source" ? "notepad"
+            : options.mode === "taoffice" ? "module"
+            : undefined);
+        const outcome = await openWorkspaceDocument({
+          workspaceId: options.workspaceId,
+          workspaceInstanceId: workspaceEditorInstanceId(targetWorkspace),
+          target: { kind: "absolute", path: input.path },
+          origin: originFromOpenContext(options.context),
+          editor: explicitEditor,
+          groupId: options.groupId,
+          split: options.split,
+          preview: options.preview,
+          location,
+          readOnlyReason: input.readOnlyReason,
+          source: input.source,
+        });
+        if (outcome.kind === "failed") {
+          throw new Error(outcome.detail);
+        }
+        if (outcome.kind !== "opened" && outcome.kind !== "reused") {
+          return undefined;
+        }
+        if (!input.readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {
+          useRecentFilesStore.getState().recordRecent(input.path);
+        }
+        return outcome.viewId;
+      }
+    }
     let path = input.path;
     try { path = await explorerCanonicalPath(path); } catch { /* Missing paths still have a recoverable viewer error state. */ }
     if (options.stillCurrent && !options.stillCurrent()) return;

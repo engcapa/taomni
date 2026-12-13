@@ -1,7 +1,9 @@
 import { type CSSProperties } from "react";
 import { type GitBlameLine } from "../../../../lib/git";
 import { type LspCompletionResolveResult, type LspCompletionResult, type LspDiagnostic, type LspDocumentSymbol, type LspDocumentHighlight, type LspInlayHint, type LspSemanticToken, type LspLocation, type LspPosition, type LspRange } from "../../../../lib/editor/lsp";
-import { createEditorGroup, selectCodeWorkspaceUi, useCodeWorkspaceStore, type CodeWorkspaceEditorGroupState, type EditorGroupId, type EditorSplitOrientation } from "../../../../stores/codeWorkspaceStore";
+import { createEditorGroup, selectCodeWorkspaceUi, useCodeWorkspaceStore, type CodeWorkspaceEditorGroupState, type EditorGroupId, type EditorSplitOrientation, type WorkspaceGroupEntry } from "../../../../stores/codeWorkspaceStore";
+import { fileOpenWorkspaceId } from "../../../../lib/fileOpenContext";
+import type { EditorKind, WorkspaceSplitDirection } from "../../../../lib/openFile/editorRouting";
 import { type EffectiveCodeStyle } from "../codeStyleModel";
 import type { CompletionAcceptanceDiagnostic, CompletionInvocationRequest, CompletionRequestIdentity, CompletionRequestToken } from "../lspCompletion";
 import { type CompletionScopeFactsState } from "../completionScopeAdapter";
@@ -39,6 +41,7 @@ import { breadcrumbSegmentsForFile, debugCurrentLineForFile, EMPTY_RUN_GUTTER } 
 export interface RenderEditorGroupContext {
   editorGroups: Record<string, CodeWorkspaceEditorGroupState>;
   openFiles: Record<string, import("../editorGroupTypes").OpenFileViewModel>;
+  workspaceEntries?: Record<string, WorkspaceGroupEntry>;
   lspFiles: Record<string, LspFileState>;
   inspectionPathForFileKey: (fileKeyValue: string) => string;
   getFileHighlightingLevel: (fileKey: string) => HighlightingLevel;
@@ -131,8 +134,15 @@ export interface RenderEditorGroupContext {
   closeGroupFiles: (groupId: EditorGroupId, keys: string[]) => Promise<void>;
   openFilesRef: import("react").RefObject<Record<string, import("../editorGroupTypes").OpenFileViewModel>>;
   splitEditor: (orientation: EditorSplitOrientation, key?: string | null, sourceGroupId?: string) => void;
+  splitEditorDirection?: (direction: WorkspaceSplitDirection, key?: string | null, sourceGroupId?: string) => void;
   leafCountForMenu: number;
   moveTabToAdjacentSplitFrom: (sourceLeafId: EditorGroupId, key: string, direction: 1 | -1) => boolean;
+  duplicateTabToAdjacentSplitFrom?: (sourceLeafId: EditorGroupId, key: string, direction?: 1 | -1) => boolean;
+  moveTabBetweenGroups?: (sourceLeafId: EditorGroupId, targetLeafId: EditorGroupId, key: string) => void;
+  duplicateTabBetweenGroups?: (sourceLeafId: EditorGroupId, targetLeafId: EditorGroupId, key: string) => void;
+  splitDropTab?: (sourceLeafId: EditorGroupId, targetLeafId: EditorGroupId, key: string, direction: WorkspaceSplitDirection, duplicate: boolean) => void;
+  reorderTabInGroup?: (leafId: EditorGroupId, key: string, targetIndex: number) => void;
+  switchEntryEditor?: (groupId: EditorGroupId, key: string, targetEditor: EditorKind) => void;
   copyEditorTabPath: (key: string, absolute: boolean) => Promise<void>;
   revealEditorTabInTree: (key: string) => void;
   revealEditorTabInExplorer: (key: string) => void;
@@ -178,6 +188,7 @@ export function createRenderEditorGroup(controllerContext: RenderEditorGroupCont
   return (groupId: EditorGroupId) => {
     const group = controllerContext.editorGroups[groupId] ?? createEditorGroup(groupId);
     const groupFile = group.activeKey ? controllerContext.openFiles[group.activeKey] ?? null : null;
+    const groupWorkspaceEntry = group.activeKey ? controllerContext.workspaceEntries?.[group.activeKey] ?? null : null;
     const groupLspState = group.activeKey ? controllerContext.lspFiles[group.activeKey] ?? null : null;
     const groupPath = groupFile ? controllerContext.inspectionPathForFileKey(groupFile.key) : undefined;
     const groupHighlightingLevel = groupFile ? controllerContext.getFileHighlightingLevel(groupFile.key) : "all";
@@ -359,10 +370,13 @@ export function createRenderEditorGroup(controllerContext: RenderEditorGroupCont
         lastUsedByKey={new Map(controllerContext.mruFileKeysRef.current.map((k, idx) => [k, 1_000_000 - idx]))}
         openOrder={group.openOrder}
         openFiles={controllerContext.openFiles}
+        workspaceEntries={controllerContext.workspaceEntries}
+        workspaceId={fileOpenWorkspaceId(controllerContext.workspaceInstanceId)}
         activeKey={group.activeKey}
         previewKey={group.previewKey}
         pinnedKeys={group.pinnedKeys}
         activeFile={groupFile}
+        activeWorkspaceEntry={groupWorkspaceEntry}
         activeMarkdownMode={groupMarkdownMode}
         activeDiagnostics={groupDiagnostics}
         activeHighlights={controllerContext.highlightsByGroup[groupId] ?? []}
@@ -524,8 +538,15 @@ export function createRenderEditorGroup(controllerContext: RenderEditorGroupCont
         }}
         onSplitRight={(key) => controllerContext.splitEditor("vertical", key, groupId)}
         onSplitDown={(key) => controllerContext.splitEditor("horizontal", key, groupId)}
+        onSplitDirection={controllerContext.splitEditorDirection ? (key, direction) => controllerContext.splitEditorDirection?.(direction, key, groupId) : undefined}
         onMoveTabToNextSplit={controllerContext.leafCountForMenu > 1 ? (key) => controllerContext.moveTabToAdjacentSplitFrom(groupId, key, 1) : undefined}
         onMoveTabToPreviousSplit={controllerContext.leafCountForMenu > 1 ? (key) => controllerContext.moveTabToAdjacentSplitFrom(groupId, key, -1) : undefined}
+        onDuplicateTabToNextSplit={controllerContext.leafCountForMenu > 1 && controllerContext.duplicateTabToAdjacentSplitFrom ? (key) => controllerContext.duplicateTabToAdjacentSplitFrom?.(groupId, key, 1) : undefined}
+        onMoveTabFromGroup={controllerContext.moveTabBetweenGroups ? (sourceGroupId, key) => controllerContext.moveTabBetweenGroups?.(sourceGroupId, groupId, key) : undefined}
+        onDuplicateTabFromGroup={controllerContext.duplicateTabBetweenGroups ? (sourceGroupId, key) => controllerContext.duplicateTabBetweenGroups?.(sourceGroupId, groupId, key) : undefined}
+        onSplitDropFromGroup={controllerContext.splitDropTab ? (sourceGroupId, key, direction, duplicate) => controllerContext.splitDropTab?.(sourceGroupId, groupId, key, direction, duplicate) : undefined}
+        onReorderTab={controllerContext.reorderTabInGroup ? (key, targetIndex) => controllerContext.reorderTabInGroup?.(groupId, key, targetIndex) : undefined}
+        onSwitchEntryEditor={controllerContext.switchEntryEditor ? (key, targetEditor) => controllerContext.switchEntryEditor?.(groupId, key, targetEditor) : undefined}
         onCopyPath={(key, absolute) => void controllerContext.copyEditorTabPath(key, absolute)}
         onRevealInTree={controllerContext.revealEditorTabInTree}
         onRevealInSystem={controllerContext.revealEditorTabInExplorer}

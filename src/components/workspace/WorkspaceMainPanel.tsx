@@ -7,6 +7,8 @@ import { WorkspaceBottomDock } from "./WorkspaceBottomDock";
 import { useAppStore } from "../../stores/appStore";
 import { useWorkspaceUiStore } from "../../stores/workspaceUiStore";
 import { openPlatformCodeWorkspace } from "../../lib/openPlatformCodeWorkspace";
+import { hasWorkspaceDocumentOpener, openWorkspaceDocument } from "../../lib/openFile/editorRouting";
+import { workspaceEditorInstanceId } from "../../lib/workspaceRuntimeIdentity";
 import {
   useWorkspacePlatformStore,
   type WorkspaceBottomTool,
@@ -138,7 +140,15 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
               visible={paneVisible(tab.id)}
               focusPath={tab.focusPath}
               onOpenFile={(rootId, path) => {
-                if (codeTab && workspace.codeWorkspace) {
+                if (hasWorkspaceDocumentOpener(workspace.id)) {
+                  void openWorkspaceDocument({
+                    workspaceId: workspace.id,
+                    workspaceInstanceId: workspaceEditorInstanceId(workspace),
+                    target: { kind: "root", rootId, path },
+                    origin: "git",
+                    preview: false,
+                  });
+                } else if (codeTab && workspace.codeWorkspace) {
                   openPlatformCodeWorkspace({
                     ...workspace.codeWorkspace,
                     initialFile: { kind: "root", rootId, path },

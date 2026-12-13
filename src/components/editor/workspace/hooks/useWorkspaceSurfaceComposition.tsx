@@ -22,6 +22,10 @@ import type { useWorkspaceSession } from "./useWorkspaceSession";
 import type { useWorkspaceSurfaceState } from "./useWorkspaceSurfaceState";
 import { useWorkspaceHost } from "../workspaceHostIntegration";
 import { useProjectTreeOpenFileHints } from "./useProjectTreeOpenFileHints";
+import { switchWorkspaceEntryEditor } from "../documents/workspaceOpenService";
+import { fileOpenWorkspaceId } from "../../../../lib/fileOpenContext";
+import { useDocumentStore } from "../../../../stores/documentStore";
+import { selectCodeWorkspaceUi, useCodeWorkspaceStore } from "../../../../stores/codeWorkspaceStore";
 
 
 export interface UseWorkspaceSurfaceCompositionContext {
@@ -51,6 +55,7 @@ export function useWorkspaceSurfaceComposition(context: UseWorkspaceSurfaceCompo
     setEditorAiSelection: editing.editorAi.setEditorAiSelection,
     editorGroups: session.workspaceUi.editorGroups,
     openFiles: session.workspaceUi.openFiles,
+    workspaceEntries: session.workspaceUi.workspaceEntries,
     lspFiles: session.workspaceUi.lspFiles,
     inspectionPathForFileKey: project.inspections.inspectionPathForFileKey,
     getFileHighlightingLevel: editorFeatures.readerMode.getFileHighlightingLevel,
@@ -143,8 +148,44 @@ export function useWorkspaceSurfaceComposition(context: UseWorkspaceSurfaceCompo
     closeGroupFiles: editing.splits.closeGroupFiles,
     openFilesRef: session.bufferState.openFilesRef,
     splitEditor: editing.splits.splitEditor,
+    splitEditorDirection: editing.splits.splitEditorDirection,
     leafCountForMenu,
     moveTabToAdjacentSplitFrom: editing.splits.moveTabToAdjacentSplitFrom,
+    duplicateTabToAdjacentSplitFrom: editing.splits.duplicateTabToAdjacentSplitFrom,
+    moveTabBetweenGroups: editing.splits.moveTabBetweenGroups,
+    duplicateTabBetweenGroups: editing.splits.duplicateTabBetweenGroups,
+    splitDropTab: editing.splits.splitDropTab,
+    reorderTabInGroup: editing.splits.reorderTabInGroup,
+    switchEntryEditor: (groupId, key, targetEditor) => {
+      const workspaceId = fileOpenWorkspaceId(session.workspaceInstanceId) ?? "";
+      void switchWorkspaceEntryEditor({
+        workspaceInstanceId: session.workspaceInstanceId,
+        workspaceId,
+        entryKey: key,
+        targetEditor,
+        groupId,
+        saveBeforeSwitch: async () => {
+          const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), session.workspaceInstanceId);
+          const entry = ui.workspaceEntries[key];
+          if (ui.openFiles[key]?.dirty) {
+            await editing.saves.saveFile(key);
+            return !selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), session.workspaceInstanceId).openFiles[key]?.dirty;
+          }
+          if (entry && useDocumentStore.getState().documents[entry.docKey]?.dirty) {
+            try {
+              await useDocumentStore.getState().save(entry.path);
+              return !useDocumentStore.getState().documents[entry.docKey]?.dirty;
+            } catch {
+              return false;
+            }
+          }
+          return true;
+        },
+        openDocument: files.openDocument,
+      }).then((outcome) => {
+        if (outcome.kind === "failed") session.setStatusMessage(outcome.detail);
+      });
+    },
     copyEditorTabPath: files.treeInteractions.copyEditorTabPath,
     revealEditorTabInTree: files.treeInteractions.revealEditorTabInTree,
     revealEditorTabInExplorer: files.treeInteractions.revealEditorTabInExplorer,

@@ -20,8 +20,11 @@ export function useWorkspaceStoreActions(context: UseWorkspaceStoreActionsContex
   const updateStoreEditorGroup = useCodeWorkspaceStore((s) => s.updateEditorGroup);
   const setStoreActiveEditorGroup = useCodeWorkspaceStore((s) => s.setActiveEditorGroup);
   const splitLayoutLeaf = useCodeWorkspaceStore((s) => s.splitLayoutLeaf);
+  const splitLayoutLeafDirection = useCodeWorkspaceStore((s) => s.splitLayoutLeafDirection);
   const closeLayoutLeaf = useCodeWorkspaceStore((s) => s.closeLayoutLeaf);
   const moveLayoutTabStore = useCodeWorkspaceStore((s) => s.moveLayoutTab);
+  const duplicateLayoutTabStore = useCodeWorkspaceStore((s) => s.duplicateLayoutTab);
+  const reorderLayoutTabStore = useCodeWorkspaceStore((s) => s.reorderLayoutTab);
   const equalizeLayoutRatiosStore = useCodeWorkspaceStore((s) => s.equalizeLayoutRatios);
   const stretchLayoutLeafStore = useCodeWorkspaceStore((s) => s.stretchLayoutLeaf);
   const unsplitAllLayoutStore = useCodeWorkspaceStore((s) => s.unsplitAllLayout);
@@ -48,10 +51,13 @@ export function useWorkspaceStoreActions(context: UseWorkspaceStoreActionsContex
     updateStoreLspFiles,
     replaceStoreFileState,
     splitLayoutLeaf,
+    splitLayoutLeafDirection,
     setLayoutTreeV2Store,
     closeLayoutTabInLeaf,
     closeLayoutLeaf,
     moveLayoutTabStore,
+    duplicateLayoutTabStore,
+    reorderLayoutTabStore,
     equalizeLayoutRatiosStore,
     stretchLayoutLeafStore,
     unsplitAllLayoutStore,
