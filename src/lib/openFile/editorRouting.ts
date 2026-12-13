@@ -49,6 +49,7 @@ export interface WorkspaceOpenRequest {
   readOnlyReason?: string;
   source?: "local" | "remote-temp" | "mail-attachment";
   signal?: AbortSignal;
+  isCurrent?: () => boolean;
 }
 
 export type OpenOutcome =

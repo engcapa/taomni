@@ -94,7 +94,8 @@ export interface ModuleDocumentInput {
   };
 }
 
-export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, workspaceId, onLocateOriginalView }: {
+export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, workspaceTab, workspaceId, onLocateOriginalView }: {
+  visible?: boolean;
   viewer: FileViewerTabInfo;
   active: boolean;
   pdfSurface?: HTMLDivElement | null;
@@ -489,7 +490,7 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
       }} />}
     {enabled && input ? <div className="min-h-0 flex-1" inert={!intrinsicallyReadOnly && readOnly}>
       <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
-      active={active} componentProps={slug === "taoffice-pdf"
+      active={visible ?? active} componentProps={slug === "taoffice-pdf"
         ? {
           ...input,
           pdfSurface,

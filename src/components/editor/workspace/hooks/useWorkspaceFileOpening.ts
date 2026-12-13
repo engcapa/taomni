@@ -256,6 +256,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     looseFiles: project.projectTree.looseFiles,
     activateEditorGroup: project.uiActions.activateEditorGroup,
     openFile,
+    openDocument: documentRouter.openDocument,
     workspace,
     roots: project.projectTree.roots,
     editorGroups: session.workspaceUi.editorGroups,

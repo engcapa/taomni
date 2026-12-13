@@ -180,14 +180,15 @@ export function EditorGroup({
     ownerId: `${workspaceInstanceId}:${groupId}`,
   });
   const documentStoreDocuments = useDocumentStore((state) => state.documents);
+  const moduleDrafts = useDocumentStore((state) => state.moduleDrafts);
   const mixedDirtyKeys = useMemo(() => {
     if (!workspaceEntries) return undefined;
     const set = new Set<string>();
     for (const [entryKey, entry] of Object.entries(workspaceEntries)) {
-      if (documentStoreDocuments[entry.docKey]?.dirty) set.add(entryKey);
+      if (documentStoreDocuments[entry.docKey]?.dirty || moduleDrafts[entry.docKey]) set.add(entryKey);
     }
     return set.size > 0 ? set : undefined;
-  }, [workspaceEntries, documentStoreDocuments]);
+  }, [workspaceEntries, documentStoreDocuments, moduleDrafts]);
   const drop = useEditorGroupDropZone({
     groupId,
     onMoveTab: onMoveTabFromGroup,
@@ -362,21 +363,29 @@ export function EditorGroup({
               }
             />
           )}
-          {hasMixedNonCodeEntry && activeWorkspaceEntry ? (
-            <WorkspaceDocumentView
-              key={activeViewId}
-              entry={activeWorkspaceEntry}
-              groupId={groupId}
-              viewId={activeViewId}
-              workspaceInstanceId={workspaceInstanceId}
-              workspaceId={workspaceId}
-              visible={visible}
-              isActiveGroup={isActiveGroup}
-              onActivateGroup={onActivateGroup}
-              onSwitchToCode={onSwitchEntryEditor ? () => onSwitchEntryEditor(activeWorkspaceEntry.entryKey, "code") : undefined}
-              onDelegateSplit={onSplitDirection ? (direction) => onSplitDirection(activeWorkspaceEntry.entryKey, direction) : undefined}
-            />
-          ) : activeFile ? (
+          {openOrder.map((key) => {
+            const entry = workspaceEntries?.[key];
+            if (!entry || entry.editor === "code") return null;
+            const selected = key === activeKey;
+            const viewId = entry.viewIdByGroup?.[groupId] ?? `view:${key}:${groupId}`;
+            return (
+              <div key={viewId} hidden={!selected} inert={!selected} className="absolute inset-0">
+                <WorkspaceDocumentView
+                  entry={entry}
+                  groupId={groupId}
+                  viewId={viewId}
+                  workspaceInstanceId={workspaceInstanceId}
+                  workspaceId={workspaceId}
+                  visible={visible && selected}
+                  isActiveGroup={isActiveGroup && selected}
+                  onActivateGroup={onActivateGroup}
+                  onSwitchToCode={onSwitchEntryEditor ? () => onSwitchEntryEditor(key, "code") : undefined}
+                  onDelegateSplit={onSplitDirection ? (direction) => onSplitDirection(key, direction) : undefined}
+                />
+              </div>
+            );
+          })}
+          {hasMixedNonCodeEntry ? null : activeFile ? (
             <div
               data-testid="workspace-editor-view"
               data-group-id={groupId}

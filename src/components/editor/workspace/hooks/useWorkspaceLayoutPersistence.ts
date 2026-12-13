@@ -1,5 +1,5 @@
-import { useCallback,useEffect,useMemo,useState } from "react";
-import { useWorkspaceHost } from "../workspaceHostIntegration";
+import { useContext,useCallback,useEffect,useMemo,useState } from "react";
+import { WorkspaceHostRequestContext, useWorkspaceHost } from "../workspaceHostIntegration";
 import { type BottomDockTabId,type CodeWorkspaceEditorGroupState,type EditorGroupId,type EditorSplitOrientation,type RightPaneTabId } from "../../../../stores/codeWorkspaceStore";
 import { type WorkspaceTabPolicyV3 } from "../workspaceTabPolicy";
 import { isPathContainedInRoot,NavigationHistoryFacade,workspacePathComparisonKey,type BackForwardHistoryBridge,type WorkspaceLocationController } from "../navigationHistoryModel";
@@ -23,6 +23,7 @@ export interface UseWorkspaceLayoutPersistenceContext {
   restoreRunRef: import("react").RefObject<{ workspaceInstanceId: string; cancelled: boolean; cancelPending: boolean; }|null>;
   looseFiles: CodeWorkspaceLooseFileInfo[];
   activateEditorGroup: (groupId: EditorGroupId) => void;
+  openDocument?: ReturnType<typeof import("../documents/useWorkspaceDocumentRouter").useWorkspaceDocumentRouter>["openDocument"];
   openFile: (ref: CodeWorkspaceFileRef,options?: { preview?: boolean; groupId?: EditorGroupId; activate?: boolean; restoring?: boolean; isCurrent?: () => boolean; }) => Promise<{ canonicalFileKey: string; groupId: string; error: string|null; }|null>;
   workspace: import("../../../../types").CodeWorkspaceTabInfo;
   roots: CodeWorkspaceRootInfo[];
@@ -50,6 +51,7 @@ export interface UseWorkspaceLayoutPersistenceContext {
 
 export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersistenceContext) {
   const host = useWorkspaceHost();
+  const requestHost = useContext(WorkspaceHostRequestContext);
   const [restoreReady, setRestoreReady] = useState(false);
   const {
     rootsRef,
@@ -161,6 +163,20 @@ export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersist
           // real keystroke right after, and the completion line below lands
           // in the run console artifact for aggregation. Durations derive
           // from these marks, never from runner step timings.
+          const restore = async (target: import("../workspaceRestoreModel").RestoreTarget) => {
+            if (!isCurrent()) return;
+            const entry = snapshot.entries?.[target.key];
+            if (!context.openDocument || requestHost?.recoverDraft(target.ref)) {
+              return openFile(target.ref, { groupId: target.groupId, preview: target.preview,
+                activate: target.active, restoring: true, isCurrent });
+            }
+            const result = await context.openDocument({
+              target: target.ref, origin: "restore", groupId: target.groupId, preview: target.preview,
+              editor: entry?.explicitEditor, readOnlyReason: entry?.readOnly ? "Read only" : undefined,
+              isCurrent,
+            });
+            if (result.kind === "failed" && isCurrent()) setStatusMessage(result.detail);
+          };
           const restoreTimings=createRestoreTimingRecorder(
             plan.activeTargets.length,
             plan.backgroundTargets.length,
@@ -177,13 +193,7 @@ export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersist
           // unbounded active reads on top of the background pool.
           void executeBoundedAsyncQueue(
             plan.activeTargets,
-            (target) => openFile(target.ref,{
-              groupId: target.groupId,
-              preview: target.preview,
-              activate: true,
-              restoring: true,
-              isCurrent,
-            }),
+            restore,
             3,
           ).then((activeOutcomes) => {
             restoreTimings.markActiveReady();
@@ -200,13 +210,7 @@ export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersist
             }
             return executeBoundedAsyncQueue(
               plan.backgroundTargets,
-              (target) => openFile(target.ref,{
-                groupId: target.groupId,
-                preview: target.preview,
-                activate: false,
-                restoring: true,
-                isCurrent,
-              }),
+              restore,
               3,
             ).then((backgroundOutcomes) => {
               restoreTimings.markAllReady();
@@ -220,6 +224,7 @@ export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersist
               return backgroundOutcomes;
             });
           }).finally(() => {
+            if (!isCurrent()) return;
             layoutRestoredOpenFilesRef.current=false;
             setRestoreReady(true);
           });
@@ -238,7 +243,8 @@ export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersist
     const key=fileKey(ref);
     if(initialOpenedKeyRef.current===key) return;
     initialOpenedKeyRef.current=key;
-    void openFile(ref);
+    if (context.openDocument) void context.openDocument({ target: ref, origin: "initial" });
+    else void openFile(ref);
   },[looseFiles,openFile,roots,workspace,workspaceInstanceId]);
 
   const persistWorkspaceLayoutNow=useCallback(createPersistWorkspaceLayoutNow({
@@ -272,6 +278,7 @@ export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersist
     rightPaneTab,
     splitOrientation,
     workspaceInstanceId,
+    workspaceUi.workspaceEntries,
     workspaceUi.layoutTreeV2,
     workspaceUi.shellChromeState,
   ]);
@@ -298,6 +305,7 @@ export function useWorkspaceLayoutPersistence(context: UseWorkspaceLayoutPersist
     rightPaneTab,
     splitOrientation,
     workspaceInstanceId,
+    workspaceUi.workspaceEntries,
     workspaceUi.layoutTreeV2,
     workspaceUi.shellChromeState,
     tabPolicyRevision,

@@ -1,3 +1,4 @@
+import { entryProtected } from "./entryProtection";
 import { explorerCanonicalPath } from "../../../../lib/explorer";
 import { classifyFile, fileExtension } from "../../../../lib/openFile/classifyFile";
 import { workspaceDocumentSessions } from "../../../../lib/openFile/documentSessions";
@@ -153,15 +154,7 @@ function isPreviewEligibleForReplacement(
 ): boolean {
   if (!previewKey || pinnedKeys.includes(previewKey)) return false;
   const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
-  if (ui.openFiles[previewKey]?.dirty || ui.openFiles[previewKey]?.saving) return false;
-  const entry = ui.workspaceEntries[previewKey];
-  if (entry) {
-    const doc = useDocumentStore.getState().documents[entry.docKey];
-    if (doc?.dirty || doc?.saving) return false;
-    const session = workspaceDocumentSessions.get(entry.docKey)?.getSnapshot();
-    if (session?.dirty || session?.saving) return false;
-  }
-  return true;
+  return !entryProtected(ui, previewKey);
 }
 
 /**
@@ -218,13 +211,16 @@ export function createWorkspaceDocumentOpener(
     store.ensureInstance(request.workspaceInstanceId);
 
     const initialGroupId = resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
-    const sequence = nextGroupOpenSequence(request.workspaceInstanceId, initialGroupId);
+    const restoring = request.origin === "restore";
+    const sequence = restoring ? null : nextGroupOpenSequence(request.workspaceInstanceId, initialGroupId);
     const isStillValid = (): boolean => {
       if (request.signal?.aborted) return false;
       if (request.workspaceId && !useWorkspacePlatformStore.getState().getWorkspace(request.workspaceId)) {
         return false;
       }
-      return isGroupOpenSequenceCurrent(request.workspaceInstanceId, initialGroupId, sequence);
+      const current = useCodeWorkspaceStore.getState().byInstanceId[request.workspaceInstanceId];
+      if (!current || !findLeafNode(current.layoutTreeV2, initialGroupId) || request.isCurrent?.() === false) return false;
+      return sequence === null || isGroupOpenSequenceCurrent(request.workspaceInstanceId, initialGroupId, sequence);
     };
 
     let canonicalPath = resolvedTarget.rawPath;
@@ -272,7 +268,7 @@ export function createWorkspaceDocumentOpener(
       sessionEditor: request.editor ? undefined : sessionEditor,
       hasDirtyTextDraft,
       isProjectXml: projectXml,
-      readOnlyReason: request.readOnlyReason,
+      readOnlyReason: existingByDoc?.readOnlyReason ?? request.readOnlyReason,
       fileKind: classifyFile(canonicalPath),
     });
 
@@ -288,7 +284,7 @@ export function createWorkspaceDocumentOpener(
     // Re-read latest layout state after async checks.
     const latestStore = useCodeWorkspaceStore.getState();
     const ui = selectCodeWorkspaceUi(latestStore, request.workspaceInstanceId);
-    let targetGroupId = resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
+    let targetGroupId = initialGroupId;
     let reused = false;
 
     if (request.split) {
@@ -335,7 +331,8 @@ export function createWorkspaceDocumentOpener(
         ? { ...request.location, seq: nextRevealSequence() }
         : existingByDoc?.pendingLocation,
     };
-    useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
+    const switchingToCode = resolved.editor === "code" && existingByDoc && existingByDoc.editor !== "code" && adapter;
+    if (!switchingToCode) useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
 
     const session = workspaceDocumentSessions.claim({
       docKey,
@@ -344,7 +341,7 @@ export function createWorkspaceDocumentOpener(
       providerSlug: resolved.providerSlug,
       readOnlyReason: resolved.readOnlyReason,
     });
-    session.setEditor(resolved.editor, resolved.providerSlug);
+    if (!switchingToCode) session.setEditor(resolved.editor, resolved.providerSlug);
 
     // Foreground opens activate the workspace unless restoring in background.
     if (request.origin !== "restore" && request.workspaceId) {
@@ -368,7 +365,12 @@ export function createWorkspaceDocumentOpener(
       if (!codeResult) {
         return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
       }
-      if (request.location?.kind === "text") {
+      if (switchingToCode && !codeResult.error) {
+        if (!isStillValid()) return { kind: "stale" };
+        useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
+        session.setEditor(resolved.editor, resolved.providerSlug);
+      }
+      if (!codeResult.error && isStillValid() && request.location?.kind === "text") {
         adapter.revealCodeLocation?.(codeResult.canonicalFileKey, request.location, request.origin !== "restore");
       }
       if (codeResult.error) {
@@ -419,9 +421,9 @@ export function createWorkspaceDocumentOpener(
           nextOrder = [...nextOrder, entryKey];
         }
       }
-      if (effectivePreview) {
+      if (effectivePreview && !alreadyOpen) {
         previewKey = group.pinnedKeys.includes(entryKey) ? null : entryKey;
-      } else if (previewKey === entryKey) {
+      } else if (!effectivePreview && previewKey === entryKey) {
         previewKey = null;
       }
       return {

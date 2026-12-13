@@ -23,7 +23,7 @@ export interface WorkspaceHostFilesDependencies {
     recoveryState: Pick<Project["recoveryState"], "workspaceRecoveryEntries" | "pendingWorkspaceRecoveryKeysRef" | "setWorkspaceRecoveryEntries" | "diskEffectLedgerEntries" | "setWorkspaceRecoveryOpen">;
     lsp: Pick<Project["lsp"], "syncDocument">;
   };
-  files: Pick<ReturnType<typeof useWorkspaceFileOpening>, "openFile" | "restoreReady">;
+  files: Pick<ReturnType<typeof useWorkspaceFileOpening>, "openFile" | "restoreReady"> & Partial<Pick<ReturnType<typeof useWorkspaceFileOpening>, "openDocument">>;
   editing: { fileLifecycle: Pick<ReturnType<typeof useWorkspaceDocumentEditing>["fileLifecycle"], "closeFile"> };
 }
 
@@ -31,10 +31,10 @@ function publishSnapshot(host: WorkspaceHostIntegration, workspaceInstanceId: st
   const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
   const keys = [...new Set(Object.values(ui.editorGroups).flatMap((group) => group.openOrder))];
   const docs = useDocumentStore.getState().documents;
-  const files: OpenFileState[] = [];
+  const files: (OpenFileState & { sharedViewer?: boolean })[] = [];
   for (const key of keys) {
     const codeFile = ui.openFiles[key];
-    if (codeFile) {
+    if (codeFile && (!ui.workspaceEntries[key] || ui.workspaceEntries[key].editor === "code")) {
       files.push(codeFile);
       continue;
     }
@@ -43,6 +43,7 @@ function publishSnapshot(host: WorkspaceHostIntegration, workspaceInstanceId: st
       const doc = docs[entry.docKey];
       files.push({
         key: entry.entryKey,
+        sharedViewer: true,
         ref: entry.ref,
         title: entry.title,
         subtitle: entry.subtitle,
@@ -120,7 +121,12 @@ export function useWorkspaceHostFiles(dependencies: WorkspaceHostFilesDependenci
         const hasMixedEntry = Boolean(ui.workspaceEntries[key] && ui.workspaceEntries[key].editor !== "code");
         if (!hasMixedEntry && (!groupId || !ui.openFiles[key] || ui.openFiles[key].loading)) {
           try {
-            await current.files.openFile(ref, { preview: false, activate: false, restoring: true, groupId, isCurrent });
+            if (current.files.openDocument && !requested.recoverDraft(ref)) {
+              const result = await current.files.openDocument({ target: ref, origin: "restore", groupId, isCurrent });
+              if (result.kind === "failed" && isCurrent()) current.session.setStatusMessage(result.detail);
+            } else {
+              await current.files.openFile(ref, { preview: false, activate: false, restoring: true, groupId, isCurrent });
+            }
           } finally {
             // Retain a committed placeholder even if this request was replaced.
             // A cancelled read with no tab remains eligible for the next open.

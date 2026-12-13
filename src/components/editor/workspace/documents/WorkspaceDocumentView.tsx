@@ -75,6 +75,12 @@ export function WorkspaceDocumentView({
   onSwitchToCode,
   onDelegateSplit,
 }: WorkspaceDocumentViewProps) {
+  // Keep visited views mounted until close. A background restore must not
+  // load every shared editor, request leases or move focus on startup.
+  const [visited, setVisited] = useState(visible);
+  useEffect(() => {
+    if (visible) setVisited(true);
+  }, [visible]);
   const label = useViewerLabels();
   const [pdfSurface, setPdfSurface] = useState<HTMLDivElement | null>(null);
   const viewer = useMemo(() => buildViewerTabInfo(entry), [entry]);
@@ -133,6 +139,7 @@ export function WorkspaceDocumentView({
     }
   }, [entry.docKey, doc?.dirty]);
 
+  if (!visible && !visited) return null;
   if (entry.unsupportedBinary) {
     return (
       <div
@@ -194,12 +201,13 @@ export function WorkspaceDocumentView({
           <ViewerContent
             viewer={viewer}
             active={visible && isActiveGroup}
+            visible={visible}
             workspaceId={workspaceId}
             pdfSurface={isPdfModule ? pdfSurface : undefined}
             embedded
             embeddedInWorkspace
             workspaceView={workspaceView}
-            revealLocation={entry.pendingLocation}
+            revealLocation={visible && isActiveGroup ? entry.pendingLocation : undefined}
             onRevealApplied={handleRevealApplied}
             onSwitchToCode={onSwitchToCode}
             switchToCodeDisabledReason={switchToCodeDisabledReason}

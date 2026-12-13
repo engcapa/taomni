@@ -32,6 +32,7 @@ export interface ViewerShellProps {
   workspaceTab?: { id: string; workspace: DocumentWorkspace };
   viewer: FileViewerTabInfo;
   active?: boolean;
+  visible?: boolean;
   workspaceId?: string;
   host?: "explorer" | "notepad";
   /** When embedded inside a host that already owns detachment (e.g. WorkspaceMainPanel), skip inner LiveWindow. */
@@ -88,8 +89,8 @@ function ViewerContents(props: ViewerShellProps) {
     return <Suspense fallback={<span role="status">…</span>}><ArchiveViewer key={key} {...props} host={explorerHost} /></Suspense>;
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
-    return <CraftSandboxHost key={viewer.path} viewer={viewer} active={active}>
-      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} onLocateOriginalView={props.onLocateOriginalView} />
+    return <CraftSandboxHost key={viewer.path} viewer={viewer} active={props.visible ?? active}>
+      <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} visible={props.visible} onLocateOriginalView={props.onLocateOriginalView} />
     </CraftSandboxHost>;
   }
   if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)

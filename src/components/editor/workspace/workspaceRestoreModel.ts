@@ -39,7 +39,7 @@ export function planWorkspaceRestore(
     const activeKey = group.activeKey;
 
     for (const key of group.openOrder) {
-      const ref = fileRefFromFileKey(key, looseFiles);
+      const ref = snapshot.entries?.[key]?.ref ?? fileRefFromFileKey(key, looseFiles);
       if (!ref) continue;
       const isActive = key === activeKey;
       const target: RestoreTarget = {

@@ -1,3 +1,4 @@
+import { entryProtected } from "../documents/entryProtection";
 import { workspaceReadFile, workspaceReadLooseFile } from "../../../../lib/editor/workspace";
 import { lspReadUriContents, type LspDocumentDescriptor } from "../../../../lib/editor/lsp";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type CodeWorkspaceEditorGroupState, type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
@@ -105,7 +106,7 @@ export function createOpenFile(controllerContext: OpenFileContext) {
           let previewKey = group.previewKey;
           const effectivePreview = options.preview && controllerContext.tabPolicyRef.current.previewMode;
           if (!alreadyOpen) {
-            if (effectivePreview && controllerContext.tabPolicyRef.current.reusePreview && previewKey && previewKey !== key && !group.pinnedKeys.includes(previewKey)) {
+            if (effectivePreview && controllerContext.tabPolicyRef.current.reusePreview && previewKey && previewKey !== key && !group.pinnedKeys.includes(previewKey) && !entryProtected(latestUi, previewKey)) {
               nextOrder = nextOrder.filter((entry) => entry !== previewKey);
             }
             if (controllerContext.tabPolicyRef.current.openPosition === "after-active") {
@@ -141,7 +142,7 @@ export function createOpenFile(controllerContext: OpenFileContext) {
               entryKey,
               {
                 key: entryKey,
-                dirty: !!controllerContext.openFilesRef.current[entryKey]?.dirty,
+                dirty: entryProtected(latestUi, entryKey),
                 pinned: groupAfter.pinnedKeys.includes(entryKey),
                 preview: groupAfter.previewKey === entryKey,
                 lastUsedAt: 1_000_000 - controllerContext.mruFileKeysRef.current.indexOf(entryKey),
@@ -341,7 +342,7 @@ export function createCloseFile(controllerContext: CloseFileContext) {
     ) => {
       const currentUi = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), controllerContext.workspaceInstanceId);
       const group = currentUi.editorGroups[groupId];
-      if (!group.openOrder.includes(key)) return;
+      if (!group?.openOrder.includes(key)) return;
       const file = controllerContext.openFilesRef.current[key];
       const entry = currentUi.workspaceEntries[key];
       const usedByOtherGroup = Object.values(currentUi.editorGroups).some(
@@ -371,27 +372,15 @@ export function createCloseFile(controllerContext: CloseFileContext) {
         );
         if (sessionDirty && !isDirtyCloseBypassed(entry.path)) {
           const allowed = await new Promise<boolean>((resolve) => {
-            let settled = false;
-            let unsubscribe: (() => void) | null = null;
-            const finish = (value: boolean) => {
-              if (settled) return;
-              settled = true;
-              unsubscribe?.();
-              unsubscribe = null;
-              resolve(value);
-            };
-            guardViewerClose([viewerInfo], () => finish(true));
-            if (!settled) {
-              unsubscribe = useDocumentStore.subscribe((state, prev) => {
-                if (prev.closeRequest && !state.closeRequest) {
-                  finish(false);
-                }
-              });
-            }
+            guardViewerClose([viewerInfo], () => resolve(true), () => resolve(false));
           });
           if (!allowed) return;
         }
       }
+      const live = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), controllerContext.workspaceInstanceId);
+      if (!live.editorGroups[groupId]?.openOrder.includes(key)
+        || live.workspaceEntries[key]?.viewIdByGroup?.[groupId] !== entry?.viewIdByGroup?.[groupId]
+        || (file && live.openFiles[key]?.documentRevision !== file.documentRevision)) return;
       const lastUsedMap = new Map(controllerContext.mruFileKeysRef.current.map((k, idx) => [k, 1_000_000 - idx]));
       controllerContext.closeLayoutTabInLeaf(controllerContext.workspaceInstanceId, groupId, key, controllerContext.tabPolicyRef.current, lastUsedMap);
       if (usedByOtherGroup) return;

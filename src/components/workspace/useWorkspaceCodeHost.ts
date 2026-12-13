@@ -170,6 +170,11 @@ export function useWorkspaceCodeHost(workspace: PlatformWorkspace, visible: bool
     const entries = buffers.map((buffer) => {
       const ref = buffer.ref;
       const tabId = workspaceFileTabId(current.id, ref);
+      if (buffer.sharedViewer) {
+        // A compatibility tab carries no buffer. Mirroring the placeholder
+        // as an empty dirty file could overwrite a real recovery candidate.
+        return { ref, title: buffer.title, transient: false };
+      }
       if (!buffer.library) nextMirrored.add(tabId);
       const state = useWorkspaceEditorStore.getState();
       const patch = { path: ref.path, language: languageFromPath(buffer.languagePath), text: buffer.text,

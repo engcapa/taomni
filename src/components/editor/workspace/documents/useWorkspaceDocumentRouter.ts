@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { fileOpenWorkspaceId } from "../../../../lib/fileOpenContext";
 import {
   clearWorkspaceOpenSequences,
@@ -23,15 +23,17 @@ export function useWorkspaceDocumentRouter(
   workspaceInstanceId: string,
   adapter: WorkspaceCodeFileOpener,
 ) {
+  const currentAdapter = useRef(adapter);
+  currentAdapter.current = adapter;
   const opener = useMemo(
-    () => createWorkspaceDocumentOpener(adapter),
-    [
-      adapter.openCodeFile,
-      adapter.revealCodeLocation,
-      adapter.getRoots,
-      adapter.getTabPolicy,
-      adapter.onActivateFile,
-    ],
+    () => createWorkspaceDocumentOpener({
+      openCodeFile: (...args) => currentAdapter.current.openCodeFile(...args),
+      revealCodeLocation: (...args) => currentAdapter.current.revealCodeLocation?.(...args),
+      getRoots: () => currentAdapter.current.getRoots(),
+      getTabPolicy: () => currentAdapter.current.getTabPolicy?.(),
+      onActivateFile: (ref) => currentAdapter.current.onActivateFile?.(ref),
+    }),
+    [workspaceInstanceId],
   );
 
   useEffect(() => {
