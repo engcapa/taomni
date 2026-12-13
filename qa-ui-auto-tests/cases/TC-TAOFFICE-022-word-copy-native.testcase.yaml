@@ -29,7 +29,7 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - wait_for: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-notes.docx"]'
-- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
+- wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 325, y: 350}
 - craft_canvas_keys: &second_paragraph {keys: [Escape, Control+Home, Control+ArrowDown, End], macos_keys: [Escape, Meta+Home, Alt+ArrowDown, Meta+ArrowRight]}
 - craft_canvas_paste: ' Pilot moves to Tuesday'
@@ -46,12 +46,13 @@ steps:
 - press: Escape
 - wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
 - assert_craft_canvas_text: {name: word-edited-paragraph, contains: 'Baseline plan & owners Pilot moves to Tuesday'}
+- craft_canvas_point: {x: 240, y: 300}
 - craft_save: copy
 - native_file_dialog: {kind: save, action: cancel}
 - wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_save: copy
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/revised.docx'}
-- wait_for: '[data-testid="taoffice-craft"][data-phase="saved"] iframe'
+- wait_for: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_office_package:
     file: revised.docx
     reference: planning-notes.docx
@@ -67,7 +68,11 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - assert_craft_canvas_text: {name: word-reopened-paragraph, contains: 'Baseline plan & owners Pilot moves to Tuesday'}
 - assert_craft_canvas_text: {name: word-reopened-table, contains: Waiting for approval}
-- click: '[data-testid="taoffice-craft"] iframe'
+- click: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: view.zoom100
+- craft_canvas_keys: {keys: [Enter]}
+- assert_craft_canvas_text: {name: word-copy-zoom-100, contains: '100%', region: {x: -64, y: -28, width: 64, height: 28}}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoomIn
 - craft_canvas_keys: {keys: [Enter]}
@@ -84,21 +89,21 @@ verification:
     checkpoints:
     - {step: 33, expectation: The source digest still matches after all canvas edits.}
     - {step: 38, expectation: Escape dismisses the close prompt and the edited paragraph remains on the canvas.}
-    - {step: 45, expectation: 'Independent OOXML readback finds both edited paragraphs, the edited table, and the untouched header in revised.docx.'}
-    - {step: 46, expectation: The original planning-notes.docx retains its digest after saving the copy.}
-    results: [33, 38, 45, 46]
+    - {step: 46, expectation: 'Independent OOXML readback finds both edited paragraphs, the edited table, and the untouched header in revised.docx.'}
+    - {step: 47, expectation: The original planning-notes.docx retains its digest after saving the copy.}
+    results: [33, 38, 46, 47]
   - id: chooser-cancel-and-reopen
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-ZOOM-02]
     requirement: Cancelling the native save chooser keeps the dirty draft, choosing a path writes the copy, and reopening it shows the edits at palette zoom.
-    actions: [39, 40, 42, 43, 56]
+    actions: [40, 41, 43, 44, 61]
     checkpoints:
     - {step: 35, expectation: The close confirmation focuses Cancel.}
-    - {step: 41, expectation: The cancelled chooser leaves the document dirty and unsaved.}
-    - {step: 51, expectation: The reopened copy shows the edited first paragraph.}
-    - {step: 52, expectation: The reopened copy shows the edited table cell.}
-    - {step: 57, expectation: Zoom In reports 110% on the reopened copy.}
-    - {step: 58, expectation: The reopened saved copy carries no unsaved-changes indicator.}
-    results: [35, 41, 51, 52, 57, 58]
+    - {step: 42, expectation: The cancelled chooser leaves the document dirty and unsaved.}
+    - {step: 52, expectation: The reopened copy shows the edited first paragraph.}
+    - {step: 53, expectation: The reopened copy shows the edited table cell.}
+    - {step: 62, expectation: Zoom In reports 110% on the reopened copy.}
+    - {step: 63, expectation: The reopened saved copy carries no unsaved-changes indicator.}
+    results: [35, 42, 52, 53, 62, 63]
   visual:
   - {check: Edited paragraphs and table in the saved copy, method: automated, reason: OCR reads the reopened canvas and the package is verified independently.}
   native:

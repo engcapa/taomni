@@ -12,6 +12,8 @@ steps:
 - vault_first_run: taoffice-document
 - seed_storage: {key: taomni.preview.modules.taoffice-excel.v1, value: '{"lifecycle":"enabled","values":[]}'}
 - reload_window: null
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
@@ -70,34 +72,34 @@ verification:
   - id: workbook-fidelity
     ui_standard: [UI-FBK-02]
     requirement: The workbook displays its copy-only save policy before editing.
-    actions: [10]
+    actions: [12]
     checkpoints:
-    - {step: 12, expectation: The notice identifies the XLSX copy and original file protection.}
-    results: [12]
+    - {step: 14, expectation: The notice identifies the XLSX copy and original file protection.}
+    results: [14]
   - id: save-current-cell-on-close
     ui_standard: [UI-DLG-06, UI-DLG-09]
     requirement: The close decision acknowledges the copy only after the uncommitted cell input is included.
-    actions: [14, 16]
+    actions: [16, 18]
     checkpoints:
-    - {step: 15, expectation: The inline input already registers a close guard.}
-    - {step: 17, expectation: The close decision starts focused on Cancel.}
-    - {step: 18, expectation: The independent XLSX contains the cell edit and the existing second sheet and merge.}
-    - {step: 20, expectation: Completing the copy closes the original tab.}
-    - {step: 21, expectation: The original source bytes are unchanged.}
-    results: [15, 17, 18, 20, 21]
+    - {step: 17, expectation: The inline input already registers a close guard.}
+    - {step: 19, expectation: The close decision starts focused on Cancel.}
+    - {step: 20, expectation: The independent XLSX contains the cell edit and the existing second sheet and merge.}
+    - {step: 22, expectation: Completing the copy closes the original tab.}
+    - {step: 23, expectation: The original source bytes are unchanged.}
+    results: [17, 19, 20, 22, 23]
   - id: embedded-vba-copy
     ui_standard: [UI-FBK-02, UI-DLG-09]
     requirement: Saving on close detects the VBA project by package contents and writes a separate workbook.
-    actions: [23, 31, 32, 39, 40]
-    results: [25, 27, 33, 37, 40, 41, 42]
+    actions: [25, 33, 34, 41, 42]
+    results: [27, 29, 35, 39, 42, 43, 44]
     checkpoints:
-    - {step: 25, expectation: The workbook with an XLSX name receives the copy-only notice.}
-    - {step: 27, expectation: 'GridCraft warns that the VBA project was kept but not executed, and the warning is dismissed before editing.'}
-    - {step: 33, expectation: Mod+Home then ArrowDown lands the active cell on A2.}
-    - {step: 37, expectation: The active cell editor holds the uncommitted edit.}
-    - {step: 40, expectation: The downloaded copy contains the active cell edit.}
-    - {step: 41, expectation: The workbook closes after publishing the copy.}
-    - {step: 42, expectation: The source with the VBA project keeps its input checksum.}
+    - {step: 27, expectation: The workbook with an XLSX name receives the copy-only notice.}
+    - {step: 29, expectation: 'GridCraft warns that the VBA project was kept but not executed, and the warning is dismissed before editing.'}
+    - {step: 35, expectation: Mod+Home then ArrowDown lands the active cell on A2.}
+    - {step: 39, expectation: The active cell editor holds the uncommitted edit.}
+    - {step: 42, expectation: The downloaded copy contains the active cell edit.}
+    - {step: 43, expectation: The workbook closes after publishing the copy.}
+    - {step: 44, expectation: The source with the VBA project keeps its input checksum.}
   visual:
   - {check: Workbook copy notice and close decision, method: automated, reason: The case reads the live notice and checks the initial dialog focus.}
   native:

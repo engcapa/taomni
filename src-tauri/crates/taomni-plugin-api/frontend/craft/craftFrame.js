@@ -98,6 +98,7 @@ export function connectCraft(app, init, fonts) {
     let languageChange = Promise.resolve();
     let workspaceDocuments = [], canNew = false, canClose = false, canSwitch = false;
     let documentsChange = Promise.resolve();
+    let workbookOpen = false;
     let displayName;
     function updateLanguage() {
       if (!languageReady || !languages) return;
@@ -105,11 +106,13 @@ export function connectCraft(app, init, fonts) {
       return languageChange;
     }
     function updateDocuments() {
-      if (!languageReady) return;
+      if (!languageReady || (app === "gridcraft" && !workbookOpen)) return;
       const api = window[app];
       const payload = { documents: workspaceDocuments, canNew, canClose, canSwitch, displayName };
       if (revisioned && typeof api?.execute === "function") {
-        documentsChange = documentsChange.then(() => api.execute("taoffice.workspaceDocuments", payload)).catch(() => {});
+        const pending = documentsChange.then(() => api.execute("taoffice.workspaceDocuments", payload));
+        documentsChange = pending.catch(() => {});
+        if (app === "gridcraft") return pending;
       } else if (app === "pdfcraft" && typeof api?.request === "function") {
         documentsChange = documentsChange.then(() => api.request("taoffice.workspaceDocuments", payload)).catch(() => {});
       }
@@ -190,9 +193,17 @@ export function connectCraft(app, init, fonts) {
         do {
           const api = window[app];
           if (typeof api?.docInspect === "function") {
-            const info = app === "wordcraft" ? await api.uiInspect() : await api.docInspect();
+            const info = app === "wordcraft" ? await api.uiInspect() : await api.docInspect().catch((error) => {
+              if (app === "gridcraft" && /no workbook open/i.test(String(error))) return {};
+              throw error;
+            });
             const active = info.documents?.find((doc) => doc.active) ?? info;
             if (active?.path === expected || active?.title === expected || active?.name === expected) {
+              // GridCraft rejects workspace commands until its first workbook is active.
+              if (app === "gridcraft") {
+                workbookOpen = true;
+                await updateDocuments();
+              }
               port.postMessage({ type: "opened" });
               return;
             }
