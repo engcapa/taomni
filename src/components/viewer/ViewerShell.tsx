@@ -12,7 +12,7 @@ import { NotepadEditor } from "../notepad/NotepadEditor";
 import { DelimitedDocumentPane } from "./DelimitedDocumentPane";
 import { isDelimitedFile } from "../../lib/openFile/classifyFile";
 import { readViewerDrafts } from "../../stores/viewerDrafts";
-import { OnFirstVisit } from "../plugins/OnFirstVisit";
+import { CraftSandboxHost } from "./craftSandboxEviction";
 import { ModuleDocumentPane } from "./ModuleDocumentPane";
 import { viewerReleaseTemp } from "../../lib/viewer";
 import type { DocumentWorkspace } from "../../lib/documentWorkspaces";
@@ -56,9 +56,9 @@ export function ViewerShell(props: ViewerShellProps) {
     return <Suspense fallback={<span role="status">…</span>}><ArchiveViewer key={key} {...props} host={explorerHost} /></Suspense>;
   }
   if ((viewer.kind === "document" || viewer.kind === "pdf") && viewer.mode !== "source" && viewer.mode !== "notepad") {
-    return <OnFirstVisit key={viewer.path} active={active}>
+    return <CraftSandboxHost key={viewer.path} viewer={viewer} active={active}>
       <ModuleDocumentPane pdfSurface={props.pdfSurface} workspaceTab={props.workspaceTab} workspaceId={props.workspaceId} viewer={viewer} active={active} />
-    </OnFirstVisit>;
+    </CraftSandboxHost>;
   }
   if (viewer.mode !== "source" && viewer.mode !== "notepad" && isDelimitedFile(viewer.path)
     && !useDocumentStore.getState().documents[key]?.dirty && !readViewerDrafts()[key]) {

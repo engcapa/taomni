@@ -487,7 +487,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       }
       if (!targets.length) return;
       let storageError: string | undefined;
-      try { writeViewerDrafts(documents); } catch (error) { storageError = message(error); }
+      try { writeViewerDrafts(documents, { force: true }); } catch (error) { storageError = message(error); }
       // A local entry only counts when it holds this exact buffer; quota errors
       // and oversized buffers leave older content (or nothing) behind.
       const stored = storageError ? undefined : readViewerDrafts();

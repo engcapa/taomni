@@ -770,12 +770,14 @@ Mail 宿主跨进程用例在一份草稿写入期间提交第二份，核对单
 id: F1.10
 status: partial
 area: main/recovery
-components: [RecoveryWorkspace, RecoveryTerminalOutput, RecoveryBackgroundStatus]
+components: [RecoveryWorkspace, RecoveryTerminalOutput, RecoveryBackgroundStatus, AppCrash]
 files:
   - src/main.tsx
   - src/lib/runtimeRecovery.ts
   - src/lib/recoveryTerminal.ts
   - src/lib/recoveryPolicy.ts
+  - src/lib/frontendDiagnostics.ts
+  - src/components/recovery/AppCrash.tsx
   - src/components/recovery/RecoveryWorkspace.tsx
   - src/components/recovery/RecoveryTerminalOutput.tsx
   - src/components/recovery/RecoveryBackgroundStatus.tsx
@@ -783,6 +785,8 @@ files:
   - src-tauri/src/screenshot/recovery_file.rs
   - src-tauri/src/webview_recovery/mod.rs
   - src-tauri/src/webview_recovery/lifecycle.rs
+  - src-tauri/src/webview_recovery/diagnostics.rs
+  - src-tauri/src/webview_recovery/frontend_diagnostics.rs
 controls:
   - id: recovery-page
     selector: '[data-testid="recovery-page"]'
@@ -849,6 +853,27 @@ controls:
     kind: display
   - id: app-crash
     selector: '[data-testid="app-crash"]'
+    kind: display
+  - id: app-crash-title
+    selector: '[data-testid="app-crash-title"]'
+    kind: display
+  - id: app-crash-description
+    selector: '[data-testid="app-crash-description"]'
+    kind: display
+  - id: app-crash-next-step
+    selector: '[data-testid="app-crash-next-step"]'
+    kind: display
+  - id: app-crash-reload
+    selector: '[data-testid="app-crash-reload"]'
+    kind: interactive
+  - id: app-crash-reload-cooldown
+    selector: '[data-testid="app-crash-reload-cooldown"]'
+    kind: display
+  - id: app-crash-copy
+    selector: '[data-testid="app-crash-copy"]'
+    kind: interactive
+  - id: app-crash-copy-status
+    selector: '[data-testid="app-crash-copy-status"]'
     kind: display
   - id: app-crash-detail
     selector: '[data-testid="app-crash-detail"]'

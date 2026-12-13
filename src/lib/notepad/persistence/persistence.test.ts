@@ -27,31 +27,38 @@ vi.mock("../ipc", async (original) => {
   };
 });
 
-import { NotepadBackupManager } from "./backupManager";
+import { notepadBackupWrite } from "../ipc";
+import { NotepadBackupManager, type BackupDocumentSnapshot } from "./backupManager";
 import { DRAFTS_MIGRATED_KEY, LEGACY_VIEWER_DRAFTS_KEY, migrateLegacyViewerDrafts } from "./draftMigration";
 import { parseSession, serializeSession } from "./sessionManager";
 import { buildPrintableHtml } from "../print/printDocument";
+
+function sampleSnapshot(overrides: Partial<BackupDocumentSnapshot> = {}): BackupDocumentSnapshot {
+  return {
+    docId: "untitled:1",
+    path: null,
+    name: "新建 1",
+    content: "unsaved text",
+    encoding: "UTF-8",
+    bom: false,
+    eol: "LF",
+    savedHash: "",
+    dirty: true,
+    ...overrides,
+  };
+}
 
 describe("notepad persistence & print (V-02, V-28, V-29)", () => {
   beforeEach(() => {
     localStorage.clear();
     backups.clear();
+    vi.mocked(notepadBackupWrite).mockClear();
   });
 
   it("flushes dirty document backups and prunes cleanly on save (V-02)", async () => {
     const states: string[] = [];
     const mgr = new NotepadBackupManager((_doc, s) => states.push(s));
-    const entry = await mgr.flushSnapshot({
-      docId: "untitled:1",
-      path: null,
-      name: "新建 1",
-      content: "unsaved text",
-      encoding: "UTF-8",
-      bom: false,
-      eol: "LF",
-      savedHash: "",
-      dirty: true,
-    });
+    const entry = await mgr.flushSnapshot(sampleSnapshot());
     expect(entry?.docId).toBe("untitled:1");
     expect(backups.get("untitled:1")?.content).toBe("unsaved text");
     expect(states).toEqual(["saving", "saved"]);
@@ -59,6 +66,48 @@ describe("notepad persistence & print (V-02, V-28, V-29)", () => {
     await mgr.pruneDoc("untitled:1");
     expect(backups.has("untitled:1")).toBe(false);
     expect(states.at(-1)).toBe("idle");
+    mgr.dispose();
+  });
+
+  it("deduplicates unchanged dirty snapshots and retries after edit, error, or prune", async () => {
+    const states: string[] = [];
+    const mgr = new NotepadBackupManager((_doc, s) => states.push(s));
+    const writeMock = vi.mocked(notepadBackupWrite);
+
+    const first = await mgr.flushSnapshot(sampleSnapshot());
+    expect(first?.docId).toBe("untitled:1");
+    expect(writeMock).toHaveBeenCalledTimes(1);
+
+    // Repeating the exact same dirty snapshot is a no-op.
+    const dup = await mgr.flushSnapshot(sampleSnapshot());
+    expect(dup).toBeNull();
+    expect(writeMock).toHaveBeenCalledTimes(1);
+
+    // Force option bypasses deduplication when explicitly requested.
+    const forced = await mgr.flushSnapshot(sampleSnapshot(), { force: true });
+    expect(forced?.docId).toBe("untitled:1");
+    expect(writeMock).toHaveBeenCalledTimes(2);
+
+    // Editing content triggers a new write.
+    await mgr.flushSnapshot(sampleSnapshot({ content: "edited text" }));
+    expect(writeMock).toHaveBeenCalledTimes(3);
+
+    // A write failure clears lastFlushed so the next attempt retries.
+    writeMock.mockRejectedValueOnce(new Error("disk busy"));
+    const failed = await mgr.flushSnapshot(sampleSnapshot({ content: "retry text" }));
+    expect(failed).toBeNull();
+    expect(states.at(-1)).toBe("error");
+
+    const retried = await mgr.flushSnapshot(sampleSnapshot({ content: "retry text" }));
+    expect(retried?.docId).toBe("untitled:1");
+    expect(writeMock).toHaveBeenCalledTimes(5);
+
+    // Pruning forgets lastFlushed so re-dirtying with identical content writes again.
+    await mgr.pruneDoc("untitled:1");
+    const afterPrune = await mgr.flushSnapshot(sampleSnapshot({ content: "retry text" }));
+    expect(afterPrune?.docId).toBe("untitled:1");
+    expect(writeMock).toHaveBeenCalledTimes(6);
+
     mgr.dispose();
   });
 

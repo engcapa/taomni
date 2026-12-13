@@ -3103,6 +3103,13 @@
 - `[data-testid="recovery-output-status"]` — display — F1.10.recovery-output-status
 - `[data-testid="recovery-output"]` — display — F1.10.recovery-output
 - `[data-testid="app-crash"]` — display — F1.10.app-crash
+- `[data-testid="app-crash-title"]` — display — F1.10.app-crash-title
+- `[data-testid="app-crash-description"]` — display — F1.10.app-crash-description
+- `[data-testid="app-crash-next-step"]` — display — F1.10.app-crash-next-step
+- `[data-testid="app-crash-reload"]` — interactive — F1.10.app-crash-reload
+- `[data-testid="app-crash-reload-cooldown"]` — display — F1.10.app-crash-reload-cooldown
+- `[data-testid="app-crash-copy"]` — interactive — F1.10.app-crash-copy
+- `[data-testid="app-crash-copy-status"]` — display — F1.10.app-crash-copy-status
 - `[data-testid="app-crash-detail"]` — display — F1.10.app-crash-detail
 
 ## main/statusbar (F1.7)

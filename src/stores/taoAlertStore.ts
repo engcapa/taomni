@@ -78,13 +78,45 @@ function readHistoryLimit(): TaoAlertHistoryLimit {
   return coerceHistoryLimit(safeReadStorage(HISTORY_LIMIT_STORAGE_KEY));
 }
 
+function mailHistoryCoalesceKey(
+  entry: Pick<TaoAlert, "source" | "kind" | "mailAccountId" | "mailTabId" | "id">,
+): string | null {
+  if (entry.source !== "mail" || entry.kind !== "mail_new") return null;
+  return `mail:${entry.mailAccountId || entry.mailTabId || entry.id}`;
+}
+
+function coalesceMailHistory(history: TaoAlertHistoryEntry[]): TaoAlertHistoryEntry[] {
+  const sorted = [...history].sort(
+    (a, b) => b.lastSeenAt - a.lastSeenAt || b.fireAt - a.fireAt || a.historyId.localeCompare(b.historyId),
+  );
+  const seenMail = new Set<string>();
+  const result: TaoAlertHistoryEntry[] = [];
+  for (const entry of sorted) {
+    const mailKey = mailHistoryCoalesceKey(entry);
+    if (mailKey) {
+      if (seenMail.has(mailKey)) continue;
+      seenMail.add(mailKey);
+    }
+    result.push(entry);
+  }
+  return result;
+}
+
 function readHistory(limit: TaoAlertHistoryLimit): TaoAlertHistoryEntry[] {
   const raw = safeReadStorage(HISTORY_STORAGE_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return sortAndTrimHistory(parsed.map(normalizeHistoryEntry).filter((entry): entry is TaoAlertHistoryEntry => entry !== null), limit);
+    const normalized = parsed
+      .map(normalizeHistoryEntry)
+      .filter((entry): entry is TaoAlertHistoryEntry => entry !== null);
+    const coalesced = coalesceMailHistory(normalized);
+    const trimmed = sortAndTrimHistory(coalesced, limit);
+    if (coalesced.length < normalized.length) {
+      persistHistory(trimmed);
+    }
+    return trimmed;
   } catch {
     return [];
   }
@@ -112,10 +144,27 @@ function sameHistory(a: TaoAlertHistoryEntry[], b: TaoAlertHistoryEntry[]): bool
       entry.historyId === other.historyId &&
       entry.title === other.title &&
       entry.count === other.count &&
+      entry.fireAt === other.fireAt &&
       entry.lastSeenAt === other.lastSeenAt &&
       entry.kind === other.kind &&
       entry.source === other.source;
   });
+}
+
+function sameAlertSubstance(existing: TaoAlertHistoryEntry, next: TaoAlert, historyId: string): boolean {
+  return (
+    existing.historyId === historyId
+    && existing.id === next.id
+    && existing.source === next.source
+    && existing.kind === next.kind
+    && existing.title === next.title
+    && existing.count === next.count
+    && existing.fireAt === next.fireAt
+    && (existing.threadId ?? null) === (next.threadId ?? null)
+    && (existing.noteId ?? null) === (next.noteId ?? null)
+    && (existing.mailTabId ?? null) === (next.mailTabId ?? null)
+    && (existing.mailAccountId ?? null) === (next.mailAccountId ?? null)
+  );
 }
 
 function upsertHistory(
@@ -126,16 +175,37 @@ function upsertHistory(
   if (alerts.length === 0) return history;
   const seenAt = nowSecs();
   const byId = new Map(history.map((entry) => [entry.historyId, entry]));
+  const mailKeyToId = new Map<string, string>();
+  for (const entry of history) {
+    const mailKey = mailHistoryCoalesceKey(entry);
+    if (mailKey && !mailKeyToId.has(mailKey)) {
+      mailKeyToId.set(mailKey, entry.historyId);
+    }
+  }
+  let changed = false;
   for (const alert of alerts) {
     const historyId = taoAlertHistoryKey(alert);
-    const existing = byId.get(historyId);
+    const mailKey = mailHistoryCoalesceKey(alert);
+    const existingMailId = mailKey ? mailKeyToId.get(mailKey) : undefined;
+    const existing = byId.get(historyId) ?? (existingMailId ? byId.get(existingMailId) : undefined);
+    if (existing && sameAlertSubstance(existing, alert, historyId)) {
+      continue;
+    }
+    if (existingMailId && existingMailId !== historyId) {
+      byId.delete(existingMailId);
+    }
     byId.set(historyId, {
       ...alert,
       historyId,
       firstSeenAt: existing?.firstSeenAt ?? seenAt,
       lastSeenAt: seenAt,
     });
+    if (mailKey) {
+      mailKeyToId.set(mailKey, historyId);
+    }
+    changed = true;
   }
+  if (!changed) return history;
   return sortAndTrimHistory([...byId.values()], limit);
 }
 

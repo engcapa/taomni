@@ -66,7 +66,9 @@ mod wsl;
 pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     match invoke.message.command() {
         command if mobile::handles(command) => mobile::handle(invoke),
-        "recovery_get" | "recovery_update" | "recovery_ready" => webview_recovery::handle(invoke),
+        "recovery_get" | "recovery_update" | "recovery_ready" | "frontend_error_report" => {
+            webview_recovery::handle(invoke)
+        }
         "detach_terminal_output"
         | "list_local_shells"
         | "list_common_local_directories"

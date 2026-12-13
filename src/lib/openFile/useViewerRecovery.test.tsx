@@ -25,3 +25,37 @@ it("restores a foreground viewer after sibling Explorer recovery activated its f
   expect(useAppStore.getState().tabs.some((tab) => tab.id === "explorer")).toBe(true);
   expect(globalThis.document).toBe(originalDocument);
 });
+
+it("skips redundant localStorage writes when viewer tabs and workspaces are unchanged", async () => {
+  vi.useFakeTimers();
+  try {
+    const { useWorkspacePlatformStore } = await import("../../stores/workspacePlatformStore");
+    vi.doMock("../../stores/appStore", () => ({ useAppStore }));
+    vi.doMock("../../stores/documentStore", () => ({ useDocumentStore }));
+    vi.doMock("../../stores/workspacePlatformStore", () => ({ useWorkspacePlatformStore }));
+    const { useViewerRecovery, VIEWER_TABS_KEY } = await import("./useViewerRecovery");
+
+    const initialPayload = JSON.stringify({ tabs: [], activeTabId: null });
+    localStorage.setItem(VIEWER_TABS_KEY, initialPayload);
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+
+    renderHook(() => useViewerRecovery());
+    expect(setItemSpy).not.toHaveBeenCalledWith(VIEWER_TABS_KEY, expect.anything());
+
+    // Unrelated workspacePlatformStore state updates (e.g. non-workspaces fields) must not trigger writes.
+    useWorkspacePlatformStore.setState({ activeWorkspaceId: "other-ws" });
+    vi.advanceTimersByTime(300);
+    expect(setItemSpy).not.toHaveBeenCalledWith(VIEWER_TABS_KEY, expect.anything());
+
+    // Switching between non-viewer tabs with identical viewer tab list must not rewrite VIEWER_TABS_KEY.
+    useAppStore.setState((state) => ({
+      tabs: [...state.tabs, { id: "term-1", type: "terminal", title: "prod", closable: true }],
+      activeTabId: "term-1",
+    }));
+    vi.advanceTimersByTime(300);
+    expect(setItemSpy).not.toHaveBeenCalledWith(VIEWER_TABS_KEY, expect.anything());
+  } finally {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+});

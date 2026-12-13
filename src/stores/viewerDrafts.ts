@@ -37,9 +37,38 @@ export function removeViewerDraftEntries(keys: Iterable<string>): void {
   }
 }
 
-export function writeViewerDrafts(documents: Record<string, ViewerDocument>): void {
+function sameLineEndings(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function sameViewerDraftContent(existing: ViewerDraft, next: Omit<ViewerDraft, "updatedAt">): boolean {
+  return (
+    existing.path === next.path
+    && existing.content === next.content
+    && existing.savedContent === next.savedContent
+    && existing.savedHash === next.savedHash
+    && existing.encoding === next.encoding
+    && existing.bom === next.bom
+    && existing.eol === next.eol
+    && existing.savedEncoding === next.savedEncoding
+    && existing.savedBom === next.savedBom
+    && existing.savedEol === next.savedEol
+    && sameLineEndings(existing.originalLineEndings, next.originalLineEndings)
+  );
+}
+
+export function writeViewerDrafts(
+  documents: Record<string, ViewerDocument>,
+  options?: { force?: boolean },
+): void {
   const drafts = readViewerDrafts();
   const now = Date.now();
+  let changed = Boolean(options?.force);
   for (const [key, document] of Object.entries(documents)) {
     // Do not discard persisted drafts before an in-flight load (or failed read) applies readViewerDrafts().
     if (document.loading || document.error) continue;
@@ -49,16 +78,22 @@ export function writeViewerDrafts(documents: Record<string, ViewerDocument>): vo
       document.content.length > MAX_LOCALSTORAGE_DRAFT_CHARS ||
       document.savedContent.length > MAX_LOCALSTORAGE_DRAFT_CHARS
     ) {
-      delete drafts[key];
+      if (Object.prototype.hasOwnProperty.call(drafts, key)) {
+        delete drafts[key];
+        changed = true;
+      }
       continue;
     }
-    drafts[key] = {
+    const next: Omit<ViewerDraft, "updatedAt"> = {
       path: document.path, content: document.content, savedContent: document.savedContent,
       savedHash: document.savedHash, encoding: document.encoding, bom: document.bom, eol: document.eol,
       savedEncoding: document.savedEncoding, savedBom: document.savedBom, savedEol: document.savedEol,
       originalLineEndings: document.originalLineEndings,
-      updatedAt: now,
     };
+    const existing = drafts[key];
+    if (!options?.force && existing && sameViewerDraftContent(existing, next)) continue;
+    drafts[key] = { ...next, updatedAt: now };
+    changed = true;
   }
-  localStorage.setItem(VIEWER_DRAFTS_KEY, JSON.stringify(drafts));
+  if (changed) localStorage.setItem(VIEWER_DRAFTS_KEY, JSON.stringify(drafts));
 }

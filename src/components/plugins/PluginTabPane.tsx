@@ -1,6 +1,7 @@
-import { Component, createElement, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Component, createElement, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import type { Tab } from "../../types";
 import { useT } from "../../lib/i18n";
+import { reportFrontendError } from "../../lib/frontendDiagnostics";
 import { loadPluginFrontend, type PluginImporter } from "../../lib/pluginLoader";
 import { createPluginFrontendApi, installPluginFrontendHost, type PluginFrontendApi, type PluginFrontendProps } from "../../lib/pluginFrontendHost";
 import { pluginFrontendStatus, usePluginFrontendStore } from "../../stores/pluginFrontendStore";
@@ -13,10 +14,16 @@ interface LoadedFrontend<Props> {
 }
 
 /** An official module render failure is contained to its own tab. */
-class PluginRenderBoundary extends Component<{ children: ReactNode; fallback: (error: Error) => ReactNode; onError: () => void }, { error: Error | null }> {
+class PluginRenderBoundary extends Component<{
+  children: ReactNode;
+  fallback: (error: Error) => ReactNode;
+  onError: (error: Error, componentStack: string) => void;
+}, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch() { this.props.onError(); }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    this.props.onError(error, info.componentStack ?? "");
+  }
   render() { return this.state.error ? this.props.fallback(this.state.error) : this.props.children; }
 }
 
@@ -93,7 +100,14 @@ export function PluginTabPane<Props extends object = Record<never, never>>({ tab
   } else if (failure?.identity === identity) {
     content = errorView(failure.error);
   } else if (loaded?.identity === identity) {
-    content = <PluginRenderBoundary key={identity} onError={loaded.api.dispose} fallback={(error) => errorView(error.message)}>
+    content = <PluginRenderBoundary
+      key={identity}
+      onError={(error, componentStack) => {
+        loaded.api.dispose();
+        reportFrontendError({ phase: "plugin", error, componentStack, pluginSlug: slug });
+      }}
+      fallback={(error) => errorView(error.message)}
+    >
       {createElement(loaded.component, { ...componentProps as Props, tabId: tab.id, kind, active, api: loaded.api })}
     </PluginRenderBoundary>;
   } else {
