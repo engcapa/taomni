@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-099
-title: Split a PDF into one-page files from the PdfCraft palette
-description: Cancel the split dialog without changing the document, then confirm it and verify the first downloaded part holds only page one while the source stays untouched.
+title: Split a PDF and extract the second page from the PdfCraft palette
+description: Cancel a split, then verify that splitting and extracting page two download the expected single-page files and leave the original two-page PDF unchanged.
 modes: [browser]
 covers: [F-FILEOPEN-1]
 tags: [file-open, taoffice, taoffice-pdf, ui-contract]
@@ -46,6 +46,22 @@ steps:
     artifact: pdfcraft-split-part
 - assert_pdfcraft_state: {dialog_open: false, page_count: 2, dirty: false}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
+- press: Mod+k
+- assert_pdfcraft_state: {palette_open: true}
+- type: {text: Extract pages, delay_ms: 60}
+- press: Enter
+- assert_pdfcraft_state: {dialog_open: true}
+- press: Mod+a
+- type: '2'
+- press: {key: Tab, delay_ms: 150}
+- press: {key: Mod+a, delay_ms: 100}
+- type: {text: order-part-b, delay_ms: 65}
+- assert_download:
+    key: Enter
+    filename: order-part-b.pdf
+    artifact: pdfcraft-extracted-part
+- assert_pdfcraft_state: {dialog_open: false, page_count: 2, dirty: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', sha256: '${fixture.taoffice_pdf_form_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
 - assert_no_runtime_errors: null
@@ -65,6 +81,16 @@ verification:
     - {step: 32, expectation: The current document still holds both pages and stays clean after splitting.}
     - {step: 33, expectation: The source file retains its original digest.}
     results: [14, 22, 24, 30, 31, 32, 33]
+  - id: extract-page-two
+    ui_standard: [UI-BTN-03, UI-DLG-06, UI-PAT-15, UI-FBK-02]
+    requirement: Extracting page two produces a named single-page PDF while the original stays clean.
+    actions: [34, 36, 37, 40, 41, 43, 44]
+    checkpoints:
+    - {step: 38, expectation: Extract pages opens over the original document.}
+    - {step: 44, expectation: The named PDF contains only the second page with Delivery details and Delivery region.}
+    - {step: 45, expectation: The two-page source is still clean after extraction.}
+    - {step: 46, expectation: The source file digest is unchanged.}
+    results: [38, 44, 45, 46]
   visual:
   - {check: Split dialog over the document, method: automated, reason: The case observes the dialog state and reads the downloaded part independently.}
   native:

@@ -34,8 +34,10 @@ steps:
 - craft_canvas_paste: Extract pages
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: pdf-extract-dialog, contains: Extract pages}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '2'
 - craft_canvas_keys: {keys: [Tab]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: order-part-b
 - craft_canvas_keys: {keys: [Enter]}
 - native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/order-part-b.pdf'}
@@ -50,14 +52,14 @@ verification:
   - id: extract-signed-pdf
     ui_standard: [UI-BTN-03, UI-DLG-06, UI-PAT-15, UI-FBK-02]
     requirement: The signed Extract pages dialog writes page two to the system-chosen path while the source document and file stay unchanged.
-    actions: [23, 24, 25, 27, 29, 30]
+    actions: [23, 24, 25, 27, 28, 29, 30, 31, 32, 33]
     checkpoints:
     - {step: 26, expectation: The Extract pages dialog opens in the signed canvas.}
-    - {step: 32, expectation: Independent PDF readback finds only page two in the chosen file.}
-    - {step: 33, expectation: The source file retains its original digest.}
-    - {step: 34, expectation: Extraction without deletion leaves the tab clean.}
-    - {step: 35, expectation: The source canvas still shows page one.}
-    results: [26, 32, 33, 34, 35]
+    - {step: 34, expectation: Independent PDF readback finds only page two in the chosen file.}
+    - {step: 35, expectation: The source file retains its original digest.}
+    - {step: 36, expectation: Extraction without deletion leaves the tab clean.}
+    - {step: 37, expectation: The source canvas still shows page one.}
+    results: [26, 34, 35, 36, 37]
   visual:
   - {check: Extract dialog and intact source page, method: automated, reason: OCR reads the dialog title and the source canvas after extraction.}
   native:

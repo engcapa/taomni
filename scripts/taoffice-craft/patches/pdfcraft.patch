@@ -1167,3 +1167,21 @@ index 45b2f02..76f9c78 100644
          let modal = gated(self);
          if *self.window_menu_bar != bar {
              *self.window_menu_bar = bar;
+diff --git a/crates/ui-egui/src/workflows/files.rs b/crates/ui-egui/src/workflows/files.rs
+index d13c4ac..b7c56da 100644
+--- a/crates/ui-egui/src/workflows/files.rs
++++ b/crates/ui-egui/src/workflows/files.rs
+@@ -553,6 +553,13 @@ impl PdfCraftApp {
+                 };
+                 // Save As offers the tab's name, so a name typed in the dialog is kept.
+                 let name = if renamed { format!("{base}.pdf") } else { format!("{stem} (extract).pdf") };
++                // A workspace only shows tabs opened by its host. Export a copy
++                // through the file service instead of activating an unowned tab.
++                #[cfg(target_arch = "wasm32")]
++                if self.host_documents.is_some() && !opts.delete {
++                    self.download_files(&[(name, bytes)]);
++                    return;
++                }
+                 self.open_created(&name, bytes, &message)
+             }
+             Err(e) => {
