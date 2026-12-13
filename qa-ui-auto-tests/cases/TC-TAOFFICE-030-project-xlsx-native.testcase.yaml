@@ -51,7 +51,7 @@ steps:
 - click: '[data-testid="taoffice-workspace-project"]'
 - wait_for: '[data-testid="document-workspace"][data-workspace="taoffice-project"]'
 - assert_visible: '[data-testid="taoffice-open-file"]'
-- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/shift-plan.mppx'}
+- native_file_dialog: {kind: open, title: Open file, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/shift-plan.mppx'}
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="shift-plan.mppx"]'
 - wait_for:
     selector: '[data-testid="taoffice-project-schedule"]'

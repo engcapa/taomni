@@ -278,7 +278,7 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
 - click: '[data-testid="nav-mode-home"]'
-- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="side-tab-tools"]'
 - click: '[data-testid="tab-item"][data-tab-type="nettools"]'
 - assert_attribute:
     selector: '[data-testid="tab-item"][data-tab-type="nettools"]'
@@ -291,6 +291,7 @@ steps:
 - wait_for:
     selector: '[data-testid="tab-item"][data-tab-type="settings"]'
     state: detached
+- click: '[data-testid="side-tab-tools"]'
 - assert_attribute:
     selector: '[data-testid="tab-item"][data-tab-type="nettools"]'
     name: data-active
@@ -494,9 +495,9 @@ verification:
       expectation: The active tab still shows the Tunneling panel.
     - step: 159
       expectation: '{"wait_for": {"selector": "[data-testid=\"tab-item\"][data-tab-type=\"settings\"]", "state": "detached"}}'
-    - step: 160
-      expectation: Tunneling stays active after closing Settings.
     - step: 161
+      expectation: Tunneling stays active after closing Settings.
+    - step: 162
       expectation: '{"assert_no_runtime_errors": null}'
     results:
     - 146
@@ -506,8 +507,8 @@ verification:
     - 154
     - 155
     - 159
-    - 160
     - 161
+    - 162
   - id: R3
     requirement: Three consecutive expanded/collapsed sidebar and nested Documentation/split restoration cycles preserve both editors and the dirty draft
       without any runtime errors; each return from Home/Sessions uses the existing terminal and file tabs.

@@ -96,7 +96,7 @@ steps:
 - fill: {selector: '[data-testid="explorer-new-file-name"]', value: 'Explorer template.pdf'}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
 - wait_for:
-    selector: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-module="taoffice-pdf"][data-active="true"][aria-label="Explorer template.pdf"] .pdf-workspace-surface [data-testid="taoffice-craft"][data-phase="ready"] iframe'
+    selector: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-module="taoffice-pdf"][data-active="true"][aria-label="Explorer template.pdf"] [data-testid="taoffice-craft"][data-phase="ready"] iframe'
     timeout_sec: 60
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - wait_for: {selector: '[data-testid="explorer-tab"][data-active="true"]', timeout_sec: 45}

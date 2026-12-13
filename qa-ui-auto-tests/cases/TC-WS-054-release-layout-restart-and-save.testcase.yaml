@@ -354,9 +354,10 @@ steps:
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-file-editor"]'
-- assert_count:
-    selector: '[data-testid="workspace-tab"]'
-    equal: 4
+- eval_readonly:
+    timeout_sec: 20
+    expression: >-
+      document.querySelectorAll('[data-testid\u003d"code-workspace-editor-tab-strip"] [data-editor-tab-key]').length === 4
 - assert_no_runtime_errors: null
 - click: '[data-testid="titlebar-actions-more"]'
 - click: '[data-testid="platform-layout-grid"]'
@@ -599,7 +600,7 @@ verification:
     - 143
     checkpoints:
     - step: 124
-      expectation: '{"assert_count": {"selector": "[data-testid=\"workspace-tab\"]", "equal": 4}}'
+      expectation: All four editor tabs are restored inside the workspace.
     - step: 125
       expectation: '{"assert_no_runtime_errors": null}'
     - step: 128

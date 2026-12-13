@@ -120,7 +120,7 @@ steps:
 - assert_visible: '[data-testid="terminal-pane"][data-terminal-active="true"]'
 - assert_not_visible: '[data-testid="terminal-context-sftp"]'
 - click: '[data-testid="sftp-transfer-queue-close"]'
-- click: '[data-testid="sftp-remote-path-edit"]'
+- press: {selector: '[data-testid="sftp-remote-path-edit"]', key: Enter}
 - fill:
     selector: '[data-testid="sftp-remote-path"]'
     value: ${fixture.file_open_entry_remote}
