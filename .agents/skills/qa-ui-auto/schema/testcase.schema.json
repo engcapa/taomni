@@ -738,6 +738,8 @@
             "organize": {"type": "boolean"},
             "composer_open": {"type": "boolean"},
             "palette_open": {"type": "boolean"},
+            "text_ready": {"type": "boolean"},
+            "text_selected": {"type": "boolean"},
             "quick_tool": {"type": "string", "minLength": 1},
             "zoom_percent": {"type": "integer", "minimum": 1},
             "fit": {"type": "string", "minLength": 1},

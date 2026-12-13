@@ -77,8 +77,8 @@ def inspect_markup(path, expected_subtypes):
         annotation = ref.get_object()
         points = annotation.get("/QuadPoints")
         quads.append(len(points) if points is not None else 0)
-    if quads and min(quads) < 8:
-        raise StepError(f"Text markup must carry at least one quad (8 numbers) per mark: {quads!r}")
+    if any(count < 16 or count % 8 for count in quads):
+        raise StepError(f"Each two-line mark must carry at least two complete quads: {quads!r}")
     return {"annotations": observed, "quadPoints": quads}
 
 

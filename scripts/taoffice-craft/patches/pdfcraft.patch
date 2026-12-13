@@ -665,6 +665,21 @@ index 0000000..5e66211
 +        }
 +    }
 +}
+diff --git a/crates/ui-egui/src/canvas/cache.rs b/crates/ui-egui/src/canvas/cache.rs
+index af69f17..b053f03 100644
+--- a/crates/ui-egui/src/canvas/cache.rs
++++ b/crates/ui-egui/src/canvas/cache.rs
+@@ -156,6 +156,10 @@ impl DocView {
+                 TextOutcome { cut: out.warnings.contains(&pdfcraft_render::RenderWarning::ContentTruncated), text: out.text, error: out.error }
+             });
+         }
++        // The single-threaded WebAssembly host has no queue workers. Completion
++        // wakes the next pass, which consumes the layer before scheduling more.
++        #[cfg(target_arch = "wasm32")]
++        queue.run_inline(1);
+     }
+ 
+     /// Drop text layers nothing can still need. Keep visible, selected and matched pages plus
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
 index babb1ef..50ff70c 100644
 --- a/crates/ui-egui/src/chrome.rs
@@ -833,7 +848,7 @@ index d646a5d..1055127 100644
          "file.close" if !has_doc && super::mac_shortcuts(ctx) && !cfg!(target_arch = "wasm32") => true,
          "edit.copy" if organize => enabled_id("page.copy"),
 diff --git a/crates/ui-egui/src/control/host.rs b/crates/ui-egui/src/control/host.rs
-index b489a0a..2844804 100644
+index b489a0a..e498e78 100644
 --- a/crates/ui-egui/src/control/host.rs
 +++ b/crates/ui-egui/src/control/host.rs
 @@ -41,7 +41,7 @@ impl crate::PdfCraftApp {
@@ -845,6 +860,16 @@ index b489a0a..2844804 100644
              })
              .collect();
          #[cfg(not(target_arch = "wasm32"))]
+@@ -73,6 +73,9 @@ impl crate::PdfCraftApp {
+             "active": active.map(|v| json!({
+                 "doc": v.id.0,
+                 "page": v.current() + 1,
++                "text_ready": v.has_page_text(v.current()),
++                "text_glyphs": v.session.texts.get(&v.current()).map(|t| t.glyphs.len()),
++                "text_selected": v.session.text.selection.is_some(),
+                 "zoom_percent": (v.view.zoom * 100.0).round(),
+                 "fit": format!("{:?}", v.view.fit),
+                 "layout": format!("{:?}", v.view.display),
 diff --git a/crates/ui-egui/src/control/requests.rs b/crates/ui-egui/src/control/requests.rs
 index 3338b81..f387ebd 100644
 --- a/crates/ui-egui/src/control/requests.rs

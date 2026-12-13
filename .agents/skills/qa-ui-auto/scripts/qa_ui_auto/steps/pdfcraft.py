@@ -14,7 +14,8 @@ def canvas(ctx):
 @verb("assert_pdfcraft_state")
 def assert_state(ctx, expected):
     fields = {"name", "page_count", "dirty", "page", "selected_pages", "target_pages", "organize", "composer_open",
-              "palette_open", "quick_tool", "zoom_percent", "fit", "layout", "dialog", "dialog_open"}
+              "palette_open", "quick_tool", "zoom_percent", "fit", "layout", "dialog", "dialog_open",
+              "text_ready", "text_selected"}
     if not isinstance(expected, dict) or not expected or set(expected) - fields:
         raise StepError("assert_pdfcraft_state expects visible document, page, tool or focus state")
     if ctx.dry_run:
@@ -28,6 +29,7 @@ def assert_state(ctx, expected):
             const targets = active?.selected_pages?.length ? active.selected_pages : active ? [active.page] : [];
             return {name: document?.name, page_count: document?.pages, dirty: document?.dirty,
                 page: active?.page, selected_pages: active?.selected_pages, organize: active?.organize,
+                text_ready: active?.text_ready, text_glyphs: active?.text_glyphs, text_selected: active?.text_selected,
                 composer_open: active?.comment_composer_open, palette_open, quick_tool, target_pages: targets,
                 zoom_percent: active?.zoom_percent, fit: active?.fit, layout: active?.layout,
                 dialog: dialog ?? null, dialog_open: dialog != null};
@@ -111,7 +113,10 @@ def drag_page(ctx, args):
     start_x, start_y = box["x"] + plan["from"]["x"], box["y"] + plan["from"]["y"]
     end_x, end_y = box["x"] + plan["to"]["x"], box["y"] + plan["to"]["y"]
     mouse.move(start_x, start_y)
+    # Let the canvas hit-test the first glyph before the drag starts.
+    ctx.page.wait_for_timeout(120)
     mouse.down()
+    ctx.page.wait_for_timeout(120)
     # Glyph selection needs the pointer to dwell across frames as it crosses
     # glyphs; one fast move coalesces into a single frame and selects nothing.
     for i in range(1, 11):
@@ -119,3 +124,4 @@ def drag_page(ctx, args):
         mouse.move(start_x + (end_x - start_x) * t, start_y + (end_y - start_y) * t)
         time.sleep(0.06)
     mouse.up()
+    ctx.page.wait_for_timeout(150)
