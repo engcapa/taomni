@@ -18,7 +18,7 @@ it("uses only distinct PDF basenames for split and extract downloads", async () 
   const pdfExportName = "plan (page 1).pdf";
   await expect(saveModuleDocumentCopy(...args, { pdfExportName })).resolves.toBe(pdfExportName);
   expect(click).toHaveBeenCalledTimes(1);
-  expect(click.mock.contexts[0].download).toBe(pdfExportName);
+  expect(click.mock.contexts[0]).toHaveProperty("download", pdfExportName);
 });
 
 it.each([
