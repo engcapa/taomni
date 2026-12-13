@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { explorerCanonicalPath } from "../../../../lib/explorer";
+import { useFileOpenPreferences } from "../../../../lib/openFile/preferences";
 import { workspaceDocumentSessions } from "../../../../lib/openFile/documentSessions";
 import { clearWorkspaceOpenSequences } from "../../../../lib/openFile/editorRouting";
 import { workspaceEditorInstanceId } from "../../../../lib/workspaceRuntimeIdentity";
@@ -38,6 +39,21 @@ describe("Code Workspace mixed groups & unified opening (TASK-02..04)", () => {
     useCodeWorkspaceStore.getState().ensureInstance(instanceId);
     clearWorkspaceOpenSequences(instanceId);
     vi.mocked(explorerCanonicalPath).mockImplementation(async (p) => p);
+  });
+
+  it("preserves explicit workspace file associations without making binary files writable", async () => {
+    const previous = useFileOpenPreferences.getState().associations;
+    useFileOpenPreferences.setState({ associations: { md: "workspace", txt: "workspace", pdf: "workspace" } });
+    try {
+      const open = createWorkspaceDocumentOpener();
+      for (const [path, editor] of [["README.md", "code"], ["Draft2.txt", "code"], ["guide.pdf", "module"]]) {
+        await open({ workspaceId, workspaceInstanceId: instanceId, target: { kind: "root", rootId, path }, origin: "tree" });
+        const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+        expect(ui.workspaceEntries[`root:${rootId}:${path}`]?.editor).toBe(editor);
+      }
+    } finally {
+      useFileOpenPreferences.setState({ associations: previous });
+    }
   });
 
   it("opens non-code documents as the first tab without fabricating empty OpenFileState and builds a 4-pane mixed layout", async () => {

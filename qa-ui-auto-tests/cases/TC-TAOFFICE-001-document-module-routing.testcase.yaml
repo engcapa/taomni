@@ -6,6 +6,7 @@ covers: [F-FILEOPEN-1, F-EXPLORER-1]
 tags: [p0, file-open, taoffice, crash-regression]
 fixtures: [reset_db, file_open_files]
 timeout_sec: 180
+ui_standard: [UI-TAB-03]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: taoffice-document
@@ -27,13 +28,13 @@ steps:
 - assert_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"] h2'
     contains: Build.mppx
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="Review.mpx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-project"] [data-testid="document-module-state"]'
 - assert_text:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="document-module-state"] h2'
     contains: Review.mpx
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="Build.mppx"]'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-module="taoffice-project"] [data-testid="document-module-state"]'
 - assert_text:
@@ -48,3 +49,22 @@ steps:
     key: Enter
 - wait_for: '[data-testid="module-marketplace"]'
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: project-tabs
+    ui_standard: [UI-TAB-03]
+    requirement: Reopen the same Project document from the retained Explorer folder without duplicating its tab.
+    actions: [9, 12, 13, 16, 17, 22]
+    results: [11, 15, 19, 20, 23, 24]
+    checkpoints:
+    - {step: 11, expectation: Build.mppx appears in the placeholder.}
+    - {step: 15, expectation: Review.mpx owns the second placeholder.}
+    - {step: 19, expectation: Build.mppx becomes active again.}
+    - {step: 20, expectation: Two distinct viewer tabs remain.}
+    - {step: 23, expectation: The module marketplace opens.}
+    - {step: 24, expectation: No runtime errors occur.}
+  visual:
+  - {check: Active file, method: automated, reason: Verify the placeholder title on each opening.}
+  native:
+  - {check: Local Project files, method: automated, reason: Replay both real files through the native Explorer.}

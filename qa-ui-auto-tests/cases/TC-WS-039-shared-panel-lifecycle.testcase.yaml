@@ -27,6 +27,7 @@ fixtures:
 - reset_db
 - platform_workspace_root
 timeout_sec: 240
+ui_standard: [UI-TAB-03]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-shared-panels
@@ -101,7 +102,7 @@ steps:
 - wait_for: '[data-testid="workspace-session-pane"]'
 - assert_visible: '[data-testid="collapsed-sidebar-rail"]'
 - assert_no_runtime_errors: null
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
 - wait_for: '[data-testid="code-workspace-editor-split"]'
 - assert_count:
     selector: '[data-testid="code-workspace-editor-pane"]'
@@ -145,7 +146,7 @@ steps:
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-session-pane"]'
 - assert_visible: '[data-testid="collapsed-sidebar-rail"]'
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
 - wait_for: '[data-testid="code-workspace-editor-split"]'
 - assert_count:
     selector: '[data-testid="code-workspace-editor-pane"]'
@@ -189,7 +190,7 @@ steps:
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-session-pane"]'
 - assert_visible: '[data-testid="collapsed-sidebar-rail"]'
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
 - wait_for: '[data-testid="code-workspace-editor-split"]'
 - assert_count:
     selector: '[data-testid="code-workspace-editor-pane"]'
@@ -251,7 +252,7 @@ steps:
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-session-pane"]'
 - assert_visible: '[data-testid="collapsed-sidebar-rail"]'
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="workspace-tab"][data-tab-kind="code"]'
 - wait_for: '[data-testid="workspace-file-editor"]'
 - assert_count:
     selector: '[data-testid="code-workspace-editor-pane"]'
@@ -299,6 +300,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-TAB-03]
     requirement: Real nested editor panels, Documentation, sidebar resizing, terminal hiding and overview remain usable across consecutive operations and
       reload; one shared editor owner and the dirty draft survive with no uncaught errors, unhandled rejections, React boundary errors or crash UI.
     actions:

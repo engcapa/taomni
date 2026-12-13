@@ -11,6 +11,7 @@ import {
   type WorkspaceOpenRequest,
 } from "../../../../lib/openFile/editorRouting";
 import { documentPathKey } from "../../../../lib/openFile/pathIdentity";
+import { useFileOpenPreferences } from "../../../../lib/openFile/preferences";
 import { isProjectXml } from "../../../../lib/openFile/projectXml";
 import { useAppStore } from "../../../../stores/appStore";
 import {
@@ -265,10 +266,13 @@ export function createWorkspaceDocumentOpener(
       : undefined;
     const existingSession = workspaceDocumentSessions.get(docKey);
     const sessionEditor = existingByDoc?.explicitEditor ?? existingSession?.getSnapshot().editor;
+    const association = useFileOpenPreferences.getState().associations[extension];
+    const associatedEditor = association === "workspace" ? "code"
+      : association === "notepad" ? "notepad" : undefined;
     const resolved = resolveEditor({
       path: canonicalPath,
       explicitEditor: request.editor ?? legacyChoice,
-      sessionEditor: request.editor ? undefined : sessionEditor,
+      sessionEditor: request.editor ? undefined : sessionEditor ?? (hasDirtyTextDraft ? undefined : associatedEditor),
       hasDirtyTextDraft,
       isProjectXml: projectXml,
       readOnlyReason: existingByDoc?.readOnlyReason ?? request.readOnlyReason,

@@ -23,6 +23,7 @@ fixtures:
 - reset_db
 - workspace_explorer
 timeout_sec: 300
+ui_standard: [UI-TAB-03]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-ws-canvas-crash
@@ -267,7 +268,7 @@ steps:
 - assert_count:
     selector: '[data-testid="workspace-file-editor"] [data-testid="code-workspace-editor-pane"]'
     equal: 0
-- click: '[data-testid="workspace-tab"][data-tab-title="README.md"]'
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$=":README.md"]'
 - assert_text_equals:
     selector: '[data-testid="workspace-file-editor"] .cm-content'
     equals: QA_MIXED_CANVAS_DRAFT
@@ -277,6 +278,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-TAB-03]
     requirement: Workspace Split/Grid/Single retains one real PTY and the unsaved file.
     actions:
     - 15

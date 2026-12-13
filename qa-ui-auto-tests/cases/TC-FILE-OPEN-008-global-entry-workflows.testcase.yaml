@@ -2,7 +2,7 @@ id: TC-FILE-OPEN-008
 title: AI path chips, Git previews and real SFTP/terminal links use the shared open contract
 description: 'AC18/19/22. Real UI entries, not direct handlers: persisted assistant message input opens through an AI chip; a real/native
   Git worktree (controlled Git browser fixture) previews through its file context menu; actual POSIX SSH/SFTP delivers known bytes into
-  a controlled read-only temp. Modifier-clicking the SSH terminal path refuses local resolution. Browser local PTYs do not exist, so
+  a controlled read-only temp. The SSH path menu excludes local file actions. Browser local PTYs do not exist, so
   positive local-terminal opening remains native supplementary coverage rather than a simulated browser pass. No live AI provider generation
   is claimed.'
 modes:
@@ -108,20 +108,17 @@ steps:
     key: Enter
 - wait_for: '[data-testid="terminal-pane"][data-terminal-active="true"] .terminal-search-hit-active'
 - terminal_file_link:
+    action: context
     selector: '[data-testid="terminal-pane"][data-terminal-active="true"]'
-- assert_text:
-    selector: '[data-testid="status-bar"]'
-    contains: download it through SFTP
-- assert_visible: '[data-testid="terminal-pane"][data-terminal-active="true"]'
+- assert_visible: '[data-testid="terminal-context-sftp"]'
+- assert_count: {selector: '[data-testid="terminal-context-open-file"]', equal: 0}
 - assert_count:
     selector: '[data-testid="tab-item"][data-tab-type="file-viewer"]'
     equal: 0
-- press:
-    selector: '[data-testid="terminal-pane"][data-terminal-active="true"] input[placeholder="Find"]'
-    key: Escape
-- click: '[data-testid="titlebar-actions-more"]'
-- click: '[data-testid="attached-sftp-toggle"]'
+- click: '[data-testid="terminal-context-sftp"]'
 - wait_for: '[data-testid="sftp-browser"]'
+- assert_visible: '[data-testid="terminal-pane"][data-terminal-active="true"]'
+- assert_not_visible: '[data-testid="terminal-context-sftp"]'
 - click: '[data-testid="sftp-transfer-queue-close"]'
 - click: '[data-testid="sftp-remote-path-edit"]'
 - fill:
@@ -188,8 +185,7 @@ verification:
     - 26
     - 27
   - id: R2
-    requirement: Actual modifier-click on SSH terminal file path gives download-first guidance and never opens the local filesystem
-      copy.
+    requirement: Right-click on a remote path offers SFTP and no local file command.
     actions:
     - 29
     - 30
@@ -204,9 +200,9 @@ verification:
     - step: 36
       expectation: Shell independently printed the exact fixture remote path.
     - step: 42
-      expectation: Modifier-click refuses local interpretation and offers SFTP guidance.
+      expectation: The remote context menu includes SFTP.
     - step: 43
-      expectation: The remote terminal remains usable and visible.
+      expectation: No local file action is offered on the remote terminal.
     - step: 44
       expectation: SSH path click did not create another local viewer.
     results:
@@ -219,12 +215,14 @@ verification:
     requirement: SFTP opens a controlled read-only copy in Tao Notepad, shows exact remote bytes and cleans it after final close.
     actions:
     - 45
-    - 46
-    - 47
     - 50
     - 54
     - 60
     checkpoints:
+    - step: 46
+      expectation: SFTP opens from the terminal menu.
+    - step: 47
+      expectation: The remote terminal remains visible.
     - step: 56
       expectation: Viewer labels a read-only copy.
     - step: 57
@@ -238,6 +236,8 @@ verification:
     - step: 63
       expectation: Global entry lifecycle has no uncaught runtime error.
     results:
+    - 46
+    - 47
     - 56
     - 57
     - 58
