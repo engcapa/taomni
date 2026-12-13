@@ -68,6 +68,32 @@ describe("shared viewer lifecycle and close guard", () => {
     expect(useDocumentStore.getState().documents[path]).toBeUndefined();
     expect(localStorage.getItem("taomni.viewer.drafts.v1")).toContain("draft");
   });
+  it("keeps the viewer open when text is edited during a close save", async () => {
+    const markdown = { path: "/viewer.md", kind: "markdown" as const };
+    addViewerTab(markdown);
+    render(<><ViewerShell viewer={markdown} /><ViewerCloseDialog /></>);
+    await screen.findByTestId("viewer-status");
+    act(() => {
+      useDocumentStore.getState().edit(markdown.path, "first");
+      useAppStore.getState().removeTab("viewer");
+    });
+    let finish!: () => void;
+    vi.mocked(viewerWriteText).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ hash: "first", size: 5, mtime: 2 });
+    }));
+    fireEvent.click(screen.getByTestId("viewer-close-save"));
+    act(() => {
+      useDocumentStore.getState().edit(markdown.path, "newer");
+      finish();
+    });
+    expect(await screen.findByTestId("viewer-close-error")).toBeVisible();
+    expect(useAppStore.getState().tabs).toHaveLength(1);
+    expect(useDocumentStore.getState().documents[markdown.path]).toMatchObject({
+      dirty: true, content: "newer", savedContent: "first",
+    });
+    fireEvent.click(screen.getByTestId("viewer-close-save"));
+    await waitFor(() => expect(useAppStore.getState().tabs).toHaveLength(0));
+  });
   it("lets the Markdown viewer cancel or discard a close request", async () => {
     // Workspace canvas hides the Sessions host; the shared close dialog must
     // portal out of that ancestor so a workspace dirty close remains visible.

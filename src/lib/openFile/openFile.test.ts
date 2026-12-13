@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { consumeMarkdownJump, useMarkdownJump } from "../markdownLinks";
 import { openFile } from "./index";
 import { openPlatformCodeWorkspace } from "../openPlatformCodeWorkspace";
 import { useAppStore } from "../../stores/appStore";
@@ -21,6 +22,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("global open file routing", () => {
+  it("publishes a canonical heading before Explorer deactivates the link source", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    vi.mocked(explorerCanonicalPath).mockResolvedValue("/docs/actual.md");
+    let current = true;
+    const stop = useExplorerStore.subscribe((state) => {
+      if (state.activeTabId) current = false;
+    });
+    try {
+      await openFile("/docs/target.md", {
+        context: "markdown-link", mode: "taomni", stillCurrent: () => current,
+        location: { kind: "heading", fragment: "second" },
+      });
+      expect(current).toBe(false);
+      const jump = useMarkdownJump.getState().pending;
+      expect(jump).toMatchObject({ key: "/docs/actual.md", fragment: "second" });
+      expect(consumeMarkdownJump(jump!)).toBe(true);
+      await openFile("/docs/late.md", {
+        context: "markdown-link", mode: "taomni", stillCurrent: () => current,
+        location: { kind: "heading", fragment: "first" },
+      });
+      expect(useMarkdownJump.getState().pending).toBeUndefined();
+    } finally {
+      stop();
+    }
+  });
+
   it("deduplicates racing alias paths and activates the main viewer", async () => {
     vi.mocked(explorerCanonicalPath).mockResolvedValue("/real/document.md");
     const ids = await Promise.all([openFile({ path: "/alias/a.md" }, { context: "global" }), openFile({ path: "/real/document.md" }, { context: "mail" })]);

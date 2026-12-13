@@ -39,19 +39,39 @@ function CloseDecision({ request }: { request: ViewerCloseRequest }) {
     running.current = true;
     setPending(action);
     setError(null);
+    const initial = useDocumentStore.getState();
+    const changed = (path: string, completed = false) => {
+      const current = useDocumentStore.getState();
+      if (current.closeRequest !== request) return true;
+      const key = documentPathKey(path);
+      const draft = current.moduleDrafts[key];
+      if (draft || initial.moduleDrafts[key]) {
+        return draft !== initial.moduleDrafts[key] && (!completed || !!draft);
+      }
+      const doc = current.documents[key];
+      if (completed && action !== "draft") return !!doc?.dirty;
+      return doc?.revision !== initial.documents[key]?.revision;
+    };
+    const retry = () => setError(label(
+      "文档已更改，请检查后重试。",
+      "The document changed. Review the changes and try again.",
+    ));
     try {
       if (action === "draft") {
         if (!(await keepViewerDrafts(request.paths))) return;
       } else if (action === "discard") {
         for (const path of request.paths) {
+          if (changed(path)) return retry();
           const discarded = discardViewerChanges(path);
           if (discarded) await discarded;
         }
       } else {
         for (const path of request.paths) {
+          if (changed(path)) return retry();
           if (!(await saveViewerChanges(path, request))) return;
         }
       }
+      if (request.paths.some((path) => changed(path, true))) return retry();
       finish();
     } catch (failure) {
       const detail = String(failure);

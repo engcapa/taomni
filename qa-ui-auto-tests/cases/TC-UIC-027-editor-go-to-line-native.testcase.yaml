@@ -10,7 +10,7 @@ steps:
 - vault_first_run: qa-goto-line
 - seed_storage:
     key: taomni.recentWorkspaces.v1
-    value: '[{"id":"qa-line","name":"Go to line","roots":[{"id":"qa-line","name":"qa-line","path":"${fixture.workspace_root}","kind":"folder"}],"looseFiles":[],"lastActiveFile":{"kind":"root","rootId":"qa-line","path":"notes.txt"},"lastOpenedAt":1788566400000,"isGitRepo":false}]'
+    value: '[{"id":"qa-line","name":"Go to line","roots":[{"id":"qa-line","name":"qa-line","path":"${fixture.workspace_root}","kind":"folder"}],"looseFiles":[],"lastActiveFile":{"kind":"root","rootId":"qa-line","path":"notes.ts"},"lastOpenedAt":1788566400000,"isGitRepo":false}]'
 - reload_window: null
 - click: '[data-testid="tao-home-history"]'
 - click: '[data-testid="tao-home-history-tab-workspaces"]'

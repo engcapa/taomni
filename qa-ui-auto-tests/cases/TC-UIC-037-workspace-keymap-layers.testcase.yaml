@@ -10,7 +10,7 @@ steps:
 - vault_first_run: qa-keymap-layers
 - seed_storage:
     key: taomni.recentWorkspaces.v1
-    value: '[{"id":"qa-keymap","name":"qa-keymap","roots":[{"id":"qa-keymap","name":"qa-keymap","path":"${fixture.platform_workspace_root}","kind":"folder"}],"looseFiles":[],"lastActiveFile":{"kind":"root","rootId":"qa-keymap","path":"README.md"},"lastOpenedAt":1756500000000,"isGitRepo":false}]'
+    value: '[{"id":"qa-keymap","name":"qa-keymap","roots":[{"id":"qa-keymap","name":"qa-keymap","path":"${fixture.platform_workspace_root}","kind":"folder"}],"looseFiles":[],"lastActiveFile":{"kind":"root","rootId":"qa-keymap","path":"src/index.ts"},"lastOpenedAt":1756500000000,"isGitRepo":false}]'
 - reload_window: null
 - click: '[data-testid="tao-home-history"]'
 - click: '[data-testid="tao-home-history-tab-workspaces"]'

@@ -396,8 +396,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
             return { ...next, dirty: isDirty(next) };
           });
           get().flushDrafts();
-          // A saved buffer makes its periodic crash snapshot obsolete.
-          void getCoreNotepadBackupManager().pruneDoc(key).catch(() => {});
+          // A concurrent edit may already have its own recovery snapshot.
+          if (!get().documents[key]?.dirty) {
+            void getCoreNotepadBackupManager().pruneDoc(key).catch(() => {});
+          }
         } catch (error) {
           if (generations.get(key) === generation) {
             update(path, (document) => ({ ...document, saving: false, error: message(error) }));

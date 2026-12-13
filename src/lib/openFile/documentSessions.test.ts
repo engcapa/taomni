@@ -154,3 +154,44 @@ describe("DocumentSessionRegistry — TASK-03 contracts", () => {
     expect(registry.getByPath("/atlas/c.json")).toBe(s1);
   });
 });
+
+describe("closing the original document revision", () => {
+  it("requires a real save or recoverable draft before releasing a dirty writer", async () => {
+    const registry = new DocumentSessionRegistry();
+    const session = registry.claim({ path: "/a.md", editor: "markdown", dirty: true });
+    session.attachView({ viewId: "v", groupId: "g", writable: true });
+    expect(await session.save()).toMatchObject({ kind: "failed" });
+    expect(await session.close("v")).toMatchObject({ closed: false, reason: "failed" });
+    expect(session.getSnapshot()).toMatchObject({ dirty: true, viewCount: 1 });
+  });
+
+  it.each(["save", "discard", "keep-draft"] as const)("keeps edits received during %s", async (choice) => {
+    const registry = new DocumentSessionRegistry();
+    const pending = deferred<void>();
+    const entered = deferred<void>();
+    const wait = () => {
+      entered.resolve();
+      return pending.promise;
+    };
+    const session = registry.claim({
+      path: "/a.md", editor: "markdown", dirty: true, revision: 1,
+      hooks: {
+        onLastWriterClose: () => choice,
+        onSave: async () => {
+          await wait();
+          return { kind: "saved", revision: 1 };
+        },
+        onDiscard: wait,
+        onKeepDraft: wait,
+      },
+    });
+    session.attachView({ viewId: "v", groupId: "g", writable: true });
+    const closing = session.close("v");
+    await entered.promise;
+    session.markEdited();
+    pending.resolve();
+    expect(await closing).toMatchObject({ closed: false });
+    expect(session.getSnapshot()).toMatchObject({ revision: 2, dirty: true, viewCount: 1 });
+    expect(registry.get("/a.md")).toBe(session);
+  });
+});

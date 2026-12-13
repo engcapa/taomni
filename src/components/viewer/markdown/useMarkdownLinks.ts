@@ -10,7 +10,6 @@ import {
 } from "../../../lib/markdownLinks";
 import { openExternalUrl } from "../../../lib/sftp";
 import { viewerStat, type ViewerDocument } from "../../../lib/viewer";
-import { documentPathKey } from "../../../lib/openFile/pathIdentity";
 import type { MarkdownHeading } from "./markdownModel";
 
 export function useMarkdownLinks(
@@ -66,13 +65,12 @@ export function useMarkdownLinks(
       return;
     }
 
-    let key = doc.key;
     try {
       if (openOwned) {
         if (!parsed.isMarkdown) {
           throw new Error(label("无法在当前笔记中打开该文件", "Cannot open non-Markdown link in this note"));
         }
-        key = await openOwned(parsed.file);
+        const key = await openOwned(parsed.file);
         if (!current()) return;
         requestMarkdownJump(key, parsed.fragment, line);
         return;
@@ -86,18 +84,15 @@ export function useMarkdownLinks(
       const { openFile } = await import("../../../lib/openFile");
       if (!current()) return;
       const canonicalPath = stat.path || targetPath;
-      key = documentPathKey(canonicalPath);
-      const opened = await openFile(canonicalPath, {
+      await openFile(canonicalPath, {
         context: workspaceId ? "workspace-file" : "markdown-link",
         workspaceId,
         mode: "taomni",
+        location: line ? { kind: "text", line, column: 1 }
+          : parsed.isMarkdown ? { kind: "heading", fragment: parsed.fragment } : undefined,
         line: !parsed.isMarkdown ? line : undefined,
         stillCurrent: current,
       });
-      if (!opened || !current()) return;
-      if (parsed.isMarkdown) {
-        requestMarkdownJump(key, parsed.fragment, line);
-      }
     } catch (error) {
       if (!current()) return;
       throw error;

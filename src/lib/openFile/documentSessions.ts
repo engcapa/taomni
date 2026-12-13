@@ -215,6 +215,8 @@ class ManagedDocumentSession implements DocumentSession {
   private _saveQueue: Promise<unknown> = Promise.resolve();
   private _inFlightOriginalSave: { revision: number; promise: Promise<DocumentSaveResult> } | null = null;
   private _released = false;
+  private _pendingWrites = 0;
+  private _closing?: Promise<DocumentCloseResult>;
   private readonly _registry: DocumentSessionRegistry;
 
   constructor(registry: DocumentSessionRegistry, init: DocumentSessionInit) {
@@ -357,6 +359,10 @@ class ManagedDocumentSession implements DocumentSession {
     }
 
     const capturedRevision = this._revision;
+    const write = this._hooks.onSave;
+    const path = this._path;
+    const docKey = this._docKey;
+    this._pendingWrites += 1;
     const runSave = async (): Promise<DocumentSaveResult> => {
       if (kind === "original") {
         this._saving = true;
@@ -364,15 +370,15 @@ class ManagedDocumentSession implements DocumentSession {
         this.emit();
       }
       try {
-        const result: DocumentSaveResult = this._hooks.onSave
-          ? await this._hooks.onSave({
-              docKey: this._docKey,
-              path: this._path,
+        const result: DocumentSaveResult = write
+          ? await write({
+              docKey,
+              path,
               revision: capturedRevision,
               kind,
               targetPath,
             })
-          : { kind: "saved", revision: capturedRevision, path: targetPath ?? this._path };
+          : { kind: "failed", detail: "No save handler for this document" };
 
         if (kind === "original") {
           if (result.kind === "saved") {
@@ -398,6 +404,7 @@ class ManagedDocumentSession implements DocumentSession {
         }
         return { kind: "failed", detail };
       } finally {
+        this._pendingWrites -= 1;
         if (kind === "original") {
           this._saving = false;
           if (this._inFlightOriginalSave?.revision === capturedRevision) {
@@ -417,11 +424,14 @@ class ManagedDocumentSession implements DocumentSession {
   }
 
   async keepDraft(): Promise<void> {
-    await this._hooks.onKeepDraft?.(this.getSnapshot());
+    if (!this._hooks.onKeepDraft) throw new Error("No draft handler for this document");
+    await this._hooks.onKeepDraft(this.getSnapshot());
   }
 
   async discard(): Promise<void> {
-    await this._hooks.onDiscard?.(this.getSnapshot());
+    const snapshot = this.getSnapshot();
+    await this._hooks.onDiscard?.(snapshot);
+    if (snapshot.revision !== this._revision || snapshot.docKey !== this._docKey) return;
     this._dirty = false;
     this._savedRevision = this._revision;
     this._conflict = false;
@@ -429,7 +439,27 @@ class ManagedDocumentSession implements DocumentSession {
     this.emit();
   }
 
-  async close(viewId?: string): Promise<DocumentCloseResult> {
+  close(viewId?: string): Promise<DocumentCloseResult> {
+    if (this._closing) return Promise.resolve({ closed: false, released: false, reason: "cancelled" });
+    this._closing = this.closeView(viewId).catch((error): DocumentCloseResult => ({
+      closed: false, released: false, reason: "failed",
+      detail: error instanceof Error ? error.message : String(error),
+    })).finally(() => { this._closing = undefined; });
+    return this._closing;
+  }
+
+  private async closeView(viewId?: string): Promise<DocumentCloseResult> {
+    const snapshot = this.getSnapshot();
+    const targets = new Map(this._views);
+    const changed = () => snapshot.docKey !== this._docKey || snapshot.path !== this._path
+      || snapshot.revision !== this._revision || snapshot.editor !== this._editor
+      || targets.size !== this._views.size
+      || Array.from(targets).some(([key, value]) => this._views.get(key) !== value);
+    const stale: DocumentCloseResult = { closed: false, released: false, reason: "cancelled" };
+    if (this._pendingWrites > 0) {
+      await this._saveQueue;
+      if (changed() || this._pendingWrites > 0) return stale;
+    }
     if (viewId !== undefined && !this._views.has(viewId)) {
       return { closed: true, released: this._views.size === 0 };
     }
@@ -450,7 +480,7 @@ class ManagedDocumentSession implements DocumentSession {
       const decision: DocumentCloseDecision = this._hooks.onLastWriterClose
         ? await this._hooks.onLastWriterClose(this.getSnapshot())
         : "keep-draft";
-      if (decision === "cancel") {
+      if (changed() || this._pendingWrites > 0 || decision === "cancel") {
         return { closed: false, released: false, reason: "cancelled" };
       }
       if (decision === "save") {
@@ -463,11 +493,13 @@ class ManagedDocumentSession implements DocumentSession {
             detail: saved.kind === "cancelled" ? undefined : saved.detail,
           };
         }
+        if (this._dirty) return stale;
       } else if (decision === "keep-draft") {
         await this.keepDraft();
       } else if (decision === "discard") {
         await this.discard();
       }
+      if (changed() || this._pendingWrites > 0) return stale;
     }
 
     if (viewId !== undefined) {
@@ -495,13 +527,14 @@ class ManagedDocumentSession implements DocumentSession {
   }
 
   rekey(newPath: string, explicitNewDocKey?: string): { ok: true; docKey: string } | { ok: false; detail: string } {
+    if (this._pendingWrites > 0) return { ok: false, detail: "A write is still pending" };
     const nextKey = explicitNewDocKey ?? documentPathKey(newPath);
     if (nextKey !== this._docKey) {
       const conflict = this._registry.get(nextKey);
-      if (conflict && conflict !== this && conflict.getSnapshot().dirty) {
+      if (conflict && conflict !== this) {
         return {
           ok: false,
-          detail: "Target document already has unsaved changes in an open session",
+          detail: "Target document already has an open session",
         };
       }
       this._registry._rebindKey(this._docKey, nextKey, this);

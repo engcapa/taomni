@@ -1,3 +1,4 @@
+import { requestMarkdownJump } from "../markdownLinks";
 import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
@@ -203,6 +204,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
   const queueKey = scope;
   const previous = opening.get(queueKey) ?? Promise.resolve();
   const result = previous.catch(() => undefined).then(async () => {
+    if (options.stillCurrent?.() === false) return;
     if (options.workspaceId && !fromExplorer && !options.alternate && options.mode !== "system") {
       const targetWorkspace = useWorkspacePlatformStore.getState().getWorkspace(options.workspaceId);
       if (!targetWorkspace) {
@@ -220,6 +222,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
           workspaceInstanceId: workspaceEditorInstanceId(targetWorkspace),
           target: { kind: "absolute", path: input.path },
           origin: originFromOpenContext(options.context),
+          isCurrent: options.stillCurrent,
           editor: explicitEditor,
           groupId: options.groupId,
           split: options.split,
@@ -284,6 +287,13 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         readOnlyReason,
         source: input.source ?? "local",
       }, basename(path));
+    }
+    // Opening the next tab deactivates the link source synchronously. Publish
+    // its destination before activation so source cleanup cannot lose the jump.
+    if (kind === "markdown" && options.location && mode === "taomni") {
+      if (options.stillCurrent?.() === false) return;
+      if (options.location.kind === "heading") requestMarkdownJump(key, options.location.fragment);
+      if (options.location.kind === "text") requestMarkdownJump(key, "", options.location.line);
     }
     const explorerHost = options.host === "explorer" || (!options.workspaceId && useAppStore.getState().activeSideTab === "explorer");
     if (explorerHost && (mode !== "workspace" || !options.mode)) {
