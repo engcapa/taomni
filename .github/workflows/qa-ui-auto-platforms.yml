@@ -64,10 +64,6 @@ on:
         description: Run RDP Rust unit contracts (disable only when reusing matching prior unit evidence)
         type: boolean
         default: true
-      zmodem_fixture:
-        description: Run throttled ZMODEM over isolated loopback SSH on selected platforms
-        type: boolean
-        default: false
       exact_cases:
         description: Run only the listed case IDs and their dependencies for a manual selected run
         type: boolean
@@ -179,7 +175,7 @@ defaults:
 
 jobs:
   zmodem-platforms:
-    if: github.event_name == 'workflow_dispatch' && inputs.zmodem_fixture
+    if: github.event_name == 'workflow_dispatch' && (contains(inputs.case_ids, 'TC-105') || contains(inputs.case_ids, 'TC-EXPLORER-005'))
     runs-on: ubuntu-24.04
     outputs:
       platforms: ${{ steps.select.outputs.platforms }}
