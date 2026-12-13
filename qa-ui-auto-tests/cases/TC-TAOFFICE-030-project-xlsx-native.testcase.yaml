@@ -47,19 +47,12 @@ steps:
 - wait_for:
     selector: '[data-testid="module-action-disable-taoffice-project"]'
     timeout_sec: 20
-- click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
-- press:
-    selector: '[data-testid="explorer-tab"][data-active="true"]'
-    key: Control+l
-    macos_key: Meta+l
-- fill:
-    selector: '[data-testid="explorer-address"]'
-    value: ${fixture.file_open_root}
-- press:
-    selector: '[data-testid="explorer-address"]'
-    key: Enter
-- dblclick: '[data-testid="explorer-file-row"][data-name="shift-plan.mppx"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-project"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="taoffice-project"]'
+- assert_visible: '[data-testid="taoffice-open-file"]'
+- native_file_dialog: {kind: open, action: choose, trigger: '[data-testid="taoffice-open-file"]', path: '${fixture.file_open_root}/shift-plan.mppx'}
+- wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="shift-plan.mppx"]'
 - wait_for:
     selector: '[data-testid="taoffice-project-schedule"]'
     timeout_sec: 20

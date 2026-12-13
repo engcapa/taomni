@@ -300,7 +300,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
             ensureCurrent();
             const observed = await readModuleDocument(path, slug, version, maxBytes);
             ensureCurrent();
-            await openReadOnlyDocument(name, new Uint8Array(await observed.arrayBuffer()), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
+            await openReadOnlyDocument(currentViewer.current, name, new Uint8Array(await observed.arrayBuffer()), label("磁盘版本，只读", "Disk version, read only"), ensureCurrent);
           }),
           revealSaveConflict: conflictWorkspace && (() => {
             if (activePane.current) return;
@@ -479,7 +479,7 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
       }}
       preserveEdits={preserveEdits} saveCopy={input.document.saveCopy}
       reload={() => { setRecovery(undefined); reload((value) => value + 1); }}
-      openReadOnly={async (blob) => openReadOnlyDocument(name, new Uint8Array(await blob.arrayBuffer()),
+      openReadOnly={async (blob) => openReadOnlyDocument(currentViewer.current, name, new Uint8Array(await blob.arrayBuffer()),
         label("草稿，只读", "Draft, read only"))}
       resume={(blob, recovered) => {
         setInput((current) => current && { document: {
@@ -524,12 +524,21 @@ export function ModuleDocumentPane({ viewer, active, visible, pdfSurface, worksp
   </section>;
 }
 
-async function openReadOnlyDocument(name: string, bytes: Uint8Array, reason: string, ensureCurrent?: () => void) {
+async function openReadOnlyDocument(owner: FileViewerTabInfo, name: string, bytes: Uint8Array, reason: string, ensureCurrent?: () => void) {
+  const explorerOwner = useExplorerStore.getState().tabs.find(
+    (tab) => !tab.fileWorkspace && tab.fileViewer === owner,
+  );
   const temp = await viewerCreateTemp(name, bytes);
   try {
     ensureCurrent?.();
     const opened = await openFile({ path: temp.path, source: "remote-temp", readOnlyReason: reason },
-      { context: "document-recovery-preview", mode: "taomni" });
+      {
+        context: "document-recovery-preview", mode: "taomni",
+        host: explorerOwner ? "explorer" : undefined,
+        stillCurrent: explorerOwner ? () => useExplorerStore.getState().tabs.some(
+          (tab) => tab.id === explorerOwner.id && tab.fileViewer === owner,
+        ) : undefined,
+      });
     if (!opened) await viewerReleaseTemp(temp.path);
   } catch (failure) {
     await viewerReleaseTemp(temp.path).catch(() => {});

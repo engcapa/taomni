@@ -56,7 +56,7 @@ steps:
 - assert_visible: '[data-testid="sidebar-tool-taoffice-image"]'
 - click: '[data-testid="sidebar-tool-taoffice-image"]'
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
-- click: '[data-testid="side-tab-tools"]'
+- assert_visible: '[data-testid="sidebar-tool-taoffice-video"]'
 - click: '[data-testid="sidebar-tool-taoffice-video"]'
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-video"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - click: '[data-testid="side-tab-explorer"]'
@@ -67,10 +67,10 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - click: '[data-testid="explorer-cmd-open-with"]'
 - click: '[data-testid="file-open-with-taomni"]'
-- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
+- assert_visible: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: File open original}
-- assert_not_visible: '[data-testid="explorer-platform-view"]'
-- click: '[data-testid="side-tab-explorer"]'
+- assert_not_visible: '[data-testid="document-workspace"][data-workspace="notepad"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - click: '[data-testid="explorer-file-row"][data-name="recovery.txt"]'
 - click: '[data-testid="explorer-cmd-open-with"]'
 - press: {selector: '[data-testid="file-open-with-taomni"]', key: Enter}
@@ -80,7 +80,7 @@ steps:
 - click: '[data-testid="taoffice-workspace-visio"]'
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 0}
-- click: '[data-testid="side-tab-notepad"]'
+- click: '[data-testid="side-tab-explorer"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: Recovery disk original}
 - click: '[data-testid="file-viewer"][data-active="true"] [data-testid="notepad-main-menu"]'
 - click: '[data-testid="notepad-menu-file"]'
@@ -189,8 +189,8 @@ verification:
     - {step: 8, expectation: The drawer button reports its menu expanded.}
     - {step: 11, expectation: Escape restores focus to TaOffice.}
     - {step: 61, expectation: Open with loads the selected file in Tao Notepad.}
-    - {step: 68, expectation: Both documents belong to Tao Notepad.}
-    - {step: 74, expectation: Returning to Tao Notepad restores the last active document.}
+    - {step: 68, expectation: Both Explorer tabs host Tao Notepad documents.}
+    - {step: 74, expectation: Returning to Explorer restores the last active document.}
     - {step: 80, expectation: The File menu opens notes.txt in the active Notepad editor.}
     results: [8, 11, 61, 68, 74, 80]
   - id: office-toolbar-file-picker

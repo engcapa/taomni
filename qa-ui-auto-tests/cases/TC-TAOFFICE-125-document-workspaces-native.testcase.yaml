@@ -56,7 +56,7 @@ steps:
 - assert_visible: '[data-testid="sidebar-tool-taoffice-image"]'
 - click: '[data-testid="sidebar-tool-taoffice-image"]'
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
-- click: '[data-testid="side-tab-tools"]'
+- assert_visible: '[data-testid="sidebar-tool-taoffice-video"]'
 - click: '[data-testid="sidebar-tool-taoffice-video"]'
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-video"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - click: '[data-testid="side-tab-explorer"]'
@@ -67,10 +67,10 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="notes.txt"]'
 - click: '[data-testid="explorer-cmd-open-with"]'
 - click: '[data-testid="file-open-with-taomni"]'
-- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"]'
+- assert_visible: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-active="true"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: File open original}
-- assert_not_visible: '[data-testid="explorer-platform-view"]'
-- click: '[data-testid="side-tab-explorer"]'
+- assert_not_visible: '[data-testid="document-workspace"][data-workspace="notepad"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - click: '[data-testid="explorer-file-row"][data-name="recovery.txt"]'
 - click: '[data-testid="explorer-cmd-open-with"]'
 - press: {selector: '[data-testid="file-open-with-taomni"]', key: Enter}
@@ -80,7 +80,7 @@ steps:
 - click: '[data-testid="taoffice-workspace-visio"]'
 - assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"] [data-testid="taoffice-workspace-toolbar"] [data-testid="taoffice-open-file"][aria-label="Open file"]:enabled'
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 0}
-- click: '[data-testid="side-tab-notepad"]'
+- click: '[data-testid="side-tab-explorer"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: Recovery disk original}
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
@@ -137,7 +137,7 @@ steps:
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-title="planning-notes.docx"]'
 - assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="planning-notes.docx"]'
-- click: '[data-testid="side-tab-notepad"]'
+- click: '[data-testid="side-tab-explorer"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] .cm-content', contains: Recovery disk original}
 - assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 2}
 - click: '[data-testid="side-tab-taoffice"]'
@@ -156,8 +156,8 @@ verification:
     - {step: 8, expectation: The drawer button reports its menu expanded.}
     - {step: 11, expectation: Escape restores focus to TaOffice.}
     - {step: 61, expectation: Open with loads the selected file in Tao Notepad.}
-    - {step: 68, expectation: Both documents belong to Tao Notepad.}
-    - {step: 74, expectation: Returning to Tao Notepad restores the last active document.}
+    - {step: 68, expectation: Both Explorer tabs host Tao Notepad documents.}
+    - {step: 74, expectation: Returning to Explorer restores the last active document.}
     results: [8, 11, 61, 68, 74]
   - id: office-toolbar-file-picker
     ui_standard: [UI-BTN-03, UI-FOC-02, UI-TIP-02]
@@ -187,8 +187,8 @@ verification:
     - {step: 114, expectation: The second Word document opens in its own tab.}
     - {step: 116, expectation: Both Word documents remain available.}
     - {step: 118, expectation: Selecting the first tab makes its document active.}
-    - {step: 120, expectation: The Notepad pane retains the active recovery document.}
-    - {step: 121, expectation: Both Notepad files remain in that workspace.}
+    - {step: 120, expectation: The Explorer Notepad pane retains the active recovery document.}
+    - {step: 121, expectation: Explorer retains both Notepad files.}
     - {step: 125, expectation: The restored Word workspace paints its selected first document.}
     results: [114, 116, 118, 120, 121, 125]
   visual:

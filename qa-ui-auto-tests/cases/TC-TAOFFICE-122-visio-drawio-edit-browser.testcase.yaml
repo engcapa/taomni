@@ -23,8 +23,8 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-editable.drawio"]'
 - wait_for: {selector: '[data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
-- assert_visible: '[data-testid="document-workspace"][data-workspace="taoffice-visio"]'
-- assert_not_visible: '[data-testid="explorer-platform-view"]'
+- assert_visible: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-module="taoffice-visio"][data-active="true"]'
+- assert_not_visible: '[data-testid="explorer-tab"][data-active="true"]'
 - assert_solid_text_contrast: {selector: '[data-testid="taoffice-drawio-save"]', minimum: 4.5, composite_ancestors: true}
 - wait_for: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> .geSidebarContainer input'
 - dblclick: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Routing intake"'
@@ -92,10 +92,10 @@ steps:
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
 - wait_for: {selector: '[data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> button.taoffice-diagram-menu[aria-label="Main menu"]', timeout_sec: 45}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-damaged.drawio"]'
 - assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-visio-error"]', contains: Could not read this draw.io diagram}
-- click: '[data-testid="side-tab-explorer"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="visio-conflict.drawio"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-editor"][data-ready="true"]', timeout_sec: 45}
 - dblclick: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-drawio-canvas"] >> internal:control=enter-frame >> text="Routing intake"'

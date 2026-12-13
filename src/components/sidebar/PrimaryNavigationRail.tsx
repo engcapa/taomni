@@ -10,6 +10,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
+import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useMainRailHostStore } from "../../stores/mainRailHostStore";
 import { ContextMenu } from "../ContextMenu";
 import { ScreenshotMenuButton } from "../screenshot/ScreenshotMenuButton";
@@ -98,6 +99,16 @@ export function PrimaryNavigationRail({
       setActiveSideTab(mode);
       setSidebarCollapsed(true);
       return;
+    }
+    if (mode === "workspaces" && activeSideTab !== mode) {
+      const store = useWorkspacePlatformStore.getState();
+      const workspace = store.getWorkspace();
+      // With no project or documents, the Project panel is the entry point
+      // for adding the first root. Keep populated workspaces on their last tool.
+      if (workspace && !workspace.rootFolders.length && workspace.activeLeftToolWindow === "sessions"
+        && workspace.openTabs.every((tab) => tab.kind === "code")) {
+        store.setActiveLeftToolWindow(workspace.id, "project");
+      }
     }
     if (clickCount > 1) {
       setSidebarCollapsed(true);

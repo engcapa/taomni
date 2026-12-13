@@ -20,7 +20,7 @@ steps:
 - dblclick: '[data-testid="explorer-file-row"][data-name="transparent.png"]'
 - wait_for: '[data-testid="image-render"][data-image-ready="true"]'
 - press: {selector: '[data-testid="image-edit-taoffice"]', key: Enter}
-- wait_for: '[data-testid="document-workspace"][data-workspace="taoffice-image"] [data-testid="taoffice-raster-size"][data-width="10"][data-height="8"]'
+- wait_for: '[data-testid="explorer-platform-view"] [data-testid="file-viewer"][data-module="taoffice-image"][data-active="true"] [data-testid="taoffice-raster-size"][data-width="10"][data-height="8"]'
 - press: {selector: '[data-testid="taoffice-image-rotate-right"]', key: Space}
 - wait_for: '[data-testid="taoffice-raster-size"][data-width="8"][data-height="10"]'
 - press: {selector: '[data-testid="taoffice-image-crop"]', key: Enter}
