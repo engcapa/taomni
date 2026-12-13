@@ -42,6 +42,8 @@ steps:
 - press: *next_control
 - press: *next_control
 - press: *next_control
+- press: {key: Shift+Tab, delay_ms: 50}
+- press: *next_control
 - press: Space
 - assert_gridcraft_cell: {cell: A2, sheet: Totals, text: '键盘'}
 - screenshot: excel-find-replace.png
@@ -81,18 +83,18 @@ verification:
   - id: excel-replace-ime-history-and-copy
     ui_standard: [UI-INP-06, UI-FOC-02, UI-KEY-02, UI-PAT-05, UI-DLG-04, UI-DLG-06]
     requirement: Replace accepts Chinese IME text via Tab into Replace with, executes Replace All by keyboard, supports Undo/Redo, and exports an independent XLSX copy containing the Chinese replacement while preserving quarterly.xlsx.
-    actions: [23, 25, 26, 27, 29, 30, 31, 32, 33, 36, 39, 42, 44]
-    results: [24, 28, 34, 38, 40, 43, 45, 46, 48]
+    actions: [23, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 38, 41, 44, 46]
+    results: [24, 28, 36, 40, 42, 45, 47, 48, 50]
     checkpoints:
     - {step: 24, expectation: Platform Replace shortcut opens the Replace tab.}
     - {step: 28, expectation: Tab focuses Replace with and commits Chinese IME text 键盘.}
-    - {step: 34, expectation: Pressing Space on Replace All updates A2 to 键盘.}
-    - {step: 38, expectation: Escape closes Replace and keeps focus on the GridCraft frame.}
-    - {step: 40, expectation: Undo restores Keyboard in A2.}
-    - {step: 43, expectation: Redo restores 键盘 in A2.}
-    - {step: 45, expectation: Close dialog focuses Cancel.}
-    - {step: 46, expectation: Downloaded copy stores 键盘 in sharedStrings.xml.}
-    - {step: 48, expectation: Original quarterly.xlsx bytes remain intact.}
+    - {step: 36, expectation: Pressing Space on Replace All updates A2 to 键盘.}
+    - {step: 40, expectation: Escape closes Replace and keeps focus on the GridCraft frame.}
+    - {step: 42, expectation: Undo restores Keyboard in A2.}
+    - {step: 45, expectation: Redo restores 键盘 in A2.}
+    - {step: 47, expectation: Close dialog focuses Cancel.}
+    - {step: 48, expectation: Downloaded copy stores 键盘 in sharedStrings.xml.}
+    - {step: 50, expectation: Original quarterly.xlsx bytes remain intact.}
   visual:
   - {check: "GridCraft Find and Replace dialog and updated sheet", method: automated, reason: "Screenshot captures the Replace dialog after replacing Keyboard with 键盘."}
   native:

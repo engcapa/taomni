@@ -500,6 +500,44 @@ index 0148442..d68b4a4 100644
      section(ui, lang, "Properties");
      egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
          ui.label(RichText::new(lang.tr("Location")).color(t.text_dim));
+diff --git a/crates/ui-egui/src/dialogs/find.rs b/crates/ui-egui/src/dialogs/find.rs
+index 9d67aea..4433f0e 100644
+--- a/crates/ui-egui/src/dialogs/find.rs
++++ b/crates/ui-egui/src/dialogs/find.rs
+@@ -5,6 +5,10 @@ use super::{Dialog, Json, Key, SheetApp, json};
+ 
+ /// Draws the Find/Replace form with case, whole-cell and workbook options, requests field focus once, and runs find/replace with the current parameters.
+ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
++    let traverse = app.message.is_none() && ui.input(|i| {
++        i.key_pressed(Key::Tab) && (!i.modifiers.any() || i.modifiers.shift_only())
++    });
++    let start = ui.memory(|m| m.focus_candidates().len());
+     // The dialog stays open over the sheet, so Undo and Redo reach the workbook (a Replace All
+     // is undone without closing it first); inside a text box they edit the typed text instead.
+     // A modal message blocks workbook shortcuts; otherwise use the grid's own shortcut table.
+@@ -124,6 +128,22 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+             }
+         });
+     }
++    // The sheet remains interactive behind Find. Keep Tab within its controls
++    // when leaving a text field, including the WebView's IME focus handoff.
++    if traverse {
++        let layer = ui.layer_id();
++        let backwards = ui.input(|i| i.modifiers.shift);
++        ui.memory_mut(|m| {
++            let order: Vec<_> = m.focus_candidates().iter().skip(start)
++                .filter(|widget| widget.layer == layer)
++                .map(|widget| widget.id)
++                .collect();
++            if let Some(index) = order.iter().position(|&id| m.had_focus_last_frame(id)) {
++                let step = if backwards { order.len() - 1 } else { 1 };
++                m.request_focus(order[(index + step) % order.len()]);
++            }
++        });
++    }
+ }
+ 
+ /// What the Go To dialog lists: the named ranges of every sheet, then the references gone to
 diff --git a/crates/ui-egui/src/fonts.rs b/crates/ui-egui/src/fonts.rs
 index 9c083bc..4b0936c 100644
 --- a/crates/ui-egui/src/fonts.rs

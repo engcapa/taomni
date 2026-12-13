@@ -36,10 +36,14 @@ steps:
 - craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+h], macos_keys: [Meta+Shift+h]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: Keyboard
 - craft_canvas_keys: {keys: [Tab]}
+- craft_canvas_keys: {keys: [Control+a], macos_keys: [Meta+a]}
 - craft_canvas_paste: '键盘'
-- craft_canvas_keys: {keys: [Tab, Tab, Tab, Tab, Space, Escape]}
+- craft_canvas_keys: {keys: [Tab, Tab, Tab, Tab, Shift+Tab, Tab, Space]}
+- screenshot: excel-replace-all-native.png
+- craft_canvas_keys: {keys: [Escape]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
@@ -70,21 +74,21 @@ verification:
   - id: native-excel-find-replace-roundtrip
     ui_standard: [UI-BTN-03, UI-INP-03, UI-INP-06, UI-FOC-02, UI-KEY-01, UI-KEY-02, UI-PAT-05, UI-PAT-15, UI-DLG-04]
     requirement: Signed native GridCraft opens Find and dismisses on Escape, opens Replace, replaces Keyboard with pasted Chinese text by keyboard with Undo/Redo, saves an independent copy containing 键盘 while preserving quarterly.xlsx, and reopens cleanly.
-    actions: [23, 24, 26, 28, 30, 31, 32, 35, 37, 40, 41, 45, 49]
-    results: [22, 27, 33, 34, 36, 38, 39, 42, 43, 44, 50, 51]
+    actions: [23, 24, 26, 28, 32, 33, 34, 36, 39, 41, 44, 45, 49, 53]
+    results: [22, 27, 37, 38, 40, 42, 43, 46, 47, 48, 54, 55]
     checkpoints:
     - {step: 22, expectation: Opening quarterly.xlsx displays copy-only protection.}
     - {step: 27, expectation: Escape closes Find and keeps focus on the GridCraft frame.}
-    - {step: 33, expectation: Keyboard Replace All marks the workbook dirty.}
-    - {step: 34, expectation: Escape closes Replace while keeping focus on the GridCraft frame.}
-    - {step: 36, expectation: Undo restores the clean workbook state.}
-    - {step: 38, expectation: Redo reapplies the replacement.}
-    - {step: 39, expectation: Original quarterly.xlsx remains untouched before Save.}
-    - {step: 42, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
-    - {step: 43, expectation: Independent OOXML readback confirms 键盘 in xl/sharedStrings.xml.}
-    - {step: 44, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
-    - {step: 50, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
-    - {step: 51, expectation: Reopened canvas displays 键盘.}
+    - {step: 37, expectation: Keyboard Replace All marks the workbook dirty.}
+    - {step: 38, expectation: Escape closes Replace while keeping focus on the GridCraft frame.}
+    - {step: 40, expectation: Undo restores the clean workbook state.}
+    - {step: 42, expectation: Redo reapplies the replacement.}
+    - {step: 43, expectation: Original quarterly.xlsx remains untouched before Save.}
+    - {step: 46, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
+    - {step: 47, expectation: Independent OOXML readback confirms 键盘 in xl/sharedStrings.xml.}
+    - {step: 48, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
+    - {step: 54, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
+    - {step: 55, expectation: Reopened canvas displays 键盘.}
   visual:
   - {check: "Reopened replaced workbook with CJK cell text", method: automated, reason: "Chinese OCR artifact verifies 键盘 renders cleanly after reopen."}
   native:
