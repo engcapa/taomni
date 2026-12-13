@@ -46,10 +46,10 @@ it("uses only distinct PDF basenames for split and extract downloads and rejects
 it("forwards distinct pdfExportName metadata in native x-document-copy headers", async () => {
   tauriRuntimeRef.current = true;
   const bytes = Uint8Array.of(37, 80, 68, 70, 45);
-  await saveModuleDocumentCopy("/work/report.pdf", "report.pdf", "taoffice-pdf", "0.3.45", bytes, {
+  await saveModuleDocumentCopy("/work/report.pdf", "report.pdf", "taoffice-pdf", "0.3.46", bytes, {
     pdfExportName: "report (page 1).pdf",
   });
-  await saveModuleDocumentCopy("/work/report.pdf", "report.pdf", "taoffice-pdf", "0.3.45", bytes, {
+  await saveModuleDocumentCopy("/work/report.pdf", "report.pdf", "taoffice-pdf", "0.3.46", bytes, {
     pdfExportName: "report (page 2).pdf",
   });
 

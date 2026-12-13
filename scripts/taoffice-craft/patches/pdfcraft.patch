@@ -1265,14 +1265,43 @@ index 45b2f02..76f9c78 100644
          if *self.window_menu_bar != bar {
              *self.window_menu_bar = bar;
 diff --git a/crates/ui-egui/src/workflows/files.rs b/crates/ui-egui/src/workflows/files.rs
-index d13c4ac..a93a6c3 100644
+index d13c4ac..59747e2 100644
 --- a/crates/ui-egui/src/workflows/files.rs
 +++ b/crates/ui-egui/src/workflows/files.rs
-@@ -537,10 +537,19 @@ impl PdfCraftApp {
-             };
+@@ -523,24 +523,34 @@ impl PdfCraftApp {
+             // the user chooses the folder, and only if they are still what was written: the
+             // document must be unedited since (page numbers shift, and edits to those pages
+             // aren't in the files) and still the active one (deleting edits the active document).
+-            let generation = self.session.get(id).map(|d| d.edit_generation());
+-            let delete = move |app: &mut Self, ctx: &egui::Context| {
+-                if !opts.delete {
+-                    return;
+-                }
+-                let unchanged = app.session.get(id).map(|d| d.edit_generation()) == generation;
+-                if unchanged && app.active_ids().map(|(_, active)| active) == Some(id) {
+-                    app.apply_edit(ctx, pdfcraft_engine::Edit::DeletePages { pages: doomed });
+-                } else {
+-                    app.notify_tr("The pages were extracted but not deleted, because the document changed while you were choosing a folder.");
+-                }
+-            };
              #[cfg(not(target_arch = "wasm32"))]
-             self.write_files_then(named, tl!("Choose a folder for the extracted pages"), delete);
+-            self.write_files_then(named, tl!("Choose a folder for the extracted pages"), delete);
 -            // The web has no folder to ask for: the files download now, and the pages go with them.
++            {
++                let generation = self.session.get(id).map(|d| d.edit_generation());
++                let delete = move |app: &mut Self, ctx: &egui::Context| {
++                    if !opts.delete {
++                        return;
++                    }
++                    let unchanged = app.session.get(id).map(|d| d.edit_generation()) == generation;
++                    if unchanged && app.active_ids().map(|(_, active)| active) == Some(id) {
++                        app.apply_edit(ctx, pdfcraft_engine::Edit::DeletePages { pages: doomed });
++                    } else {
++                        app.notify_tr("The pages were extracted but not deleted, because the document changed while you were choosing a folder.");
++                    }
++                };
++                self.write_files_then(named, tl!("Choose a folder for the extracted pages"), delete);
++            }
              #[cfg(target_arch = "wasm32")]
 -            if self.download_files(&named) {
 -                delete(self, ctx);
@@ -1283,7 +1312,6 @@ index d13c4ac..a93a6c3 100644
 +            // Browser downloads cannot prove disk persistence; allow pure export without auto-deleting source pages.
 +            #[cfg(target_arch = "wasm32")]
 +            {
-+                let _ = delete;
 +                let _ = self.download_files(&named);
 +                if opts.delete {
 +                    self.notify_tr("The pages were exported, but automatic page deletion requires confirmed host file saving.");
@@ -1291,7 +1319,7 @@ index d13c4ac..a93a6c3 100644
              }
              return;
          }
-@@ -553,6 +562,21 @@ impl PdfCraftApp {
+@@ -553,6 +563,21 @@ impl PdfCraftApp {
                  };
                  // Save As offers the tab's name, so a name typed in the dialog is kept.
                  let name = if renamed { format!("{base}.pdf") } else { format!("{stem} (extract).pdf") };
@@ -1313,7 +1341,7 @@ index d13c4ac..a93a6c3 100644
                  self.open_created(&name, bytes, &message)
              }
              Err(e) => {
-@@ -612,6 +636,48 @@ impl PdfCraftApp {
+@@ -612,6 +637,48 @@ impl PdfCraftApp {
          }
      }
  
@@ -1362,7 +1390,7 @@ index d13c4ac..a93a6c3 100644
      /// The web's [`Self::write_files`]: there is no folder to ask for, so each file is a download.
      /// Returns `true` once every file is handed over.
      #[cfg(target_arch = "wasm32")]
-@@ -703,6 +769,11 @@ impl PdfCraftApp {
+@@ -703,6 +770,11 @@ impl PdfCraftApp {
                  (unique, bytes)
              })
              .collect();
