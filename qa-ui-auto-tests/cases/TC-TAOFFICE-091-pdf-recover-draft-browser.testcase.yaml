@@ -26,8 +26,8 @@ steps:
 - wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - click_pdfcraft_page: {page: 1, x: 0.37, y: 0.4}
 - wait: 1
-- press: Mod+a
-- press: Backspace
+- press: {key: Mod+a, delay_ms: 150}
+- press: {key: Backspace, delay_ms: 200}
 - type: {text: Contact from draft, delay_ms: 60}
 - press: Enter
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
