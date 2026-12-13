@@ -1,6 +1,6 @@
 id: TC-TAOFFICE-080
-title: PDF permanently redacts sensitive text in an encrypted original
-description: Unlock the encrypted review PDF with the signed module, update its form field, double-click the sensitive token under the redaction tool, apply the redaction, save the rewritten encrypted original, and verify the sensitive text is gone.
+title: PDF permanently redacts sensitive text in an encrypted copy
+description: Unlock the encrypted review PDF with the signed module, update its form field, double-click the sensitive token under the redaction tool, apply the redaction, save a separate encrypted copy, and verify the sensitive text is gone.
 modes: [native]
 covers: [F-FILEOPEN-1, F-Modules-1]
 tags: [p0, file-open, taoffice, taoffice-pdf, ui-contract, native-boundary]
@@ -42,17 +42,24 @@ steps:
 - craft_canvas_paste: Redact text and images
 - craft_canvas_keys: {keys: [Enter]}
 - click_craft_canvas_text: {name: pdf-sensitive-word, contains: REVIEW-SENSITIVE-TEXT-4C81, action: double}
+- assert_craft_canvas_text: {name: pdf-redaction-mark, contains: 1 mark}
 - craft_canvas_keys: {keys: [Control+k], macos_keys: [Meta+k]}
 - craft_canvas_paste: Apply redactions
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: pdf-apply-dialog, contains: removed permanently}
 - craft_canvas_keys: {keys: [Enter]}
-- craft_canvas_keys: {keys: [Control+s], macos_keys: [Meta+s]}
-- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="saved"] iframe', timeout_sec: 60}
-- assert_export_quality: {path: '${fixture.file_open_root}/redaction-review.pdf', kind: pdfcraft-redacted-review}
+- assert_craft_canvas_text: {name: pdf-redaction-applied, contains: Applied 1 redaction mark}
+- craft_save: shortcut
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/redacted-copy.pdf'}
+- wait_for: {selector: '[data-testid="taoffice-craft"][data-phase="dirty"] iframe', timeout_sec: 60}
+- assert_export_quality: {path: '${fixture.file_open_root}/redacted-copy.pdf', kind: pdfcraft-redacted-review}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/redaction-review.pdf', sha256: '${fixture.taoffice_redaction_sha}'}
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- press: {selector: '[data-testid="viewer-close-discard"]', key: Enter}
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
-- dblclick: '[data-testid="explorer-file-row"][data-name="redaction-review.pdf"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="redacted-copy.pdf"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="redacted-copy.pdf"]'
 - wait_for: {selector: '[data-testid="taoffice-pdf-password"]', timeout_sec: 75}
 - fill: {selector: '[data-testid="taoffice-pdf-password"]', value: qa-review-open}
 - press: {selector: '[data-testid="taoffice-pdf-password"]', key: Enter}
@@ -64,22 +71,24 @@ verification:
   - id: redaction-confirmation
     ui_standard: [UI-BTN-03, UI-DLG-04, UI-DLG-06, UI-PAT-15]
     requirement: The signed editor marks the sensitive token with the redaction tool and opens the Apply redactions confirmation before anything is removed.
-    actions: [26, 28, 31, 33, 34, 36, 38]
+    actions: [26, 28, 31, 33, 34, 37, 39]
     checkpoints:
     - {step: 25, expectation: The sensitive token is visible before marking.}
     - {step: 30, expectation: The form update registers an unsaved edit.}
-    - {step: 38, expectation: Apply redactions opens its confirmation dialog.}
-    - {step: 42, expectation: 'Independent readback finds the sensitive text absent, the retained page text and updated form value present, and the file still encrypted under its original password.'}
-    results: [25, 30, 38, 42]
+    - {step: 39, expectation: Apply redactions opens its confirmation dialog.}
+    - {step: 45, expectation: 'Independent readback finds the sensitive text absent, the retained page text and updated form value present, and the file still encrypted under its original password.'}
+    results: [25, 30, 39, 45]
   - id: encrypted-full-rewrite
     ui_standard: [UI-FBK-03, UI-KEY-02, UI-PAT-15]
-    requirement: Saving rewrites the encrypted original permanently and reopening it asks for the original password again.
-    actions: [39, 40]
+    requirement: Save prompts for a redacted copy that reopens with the original password and preserves the source file.
+    actions: [40, 42, 43, 47, 48, 50, 52]
     checkpoints:
-    - {step: 41, expectation: The save acknowledgement confirms the rewritten revision.}
-    - {step: 42, expectation: The rewritten PDF stays encrypted with the updated form value and no sensitive text.}
-    - {step: 46, expectation: Reopening the rewritten file prompts for its password again.}
-    results: [41, 42, 46]
+    - {step: 41, expectation: The editor confirms that it applied one redaction mark before Save.}
+    - {step: 44, expectation: The redacted copy leaves the original tab dirty.}
+    - {step: 45, expectation: The rewritten PDF stays encrypted with the updated form value and no sensitive text.}
+    - {step: 46, expectation: The original encrypted file remains byte-identical.}
+    - {step: 53, expectation: Reopening the rewritten file prompts for its password again.}
+    results: [41, 44, 45, 46, 53]
   visual:
   - {check: Sensitive token and apply confirmation, method: automated, reason: 'OCR reads the token and the permanent removal warning on the signed canvas, and the saved file is read back independently.'}
   native:

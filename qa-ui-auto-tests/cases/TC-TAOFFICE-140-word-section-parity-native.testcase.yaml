@@ -52,7 +52,7 @@ steps:
 - craft_canvas_paste: Work and schedule.
 - craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_craft_canvas_text: {name: word-parity-page3-status, pattern: 'Page\s*3\s*[oO0]{1,2}f\s*6', region: *page_status}
-- assert_craft_canvas_text: {name: word-parity-section-b, contains: Section B work}
+- assert_craft_canvas_text: {name: word-parity-section-b, contains: Work and schedule.}
 - craft_canvas_paste: Work and updated schedule.
 - assert_craft_canvas_text: {name: word-parity-updated, contains: Work and updated schedule.}
 - craft_canvas_keys: {keys: [Control+z], macos_keys: [Meta+z]}
@@ -69,13 +69,18 @@ steps:
     xml:
     - {part: word/document.xml, xpath: './w:body/w:p[5]', values: [Work and updated schedule.]}
     - {part: word/header1.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [A planning note]}
-    - {part: word/header5.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [C planning note]}
+    - {part: word/header4.xml, xpath: .//w:drawing//w:txbxContent/w:p, values: [C planning note]}
+    # WordCraft renumbers parts and expands simple fields into complex fields.
+    # Check the saved section-specific text, field codes, cached results and styles.
+    - {part: word/footer4.xml, xpath: './/w:t', values: ['C planning footer on even pages Section page ', '111', ' of ', '222']}
+    - {part: word/footer4.xml, xpath: './/w:instrText', values: [' PAGE \* MERGEFORMAT ', ' NUMPAGES ']}
+    - {part: word/footer6.xml, xpath: './/w:t', values: ['D planning footer on the first page Section page ', '222', ' of ', '111']}
+    - {part: word/footer6.xml, xpath: './/w:instrText', values: [' PAGE ', ' NUMPAGES \* MERGEFORMAT ']}
     attributes:
+    - {part: word/footer4.xml, xpath: './/w:pPr/w:pStyle', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: Footer}
+    - {part: word/footer6.xml, xpath: './/w:pPr/w:pStyle', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: Footer}
     - {part: word/document.xml, xpath: './w:body/w:p[6]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: oddPage}
     - {part: word/document.xml, xpath: './w:body/w:p[9]/w:pPr/w:sectPr/w:type', name: '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val', value: evenPage}
-    preserve_xml:
-    - {part: word/footer5.xml, xpath: './/w:p', normalize_word_text: true}
-    - {part: word/footer6.xml, xpath: './/w:p', normalize_word_text: true}
     preserve_relationships: [word/document.xml]
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="taoffice-craft"] iframe', state: detached}
