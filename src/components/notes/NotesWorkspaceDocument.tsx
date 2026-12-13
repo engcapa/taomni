@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Save } from "lucide-react";
+import { stripMarkdownExtension } from "../../lib/markdownLinks";
 import { listNotes } from "../../lib/notes";
 import { openNoteWorkspace } from "../../lib/notes/notesWorkspaceNavigation";
 import { useNotesContentStore } from "../../stores/notesContentStore";
@@ -113,7 +114,11 @@ export function NotesWorkspaceDocument({ tab, visible, onCommandsChange }: { tab
 }
 
 async function openLinkedNote(file: string) {
-  const name = file.replace(/^\.\//, "").replace(/\.(md|markdown)$/i, "");
+  const normalized = file.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!normalized || normalized.includes("/") || normalized.includes("..")) {
+    throw new Error("Invalid note link " + file);
+  }
+  const name = stripMarkdownExtension(normalized);
   const notes = await listNotes({ limit: 1000 });
   const matches = notes.filter((note) => note.id === name || note.title === name);
   if (matches.length !== 1) throw new Error((matches.length ? "Ambiguous note " : "Note not found ") + name);

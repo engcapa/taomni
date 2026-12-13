@@ -87,7 +87,7 @@ pub(super) fn mime(path: &Path, sample: &[u8]) -> String {
         "otf" => Some("font/otf"),
         "xml" => Some("application/xml"),
         "txt" | "log" | "ini" | "conf" | "env" | "yaml" | "yml" | "toml" => Some("text/plain"),
-        "md" | "markdown" => Some("text/markdown"),
+        "md" | "markdown" | "mdown" => Some("text/markdown"),
         "csv" => Some("text/csv"),
         "pdf" => Some("application/pdf"),
         "wasm" => Some("application/wasm"),
@@ -103,7 +103,21 @@ pub(super) fn mime(path: &Path, sample: &[u8]) -> String {
 }
 
 pub(crate) fn stat(path: &str) -> Result<FileStat, String> {
+    stat_with_root(path, None)
+}
+
+pub(crate) fn stat_with_root(path: &str, root: Option<&str>) -> Result<FileStat, String> {
     let path = absolute(path)?;
+    if let Some(root_raw) = root.filter(|value| !value.trim().is_empty()) {
+        let root_abs = absolute(root_raw)?;
+        let canonical_root = fs::canonicalize(&root_abs)
+            .map_err(|error| io_error("resolve workspace root", error))?;
+        let canonical_target =
+            fs::canonicalize(&path).map_err(|error| io_error("stat file", error))?;
+        if !canonical_target.starts_with(&canonical_root) {
+            return Err("permission: Link outside workspace".into());
+        }
+    }
     let metadata = fs::metadata(&path).map_err(|error| io_error("stat file", error))?;
     Ok(FileStat {
         path: display(&path),
@@ -136,4 +150,47 @@ pub(crate) fn read_with_limit(path: &str, limit: u64) -> Result<BytesData, Strin
         size: bytes.len() as u64,
         bytes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn stat_with_root_allows_contained_files_and_rejects_escapes() {
+        let root = tempdir().unwrap();
+        let outside = tempdir().unwrap();
+        let inside_file = root.path().join("note.mdown");
+        let outside_file = outside.path().join("secret.md");
+        fs::write(&inside_file, "ok").unwrap();
+        fs::write(&outside_file, "nope").unwrap();
+
+        let stat_ok = stat_with_root(
+            &inside_file.to_string_lossy(),
+            Some(&root.path().to_string_lossy()),
+        )
+        .unwrap();
+        assert!(stat_ok.is_file);
+        assert_eq!(stat_ok.mime, "text/markdown");
+
+        let escape_err = stat_with_root(
+            &outside_file.to_string_lossy(),
+            Some(&root.path().to_string_lossy()),
+        )
+        .unwrap_err();
+        assert!(escape_err.contains("outside workspace"), "{escape_err}");
+
+        #[cfg(unix)]
+        {
+            let link = root.path().join("escape.md");
+            std::os::unix::fs::symlink(&outside_file, &link).unwrap();
+            let symlink_err = stat_with_root(
+                &link.to_string_lossy(),
+                Some(&root.path().to_string_lossy()),
+            )
+            .unwrap_err();
+            assert!(symlink_err.contains("outside workspace"), "{symlink_err}");
+        }
+    }
 }

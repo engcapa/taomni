@@ -1,5 +1,9 @@
-import { useCallback } from "react";
-import { markdownLink, markdownTarget, requestMarkdownJump } from "../../../../lib/markdownLinks";
+import { useCallback, useEffect, useRef } from "react";
+import { openExternalUrl } from "../../../../lib/sftp";
+import { markdownDirectory } from "../../../../lib/markdownAssets";
+import { markdownTarget, parseMarkdownHref, requestMarkdownJump } from "../../../../lib/markdownLinks";
+import { documentPathKey } from "../../../../lib/openFile/pathIdentity";
+import { viewerStat } from "../../../../lib/viewer";
 import { lspDownloadSources, type LspDocumentDescriptor, type LspLocation } from "../../../../lib/editor/lsp";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
 import type { CodeWorkspaceFileRef, CodeWorkspaceLooseFileInfo, CodeWorkspaceRootInfo } from "../../../../types";
@@ -65,31 +69,94 @@ export function useWorkspaceLibrarySources(context: UseWorkspaceLibrarySourcesCo
     updateLspStatusForFile,
   } = context;
 
+  const markdownJumpSeqRef = useRef<Record<string, number>>({});
+  useEffect(() => () => {
+    for (const group of Object.keys(markdownJumpSeqRef.current)) {
+      markdownJumpSeqRef.current[group] = (markdownJumpSeqRef.current[group] ?? 0) + 1;
+    }
+  }, [workspaceInstanceId]);
+
   const openMarkdownHref = useCallback(
     (href: string, source: OpenFileState, showPreview: (key: string) => void, groupId: EditorGroupId, line?: number) => {
-      if (/^(https?:|mailto:)/i.test(href)) return false;
+      const parsed = parseMarkdownHref(href);
+      if (parsed.kind === "external") {
+        void openExternalUrl(parsed.href).catch((error) => setStatusMessage(errorMessage(error)));
+        return true;
+      }
+      if (parsed.kind === "invalid") {
+        setStatusMessage(parsed.reason);
+        return true;
+      }
+      const nextSeq = (markdownJumpSeqRef.current[groupId] ?? 0) + 1;
+      markdownJumpSeqRef.current[groupId] = nextSeq;
+      const isCurrent = () => markdownJumpSeqRef.current[groupId] === nextSeq;
+
       void (async () => {
-        const link = markdownLink(href);
-        if (!link) return;
+        if (parsed.kind === "anchor") {
+          showPreview(source.key);
+          requestMarkdownJump(workspaceInstanceId + ":" + source.key, parsed.fragment, line);
+          return;
+        }
+
         const ref = source.ref;
-        const path = markdownTarget(ref.path, link.file);
+        const boundaryRoot = ref.kind === "root"
+          ? rootsRef.current.find((item) => item.id === ref.rootId)?.path
+          : markdownDirectory(ref.path);
+        const path = ref.kind === "root"
+          ? markdownTarget(ref.path, parsed.file)
+          : markdownTarget(ref.path, parsed.file, boundaryRoot);
+
+        if (!parsed.isMarkdown) {
+          if (ref.kind === "root") {
+            const opened = await openFile({ ...ref, path }, { groupId, isCurrent });
+            if (!isCurrent()) return;
+            if (!opened || opened.error) throw new Error(opened?.error || "Cannot open " + path);
+            return;
+          }
+          const stat = await viewerStat(path, boundaryRoot);
+          if (!isCurrent()) return;
+          if (!stat.isFile) throw new Error("Cannot open " + path);
+          const { openFile: openCommonFile } = await import("../../../../lib/openFile");
+          if (!isCurrent()) return;
+          await openCommonFile(stat.path || path, {
+            context: "workspace-file",
+            workspaceId: workspaceInstanceId,
+            mode: "taomni",
+            stillCurrent: isCurrent,
+          });
+          return;
+        }
+
         let key = source.key;
         if (path !== ref.path) {
           if (ref.kind === "root") {
-            const opened = await openFile({ ...ref, path }, { groupId });
+            const opened = await openFile({ ...ref, path }, { groupId, isCurrent });
+            if (!isCurrent()) return;
             if (!opened || opened.error) throw new Error(opened?.error || "Cannot open " + path);
             key = opened.canonicalFileKey;
           } else {
-            await addLooseFilePath(path);
-            key = fileKey({ kind: "loose", path, id: looseIdForPath(path) });
+            const stat = await viewerStat(path, boundaryRoot);
+            if (!isCurrent()) return;
+            if (!stat.isFile) throw new Error("Cannot open " + path);
+            const canonicalPath = stat.path || path;
+            await addLooseFilePath(canonicalPath);
+            if (!isCurrent()) return;
+            const targetPathKey = documentPathKey(canonicalPath);
+            const openedMatch = Object.values(openFilesRef.current).find(
+              (item) => item.ref.kind === "loose" && documentPathKey(item.ref.path) === targetPathKey,
+            );
+            key = openedMatch?.key ?? fileKey({ kind: "loose", path: canonicalPath, id: looseIdForPath(canonicalPath) });
           }
         }
+        if (!isCurrent()) return;
         showPreview(key);
-        requestMarkdownJump(workspaceInstanceId + ":" + key, link.fragment, line);
-      })().catch((error) => setStatusMessage(errorMessage(error)));
+        requestMarkdownJump(workspaceInstanceId + ":" + key, parsed.fragment, line);
+      })().catch((error) => {
+        if (isCurrent()) setStatusMessage(errorMessage(error));
+      });
       return true;
     },
-    [addLooseFilePath, openFile, setStatusMessage, workspaceInstanceId],
+    [addLooseFilePath, openFile, openFilesRef, rootsRef, setStatusMessage, workspaceInstanceId],
   );
 
   const revealEditorLocation = useCallback((key: string, range: LspLocation["range"]) => {

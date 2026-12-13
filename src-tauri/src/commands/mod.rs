@@ -187,7 +187,9 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         "dependency_index_status" | "dependency_index_search" | "dependency_index_versions" => {
             dependency_index::handle(invoke)
         }
-        "workspace_search_start" | "workspace_search_cancel" => workspace_search::handle(invoke),
+        "workspace_search_start" | "workspace_search_cancel" | "workspace_markdown_index_scan" => {
+            workspace_search::handle(invoke)
+        }
         "structural_search_capabilities" | "structural_search_run" | "structural_search_cancel" => {
             structural_search::handle(invoke)
         }

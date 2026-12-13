@@ -1,6 +1,10 @@
 import { MarkdownBacklinks } from "../../viewer/markdown/MarkdownBacklinks";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { consumeMarkdownJump, headingIndex, useMarkdownJump } from "../../../lib/markdownLinks";
+import { markdownDirectory } from "../../../lib/markdownAssets";
+import { documentPathKey, joinRootPath } from "../../../lib/openFile/pathIdentity";
+import { selectCodeWorkspaceUi, useCodeWorkspaceStore } from "../../../stores/codeWorkspaceStore";
+import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import { useAppStore } from "../../../stores/appStore";
 import DOMPurify from "dompurify";
 import { renderFormatted } from "../../../lib/chat/renderFormatted";
@@ -62,6 +66,53 @@ export function MarkdownPreview({
   const search = useMarkdownPreviewSearch(rootRef, contentRef, html, searchOwner);
   const [appearance, setAppearance] = useState<PreviewAppearance>("auto");
   const theme = usePreviewTheme(appearance);
+  const workspaceRoots = useWorkspacePlatformStore((state) =>
+    workspaceId ? state.workspaces.find((ws) => ws.id === workspaceId)?.rootFolders : undefined,
+  );
+  const workspaceOpenFiles = useCodeWorkspaceStore((state) =>
+    workspaceId ? selectCodeWorkspaceUi(state, workspaceId).openFiles : undefined,
+  );
+  const backlinkTarget = useMemo(() => {
+    const ref = file.ref;
+    if (!ref) return null;
+    if (ref.kind === "root" && rootPath) {
+      return { root: rootPath, path: joinRootPath(rootPath, ref.path) };
+    }
+    if (ref.kind === "loose") {
+      const dir = rootPath || markdownDirectory(ref.path);
+      return dir ? { root: dir, path: ref.path.replace(/\\/g, "/") } : null;
+    }
+    return null;
+  }, [file.ref, rootPath]);
+  const workspaceDirtyMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!workspaceOpenFiles) return map;
+    for (const openFile of Object.values(workspaceOpenFiles)) {
+      const openRef = openFile.ref;
+      if (openFile.text === openFile.savedText || !openRef) continue;
+      let absPath: string | null = null;
+      if (openRef.kind === "loose") {
+        absPath = openRef.path;
+      } else if (openRef.kind === "root") {
+        const ownerRoot = workspaceRoots?.find((item) => item.id === openRef.rootId)?.path
+          ?? (file.ref?.kind === "root" && openRef.rootId === file.ref.rootId ? rootPath : undefined);
+        if (ownerRoot) absPath = joinRootPath(ownerRoot, openRef.path);
+      }
+      if (absPath) map.set(documentPathKey(absPath), openFile.text);
+    }
+    return map;
+  }, [workspaceOpenFiles, workspaceRoots, file.ref, rootPath]);
+  const workspaceDirtyRevision = useMemo(() => {
+    let sig = "";
+    for (const [key, text] of workspaceDirtyMap) {
+      sig += `${key}:${text.length}:${hashString(text)};`;
+    }
+    return sig;
+  }, [workspaceDirtyMap]);
+  const getUnsavedContent = useCallback(
+    (pathKey: string) => workspaceDirtyMap.get(pathKey),
+    [workspaceDirtyMap],
+  );
 
   useEffect(() => {
     const root = contentRef.current;
@@ -149,7 +200,15 @@ export function MarkdownPreview({
       }}
     >
       {search.toolbar}
-      {rootPath && onBacklink && <MarkdownBacklinks root={rootPath} path={file.ref.path} navigate={onBacklink} />}
+      {backlinkTarget && onBacklink && (
+        <MarkdownBacklinks
+          root={backlinkTarget.root}
+          path={backlinkTarget.path}
+          navigate={onBacklink}
+          getUnsavedContent={getUnsavedContent}
+          dirtyRevision={workspaceDirtyRevision}
+        />
+      )}
       <PreviewAppearanceControl value={appearance} onChange={setAppearance} />
       <div ref={contentRef} dangerouslySetInnerHTML={{ __html: html }} />
     </div>

@@ -11,6 +11,20 @@ use std::sync::{
 };
 use tauri::{AppHandle, Emitter, State};
 
+#[path = "workspace_search_markdown.rs"]
+mod markdown_index;
+pub use markdown_index::{MarkdownIndexScanOptions, MarkdownIndexScanResult};
+
+pub(crate) fn is_markdown_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("md")
+                || ext.eq_ignore_ascii_case("markdown")
+                || ext.eq_ignore_ascii_case("mdown")
+        })
+}
+
 const DEFAULT_TOTAL_MATCH_LIMIT: usize = 10_000;
 const DEFAULT_FILE_MATCH_LIMIT: usize = 1_000;
 const MAX_TOTAL_MATCH_LIMIT: usize = 100_000;
@@ -194,15 +208,7 @@ fn run_workspace_search(
             }
             // Filter after the ignore walker. A positive glob override would
             // also whitelist Markdown documents excluded by .gitignore.
-            if options.markdown_only
-                && !entry
-                    .path()
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
-                    })
-            {
+            if options.markdown_only && !is_markdown_path(entry.path()) {
                 continue;
             }
             summary.files_scanned += 1;
@@ -418,6 +424,16 @@ pub fn workspace_search_cancel(
     Ok(true)
 }
 
+#[tauri::command]
+pub async fn workspace_markdown_index_scan(
+    state: State<'_, WorkspaceSearchState>,
+    scan_id: String,
+    root: String,
+    options: Option<MarkdownIndexScanOptions>,
+) -> Result<MarkdownIndexScanResult, String> {
+    markdown_index::workspace_markdown_index_scan_impl(state, scan_id, root, options).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -547,5 +563,22 @@ mod tests {
         assert!(summary.cancelled);
         assert_eq!(summary.files_scanned, 0);
         assert_eq!(summary.total_matches, 0);
+    }
+
+    #[test]
+    fn markdown_only_includes_md_markdown_and_mdown() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("a.md"), "needle\n").unwrap();
+        fs::write(dir.path().join("b.markdown"), "needle\n").unwrap();
+        fs::write(dir.path().join("c.mdown"), "needle\n").unwrap();
+        fs::write(dir.path().join("d.txt"), "needle\n").unwrap();
+        let options = WorkspaceSearchOptions {
+            markdown_only: true,
+            ..Default::default()
+        };
+        let (matches, _) = search(dir.path(), "needle", options);
+        let mut paths: Vec<String> = matches.into_iter().map(|m| m.path).collect();
+        paths.sort();
+        assert_eq!(paths, vec!["a.md", "b.markdown", "c.mdown"]);
     }
 }

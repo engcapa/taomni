@@ -1,3 +1,4 @@
+import { pathContainedInRoot } from "../../../lib/openFile/pathIdentity";
 import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import { MarkdownBacklinks } from "./MarkdownBacklinks";
 import { MarkdownImport } from "./MarkdownImport";
@@ -99,9 +100,11 @@ export function MarkdownEditor({ document: current, onError, workspaceId, owner,
   const headings = useMemo(() => markdownHeadings(current.content), [current.content]);
   const project = useWorkspacePlatformStore((state) => state.workspaces.find((item) => item.id === workspaceId));
   const notePath = current.path.replace(/\\/g, "/");
-  const noteRoot = project?.rootFolders.map((folder) => folder.path.replace(/\\/g, "/").replace(/\/$/, "") + "/")
-    .filter((dir) => notePath.startsWith(dir)).sort((a, b) => b.length - a.length)[0] ?? markdownDirectory(current.path);
-  const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner, workspaceId);
+  const noteRoot = project?.rootFolders
+    .map((folder) => folder.path.replace(/\\/g, "/").replace(/\/+$/, "") || "/")
+    .filter((dir) => pathContainedInRoot(notePath, dir))
+    .sort((a, b) => b.length - a.length)[0] ?? markdownDirectory(current.path);
+  const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner, workspaceId, noteRoot);
   const activeHeading = headings.filter((item) => item.from <= position).at(-1)?.from;
   const chooseImage = useCallback((from?: number, to?: number) => {
     const view = editor.current;
