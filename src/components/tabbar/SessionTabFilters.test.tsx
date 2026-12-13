@@ -4,6 +4,7 @@ import { SessionTabFilters } from "./SessionTabFilters";
 import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { filterVisibleTabs, sessionTabCategory } from "../../lib/tabFilter";
+import { surfaceTabs } from "../../stores/app/tabSurface";
 import type { Tab } from "../../types";
 
 const tabs: Tab[] = [
@@ -15,11 +16,11 @@ const tabs: Tab[] = [
   { id: "sftp", type: "sftp", title: "SFTP", closable: true },
   { id: "rdp", type: "rdp", title: "RDP", closable: true },
   { id: "vnc", type: "vnc", title: "VNC", closable: true },
-  { id: "mail", type: "mail", title: "Mail", closable: true },
+  { id: "viewer", type: "file-viewer", title: "Notes", closable: true, fileViewer: { path: "/tmp/a.txt", kind: "text", source: "local" } },
 ];
 const visible = () => {
   const state = useAppStore.getState();
-  return filterVisibleTabs(state.tabs, [], state.tabFilter).map((tab) => tab.id);
+  return filterVisibleTabs(surfaceTabs(state.tabs, "sessions"), [], state.tabFilter).map((tab) => tab.id);
 };
 function select(category: string) {
   fireEvent.click(screen.getByTestId(`session-tab-filter-${category}`));
@@ -49,6 +50,25 @@ describe("Sessions overflow category filters", () => {
     expect(visible()).toHaveLength(tabs.length);
   });
 
+  it("excludes Tools and Mail tabs from Sessions filter counts and auto-activation", () => {
+    useAppStore.setState({
+      tabs: [
+        { id: "local", type: "terminal", title: "Local", closable: true },
+        { id: "nettools-1", type: "nettools", title: "Tunnels", closable: true },
+        { id: "mail-1", type: "mail", title: "Inbox", closable: true },
+        { id: "network-tools", type: "placeholder", title: "Network Tools", closable: true },
+      ],
+      activeTabId: "local",
+      activeSideTab: "sessions",
+    });
+    render(<SessionTabFilters />);
+    expect(screen.getByTestId("session-tab-filter-all")).toHaveTextContent("1");
+    expect(screen.getByTestId("session-tab-filter-other")).toHaveTextContent("0");
+    select("other");
+    // Must not activate nettools-1 or mail-1 when clicking Sessions "other" filter.
+    expect(useAppStore.getState().activeTabId).toBe("local");
+  });
+
   it("combines protocol and text filters, and clearing protocol retains the query", () => {
     useAppStore.setState({ tabFilter: { kind: "query", text: "S" } });
     render(<SessionTabFilters />);
@@ -57,7 +77,7 @@ describe("Sessions overflow category filters", () => {
     expect(useAppStore.getState().tabFilter).toEqual({ kind: "query", text: "S", protocol: "database" });
     select("all");
     expect(useAppStore.getState().tabFilter).toMatchObject({ kind: "query", text: "S" });
-    expect(visible()).toEqual(["ssh", "db", "redis", "hbase", "sftp"]);
+    expect(visible()).toEqual(["ssh", "db", "redis", "hbase", "sftp", "viewer"]);
   });
 
   it("recovers from an empty category without changing the running instance list", () => {

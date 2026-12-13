@@ -300,3 +300,137 @@ it("requests on-demand CJK script fallback fonts once per script on paste/IME in
     vi.unstubAllGlobals();
   }
 });
+
+it("hides rfd overlay, deduplicates settled picture inputs across body mutations, and cleans up on dispose", async () => {
+  const port = { postMessage: vi.fn() };
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  const focusSpy = vi.spyOn(canvas, "focus").mockImplementation(() => {});
+  const reply = connectCraftPicturePicker(port, canvas);
+  const overlay = document.createElement("div");
+  overlay.id = "rfd-overlay";
+  const input = document.createElement("input");
+  input.id = "rfd-input";
+  input.type = "file";
+  input.accept = ".png,.jpg";
+  overlay.append(input);
+  document.body.append(overlay);
+  await Promise.resolve();
+
+  expect(overlay.style.display).toBe("none");
+  expect(overlay.getAttribute("aria-hidden")).toBe("true");
+  expect(port.postMessage).toHaveBeenCalledTimes(1);
+  expect(port.postMessage).toHaveBeenCalledWith({ type: "choosePicture", id: 1 });
+
+  const cancelled = vi.fn();
+  input.addEventListener("cancel", cancelled);
+  reply({ id: 1, file: null });
+  expect(cancelled).toHaveBeenCalledTimes(1);
+  expect(focusSpy).toHaveBeenCalledTimes(1);
+
+  const noise = document.createElement("div");
+  document.body.append(noise);
+  await Promise.resolve();
+  expect(port.postMessage).toHaveBeenCalledTimes(1);
+
+  overlay.remove();
+  const overlay2 = document.createElement("div");
+  overlay2.id = "rfd-overlay";
+  const input2 = document.createElement("input");
+  input2.id = "rfd-input";
+  input2.type = "file";
+  input2.accept = ".png,.jpg";
+  overlay2.append(input2);
+  document.body.append(overlay2);
+  await Promise.resolve();
+  expect(port.postMessage).toHaveBeenCalledTimes(2);
+  expect(port.postMessage).toHaveBeenLastCalledWith({ type: "choosePicture", id: 2 });
+
+  reply.dispose();
+  overlay2.remove();
+  noise.remove();
+  const overlay3 = document.createElement("div");
+  overlay3.id = "rfd-overlay";
+  const input3 = document.createElement("input");
+  input3.id = "rfd-input";
+  input3.type = "file";
+  input3.accept = ".png,.jpg";
+  overlay3.append(input3);
+  document.body.append(overlay3);
+  await Promise.resolve();
+  expect(port.postMessage).toHaveBeenCalledTimes(2);
+  overlay3.remove();
+  canvas.remove();
+});
+
+it("reports post-ready GridCraft document-list broadcast errors without fatal failure and allows retry", async () => {
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.dataset.host = "page";
+  const postMessage = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const port = { postMessage: vi.fn() };
+  vi.stubGlobal("connectCraftDocumentOpen", () => () => {});
+
+  let failBroadcast = false;
+  const execute = vi.fn(async (cmd) => {
+    if (cmd === "taoffice.workspaceDocuments" && failBroadcast) {
+      throw new Error("Transient document sync failure");
+    }
+    return { ok: true };
+  });
+  vi.stubGlobal("gridcraft", {
+    docInspect: async () => ({ name: "budget.xlsx" }),
+    execute,
+  });
+
+  try {
+    connectCraft("gridcraft", async () => {}, null);
+    window.dispatchEvent(new MessageEvent("message", {
+      source: window, data: "taoffice-craft-connect", ports: [port],
+    }));
+    await port.onmessage({
+      data: {
+        type: "start",
+        name: "budget.xlsx",
+        bytes: new ArrayBuffer(1),
+        wasm: new ArrayBuffer(1),
+        documents: [{ id: "d1", title: "budget.xlsx", active: true, dirty: false }],
+      },
+    });
+    canvas.dispatchEvent(new Event("gridcraft:ready"));
+    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith({ type: "opened" }));
+
+    failBroadcast = true;
+    await port.onmessage({
+      data: {
+        type: "documents",
+        version: 2,
+        documents: [{ id: "d1", title: "budget.xlsx", active: true, dirty: true }],
+      },
+    });
+    await vi.waitFor(() =>
+      expect(port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "documentsError",
+          version: 2,
+          retryable: true,
+        }),
+      ),
+    );
+    expect(port.postMessage.mock.calls.filter(([msg]) => msg.type === "error")).toHaveLength(0);
+
+    failBroadcast = false;
+    await port.onmessage({
+      data: {
+        type: "documents",
+        version: 3,
+        documents: [{ id: "d1", title: "budget.xlsx", active: true, dirty: true }],
+      },
+    });
+    await vi.waitFor(() =>
+      expect(port.postMessage).toHaveBeenCalledWith({ type: "documentsSynced", version: 3 }),
+    );
+  } finally {
+    canvas.remove();
+    postMessage.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

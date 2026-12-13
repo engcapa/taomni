@@ -28,7 +28,14 @@ import { documentPathKey } from "../../lib/openFile/pathIdentity";
 import { PluginTabPane } from "../plugins/PluginTabPane";
 import { DocumentRecoveryDialogs } from "./DocumentRecoveryDialogs";
 import { useViewerLabels } from "./viewerLabels";
-import { useModuleDocumentEditOwner } from "./useModuleDocumentEditOwner";
+import {
+  isDraftVersionDismissed,
+  markDraftVersionDismissed,
+  moduleDocumentSessionKey,
+  setDocumentBusyOperation,
+  setDocumentUnlockedState,
+  useModuleDocumentEditOwner,
+} from "./useModuleDocumentEditOwner";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useAppStore } from "../../stores/appStore";
 import "./moduleDocument.css";
@@ -49,6 +56,8 @@ export interface ModuleDocumentInput {
   pdfSurface?: HTMLDivElement | null;
   recoveryOpen?: boolean;
   workspaceDocuments?: readonly WorkspaceDocumentEntry[];
+  onExportBusyChange?: (busy: boolean) => void;
+  onUnlockedChange?: (unlocked: boolean) => void;
   document: {
     name: string;
     extension: string;
@@ -259,9 +268,16 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
               ensureCurrent();
               return bytes;
             } : undefined,
-          saveOriginal: original && ((request) => {
+          saveOriginal: original && (async (request) => {
             ensureCurrent();
-            return original.commit(request);
+            const sessionKey = moduleDocumentSessionKey(path, slug);
+            const opId = `save-original:${id}:${crypto.randomUUID()}`;
+            setDocumentBusyOperation(sessionKey, opId, true);
+            try {
+              return await original.commit(request);
+            } finally {
+              setDocumentBusyOperation(sessionKey, opId, false);
+            }
           }),
           drafts: nativeEdit?.drafts,
           openRecovery: original?.backup && (() => {
@@ -313,9 +329,16 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
           } : undefined,
           saveCopy: readOnly ? undefined : async (bytes, options) => {
             ensureCurrent();
-            const saved = await saveModuleDocumentCopy(path, name, slug, version, bytes, options);
-            if (saved && !options?.extension && !options?.pdfExportName) lastCopy = saved;
-            return saved;
+            const sessionKey = moduleDocumentSessionKey(path, slug);
+            const opId = `save-copy:${id}:${crypto.randomUUID()}`;
+            setDocumentBusyOperation(sessionKey, opId, true);
+            try {
+              const saved = await saveModuleDocumentCopy(path, name, slug, version, bytes, options);
+              if (saved && !options?.extension && !options?.pdfExportName) lastCopy = saved;
+              return saved;
+            } finally {
+              setDocumentBusyOperation(sessionKey, opId, false);
+            }
           },
           choosePicture: !readOnly && slug === "taoffice-ppt" && isTauriRuntime() ? async () => {
             ensureCurrent();
@@ -379,16 +402,24 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
     };
   }, [enabled, path, originalPath, name, extension, slug, craftWorkspace, conflictWorkspace, workspaceId, workspaceTabId, workspaceScope, epoch, version, ownsEditor, readOnly, declaredWrite, declaredDrafts, revision]);
 
+  const draftSignature = (entries: DocumentDraftEntry[]) =>
+    entries
+      .map((entry) => `${entry.draftId}:${entry.version?.revision ?? "err"}:${entry.version?.updatedAt ?? 0}:${entry.version?.checksum ?? ""}`)
+      .join("|");
+
   useEffect(() => {
     if (!active || !editLease?.drafts || discovered.current === editLease) return;
     let alive = true;
+    const sessionKey = moduleDocumentSessionKey(path, slug);
     void editLease.drafts.list().then((entries) => {
       if (!alive) return;
       discovered.current = editLease;
-      if (entries.length) setRecovery({ view: "drafts", returnFocus: document.activeElement as HTMLElement, entries });
+      if (entries.length && !isDraftVersionDismissed(sessionKey, draftSignature(entries))) {
+        setRecovery({ view: "drafts", returnFocus: document.activeElement as HTMLElement, entries });
+      }
     }).catch((reason) => { if (alive) setEditNotice(editDocumentError(reason)); });
     return () => { alive = false; };
-  }, [active, editLease]);
+  }, [active, editLease, path, slug]);
 
   async function preserveEdits() {
     const draft = useDocumentStore.getState().moduleDrafts[documentPathKey(path)];
@@ -413,7 +444,12 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
     </div>}
     {editNotice && <p data-testid="document-original-save-notice" className="fv-banner warn" role="status">{label("原路径保存状态", "Original save status")} · {editNotice}</p>}
     {editLease && input?.document.saveCopy && recovery && <DocumentRecoveryDialogs
-      {...recovery} name={name} path={originalPath} lease={editLease} onClose={() => setRecovery(undefined)}
+      {...recovery} name={name} path={originalPath} lease={editLease} onClose={() => {
+        if (recovery.view === "drafts" && recovery.entries?.length) {
+          markDraftVersionDismissed(moduleDocumentSessionKey(path, slug), draftSignature(recovery.entries));
+        }
+        setRecovery(undefined);
+      }}
       preserveEdits={preserveEdits} saveCopy={input.document.saveCopy}
       reload={() => { setRecovery(undefined); reload((value) => value + 1); }}
       openReadOnly={async (blob) => openReadOnlyDocument(name, new Uint8Array(await blob.arrayBuffer()),
@@ -428,7 +464,16 @@ export function ModuleDocumentPane({ viewer, active, pdfSurface, workspaceTab, w
     {enabled && input ? <div className="min-h-0 flex-1" inert={!intrinsicallyReadOnly && readOnly}>
       <PluginTabPane<ModuleDocumentInput> tab={{ id, plugin: { slug, kind: "document" } }}
       active={active} componentProps={slug === "taoffice-pdf"
-        ? { ...input, pdfSurface, recoveryOpen: !!recovery, workspaceDocuments }
+        ? {
+          ...input,
+          pdfSurface,
+          recoveryOpen: !!recovery,
+          workspaceDocuments,
+          onExportBusyChange: (busy: boolean) =>
+            setDocumentBusyOperation(moduleDocumentSessionKey(path, slug), `pdf-export:${id}`, busy),
+          onUnlockedChange: (unlocked: boolean) =>
+            setDocumentUnlockedState(moduleDocumentSessionKey(path, slug), unlocked),
+        }
         : workspaceDocuments ? { ...input, workspaceDocuments } : input} unavailableActions={systemAction}
       onOpenSettings={() => openSettingsSection("module-store")} />
     </div>

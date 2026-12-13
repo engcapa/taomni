@@ -32,11 +32,20 @@ function PdfNotice({ kind, title, detail, retry, retryLabel, dismiss, label }) {
   </div>;
 }
 
-export function PdfWorkspaceDocument({ pdfSurface, document: source, active = true, recoveryOpen = false, workspaceDocuments }) {
+export function PdfWorkspaceDocument({
+  pdfSurface,
+  document: source,
+  active = true,
+  recoveryOpen = false,
+  workspaceDocuments,
+  onExportBusyChange,
+  onUnlockedChange,
+}) {
   const locale = (i18n.useDocumentLocale ?? (() => i18n.useLocale().locale))();
   const languages = i18n.useDocumentLanguages?.() ?? locale;
   const label = (chinese, english) => locale === "zh-CN" ? chinese : english;
   const handle = React.useRef(null);
+  const wasLockedRef = React.useRef(false);
   const [unlockButton, setUnlockButton] = React.useState(null);
   const [passwordDismissed, dismissPassword] = React.useState(false);
   const [{
@@ -46,10 +55,22 @@ export function PdfWorkspaceDocument({ pdfSurface, document: source, active = tr
   React.useEffect(() => {
     setStatus({ phase: "opening" });
     dismissPassword(false);
+    wasLockedRef.current = false;
     const entry = pdfWorkspace(pdfSurface).attach(source, (status) => setStatus((previous) => ({ ...previous, ...status })));
     handle.current = entry;
     return () => { entry.close(); handle.current = null; };
   }, [pdfSurface, source]);
+  React.useEffect(() => {
+    onExportBusyChange?.(Boolean(exporting));
+    return () => onExportBusyChange?.(false);
+  }, [exporting, onExportBusyChange]);
+  React.useEffect(() => {
+    if (phase === "locked") {
+      wasLockedRef.current = true;
+    } else if (wasLockedRef.current && phase === "ready") {
+      onUnlockedChange?.(true);
+    }
+  }, [phase, onUnlockedChange]);
   React.useEffect(() => { handle.current?.language(languages); }, [languages, pdfSurface, source]);
   React.useEffect(() => { handle.current?.select(active); }, [active, pdfSurface, source]);
   React.useEffect(() => { handle.current?.documents(workspaceDocuments ?? []); }, [workspaceDocuments, pdfSurface, source]);

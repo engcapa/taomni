@@ -152,7 +152,7 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
 
         {workspace.openTabs.filter((tab) => tab.kind === "viewer" && tab.fileViewer).map((tab) => (
           <div key={tab.id} data-testid="workspace-canvas-pane" data-tab-id={tab.id} onMouseDownCapture={() => setActiveTab(workspace.id, tab.id)} className="h-full min-h-0 w-full" style={paneStyle(tab.id)}>
-            <ViewerShell viewer={tab.fileViewer!} active={paneVisible(tab.id)} workspaceId={workspace.id} />
+            <ViewerShell viewer={tab.fileViewer!} active={paneVisible(tab.id)} workspaceId={workspace.id} embedded />
           </div>
         ))}
 

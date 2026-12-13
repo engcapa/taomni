@@ -33,9 +33,14 @@ interface ViewerShellProps {
   active?: boolean;
   workspaceId?: string;
   host?: "explorer" | "notepad";
+  /** When embedded inside a host that already owns detachment (e.g. WorkspaceMainPanel), skip inner LiveWindow. */
+  embedded?: boolean;
 }
 
 export function ViewerShell(props: ViewerShellProps) {
+  if (props.embedded) {
+    return <ViewerContents {...props} active={props.active ?? true} />;
+  }
   return <LiveWindow title={props.viewer.path}>{(detached) =>
     <ViewerContents {...props} active={detached || (props.active ?? true)} />
   }</LiveWindow>;

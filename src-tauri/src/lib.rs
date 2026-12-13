@@ -244,37 +244,16 @@ pub fn run() {
             }
 
             if let Some(main_window_config) = app.config().app.windows.first().cloned() {
-                let live_app = app.handle().clone();
-                let builder = WebviewWindowBuilder::from_config(app.handle(), &main_window_config)?
-                    .on_new_window(move |url, features| {
-                        use tauri::webview::NewWindowResponse;
-                        if url.as_str() != "about:blank" {
-                            return NewWindowResponse::Allow;
-                        }
-                        let child = WebviewWindowBuilder::new(
-                            &live_app,
-                            format!("live-{}", uuid::Uuid::new_v4()),
-                            tauri::WebviewUrl::External(url),
-                        )
-                        .window_features(features)
-                        .title("Taomni")
-                        .inner_size(1150.0, 780.0)
-                        .on_document_title_changed(|window, title| {
-                            if title == "taomni-live-window-reattached" {
-                                let _ = window.destroy();
-                            } else {
-                                let _ = window.set_title(&title);
-                            }
-                        });
-                        let child = qa_driver::configure(&live_app, child).build();
-                        match child {
-                            Ok(window) => NewWindowResponse::Create { window },
-                            Err(_) => NewWindowResponse::Deny,
-                        }
-                    })
-                    // Required on Linux/Windows for navigator.clipboard.readText().
-                    // Terminal right-click paste and Shift+Insert use that API.
-                    .enable_clipboard_access();
+                let live_registry = windowing::live_window::LiveWindowRegistry::default();
+                let builder = WebviewWindowBuilder::from_config(app.handle(), &main_window_config)?;
+                let builder = windowing::live_window::configure_main_window_live_detach(
+                    app.handle(),
+                    builder,
+                    live_registry.clone(),
+                )
+                // Required on Linux/Windows for navigator.clipboard.readText().
+                // Terminal right-click paste and Shift+Insert use that API.
+                .enable_clipboard_access();
                 let builder = webview_environment::configure(app.handle(), builder);
                 // On macOS use the native traffic-light controls with an overlay
                 // title bar so the window feels native (the frontend reserves a
@@ -288,6 +267,7 @@ pub fn run() {
                     .hidden_title(true);
                 let builder = qa_driver::configure(app.handle(), builder);
                 let main_window = builder.build()?;
+                windowing::live_window::install_main_window_cleanup(&main_window, live_registry);
                 webview_recovery::install(&main_window);
                 windowing::thread_delivery::install_window_cleanup(&main_window);
                 screenshot::prewarm(app.handle());
