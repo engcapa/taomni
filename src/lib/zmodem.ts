@@ -70,6 +70,27 @@ type ZmodemSender = (data: Uint8Array) => void | Promise<void>;
  */
 export class ZmodemSession {
   private sentry: Sentry;
+  private readonly interrupted = new Set<() => void>();
+
+  cancel(disconnected = false): void {
+    if (!disconnected) {
+      try {
+        if (this.currentSession) this.currentSession.abort();
+        else this.abortPendingSendDetection();
+      } catch { /* A peer may have closed concurrently. */ }
+    }
+    if (disconnected && this.active) this.callbacks.onError("ZMODEM connection interrupted");
+    this.resetProtocolState();
+  }
+
+  // zmodem.js does not settle every outstanding offer on transport loss.
+  private waitForPeer<T>(operation: Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const stop = () => reject(new Error("Transfer interrupted"));
+      this.interrupted.add(stop);
+      operation.then(resolve, reject).finally(() => this.interrupted.delete(stop));
+    });
+  }
   private active = false;
   private pendingSend: ZmodemSendFile[] = [];
   private sendChain: Promise<void> = Promise.resolve();
@@ -157,6 +178,8 @@ export class ZmodemSession {
   }
 
   private resetProtocolState(): void {
+    for (const stop of this.interrupted) stop();
+    this.interrupted.clear();
     this.clearReceiveFinalizeTimer();
     this.resetSendQueue();
     this.currentSession = null;
@@ -194,10 +217,11 @@ export class ZmodemSession {
 
   private queueSendToPeer(octets: number[]): void {
     const bytes = new Uint8Array(octets);
+    const selection = this.sendSelectionId;
     this.sendChain = this.sendChain
       .then(() => this.sender(bytes))
       .catch((err: unknown) => {
-        if (!this.sendErrorReported) {
+        if (selection === this.sendSelectionId && !this.sendErrorReported) {
           this.sendErrorReported = true;
           this.callbacks.onError(err instanceof Error ? err.message : String(err));
           this.resetProtocolState();
@@ -213,6 +237,7 @@ export class ZmodemSession {
 
     void (async () => {
       const saveDir = await this.callbacks.onSelectSaveDir();
+      if (this.currentSession !== zsession) return;
       if (!saveDir) {
         zsession.abort();
         this.resetProtocolState();
@@ -279,6 +304,7 @@ export class ZmodemSession {
               // "overwrite" keeps resolvedPath = initialPath
             }
 
+            if (this.currentSession !== zsession) return;
             if (shouldSkip) {
               offer.skip();
               return;
@@ -286,32 +312,36 @@ export class ZmodemSession {
 
             handleId = await this.callbacks.onOpenWriteStream(resolvedPath);
 
+            if (this.currentSession !== zsession) throw new Error("Transfer interrupted");
             const onInput = (octets: number[]) => {
               const chunk = new Uint8Array(octets);
               appendChain = appendChain
                 .then(async () => {
-                  if (appendError || handleId == null) return;
+                  if (this.currentSession !== zsession || appendError || handleId == null) return;
                   await this.callbacks.onAppendWriteStream(handleId, chunk);
-                  if (this.currentSession !== zsession || offerNumber !== latestOffer) return;
+                  if (this.currentSession !== zsession) return;
                   progress.bytesTransferred += chunk.length;
-                  this.callbacks.onProgress({ ...progress });
+                  if (offerNumber === latestOffer) this.callbacks.onProgress({ ...progress });
                 })
                 .catch((err: unknown) => {
                   appendError = err;
                 });
             };
 
-            await offer.accept({ on_input: onInput });
+            await this.waitForPeer(offer.accept({ on_input: onInput }));
             await appendChain;
+            if (this.currentSession !== zsession) throw new Error("Transfer interrupted");
             if (appendError) throw appendError;
+            if (details.size != null && progress.bytesTransferred !== details.size) throw new Error("Incomplete ZMODEM file");
             await this.callbacks.onCloseWriteStream(handleId);
             handleId = null;
             if (this.currentSession === zsession) this.callbacks.onComplete(resolvedPath.replace(/.*[/\\]/, "") || baseName);
           } catch (err: unknown) {
+            await appendChain;
             if (handleId) {
               await this.callbacks.onAbortWriteStream(handleId).catch(() => undefined);
             }
-            this.callbacks.onError(err instanceof Error ? err.message : String(err));
+            if (this.currentSession === zsession) this.callbacks.onError(err instanceof Error ? err.message : String(err));
           }
         })().finally(() => {
           writes--;
@@ -371,6 +401,7 @@ export class ZmodemSession {
         delegatedToSender = true;
         this.doSendAll(zsession, files);
       } catch (err) {
+        if (this.currentSession !== zsession) return;
         try {
           zsession.abort();
         } catch {
@@ -488,17 +519,18 @@ export class ZmodemSession {
           try {
             const stream = await this.callbacks.onOpenReadStream(path);
             handleId = stream.handleId;
+            if (this.currentSession !== zsession) throw new Error("Transfer interrupted");
 
             progress.fileName = name;
             progress.fileSize = stream.size;
             progress.bytesTransferred = 0;
             this.callbacks.onStateChange("sending", { ...progress });
 
-            let xfer: Transfer | undefined = await zsession.send_offer({
+            let xfer: Transfer | undefined = await this.waitForPeer(zsession.send_offer({
               name,
               size: stream.size,
               mtime: stream.mtime,
-            });
+            }));
 
             if (!xfer) {
               const onSendConflict = this.callbacks.onSendConflict;
@@ -526,11 +558,11 @@ export class ZmodemSession {
               let accepted = false;
               for (let n = 1; n <= 9999; n++) {
                 const newName = numberedName(name, n);
-                xfer = await zsession.send_offer({
+                xfer = await this.waitForPeer(zsession.send_offer({
                   name: newName,
                   size: stream.size,
                   mtime: stream.mtime,
-                });
+                }));
                 if (xfer) {
                   progress.fileName = newName;
                   this.callbacks.onStateChange("sending", { ...progress });
@@ -554,7 +586,7 @@ export class ZmodemSession {
               xfer!.send(chunk);
               // The encoder only enqueues terminal writes. Bound the queue to
               // one chunk and count it only after backend acknowledgement.
-              await this.sendChain;
+              await this.waitForPeer(this.sendChain);
               if (this.currentSession !== zsession) throw new Error("Transfer interrupted");
               progress.bytesTransferred += chunk.length;
               this.callbacks.onProgress({ ...progress });
@@ -562,8 +594,10 @@ export class ZmodemSession {
 
             await this.callbacks.onCloseReadStream(handleId);
             handleId = null;
-            await xfer!.end(new Uint8Array());
-            await this.sendChain;
+            if (this.currentSession !== zsession) return;
+            if (progress.bytesTransferred !== stream.size) throw new Error("Incomplete ZMODEM file");
+            await this.waitForPeer(xfer!.end(new Uint8Array()));
+            await this.waitForPeer(this.sendChain);
             if (this.currentSession !== zsession) return;
             if (index !== files.length - 1) this.callbacks.onComplete(progress.fileName);
             else lastFile = progress.fileName;
@@ -575,10 +609,11 @@ export class ZmodemSession {
           }
         }
 
-        await zsession.close();
-        await this.sendChain;
+        await this.waitForPeer(zsession.close());
+        await this.waitForPeer(this.sendChain);
         if (lastFile && this.currentSession === zsession) this.callbacks.onComplete(lastFile);
       } catch (err) {
+        if (this.currentSession !== zsession) return;
         try {
           zsession.abort();
         } catch {

@@ -392,6 +392,18 @@ async fn viewer_read_bytes(path: String, max_bytes: Option<u64>) -> Result<Bytes
 }
 
 #[tauri::command]
+async fn viewer_import_pdf(path: String) -> Result<String, String> {
+    on_worker(move || {
+        let data = viewer::read_bytes(&path, Some(32 * 1024 * 1024))?;
+        if !data.bytes.starts_with(b"%PDF-") {
+            return Err("Invalid PDF".into());
+        }
+        pdf_extract::extract_text_from_mem(&data.bytes).map_err(|err| err.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn viewer_write_text(
     path: String,
     content: String,
@@ -563,6 +575,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_media_close"
             | "viewer_read_text"
             | "viewer_read_bytes"
+            | "viewer_import_pdf"
             | "viewer_write_text"
             | "viewer_read_text_chunk"
             | "viewer_save_pasted_image"
@@ -602,6 +615,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_media_close,
         crate::commands::viewer::viewer_read_text,
         crate::commands::viewer::viewer_read_bytes,
+        crate::commands::viewer::viewer_import_pdf,
         crate::commands::viewer::viewer_write_text,
         crate::commands::viewer::viewer_read_text_chunk,
         crate::commands::viewer::viewer_save_pasted_image,

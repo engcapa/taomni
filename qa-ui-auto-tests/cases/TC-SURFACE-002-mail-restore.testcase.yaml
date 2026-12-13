@@ -2,7 +2,7 @@ id: TC-SURFACE-002
 title: A saved email session opens and restores in TaOffice Mail
 covers: [F-MAIL-20, F1.6]
 tags: [p1, mail, ui-contract]
-ui_standard: [UI-TAB-01]
+ui_standard: [UI-TAB-01, UI-WIN-01]
 modes: [native]
 fixtures: [reset_db, mail_server]
 timeout_sec: 180
@@ -54,14 +54,21 @@ steps:
 - assert_count: {selector: '[data-testid="tab-item"][data-tab-type="mail"]', equal: 1}
 - click: '[data-testid="nav-mode-home"]'
 - assert_not_visible: '[data-testid="welcome-restore-row"]'
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-mail"]'
+- click: '[data-testid="live-window"]:has([data-testid="mail-client-tab"]) [data-testid="live-window-detach"]'
+- switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="mail-client-tab"]'
+- switch_window: {selector: '[data-testid="side-tab-taoffice"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- mail_server_assert_list_matches: {timeout_sec: 60}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: MAIL
-    ui_standard: [UI-TAB-01]
+    ui_standard: [UI-TAB-01, UI-WIN-01]
     requirement: Add in Mail, connect from Sessions and restore from Home.
-    actions: [2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 23, 25, 26, 30]
+    actions: [2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 23, 25, 26, 30, 32, 33, 34, 35, 37]
     checkpoints:
     - {step: 18, expectation: The session is selectable in TaOffice Mail.}
     - {step: 22, expectation: The mailbox matches the local IMAP server.}
@@ -69,7 +76,9 @@ verification:
     - {step: 28, expectation: Restore activates the Mail tab.}
     - {step: 29, expectation: There is one copy of the account.}
     - {step: 31, expectation: The completed restore row is gone.}
-    results: [18, 22, 24, 28, 29, 31]
+    - {step: 36, expectation: The mailbox is visible in a separate native window.}
+    - {step: 38, expectation: The reattached mailbox matches the IMAP fixture.}
+    results: [18, 22, 24, 28, 29, 31, 36, 38]
   visual:
   - check: Review the account selector in TaOffice.
     method: manual

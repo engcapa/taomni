@@ -106,14 +106,14 @@ steps:
     name: data-path
     equals: ${fixture.explorer_previews}
 - click: '[data-testid="side-tab-sessions"]'
-- click: '[data-testid="tab-item"][data-tab-type="terminal"]'
+- click: '[data-testid="side-tab-explorer"]'
 - host_write_file:
     path: ${fixture.explorer_previews}/notes.txt
     text: 'External editor changed the preview while Explorer was inactive.
 
       '
-- right_click: '[data-testid="terminal-pane"][data-terminal-active="true"]'
-- click: '[data-testid="terminal-context-explorer"]'
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"][data-path="${fixture.explorer_previews}"]'
 - click: '[data-testid="explorer-file-row"][data-name="notes.txt"] .ex-name'
 - assert_text:
@@ -121,12 +121,12 @@ steps:
     contains: External editor changed the preview
 - assert_no_runtime_errors: null
 - screenshot: explorer-native-clipboard-terminal-preview.png
-- click: '[data-testid="side-tab-sessions"]'
-- right_click: '[data-testid="tab-item"][data-tab-type="terminal"]'
-- click: '[data-testid="context-menu-item-close"]'
+- click: '[data-testid="explorer-terminal-hide"]'
+- click: '[data-testid="explorer-cmd-terminal"]'
+- click: '[data-testid="explorer-terminal-hide"]'
 - wait_for:
-    selector: '[data-testid="tab-item"][data-tab-type="terminal"]'
-    state: detached
+    selector: '[data-testid="explorer-terminal-dock"]'
+    state: hidden
 - click: '[data-testid="side-tab-explorer"]'
 - click: '[data-testid="explorer-preview-close"]'
 - assert_localstorage:

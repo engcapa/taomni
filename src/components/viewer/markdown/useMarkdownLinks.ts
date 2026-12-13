@@ -8,7 +8,7 @@ import type { MarkdownHeading } from "./markdownModel";
 export function useMarkdownLinks(doc: ViewerDocument, active: boolean, headings: MarkdownHeading[],
   editor: RefObject<EditorView | null>, root: RefObject<HTMLDivElement | null>,
   report: (message: string) => void, label: (zh: string, en: string) => string,
-  openOwned?: (file: string) => Promise<string>, local = true) {
+  openOwned?: (file: string) => Promise<string>, local = true, workspaceId?: string) {
   const pending = useMarkdownJump((state) => state.pending?.key === doc.key ? state.pending : undefined);
   const sequence = useRef(0);
   useEffect(() => () => { sequence.current++; }, [doc.key, active]);
@@ -48,7 +48,7 @@ export function useMarkdownLinks(doc: ViewerDocument, active: boolean, headings:
       const { openFile } = await import("../../../lib/openFile");
       if (!current()) return;
       key = documentPathKey(stat.path || path);
-      if (!await openFile(path, { context: "markdown-link", mode: "taomni", stillCurrent: current })) return;
+      if (!await openFile(path, { context: workspaceId ? "workspace-file" : "markdown-link", workspaceId, mode: "taomni", stillCurrent: current })) return;
     }
     requestMarkdownJump(key, link.fragment, line);
   }

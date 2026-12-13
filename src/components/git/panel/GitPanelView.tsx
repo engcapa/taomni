@@ -54,6 +54,7 @@ import { checkoutBranch, confirmAndRun } from "./operationActions";
 export interface GitPanelViewProps {
   rootRef: import("react").RefObject<HTMLDivElement | null>;
   embedded: boolean;
+  compact?: boolean;
   repoRoot: string;
   repoName: string;
   workspaceHeader: { title: string; summary: string; selectedRepoName: string; selectedRepoRoot: string; repoSelector?: ReactNode; branchBadge?: ReactNode; changeSummary?: ReactNode; actionControls?: ReactNode; } | undefined;
@@ -135,6 +136,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
   const {
     rootRef,
     embedded,
+    compact,
     repoRoot,
     repoName,
     workspaceHeader,
@@ -295,7 +297,7 @@ export function GitPanelView(inputs: GitPanelViewProps) {
       </header>
 
       <nav className="h-9 shrink-0 flex items-center gap-1 px-3 border-b border-[var(--taomni-divider)]">
-        {(["changes", "log", "branches", "tags", "stash", "settings"] as GitView[]).map((item) => (
+        {((compact ? ["changes", "log", "branches", "stash"] : ["changes", "log", "branches", "tags", "stash", "settings"]) as GitView[]).map((item) => (
           <button
             key={item}
             type="button"

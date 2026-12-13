@@ -1,3 +1,4 @@
+import { LiveWindow } from "../detached/LiveWindow";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { getAppPlatform, isTauriRuntime } from "../../lib/runtime";
 import { AlertCircle, FolderOpen, RefreshCw, Save, Shield } from "lucide-react";
@@ -35,6 +36,12 @@ interface ViewerShellProps {
 }
 
 export function ViewerShell(props: ViewerShellProps) {
+  return <LiveWindow title={props.viewer.path}>{(detached) =>
+    <ViewerContents {...props} active={detached || (props.active ?? true)} />
+  }</LiveWindow>;
+}
+
+function ViewerContents(props: ViewerShellProps) {
   const { viewer, active = true } = props;
   const key = documentPathKey(viewer.path);
   const temporary = viewer.source === "remote-temp" || viewer.source === "mail-attachment";
@@ -140,7 +147,7 @@ function BuiltinViewer({ viewer, active = true, workspaceId, host }: ViewerShell
       : <Suspense fallback={<div className="fv-loading">{label("正在加载查看器…", "Loading viewer…")}</div>}>
         {notepadMode ? <NotepadEditor document={document} host={host} workspaceId={workspaceId} onError={setError} onCursorChange={setCursor} />
           : viewer.kind === "image" || viewer.kind === "svg" ? <ImageViewer document={document} onError={setError} workspaceId={workspaceId} />
-            : viewer.kind === "markdown" ? <MarkdownEditor document={document} active={active} onError={setError} />
+            : viewer.kind === "markdown" ? <MarkdownEditor workspaceId={workspaceId} document={document} active={active} onError={setError} />
               : viewer.kind === "html" ? <HtmlPreview document={document} onError={setError} visible={active} workspaceId={workspaceId} /> : <NotepadEditor document={document} host={host} workspaceId={workspaceId} onError={setError} onCursorChange={setCursor} />}
       </Suspense>}
     {document && !document.loading && !showError && !notepadMode && <div className="fv-status" data-testid="viewer-status"><span className={document.dirty ? "dirty" : ""}>{document.dirty ? label("● 未保存", "● Unsaved") : label("已保存", "Saved")}</span>{document.dirty && viewer.kind !== "text" && viewer.mode !== "source" && !document.large && <button type="button" className="fv-button" data-testid="viewer-save" disabled={document.readOnly || document.saving} onClick={() => run(() => useDocumentStore.getState().save(viewer.path))}><Save />{label("保存", "Save")}</button>}{(viewer.kind === "text" || viewer.mode === "source" || document.large) && <span data-testid="viewer-cursor">{label(`行 ${cursor.line}，列 ${cursor.column}`, `Ln ${cursor.line}, Col ${cursor.column}`)}</span>}<span>{document.content.length.toLocaleString()} {label("字符", "characters")}</span><span className="fv-spacer" /><span>{document.encoding} · {document.eol}</span><span>{viewer.kind}</span></div>}

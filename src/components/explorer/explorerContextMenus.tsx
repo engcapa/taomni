@@ -1,3 +1,4 @@
+import { canImport, generateMarkdown } from "../viewer/markdown/importDocuments";
 import { ClipboardPaste, Copy, ExternalLink, FilePlus, FolderPlus, Info, Link, Pencil, RefreshCw, Scissors, Terminal, Trash2 } from "lucide-react";
 import { effectiveFileType, type FileEntry } from "../../lib/sftp";
 import { getAppPlatform } from "../../lib/runtime";
@@ -15,6 +16,11 @@ export function explorerItemMenu(entries: FileEntry[], path: string, operations:
   const mac = getAppPlatform() === "macos";
   const mod = mac ? "⌘" : "Ctrl+";
   return [
+    ...(entries.every((item) => effectiveFileType(item) === "file" && canImport(item.path)) ? [{
+      label: label("导入为 Markdown", "Import as Markdown"), testId: "explorer-context-import-markdown",
+      onClick: () => void generateMarkdown(entries.map((item) => item.path), path)
+        .catch((error) => operations.notify(String(error), true, error)),
+    }] : []),
     ...(!multi && !directory ? [{ label: label("打开方式", "Open with"), testId: "explorer-context-open-with", children: fileOpenMenu(first.path, workspaceId, label, (message, error) => operations.notify(message, true, error)) }] : []),
     { label: label("打开", "Open"), testId: "explorer-context-open", icon: <ExternalLink />, shortcut: "Enter", onClick: () => { for (const entry of entries) void operations.open(entry); } },
     ...(directory ? [{ label: label("在新的 Explorer 标签中打开", "Open in new Explorer tab"), testId: "explorer-context-newtab", icon: <ExternalLink />, onClick: () => openExplorer(first.path, true) }] : []),

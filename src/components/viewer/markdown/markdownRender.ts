@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { noteParser } from "../../../lib/markdownIndex";
 import { renderFormatted } from "../../../lib/chat/renderFormatted";
 import { renderMermaid } from "../../editor/workspace/model/mermaid";
 import { highlightTree, classHighlighter } from "@lezer/highlight";
@@ -23,7 +23,7 @@ import "katex/dist/katex.min.css";
 // second parser. Workspace/chat retain their existing rendering defaults.
 export function renderMarkdown(content: string): string {
   const math = replaceMarkdownMath(content);
-  return renderFormatted(math.content, "md") ?? "";
+  return renderFormatted(noteParser.parse(math.content, { async: false }), "html") ?? "";
 }
 
 export interface RenderOwner {
@@ -152,7 +152,7 @@ export function markdownFragment(content: string, inline = false): HTMLElement {
   const template = document.createElement("template");
   const math = replaceMarkdownMath(content);
   template.innerHTML = inline
-    ? renderFormatted(marked.parseInline(math.content, { async: false }), "html") ?? ""
+    ? renderFormatted(noteParser.parseInline(math.content, { async: false }), "html") ?? ""
     : renderMarkdown(content);
   template.content.querySelectorAll("img").forEach((image) => {
     image.dataset.fvSource = image.getAttribute("src") || "";

@@ -23,7 +23,7 @@ afterEach(() => vi.useRealTimers());
 describe("global open file routing", () => {
   it("deduplicates racing alias paths and activates the main viewer", async () => {
     vi.mocked(explorerCanonicalPath).mockResolvedValue("/real/document.md");
-    const ids = await Promise.all([openFile({ path: "/alias/a.md" }, { context: "explorer" }), openFile({ path: "/real/document.md" }, { context: "mail" })]);
+    const ids = await Promise.all([openFile({ path: "/alias/a.md" }, { context: "global" }), openFile({ path: "/real/document.md" }, { context: "mail" })]);
     expect(ids[0]).toBe(ids[1]); expect(useAppStore.getState().tabs).toHaveLength(1);
     expect(useAppStore.getState().activeSideTab).toBe("sessions");
   });
@@ -54,14 +54,15 @@ describe("global open file routing", () => {
     await openFile({ path: "/docs/a.txt" }, { context: "explorer" });
     expect(sftpOpenPath).toHaveBeenCalledWith("/docs/a.txt");
     await openFile({ path: "/docs/a.txt" }, { context: "explorer", alternate: true });
-    expect(useExplorerStore.getState().tabs[0].fileWorkspace).toBe("notepad");
+    expect(useExplorerStore.getState().tabs[0].fileWorkspace).toBeUndefined();
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
   });
   it("keeps unclaimed binaries external and opens PDF in a document tab", async () => {
     await openFile({ path: "/docs/a.pdf" }, { context: "explorer", mode: "taomni" });
     await openFile({ path: "/docs/a.bin" }, { context: "explorer", mode: "taomni" });
     expect(sftpOpenPath).toHaveBeenCalledTimes(1);
-    expect(useExplorerStore.getState().tabs[0]).toMatchObject({ fileWorkspace: "taoffice-pdf", fileViewer: { path: "/docs/a.pdf" } });
-    expect(useAppStore.getState().activeSideTab).toBe("taoffice-pdf");
+    expect(useExplorerStore.getState().tabs[0]).toMatchObject({ fileViewer: { path: "/docs/a.pdf", kind: "pdf" } });
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
   });
   it("treats remote text/source copies as read-only, never writable IDE documents", async () => {
     await openFile({ path: "/tmp/example.rs", source: "remote-temp" }, { context: "sftp", mode: "workspace" });
@@ -85,15 +86,15 @@ describe("global open file routing", () => {
     const source = await openFile("/docs/example.rs", { context: "explorer", host: "explorer", mode: "source" });
     const text = await openFile("/docs/notes.txt", { context: "explorer-command" });
     expect(source).not.toBe(text);
-    expect(useExplorerStore.getState().tabs.map((tab) => tab.fileWorkspace)).toEqual(["notepad", "notepad"]);
+    expect(useExplorerStore.getState().tabs.map((tab) => tab.fileWorkspace)).toEqual([undefined, undefined]);
     expect(useExplorerStore.getState().tabs[0].fileViewer).toMatchObject({ path: "/docs/example.rs", kind: "text", mode: "source" });
-    expect(useExplorerStore.getState().activeDocumentTabs.notepad).toBe(text);
-    expect(useAppStore.getState()).toMatchObject({ activeSideTab: "notepad", tabs: [] });
-    expect(await openFile("/docs/example.rs", { context: "recent", mode: "notepad" })).toBe(source);
+    expect(useExplorerStore.getState().activeTabId).toBe(text);
+    expect(useAppStore.getState()).toMatchObject({ activeSideTab: "explorer", tabs: [] });
+    expect(await openFile("/docs/example.rs", { context: "explorer", mode: "notepad" })).toBe(source);
     expect(useExplorerStore.getState().tabs).toHaveLength(2);
   });
   it("keeps independent active tabs for different TaOffice modules", async () => {
-    const excel = await openFile("/docs/budget.xlsx", { context: "explorer", mode: "taoffice" });
+    const excel = await openFile("/docs/budget.xlsx", { context: "global", mode: "taoffice" });
     const visio = await openFile("/docs/diagram.drawio", { context: "recent" });
     expect(useExplorerStore.getState().activeDocumentTabs).toEqual({ "taoffice-excel": excel, "taoffice-visio": visio });
     expect(useAppStore.getState().activeSideTab).toBe("taoffice-visio");
@@ -113,7 +114,7 @@ describe("global open file routing", () => {
     ]);
     expect(state.tabs[0].fileWorkspace).toBeUndefined();
     expect(state.activeDocumentTabs["taoffice-image"]).toBe(editor);
-    expect(useAppStore.getState().activeSideTab).toBe("taoffice-image");
+    expect(useAppStore.getState()).toMatchObject({ activeSideTab: "tools", activeTabId: "taoffice-image" });
   });
   it.each(["CSV", "tsv"])("keeps the %s table preview in Explorer and supports explicit Notepad", async (extension) => {
     const path = `/docs/table.${extension}`;
@@ -123,9 +124,9 @@ describe("global open file routing", () => {
     expect(useAppStore.getState().activeSideTab).toBe("explorer");
 
     const notepad = await openFile(path, { context: "explorer", mode: "notepad" });
-    expect(notepad).not.toBe(preview);
-    expect(useExplorerStore.getState().activeDocumentTabs.notepad).toBe(notepad);
-    expect(useAppStore.getState().activeSideTab).toBe("notepad");
+    expect(notepad).toBe(preview);
+    expect(useExplorerStore.getState().activeTabId).toBe(notepad);
+    expect(useAppStore.getState().activeSideTab).toBe("explorer");
   });
   it("does not reroute Explorer double-clicks through a saved workspace association", async () => {
     useAppStore.setState({ activeSideTab: "explorer" });

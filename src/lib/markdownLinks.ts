@@ -6,7 +6,7 @@ export function markdownLink(href: string) {
   if (!raw || /^(?:[a-z][\w+.-]*:|[\\/])/i.test(raw)) return null;
   const hash = raw.indexOf("#");
   const file = decodeURIComponent((hash < 0 ? raw : raw.slice(0, hash)).split("?")[0]).replace(/\\/g, "/");
-  if ((!file && hash < 0) || (file && !/\.(md|markdown)$/i.test(file)) || /^(?:\/|[a-z]:)|[\0\r\n]/i.test(file)) return null;
+  if ((!file && hash < 0) || (file && !/\.(md|markdown|mdown)$/i.test(file)) || /^(?:\/|[a-z]:)|[\0\r\n]/i.test(file)) return null;
   return { file, fragment: hash < 0 ? "" : decodeURIComponent(raw.slice(hash + 1)) };
 }
 

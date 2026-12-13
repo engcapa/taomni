@@ -1,0 +1,68 @@
+id: TC-SURFACE-004
+title: Browse a Git repository and merge different document formats in Explorer
+covers: [F-FILEOPEN-1, F26.1]
+tags: [p1, explorer, git, markdown, ui-contract]
+ui_standard: [UI-PNL-01, UI-MNU-01, UI-WIN-01]
+modes: [native]
+fixtures: [reset_db, git_diff_repo]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-git-import
+- host_write_file: {path: '${fixture.git_diff_repo}/plain.txt', text: Plain content}
+- host_write_file: {path: '${fixture.git_diff_repo}/rich.html', text: '<h1>Rich content</h1>'}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.git_diff_repo}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- click: '[data-testid="explorer-tab"] [data-testid="git-sidebar-show"]'
+- wait_for: '[data-testid="git-sidebar"] [data-testid="git-changes-tab"]'
+- click: '[data-testid="git-sidebar-hide"]'
+- click: '[data-testid="explorer-file-row"][data-name="plain.txt"]'
+- click: {selector: '[data-testid="explorer-file-row"][data-name="rich.html"]', modifiers: [Mod]}
+- right_click: '[data-testid="explorer-file-row"][data-name="rich.html"]'
+- click: '[data-testid="explorer-context-import-markdown"]'
+- assert_text: {selector: '[data-testid="explorer-platform-view"] [data-testid="markdown-editor"]', contains: Plain content}
+- assert_text: {selector: '[data-testid="explorer-platform-view"] [data-testid="markdown-editor"]', contains: Rich content}
+- click: '[data-testid="nav-mode-workspaces"]'
+- click: '[data-testid="workspace-main-panel"] [data-testid="live-window-detach"]'
+- switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="workspace-canvas-panes"]'
+- switch_window: {selector: '[data-testid="nav-mode-workspaces"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="workspace-main-panel"] [data-testid="workspace-canvas-panes"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: REPO
+    ui_standard: [UI-PNL-01]
+    requirement: Display Git operations beside the directory listing.
+    actions: [3, 4, 5, 7, 8, 9, 10]
+    checkpoints:
+    - {step: 11, expectation: The shared Git panel opens inside the Explorer sidebar.}
+    results: [11]
+  - id: MERGE
+    ui_standard: [UI-MNU-01]
+    requirement: Import the two selected files through one context action.
+    actions: [13, 14, 15, 16]
+    checkpoints:
+    - {step: 17, expectation: Markdown contains text from the first file.}
+    - {step: 18, expectation: Markdown contains the HTML heading.}
+    results: [17, 18]
+  - id: WORKSPACE
+    ui_standard: [UI-WIN-01]
+    requirement: Return the active workspace from a separate native window.
+    actions: [19, 20, 21, 23]
+    checkpoints:
+    - {step: 22, expectation: The child contains the workspace canvas.}
+    - {step: 24, expectation: The main workspace has its canvas back.}
+    results: [22, 24]
+  visual:
+  - check: Inspect Git and editor layouts.
+    method: manual
+    reason: Native window geometry varies by platform.
+  native:
+  - check: Use a local repository and two real documents.
+    method: automated
+    reason: Requires filesystem IPC.

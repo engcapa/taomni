@@ -11,7 +11,7 @@ steps:
 - vault_first_run: qa-markdown-link
 - host_write_file:
     path: ${fixture.file_open_root}/start.md
-    text: '[Next](target.md#second)'
+    text: '[[target#second|Next]]'
 - host_write_file:
     path: ${fixture.file_open_root}/target.md
     text: |
@@ -32,6 +32,10 @@ steps:
 - assert_text: {selector: '[data-testid="markdown-backlinks-list"]', contains: start.md}
 - click: '[data-testid="markdown-backlinks-list"] button:last-child'
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path$="start.md"]'
+- host_delete_file:
+    path: ${fixture.file_open_root}/target.md
+- press: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="markdown-backlinks"]', key: Enter}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="markdown-broken-links"]', contains: target}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -39,12 +43,13 @@ verification:
   - id: LINK
     ui_standard: [UI-PAT-15]
     requirement: Navigate a relative Markdown link and open backlinks from the keyboard.
-    actions: [3, 4, 5, 7, 8, 9, 10, 11, 13, 15]
+    actions: [3, 4, 5, 7, 8, 9, 10, 11, 13, 15, 17, 18]
     checkpoints:
     - {step: 12, expectation: The second heading is current in the target.}
     - {step: 14, expectation: Backlinks list the file that linked here.}
     - {step: 16, expectation: The original document is active.}
-    results: [12, 14, 16]
+    - {step: 19, expectation: The deleted target appears in the broken links list.}
+    results: [12, 14, 16, 19]
   visual:
   - check: Inspect active tab, focus and layout.
     method: manual

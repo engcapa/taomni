@@ -1,5 +1,6 @@
+import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import { MarkdownBacklinks } from "./MarkdownBacklinks";
-import { markdownBasename } from "../../../lib/markdownAssets";
+import { MarkdownImport } from "./MarkdownImport";
 import { useMarkdownLinks } from "./useMarkdownLinks";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
@@ -46,8 +47,9 @@ const markdownHighlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: "line-through" },
 ]));
 
-export function MarkdownEditor({ document: current, onError, owner, requestedMode, onModeChange, active }: {
+export function MarkdownEditor({ document: current, onError, workspaceId, owner, requestedMode, onModeChange, active }: {
   document: ViewerDocument; onError: (message: string) => void; owner?: MarkdownDocumentOwner;
+  workspaceId?: string;
   requestedMode?: MarkdownMode; onModeChange?: (mode: MarkdownMode) => void;
   active?: boolean;
 }) {
@@ -95,7 +97,11 @@ export function MarkdownEditor({ document: current, onError, owner, requestedMod
     });
   }, []);
   const headings = useMemo(() => markdownHeadings(current.content), [current.content]);
-  const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner);
+  const project = useWorkspacePlatformStore((state) => state.workspaces.find((item) => item.id === workspaceId));
+  const notePath = current.path.replace(/\\/g, "/");
+  const noteRoot = project?.rootFolders.map((folder) => folder.path.replace(/\\/g, "/").replace(/\/$/, "") + "/")
+    .filter((dir) => notePath.startsWith(dir)).sort((a, b) => b.length - a.length)[0] ?? markdownDirectory(current.path);
+  const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner, workspaceId);
   const activeHeading = headings.filter((item) => item.from <= position).at(-1)?.from;
   const chooseImage = useCallback((from?: number, to?: number) => {
     const view = editor.current;
@@ -190,10 +196,11 @@ export function MarkdownEditor({ document: current, onError, owner, requestedMod
       {mode === "live" && <button type="button" className="fv-button outline" data-testid="markdown-live-edit" aria-pressed={editing} disabled={current.readOnly || current.truncated}
         onClick={() => setEditing(!editing)}>{editing ? label("完成编辑", "Done editing") : label("编辑", "Edit")}</button>}
       <PreviewAppearanceControl value={appearance} onChange={setAppearance} />
+      <MarkdownImport key={current.key} view={() => editor.current} onError={report} readOnly={effectiveReadOnly} />
       <MarkdownExportMenu key={`export:${current.key}`} document={current} onError={report} printRequest={printRequest} onExport={owner?.onExport} />
     </div>
     {!owner && active !== false && markdownDirectory(current.path) && <MarkdownBacklinks
-      root={markdownDirectory(current.path)} path={markdownBasename(current.path)}
+      root={noteRoot} path={notePath}
       navigate={(href, line) => void links.navigate(href, line).catch((error) => report(String(error)))} />}
     {!renderWarningState.dismissed ? <MarkdownRenderWarnings warnings={renderWarningState.warnings}
       onDismiss={() => setRenderWarningState((currentState) => ({ ...currentState, dismissed: true }))} /> : null}

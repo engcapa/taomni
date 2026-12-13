@@ -354,6 +354,7 @@ function setupTerminalSession(controllerContext: TerminalSessionLifecycleContext
     controllerContext.connectionStateRef.current = "idle";
     controllerContext.reconnectSshRef.current = null;
     controllerContext.setRegisteredSessionId(null);
+    controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
     controllerContext.imeGuardRef.current = null;
     controllerContext.initializedRef.current = false;
