@@ -75,7 +75,11 @@ async function transfer(dir, upload, mode) {
     onError(message) { errors.push(message); },
   });
   if (upload) session.queueSend([{ name, path: name }]);
-  const timer = setTimeout(() => channel.close(), 240000);
+  const timer = setTimeout(() => {
+    console.error("ZMODEM timeout", { upload, mode, progress, complete, idle, errors });
+    channel.close();
+    client.destroy();
+  }, 180000);
   try {
     channel.on("data", bytes => {
       if (stopped) return;

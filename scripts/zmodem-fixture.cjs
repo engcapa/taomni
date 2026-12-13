@@ -35,16 +35,20 @@ const server = new Server({ hostKeys: [privateKey] }, client => {
       const upload = cmd === "cd " + path + " && rz -q -y";
       if (!upload && cmd !== "cd " + path + " && sz -q success.bin") return reject();
       const stream = accept();
-      const child = spawn(upload ? process.env.ZM_RZ || "rz" : process.env.ZM_SZ || "sz",
-        upload ? ["-q", "-y"] : ["-q", "success.bin"], { cwd: dir, windowsHide: true });
+      const executable = upload ? process.env.ZM_RZ || "rz" : process.env.ZM_SZ || "sz";
+      const args = upload ? ["-q", "-y"] : ["-q", "success.bin"];
+      const child = process.platform === "win32"
+        ? spawn(executable, args, { cwd: dir, windowsHide: true })
+        : spawn("python3", [join(__dirname, "zmodem-pty.py"), executable, ...args], { cwd: dir });
       stream.pipe(child.stdin);
       child.stdin.on("error", () => {});
       child.stdout.pipe(stream, { end: false });
       child.stderr.pipe(stream.stderr, { end: false });
       child.once("close", code => {
+        console.log("ZMODEM peer closed", { upload, code });
         if (!stream.destroyed) { stream.exit(code ?? 1); stream.end(); }
       });
-      stream.on("close", () => { if (child.exitCode == null) child.kill(); });
+      stream.on("close", () => { if (child.exitCode == null) child.stdin.end(); });
     });
   });
 });
@@ -56,7 +60,9 @@ async function run() {
     env: { ...process.env, ZM_HOST: host, ZM_PORT: String(server.address().port),
       ZM_USER: user, ZM_PASSWORD: password, ZM_KEY: hash(utils.parseKey(privateKey).getPublicSSH()) },
   });
+  const watchdog = setTimeout(() => test.kill(), 600000);
   const [code] = await once(test, "exit");
+  clearTimeout(watchdog);
   process.exitCode = code ?? 1;
 }
 run().finally(() => {

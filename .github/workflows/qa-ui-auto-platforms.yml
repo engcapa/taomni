@@ -6,7 +6,7 @@ on:
       scope:
         description: Test scope
         type: choice
-        options: [smoke, all, impacted, selected]
+        options: [smoke, all, impacted, selected, zmodem]
         default: smoke
       head:
         description: Commit/ref to test (empty = workflow ref)
@@ -175,7 +175,7 @@ defaults:
 
 jobs:
   zmodem-platforms:
-    if: github.event_name == 'workflow_dispatch' && (contains(inputs.case_ids, 'TC-105') || contains(inputs.case_ids, 'TC-EXPLORER-005'))
+    if: github.event_name == 'workflow_dispatch' && (inputs.scope == 'zmodem' || contains(inputs.case_ids, 'TC-105'))
     runs-on: ubuntu-24.04
     outputs:
       platforms: ${{ steps.select.outputs.platforms }}
@@ -270,7 +270,7 @@ jobs:
         run: python .agents/skills/qa-ui-auto/scripts/qa_ui_auto/dev_contract.py --base "$QA_BASE" --head "$QA_HEAD"
 
   tool-contracts:
-    if: (github.event_name != 'pull_request' || inputs.scope != '') && inputs.scope != 'selected'
+    if: (github.event_name != 'pull_request' || inputs.scope != '') && inputs.scope != 'selected' && inputs.scope != 'zmodem'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -311,6 +311,7 @@ jobs:
         run: python -m unittest test_wayland_tools test_multi_display test_ci_wayland_startup test_ci_wayland_capture test_screenshot_flash_sampler
 
   plan:
+    if: inputs.scope != 'zmodem'
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
