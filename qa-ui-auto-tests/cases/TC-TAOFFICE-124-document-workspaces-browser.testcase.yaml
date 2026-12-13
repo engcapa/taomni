@@ -104,7 +104,7 @@ steps:
 - press: {selector: '[data-testid="taoffice-open-file"]', key: Enter}
 - wait_for: '[data-testid="text-input-dialog-input"]'
 - press: Escape
-- assert_focus_on: '[data-testid="taoffice-open-file"]'
+- assert_focus_on: '[data-testid="taoffice-open-file"]:enabled'
 - press: {selector: '[data-testid="taoffice-main-menu"]', key: ArrowDown}
 - wait_for: '[data-testid="taoffice-menu-file"]'
 - press: ArrowRight
