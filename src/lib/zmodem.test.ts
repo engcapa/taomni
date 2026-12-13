@@ -294,11 +294,15 @@ describe("ZmodemSession", () => {
     offer.resolveAccept();
     await Promise.resolve();
 
+    session.emitSessionEnd();
+    expect(callbacks.onStateChange).not.toHaveBeenCalledWith("idle");
+    expect(callbacks.onProgress).not.toHaveBeenCalled();
     expect(callbacks.onCloseWriteStream).not.toHaveBeenCalled();
     resolveAppend();
 
     await expect.poll(() => (callbacks.onCloseWriteStream as any).mock.calls.length).toBe(1);
     expect(callbacks.onComplete).toHaveBeenCalledWith("slow.bin");
+    expect(callbacks.onStateChange).toHaveBeenLastCalledWith("idle");
   });
 
   it("aborts the write stream when receive append fails", async () => {
@@ -350,6 +354,27 @@ describe("ZmodemSession", () => {
     await vi.advanceTimersByTimeAsync(750);
 
     expect(callbacks.onStateChange).toHaveBeenLastCalledWith("idle");
+  });
+
+  it("waits for the terminal write before counting bytes or finishing the file", async () => {
+    let release!: () => void;
+    const write = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
+    const transfer = makeTransfer();
+    transfer.send.mockImplementation(() => zmodemMock.getOptions()?.sender([1]));
+    const session = makeSendSession(transfer);
+    const callbacks = makeCallbacks({
+      onOpenReadStream: vi.fn(async () => ({ handleId: "read", size: 1, mtime: 0 })),
+      onReadStream: vi.fn().mockResolvedValueOnce(new Uint8Array([1])).mockResolvedValue(new Uint8Array()),
+    });
+    const client = new ZmodemSession(write, callbacks);
+    client.queueSend([{ name: "slow", path: "slow" }]);
+    detect(session);
+    await expect.poll(() => write.mock.calls.length).toBe(1);
+    expect(callbacks.onProgress).not.toHaveBeenCalled();
+    expect(transfer.end).not.toHaveBeenCalled();
+    release();
+    await expect.poll(() => vi.mocked(callbacks.onComplete).mock.calls.length).toBe(1);
+    expect(callbacks.onProgress).toHaveBeenCalledWith(expect.objectContaining({ bytesTransferred: 1 }));
   });
 
   it("serializes ZMODEM writes to the terminal backend", async () => {

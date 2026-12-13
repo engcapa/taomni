@@ -18,6 +18,8 @@ export interface HandleExternalFileChangeContext {
 }
 
 
+const deletedMessage = "File deleted on disk; the open buffer is preserved";
+
 export function createHandleExternalFileChange(controllerContext: HandleExternalFileChangeContext) {
   return async (change: LspExternalFileChange) => {
     const normalizedPath = normalizeFsPath(change.path);
@@ -58,10 +60,19 @@ export function createHandleExternalFileChange(controllerContext: HandleExternal
       // Windows may deliver the delete half of an atomic replacement after
       // the new file is already in place. Verify the current disk bytes before
       // treating that notification as a deletion or interrupting an undo.
-      disk = await controllerContext.readDiskSnapshot(file);
+      try {
+        disk = await controllerContext.readDiskSnapshot(file);
+      } catch (error) {
+        if (change.type !== 3) throw error;
+        // A create/replace can briefly remove the directory entry. A newer
+        // open/save owns its own disk check and must not inherit this result.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (controllerContext.openFilesRef.current[file.key] !== file) return;
+        disk = await controllerContext.readDiskSnapshot(file);
+      }
     } catch (error) {
       const latest = controllerContext.openFilesRef.current[file.key];
-      if (!latest || latest.saving) return;
+      if (!latest || latest.saving || latest !== file) return;
       invalidateSemantics();
       if (change.type !== 3) {
         controllerContext.setStatusMessage(`Cannot read external change for ${latest.subtitle}: ${errorMessage(error)}`);
@@ -73,7 +84,7 @@ export function createHandleExternalFileChange(controllerContext: HandleExternal
           ...current,
           [latest.key]: {
             ...(current[latest.key] ?? latest),
-            error: "File deleted on disk; the open buffer is preserved",
+            error: deletedMessage,
           },
         }));
         controllerContext.setStatusMessage(`${latest.subtitle} was deleted on disk`);
@@ -89,7 +100,10 @@ export function createHandleExternalFileChange(controllerContext: HandleExternal
       // nor clear a newer edit or a failed-save state.
       controllerContext.setOpenFiles((current) => ({
         ...current,
-        [file.key]: { ...(current[file.key] ?? latest), mtime: disk.mtime, size: disk.size },
+        [file.key]: {
+          ...(current[file.key] ?? latest), mtime: disk.mtime, size: disk.size,
+          ...(current[file.key]?.error === deletedMessage ? { error: null } : {}),
+        },
       }));
       return;
     }

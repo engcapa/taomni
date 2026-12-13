@@ -252,6 +252,9 @@ opt_in:
         - TAOMNI_QA_AGNES_KEY
         reason: Agnes key is not provisioned; the Agnes regression is opt-in
 cases:
+- TC-SURFACE-001
+- TC-SURFACE-002
+- TC-MD-911
 - TC-CALC-001
 - TC-CALC-002
 - TC-CALC-003

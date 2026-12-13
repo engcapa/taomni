@@ -177,7 +177,12 @@ export function useWelcomeSessionResume(
       const previous = recordRef.current;
       const sameEntries = incoming && previous &&
         snapshotEntriesFingerprint(incoming.entries, null) === snapshotEntriesFingerprint(previous.entries, null);
-      if (!force && (operationActive || (showingOutcome && sameEntries))) {
+      // A background collector can publish a partial batch while terminals
+      // resolve their cwd. Reordering or refreshing metadata is not a new run.
+      const restored = currentView.state === "succeeded" && previous
+        && (incoming?.entries ?? (response.legacyCandidate ? [response.legacyCandidate] : []))
+          .every((entry) => previous.entries.some((old) => old.identity === entry.identity));
+      if (!force && (operationActive || restored || (showingOutcome && sameEntries))) {
         if (incoming) {
           revisionRef.current = incoming.revision;
         }

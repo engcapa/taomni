@@ -104,7 +104,8 @@ export function PrimaryNavigationRail({
       return;
     }
     if (compact) {
-      setActiveSideTab(mode);
+      if (activeSideTab === mode) setSidebarCollapsed(false);
+      else setActiveSideTab(mode);
       return;
     }
     if (activeSideTab === mode) {

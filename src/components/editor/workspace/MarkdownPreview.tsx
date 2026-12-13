@@ -1,4 +1,7 @@
+import { MarkdownBacklinks } from "../../viewer/markdown/MarkdownBacklinks";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { consumeMarkdownJump, headingIndex, useMarkdownJump } from "../../../lib/markdownLinks";
+import { useAppStore } from "../../../stores/appStore";
 import DOMPurify from "dompurify";
 import { renderFormatted } from "../../../lib/chat/renderFormatted";
 import { useMarkdownPreviewSearch, type MarkdownPreviewSearchOwner } from "./useMarkdownPreviewSearch";
@@ -23,10 +26,14 @@ type MermaidBlock = {
 };
 
 export function MarkdownPreview({
+  workspaceId, rootPath, onBacklink,
   file,
   onOpenHref,
   searchOwner,
 }: {
+  workspaceId?: string;
+  rootPath?: string;
+  onBacklink?: (href: string, line: number) => void;
   file: OpenFileState;
   onOpenHref: (href: string) => boolean;
   searchOwner?: MarkdownPreviewSearchOwner;
@@ -34,6 +41,23 @@ export function MarkdownPreview({
   const html = useMemo(() => renderFormatted(file.text, "md") ?? "", [file.text]);
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const jump = useMarkdownJump((state) => state.pending?.key === workspaceId + ":" + file.key ? state.pending : undefined);
+  useEffect(() => {
+    if (!jump || file.loading) return;
+    const frame = requestAnimationFrame(() => {
+      const root = rootRef.current;
+      if (!root || !consumeMarkdownJump(jump)) return;
+      const headings = Array.from(contentRef.current?.querySelectorAll("h1,h2,h3,h4,h5,h6") ?? []);
+      const index = headingIndex(headings.map((item) => item.textContent ?? ""), jump.fragment);
+      root.scrollTop = 0;
+      if (jump.line) {
+        const count = file.text.split("\n").slice(0, jump.line).join("\n").match(/\]\(/g)?.length ?? 1;
+        contentRef.current?.querySelectorAll("a")[count - 1]?.scrollIntoView({ block: "center" });
+      } else if (index >= 0) headings[index].scrollIntoView({ block: "start" });
+      else if (jump.fragment) useAppStore.getState().setStatusMessage("Heading not found #" + jump.fragment);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, file.loading, html]);
   const mermaidBlocks = useRef<MermaidBlock[]>([]);
   const search = useMarkdownPreviewSearch(rootRef, contentRef, html, searchOwner);
   const [appearance, setAppearance] = useState<PreviewAppearance>("auto");
@@ -125,6 +149,7 @@ export function MarkdownPreview({
       }}
     >
       {search.toolbar}
+      {rootPath && onBacklink && <MarkdownBacklinks root={rootPath} path={file.ref.path} navigate={onBacklink} />}
       <PreviewAppearanceControl value={appearance} onChange={setAppearance} />
       <div ref={contentRef} dangerouslySetInnerHTML={{ __html: html }} />
     </div>

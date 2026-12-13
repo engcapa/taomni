@@ -1516,6 +1516,9 @@ components: [MainLayout, MenuBar, Ribbon, QuickConnect, Sidebar, TabBar, StatusB
 files:
 - src/layouts/MainLayout.tsx
 controls:
+- id: network-tools
+  selector: '[data-testid="sidebar-tool-network-tools"]'
+  kind: interactive
   # MainLayout owns layout-level chrome only; menu/ribbon/sidebar/quick-connect testids belong to their own features.
   # Ribbon and QuickConnect are hidden by default and can be enabled from View.
 - id: collapsed-sidebar-rail
@@ -8995,8 +8998,17 @@ files:
   - src/lib/mailUnified.ts
   - src/layouts/MainLayout.tsx
 controls:
+  - id: mail-workspace
+    selector: '[data-testid="taoffice-workspace-mail"]'
+    kind: interactive
+  - id: mail-accounts
+    selector: '[data-testid="taoffice-mail-accounts"]'
+    kind: display
+  - id: mail-add
+    selector: '[data-testid="taoffice-mail-add"]'
+    kind: interactive
   - id: open-unified
-    selector: '[data-testid="sidebar-tool-mail-unified"]'
+    selector: '[data-testid="taoffice-mail-unified"]'
     kind: interactive
   - id: open-unified-menu
     selector: '[data-testid="context-menu-item-mail-unified"]'
@@ -9797,6 +9809,9 @@ files:
   - src-tauri/src/test_results.rs
   - src-tauri/src/dap.rs
 controls:
+  - id: file-error
+    selector: '[data-testid="code-workspace-file-error"]'
+    kind: display
   - id: markdown-preview-surface
     selector: '[data-testid="code-workspace-markdown-preview"]'
     kind: interactive
@@ -9833,9 +9848,6 @@ controls:
   - id: markdown-preview-find-count
     selector: '[data-testid="markdown-search-count"]'
     kind: display
-  - id: sidebar-entry
-    selector: '[data-testid="sidebar-tool-code-workspace"]'
-    kind: interactive
   - id: workspace
     selector: '[data-testid="code-workspace-tab"]'
     kind: display
@@ -17276,6 +17288,12 @@ files:
   - src/components/viewer/markdown/exportDocx.ts
   - src-tauri/src/viewer/mod.rs
 controls:
+  - id: markdown-backlinks
+    selector: '[data-testid="markdown-backlinks"]'
+    kind: interactive
+  - id: markdown-backlinks-list
+    selector: '[data-testid="markdown-backlinks-list"]'
+    kind: display
   - id: file-open-markdown-restrict-remote
     selector: '[data-testid="file-open-markdown-restrict-remote"]'
     kind: interactive

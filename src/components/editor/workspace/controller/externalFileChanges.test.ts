@@ -34,6 +34,14 @@ describe("external file notifications after atomic replacement", () => {
     expect(context.semanticIndex.invalidate).not.toHaveBeenCalled();
   });
 
+  it("rechecks a transient missing Java file during creation", async () => {
+    const { context, change, handle, file } = scenario();
+    vi.mocked(context.readDiskSnapshot).mockRejectedValueOnce(new Error("File not found"));
+    await handle(change);
+    expect(context.openFilesRef.current[file.key].error).toBeNull();
+    expect(context.setStatusMessage).not.toHaveBeenCalled();
+  });
+
   it("reloads a clean buffer when the replacement contains new bytes", async () => {
     const { context, change, handle, disk, file } = scenario();
     Object.assign(disk, { text: "external replacement", hash: "external-hash" });

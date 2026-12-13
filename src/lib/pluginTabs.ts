@@ -36,3 +36,18 @@ export function openPluginTab(info: PluginTabInfo): string {
   app.addTab(tab);
   return tab.id;
 }
+
+// These built-in tools can recreate their view from persisted settings.
+// No session options or renderer state may enter the window handoff.
+export function readWindowTab(value: unknown): Tab | null {
+  if (value && typeof value === "object") {
+    const { id, type, title } = value as Partial<Tab>;
+    if (typeof title === "string" && title.length <= 256 &&
+      ((type === "nettools" && id === "nettools-tunnels") ||
+       (type === "mfa" && id === "mfa") ||
+       (type === "sockscap" && id === "sockscap-main"))) {
+      return { id, type, title, closable: true };
+    }
+  }
+  return readPluginTab(value);
+}

@@ -39,6 +39,7 @@ pub struct WorkspaceSearchOptions {
     pub include_globs: Vec<String>,
     pub exclude_globs: Vec<String>,
     pub search_ignored: bool,
+    pub markdown_only: bool,
     pub max_matches_per_file: Option<usize>,
     pub max_total_matches: Option<usize>,
 }
@@ -189,6 +190,19 @@ fn run_workspace_search(
                 continue;
             };
             if !file_type.is_file() {
+                continue;
+            }
+            // Filter after the ignore walker. A positive glob override would
+            // also whitelist Markdown documents excluded by .gitignore.
+            if options.markdown_only
+                && !entry
+                    .path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+                    })
+            {
                 continue;
             }
             summary.files_scanned += 1;

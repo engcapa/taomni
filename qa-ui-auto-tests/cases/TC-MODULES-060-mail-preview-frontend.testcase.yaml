@@ -90,8 +90,8 @@ steps:
 - assert_text: {selector: '[data-testid="mail-client-tab"]', contains: Save cancelled}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/cancelled-original.eml', absent: true}
 - mail_server_deliver: {count: 1, prefix: Module frontend}
-- click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-mail-unified"]'
+- wait_for: '[data-testid="taoffice-mail-accounts"]'
+- click: '[data-testid="taoffice-mail-unified"]'
 - wait_for: '[data-plugin-slug="mail"][data-plugin-kind="unified"] [data-testid="mail-unified-tab"]'
 - click: '[data-testid="mail-unified-refresh"]'
 - assert_text: {selector: '[data-testid="mail-unified-tab"]', contains: 'Module frontend 0001', timeout_sec: 30}

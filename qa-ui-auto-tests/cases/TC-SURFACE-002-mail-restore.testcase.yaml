@@ -1,0 +1,80 @@
+id: TC-SURFACE-002
+title: A saved email session opens and restores in TaOffice Mail
+covers: [F-MAIL-20, F1.6]
+tags: [p1, mail, ui-contract]
+ui_standard: [UI-TAB-01]
+modes: [native]
+fixtures: [reset_db, mail_server]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-mail"]'
+- click: '[data-testid="taoffice-mail-add"]'
+- wait_for: '[data-testid="session-proto-mail"][data-active="true"]'
+- fill:
+    selector: input[aria-label="IMAP server"]
+    value: ${fixture.mail_host}
+- select_option:
+    selector: '[data-testid="mail-imap-security"]'
+    value: None
+- fill:
+    selector: input[aria-label="IMAP port"]
+    value: ${fixture.mail_imap_port}
+- fill:
+    selector: input[aria-label="Mail email or username"]
+    value: qa@example.com
+- fill:
+    selector: input[aria-label="Mail password or app password token"]
+    value: qa-pass
+- fill:
+    selector: input[aria-label="SMTP server"]
+    value: ${fixture.mail_host}
+- select_option:
+    selector: '[data-testid="mail-smtp-security"]'
+    value: None
+- fill:
+    selector: input[aria-label="SMTP port"]
+    value: ${fixture.mail_smtp_port}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: QA Mail}
+- click: '[data-testid="session-save"]'
+- vault_first_run: qa-mail-session
+- wait_for: '[data-testid="taoffice-mail-accounts"] [data-testid^="taoffice-mail-account-"]'
+- click: '[data-testid="side-tab-sessions"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="QA Mail"]'
+- wait_for: '[data-testid="mail-client-tab"]'
+- mail_server_assert_list_matches: {timeout_sec: 60}
+- click: '[data-testid="side-tab-sessions"]'
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="mail"]', equal: 0}
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="welcome-restore-last-session"]'
+- wait_for: '[data-testid="taoffice-mail-accounts"]'
+- wait_for: '[data-testid="tab-item"][data-tab-type="mail"][data-active="true"]'
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="mail"]', equal: 1}
+- click: '[data-testid="nav-mode-home"]'
+- assert_not_visible: '[data-testid="welcome-restore-row"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: MAIL
+    ui_standard: [UI-TAB-01]
+    requirement: Add in Mail, connect from Sessions and restore from Home.
+    actions: [2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 23, 25, 26, 30]
+    checkpoints:
+    - {step: 18, expectation: The session is selectable in TaOffice Mail.}
+    - {step: 22, expectation: The mailbox matches the local IMAP server.}
+    - {step: 24, expectation: No mail tab in Sessions.}
+    - {step: 28, expectation: Restore activates the Mail tab.}
+    - {step: 29, expectation: There is one copy of the account.}
+    - {step: 31, expectation: The completed restore row is gone.}
+    results: [18, 22, 24, 28, 29, 31]
+  visual:
+  - check: Review the account selector in TaOffice.
+    method: manual
+    reason: Check label truncation and focus.
+  native:
+  - check: Compare the restored mailbox with IMAP.
+    method: automated
+    reason: The mail fixture serves a real local socket.

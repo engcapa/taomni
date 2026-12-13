@@ -11,6 +11,7 @@ import type { LocalLaunchOutcome, LocalShellSelection, MailTabInfo, RecentWorksp
 export interface TabContentRouterProps {
   activeTab: Tab | undefined;
   showHome?: boolean;
+  mailView?: boolean;
   toolsView?: boolean;
   welcomeRestore: import("../../../hooks/useWelcomeSessionResume").UseWelcomeSessionResumeResult;
   openLocalTab: (title?: string, sessionId?: string, terminalProfile?: TerminalProfile, localShell?: LocalShellSelection, initialCwd?: string, chatTabId?: string) => Promise<LocalLaunchOutcome>;

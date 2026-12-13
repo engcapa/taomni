@@ -25,7 +25,7 @@ steps:
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="side-tab-tools"]'
 - wait_for: '[data-testid="sidebar-tools-panel"]'
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tab"]'
 - assert_visible: '[data-testid="code-workspace-tree-pane"]'
 - assert_visible: '[data-testid="main-sidebar-resize-handle"]'

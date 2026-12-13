@@ -1,3 +1,6 @@
+import { MarkdownBacklinks } from "./MarkdownBacklinks";
+import { markdownBasename } from "../../../lib/markdownAssets";
+import { useMarkdownLinks } from "./useMarkdownLinks";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { findNext, findPrevious, getSearchQuery, openSearchPanel, searchPanelOpen, setSearchQuery } from "@codemirror/search";
@@ -92,6 +95,7 @@ export function MarkdownEditor({ document: current, onError, owner, requestedMod
     });
   }, []);
   const headings = useMemo(() => markdownHeadings(current.content), [current.content]);
+  const links = useMarkdownLinks(current, active !== false, headings, editor, root, report, label, owner?.openLink, !owner);
   const activeHeading = headings.filter((item) => item.from <= position).at(-1)?.from;
   const chooseImage = useCallback((from?: number, to?: number) => {
     const view = editor.current;
@@ -178,7 +182,7 @@ export function MarkdownEditor({ document: current, onError, owner, requestedMod
     else if (action === "image") chooseImage();
     else formatMarkdown(view, action);
   };
-  return <div ref={root} className={`fv-markdown ${focus ? "fv-md-focus" : ""}`} data-testid="markdown-editor" data-mode={mode} data-editing={mode !== "live" || editing} onKeyDownCapture={handleFindKey}>
+  return <div ref={root} onClickCapture={links.capture} className={`fv-markdown ${focus ? "fv-md-focus" : ""}`} data-testid="markdown-editor" data-mode={mode} data-editing={mode !== "live" || editing} onKeyDownCapture={handleFindKey}>
     <div className="fv-bar fv-md-toolbar">
       <MarkdownToolbar view={() => editor.current} readOnly={effectiveReadOnly} mode={mode} focus={focus} outline={outline} heading={heading}
         onMode={changeMode} onFocus={() => setFocus(!focus)} onOutline={() => setOutline(!outline)} onImage={chooseImage}
@@ -188,6 +192,9 @@ export function MarkdownEditor({ document: current, onError, owner, requestedMod
       <PreviewAppearanceControl value={appearance} onChange={setAppearance} />
       <MarkdownExportMenu key={`export:${current.key}`} document={current} onError={report} printRequest={printRequest} onExport={owner?.onExport} />
     </div>
+    {!owner && active !== false && markdownDirectory(current.path) && <MarkdownBacklinks
+      root={markdownDirectory(current.path)} path={markdownBasename(current.path)}
+      navigate={(href, line) => void links.navigate(href, line).catch((error) => report(String(error)))} />}
     {!renderWarningState.dismissed ? <MarkdownRenderWarnings warnings={renderWarningState.warnings}
       onDismiss={() => setRenderWarningState((currentState) => ({ ...currentState, dismissed: true }))} /> : null}
     <div className="fv-md-wrap">

@@ -1,0 +1,84 @@
+id: TC-SURFACE-001
+title: Sessions remembers the terminal sidebar and Tools returns a detached tunnel tab
+covers: [F1.2, F7.1, F-MAIL-20]
+tags: [p1, ui-contract]
+ui_standard: [UI-TAB-01, UI-TAB-03]
+modes: [native]
+fixtures: [reset_db]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-surface-password
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="new-local-terminal"]'
+- wait_for: '[data-testid="terminal-pane"]'
+- assert_not_visible: '[data-testid="session-new"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-tunneling"]'
+- wait_for: '[data-testid="tunnel-manager"]'
+- click: '[data-testid="sidebar-tool-network-tools"]'
+- assert_count: {selector: '[data-testid="tab-item"]', equal: 2}
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="terminal"]', equal: 0}
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="terminal-pane"]'
+- assert_not_visible: '[data-testid="session-new"]'
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-new"]'
+- click: '[data-testid="side-tab-tools"]'
+- drag_to: {from: '[data-testid="tab-item"][data-tab-type="nettools"]', by: {dx: 5, dy: 140, steps: 10}}
+- switch_window: {selector: '[data-testid="plugin-tab-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="tunnel-manager"]'
+- switch_window: {selector: '[data-testid="side-tab-tools"]', close_with: '[data-testid="plugin-tab-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="tab-item"][data-tab-type="nettools"][data-active="true"]'
+- assert_count: {selector: '[data-testid="tab-item"]', equal: 2}
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-new"]'
+- assert_count: {selector: '[data-testid="tab-item"]', equal: 1}
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-mail"]'
+- wait_for: '[data-testid="taoffice-mail-accounts"]'
+- click: '[data-testid="taoffice-mail-add"]'
+- wait_for: '[data-testid="session-proto-mail"][data-active="true"]'
+- click: '[data-testid="session-close"]'
+- click: '[data-testid="side-tab-sessions"]'
+- drag_to: {from: '[data-testid="tab-item"][data-tab-type="terminal"]', by: {dx: 5, dy: 140, steps: 10}}
+- switch_window: {selector: '[data-testid="detached-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="detached-session-window"]'
+- switch_window: {selector: '[data-testid="side-tab-sessions"]', close_with: '[data-testid="detached-reattach"]', timeout_sec: 30}
+- wait_for: '[data-testid="terminal-pane"]'
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="terminal"][data-active="true"]', equal: 1}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: NAV
+    ui_standard: [UI-TAB-01]
+    requirement: Switch modes and open the shared session editor in Mail mode.
+    actions: [3, 4, 7, 8, 10, 13, 16, 18, 25, 28, 29, 31]
+    checkpoints:
+    - {step: 12, expectation: Tools contains no terminal tabs.}
+    - {step: 15, expectation: The terminal navigator stays collapsed.}
+    - {step: 26, expectation: Explicitly expanded navigator stays visible.}
+    - {step: 32, expectation: New session starts on Mail.}
+    results: [12, 15, 26, 32]
+  - id: RETURN
+    ui_standard: [UI-TAB-03]
+    requirement: Drag a tool away and return it from the child window.
+    actions: [19, 20, 22, 33, 34, 35, 36, 38]
+    checkpoints:
+    - {step: 21, expectation: The new window displays the tunnel manager.}
+    - {step: 23, expectation: The original tunnel tab is active in Tools.}
+    - {step: 24, expectation: The second tool survives reattachment.}
+    - {step: 37, expectation: The terminal has a separate window.}
+    - {step: 39, expectation: The terminal pane returns to Sessions.}
+    - {step: 40, expectation: One terminal is active after reattachment.}
+    - {step: 41, expectation: No runtime errors.}
+    results: [21, 23, 24, 37, 39, 40, 41]
+  visual:
+  - check: Inspect active tab, focus and layout.
+    method: manual
+    reason: Native layout depends on the host desktop.
+  native:
+  - check: Verify the actual window or local document state.
+    method: automated
+    reason: Requires native IPC.

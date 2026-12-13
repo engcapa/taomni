@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { markdownLink, markdownTarget, requestMarkdownJump } from "../../../../lib/markdownLinks";
 import { lspDownloadSources, type LspDocumentDescriptor, type LspLocation } from "../../../../lib/editor/lsp";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
 import type { CodeWorkspaceFileRef, CodeWorkspaceLooseFileInfo, CodeWorkspaceRootInfo } from "../../../../types";
@@ -6,10 +7,9 @@ import {
   type LibraryBufferInfo,
   type OpenFileState,
   errorMessage,
-  isExternalHref,
+  fileKey,
+  looseIdForPath,
   makeLibraryFile,
-  resolveLooseMarkdownLink,
-  resolveRootMarkdownLink,
 } from "../codeWorkspaceModel";
 import type { EditorRevealTarget } from "../EditorGroup";
 import { createOpenLspLocation } from "../controller/navigationActions";
@@ -66,20 +66,30 @@ export function useWorkspaceLibrarySources(context: UseWorkspaceLibrarySourcesCo
   } = context;
 
   const openMarkdownHref = useCallback(
-    (href: string) => {
-      if (!activeFile || isExternalHref(href)) return false;
-      const target = href.split("#", 1)[0].split("?", 1)[0];
-      if (!target) return false;
-      if (activeFile.ref.kind === "root") {
-        const path = resolveRootMarkdownLink(activeFile.ref.path, target);
-        void openFile({ kind: "root", rootId: activeFile.ref.rootId, path });
-        return true;
-      }
-      const path = resolveLooseMarkdownLink(activeFile.ref.path, target);
-      void addLooseFilePath(path);
+    (href: string, source: OpenFileState, showPreview: (key: string) => void, groupId: EditorGroupId, line?: number) => {
+      if (/^(https?:|mailto:)/i.test(href)) return false;
+      void (async () => {
+        const link = markdownLink(href);
+        if (!link) return;
+        const ref = source.ref;
+        const path = markdownTarget(ref.path, link.file);
+        let key = source.key;
+        if (path !== ref.path) {
+          if (ref.kind === "root") {
+            const opened = await openFile({ ...ref, path }, { groupId });
+            if (!opened || opened.error) throw new Error(opened?.error || "Cannot open " + path);
+            key = opened.canonicalFileKey;
+          } else {
+            await addLooseFilePath(path);
+            key = fileKey({ kind: "loose", path, id: looseIdForPath(path) });
+          }
+        }
+        showPreview(key);
+        requestMarkdownJump(workspaceInstanceId + ":" + key, link.fragment, line);
+      })().catch((error) => setStatusMessage(errorMessage(error)));
       return true;
     },
-    [activeFile, addLooseFilePath, openFile],
+    [addLooseFilePath, openFile, setStatusMessage, workspaceInstanceId],
   );
 
   const revealEditorLocation = useCallback((key: string, range: LspLocation["range"]) => {

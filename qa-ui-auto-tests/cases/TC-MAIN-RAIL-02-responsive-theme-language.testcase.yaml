@@ -80,14 +80,14 @@ steps:
     selector: '[data-testid="collapsed-sidebar-rail"] [data-testid="side-tab-tools"]'
     key: Enter
 - wait_for: '[data-testid="sidebar-tools-panel"]'
-- assert_visible: '[data-testid="sidebar-tool-code-workspace"]'
+- assert_visible: '[data-testid="nav-mode-workspaces"]'
 - right_click: '[data-testid="side-tab-tools"]'
 - click: '[data-testid="sidebar-rail-menu-show-names"]'
 - assert_text_equals:
     selector: '[data-testid="side-tab-tools"]'
     equals: 工具
 - screenshot: main-rail-narrow-dark-names.png
-- click: '[data-testid="sidebar-tool-code-workspace"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-empty"]'
 - click: '[data-testid="toggle-left-sidebar"]'
 - wait_for: '[data-testid="collapsed-sidebar-rail"] [data-testid="code-workspace-tool-rail-left"]'
@@ -157,7 +157,7 @@ verification:
     - step: 31
       expectation: '{"wait_for": "[data-testid=\"sidebar-tools-panel\"]"}'
     - step: 32
-      expectation: '{"assert_visible": "[data-testid=\"sidebar-tool-code-workspace\"]"}'
+      expectation: '{"assert_visible": "[data-testid=\"nav-mode-workspaces\"]"}'
     - step: 35
       expectation: '{"assert_text_equals": {"selector": "[data-testid=\"side-tab-tools\"]", "equals": "工具"}}'
     - step: 40

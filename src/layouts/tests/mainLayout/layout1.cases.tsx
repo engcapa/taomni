@@ -101,14 +101,14 @@ export function registerMainLayoutLayout1Cases() {
       expect(window.localStorage.getItem("taomni.sidebarCollapsed")).toBe("true");
     });
 
-    it("keeps the terminal preference when a programmatic Home return expands the panel", () => {
+    it("keeps the terminal preference when a stale resize follows a Home round trip", () => {
       render(<MainLayout />);
       act(() => useAppStore.getState().setActiveTab("ssh-tab"));
       act(() => useAppStore.getState().setActiveSideTab("home"));
       act(() => useAppStore.getState().setActiveSideTab("sessions"));
       const onResize = panelResizeMock.handlers.get("sidebar");
       act(() => onResize?.({ asPercentage: 22, inPixels: 220 }, "sidebar", { asPercentage: 0, inPixels: 0 }));
-      expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+      expect(useAppStore.getState().sidebarCollapsed).toBe(true);
       expect(useAppStore.getState().sidebarCollapsedByGroup.terminal).toBe(true);
       act(() => useAppStore.getState().setActiveTab("ssh-tab"));
       expect(useAppStore.getState().sidebarCollapsed).toBe(true);
