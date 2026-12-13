@@ -16,6 +16,7 @@ const dir = mkdtempSync(join(tmpdir(), "taomni-zmodem-"));
 const path = "/tmp/taomni-zm." + randomBytes(5).toString("hex");
 const user = "fixture";
 const server = new Server({ hostKeys: [privateKey] }, client => {
+  client.on("error", error => console.error(error.message));
   client.on("authentication", auth => {
     if (auth.method === "password" && auth.username === user && auth.password === password) auth.accept();
     else auth.reject();
@@ -48,7 +49,15 @@ const server = new Server({ hostKeys: [privateKey] }, client => {
         console.log("ZMODEM peer closed", { upload, code });
         if (!stream.destroyed) { stream.exit(code ?? 1); stream.end(); }
       });
-      stream.on("close", () => { if (child.exitCode == null) child.stdin.end(); });
+      stream.on("close", () => {
+        // An interrupted SSH reader stops draining stdout. Release the pipe
+        // so the PTY relay can close its master and reap the sending process.
+        child.stdout.unpipe(stream);
+        child.stdout.resume();
+        child.stdin.end();
+        const timer = setTimeout(() => { if (child.exitCode == null) child.kill(); }, 2000);
+        timer.unref();
+      });
     });
   });
 });
@@ -62,6 +71,7 @@ async function run() {
   });
   const watchdog = setTimeout(() => test.kill(), 600000);
   const [code] = await once(test, "exit");
+  console.log("SSH client exited", code);
   clearTimeout(watchdog);
   process.exitCode = code ?? 1;
 }

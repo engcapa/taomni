@@ -222,6 +222,14 @@ def _wait_for(ctx: NativeStepContext, args: Any) -> str:
     while time.time() < deadline:
         for sel in selectors:
             found = _find_quiet(ctx, sel)
+            if not found and state == "visible" and sel.startswith("["):
+                # WebKitGTK cannot serialize a WebDriver element handle for
+                # nodes adopted from another document. Verify actual presence
+                # in the active child and still require its rendered geometry.
+                found = bool(ctx.session.execute(
+                    "return document.body.dataset.liveWindow === 'true' && "
+                    f"!!document.querySelector({json.dumps(sel)});"
+                ))
             # "visible" checks layout and CSS visibility: zero-size nodes are
             # hidden even though they exist in the DOM. "attached" is plain
             # presence, matching the WebDriver element lookup semantics.

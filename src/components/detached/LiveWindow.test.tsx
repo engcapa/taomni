@@ -15,6 +15,7 @@ it("keeps the same live DOM and unsaved input when the native child closes", () 
   fireEvent.change(draft, { target: { value: "unsaved" } });
   fireEvent.click(screen.getByTestId("live-window-detach"));
   expect(popup.document.querySelector("textarea")).toBe(draft);
+  expect(popup.document.querySelector("button")).toBeInstanceOf(frame.contentWindow!.document.createElement("button").constructor);
   fireEvent.change(draft, { target: { value: "updated" } });
   fireEvent(popup, new Event("pagehide"));
   expect(screen.getByLabelText("draft")).toBe(draft);

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { isTauriRuntime, getAppPlatform } from "../../lib/runtime";
 import { createPortal } from "react-dom";
 import { AppWindow, PanelsTopLeft } from "lucide-react";
 import { IconButton } from "../ui/IconButton";
@@ -11,7 +12,8 @@ function mountWindow(child: Window, host: HTMLElement, title: string, restore: (
   const base = dest.createElement("base");
   base.href = document.baseURI;
   dest.head.appendChild(base);
-  dest.title = title;
+  dest.title = "Taomni · " + title;
+  dest.body.dataset.liveWindow = "true";
   const theme = () => {
     for (const target of [document.documentElement, document.body]) {
       const copy = target === document.body ? dest.body : dest.documentElement;
@@ -52,7 +54,8 @@ export function LiveWindow({ title, children }: {
     node.className = "relative h-full min-h-0 w-full min-w-0";
     return node;
   });
-  const [detached, setDetached] = useState(false);
+  const [childBody, setChildBody] = useState<HTMLElement | null>(null);
+  const detached = childBody !== null;
   const [error, setError] = useState("");
   const returning = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
@@ -74,13 +77,19 @@ export function LiveWindow({ title, children }: {
         returning.current = null;
         stop();
         home.current?.appendChild(host);
-        setDetached(false);
-        if (!popup.closed) popup.close();
+        setChildBody(null);
+        if (!popup.closed) {
+          // WebKit leaves an empty native shell after window.close(). Release
+          // that specific child after the portal has returned to its owner.
+          if (isTauriRuntime() && getAppPlatform() !== "windows") {
+            popup.document.title = "taomni-live-window-reattached";
+          } else popup.close();
+        }
         window.dispatchEvent(new Event("resize"));
       };
       const stop = mountWindow(popup, host, title, restore);
       returning.current = restore;
-      setDetached(true);
+      setChildBody(popup.document.body);
       setError("");
     } catch (reason) {
       home.current?.appendChild(host);
@@ -99,6 +108,7 @@ export function LiveWindow({ title, children }: {
     <div className="h-full min-h-0" ref={home} />
     {detached && <div data-testid="live-window-away">{button(true, true)}</div>}
     {error && <div role="alert" className="absolute inset-x-0 bottom-8 text-ui-danger">{error}</div>}
-    {createPortal(<>{children(detached)}{button(detached)}</>, host)}
+    {createPortal(children(detached), host)}
+    {createPortal(button(detached), childBody ?? host)}
   </div>;
 }

@@ -130,4 +130,9 @@ async function main() {
     await run("cd " + dir + " && rm -f success.bin cancel.bin interrupt.bin && rmdir " + dir);
   }
 }
-main().catch(err => { console.error(err); process.exitCode = 1; }).finally(() => client.end());
+main().catch(err => { console.error(err); process.exitCode = 1; }).finally(() => {
+  client.end();
+  // Interrupted peers may leave a protocol keepalive scheduled. The client is
+  // a dedicated subprocess and all stream/cleanup assertions have finished.
+  setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
+});

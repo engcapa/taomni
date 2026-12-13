@@ -1,0 +1,14 @@
+diff --git a/src/zsession.js b/src/zsession.js
+--- a/src/zsession.js
++++ b/src/zsession.js
+@@ -656,7 +656,9 @@
+         throw "unimplemented";
+         */
+ 
+-        if (subpacket.ack_expected() && !subpacket.frame_end()) {
++        // ZCRCW ends the frame and requires the same offset acknowledgement
++        // as ZCRCQ. lrzsz 0.13 waits here after the first block of every file.
++        if (subpacket.ack_expected()) {
+             this._send_header( "ZACK", Zmodem.ENCODELIB.pack_u32_le(this._file_offset) );
+         }
+     }

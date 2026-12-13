@@ -260,7 +260,11 @@ pub fn run() {
                         .title("Taomni")
                         .inner_size(1150.0, 780.0)
                         .on_document_title_changed(|window, title| {
-                            let _ = window.set_title(&title);
+                            if title == "taomni-live-window-reattached" {
+                                let _ = window.destroy();
+                            } else {
+                                let _ = window.set_title(&title);
+                            }
                         });
                         let child = qa_driver::configure(&live_app, child).build();
                         match child {
