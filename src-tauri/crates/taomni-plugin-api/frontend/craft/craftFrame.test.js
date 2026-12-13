@@ -158,6 +158,36 @@ it("routes workspace new, close and switch events and syncs workspace documents 
   }
 });
 
+it("binds GridCraft workspace commands after the workbook exists and before reporting opened", async () => {
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.dataset.host = "page";
+  const postMessage = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const framePort = { postMessage: vi.fn() };
+  const execute = vi.fn(async () => ({}));
+  const docInspect = vi.fn().mockRejectedValueOnce(new Error("no workbook open"))
+    .mockResolvedValue({ name: "first.xlsx" });
+  vi.stubGlobal("connectCraftDocumentOpen", () => () => {});
+  vi.stubGlobal("gridcraft", { execute, docInspect });
+  try {
+    connectCraft("gridcraft", async () => {}, null);
+    window.dispatchEvent(new MessageEvent("message", {
+      source: window, data: "taoffice-craft-connect", ports: [framePort],
+    }));
+    await framePort.onmessage({ data: {
+      type: "start", name: "first.xlsx", wasm: new ArrayBuffer(1), bytes: new ArrayBuffer(1),
+    } });
+    canvas.dispatchEvent(new Event("gridcraft:ready"));
+    await vi.waitFor(() => expect(framePort.postMessage).toHaveBeenCalledWith({ type: "opened" }));
+    expect(execute).toHaveBeenCalledExactlyOnceWith("taoffice.workspaceDocuments", expect.objectContaining({ canNew: true }));
+    expect(execute.mock.invocationCallOrder[0]).toBeGreaterThan(docInspect.mock.invocationCallOrder[1]);
+    expect(execute.mock.invocationCallOrder[0]).toBeLessThan(framePort.postMessage.mock.invocationCallOrder.at(-1));
+  } finally {
+    canvas.remove();
+    postMessage.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("dispatches macOS Edit Undo/Redo/SelectAll commands to the focused Craft target", () => {
   const canvas = document.body.appendChild(document.createElement("canvas"));
   const input = document.body.appendChild(document.createElement("input"));
