@@ -48,7 +48,7 @@ steps:
 - assert_pdfcraft_state: {palette_open: false}
 - drag_pdfcraft_page: {page: 2, from: {x: 0.125, y: 0.375}, to: {x: 0.28, y: 0.495}}
 - assert_pdfcraft_state: {dirty: true}
-- press: Mod+z
+- press: {key: Mod+z, delay_ms: 250}
 - assert_download:
     key: Mod+Shift+s
     delay_ms: 60

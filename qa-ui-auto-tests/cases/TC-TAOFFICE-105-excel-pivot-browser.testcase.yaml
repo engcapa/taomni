@@ -45,8 +45,9 @@ steps:
 - assert_gridcraft_state: {dialog: goTo}
 - type: 'Sales!B2'
 - press: Enter
-- press: F2
-- press: Mod+a
+- assert_gridcraft_state: {active_sheet: Sales, active_cell: B2}
+- press: {key: F2, delay_ms: 150}
+- press: {key: Mod+a, delay_ms: 100}
 - type: '30'
 - press: Enter
 - assert_gridcraft_cell: {cell: B2, sheet: Sales, value: 30}
@@ -100,16 +101,16 @@ verification:
   - id: pivot-refresh-history-and-save
     ui_standard: [UI-KEY-02, UI-PAT-15]
     requirement: Updating Sales!B2 to 30 and refreshing via F10, A, R, R recalculates East=42 and Grand Total=54 with Undo/Redo and saves table, pivotTable, and pivotCache OOXML parts.
-    actions: [34, 36, 37, 38, 39, 40, 41, 43, 45, 46, 47, 48, 49, 50, 53, 56, 61]
-    results: [42, 51, 52, 55, 58, 60, 63]
+    actions: [34, 36, 37, 39, 40, 41, 42, 44, 46, 47, 48, 49, 50, 51, 54, 57, 62]
+    results: [43, 52, 53, 56, 59, 61, 64]
     checkpoints:
-    - {step: 42, expectation: Sales!B2 updates to 30.}
-    - {step: 51, expectation: Refresh updates East to 42.}
-    - {step: 52, expectation: Refresh updates Grand Total to 54.}
-    - {step: 55, expectation: Undo restores pre-refresh Grand Total=34.}
-    - {step: 58, expectation: Redo restores refreshed Grand Total=54.}
-    - {step: 60, expectation: Source bytes stay untouched before Mod+s.}
-    - {step: 63, expectation: "Saved OOXML package contains table1.xml, pivotTable1.xml, pivotCacheRecords1.xml, B4=42, B7=54, and Sales!B2=30."}
+    - {step: 43, expectation: Sales!B2 updates to 30.}
+    - {step: 52, expectation: Refresh updates East to 42.}
+    - {step: 53, expectation: Refresh updates Grand Total to 54.}
+    - {step: 56, expectation: Undo restores pre-refresh Grand Total=34.}
+    - {step: 59, expectation: Redo restores refreshed Grand Total=54.}
+    - {step: 61, expectation: Source bytes stay untouched before Mod+s.}
+    - {step: 64, expectation: "Saved OOXML package contains table1.xml, pivotTable1.xml, pivotCacheRecords1.xml, B4=42, B7=54, and Sales!B2=30."}
   visual:
   - {check: "Refreshed PivotTable and Fields pane", method: automated, reason: "Screenshot captures Sheet1 with East=42, Grand Total=54, and the PivotTable Fields pane."}
   native:

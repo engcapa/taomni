@@ -1,6 +1,6 @@
 import { WorkspaceMenu, WorkspaceToolbarContext } from "./WorkspaceFileSlot";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FilePlus, FolderOpen, Loader2 } from "lucide-react";
 import { IconButton } from "../ui/IconButton";
 import { useViewerLabels } from "../viewer/viewerLabels";
@@ -25,6 +25,16 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
   const [pdfSurface, setPdfSurface] = useState<HTMLDivElement | null>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const restore = useRef<{ trigger: HTMLButtonElement; generation: number } | null>(null);
+  useLayoutEffect(() => {
+    if (busy) return;
+    // A native picker can return before React has re-enabled the toolbar.
+    const target = restore.current;
+    restore.current = null;
+    if (!target || target.generation !== generation.current || !target.trigger.isConnected) return;
+    const document = target.trigger.ownerDocument;
+    if (document.activeElement === document.body) target.trigger.focus();
+  }, [busy]);
   const [failure, setFailure] = useState<{ workspace: DocumentWorkspace; message: string }>();
   const name = workspace && documentWorkspaceName(workspace);
 
@@ -47,6 +57,7 @@ export function DocumentWorkspacesView({ workspace }: { workspace?: DocumentWork
       if (current()) setFailure({ workspace: owner, message: error instanceof Error ? error.message : String(error) });
     } finally {
       pending.current = false;
+      if (current()) restore.current = { trigger, generation: requestGeneration };
       setBusy(false);
     }
   }

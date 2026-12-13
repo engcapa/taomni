@@ -57,7 +57,7 @@ steps:
 # End reveals the final caret near the top of the appendix. Page the scrollbar
 # to the bottom so the footer belongs to the appendix, not physical page six.
 - craft_canvas_point: {x: -5, y: -37}
-- assert_craft_canvas_text: {name: word-reading-page9-footer, pattern: 'Page\s*9\s*[oO0]{1,2}f\s*7'}
+- assert_craft_canvas_text: {name: word-reading-page9-footer, relative_region: {x: 0.22, y: 0.78, width: 0.4, height: 0.15}, pattern: 'Page\s*9\s*[oO0]{1,2}f\s*7'}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.readMode
 - craft_canvas_keys: {keys: [Enter]}

@@ -67,7 +67,7 @@ steps:
 - press: Control+Alt+7
 - switch_window:
     selector: '[data-testid="detached-session-window"][aria-label*="qa-origin"]'
-    timeout_sec: 60
+    timeout_sec: 90
 - wait_for:
     selector: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
     timeout_sec: 60

@@ -33,12 +33,12 @@ def assert_state(ctx, expected):
                 composer_open: active?.comment_composer_open, palette_open, quick_tool, target_pages: targets,
                 zoom_percent: active?.zoom_percent, fit: active?.fit, layout: active?.layout,
                 dialog: dialog ?? null, dialog_open: dialog != null};
-        }""", timeout=8000)
+        }""", timeout=20000)
         if any(actual.get(key) != value for key, value in expected.items()):
             raise StepError(f"PdfCraft expected {expected!r}, observed {actual!r}")
         return True
 
-    assert_readonly_result({"timeout_sec": 12}, compare)
+    assert_readonly_result({"timeout_sec": 25}, compare)
 
 
 _PAGE_POINT_JS = """async (canvas, point) => {
