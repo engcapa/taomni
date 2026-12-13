@@ -222,21 +222,34 @@ jobs:
       - if: runner.os == 'Windows'
         uses: cygwin/cygwin-install-action@v4
         with:
-          packages: lrzsz
-          add-to-path: true
+          packages: gcc-core make tar gzip
+          add-to-path: false
+      - name: Build the pinned Windows ZMODEM peer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'lrzsz.tar.gz'
+          Invoke-WebRequest -Uri https://deb.debian.org/debian/pool/main/l/lrzsz/lrzsz_0.13.1.orig.tar.gz -OutFile $archive -MaximumRetryCount 3
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne '112f91059fbd118e016d800c1a5c5a1702e965d8b9bfbda6015e44e20bfb93c9') {
+            throw 'Unexpected lrzsz source archive'
+          }
+          $root = 'C:\cygwin'
+          Copy-Item $archive "$root\tmp\lrzsz.tar.gz"
+          & "$root\bin\bash.exe" --login -c 'set -eu && cd /tmp && tar xzf lrzsz.tar.gz && cd lrzsz-0.13.1 && ./configure --disable-nls && make -C src -j2 lrz.exe lsz.exe && cp src/lrz.exe src/lsz.exe /usr/bin/'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows transfer peer' }
+          "ZM_RZ=$root\bin\lrz.exe" >> $env:GITHUB_ENV
+          "ZM_SZ=$root\bin\lsz.exe" >> $env:GITHUB_ENV
       - id: run_fixture
         shell: bash
         env:
           QA_ZMODEM_PLATFORM: ${{ matrix.platform }}
           QA_ZMODEM_RUNNER: ${{ matrix.runner }}
         run: |
-          set +e
           corepack enable
           corepack prepare pnpm@10.34.0 --activate
           pnpm install --frozen-lockfile --ignore-scripts
-          node scripts/zmodem-fixture.cjs
-          EXIT_CODE=$?
-          set -e
+          EXIT_CODE=0
+          node scripts/zmodem-fixture.cjs || EXIT_CODE=$?
           QA_ZMODEM_HEAD="$(git rev-parse HEAD)" QA_ZMODEM_EXIT_CODE="$EXIT_CODE" \
             node scripts/qa-zmodem-workflow.mjs write-receipt "zmodem-receipt/zmodem-receipt-${{ matrix.platform }}.json"
           exit "$EXIT_CODE"

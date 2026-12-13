@@ -240,6 +240,11 @@ test("qa-ui-auto-platforms.yml wires zmodem selection, receipts, summarize gate,
   const zmodemLive = workflowText.split("  zmodem-live:\n")[1].split("  sftp-contracts:\n")[0];
   assert.match(zmodemLive, /needs\.zmodem-platforms\.outputs\.enabled == 'true'/);
   assert.match(zmodemLive, /runs-on:\s*\$\{\{\s*matrix\.runner\s*\}\}/);
+  assert.match(zmodemLive, /add-to-path: false/);
+  assert.match(zmodemLive, /Get-FileHash -Algorithm SHA256/);
+  assert.match(zmodemLive, /ZM_RZ=.*lrz\.exe/);
+  assert.match(zmodemLive, /ZM_SZ=.*lsz\.exe/);
+  assert.doesNotMatch(zmodemLive, /set \+e/);
   assert.match(zmodemLive, /node scripts\/qa-zmodem-workflow\.mjs write-receipt/);
 
   const frontendContracts = workflowText.split("  frontend-contracts:\n")[1].split("  summarize:\n")[0];
