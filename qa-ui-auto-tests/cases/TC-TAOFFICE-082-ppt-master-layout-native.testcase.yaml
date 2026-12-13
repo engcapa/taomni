@@ -31,12 +31,12 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 123, y: 175}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Slide Master
+- craft_canvas_keys: {keys: [s, l, i, d, e, Space, m, a, s, t, e, r]}
 - assert_craft_canvas_text: {name: ppt-master-command, contains: Slide Master}
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: ppt-master-open, contains: Office Theme Slide Master}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Close Master View
+- craft_canvas_keys: {keys: [c, l, o, s, e, Space, m, a, s, t, e, r, Space, v, i, e, w]}
 - assert_craft_canvas_text: {name: ppt-master-close-command, contains: Close Master View}
 - craft_canvas_keys: {keys: [Enter]}
 - click_craft_canvas_text: {name: ppt-home-layout, contains: Layout, region: {x: 0, y: 28, width: 380, height: 115}}

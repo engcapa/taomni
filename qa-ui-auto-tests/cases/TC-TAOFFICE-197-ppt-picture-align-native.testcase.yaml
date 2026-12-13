@@ -31,17 +31,17 @@ steps:
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
 - craft_canvas_point: {x: 123, y: 175}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Picture from File
+- craft_canvas_keys: {keys: [p, i, c, t, u, r, e, Space, f, r, o, m, Space, f, i, l, e]}
 - assert_craft_canvas_text: {name: ppt-picture-command, contains: Picture from File}
 - craft_canvas_keys: {keys: [Enter]}
 - native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/ppt-insert-picture.png'}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Size and Position
+- craft_canvas_keys: {keys: [s, i, z, e, Space, a, n, d, Space, p, o, s, i, t, i, o, n]}
 - craft_canvas_keys: {keys: [Enter, Tab, Tab, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Bring to Front
+- craft_canvas_keys: {keys: [b, r, i, n, g, Space, t, o, Space, f, r, o, n, t]}
 - craft_canvas_keys: {keys: [Enter]}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/ppt-review.pptx', sha256: '${fixture.taoffice_ppt_sha}'}
 - craft_save: shortcut
