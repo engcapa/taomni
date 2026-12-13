@@ -1,8 +1,8 @@
-import { useEffect, useMemo } from "react";
 import { useAppStore } from "../../../stores/appStore";
 import { useNotesStore } from "../../../stores/notesStore";
 import { useTaoAlertStore } from "../../../stores/taoAlertStore";
-import { buildTaoAlerts, type TaoAlert } from "../../../lib/tao/taoAlerts";
+import { type TaoAlert } from "../../../lib/tao/taoAlerts";
+import { useSharedTaoAlerts } from "../../../lib/tao/useSharedTaoAlerts";
 
 export interface UseChatDrawerAlertsContext {
   setHubTab: (tab: import("../../../stores/taoHubStore").TaoHubTab) => void;
@@ -12,29 +12,15 @@ export interface UseChatDrawerAlertsContext {
 
 export function useChatDrawerAlerts(context: UseChatDrawerAlertsContext) {
   const { setHubTab, setActiveAppTab, setActiveThread } = context;
-  const noteAlerts = useNotesStore((s) => s.alerts);
   const setActiveNote = useNotesStore((s) => s.setActiveNote);
   const ackNoteAlert = useNotesStore((s) => s.ackAlert);
-  const aiDoneAlerts = useTaoAlertStore((s) => s.aiDone);
-  const mailNewAlerts = useTaoAlertStore((s) => s.mailNew);
   const alertHistory = useTaoAlertStore((s) => s.history);
   const alertHistoryLimit = useTaoAlertStore((s) => s.historyLimit);
-  const recordAlertHistory = useTaoAlertStore((s) => s.recordHistory);
   const setAlertHistoryLimit = useTaoAlertStore((s) => s.setHistoryLimit);
   const clearAlertHistory = useTaoAlertStore((s) => s.clearHistory);
   const ackAiDone = useTaoAlertStore((s) => s.ack);
   const clearMailTab = useTaoAlertStore((s) => s.clearMailTab);
-  const taoAlerts = useMemo(
-    () => buildTaoAlerts(noteAlerts, aiDoneAlerts, mailNewAlerts),
-    [noteAlerts, aiDoneAlerts, mailNewAlerts],
-  );
-  const alertBadgeCount = useMemo(
-    () => taoAlerts.reduce((sum, alert) => sum + (alert.count ?? 1), 0),
-    [taoAlerts],
-  );
-  useEffect(() => {
-    recordAlertHistory(taoAlerts);
-  }, [recordAlertHistory, taoAlerts]);
+  const { taoAlerts, alertBadgeCount } = useSharedTaoAlerts();
 
   const jumpToAlert = (alert: TaoAlert) => {
     if (alert.source === "notes") {

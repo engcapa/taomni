@@ -12,23 +12,32 @@ installShellHarness();
 
 describe("Explorer mounted context and command workflows", () => {
   it("routes folder new-tab/terminal and current-directory toolbar actions with scope", async () => {
-    const { props } = await mountShell({ workspaceId: "workspace-one" });
+    const { props, unmount } = await mountShell({ workspaceId: "workspace-one" });
     fireEvent.contextMenu(row("folder"), { clientX: 10, clientY: 10 });
     fireEvent.click(screen.getByTestId("explorer-context-newtab"));
     expect(native.openExplorer).toHaveBeenCalledWith("/fixture/folder", { workspaceId: "workspace-one", forceNew: true });
     fireEvent.contextMenu(row("folder"), { clientX: 10, clientY: 10 });
     fireEvent.click(screen.getByTestId("explorer-context-terminal"));
-    expect(screen.getByTestId("explorer-terminal-dock")).toBeVisible();
-    expect(props.onOpenTerminal).not.toHaveBeenCalled();
+    // Workspace-embedded Explorer invokes host onOpenTerminal once instead of mounting internal dock.
+    expect(props.onOpenTerminal).toHaveBeenCalledTimes(1);
+    expect(props.onOpenTerminal).toHaveBeenLastCalledWith("/fixture/folder");
+    expect(screen.queryByTestId("explorer-terminal-dock")).toBeNull();
     fireEvent.click(screen.getByTestId("explorer-cmd-newtab"));
     expect(native.openExplorer).toHaveBeenLastCalledWith("/fixture", { workspaceId: "workspace-one", forceNew: true });
     fireEvent.click(screen.getByTestId("explorer-cmd-terminal"));
-    expect(screen.getByTestId("explorer-terminal-dock")).toBeVisible();
-    expect(props.onOpenTerminal).not.toHaveBeenCalled();
+    expect(props.onOpenTerminal).toHaveBeenCalledTimes(2);
+    expect(props.onOpenTerminal).toHaveBeenLastCalledWith("/fixture");
+    expect(screen.queryByTestId("explorer-terminal-dock")).toBeNull();
     fireEvent.contextMenu(row("alpha.txt"), { clientX: 10, clientY: 10 });
     expect(screen.queryByTestId("explorer-context-newtab")).toBeNull();
     fireEvent.click(screen.getByTestId("explorer-context-open"));
     expect(native.openFile).toHaveBeenCalledWith({ path: "/fixture/alpha.txt" }, { context: "explorer", workspaceId: "workspace-one", alternate: false });
+    unmount();
+
+    // Standalone Explorer (without host onOpenTerminal) keeps its built-in terminal dock.
+    await mountShell({ onOpenTerminal: undefined });
+    fireEvent.click(screen.getByTestId("explorer-cmd-terminal"));
+    expect(screen.getByTestId("explorer-terminal-dock")).toBeVisible();
   });
 
   it("right-click preserves multi-selection, disables multi-rename and copies only effective targets", async () => {

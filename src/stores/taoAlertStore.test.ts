@@ -160,4 +160,57 @@ describe("taoAlertStore history", () => {
     expect(history).toHaveLength(1);
     expect(history[0]?.count).toBe(12);
   });
+
+  it("produces zero extra storage writes across swapped same-account mail tabs and cross-second replays, while persisting same-second target field changes", () => {
+    const tabA = alert({
+      id: "mail:tab-a",
+      source: "mail",
+      kind: "mail_new",
+      title: "Inbox",
+      count: 3,
+      mailTabId: "tab-a",
+      mailAccountId: "acct-1",
+      fireAt: 500,
+    });
+    const tabB = alert({
+      id: "mail:tab-b",
+      source: "mail",
+      kind: "mail_new",
+      title: "Inbox",
+      count: 3,
+      mailTabId: "tab-b",
+      mailAccountId: "acct-1",
+      fireAt: 500,
+    });
+    useTaoAlertStore.getState().recordHistory([tabA, tabB]);
+    expect(useTaoAlertStore.getState().history).toHaveLength(1);
+    expect(useTaoAlertStore.getState().history[0].mailTabId).toBe("tab-a");
+    expect(useTaoAlertStore.getState().history[0].count).toBe(3);
+
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    vi.advanceTimersByTime(5_000);
+    useTaoAlertStore.getState().recordHistory([tabB, tabA]);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    useTaoAlertStore.getState().recordHistory([tabB]);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(useTaoAlertStore.getState().history[0].mailTabId).toBe("tab-b");
+
+    const note1 = alert({ id: "note:1", source: "notes", kind: "note_reminder", title: "Task", noteId: "n1", fireAt: 600 });
+    useTaoAlertStore.getState().recordHistory([note1]);
+    setItemSpy.mockClear();
+    useTaoAlertStore.getState().recordHistory([{ ...note1, noteId: "n2" }]);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(useTaoAlertStore.getState().history.find((h) => h.id === "note:1")?.noteId).toBe("n2");
+    setItemSpy.mockRestore();
+  });
+
+  it("degrades gracefully when localStorage rejects writes", () => {
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("QuotaExceededError", "QuotaExceededError");
+    });
+    expect(() => useTaoAlertStore.getState().pushAiDone("t-quota", "Done")).not.toThrow();
+    expect(useTaoAlertStore.getState().history).toHaveLength(1);
+    spy.mockRestore();
+  });
 });

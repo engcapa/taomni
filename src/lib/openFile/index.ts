@@ -160,7 +160,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
     const preferences = useFileOpenPreferences.getState();
     const extension = fileExtension(input.path);
     let mode: OpenFileMode = options.mode ?? preferences.associations[extension] ?? preferences.defaultHandler;
-    if ((insideWorkspace && !options.mode) || (fromExplorer && !options.mode && !preferences.associations[extension])) mode = "taomni";
+    if (insideWorkspace && !options.mode) mode = "taomni";
     if (options.alternate) mode = mode === "system" ? "taomni" : "system";
     const projectXml = extension === "xml" && (mode === "taomni" || mode === "taoffice") && await isProjectXml(path);
     const classified = classifyFile(input.path);

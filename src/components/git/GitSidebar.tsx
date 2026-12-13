@@ -14,12 +14,16 @@ export function GitSidebar({ path, repoRoot, active, onShow, onPreview, previewA
   useEffect(() => {
     if (!active || !path || repoRoot) return;
     let cancelled = false;
+    let probeSeq = 0;
     const check = async () => {
+      const seq = ++probeSeq;
       try {
         const result = await gitProbePath(path);
-        if (!cancelled) setProbe(result.isRepo && result.repoRoot ? { path, root: result.repoRoot } : undefined);
+        if (!cancelled && seq === probeSeq) {
+          setProbe(result.isRepo && result.repoRoot ? { path, root: result.repoRoot } : undefined);
+        }
       } catch {
-        if (!cancelled) setProbe(undefined);
+        if (!cancelled && seq === probeSeq) setProbe(undefined);
       }
     };
     void check();

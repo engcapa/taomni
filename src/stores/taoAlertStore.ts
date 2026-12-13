@@ -140,14 +140,22 @@ function sameHistory(a: TaoAlertHistoryEntry[], b: TaoAlertHistoryEntry[]): bool
   if (a.length !== b.length) return false;
   return a.every((entry, index) => {
     const other = b[index];
-    return other &&
-      entry.historyId === other.historyId &&
-      entry.title === other.title &&
-      entry.count === other.count &&
-      entry.fireAt === other.fireAt &&
-      entry.lastSeenAt === other.lastSeenAt &&
-      entry.kind === other.kind &&
-      entry.source === other.source;
+    return Boolean(
+      other
+      && entry.historyId === other.historyId
+      && entry.id === other.id
+      && entry.title === other.title
+      && (entry.count ?? null) === (other.count ?? null)
+      && entry.fireAt === other.fireAt
+      && entry.firstSeenAt === other.firstSeenAt
+      && entry.lastSeenAt === other.lastSeenAt
+      && entry.kind === other.kind
+      && entry.source === other.source
+      && (entry.threadId ?? null) === (other.threadId ?? null)
+      && (entry.noteId ?? null) === (other.noteId ?? null)
+      && (entry.mailTabId ?? null) === (other.mailTabId ?? null)
+      && (entry.mailAccountId ?? null) === (other.mailAccountId ?? null),
+    );
   });
 }
 
@@ -158,7 +166,7 @@ function sameAlertSubstance(existing: TaoAlertHistoryEntry, next: TaoAlert, hist
     && existing.source === next.source
     && existing.kind === next.kind
     && existing.title === next.title
-    && existing.count === next.count
+    && (existing.count ?? null) === (next.count ?? null)
     && existing.fireAt === next.fireAt
     && (existing.threadId ?? null) === (next.threadId ?? null)
     && (existing.noteId ?? null) === (next.noteId ?? null)
@@ -167,12 +175,38 @@ function sameAlertSubstance(existing: TaoAlertHistoryEntry, next: TaoAlert, hist
   );
 }
 
+function compareMailRepresentative(a: TaoAlert, b: TaoAlert): number {
+  if (a.fireAt !== b.fireAt) return b.fireAt - a.fireAt;
+  const tabA = a.mailTabId ?? "";
+  const tabB = b.mailTabId ?? "";
+  if (tabA !== tabB) return tabA.localeCompare(tabB);
+  return a.id.localeCompare(b.id);
+}
+
+function collapseIncomingAlerts(alerts: TaoAlert[]): TaoAlert[] {
+  const nonMail: TaoAlert[] = [];
+  const mailGroups = new Map<string, TaoAlert>();
+  for (const alert of alerts) {
+    const mailKey = mailHistoryCoalesceKey(alert);
+    if (!mailKey) {
+      nonMail.push(alert);
+      continue;
+    }
+    const existing = mailGroups.get(mailKey);
+    if (!existing || compareMailRepresentative(alert, existing) < 0) {
+      mailGroups.set(mailKey, alert);
+    }
+  }
+  return [...nonMail, ...mailGroups.values()];
+}
+
 function upsertHistory(
   history: TaoAlertHistoryEntry[],
   alerts: TaoAlert[],
   limit: TaoAlertHistoryLimit,
 ): TaoAlertHistoryEntry[] {
   if (alerts.length === 0) return history;
+  const collapsed = collapseIncomingAlerts(alerts);
   const seenAt = nowSecs();
   const byId = new Map(history.map((entry) => [entry.historyId, entry]));
   const mailKeyToId = new Map<string, string>();
@@ -183,7 +217,7 @@ function upsertHistory(
     }
   }
   let changed = false;
-  for (const alert of alerts) {
+  for (const alert of collapsed) {
     const historyId = taoAlertHistoryKey(alert);
     const mailKey = mailHistoryCoalesceKey(alert);
     const existingMailId = mailKey ? mailKeyToId.get(mailKey) : undefined;
@@ -196,6 +230,10 @@ function upsertHistory(
     }
     byId.set(historyId, {
       ...alert,
+      threadId: alert.threadId ?? null,
+      noteId: alert.noteId ?? null,
+      mailTabId: alert.mailTabId ?? null,
+      mailAccountId: alert.mailAccountId ?? null,
       historyId,
       firstSeenAt: existing?.firstSeenAt ?? seenAt,
       lastSeenAt: seenAt,
@@ -206,7 +244,8 @@ function upsertHistory(
     changed = true;
   }
   if (!changed) return history;
-  return sortAndTrimHistory([...byId.values()], limit);
+  const next = sortAndTrimHistory([...byId.values()], limit);
+  return sameHistory(next, history) ? history : next;
 }
 
 /**
@@ -284,7 +323,7 @@ export const useTaoAlertStore = create<TaoAlertStore>((set) => ({
   recordHistory: (alerts) =>
     set((s) => {
       const next = upsertHistory(s.history, alerts, s.historyLimit);
-      if (sameHistory(next, s.history)) return s;
+      if (next === s.history || sameHistory(next, s.history)) return s;
       persistHistory(next);
       return { history: next };
     }),
@@ -292,6 +331,7 @@ export const useTaoAlertStore = create<TaoAlertStore>((set) => ({
     set((s) => {
       const nextLimit = coerceHistoryLimit(limit);
       const history = sortAndTrimHistory(s.history, nextLimit);
+      if (nextLimit === s.historyLimit && sameHistory(history, s.history)) return s;
       persistHistoryLimit(nextLimit);
       persistHistory(history);
       return { historyLimit: nextLimit, history };

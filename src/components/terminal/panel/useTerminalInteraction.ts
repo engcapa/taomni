@@ -195,22 +195,25 @@ export function useTerminalInteraction(context: UseTerminalInteractionContext) {
     label: "Git",
     title: "Open Git panel",
   });
+  const gitProbeVersionRef = useRef(0);
+  const effectiveGitCwd = (gitToggle?.cwd ?? panel.currentCwd ?? "").trim();
 
   useEffect(() => {
-    if (!panel.isLocal || !gitToggle) {
+    const version = ++gitProbeVersionRef.current;
+    if (!panel.isLocal) {
       setGitState({ kind: "unknown", label: "Git", title: "Open Git panel" });
       return;
     }
-    const cwd = gitToggle.cwd?.trim();
-    if (!cwd) {
+    if (!effectiveGitCwd) {
       setGitState({ kind: "unknown", label: "Git", title: "Waiting for terminal cwd" });
       return;
     }
     let cancelled = false;
+    const isLatest = () => !cancelled && gitProbeVersionRef.current === version;
     const timer = window.setTimeout(() => {
-      gitProbePath(cwd)
+      gitProbePath(effectiveGitCwd)
         .then(async (probe) => {
-          if (cancelled) return;
+          if (!isLatest()) return;
           if (!probe.gitAvailable) {
             setGitState({ kind: "error", label: "Git", title: probe.error ?? "Git executable was not found" });
             return;
@@ -221,7 +224,7 @@ export function useTerminalInteraction(context: UseTerminalInteractionContext) {
           }
           try {
             const snapshot = await gitSnapshot(probe.repoRoot);
-            if (cancelled) return;
+            if (!isLatest()) return;
             setGitState({
               kind: "repo",
               label: snapshot.currentBranch ?? snapshot.headOid ?? "repo",
@@ -229,13 +232,13 @@ export function useTerminalInteraction(context: UseTerminalInteractionContext) {
               repoRoot: probe.repoRoot,
             });
           } catch {
-            if (!cancelled) {
+            if (isLatest()) {
               setGitState({ kind: "repo", label: "repo", title: `Open Git panel for ${probe.repoRoot}`, repoRoot: probe.repoRoot });
             }
           }
         })
         .catch((err) => {
-          if (!cancelled) {
+          if (isLatest()) {
             setGitState({
               kind: "error",
               label: "Git",
@@ -248,7 +251,7 @@ export function useTerminalInteraction(context: UseTerminalInteractionContext) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [gitToggle?.cwd, panel.isLocal]);
+  }, [effectiveGitCwd, panel.isLocal]);
   const {
     trackPending,
     pendingRef,

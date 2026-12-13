@@ -10,8 +10,14 @@ import type { TerminalSessionLifecycleContext } from "./sessionContracts";
 
 /** xterm provider lifetime follows its terminal, not the current visible tab. */
 export function installTerminalFileLinks(term: Terminal, context: TerminalSessionLifecycleContext): { dispose: () => void } {
-  return term.registerLinkProvider({
+  const disposable = term.registerLinkProvider({
     provideLinks(y, callback) {
+      // Local file path recognition and hover tracking apply ONLY to local terminals, never SSH/remote.
+      if (!context.isLocalRef.current) {
+        hovered.delete(term);
+        callback(undefined);
+        return;
+      }
       const row = term.buffer.active.getLine(y - 1);
       if (!row) { callback(undefined); return; }
       const text = row.translateToString(true);
@@ -28,13 +34,23 @@ export function installTerminalFileLinks(term: Terminal, context: TerminalSessio
       const links: ILink[] = findFilePathLinks(text, cwd).map((link) => ({
         text: link.text,
         range: { start: { x: cells[link.start] ?? link.start + 1, y }, end: { x: cells[link.end - 1] ?? link.end, y } },
+        // Opening is right-click context-menu only; suppress clickable pointer/underline decorations.
+        decorations: { pointerCursor: false, underline: false },
         activate: () => {},
-        hover: () => { hovered.set(term, link); },
+        hover: () => {
+          if (context.isLocalRef.current) hovered.set(term, link);
+        },
         leave: () => { if (hovered.get(term) === link) hovered.delete(term); },
       }));
       callback(links.length ? links : undefined);
     },
   });
+  return {
+    dispose: () => {
+      hovered.delete(term);
+      disposable.dispose();
+    },
+  };
 }
 
 const hovered = new WeakMap<Terminal, FilePathLink>();

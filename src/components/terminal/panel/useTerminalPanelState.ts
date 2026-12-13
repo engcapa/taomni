@@ -126,6 +126,11 @@ export function useTerminalPanelState(context: UseTerminalPanelStateContext) {
   const [registeredSessionId, setRegisteredSessionId] = useState<string | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const latestCwdRef = useRef<string | null>(initialCwd ?? null);
+  const [currentCwd, setCurrentCwd] = useState<string | null>(initialCwd ?? null);
+  const setObservedCwd = useCallback((cwd: string | null) => {
+    latestCwdRef.current = cwd;
+    setCurrentCwd((prev) => (prev === cwd ? prev : cwd));
+  }, []);
   const panelRef = useRef<HTMLDivElement>(null);
   const initializedRef = useRef(false);
   const readOnlyRef = useRef(false);
@@ -385,6 +390,8 @@ export function useTerminalPanelState(context: UseTerminalPanelStateContext) {
     t,
     onUploadLocalPathsRef,
     latestCwdRef,
+    currentCwd,
+    setObservedCwd,
     panelRef,
     outputLogRef,
     setLoggingActive,

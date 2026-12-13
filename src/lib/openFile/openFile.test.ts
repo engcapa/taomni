@@ -144,4 +144,29 @@ describe("global open file routing", () => {
     expect(useExplorerStore.getState().tabs).toHaveLength(0);
     expect(openPlatformCodeWorkspace).toHaveBeenCalled();
   });
+  it("honors global system default for Explorer when no extension association overrides it, while preserving explicit and alternate opens", async () => {
+    useAppStore.setState({ activeSideTab: "explorer" });
+    setFileOpenPreferences({ defaultHandler: "system", associations: { md: "taomni" } });
+
+    // No association for .txt -> follows global system default (external open once, zero internal tabs).
+    await openFile({ path: "/docs/plain.txt" }, { context: "explorer" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(sftpOpenPath).toHaveBeenLastCalledWith("/docs/plain.txt");
+    expect(useExplorerStore.getState().tabs).toHaveLength(0);
+
+    // Explicit extension association for .md -> overrides global system default and opens internally.
+    await openFile({ path: "/docs/guide.md" }, { context: "explorer" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(1);
+
+    // Inverse modifier (alternate) on .txt -> flips system default to internal taomni preview.
+    await openFile({ path: "/docs/plain.txt" }, { context: "explorer", alternate: true });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(2);
+
+    // Explicit mode="taomni" on .log -> opens internally despite global system default.
+    await openFile({ path: "/docs/app.log" }, { context: "explorer", mode: "taomni" });
+    expect(sftpOpenPath).toHaveBeenCalledTimes(1);
+    expect(useExplorerStore.getState().tabs).toHaveLength(3);
+  });
 });

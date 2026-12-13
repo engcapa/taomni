@@ -2,7 +2,7 @@
 //!
 //! Called from `main()` before any threads or WebKit subprocesses start.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Default JavaScriptCore options applied on Linux desktop launch when the user
 /// has not explicitly overridden them in the process environment.
@@ -18,6 +18,14 @@ pub const LINUX_JSC_ENV_DEFAULTS: &[(&str, &str)] = &[
     ("JSC_maximumRegExpTestInlineCodesize", "0"),
 ];
 
+const DELETED_SUFFIX: &str = " (deleted)";
+const FONT_EXTENSIONS: &[&str] = &[".ttf", ".ttc", ".otf", ".woff", ".woff2"];
+
+/// Strip Linux's kernel-appended ` (deleted)` marker from `/proc/self/fd/*` readlink targets.
+fn strip_deleted_suffix(raw: &str) -> &str {
+    raw.strip_suffix(DELETED_SUFFIX).unwrap_or(raw)
+}
+
 /// Returns `true` when an inherited file descriptor target (`fd >= 3`) matches
 /// a descriptor known to be opened without `O_CLOEXEC` by a parent Linux
 /// Taomni/WebKitGTK process (for example across an in-place update relaunch).
@@ -25,33 +33,39 @@ pub fn is_leaked_relaunch_fd_target(target: &Path, current_pid: u32) -> bool {
     let Some(raw) = target.to_str() else {
         return false;
     };
-    if raw == "/proc/meminfo" || raw == "/proc/zoneinfo" || raw.starts_with("/sys/fs/cgroup/") {
+    let clean = strip_deleted_suffix(raw);
+    if clean == "/proc/meminfo" || clean == "/proc/zoneinfo" || clean.starts_with("/sys/fs/cgroup/")
+    {
         return true;
     }
-    if let Some(rest) = raw.strip_prefix("/proc/")
+    if let Some(rest) = clean.strip_prefix("/proc/")
         && let Some((pid_part, _)) = rest.split_once('/')
         && let Ok(pid) = pid_part.parse::<u32>()
         && pid != current_pid
     {
         return true;
     }
-    is_leaked_font_target(raw)
+    is_leaked_font_target(clean)
 }
 
-fn is_leaked_font_target(raw: &str) -> bool {
-    let in_font_dir = raw.starts_with("/usr/share/fonts/")
-        || raw.starts_with("/usr/local/share/fonts/")
-        || raw.contains("/.fonts/")
-        || raw.contains("/.local/share/fonts/");
+fn is_leaked_font_target(clean: &str) -> bool {
+    if !clean.starts_with('/') {
+        return false;
+    }
+    let in_font_dir = clean.starts_with("/usr/share/fonts/")
+        || clean.starts_with("/usr/local/share/fonts/")
+        || clean.contains("/.fonts/")
+        || clean.contains("/.local/share/fonts/");
     if !in_font_dir {
         return false;
     }
-    let lower = raw.to_ascii_lowercase();
-    lower.ends_with(".ttf")
-        || lower.ends_with(".ttc")
-        || lower.ends_with(".otf")
-        || lower.ends_with(".woff")
-        || lower.ends_with(".woff2")
+    let Some(file_name) = Path::new(clean).file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let lower = file_name.to_ascii_lowercase();
+    FONT_EXTENSIONS
+        .iter()
+        .any(|ext| lower.len() > ext.len() && lower.ends_with(ext))
 }
 
 #[cfg(target_os = "linux")]
@@ -85,12 +99,11 @@ pub unsafe fn prepare_desktop_environment() {
 }
 
 #[cfg(target_os = "linux")]
-fn close_leaked_relaunch_fds() -> usize {
-    let current_pid = std::process::id();
+fn enumerate_proc_self_fds() -> Vec<(libc::c_int, PathBuf)> {
     let Ok(entries) = std::fs::read_dir("/proc/self/fd") else {
-        return 0;
+        return Vec::new();
     };
-    let mut to_close = Vec::new();
+    let mut found = Vec::new();
     for entry in entries.flatten() {
         let Some(fd) = entry
             .file_name()
@@ -102,20 +115,50 @@ fn close_leaked_relaunch_fds() -> usize {
         if fd < 3 {
             continue;
         }
-        if let Ok(target) = std::fs::read_link(entry.path())
-            && is_leaked_relaunch_fd_target(&target, current_pid)
-        {
-            to_close.push(fd);
+        if let Ok(target) = std::fs::read_link(entry.path()) {
+            found.push((fd, target));
         }
     }
-    // Drop the ReadDir handle before closing any descriptor.
+    // `entries` (ReadDir FD) is dropped before returning so closing never races it.
+    found
+}
+
+#[cfg(target_os = "linux")]
+fn select_leaked_relaunch_fds(
+    entries: &[(libc::c_int, PathBuf)],
+    current_pid: u32,
+) -> Vec<libc::c_int> {
+    entries
+        .iter()
+        .filter(|(fd, target)| *fd >= 3 && is_leaked_relaunch_fd_target(target, current_pid))
+        .map(|(fd, _)| *fd)
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn close_leaked_relaunch_fds_with<E, C>(enumerate: E, mut close_fd: C, current_pid: u32) -> usize
+where
+    E: FnOnce() -> Vec<(libc::c_int, PathBuf)>,
+    C: FnMut(libc::c_int) -> bool,
+{
+    let descriptors = enumerate();
+    let targets = select_leaked_relaunch_fds(&descriptors, current_pid);
     let mut closed = 0;
-    for fd in to_close {
-        if unsafe { libc::close(fd) } == 0 {
+    for fd in targets {
+        if close_fd(fd) {
             closed += 1;
         }
     }
     closed
+}
+
+#[cfg(target_os = "linux")]
+fn close_leaked_relaunch_fds() -> usize {
+    close_leaked_relaunch_fds_with(
+        enumerate_proc_self_fds,
+        |fd| unsafe { libc::close(fd) == 0 },
+        std::process::id(),
+    )
 }
 
 #[cfg(test)]
@@ -130,8 +173,16 @@ mod tests {
             Path::new("/proc/4015067/cgroup"),
             self_pid
         ));
+        assert!(is_leaked_relaunch_fd_target(
+            Path::new("/proc/4015067/cgroup (deleted)"),
+            self_pid
+        ));
         assert!(!is_leaked_relaunch_fd_target(
             Path::new("/proc/228068/cgroup"),
+            self_pid
+        ));
+        assert!(!is_leaked_relaunch_fd_target(
+            Path::new("/proc/228068/fd/3"),
             self_pid
         ));
         assert!(is_leaked_relaunch_fd_target(
@@ -151,10 +202,35 @@ mod tests {
             self_pid
         ));
         assert!(is_leaked_relaunch_fd_target(
-            Path::new("/home/user/.fonts/Roboto-Regular.ttf"),
+            Path::new("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc (deleted)"),
             self_pid
         ));
-        // Must never touch pipes, sockets, lock files, or user documents.
+        assert!(is_leaked_relaunch_fd_target(
+            Path::new("/home/user/.fonts/Roboto-Regular.ttf (deleted)"),
+            self_pid
+        ));
+        assert!(is_leaked_relaunch_fd_target(
+            Path::new("/home/user/.local/share/fonts/Inter.woff2"),
+            self_pid
+        ));
+
+        // Reject similar directory names, non-fonts in font directories, pipes, sockets, and user files.
+        assert!(!is_leaked_relaunch_fd_target(
+            Path::new("/usr/share/fonts-extra/Roboto.ttf"),
+            self_pid
+        ));
+        assert!(!is_leaked_relaunch_fd_target(
+            Path::new("/home/user/.fonts-backup/Roboto.ttf"),
+            self_pid
+        ));
+        assert!(!is_leaked_relaunch_fd_target(
+            Path::new("/usr/share/fonts/fonts.conf"),
+            self_pid
+        ));
+        assert!(!is_leaked_relaunch_fd_target(
+            Path::new("/usr/share/fonts/.ttf"),
+            self_pid
+        ));
         assert!(!is_leaked_relaunch_fd_target(
             Path::new("pipe:[171227648]"),
             self_pid
@@ -225,14 +301,72 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn close_leaked_relaunch_fds_closes_inherited_proc_meminfo_fd() {
-        use std::os::fd::IntoRawFd;
+    fn virtual_fd_cleanup_closes_only_leaked_targets_without_touching_real_process_fds() {
+        let virtual_fds = vec![
+            (0, PathBuf::from("/proc/meminfo")),
+            (2, PathBuf::from("/usr/share/fonts/a.ttf")),
+            (7, PathBuf::from("/proc/meminfo")),
+            (11, PathBuf::from("/proc/999999/cgroup")),
+            (12, PathBuf::from("/proc/4242/cgroup")),
+            (15, PathBuf::from("/usr/share/fonts/Inter.otf (deleted)")),
+            (19, PathBuf::from("/usr/share/fonts-extra/Inter.otf")),
+            (21, PathBuf::from("/home/me/work/notes.md")),
+            (4096, PathBuf::from("/home/me/.fonts/Mono.ttf (deleted)")),
+        ];
+        let mut closed = Vec::new();
+        let count = close_leaked_relaunch_fds_with(
+            || virtual_fds,
+            |fd| {
+                closed.push(fd);
+                true
+            },
+            4242,
+        );
+        assert_eq!(count, 4);
+        assert_eq!(closed, vec![7, 11, 15, 4096]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn isolated_child_process_closes_inherited_meminfo_fd_without_affecting_test_runner() {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::process::CommandExt;
+
+        // When invoked inside the isolated helper child, run the real cleanup on the inherited FD only.
+        if let Ok(raw) = std::env::var("TAOMNI_TEST_ISOLATED_MEMINFO_FD") {
+            let fd: libc::c_int = raw.parse().expect("valid inherited fd");
+            assert_ne!(unsafe { libc::fcntl(fd, libc::F_GETFD) }, -1);
+            let closed = close_leaked_relaunch_fds();
+            assert!(closed >= 1);
+            assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETFD) }, -1);
+            return;
+        }
+
+        // Parent test spawns a dedicated child process holding a non-CLOEXEC /proc/meminfo FD.
         let leaked = std::fs::File::open("/proc/meminfo").expect("open /proc/meminfo");
-        let raw_fd = leaked.into_raw_fd();
-        assert!(raw_fd >= 3);
-        let closed = close_leaked_relaunch_fds();
-        assert!(closed >= 1);
-        // Verify the descriptor is actually closed (EBADF).
-        assert_eq!(unsafe { libc::fcntl(raw_fd, libc::F_GETFD) }, -1);
+        let leaked_fd = leaked.as_raw_fd();
+        let exe = std::env::current_exe().expect("test binary path");
+        let mut cmd = std::process::Command::new(exe);
+        cmd.arg("--exact")
+            .arg("linux_startup::tests::isolated_child_process_closes_inherited_meminfo_fd_without_affecting_test_runner")
+            .arg("--nocapture")
+            .env("TAOMNI_TEST_ISOLATED_MEMINFO_FD", leaked_fd.to_string());
+        unsafe {
+            cmd.pre_exec(move || {
+                let flags = libc::fcntl(leaked_fd, libc::F_GETFD);
+                if flags == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::fcntl(leaked_fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let status = cmd.status().expect("spawn isolated child");
+        assert!(status.success(), "isolated child failed: {status}");
+        // Parent runner's own FD must still be intact.
+        assert_ne!(unsafe { libc::fcntl(leaked_fd, libc::F_GETFD) }, -1);
+        drop(leaked);
     }
 }

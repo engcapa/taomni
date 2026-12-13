@@ -29,6 +29,7 @@ export interface TerminalSessionLifecycleContext {
   compositionBufferRef: import("react").RefObject<Uint8Array<ArrayBufferLike>[]>;
   isMac: boolean;
   latestCwdRef: import("react").RefObject<string | null>;
+  setObservedCwd?: (cwd: string | null) => void;
   cwdCallbackRef: import("react").RefObject<((cwd: string) => void) | undefined>;
   tabId: string | undefined;
   setTerminalRuntime: (tabId: string, patch: Partial<import("../../../stores/appStore").TerminalRuntimeInfo> | null) => void;
