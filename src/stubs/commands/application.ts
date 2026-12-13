@@ -20,6 +20,7 @@ export async function invokeApplication<T>(cmd: string, args?: any): Promise<T> 
     case "recovery_update":
 
     case "recovery_ready":
+    case "frontend_error_report":
       return undefined as T;
 
     case "list_system_fonts": {

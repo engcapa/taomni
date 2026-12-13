@@ -59,6 +59,20 @@ export const recoveryEn = {
     "servers": "Saved local server settings and running services are preserved. Unapplied form edits could not be restored.",
     "plugin": "Saved module data is intact. Check installation and activation before reopening a module. Recovery does not replay commands or unsubmitted operations.",
   } satisfies Record<TabKind, string>,
+  appCrash: {
+    startupTitle: "Taomni failed to start",
+    uiTitle: "Taomni UI encountered an error",
+    startupDescription: "The application could not finish loading in this WebView.",
+    uiDescription: "The user interface stopped after an unexpected rendering error.",
+    nextStep: "Background terminals and native tasks were not closed. You can reload the interface or copy the details below when reporting this issue.",
+    reload: "Reload UI",
+    reloadCooldown: "Reload is paused for {seconds}s to prevent a crash loop. Wait until the cooldown finishes or restart Taomni after checking background tasks.",
+    copyDetails: "Copy details",
+    copied: "Copied",
+    copiedStatus: "Error details copied to the clipboard.",
+    copyFailed: "Could not access the clipboard. Select the error details below and copy them manually.",
+    detailsLabel: "Error details",
+  },
 };
 
 export const recoveryZh: typeof recoveryEn = {
@@ -120,4 +134,18 @@ export const recoveryZh: typeof recoveryEn = {
     "servers": "已保存本地服务器配置和正在运行的服务不受影响；未点击应用的表单编辑未恢复。",
     "plugin": "模块已保存数据保留；恢复前需重新校验安装与启用状态，不重放模块命令或未提交操作。",
   } satisfies Record<TabKind, string>,
+  appCrash: {
+    startupTitle: "Taomni 启动失败",
+    uiTitle: "Taomni 界面发生错误",
+    startupDescription: "应用未能在此 WebView 中完成加载。",
+    uiDescription: "界面渲染过程中遇到未预期错误并已停止。",
+    nextStep: "后台终端与原生任务未被关闭。你可以重新加载界面，或复制下方错误详情用于反馈排查。",
+    reload: "重新加载界面",
+    reloadCooldown: "为避免循环崩溃，重新加载已暂停，请等待 {seconds} 秒后再试，或在确认后台任务后重启 Taomni。",
+    copyDetails: "复制详情",
+    copied: "已复制",
+    copiedStatus: "错误详情已复制到剪贴板。",
+    copyFailed: "无法访问剪贴板，请手动选中下方错误详情并复制。",
+    detailsLabel: "错误详情",
+  },
 };
