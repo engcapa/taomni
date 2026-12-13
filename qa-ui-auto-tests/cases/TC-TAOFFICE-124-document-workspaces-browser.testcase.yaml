@@ -140,9 +140,10 @@ steps:
 - assert_wordcraft_view: editor
 - press: {key: Control+o, macos_key: Meta+o}
 - wait_for: '[data-testid="text-input-dialog-input"]'
-- press: Escape
+- press: {key: Escape, delay_ms: 100}
+- wait_for: {selector: '[data-testid="text-input-dialog-input"]', state: detached}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
-- press: {key: Control+o, macos_key: Meta+o}
+- press: {key: Control+o, macos_key: Meta+o, delay_ms: 100}
 - wait_for: '[data-testid="text-input-dialog-input"]'
 - fill: {selector: '[data-testid="text-input-dialog-input"]', value: '${fixture.file_open_root}/planning-reading.docx'}
 - press: {selector: '[data-testid="text-input-dialog-input"]', key: Enter}
@@ -220,29 +221,29 @@ verification:
   - id: read-and-open-in-wordcraft
     ui_standard: [UI-FOC-02, UI-KEY-01, UI-KEY-06]
     requirement: F10 and W select View, and Escape dismisses the remaining command tips. WordCraft enters reading mode and returns to editing. Open from the canvas focuses the picker and opens another document in its own Word tab.
-    actions: [116, 118, 120, 121, 124, 126, 128, 130, 132, 133]
+    actions: [116, 118, 120, 121, 124, 126, 128, 131, 133, 134]
     checkpoints:
     - {step: 119, expectation: The keyboard selects WordCraft's View tab and leaves the document clean.}
     - {step: 122, expectation: Read Mode changes the document's current view.}
     - {step: 125, expectation: Escape returns to editing.}
-    - {step: 129, expectation: Cancelling the picker returns focus to the canvas.}
-    - {step: 134, expectation: The selected second file now owns the active Word tab.}
-    - {step: 135, expectation: The selected document has an active WordCraft canvas.}
-    - {step: 136, expectation: Both Word files remain open.}
-    results: [119, 122, 125, 129, 134, 135, 136]
+    - {step: 130, expectation: Cancelling the picker returns focus to the canvas.}
+    - {step: 135, expectation: The selected second file now owns the active Word tab.}
+    - {step: 136, expectation: The selected document has an active WordCraft canvas.}
+    - {step: 137, expectation: Both Word files remain open.}
+    results: [119, 122, 125, 130, 135, 136, 137]
   - id: craft-menu-close-guard
     ui_standard: [UI-DLG-04, UI-FOC-02, UI-KEY-01]
     requirement: Closing a clean or dirty document through WordCraft's File menu delegates to the owning workspace tab, guards unsaved edits with Cancel focus return, and restores the empty workspace toolbar after the final close.
-    actions: [137, 138, 139, 141, 144, 145, 147, 148, 150, 153, 157, 158, 160, 162]
+    actions: [138, 139, 140, 142, 145, 146, 148, 149, 151, 154, 158, 159, 161, 163]
     checkpoints:
-    - {step: 142, expectation: Closing the clean second document activates the remaining Word tab.}
-    - {step: 143, expectation: Only one Word workspace tab remains open.}
-    - {step: 152, expectation: Closing the dirty Word document via File Close opens the unsaved-changes dialog with Cancel focused.}
-    - {step: 155, expectation: Cancelling close returns focus to the WordCraft editor frame.}
-    - {step: 156, expectation: The edited Word tab stays open and marked dirty.}
-    - {step: 163, expectation: Discarding edits closes the last Word tab and restores the empty workspace toolbar.}
-    - {step: 164, expectation: Zero document tabs remain in the Word workspace.}
-    results: [142, 143, 152, 155, 156, 163, 164]
+    - {step: 143, expectation: Closing the clean second document activates the remaining Word tab.}
+    - {step: 144, expectation: Only one Word workspace tab remains open.}
+    - {step: 153, expectation: Closing the dirty Word document via File Close opens the unsaved-changes dialog with Cancel focused.}
+    - {step: 156, expectation: Cancelling close returns focus to the WordCraft editor frame.}
+    - {step: 157, expectation: The edited Word tab stays open and marked dirty.}
+    - {step: 164, expectation: Discarding edits closes the last Word tab and restores the empty workspace toolbar.}
+    - {step: 165, expectation: Zero document tabs remain in the Word workspace.}
+    results: [143, 144, 153, 156, 157, 164, 165]
   visual:
   - {check: Independent document workspaces, method: automated, reason: Checks each drawer and Tools destination and the selected workspace's document contents.}
   native:
