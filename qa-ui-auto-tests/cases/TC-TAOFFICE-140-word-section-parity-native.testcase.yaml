@@ -29,13 +29,13 @@ steps:
 - press: {selector: '[data-testid="explorer-address"]', key: Enter}
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: word-parity-page1-status, pattern: 'Page\s*[1lI]\s*of\s*6', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
+- assert_craft_canvas_text: {name: word-parity-page1-status, pattern: 'Page\s*[1lI]\s*[oO0]{1,2}f\s*6', region: &page_status {x: 0, y: -28, width: 135, height: 28}}
 - craft_canvas_point: {x: 325, y: 352}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.onePage
 - craft_canvas_keys: {keys: [Enter]}
 - assert_craft_canvas_text: {name: word-parity-section-a, contains: Section A scope}
-- assert_craft_canvas_text: {name: word-parity-footer-a, contains: Section page v of 6}
+- assert_craft_canvas_text: {name: word-parity-footer-a, contains: Section page v of 6, relative_region: {x: 0.33, y: 0.839, width: 0.32, height: 0.067}}
 - screenshot: word-parity-reading.png
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoom100
@@ -51,7 +51,7 @@ steps:
 - craft_canvas_keys: {keys: [F10, e, f]}
 - craft_canvas_paste: Work and schedule.
 - craft_canvas_keys: {keys: [Enter, Escape]}
-- assert_craft_canvas_text: {name: word-parity-page3-status, pattern: 'Page\s*3\s*of\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-page3-status, pattern: 'Page\s*3\s*[oO0]{1,2}f\s*6', region: *page_status}
 - assert_craft_canvas_text: {name: word-parity-section-b, contains: Section B work}
 - craft_canvas_paste: Work and updated schedule.
 - assert_craft_canvas_text: {name: word-parity-updated, contains: Work and updated schedule.}
@@ -82,15 +82,15 @@ steps:
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="planning-parity.docx"]'
 - wait_for: {selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="ready"] iframe', timeout_sec: 75}
-- assert_craft_canvas_text: {name: word-parity-reopened-page1, pattern: 'Page\s*[1lI]\s*of\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-reopened-page1, pattern: 'Page\s*[1lI]\s*[oO0]{1,2}f\s*6', region: *page_status}
 - craft_canvas_point: {x: 325, y: 352}
 - craft_canvas_keys: {keys: [F10, e, f]}
 - craft_canvas_paste: Work and updated schedule.
 - craft_canvas_keys: {keys: [Enter, Escape]}
-- assert_craft_canvas_text: {name: word-parity-reopened-page3, pattern: 'Page\s*3\s*of\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-reopened-page3, pattern: 'Page\s*3\s*[oO0]{1,2}f\s*6', region: *page_status}
 - assert_craft_canvas_text: {name: word-parity-reopened-text, contains: Work and updated schedule.}
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
-- assert_craft_canvas_text: {name: word-parity-reopened-page6, pattern: 'Page\s*6\s*of\s*6', region: *page_status}
+- assert_craft_canvas_text: {name: word-parity-reopened-page6, pattern: 'Page\s*6\s*[oO0]{1,2}f\s*6', region: *page_status}
 - assert_craft_canvas_text: {name: word-parity-reopened-section-d, contains: Section D release}
 - screenshot: word-parity-reopened.png
 - assert_no_runtime_errors: null

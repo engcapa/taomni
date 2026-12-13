@@ -27,30 +27,30 @@ steps:
 - assert_wordcraft_state: {part_texts: [Supplier review contract]}
 - click: {selector: &frame '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe', position: {x: 325, y: 392}}
 - press: Escape
-- press: F10
-- press: q
-- type: view.zoom100
-- press: Enter
-- press: F10
-- press: q
-- type: view.zoomIn
-- press: Enter
+- press: {key: F10, delay_ms: 180}
+- press: {key: q, delay_ms: 180}
+- type: {text: view.zoom100, delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
+- press: {key: F10, delay_ms: 180}
+- press: {key: q, delay_ms: 180}
+- type: {text: view.zoomIn, delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
 - assert_wordcraft_layout: {page_count: 7, blank_pages: [4], zoom: 1.1}
-- press: F10
-- press: e
-- press: f
+- press: {key: F10, delay_ms: 180}
+- press: {key: e, delay_ms: 180}
+- press: {key: f, delay_ms: 180}
 - assert_wordcraft_state: {dialog: find}
-- type: Scope 17 Validate
-- press: Enter
+- type: {text: Scope 17 Validate, delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
 - assert_wordcraft_state: {selection_text: Scope 17 Validate}
 - assert_wordcraft_layout: {page_count: 7, caret_page: 2}
 - press: Escape
 - assert_wordcraft_state: {dialog: null}
 - assert_focus_on: *frame
-- press: F10
-- press: q
-- type: view.readMode
-- press: Enter
+- press: {key: F10, delay_ms: 180}
+- press: {key: q, delay_ms: 180}
+- type: {text: view.readMode, delay_ms: 85}
+- press: {key: Enter, delay_ms: 180}
 - assert_wordcraft_view: reading
 - screenshot: word-reading-split.png
 - click: {selector: *frame, position: {x: 325, y: 320}}

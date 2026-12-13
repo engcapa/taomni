@@ -27,6 +27,7 @@ steps:
 - click_pdfcraft_page: {page: 1, x: 0.37, y: 0.4}
 - wait: 1
 - press: Mod+a
+- press: Backspace
 - type: {text: Contact from draft, delay_ms: 60}
 - press: Enter
 - wait_for: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
@@ -63,17 +64,17 @@ verification:
   - id: retain-pdf-form
     ui_standard: [UI-FBK-03, UI-FOC-02, UI-DLG-04, UI-DLG-06, UI-PAT-15]
     requirement: The recovery prompt can be dismissed and offered again on reopen, then restores the edited field without changing the original file until the recovered draft is saved.
-    actions: [15, 18, 24, 31, 40, 44]
+    actions: [15, 19, 25, 32, 41, 45]
     checkpoints:
-    - {step: 21, expectation: The unsaved Contact edit leaves the original bytes unchanged.}
-    - {step: 23, expectation: Keep uses a close confirmation focused on Cancel.}
-    - {step: 26, expectation: Keeping the draft leaves the original bytes unchanged.}
-    - {step: 30, expectation: Recovery initially focuses read-only preview.}
-    - {step: 32, expectation: Escape closes the recovery prompt.}
-    - {step: 39, expectation: Reopening the file offers the retained draft again with preview focused.}
-    - {step: 41, expectation: The recovered document retains the unsaved edit.}
-    - {step: 46, expectation: Independent form readback finds the recovered Contact value on the unchanged original pages.}
-    results: [21, 23, 26, 30, 32, 39, 41, 46]
+    - {step: 22, expectation: The unsaved Contact edit leaves the original bytes unchanged.}
+    - {step: 24, expectation: Keep uses a close confirmation focused on Cancel.}
+    - {step: 27, expectation: Keeping the draft leaves the original bytes unchanged.}
+    - {step: 31, expectation: Recovery initially focuses read-only preview.}
+    - {step: 33, expectation: Escape closes the recovery prompt.}
+    - {step: 40, expectation: Reopening the file offers the retained draft again with preview focused.}
+    - {step: 42, expectation: The recovered document retains the unsaved edit.}
+    - {step: 47, expectation: Independent form readback finds the recovered Contact value on the unchanged original pages.}
+    results: [22, 24, 27, 31, 33, 40, 42, 47]
   visual:
   - {check: Draft prompt and recovered field, method: automated, reason: 'The case observes prompt focus, resumes the draft on the canvas, and reads the saved form independently.'}
   native:

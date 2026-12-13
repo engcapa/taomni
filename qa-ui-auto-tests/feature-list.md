@@ -3855,6 +3855,9 @@ controls:
   - id: queue-root
     selector: '[data-testid="sftp-transfer-queue"]'
     kind: display
+  - id: queue-close
+    selector: '[data-testid="sftp-transfer-queue-close"]'
+    kind: interactive
 -->
 
 - 状态：进度条、速度、ETA、状态徽章

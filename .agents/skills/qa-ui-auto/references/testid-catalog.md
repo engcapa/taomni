@@ -5027,6 +5027,7 @@
 ## sftp (F7.3)
 
 - `[data-testid="sftp-transfer-queue"]` — display — F7.3.queue-root
+- `[data-testid="sftp-transfer-queue-close"]` — interactive — F7.3.queue-close
 
 ## sftp (F7.4)
 

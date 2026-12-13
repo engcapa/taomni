@@ -48,12 +48,12 @@ steps:
     selector: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe >> internal:control=enter-frame >> canvas + input[autocapitalize="off"]:focus'
     text: '审核人'
 - assert_wordcraft_state: {find_replacement: '审核人'}
-- press: &next_control {key: Tab, delay_ms: 50}
+- press: &next_control {key: Tab, delay_ms: 180}
 - press: *next_control
 - press: *next_control
 - press: *next_control
 - press: *next_control
-- press: Space
+- press: {key: Space, delay_ms: 180}
 - assert_wordcraft_paragraph: {index: 1, text: 'Baseline plan & 审核人s'}
 - assert_wordcraft_paragraph: {index: 2, text: '审核人 approval is required.'}
 - screenshot: word-find-replace.png

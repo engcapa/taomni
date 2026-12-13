@@ -680,7 +680,18 @@
         "assert_craft_canvas_text": {
           "type": "object", "additionalProperties": false, "required": ["name"],
           "oneOf": [{"required": ["contains"]}, {"required": ["pattern"]}],
+          "not": {"required": ["region", "relative_region"]},
           "properties": {
+            "relative_region": {
+              "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"],
+              "description": "Fraction of the Craft frame, measured from its top left.",
+              "properties": {
+                "x": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
+                "y": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
+                "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+                "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+              }
+            },
             "contains": {"type": "string", "minLength": 1},
             "pattern": {"type": "string", "minLength": 1},
             "name": {"type": "string", "pattern": "^[a-zA-Z0-9-]+$"},
