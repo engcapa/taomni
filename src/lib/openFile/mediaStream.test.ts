@@ -8,6 +8,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("uses only distinct PDF basenames for split and extract downloads", async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:test", revokeObjectURL: vi.fn() });
+  const args = ["source", "plan.pdf", "taoffice-pdf", "1", Uint8Array.of(1)] as const;
+  for (const pdfExportName of ["PLAN.pdf", "../part.pdf", "c:\\file.pdf", "part.exe", ""]) {
+    await expect(saveModuleDocumentCopy(...args, { pdfExportName })).rejects.toThrow("Invalid PDF export name");
+  }
+  const pdfExportName = "plan (page 1).pdf";
+  await expect(saveModuleDocumentCopy(...args, { pdfExportName })).resolves.toBe(pdfExportName);
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(click.mock.contexts[0].download).toBe(pdfExportName);
+});
+
 it.each([
   ["excel", "XLS", "xlsx"], ["excel", "xlsb", "xlsx"], ["excel", "oDs", "xlsx"],
   ["word", "DOC", "docx"], ["word", "odt", "docx"], ["word", "rtf", "docx"],

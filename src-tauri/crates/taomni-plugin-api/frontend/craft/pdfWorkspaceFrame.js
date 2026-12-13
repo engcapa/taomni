@@ -99,6 +99,11 @@ export function connectPdfWorkspace(init, openWorkspacePdf, fonts = null) {
       });
     }, true);
     canvas.addEventListener("pdfcraft:save", ({ detail }) => {
+      // Split and Extract use the web file service, without a document revision.
+      if (detail.id == null && detail.saveAs === true && activeKey && detail.bytes instanceof ArrayBuffer) {
+        port.postMessage({ type: "exportPdf", key: activeKey, name: detail.name, bytes: detail.bytes }, [detail.bytes]);
+        return;
+      }
       const [doc, revision] = String(detail.id).split(":").map(Number);
       const key = ids.get(doc);
       if (key && Number.isSafeInteger(revision)) {

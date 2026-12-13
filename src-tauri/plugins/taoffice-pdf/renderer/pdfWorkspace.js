@@ -17,6 +17,7 @@ function createWorkspace(surface) {
   let runtime, selected, languages;
   let workspaceDocuments = [];
   let selectionVersion = 0;
+  let exportsPending = Promise.resolve();
   let opening = 0;
   let remainingFontBytes = 96 << 20;
   let remainingFontRequests = 128;
@@ -280,6 +281,24 @@ function createWorkspace(surface) {
         }
       }
       if (runtime === instance) instance.replyFont(data.id, bytes);
+      return;
+    }
+    if (data.type === "exportPdf") {
+      const entry = records.get(data.key);
+      if (!entry || selected !== entry || !entry.activeInFrame || runtime !== instance) return;
+      const { name, bytes } = data;
+      if (entry.source.readOnly || !entry.source.saveCopy || typeof name !== "string" ||
+          !/^[^/\\:\x00-\x1f]+\.pdf$/i.test(name) || !(bytes instanceof ArrayBuffer) ||
+          bytes.byteLength < 5 || bytes.byteLength > MAX_OFFICE_BYTES ||
+          new TextDecoder().decode(new Uint8Array(bytes, 0, 5)) !== "%PDF-") {
+        reportError(entry, "saveError", "Invalid PDF export.");
+        return;
+      }
+      // One chooser per output. Never acknowledge an export as a save of the source.
+      exportsPending = exportsPending.then(async () => {
+        if (runtime !== instance || records.get(data.key) !== entry) return;
+        await entry.source.saveCopy(new Uint8Array(bytes), { pdfExportName: name });
+      }).catch((error) => reportError(entry, "saveError", error));
       return;
     }
     if (data.type === "chooseDocument") {
