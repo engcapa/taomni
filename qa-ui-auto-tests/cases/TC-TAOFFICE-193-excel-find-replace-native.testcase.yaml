@@ -57,6 +57,8 @@ steps:
 - assert_office_package:
     file: quarterly-replaced.xlsx
     reference: quarterly.xlsx
+    shared_string_cells:
+    - {part: xl/worksheets/sheet1.xml, cell: A2, text: 键盘}
     xml:
     - {part: xl/sharedStrings.xml, xpath: ".//x:t[.='键盘']", values: ['键盘']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/quarterly.xlsx', sha256: '${fixture.taoffice_workbook_sha}'}
@@ -85,11 +87,11 @@ verification:
     - {step: 42, expectation: Redo reapplies the replacement.}
     - {step: 43, expectation: Original quarterly.xlsx remains untouched before Save.}
     - {step: 46, expectation: Saving writes quarterly-replaced.xlsx and clears dirty state.}
-    - {step: 47, expectation: Independent OOXML readback confirms 键盘 in xl/sharedStrings.xml.}
+    - {step: 47, expectation: Independent OOXML readback confirms 键盘 in the A2 cell of the saved worksheet.}
     - {step: 48, expectation: Original quarterly.xlsx retains its exact SHA-256 digest.}
     - {step: 54, expectation: Reopening quarterly-replaced.xlsx loads cleanly in signed GridCraft.}
     - {step: 55, expectation: Reopened canvas displays 键盘.}
   visual:
   - {check: "Reopened replaced workbook with CJK cell text", method: automated, reason: "Chinese OCR artifact verifies 键盘 renders cleanly after reopen."}
   native:
-  - {check: "Signed Excel Find and Replace disk persistence", method: automated, reason: "Independent OOXML inspection verifies 键盘 in sharedStrings.xml and intact original bytes."}
+  - {check: "Signed Excel Find and Replace disk persistence", method: automated, reason: "Independent OOXML inspection verifies 键盘 in the A2 cell of the saved worksheet and intact original bytes."}

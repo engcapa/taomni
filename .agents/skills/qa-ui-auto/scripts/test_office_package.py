@@ -6,6 +6,25 @@ from qa_ui_auto.office_package import check_package
 from qa_ui_auto.steps import StepError
 
 
+@pytest.mark.parametrize("index", ["0", "1", "-1", "2"])
+def test_replacement_must_reach_the_target_cell(tmp_path, index):
+    file = tmp_path / "copy.xlsx"
+    ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    sheet = "xl/worksheets/sheet1.xml"
+    with zipfile.ZipFile(file, "w") as out:
+        out.writestr("xl/sharedStrings.xml", f'<sst xmlns="{ns}"><si><t>Keyboard</t></si>'
+                     '<si><r><t>键</t></r><r><t>盘</t></r></si></sst>')
+        out.writestr(sheet, f'<worksheet xmlns="{ns}"><sheetData><row r="2">'
+                     f'<c r="A2" t="s"><v>{index}</v></c></row></sheetData></worksheet>')
+    check = {"part": sheet, "cell": "A2", "text": "键盘"}
+    args = {"shared_string_cells": [check]}
+    if index == "1":
+        assert check_package(file, file, args) == [check]
+    else:
+        with pytest.raises(StepError, match="A2"):
+            check_package(file, file, args)
+
+
 def _write_pptx(path: Path, *, order=("rId2", "rId1"), hidden_slides=frozenset(), notes=None):
     notes = notes or {"slide1": "Original note", "slide2": "Duplicated note"}
     with zipfile.ZipFile(path, "w") as zf:

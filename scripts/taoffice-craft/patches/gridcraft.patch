@@ -470,6 +470,35 @@ index 6a84a09..8e2bd7c 100644
          self.fonts_rebind = true;
          ctx.request_repaint();
      }
+diff --git a/crates/ui-egui/src/app/input.rs b/crates/ui-egui/src/app/input.rs
+index 45a7c5f..2c58888 100644
+--- a/crates/ui-egui/src/app/input.rs
++++ b/crates/ui-egui/src/app/input.rs
+@@ -24,6 +24,24 @@ impl SheetApp {
+             self.synthetic_pending = true;
+             self.synthetic_injected_at_pass = Some(ctx.cumulative_pass_nr());
+         }
++        // Route Tab before egui advances global focus, including on logic-only web frames.
++        if self.message.is_none() && let Some(dialog) = self.dialog.as_mut().filter(|dialog| dialog.name == "find") {
++            let mut steps = dialog.values.get("tabSteps").and_then(|v| v.as_i64()).unwrap_or(0);
++            raw.events.retain(|event| {
++                if let egui::Event::Key { key: egui::Key::Tab, pressed: true, modifiers, .. } = event
++                    && (!modifiers.any() || modifiers.shift_only())
++                {
++                    steps += if modifiers.shift { -1 } else { 1 };
++                    return false;
++                }
++                true
++            });
++            if steps != 0 {
++                dialog.values.insert("tabSteps".into(), steps.into());
++            } else {
++                dialog.values.remove("tabSteps");
++            }
++        }
+         // Wayland never ends a wheel touch, so egui would keep an earlier Ctrl+wheel's Ctrl (#2213).
+         // After the synthetic batch is added, so agent-sent wheel events are tracked too.
+         if cfg!(all(unix, not(target_vendor = "apple"))) {
 diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
 index 0148442..d68b4a4 100644
 --- a/crates/ui-egui/src/backstage.rs
@@ -501,7 +530,7 @@ index 0148442..d68b4a4 100644
      egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
          ui.label(RichText::new(lang.tr("Location")).color(t.text_dim));
 diff --git a/crates/ui-egui/src/dialogs/find.rs b/crates/ui-egui/src/dialogs/find.rs
-index 9d67aea..a9162f1 100644
+index 9d67aea..58f3340 100644
 --- a/crates/ui-egui/src/dialogs/find.rs
 +++ b/crates/ui-egui/src/dialogs/find.rs
 @@ -5,6 +5,13 @@ use super::{Dialog, Json, Key, SheetApp, json};
@@ -611,30 +640,25 @@ index 9d67aea..a9162f1 100644
                      if let Some(s) = item["sheet"].as_str() {
                          let _ = app.run("sheet.activate", json!({"sheet": s}));
                      }
-@@ -124,6 +145,33 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
+@@ -124,6 +145,28 @@ pub(super) fn find(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dialog) {
              }
          });
      }
 +    if app.message.is_none() {
-+        find_tab_order(ui, navigation, &controls);
++        let steps = d.values.remove("tabSteps").and_then(|v| v.as_i64()).unwrap_or(0);
++        find_tab_order(ui, navigation, &controls, steps);
 +    }
 +}
 +
 +/// The modeless window shares a frame with the ribbon and the sheet. Traverse
 +/// only the live form controls, skipping labels and other accessibility nodes.
-+fn find_tab_order(ui: &egui::Ui, navigation: egui::Id, controls: &[egui::Id]) {
-+    let direction = ui.input(|input| input.raw.events.iter().find_map(|event| match event {
-+        egui::Event::Key { key: Key::Tab, pressed: true, modifiers, .. }
-+            if !modifiers.any() || modifiers.shift_only() => Some(modifiers.shift),
-+        _ => None,
-+    }));
++fn find_tab_order(ui: &egui::Ui, navigation: egui::Id, controls: &[egui::Id], steps: i64) {
 +    ui.memory_mut(|m| {
 +        let last = m.data.get_temp::<egui::Id>(navigation).filter(|id| controls.contains(id));
-+        if let Some(backwards) = direction {
++        if steps != 0 {
 +            let source = last.or_else(|| controls.iter().copied().find(|&id| m.had_focus_last_frame(id)));
 +            if let Some(index) = controls.iter().position(|&id| Some(id) == source) {
-+                let step = if backwards { controls.len() - 1 } else { 1 };
-+                let target = controls[(index + step) % controls.len()];
++                let target = controls[(index as i64 + steps).rem_euclid(controls.len() as i64) as usize];
 +                m.data.insert_temp(navigation, target);
 +                m.request_focus(target);
 +            }
