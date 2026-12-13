@@ -21,6 +21,7 @@ mod history_privacy;
 mod java_bundles;
 mod java_debug_adapter;
 mod java_test;
+pub mod linux_startup;
 pub mod llm;
 mod local_history;
 mod lsp;

@@ -59,6 +59,28 @@ impl ProcessContainment {
                     0 => watchdog(reader_fd, group, descriptor_limit, exec_ptr),
                     _ => {
                         libc::close(reader_fd);
+                        // Prevent parent WebKitGTK/Pango non-CLOEXEC descriptors
+                        // (/proc/meminfo, /proc/<pid>/cgroup, font files) from
+                        // leaking across exec into plugin hosts while preserving
+                        // Rust's own CLOEXEC exec-error pipe.
+                        const CLOSE_RANGE_CLOEXEC: u32 = 1 << 2;
+                        let marked = libc::syscall(
+                            libc::SYS_close_range,
+                            3u32,
+                            u32::MAX,
+                            CLOSE_RANGE_CLOEXEC,
+                        ) == 0;
+                        if !marked {
+                            for descriptor in
+                                3..descriptor_limit.min(libc::c_int::MAX as libc::rlim_t)
+                            {
+                                let fd = descriptor as libc::c_int;
+                                let flags = libc::fcntl(fd, libc::F_GETFD);
+                                if flags != -1 && (flags & libc::FD_CLOEXEC) == 0 {
+                                    libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+                                }
+                            }
+                        }
                     }
                 }
                 Ok(())
