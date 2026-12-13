@@ -11099,7 +11099,7 @@ controls:
     optional: true       # CodeMirror host container inside pane
   - id: mixed-document-tab
     selector: '[data-editor-tab-key][data-editor-kind]'
-    aliases: ['[data-editor-tab-key$=":package.json"]', '[data-editor-tab-key$=":notes.txt"]', '[data-editor-tab-key$=":guide.mdown"]']
+    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"]', '[data-editor-tab-key$=":quarterly.xlsx"][data-active="true"]', '[data-editor-tab-key$=":live.md"][data-active="true"]', '[data-editor-tab-key$=":package.json"]', '[data-editor-tab-key$=":notes.txt"]', '[data-editor-tab-key$=":guide.mdown"]']
     kind: interactive
     optional: true
   - id: workspace-editor-view
@@ -11122,7 +11122,7 @@ controls:
     selector: '[data-editor-tab-key][data-dirty="true"]'
     kind: display
     optional: true       # unsaved buffer marker (ED-PARITY-008/009 retained-state checks)
-    aliases: ['[data-editor-tab-key][data-active="true"][data-dirty="true"]', '[data-editor-tab-key$=":package.json"][data-dirty="true"]']
+    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"][data-dirty="true"]', '[data-editor-tab-key][data-active="true"][data-dirty="true"]', '[data-editor-tab-key$=":package.json"][data-dirty="true"]']
   - id: editor-split-layout
     selector: '[data-testid="code-workspace-editor-split"]'
     kind: display

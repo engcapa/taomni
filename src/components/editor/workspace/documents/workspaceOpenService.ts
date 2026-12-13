@@ -260,11 +260,14 @@ export function createWorkspaceDocumentOpener(
       useDocumentStore.getState().documents[docKey]?.dirty
       || readViewerDrafts()[docKey],
     );
+    const legacyChoice = restoring && !existingByDoc
+      ? workspace?.openTabs.find((tab) => tab.editorFile && fileKey(tab.editorFile) === entryKey)?.preferredEditor
+      : undefined;
     const existingSession = workspaceDocumentSessions.get(docKey);
     const sessionEditor = existingByDoc?.explicitEditor ?? existingSession?.getSnapshot().editor;
     const resolved = resolveEditor({
       path: canonicalPath,
-      explicitEditor: request.editor,
+      explicitEditor: request.editor ?? legacyChoice,
       sessionEditor: request.editor ? undefined : sessionEditor,
       hasDirtyTextDraft,
       isProjectXml: projectXml,
@@ -316,7 +319,7 @@ export function createWorkspaceDocumentOpener(
       title: basename(canonicalPath),
       subtitle: existingByDoc?.subtitle ?? canonicalRefInfo.subtitle,
       editor: resolved.editor,
-      explicitEditor: request.editor ?? existingByDoc?.explicitEditor,
+      explicitEditor: request.editor ?? existingByDoc?.explicitEditor ?? (resolved.editor === legacyChoice ? legacyChoice : undefined),
       providerSlug: resolved.providerSlug,
       providerUnavailableReason: resolved.providerUnavailableReason,
       readOnlyReason: resolved.readOnlyReason,
