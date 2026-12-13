@@ -64,6 +64,10 @@ on:
         description: Run RDP Rust unit contracts (disable only when reusing matching prior unit evidence)
         type: boolean
         default: true
+      zmodem_fixture:
+        description: Run throttled ZMODEM over isolated loopback SSH on selected platforms
+        type: boolean
+        default: false
       exact_cases:
         description: Run only the listed case IDs and their dependencies for a manual selected run
         type: boolean
@@ -174,6 +178,52 @@ defaults:
     shell: bash
 
 jobs:
+  zmodem-platforms:
+    if: github.event_name == 'workflow_dispatch' && inputs.zmodem_fixture
+    runs-on: ubuntu-24.04
+    outputs:
+      platforms: ${{ steps.select.outputs.platforms }}
+    steps:
+      - id: select
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          echo "platforms=$(jq -cn --arg list "$PLATFORMS" '$list | split(",") | map(select(. == "linux" or . == "windows" or . == "macos"))')" >> "$GITHUB_OUTPUT"
+
+  zmodem-live:
+    needs: zmodem-platforms
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.zmodem-platforms.outputs.platforms) }}
+    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || matrix.platform == 'macos' && 'macos-15' || 'windows-2022' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y lrzsz
+      - if: runner.os == 'macOS'
+        run: |
+          brew install lrzsz
+          echo "ZM_RZ=$(command -v rz || command -v lrz)" >> "$GITHUB_ENV"
+          echo "ZM_SZ=$(command -v sz || command -v lsz)" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: cygwin/cygwin-install-action@v4
+        with:
+          packages: lrzsz
+          add-to-path: true
+      - run: |
+          corepack enable
+          corepack prepare pnpm@10.34.0 --activate
+          pnpm install --frozen-lockfile --ignore-scripts
+          node scripts/zmodem-fixture.cjs
+
   sftp-contracts:
     name: SFTP navigation and window contracts
     if: >-

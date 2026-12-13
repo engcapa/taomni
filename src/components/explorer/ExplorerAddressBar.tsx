@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, FolderSearch, HardDrive, RefreshCw, Search, X } from "lucide-react";
 import { useContextMenu } from "../ContextMenu";
 import { isWindowsPath, resolvePathInput } from "../../lib/pathCompletion";
-import { sftpListLocalDetailed, type FileEntry } from "../../lib/sftp";
+import { sftpStat, effectiveFileType, sftpListLocalDetailed, type FileEntry } from "../../lib/sftp";
 import type { PaneState } from "../../stores/sftpStore";
 import { useSftpStore } from "../../stores/sftpStore";
 import { explorerCrumbs } from "./explorerPaths";
@@ -13,7 +13,8 @@ import { useExplorerLabels } from "./explorerLabels";
 import { useExplorerPreferences } from "./explorerPreferences";
 import type { ExplorerSearchController } from "./useExplorerSearch";
 
-export function ExplorerAddressBar({ tabId, pane, home, search, addressRef }: {
+export function ExplorerAddressBar({ tabId, pane, home, search, addressRef, onFile }: {
+  onFile?: (entry: FileEntry) => void;
   tabId: string; pane?: PaneState; home: string; search: ExplorerSearchController;
   addressRef: RefObject<HTMLInputElement | null>;
 }) {
@@ -36,6 +37,13 @@ export function ExplorerAddressBar({ tabId, pane, home, search, addressRef }: {
   useEffect(() => { if (!editing) setValue(path); }, [path, editing]);
   useEffect(() => { crumbContainer.current?.querySelector(".ex-crumb.last")?.scrollIntoView?.({ block: "nearest", inline: "end" }); }, [path]);
   const go = (next: string) => { void navigate(tabId, "local", next); };
+  const submit = async (next: string) => {
+    const sequence = ++request.current;
+    const entry = await sftpStat("", next, "local").catch(() => null);
+    if (sequence !== request.current) return;
+    if (onFile && entry && effectiveFileType(entry) === "file") onFile(entry);
+    else go(next);
+  };
   const subfolders = async (event: React.MouseEvent, entry: { path: string }) => {
     const sequence = ++request.current;
     const anchor = event.currentTarget.getBoundingClientRect();
@@ -76,7 +84,7 @@ export function ExplorerAddressBar({ tabId, pane, home, search, addressRef }: {
             if (event.key === "Escape") { event.stopPropagation(); setEditing(false); addressRef.current?.blur(); }
             if (event.key === "Enter") {
               event.preventDefault();
-              go(normalizeExplorerInput(resolvePathInput(value, path, home, isWindowsPath(path))));
+              void submit(normalizeExplorerInput(resolvePathInput(value, path, home, isWindowsPath(path))));
               setEditing(false); addressRef.current?.blur();
             }
           }} />

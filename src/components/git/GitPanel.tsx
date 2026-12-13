@@ -36,6 +36,7 @@ interface GitPanelProps {
   repoRoot: string;
   visible?: boolean;
   embedded?: boolean;
+  compact?: boolean;
   onOpenWorkspace?: (repoRoot: string) => void;
   changesView?: ReactNode;
   workspaceLogView?: ReactNode;
@@ -61,6 +62,7 @@ export function GitPanel({
   repoRoot,
   visible = true,
   embedded = false,
+  compact = false,
   onOpenWorkspace,
   changesView,
   workspaceLogView,
@@ -494,6 +496,7 @@ export function GitPanel({
   return <GitPanelView
     rootRef={rootRef}
     embedded={embedded}
+    compact={compact}
     repoRoot={repoRoot}
     repoName={repoName}
     workspaceHeader={workspaceHeader}

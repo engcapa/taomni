@@ -1,3 +1,4 @@
+import { LiveWindow } from "../detached/LiveWindow";
 import { lazy, Suspense, type ReactNode } from "react";
 import type { VncSessionProperties } from "../../lib/vnc/viewerContract";
 import type { MailTabInfo, Tab } from "../../types";
@@ -61,10 +62,14 @@ export function LegacyPluginTabPane(props: LegacyPluginTabPaneProps) {
       content = tab.proxyTest ? <LegacyProxyTestTab info={tab.proxyTest} /> : <MissingPayload tab={tab} />;
       break;
     case "mail":
-      content = tab.mail ? <MailSessionPane view="account" tabId={tab.id} info={tab.mail} active={active} onEditSession={props.onEditMailSession} /> : <MissingPayload tab={tab} />;
+      content = tab.mail ? <LiveWindow title={tab.title}>{(detached) =>
+        <MailSessionPane view="account" tabId={tab.id} info={tab.mail!} active={active || detached} onEditSession={props.onEditMailSession} />
+      }</LiveWindow> : <MissingPayload tab={tab} />;
       break;
     case "mail-unified":
-      content = <MailSessionPane view="unified" tabId={tab.id} accounts={props.unifiedMailAccounts} active={active} onOpenAccount={props.onOpenMailAccount} />;
+      content = <LiveWindow title={tab.title}>{(detached) =>
+        <MailSessionPane view="unified" tabId={tab.id} accounts={props.unifiedMailAccounts} active={active || detached} onOpenAccount={props.onOpenMailAccount} />
+      }</LiveWindow>;
       break;
     case "rdp": {
       const info = tab.rdp;

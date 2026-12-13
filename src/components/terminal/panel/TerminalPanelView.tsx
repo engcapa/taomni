@@ -347,6 +347,8 @@ export function TerminalPanelView(props: TerminalPanelViewProps) {
           <span className="font-semibold">
             {panel.zmodemState === "receiving" ? panel.t("terminal.zmodemReceiving") : panel.t("terminal.zmodemSending")} {panel.t("terminal.zmodemViaZmodem")}
           </span>
+          <button type="button" className="taomni-btn" data-testid="zmodem-cancel"
+            onClick={() => panel.zmodemRef.current?.cancel()}>{panel.t("common.cancel")}</button>
           {panel.zmodemProgress && (
             <>
               <span className="text-[var(--taomni-text)] taomni-mono">{panel.zmodemProgress.fileName}</span>

@@ -1,10 +1,11 @@
+import { GitSidebar } from "../git/GitSidebar";
 import { AlertCircle } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { sftpLocalHome, formatBytes } from "../../lib/sftp";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { getAppPlatform } from "../../lib/runtime";
 import { useSftpStore } from "../../stores/sftpStore";
-import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
+import { TerminalDockPanel, type TerminalDockHandle } from "../editor/workspace/panels/TerminalDockPanel";
 import { LocalFileBrowserPanel } from "../filebrowser/LocalFileBrowserPanel";
 import { ExplorerAddressBar } from "./ExplorerAddressBar";
 import { ExplorerCommandBar } from "./ExplorerCommandBar";
@@ -35,7 +36,7 @@ export interface ExplorerShellProps {
 }
 
 /** Composition only: directory, filesystem work, preview and navigation have independent owners. */
-export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, onOpenTerminal }: ExplorerShellProps) {
+export function ExplorerShell({ tabId, initialPath, workspaceId, active = true }: ExplorerShellProps) {
   const label = useExplorerLabels();
   const t = useT();
   const preferences = useExplorerPreferences();
@@ -86,11 +87,14 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
   const openExplorerAt = useCallback((path: string, forceNew = false) => {
     void openExplorer(path, { workspaceId, forceNew }).catch((error) => operations.notify(String(error), true));
   }, [workspaceId, operations.notify]);
+  const dock = useRef<TerminalDockHandle>(null);
+  const [terminalPath, setTerminalPath] = useState("");
+  const [terminalVisible, setTerminalVisible] = useState(false);
   const terminal = useCallback((path: string) => {
-    if (onOpenTerminal) onOpenTerminal(path);
-    else if (workspaceId) useWorkspacePlatformStore.getState().openLocalTerminalInWorkspace(workspaceId, path);
-    else operations.notify(label("终端入口暂不可用", "Terminal entry is unavailable"), true);
-  }, [workspaceId, onOpenTerminal, operations.notify, label]);
+    if (dock.current && (terminalVisible || terminalPath !== path)) dock.current.openAt(path);
+    setTerminalPath(path);
+    setTerminalVisible(true);
+  }, [terminalVisible, terminalPath]);
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || operations.deletePrompt || operations.properties || operations.newFile) return;
     const target = event.target as HTMLElement;
@@ -142,10 +146,10 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
   return <ExplorerContext.Provider value={viewContext}>
     <div ref={root} className="ex-shell" data-testid="explorer-tab" data-tab-id={tabId} data-path={pane?.path ?? initialPath} data-active={active}
       data-preview-collapsed={preferences.preview && narrow && !previewOverlay ? "true" : "false"} tabIndex={0} onKeyDown={onKeyDown}>
-      <ExplorerAddressBar tabId={tabId} pane={pane} home={home} search={search} addressRef={address} />
+      <ExplorerAddressBar tabId={tabId} pane={pane} home={home} search={search} addressRef={address} onFile={(entry) => void operations.open(entry)} />
       <ExplorerCommandBar path={pane?.path ?? ""} workspaceId={workspaceId} selected={selected} operations={operations} onOpenTerminal={terminal} onOpenExplorer={openExplorerAt} previewVisible={previewVisible} onTogglePreview={togglePreview}
         navigationId={navigationId} onToggleNavigation={() => setExplorerPreferences({ navVisible: !preferences.navVisible })} />
-      <div className="ex-body">
+      <div className="ex-body relative">
         <ExplorerNavTree id={navigationId} hidden={!preferences.navVisible} home={home} path={pane?.path ?? initialPath} dropPath={dropPath} onNavigate={(path) => void useSftpStore.getState().navigate(tabId, "local", path)} onOpenExplorer={openExplorerAt} onOpenTerminal={terminal} />
         {preferences.navVisible && <div className="ex-split" data-testid="explorer-nav-resize" role="separator"
           aria-orientation="vertical" aria-label={label("调整导航宽度", "Resize navigation")} onPointerDown={(event) => resize(event, "nav")} />}
@@ -162,11 +166,23 @@ export function ExplorerShell({ tabId, initialPath, workspaceId, active = true, 
           {previewVisible && !narrow && preferences.previewPosition === "right" && <div className="ex-split" role="separator" aria-orientation="vertical" aria-label={label("调整预览宽度", "Resize preview")} onPointerDown={(event) => resize(event, "preview")} />}
           {narrow && previewOverlay ? <div className="ex-preview-overlay" data-position={preferences.previewPosition}>{preview}</div> : preview}
         </div>
+        <GitSidebar path={pane?.path} active={active} previewActive={previewVisible} onPreview={togglePreview} onShow={previewVisible ? closePreview : undefined} />
       </div>
       {operations.renamePath && operations.renameError && <div id={operations.renameErrorId}
         data-testid="explorer-rename-error" role="alert" className="flex items-center gap-2 bg-ui-danger-surface px-3 py-1 text-ui-danger select-text">
         <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
         {t("feedback.renameFailed", { detail: operations.renameError })}
+      </div>}
+      {terminalPath && <div data-testid="explorer-terminal-dock" className="min-h-0 shrink-0 flex-col border-t border-[var(--taomni-divider)]"
+        style={{ height: "36%", display: terminalVisible ? "flex" : "none" }}
+        onKeyDown={(event) => event.stopPropagation()}>
+        <div className="flex items-center justify-between px-2">
+          {label("本地终端", "Local terminal")}
+          <button className="taomni-btn" type="button" data-testid="explorer-terminal-hide" onClick={() => setTerminalVisible(false)}>
+            {label("收起", "Collapse")}
+          </button>
+        </div>
+        <TerminalDockPanel ref={dock} workspaceInstanceId={tabId} roots={[]} defaultCwd={terminalPath} active={active && terminalVisible} />
       </div>}
       <ExplorerStatusBar entries={visible} selected={selected} />
       {operations.busy && <div className="ex-progress" role="status" data-testid="explorer-progress"><span>{operations.progress ? `${operations.progress.items} ${label("项", "items")} · ${formatBytes(operations.progress.bytes)}` : label("正在处理…", "Working…")}</span><button type="button" onClick={operations.cancel}>{label("取消", "Cancel")}</button></div>}

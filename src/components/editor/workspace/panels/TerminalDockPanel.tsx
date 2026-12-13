@@ -1,3 +1,4 @@
+import { openExplorer } from "../../../../lib/explorer/openExplorer";
 import {
   forwardRef,
   useCallback,
@@ -298,6 +299,7 @@ export const TerminalDockPanel = forwardRef<TerminalDockHandle, TerminalDockPane
                 tabId={instance.id}
                 tabTitle={instance.title}
                 initialCwd={instance.initialCwd || undefined}
+                explorerToggle={{ onOpen: (forceNew) => { void openExplorer(normalizeLocalStartCwd(instance.cwd, getAppPlatform()) ?? instance.cwd, { forceNew }); } }}
                 workspaceRoot={instance.workspaceRoot ?? undefined}
                 visible={active && instance.id === activeId}
                 activeForShortcuts={active && instance.id === activeId}

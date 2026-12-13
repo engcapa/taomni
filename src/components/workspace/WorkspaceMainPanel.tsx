@@ -1,3 +1,5 @@
+import { LiveWindow } from "../detached/LiveWindow";
+import { GitSidebar } from "../git/GitSidebar";
 import { memo, useEffect, useState } from "react";
 import { type WorkspaceCodeEditorProps } from "./WorkspaceCodeEditor";
 import { WorkspaceFileSurface } from "./WorkspaceFileSurface";
@@ -49,7 +51,11 @@ const WorkspaceCanvas = memo(function WorkspaceCanvas({ workspaceId, visible, on
   const [started, setStarted] = useState(visible);
   useEffect(() => { if (visible) setStarted(true); }, [visible]);
   if (!started && !visible) return null;
-  return <WorkspaceCanvasContents workspaceId={workspaceId} visible={visible} onCommandsChange={onCommandsChange} onEditSession={onEditSession} />;
+  return <div className="h-full min-h-0" style={{ display: visible ? "block" : "none" }}>
+    <LiveWindow title="Code Workspace">{(detached) =>
+      <WorkspaceCanvasContents workspaceId={workspaceId} visible={visible || detached} onCommandsChange={onCommandsChange} onEditSession={onEditSession} />
+    }</LiveWindow>
+  </div>;
 });
 
 function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEditSession }: { workspaceId: string; visible: boolean } & CommandProps) {
@@ -114,6 +120,7 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
 
   return (
     <div data-workspace-id={workspace.id} className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" style={{ display: visible ? "flex" : "none" }}>
+      <div className="relative flex min-h-0 flex-1">
       <div data-testid="workspace-canvas-panes" data-layout={canvasLayout} className="relative grid min-h-0 flex-1 gap-px" style={{ gridTemplateColumns: canvasLayout === "single" || surfaceCount < 2 ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gridTemplateRows: canvasLayout === "grid" && surfaceCount > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", background: "var(--taomni-divider)" }}>
         {(() => {
           const editorTab = ordered.find((tab) => (tab.kind === "file" || tab.kind === "code") && paneIds.has(tab.id));
@@ -164,6 +171,9 @@ function WorkspaceCanvasContents({ workspaceId, visible, onCommandsChange, onEdi
 
       </div>
 
+      {activeTab?.kind !== "explorer" && <GitSidebar active={visible}
+        path={workspace.rootFolders.find((root) => root.id === activeTab?.rootFolderId)?.path ?? workspace.rootFolders[0]?.path} />}
+      </div>
       <WorkspaceBottomDock workspace={workspace} />
 
       <WorkspaceSessionPickerModal

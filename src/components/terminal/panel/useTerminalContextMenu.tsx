@@ -1,3 +1,4 @@
+import { terminalPathMenu } from "./fileLinks";
 import { useCallback, useEffect, type MouseEvent as ReactMouseEvent } from "react";
 import { Terminal } from "@xterm/xterm";
 import { isCustomTerminalTheme, resolveTerminalTheme, type TerminalProfile, type TerminalSyntaxMode } from "../../../lib/terminalProfile";
@@ -23,6 +24,8 @@ export interface UseTerminalContextMenuContext {
   effectiveReadOnly: boolean;
   openSearch: () => void;
   gitToggle: { cwd: string | null; onOpen: () => void; } | undefined;
+  localCwd?: import("react").RefObject<string | null>;
+  sftpToggle?: import("./types").TerminalPanelProps["sftpToggle"];
   explorerToggle?: import("./types").TerminalPanelProps["explorerToggle"];
   gitState: TerminalGitState;
   increaseFontSize: () => void;
@@ -75,6 +78,8 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     effectiveReadOnly,
     openSearch,
     gitToggle,
+    localCwd,
+    sftpToggle,
     explorerToggle,
     gitState,
     increaseFontSize,
@@ -139,6 +144,11 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
       { label: "Copy formatted text (HTML/RTF)", onClick: () => void copyFormattedSelection(), disabled: !hasSelection },
       { label: "Paste", shortcut: pasteShortcut, onClick: () => void pasteFromClipboard(), disabled: effectiveReadOnly },
       { label: "Find", shortcut: "Ctrl+Shift+F", onClick: openSearch },
+      ...(localCwd ? terminalPathMenu(termRef.current, getActiveTerminalSelectionText(), localCwd.current, tabId, setStatusMessage) : []),
+      ...(sftpToggle ? [{
+        label: t("terminal.sftpFloatingOpen"), testId: "terminal-context-sftp",
+        disabled: sftpToggle.open, onClick: sftpToggle.onToggle,
+      }] : []),
       ...(explorerToggle ? [
         { label: "", separator: true },
         { label: t("explorerEntry.openCurrent"), testId: "terminal-context-explorer", onClick: () => explorerToggle.onOpen(false) },
@@ -292,6 +302,8 @@ export function useTerminalContextMenu(context: UseTerminalContextMenuContext) {
     getActiveTerminalSelectionText,
     gitState.kind,
     gitToggle,
+    localCwd,
+    sftpToggle,
     explorerToggle,
     increaseFontSize,
     isMac,

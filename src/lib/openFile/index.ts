@@ -147,7 +147,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
   const input: OpenFileTarget = typeof target === "string" ? { path: target } : target;
   if (!input.path.trim()) return Promise.reject(new Error("not_found: File path is empty"));
   const fromExplorer = request.context === "explorer" || request.context.startsWith("explorer-");
-  const options = fromExplorer && request.workspaceId ? { ...request, workspaceId: undefined, host: "explorer" as const } : request;
+  const options = fromExplorer ? { ...request, workspaceId: undefined, host: "explorer" as const } : request;
   const insideWorkspace = !!options.workspaceId && !options.alternate
     && (options.context === "workspace-tree" || options.context === "workspace-file");
   const scope = options.workspaceId ?? "main";
@@ -160,7 +160,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
     const preferences = useFileOpenPreferences.getState();
     const extension = fileExtension(input.path);
     let mode: OpenFileMode = options.mode ?? preferences.associations[extension] ?? preferences.defaultHandler;
-    if (insideWorkspace && mode !== "workspace") mode = "taomni";
+    if ((insideWorkspace && !options.mode) || (fromExplorer && !options.mode && !preferences.associations[extension])) mode = "taomni";
     if (options.alternate) mode = mode === "system" ? "taomni" : "system";
     const projectXml = extension === "xml" && (mode === "taomni" || mode === "taoffice") && await isProjectXml(path);
     const classified = classifyFile(input.path);
@@ -185,7 +185,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
       mode === "taomni" && !provider && kind === "text" && !options.workspaceId && !isDelimitedFile(input.path)
     );
     const workspace = useNotepad ? "notepad" : provider && isDocumentWorkspace(provider.slug) ? provider.slug : undefined;
-    if (workspace && (!options.workspaceId || (!insideWorkspace && options.context !== "viewer-save-as"))) {
+    if (workspace && options.host !== "explorer" && (!options.workspaceId || (!insideWorkspace && options.context !== "viewer-save-as"))) {
       if (!fromExplorer && !explicitNotepad && workspace === "notepad" && !readOnlyReason && !useDocumentStore.getState().documents[key]?.dirty) {
         const code = activateCodeDocument(path);
         if (code) return code;
@@ -216,7 +216,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
       const viewer: FileViewerTabInfo = {
         path,
         originalPath: input.path,
-        kind: (readOnlyReason && kind === "source") || (mode === "notepad" && !provider) ? "text" : kind,
+        kind: (readOnlyReason && kind === "source") || explicitNotepad ? "text" : kind,
         mode: resolvedViewerMode,
         readOnlyReason,
         source: input.source ?? "local",
@@ -262,7 +262,7 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
     const viewer: FileViewerTabInfo = {
       path,
       originalPath: input.path,
-      kind: (readOnlyReason && kind === "source") || (mode === "notepad" && !provider) ? "text" : kind,
+      kind: (readOnlyReason && kind === "source") || explicitNotepad ? "text" : kind,
       mode: mode === "source" ? "source" : mode === "notepad" ? "notepad" : "taomni",
       readOnlyReason,
       source: input.source ?? "local",

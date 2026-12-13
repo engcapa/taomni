@@ -1,3 +1,4 @@
+import { LiveWindow } from "../../components/detached/LiveWindow";
 import { PageZoomPanel } from "../../components/ui/PageZoomPanel";
 import { Suspense } from "react";
 import { ViewerShell } from "../../components/viewer/ViewerShell";
@@ -322,14 +323,14 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
           className="absolute inset-0"
           style={{ display: isActive ? "block" : "none" }}
         >
-          <CodeWorkspaceTab
+          <LiveWindow title={tab.title}>{(detached) => <CodeWorkspaceTab
             tabId={tab.id}
-            workspace={tab.codeWorkspace}
-            visible={isActive}
+            workspace={tab.codeWorkspace!}
+            visible={isActive || detached}
             onOpenGitManager={openWorkspaceGitManager}
             onSyncGitManager={syncWorkspaceGitManager}
             onCommandsChange={handleWorkspaceCommandsChange}
-          />
+          />}</LiveWindow>
         </div>
       );
     })}

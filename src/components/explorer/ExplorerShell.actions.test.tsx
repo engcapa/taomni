@@ -1,3 +1,7 @@
+import { vi } from "vitest";
+vi.mock("../editor/workspace/panels/TerminalDockPanel", () => ({
+  TerminalDockPanel: () => null,
+}));
 import { installShellHarness, mountShell, row, rows, selection, native, filesystem, file, TAB } from "./tests/explorerShellHarness";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -14,11 +18,13 @@ describe("Explorer mounted context and command workflows", () => {
     expect(native.openExplorer).toHaveBeenCalledWith("/fixture/folder", { workspaceId: "workspace-one", forceNew: true });
     fireEvent.contextMenu(row("folder"), { clientX: 10, clientY: 10 });
     fireEvent.click(screen.getByTestId("explorer-context-terminal"));
-    expect(props.onOpenTerminal).toHaveBeenCalledWith("/fixture/folder");
+    expect(screen.getByTestId("explorer-terminal-dock")).toBeVisible();
+    expect(props.onOpenTerminal).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("explorer-cmd-newtab"));
     expect(native.openExplorer).toHaveBeenLastCalledWith("/fixture", { workspaceId: "workspace-one", forceNew: true });
     fireEvent.click(screen.getByTestId("explorer-cmd-terminal"));
-    expect(props.onOpenTerminal).toHaveBeenLastCalledWith("/fixture");
+    expect(screen.getByTestId("explorer-terminal-dock")).toBeVisible();
+    expect(props.onOpenTerminal).not.toHaveBeenCalled();
     fireEvent.contextMenu(row("alpha.txt"), { clientX: 10, clientY: 10 });
     expect(screen.queryByTestId("explorer-context-newtab")).toBeNull();
     fireEvent.click(screen.getByTestId("explorer-context-open"));

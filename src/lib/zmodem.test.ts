@@ -305,6 +305,35 @@ describe("ZmodemSession", () => {
     expect(callbacks.onStateChange).toHaveBeenLastCalledWith("idle");
   });
 
+  it("finishes the previous file while a newer offer owns the progress display", async () => {
+    const session = makeReceiveSession();
+    const first = makeOffer("first.txt", 1);
+    const next = makeOffer("next.txt", 1);
+    let release!: () => void;
+    const callbacks = makeCallbacks({
+      onSelectSaveDir: async () => "/downloads",
+      onOpenWriteStream: async path => path,
+      onAppendWriteStream: vi.fn().mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; })),
+    });
+    new ZmodemSession(vi.fn(), callbacks);
+    detect(session);
+    await expect.poll(() => session.start.mock.calls.length).toBe(1);
+    session.emitOffer(first);
+    await expect.poll(() => first.accept.mock.calls.length).toBe(1);
+    first.emitInput([1]);
+    first.resolveAccept();
+    await expect.poll(() => !!release).toBe(true);
+    session.emitOffer(next);
+    await expect.poll(() => next.accept.mock.calls.length).toBe(1);
+    release();
+    await expect.poll(() => vi.mocked(callbacks.onComplete).mock.calls.length).toBe(1);
+    expect(callbacks.onProgress).not.toHaveBeenCalled();
+    next.emitInput([2]);
+    next.resolveAccept();
+    await expect.poll(() => vi.mocked(callbacks.onComplete).mock.calls.length).toBe(2);
+    expect(callbacks.onError).not.toHaveBeenCalled();
+  });
+
   it("aborts the write stream when receive append fails", async () => {
     const session = makeReceiveSession();
     const offer = makeOffer("broken.bin", 1);

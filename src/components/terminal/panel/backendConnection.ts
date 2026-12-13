@@ -129,6 +129,7 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     controllerContext.injectedInputEchoSuppressorRef.current = null;
     controllerContext.sessionIdRef.current = null;
     controllerContext.setRegisteredSessionId(null);
+    controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
     controllerContext.pendingRef.current = "";
     controllerContext.invalidatedRef.current = false;
@@ -302,6 +303,7 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     controllerContext.sessionIdRef.current = null;
     controllerContext.pendingLocalDirectoryReportsRef.current = [];
     controllerContext.setRegisteredSessionId(null);
+    controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
     const message = String(err);
     if (controllerContext.tabId) {
@@ -335,6 +337,7 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     if (controllerContext.tabId) controllerContext.setTerminalRuntime(controllerContext.tabId, { state: "connecting", program: undefined });
     controllerContext.sessionIdRef.current = null;
     controllerContext.setRegisteredSessionId(null);
+    controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
 
     controllerContext.appendEvent(
@@ -423,6 +426,7 @@ export function connectTerminalBackend(context: ConnectTerminalBackendContext) {
     if (controllerContext.tabId) controllerContext.setTerminalRuntime(controllerContext.tabId, { state: "connecting", program: undefined });
     controllerContext.sessionIdRef.current = null;
     controllerContext.setRegisteredSessionId(null);
+    controllerContext.zmodemRef.current?.cancel(true);
     controllerContext.zmodemRef.current = null;
 
     const endpoint = controllerContext.commandTerminal.kind === "Serial"

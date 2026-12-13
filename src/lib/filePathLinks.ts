@@ -18,8 +18,8 @@ export function parseFilePathLink(value: string, cwd?: string | null): FilePathL
   const line = location ? Number(location[1]) : undefined;
   if (location) text = text.slice(0, location.index);
   const absolute = /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(text);
-  // A filename must have an extension; directories keep their reveal/navigation contract.
-  if (!/[^\\/]+\.[a-z0-9_+-]{1,16}$/i.test(text) || /[<>|"`]/.test(text)) return null;
+  // Extensionless project files are verified with stat when the user invokes the command.
+  if ((!/[^\\/]+\.[a-z0-9_+-]{1,16}$/i.test(text) && !/(?:^|[\\/])(?:Makefile|Dockerfile|README|LICENSE|CHANGELOG|Gemfile|Procfile|Jenkinsfile)$/i.test(text)) || /[<>|"`]/.test(text)) return null;
   if (!absolute && (!cwd || /^[-~]/.test(text) || /\s/.test(text) && !quoted)) return null;
   if (!absolute) text = `${cwd!.replace(/[\\/]+$/, "")}/${text}`;
   const normalized = text.replace(/\\/g, "/");

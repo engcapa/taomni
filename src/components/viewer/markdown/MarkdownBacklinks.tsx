@@ -1,22 +1,11 @@
 import { useEffect, useState } from "react";
-import { marked } from "marked";
+import { indexMarkdown, references, type Reference } from "../../../lib/markdownIndex";
 import { Button } from "../../ui/Button";
 import { useViewerLabels } from "../viewerLabels";
-import { newWorkspaceSearchId, subscribeWorkspaceSearch, workspaceSearchCancel, workspaceSearchStart,
-  type WorkspaceSearchMatch } from "../../../lib/editor/workspaceSearch";
-import { markdownLink, markdownTarget } from "../../../lib/markdownLinks";
 import { documentPathKey } from "../../../lib/openFile/pathIdentity";
 
 export function referencesMarkdown(source: string, text: string, target: string) {
-  let found = false;
-  marked.walkTokens(marked.lexer(text), (token) => {
-    if (token.type !== "link") return;
-    try {
-      const link = markdownLink(token.href);
-      if (link?.file && documentPathKey(markdownTarget(source, link.file)) === documentPathKey(target)) found = true;
-    } catch { /* Ignore an invalid link without losing the remaining matches. */ }
-  });
-  return found;
+  return references(source, text).some((ref) => documentPathKey(ref.target) === documentPathKey(target));
 }
 
 function relativeHref(from: string, to: string) {
@@ -32,57 +21,39 @@ export function MarkdownBacklinks({ root, path, navigate }: {
   const label = useViewerLabels();
   const [open, setOpen] = useState(false);
   const [revision, refresh] = useState(0);
-  const [matches, setMatches] = useState<WorkspaceSearchMatch[]>([]);
+  const [matches, setMatches] = useState<Reference[]>([]);
+  const [broken, setBroken] = useState<Reference[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [partial, setPartial] = useState(false);
   useEffect(() => {
     if (!open) return;
-    let disposed = false;
-    let searchId = "";
-    let unsubscribe: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    const cache: Parameters<typeof indexMarkdown>[1] = new Map();
+    let timer: ReturnType<typeof setTimeout>;
     setMatches([]);
-    setError("");
+    setBroken([]);
     const run = async () => {
-      const id = newWorkspaceSearchId();
-      searchId = id;
-      const results: WorkspaceSearchMatch[] = [];
       setBusy(true);
       try {
-        const stop = await subscribeWorkspaceSearch(id, (event) => {
-          if (disposed || event.searchId !== searchId) return;
-          if (event.kind === "batch") {
-            for (const item of event.matches) {
-              if (item.path !== path && referencesMarkdown(item.path, item.lineText, path)) results.push(item);
-            }
-            return;
-          }
-          unsubscribe?.();
-          unsubscribe = undefined;
-          searchId = "";
-          setBusy(false);
-          setError(event.error ?? "");
-          setPartial(event.truncated);
-          setMatches(results);
-          if (!event.error) timer = setTimeout(() => void run(), 10000);
-        });
-        if (disposed) { stop(); return; }
-        unsubscribe = stop;
-        await workspaceSearchStart(id, [{ id: "markdown", path: root, name: root }], "](", { markdownOnly: true });
-        if (disposed) void workspaceSearchCancel(id).catch(() => {});
+        const index = await indexMarkdown(root, cache, controller.signal);
+        if (controller.signal.aborted) return;
+        const key = documentPathKey(path);
+        setMatches((index.incoming.get(key) ?? []).filter((item) => documentPathKey(item.path) !== key));
+        setBroken(index.broken);
+        setPartial(index.partial);
+        setError("");
       } catch (reason) {
-        unsubscribe?.();
-        if (!disposed) { setError(String(reason)); setBusy(false); }
+        if (!controller.signal.aborted) setError(String(reason));
+      } finally {
+        if (!controller.signal.aborted) {
+          setBusy(false);
+          timer = setTimeout(run, 5000);
+        }
       }
     };
     void run();
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-      unsubscribe?.();
-      if (searchId) void workspaceSearchCancel(searchId).catch(() => {});
-    };
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [open, revision, root, path]);
 
   return <div className="shrink-0 text-ui-small">
@@ -93,7 +64,14 @@ export function MarkdownBacklinks({ root, path, navigate }: {
       <Button variant="ghost" onClick={() => refresh(revision + 1)}>{label("刷新", "Refresh")}</Button>
       {error && <span role="alert" className="select-text">{error}</span>}
       {partial && <span role="status">{label("仅显示部分结果", "Partial results")}</span>}
-      {matches.map((item) => <Button key={item.path + ":" + item.lineNumber} variant="ghost"
+      {broken.length > 0 && <div data-testid="markdown-broken-links">
+        {label("失效链接", "Broken links")} ({broken.length})
+        {broken.map((item, index) => <Button key={index} variant="ghost" title={item.target}
+          onClick={() => navigate(relativeHref(path, item.path), item.lineNumber)}>
+          {item.path} · {item.lineNumber} → {item.lineText}
+        </Button>)}
+      </div>}
+      {matches.map((item, index) => <Button key={item.path + ":" + index} variant="ghost"
         className="w-full justify-start" title={item.lineText} onClick={() => navigate(relativeHref(path, item.path), item.lineNumber)}>
         <span className="truncate">{item.path} · {item.lineNumber} — {item.lineText}</span>
       </Button>)}

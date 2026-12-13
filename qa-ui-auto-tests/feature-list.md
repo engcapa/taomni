@@ -17210,7 +17210,7 @@ id: F-FILEOPEN-1
 title: Global File Opening and Shared Viewers
 status: implemented
 area: files/viewer
-components: [ViewerShell, TextEditor, ImageViewer, MarkdownEditor, HtmlPreview, FileOpenSettings]
+components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, HtmlPreview, FileOpenSettings]
 files:
   - src/components/viewer/ModuleDocumentPane.tsx
   - src/components/viewer/DelimitedDocumentPane.tsx
@@ -17313,6 +17313,45 @@ files:
   - src/components/viewer/markdown/exportDocx.ts
   - src-tauri/src/viewer/mod.rs
 controls:
+  - id: live-window
+    selector: '[data-testid="live-window"]'
+    kind: display
+  - id: git-sidebar
+    selector: '[data-testid="git-sidebar"]'
+    kind: display
+  - id: explorer-terminal-dock
+    selector: '[data-testid="explorer-terminal-dock"]'
+    kind: display
+  - id: live-window-reattach
+    selector: '[data-testid="live-window-reattach"]'
+    kind: interactive
+  - id: live-window-detach
+    selector: '[data-testid="live-window-detach"]'
+    kind: interactive
+  - id: explorer-context-import-markdown
+    selector: '[data-testid="explorer-context-import-markdown"]'
+    kind: interactive
+  - id: markdown-import
+    selector: '[data-testid="markdown-import"]'
+    kind: interactive
+  - id: git-sidebar-show
+    selector: '[data-testid="git-sidebar-show"]'
+    kind: interactive
+  - id: git-sidebar-hide
+    selector: '[data-testid="git-sidebar-hide"]'
+    kind: interactive
+  - id: terminal-context-sftp
+    selector: '[data-testid="terminal-context-sftp"]'
+    kind: interactive
+  - id: terminal-context-open-file
+    selector: '[data-testid="terminal-context-open-file"]'
+    kind: interactive
+  - id: explorer-terminal-hide
+    selector: '[data-testid="explorer-terminal-hide"]'
+    kind: interactive
+  - id: zmodem-cancel
+    selector: '[data-testid="zmodem-cancel"]'
+    kind: interactive
   - id: markdown-backlinks
     selector: '[data-testid="markdown-backlinks"]'
     kind: interactive

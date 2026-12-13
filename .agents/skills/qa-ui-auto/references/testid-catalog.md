@@ -1514,6 +1514,19 @@
 
 ## files/viewer (F-FILEOPEN-1)
 
+- `[data-testid="live-window"]` — display — F-FILEOPEN-1.live-window
+- `[data-testid="git-sidebar"]` — display — F-FILEOPEN-1.git-sidebar
+- `[data-testid="explorer-terminal-dock"]` — display — F-FILEOPEN-1.explorer-terminal-dock
+- `[data-testid="live-window-reattach"]` — interactive — F-FILEOPEN-1.live-window-reattach
+- `[data-testid="live-window-detach"]` — interactive — F-FILEOPEN-1.live-window-detach
+- `[data-testid="explorer-context-import-markdown"]` — interactive — F-FILEOPEN-1.explorer-context-import-markdown
+- `[data-testid="markdown-import"]` — interactive — F-FILEOPEN-1.markdown-import
+- `[data-testid="git-sidebar-show"]` — interactive — F-FILEOPEN-1.git-sidebar-show
+- `[data-testid="git-sidebar-hide"]` — interactive — F-FILEOPEN-1.git-sidebar-hide
+- `[data-testid="terminal-context-sftp"]` — interactive — F-FILEOPEN-1.terminal-context-sftp
+- `[data-testid="terminal-context-open-file"]` — interactive — F-FILEOPEN-1.terminal-context-open-file
+- `[data-testid="explorer-terminal-hide"]` — interactive — F-FILEOPEN-1.explorer-terminal-hide
+- `[data-testid="zmodem-cancel"]` — interactive — F-FILEOPEN-1.zmodem-cancel
 - `[data-testid="markdown-backlinks"]` — interactive — F-FILEOPEN-1.markdown-backlinks
 - `[data-testid="markdown-backlinks-list"]` — display — F-FILEOPEN-1.markdown-backlinks-list
 - `[data-testid="file-open-markdown-restrict-remote"]` — interactive — F-FILEOPEN-1.file-open-markdown-restrict-remote
