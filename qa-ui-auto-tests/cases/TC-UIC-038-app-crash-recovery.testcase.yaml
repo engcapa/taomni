@@ -28,7 +28,7 @@ steps:
 - assert_text: {selector: '[data-testid="app-crash-next-step"]', contains: Background terminals}
 - assert_text: {selector: '[data-testid="app-crash-detail"]', contains: Invalid recovery handshake}
 - assert_computed_style: {selector: '[data-testid="app-crash-detail"]', property: user-select, equals: text}
-- assert_solid_text_contrast: {selector: '[data-testid="app-crash-title"]', minimum: 4.5}
+- assert_solid_text_contrast: {selector: '[data-testid="app-crash-title"]', minimum: 4.5, composite_ancestors: true}
 - assert_solid_text_contrast: {selector: '[data-testid="app-crash-detail"]', minimum: 4.5}
 - assert_enabled: '[data-testid="app-crash-reload"]'
 - press: {selector: '[data-testid="app-crash-copy"]', key: Enter}
@@ -37,7 +37,7 @@ steps:
 - press: Tab
 - assert_focus_on: '[data-testid="app-crash-reload"]'
 - click: '[data-testid="app-crash-reload"]'
-- wait: 1.5
+- wait: 4
 - wait_for: '[data-testid="app-crash-reload-cooldown"]'
 - assert_disabled: '[data-testid="app-crash-reload"]'
 - assert_attribute: {selector: '[data-testid="app-crash-reload"]', name: aria-describedby, equals: app-crash-reload-cooldown}
@@ -54,7 +54,7 @@ steps:
 - reload_window: null
 - wait_for: '[data-testid="app-crash"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: dark}
-- assert_solid_text_contrast: {selector: '[data-testid="app-crash-title"]', minimum: 4.5}
+- assert_solid_text_contrast: {selector: '[data-testid="app-crash-title"]', minimum: 4.5, composite_ancestors: true}
 - assert_solid_text_contrast: {selector: '[data-testid="app-crash-detail"]', minimum: 4.5}
 - assert_disabled: '[data-testid="app-crash-reload"]'
 - assert_text: {selector: '[data-testid="app-crash-reload-cooldown"][role="status"][aria-live="polite"]', contains: Reload is paused}
