@@ -263,3 +263,58 @@
   - `UI-BTN-03`：触发重载后 60 秒冷却期内（经 `sessionStorage` 跨重载持久化）“重新加载界面”按钮禁用，同时通过相邻状态说明与 `aria-describedby` 可见告知剩余冷却秒数与原因。
   - `UI-FBK-03` / `UI-FBK-08` / `UI-A11Y-03`：错误信息包含发生内容、原因详情与下一步操作；提供“复制详情”按钮，点击后图标与文案切换并经 `aria-live="polite"` 播报结果，失败时展示可见提示。
 - **已登记例外**：无新增例外；桌面 UI lint 基线保持空（`{}`）。
+
+---
+
+## 12. 实施提交与验证证据
+
+### 12.1 里程碑提交记录（分支 `fix/webkit-regexp-crash-and-frontend-churn`，已合入 `main` 并同步至 `ec685a237`）
+
+| 阶段 | Commit SHA | 变更摘要 | 对应任务 |
+|---|---|---|---|
+| 设计归档 | `ba0ac6ded` | 落盘根因、三端分析、AC/TASK/V 验收设计与 DEC-01/02/03 结论 | 文档基线 |
+| 前端减压 | `1ca44cdf3` | `NotepadBackupManager` 快照去重、跨标签单定时器 `sharedBackupCoordinator`、`NotepadEditor` 细粒度订阅；`viewerDrafts` / `useViewerRecovery` / `taoAlertStore` 消除 `localStorage` 写放大与邮件历史膨胀 | TASK-02、TASK-03 |
+| Craft 回收 | `305137594` | `CraftSandboxHost`（`src/components/viewer/craftSandboxEviction.ts`）对后台空闲且无未保存草稿的 Craft 文档（Word/Excel/PPT/PDF）按 LRU（最多 2 个）+ 5 分钟空闲回收；保留 `screenshot::prewarm` | TASK-04、DEC-02 |
+| Linux P0 & FD | `3f8e97360` | `src-tauri/src/linux_startup.rs` 启动前默认写入 `JSC_maximumRegExpTestInlineCodesize=0`（并存 `JSC_useOMGJIT=false`）并清理自重启继承的 WebKit/Pango/proc FD；`containment_linux.rs` 子进程 `pre_exec` 对 `fd >= 3` 执行 `SYS_close_range(..., CLOSE_RANGE_CLOEXEC)` | TASK-01、TASK-06、DEC-01 |
+| 诊断与恢复 UI | `32455acaa` | 新增 `frontend_error_report` 原生命令（`frontend-errors.log` 256 KiB × 2 轮转脱敏）；`webview-recovery.log` 附带无敏感上下文指标（`uptime_s` / `tabs` / `kinds` / Linux `rss_mb` & `mem_avail_pct`）；上线符合 `UI-STANDARD` 的 `AppCrash.tsx`（60s 防循环冷却 + 复制反馈） | TASK-05、DEC-03 |
+| UI 规范用例 | `f8dfe5539`、`b2bc6202e`、`3be2e9467` | 新增并校准 `TC-UIC-038-app-crash-recovery`（映射 9 条 `UI-STANDARD` 规则、双主题对比度、键盘复制反馈与跨重载 60s 冷却），同步 `policy.yaml` / `dependencies.yaml` / `feature-list.md` / `testid-catalog.md` | V-05、DEC-03 |
+| 同步 `main` | `ec685a237` | 合并远端 `main`（含 PR #968 / #969 / #970），无冲突 fast-forward | 同步基线 |
+
+### 12.2 本地静态与单元测试验证结果
+
+| 验证项 | 命令 | 结果 |
+|---|---|---|
+| Rust 格式化与单测（P0 & FD & 隔离） | `cargo fmt --check`、`cargo test --lib linux_startup`、`cargo test --lib plugin::host` | `linux_startup` 3/3 通过、`plugin::host` 23/23 通过 |
+| Rust 单测（诊断日志 & 恢复） | `cargo test --lib webview_recovery` | 18/18 通过（含 `/proc/meminfo` 解析、Home 路径脱敏、256 KiB × 2 轮转与既有生命周期用例） |
+| 合并 `main` 后前端单测 | `pnpm exec vitest run`（16 个受影响与相邻单测文件） | 16 文件 91/91 全部通过（覆盖 `backupManager`、`sharedBackupCoordinator`、`viewerDrafts`、`useViewerRecovery`、`taoAlertStore`、`documentStore`、`NotepadEditor`、`craftSandboxEviction`、`ViewerShell`、`ModuleDocumentPane`、`DocumentWorkspacesView`、`frontendDiagnostics`、`AppCrash`、`RecoveryWorkspace`、`PluginTabPane`、`tabSurface`） |
+| TypeScript & 生产前端构建 | `pnpm exec tsc --noEmit`、`pnpm build` | 均通过（0 错误） |
+| 合约 / 边界 / 行数 / UI Lint 门禁 | `pnpm check:refactor` | 全通过：911 native commands、274 facade exports、29 literal events、961 modules 无环、6251 文件均 ≤ 800 行、桌面 UI lint 基线保持空（`{}`） |
+| QA 用例合约与目录审计 | `dev_contract.py --base main --head HEAD`、`python3 -m qa_ui_auto.audit --gate` | 全通过（1259 cases，0 errors，`catalog: up to date`） |
+
+### 12.3 GitHub Actions 跨平台验证收据
+
+1. **Plugin Host 跨平台隔离门禁（`qa-modular-plugin-host.yml`）**
+   - **Run ID**：`49062357360`（source SHA：`f8dfe5539a96afe8d074286462670807545b2641`）
+   - **结果**：**5/5 全部通过**（`hello-plugin` ubuntu-24.04 / windows-2022 / macos-15、Windows Defender 隔离执行、macOS Hardened Runtime），确认 `containment_linux.rs` 的 `FD_CLOEXEC` 变更无回归。
+
+2. **三端全量 `crash-regression` + `ui-contract` + 受影响用例（`qa-ui-auto-platforms.yml`）**
+   - **Run ID**：`49062307171`（source SHA：`f8dfe5539a96afe8d074286462670807545b2641`，`native_release=true`，覆盖 Linux / Windows / macOS × Browser / Native 共 21 个分片、851 次用例执行，0 基础设施错误）
+   - **三端 Release 构建哈希**：
+     - `native-build-linux-x64-release`：`59bea1737b5d52f232bb307421937fe07cde54540603733a49ce956acee34cdb`（通过，`native-contracts` 通过）
+     - `native-build-windows-x64-release`：`bf6a5ccd9b224d27ae602f18d3047007c18c44ef113b119cc086503d8baad58a`（通过，`native-contracts` 通过）
+     - `native-build-macos-arm64-release`：`0808e006d9913e031cfb81a3d14b9e9bfa25a86ae63ffcfc190457e5e2ab4ea3`（通过）
+   - **分片汇总**：`linux-browser` 135/141、`linux-native` 124/143（`linux-native-shard-1` 36/36 全绿，receipt `receipt-run-20261213-042724-291075807`）、`windows-browser` 136/141、`windows-native` 124/143、`macos-browser` 135/141、`macos-native` 117/142。
+   - **失败隔离证据**：
+     - 本分支引入的唯一失败为 `TC-UIC-038-app-crash-recovery` 用例自身脚本问题（已在 `b2bc6202e` 与 `3be2e9467` 修复并于下方 Run `49081687231` 三端全绿通过）。
+     - 其余失败项（74 项 `TC-TAOFFICE-*` 已知画布 OCR/焦点问题，另有并行分支处理；`macos-native-shard-4/TC-FILE-OPEN-008` 与 `TC-UIC-035` 与基线 Run `49053669093` 报错完全一致；`linux-native-shard-2/TC-MOBILE-013` 为移动端配对码等待超时，Windows/macOS 原生均通过）均已核对确认与本分支改动无关。
+
+3. **合并 `main` 后精准三端浏览器验收（`qa-ui-auto-platforms.yml`，`exact_cases=true`）**
+   - **Run ID**：`49081687231`（source SHA：`ec685a2375f1529ecf5e9fd094a824e22fb9d4d6`，`TC-UIC-038-app-crash-recovery` `case_sha256`：`3f62fcc746e4c6bae6815a510e5792423472881998dd7f171ea1caeb98a7a239`）
+   - **结果**：**三端 21/21（7/7 × 3 OS）全部通过（`exit_code: 0`）**：
+     - `linux-browser`（`ubuntu-24.04` X64）：7/7 通过，receipt `receipt-run-20261213-075939-808959617`
+     - `windows-browser`（`windows-2025` X64）：7/7 通过，receipt `receipt-run-20261213-075937-343542600`
+     - `macos-browser`（`macos-15` ARM64）：7/7 通过，receipt `receipt-run-20261213-080031-725024000`
+     - 覆盖用例：`TC-UIC-038-app-crash-recovery`、`TC-RECOVERY-005`、`TC-RECOVERY-006`、`TC-RECOVERY-007`、`TC-FILE-OPEN-047`、`TC-NP-109`、`TC-UIC-035-tab-overview-modal`。
+
+### 12.4 仍需后续生产环境跟踪项（显式留痕）
+- **Linux WebKitGTK 2.52.6 多日长跑真机观察**：上述 CI 与单测已验证代码正确性、三端原生构建与跨平台回归；生产 `.deb` 升级安装到本机桌面后，仍需在真实多日运行中核对 `/proc/<WebKitWebProcess>/environ` 包含 `JSC_maximumRegExpTestInlineCodesize=0`、`tauri_localhost_0.localstorage-wal` 体积平稳以及不再出现 `SIGSEGV` core dump。
