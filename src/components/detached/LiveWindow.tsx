@@ -197,7 +197,8 @@ function mountWindow(child: Window, host: HTMLElement, title: string, onChildClo
   return stop;
 }
 
-export function LiveWindow({ title, children }: {
+export function LiveWindow({ title, children, detachHost }: {
+  detachHost?: HTMLElement | null;
   title: string; children: (detached: boolean) => ReactNode;
 }) {
   const label = useViewerLabels();
@@ -294,7 +295,8 @@ export function LiveWindow({ title, children }: {
   };
 
   const button = (back: boolean, source = false) => <IconButton type="button"
-    className="absolute bottom-1 right-2 z-[var(--taomni-z-sticky)] bg-[var(--taomni-quick-bg)]"
+    className={!back && detachHost ? "inline-flex h-6 w-6 shrink-0 items-center justify-center"
+      : "absolute bottom-1 right-2 z-[var(--taomni-z-sticky)] bg-[var(--taomni-quick-bg)]"}
     data-testid={source ? "live-window-return-here" : back ? "live-window-reattach" : "live-window-detach"}
     label={back ? label("还原到主窗口", "Reattach to main window") : label("分离窗口", "Detach window")}
     onClick={back ? () => returning.current?.() : detach}>
@@ -305,6 +307,6 @@ export function LiveWindow({ title, children }: {
     {detached && <div data-testid="live-window-away">{button(true, true)}</div>}
     {error && <div role="alert" className="absolute inset-x-0 bottom-8 text-ui-danger">{error}</div>}
     {createPortal(children(detached), host)}
-    {createPortal(button(detached), childBody ?? host)}
+    {createPortal(button(detached), childBody ?? detachHost ?? host)}
   </div>;
 }

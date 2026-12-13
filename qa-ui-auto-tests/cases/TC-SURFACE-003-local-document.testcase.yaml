@@ -21,7 +21,7 @@ steps:
 - click: '[data-testid="notepad-workbench"] .cm-content'
 - press: {selector: '[data-testid="notepad-workbench"] .cm-content', key: x}
 - wait_for: '[data-testid="file-viewer"][data-dirty="true"]'
-- click: '[data-testid="explorer-platform-view"] [data-testid="live-window-detach"]'
+- click: '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
 - switch_window: {selector: '[data-testid="live-window-reattach"]', timeout_sec: 30}
 - wait_for: '[data-testid="file-viewer"][data-dirty="true"] [data-testid="notepad-workbench"]'
 - switch_window: {selector: '[data-testid="side-tab-explorer"]', close_with: '[data-testid="live-window-reattach"]', timeout_sec: 30}

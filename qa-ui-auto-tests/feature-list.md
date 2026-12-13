@@ -17351,6 +17351,8 @@ controls:
     kind: interactive
   - id: live-window-detach
     selector: '[data-testid="live-window-detach"]'
+    aliases:
+    - '[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]'
     kind: interactive
   - id: explorer-context-import-markdown
     selector: '[data-testid="explorer-context-import-markdown"]'

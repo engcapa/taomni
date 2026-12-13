@@ -10,6 +10,21 @@ describe("LiveWindow", () => {
     document.head.querySelectorAll("link[data-test-sheet],style[data-test-style]").forEach((node) => node.remove());
   });
 
+  it("moves only the detach action into the owning strip when it becomes available", () => {
+    const strip = document.createElement("span");
+    const content = () => <input aria-label="editor" defaultValue="draft" />;
+    const view = render(<LiveWindow title="test">{content}</LiveWindow>);
+    const editor = screen.getByLabelText("editor");
+    view.rerender(<LiveWindow title="test" detachHost={strip}>{content}</LiveWindow>);
+    expect(strip.querySelector('[data-testid="live-window-detach"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-testid="live-window-detach"]')).toBeNull();
+    expect(screen.getByLabelText("editor")).toBe(editor);
+    view.rerender(<LiveWindow title="test">{content}</LiveWindow>);
+    expect(strip.childElementCount).toBe(0);
+    expect(screen.getByTestId("live-window-detach")).toBeVisible();
+    expect(screen.getByLabelText("editor")).toBe(editor);
+  });
+
   it("keeps the same live DOM and unsaved input when the native child closes", () => {
     const frame = document.createElement("iframe");
     document.body.appendChild(frame);

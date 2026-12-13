@@ -1533,6 +1533,7 @@
 - `[data-testid="explorer-terminal-dock"]` — display — F-FILEOPEN-1.explorer-terminal-dock
 - `[data-testid="live-window-reattach"]` — interactive — F-FILEOPEN-1.live-window-reattach
 - `[data-testid="live-window-detach"]` — interactive — F-FILEOPEN-1.live-window-detach
+  ↳ `[data-testid="explorer-tab-strip"] [data-testid="live-window-detach"]` — alias
 - `[data-testid="explorer-context-import-markdown"]` — interactive — F-FILEOPEN-1.explorer-context-import-markdown
 - `[data-testid="markdown-import"]` — interactive — F-FILEOPEN-1.markdown-import
 - `[data-testid="git-sidebar-show"]` — interactive — F-FILEOPEN-1.git-sidebar-show

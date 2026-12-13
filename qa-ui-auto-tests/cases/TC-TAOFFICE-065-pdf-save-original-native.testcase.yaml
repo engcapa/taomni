@@ -34,6 +34,7 @@ steps:
 - craft_canvas_keys: &save {keys: [Control+s], macos_keys: [Meta+s]}
 - wait_for: &saved {selector: '[data-testid="taoffice-craft"][data-phase="saved"]:not([inert]) iframe', timeout_sec: 35}
 - assert_focus_on: &canvas '[data-testid="taoffice-craft"]:not([inert]) iframe'
+- craft_canvas_point: {x: 340, y: 84, action: hover}
 - assert_craft_canvas_text: {name: committed-first-contact, contains: First revision}
 - click_craft_canvas_text: {name: edit-first-contact, contains: First revision}
 - craft_canvas_keys: *select_all
@@ -70,31 +71,31 @@ verification:
   - id: pdf-original-save
     ui_standard: [UI-FBK-03, UI-BTN-03, UI-FOC-02, UI-KEY-02]
     requirement: The platform Save shortcut writes each active form revision and the reopened document retains its values.
-    actions: [21, 23, 24, 28, 30, 31, 32, 39]
-    results: [20, 25, 26, 27, 33, 34, 35, 41]
+    actions: [21, 23, 24, 27, 29, 31, 32, 33, 40]
+    results: [20, 25, 26, 28, 34, 35, 36, 42]
     checkpoints:
     - {step: 20, expectation: The original PDF starts clean.}
     - {step: 25, expectation: The first original-path commit is acknowledged.}
     - {step: 26, expectation: Saving keeps canvas focus.}
-    - {step: 27, expectation: The canvas shows the first contact value.}
-    - {step: 33, expectation: A second original-path commit succeeds in the same tab.}
-    - {step: 34, expectation: Independent readback finds the second contact value and the selected Approved checkbox.}
-    - {step: 35, expectation: The saved form has no unsaved marker.}
-    - {step: 41, expectation: The canvas displays the second contact value after reopening.}
+    - {step: 28, expectation: The canvas shows the first contact value.}
+    - {step: 34, expectation: A second original-path commit succeeds in the same tab.}
+    - {step: 35, expectation: Independent readback finds the second contact value and the selected Approved checkbox.}
+    - {step: 36, expectation: The saved form has no unsaved marker.}
+    - {step: 42, expectation: The canvas displays the second contact value after reopening.}
   - id: pdf-save-conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
     requirement: An external write preserves the current form revision and opens the window-local conflict actions.
-    actions: [44, 45, 46, 49, 51]
-    results: [47, 48, 50, 52, 53, 54, 55, 56]
+    actions: [45, 46, 47, 50, 52]
+    results: [48, 49, 51, 53, 54, 55, 56, 57]
     checkpoints:
-    - {step: 47, expectation: The conflict dialog opens for this PDF.}
-    - {step: 48, expectation: View disk version receives initial focus.}
-    - {step: 50, expectation: Tab reaches the save-copy action.}
-    - {step: 52, expectation: Escape dismisses the conflict decision.}
-    - {step: 53, expectation: Focus returns to the PDF canvas.}
-    - {step: 54, expectation: The unsaved contact value remains visible.}
-    - {step: 55, expectation: The original path still contains the external write.}
-    - {step: 56, expectation: The editor reports no runtime errors.}
+    - {step: 48, expectation: The conflict dialog opens for this PDF.}
+    - {step: 49, expectation: View disk version receives initial focus.}
+    - {step: 51, expectation: Tab reaches the save-copy action.}
+    - {step: 53, expectation: Escape dismisses the conflict decision.}
+    - {step: 54, expectation: Focus returns to the PDF canvas.}
+    - {step: 55, expectation: The unsaved contact value remains visible.}
+    - {step: 56, expectation: The original path still contains the external write.}
+    - {step: 57, expectation: The editor reports no runtime errors.}
   visual:
   - {check: Saved fields and conflict decision, method: automated, reason: Observe the canvas values and inspect the conflict dialog focus.}
   native:
