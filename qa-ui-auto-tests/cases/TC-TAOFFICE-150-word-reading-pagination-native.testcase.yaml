@@ -54,10 +54,17 @@ steps:
 - craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
 - assert_craft_canvas_text: {name: word-reading-page7-status, pattern: 'Page\s*7\s*[oO0]{1,2}f\s*7', region: *page_status}
 - assert_craft_canvas_text: {name: word-reading-appendix, contains: Appendix starts a new sequence}
+# A fitted sheet can shrink to 56% in the macOS window. Read the actual
+# footer at a fixed scale so the restarted numeral remains distinguishable.
+- craft_canvas_keys: {keys: [F10, q]}
+- craft_canvas_paste: view.zoom100
+- craft_canvas_keys: {keys: [Enter]}
+- assert_craft_canvas_text: {name: word-reading-footer-zoom, contains: '100%', region: *zoom_status}
+- craft_canvas_keys: {keys: [Control+End], macos_keys: [Meta+End]}
 # End reveals the final caret near the top of the appendix. Page the scrollbar
 # to the bottom so the footer belongs to the appendix, not physical page six.
 - craft_canvas_point: {x: -5, y: -37}
-- assert_craft_canvas_text: {name: word-reading-page9-footer, relative_region: {x: 0.22, y: 0.78, width: 0.4, height: 0.15}, pattern: 'Page\s*9\s*[oO0]{1,2}f\s*7'}
+- assert_craft_canvas_text: {name: word-reading-page9-footer, relative_region: {x: 0.12, y: 0.72, width: 0.5, height: 0.21}, pattern: 'Page\s*9\s*[oO0]{1,2}f\s*7'}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.readMode
 - craft_canvas_keys: {keys: [Enter]}
@@ -74,7 +81,7 @@ verification:
   - id: word-preview-page-flow
     ui_standard: [UI-FOC-02, UI-PAT-15, UI-ZOOM-02]
     requirement: Signed WordCraft paginates seven sheets, preserves page mapping across zoom and Find, renders restarted appendix numbering on sheet 7, enters and exits Read Mode, and leaves the source DOCX unchanged.
-    actions: [20, 26, 28, 30, 32, 35, 37, 41, 42, 43, 44, 47, 49, 51, 54, 55]
+    actions: [20, 26, 28, 30, 32, 35, 37, 41, 42, 43, 44, 47, 48, 49, 51, 52, 54, 56, 59, 60]
     checkpoints:
     - {step: 22, expectation: Status bar confirms page 1 of 7 sheets.}
     - {step: 23, expectation: Document header renders on sheet 1.}
@@ -87,11 +94,12 @@ verification:
     - {step: 40, expectation: The continued Scope 17 line renders on page 2.}
     - {step: 45, expectation: Document End reaches physical page 7 of 7.}
     - {step: 46, expectation: Appendix heading renders on page 7.}
-    - {step: 48, expectation: Footer displays restarted Page 9 of 7.}
-    - {step: 52, expectation: Read Mode displays its Edit Document bar.}
-    - {step: 56, expectation: Escape returns cleanly to Print Layout on page 7 of 7.}
-    - {step: 57, expectation: "Reading, zooming and searching preserve the original DOCX bytes."}
-    results: [22, 23, 24, 29, 33, 34, 38, 39, 40, 45, 46, 48, 52, 56, 57]
+    - {step: 50, expectation: Zoom returns to 100 percent for inspection of the appendix footer.}
+    - {step: 53, expectation: Footer displays restarted Page 9 of 7.}
+    - {step: 57, expectation: Read Mode displays its Edit Document bar.}
+    - {step: 61, expectation: Escape returns cleanly to Print Layout on page 7 of 7.}
+    - {step: 62, expectation: "Reading, zooming and searching preserve the original DOCX bytes."}
+    results: [22, 23, 24, 29, 33, 34, 38, 39, 40, 45, 46, 50, 53, 57, 61, 62]
   visual:
   - {check: WordCraft paper layout and Read Mode, method: automated, reason: "OCR verifies page counters, headers, footer fields and Read Mode across screenshots."}
   native:
