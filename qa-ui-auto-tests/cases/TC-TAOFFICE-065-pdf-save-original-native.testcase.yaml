@@ -62,6 +62,7 @@ steps:
 - press: Escape
 - wait_for: {selector: *conflict, state: detached}
 - assert_focus_on: *canvas
+- craft_canvas_point: {x: 340, y: 84, action: hover}
 - assert_craft_canvas_text: {name: retained-conflicted-contact, contains: Unsaved PDF contact}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/order-form.pdf', equals: External write}
 - assert_no_runtime_errors: null
@@ -85,17 +86,17 @@ verification:
   - id: pdf-save-conflict
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-FOC-02]
     requirement: An external write preserves the current form revision and opens the window-local conflict actions.
-    actions: [45, 46, 47, 50, 52]
-    results: [48, 49, 51, 53, 54, 55, 56, 57]
+    actions: [45, 46, 47, 50, 52, 55]
+    results: [48, 49, 51, 53, 54, 56, 57, 58]
     checkpoints:
     - {step: 48, expectation: The conflict dialog opens for this PDF.}
     - {step: 49, expectation: View disk version receives initial focus.}
     - {step: 51, expectation: Tab reaches the save-copy action.}
     - {step: 53, expectation: Escape dismisses the conflict decision.}
     - {step: 54, expectation: Focus returns to the PDF canvas.}
-    - {step: 55, expectation: The unsaved contact value remains visible.}
-    - {step: 56, expectation: The original path still contains the external write.}
-    - {step: 57, expectation: The editor reports no runtime errors.}
+    - {step: 56, expectation: The unsaved contact value remains visible.}
+    - {step: 57, expectation: The original path still contains the external write.}
+    - {step: 58, expectation: The editor reports no runtime errors.}
   visual:
   - {check: Saved fields and conflict decision, method: automated, reason: Observe the canvas values and inspect the conflict dialog focus.}
   native:
