@@ -80,6 +80,8 @@ export async function switchWorkspaceEntryEditorInteractive(params: InteractiveE
   }
   const viewId = entry.viewIdByGroup?.[groupId];
   const notepadViewKey = viewId ? embeddedNotepadViewKey(workspaceInstanceId, groupId, viewId) : null;
+  const initialState = readEditorSwitchState(workspaceInstanceId, entry);
+  if (!initialState) return { kind: "stale" };
   return runEditorSwitch({
     workspaceInstanceId,
     workspaceId: params.workspaceId,
@@ -88,6 +90,14 @@ export async function switchWorkspaceEntryEditorInteractive(params: InteractiveE
     targetEditor: params.targetEditor,
   }, {
     label,
+    isCurrent: () => {
+      const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), workspaceInstanceId);
+      const latest = ui.workspaceEntries[entryKey];
+      return latest?.docKey === entry.docKey && latest.editor === entry.editor
+        && latest.viewIdByGroup?.[groupId] === viewId
+        && ui.editorGroups[groupId]?.openOrder.includes(entryKey)
+        && readEditorSwitchState(workspaceInstanceId, latest)?.revision === initialState.revision;
+    },
     readState: () => {
       const latest = readEntry(workspaceInstanceId, entryKey);
       return latest ? readEditorSwitchState(workspaceInstanceId, latest) : null;

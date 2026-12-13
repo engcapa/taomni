@@ -11,7 +11,7 @@ import {
   type WorkspaceGroupEntry,
 } from "../../../../stores/codeWorkspaceStore";
 import { useDocumentStore } from "../../../../stores/documentStore";
-import type { FileViewerTabInfo } from "../../../../types";
+import { createWorkspaceViewer } from "./workspaceViewer";
 import { ViewerContent } from "../../../viewer/ViewerShell";
 import { useViewerLabels } from "../../../viewer/viewerLabels";
 import { consumeWorkspaceEntryPendingLocation } from "./workspaceOpenService";
@@ -28,35 +28,6 @@ export interface WorkspaceDocumentViewProps {
   onActivateGroup?: () => void;
   onSwitchToCode?: () => void;
   onDelegateSplit?: (direction: WorkspaceSplitDirection) => void;
-}
-
-function buildViewerTabInfo(entry: WorkspaceGroupEntry): FileViewerTabInfo {
-  const mode: FileViewerTabInfo["mode"] = entry.editor === "notepad"
-    ? "notepad"
-    : "taomni";
-  const kind: FileViewerTabInfo["kind"] = entry.editor === "notepad"
-    ? "text"
-    : entry.editor === "markdown"
-      ? "markdown"
-      : entry.editor === "html"
-        ? "html"
-        : entry.editor === "image"
-          ? (entry.fileKind === "svg" ? "svg" : "image")
-          : entry.editor === "archive"
-            ? "archive"
-            : entry.editor === "module"
-              ? (entry.fileKind === "pdf" ? "pdf" : "document")
-              : "text";
-
-  return {
-    path: entry.path,
-    originalPath: entry.path,
-    kind,
-    mode,
-    readOnlyReason: entry.readOnlyReason,
-    source: entry.source ?? "local",
-    title: entry.title,
-  };
 }
 
 /**
@@ -83,7 +54,10 @@ export function WorkspaceDocumentView({
   }, [visible]);
   const label = useViewerLabels();
   const [pdfSurface, setPdfSurface] = useState<HTMLDivElement | null>(null);
-  const viewer = useMemo(() => buildViewerTabInfo(entry), [entry]);
+  const viewer = useMemo(
+    () => createWorkspaceViewer(entry, workspaceInstanceId, groupId),
+    [entry, workspaceInstanceId, groupId],
+  );
   const doc = useDocumentStore((state) => state.documents[entry.docKey]);
   const containerRef = useRef<HTMLDivElement>(null);
   const workspaceView = useMemo(

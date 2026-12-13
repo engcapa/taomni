@@ -18,6 +18,7 @@ export interface EditorSwitchDeps {
   label: (zh: string, en: string) => string;
   /** Current state of the source buffer (Notepad document or Code Editor buffer). */
   readState: () => EditorSwitchDocumentState | null;
+  isCurrent?: () => boolean;
   /** Ask the user how to handle unsaved changes. `allowSaveAs` hides the Save As choice when false. */
   confirm: (entry: WorkspaceGroupEntry, allowSaveAs: boolean) => Promise<EditorSwitchDecision>;
   /** Save the original document. Resolves to an error detail on failure, null on success. */
@@ -81,6 +82,7 @@ export async function runEditorSwitch(params: EditorSwitchParams, deps: EditorSw
   if (before?.dirty) {
     const decision = await deps.confirm(entry, Boolean(deps.saveAs));
     if (decision === "cancel") return { kind: "cancelled" };
+    if (deps.isCurrent?.() === false) return { kind: "stale" };
     if (decision === "save-as") {
       await deps.saveAs?.();
       return { kind: "cancelled" };
@@ -107,6 +109,12 @@ export async function runEditorSwitch(params: EditorSwitchParams, deps: EditorSw
     }
   }
 
+  const isCurrent = () => {
+    if (deps.isCurrent?.() === false) return false;
+    const state = deps.readState();
+    return state?.revision === before?.revision && !state?.dirty && !state?.readOnly && !state?.largeUnconfirmed;
+  };
+  if (!isCurrent()) return { kind: "stale" };
   const line = deps.cursorLine?.();
   const location: Location | undefined = line && line > 0 ? { kind: "text", line, column: 1 } : undefined;
   return deps.open({
@@ -120,6 +128,7 @@ export async function runEditorSwitch(params: EditorSwitchParams, deps: EditorSw
     groupId: params.groupId,
     preview: false,
     location,
+    isCurrent,
     readOnlyReason: entry.readOnlyReason,
     source: entry.source,
   });

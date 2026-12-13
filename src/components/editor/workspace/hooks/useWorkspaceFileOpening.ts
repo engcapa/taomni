@@ -1,7 +1,8 @@
 import { useCallback, useRef } from "react";
 import { type LspWorkspaceEditOperation } from "../../../../lib/editor/lsp";
-import { type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
-import { absoluteWorkspacePath, basename, parentPath } from "../codeWorkspaceModel";
+import { fileOpenWorkspaceId } from "../../../../lib/fileOpenContext";
+import { selectCodeWorkspaceUi, useCodeWorkspaceStore, type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
+import { absoluteWorkspacePath, basename, fileKey, parentPath } from "../codeWorkspaceModel";
 import { createOpenFile } from "../controller/fileActions";
 import { extractContextSnippet, type PendingClosedFile } from "../controller/model";
 import { isPathContainedInRoot } from "../navigationHistoryModel";
@@ -79,7 +80,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
   >(null);
   const pendingClosedFilesRef = useRef(new Map<string, PendingClosedFile>());
 
-  const openFile = useCallback(
+  const openCodeFile = useCallback(
     createOpenFile({
       flushPendingEditorText: project.buffers.flushPendingEditorText,
       pendingClosedFilesRef,
@@ -133,13 +134,48 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
   }, []);
 
   const documentRouter = useWorkspaceDocumentRouter(session.workspaceInstanceId, {
-    openCodeFile: openFile,
+    openCodeFile,
     revealCodeLocation,
     getRoots: () => project.projectTree.rootsRef.current,
     getTabPolicy: () => session.tabPolicyOwner.tabPolicyRef.current,
     onActivateFile: host?.onActivateFile,
   });
 
+  // History, drops and the command palette still consume the original
+  // OpenFileResult. Keep their focus contract while sharing editor selection.
+  const openFile = useCallback<typeof openCodeFile>(async (ref, options = {}) => {
+    const instanceId = session.workspaceInstanceId;
+    const key = fileKey(ref);
+    if (!fileOpenWorkspaceId(instanceId) || session.bufferState.libraryBuffersRef.current[key]) {
+      return openCodeFile(ref, options);
+    }
+    const outcome = await documentRouter.openDocument({
+      target: ref,
+      origin: options.restoring || options.activate === false ? "restore" : "history",
+      preview: options.preview,
+      groupId: options.groupId,
+      isCurrent: options.isCurrent,
+    });
+    if (outcome.kind === "failed") {
+      session.setStatusMessage(outcome.detail);
+      return { canonicalFileKey: key, groupId: options.groupId ?? "primary", error: outcome.detail };
+    }
+    if (outcome.kind !== "opened" && outcome.kind !== "reused") return null;
+    const ui = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+    const canonicalFileKey = Object.values(ui.workspaceEntries).find((entry) => entry.docKey === outcome.docKey)?.entryKey ?? key;
+    const activated = ui.activeEditorGroupId === outcome.groupId && ui.editorGroups[outcome.groupId]?.activeKey === canonicalFileKey;
+    return {
+      canonicalFileKey,
+      groupId: outcome.groupId,
+      error: null,
+      ...(activated ? {} : { activated: false as const }),
+    };
+  }, [documentRouter.openDocument, openCodeFile, session.bufferState.libraryBuffersRef, session.setStatusMessage, session.workspaceInstanceId]);
+
+  // Only platform workspaces own mixed groups. Detached CodeWorkspaceTab
+  // instances and library sources keep their existing buffer host.
+  const platformOpenDocument = fileOpenWorkspaceId(session.workspaceInstanceId)
+    ? documentRouter.openDocument : undefined;
   const treeOpening = useWorkspaceTreeOpening({
     treeFocus: session.treeFocus,
     workspaceInstanceId: session.workspaceInstanceId,
@@ -148,7 +184,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     buffers: project.buffers,
     splitLayoutLeaf: session.storeActions.splitLayoutLeaf,
     openFile,
-    openDocument: documentRouter.openDocument,
+    openDocument: platformOpenDocument,
   });
   const recoveryActions = useWorkspaceRecoveryActions({
     recoveryState: project.recoveryState,
@@ -183,7 +219,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     openFilesRef: session.bufferState.openFilesRef,
     loadFlatFiles: project.projectTree.treeData.loadFlatFiles,
     openFile,
-    openDocument: documentRouter.openDocument,
+    openDocument: platformOpenDocument,
     revealLocation: revealNavLocation,
     setSearchEverywhereMode: project.uiActions.setSearchEverywhereMode,
     setSearchEverywhereOpen: project.uiActions.setSearchEverywhereOpen,
@@ -256,7 +292,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     looseFiles: project.projectTree.looseFiles,
     activateEditorGroup: project.uiActions.activateEditorGroup,
     openFile,
-    openDocument: documentRouter.openDocument,
+    openDocument: platformOpenDocument,
     workspace,
     roots: project.projectTree.roots,
     editorGroups: session.workspaceUi.editorGroups,
@@ -339,7 +375,7 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
     resetTreeData: project.projectTree.treeData.reset,
     removeTreeDataRoot: project.projectTree.treeData.removeRoot,
     openFile,
-    openDocument: documentRouter.openDocument,
+    openDocument: platformOpenDocument,
     applyResourceOperation: applyFileActionResourceOperation,
     notifyWorkspacePathGitChanged: project.gitSnapshotOwner.notifyWorkspacePathGitChanged,
     onStatus: session.setStatusMessage,

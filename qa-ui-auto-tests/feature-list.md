@@ -11099,7 +11099,7 @@ controls:
     optional: true       # CodeMirror host container inside pane
   - id: mixed-document-tab
     selector: '[data-editor-tab-key][data-editor-kind]'
-    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"]', '[data-editor-tab-key$=":quarterly.xlsx"][data-active="true"]', '[data-editor-tab-key$=":live.md"][data-active="true"]', '[data-editor-tab-key$=":package.json"]', '[data-editor-tab-key$=":notes.txt"]', '[data-editor-tab-key$=":guide.mdown"]']
+    aliases: ['[data-editor-tab-key$=":quarterly.xlsx"]', '[data-editor-tab-key$=":quarterly.xlsx"][data-active="true"]', '[data-editor-tab-key$=":live.md"][data-active="true"]', '[data-editor-tab-key$=":package.json"]', '[data-editor-tab-key$=":notes.txt"]', '[data-editor-tab-key$=":guide.mdown"]', '[data-editor-tab-key$="repo-b/same.txt"]', '[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]']
     kind: interactive
     optional: true
   - id: workspace-editor-view
@@ -14892,6 +14892,10 @@ files:
 - src/components/workspace/WorkspaceTabsFilter.tsx
 - src/lib/workspaceTabFilter.ts
 controls:
+- id: mixed-document-close
+  selector: '[data-editor-tab-key] [aria-label^="Close "]'
+  aliases: ['[data-editor-tab-key$="repo-b/same.txt"] [aria-label="Close same.txt"]']
+  kind: interactive
 - id: workspace-switcher-menu-delete
   selector: '[data-testid="workspace-switcher-menu-delete"]'
   kind: interactive

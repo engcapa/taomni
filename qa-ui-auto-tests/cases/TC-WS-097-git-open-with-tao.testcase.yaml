@@ -17,6 +17,7 @@ tags:
 fixtures:
 - reset_db
 - parity008_git
+ui_standard: [UI-SRF-01, UI-TAB-03]
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -44,14 +45,14 @@ steps:
 - right_click: '[data-testid="workspace-change-row"][data-repo-root$="repo-b"][data-path="same.txt"]'
 - assert_enabled: '[data-testid="git-file-preview"]'
 - click: '[data-testid="git-file-preview"]'
-- wait_for: '[data-testid="workspace-tab"][data-tab-kind="viewer"][data-active="true"]'
+- wait_for: '[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]'
 - assert_text:
-    selector: '[data-testid="workspace-canvas-pane"] [data-testid="viewer-editor"] .cm-content'
+    selector: '[data-testid="workspace-editor-view"][data-active-group="true"][data-doc-key$="repo-b/same.txt"] [data-testid="viewer-editor"] .cm-content'
     contains: repo-b WORKTREE
 - assert_count:
-    selector: '[data-testid="workspace-tab"][data-tab-kind="viewer"]'
+    selector: '[data-editor-tab-key$="repo-b/same.txt"]'
     equal: 1
-- click: '[data-testid="workspace-tab"][data-tab-kind="viewer"] [data-testid="workspace-tab-close"]'
+- click: '[data-editor-tab-key$="repo-b/same.txt"] [aria-label="Close same.txt"]'
 - wait_for: '[data-testid="workspace-git-panel"]'
 - click: '[data-testid="git-log-tab"]'
 - wait_for: '[data-testid="git-log-commit"][data-repo-root$="repo-b"]'
@@ -60,14 +61,14 @@ steps:
 - right_click: '[data-testid="git-log-file"][data-path="same.txt"]'
 - assert_enabled: '[data-testid="git-file-preview"]'
 - click: '[data-testid="git-file-preview"]'
-- wait_for: '[data-testid="workspace-tab"][data-tab-kind="viewer"][data-active="true"]'
+- wait_for: '[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]'
 - assert_text:
-    selector: '[data-testid="workspace-canvas-pane"] [data-testid="viewer-editor"] .cm-content'
+    selector: '[data-testid="workspace-editor-view"][data-active-group="true"][data-doc-key$="repo-b/same.txt"] [data-testid="viewer-editor"] .cm-content'
     contains: repo-b WORKTREE
 - assert_count:
-    selector: '[data-testid="workspace-tab"][data-tab-kind="viewer"]'
+    selector: '[data-editor-tab-key$="repo-b/same.txt"]'
     equal: 1
-- click: '[data-testid="workspace-tab"][data-tab-kind="viewer"] [data-testid="workspace-tab-close"]'
+- click: '[data-editor-tab-key$="repo-b/same.txt"] [aria-label="Close same.txt"]'
 - wait_for: '[data-testid="workspace-git-panel"]'
 - assert_no_runtime_errors: null
 - screenshot: git-open-with-tao.png
@@ -75,6 +76,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-SRF-01, UI-TAB-03]
     requirement: Git Changes and Logs open the clicked repository file in Tao
     actions:
     - 5
@@ -132,12 +134,11 @@ verification:
     - step: 17
       expectation: 'assert_enabled: ''[data-testid="git-file-preview"]'''
     - step: 19
-      expectation: 'wait_for: ''[data-testid="workspace-tab"][data-tab-kind="viewer"][data-active="true"]'''
+      expectation: 'wait_for: ''[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]'''
     - step: 20
-      expectation: "assert_text:\n  contains: repo-b WORKTREE\n  selector: '[data-testid=\"workspace-canvas-pane\"] [data-testid=\"\
-        viewer-editor\"] .cm-content'"
+      expectation: The active repo-b Notepad shows the repo-b working tree bytes.
     - step: 21
-      expectation: "assert_count:\n  equal: 1\n  selector: '[data-testid=\"workspace-tab\"][data-tab-kind=\"viewer\"]'"
+      expectation: The group has one tab for repo-b/same.txt.
     - step: 23
       expectation: 'wait_for: ''[data-testid="workspace-git-panel"]'''
     - step: 25
@@ -147,12 +148,11 @@ verification:
     - step: 29
       expectation: 'assert_enabled: ''[data-testid="git-file-preview"]'''
     - step: 31
-      expectation: 'wait_for: ''[data-testid="workspace-tab"][data-tab-kind="viewer"][data-active="true"]'''
+      expectation: 'wait_for: ''[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]'''
     - step: 32
-      expectation: "assert_text:\n  contains: repo-b WORKTREE\n  selector: '[data-testid=\"workspace-canvas-pane\"] [data-testid=\"\
-        viewer-editor\"] .cm-content'"
+      expectation: The active repo-b Notepad shows the repo-b working tree bytes.
     - step: 33
-      expectation: "assert_count:\n  equal: 1\n  selector: '[data-testid=\"workspace-tab\"][data-tab-kind=\"viewer\"]'"
+      expectation: The group has one tab for repo-b/same.txt.
     - step: 35
       expectation: 'wait_for: ''[data-testid="workspace-git-panel"]'''
     - step: 36

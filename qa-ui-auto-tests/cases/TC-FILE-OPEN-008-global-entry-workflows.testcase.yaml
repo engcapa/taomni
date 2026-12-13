@@ -65,15 +65,15 @@ steps:
 - wait_for: '[data-testid="workspace-change-row"][data-repo-root$="repo-b"][data-path="same.txt"]'
 - right_click: '[data-testid="workspace-change-row"][data-repo-root$="repo-b"][data-path="same.txt"]'
 - click: '[data-testid="git-file-preview"]'
-- wait_for: '[data-testid="workspace-tab"][data-tab-kind="viewer"][data-active="true"]'
+- wait_for: '[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]'
 - assert_items:
-    selector: '[data-testid="workspace-canvas-pane"] [data-testid="file-viewer"] [data-testid="viewer-editor"] .cm-line'
+    selector: '[data-testid="workspace-editor-view"][data-active-group="true"][data-doc-key$="repo-b/same.txt"] [data-testid="viewer-editor"] .cm-line'
     equals:
     - repo-b WORKTREE
     - shared line
     - ''
 - assert_count:
-    selector: '[data-testid="workspace-tab"][data-tab-kind="viewer"]'
+    selector: '[data-editor-tab-key$="repo-b/same.txt"]'
     equal: 1
 - click: '[data-testid="side-tab-sessions"]'
 - fill:

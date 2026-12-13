@@ -129,3 +129,24 @@ describe("runEditorSwitch (design §2.1 rule 4 / AC-05)", () => {
     expect(d.open).not.toHaveBeenCalled();
   });
 });
+
+it("does not save a replacement view after the switch confirmation", async () => {
+  const d = deps([dirty], { isCurrent: () => false });
+  expect(await runEditorSwitch(params(), d)).toEqual({ kind: "stale" });
+  expect(d.save).not.toHaveBeenCalled();
+  expect(d.open).not.toHaveBeenCalled();
+});
+
+it("invalidates a pending switch when the source changes during path resolution", async () => {
+  let state = clean;
+  const d = deps([], {
+    readState: () => state,
+    open: async (request) => {
+      expect(request.isCurrent?.()).toBe(true);
+      state = dirty;
+      expect(request.isCurrent?.()).toBe(false);
+      return { kind: "stale" };
+    },
+  });
+  expect(await runEditorSwitch(params(), d)).toEqual({ kind: "stale" });
+});

@@ -380,6 +380,8 @@
   ↳ `[data-editor-tab-key$=":package.json"]` — alias
   ↳ `[data-editor-tab-key$=":notes.txt"]` — alias
   ↳ `[data-editor-tab-key$=":guide.mdown"]` — alias
+  ↳ `[data-editor-tab-key$="repo-b/same.txt"]` — alias
+  ↳ `[data-editor-tab-key$="repo-b/same.txt"][data-active="true"]` — alias
 - `[data-testid="workspace-editor-view"]` — display [optional] — F25.5.workspace-editor-view
 - `[data-testid="notepad-open-code-editor"]` — interactive [optional] — F25.5.workspace-open-code
 - `[data-testid="notepad-json-format"]` — interactive [optional] — F25.5.workspace-json-format
@@ -3307,6 +3309,8 @@
 
 ## main/workspace-platform (F-WS-2)
 
+- `[data-editor-tab-key] [aria-label^="Close "]` — interactive — F-WS-2.mixed-document-close
+  ↳ `[data-editor-tab-key$="repo-b/same.txt"] [aria-label="Close same.txt"]` — alias
 - `[data-testid="workspace-switcher-menu-delete"]` — interactive [optional] — F-WS-2.workspace-switcher-menu-delete
 - `[data-testid="workspace-root-current"]` — interactive [optional] — F-WS-2.workspace-root-current
 - `[data-testid="workspace-root-new"]` — interactive [optional] — F-WS-2.workspace-root-new
