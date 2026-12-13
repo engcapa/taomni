@@ -49,6 +49,40 @@ function deckMessages({ receive, sent }) {
   };
 }
 
+it("keeps a single picture chooser bound to the active writable presentation", async () => {
+  const picture = new File(["image"], "photo.png", { type: "image/png" });
+  let finish;
+  const choosePicture = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+    .mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("Cannot open the picture"));
+  const source = { name: "review.pptx", extension: "pptx", trackDraft: vi.fn(), saveCopy: vi.fn(), choosePicture };
+  const { receive, sent, phase } = mountViewer(source);
+  const request = (id) => receive({ type: "choosePicture", id });
+  await receive({ type: "opened" });
+  await request(1);
+  await request(2);
+  expect(choosePicture).toHaveBeenCalledTimes(1);
+  expect(sent).toHaveBeenCalledWith({ type: "pictureChosen", id: 2, file: null });
+  await act(async () => finish(picture));
+  const [chosen] = sent.mock.calls.at(-1);
+  expect(chosen.type).toBe("pictureChosen");
+  expect(chosen.id).toBe(1);
+  expect(chosen.file).toBe(picture);
+  await request(3);
+  await request(4);
+  expect(sent.mock.calls.slice(-2).map(([data]) => data)).toEqual([
+    { type: "pictureChosen", id: 3, file: null }, { type: "pictureChosen", id: 4, file: null },
+  ]);
+  expect(phase()).toBe("ready");
+});
+
+it("does not ask a read-only presentation to choose a picture", async () => {
+  const choosePicture = vi.fn();
+  const readOnly = mountViewer({ name: "review.pptx", extension: "pptx", readOnly: true, choosePicture });
+  await readOnly.receive({ type: "opened" });
+  await readOnly.receive({ type: "choosePicture", id: 5 });
+  expect(choosePicture).not.toHaveBeenCalled();
+});
+
 it("waits for the matching workbook acknowledgement and guards subsequent edits until save or full undo", async () => {
   const release = vi.fn();
   const source = {

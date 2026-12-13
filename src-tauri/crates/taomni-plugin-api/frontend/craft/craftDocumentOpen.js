@@ -39,3 +39,40 @@ export function connectCraftDocumentOpen(port) {
     canSwitch = value?.switch === true;
   };
 }
+
+// DeckCraft uses rfd for several different file types. Only route its picture
+// request to the desktop chooser. The browser and other pickers keep rfd.
+export function connectCraftPicturePicker(port, canvas) {
+  let serial = 0;
+  let pending;
+  function request(input) {
+    if (!input?.matches?.('#rfd-overlay input#rfd-input[type="file"]')) return false;
+    const accepts = input.accept.toLowerCase().split(",").map((ext) => ext.trim());
+    if (!accepts.includes(".png") || !accepts.includes(".jpg")) return false;
+    if (pending?.input !== input) {
+      pending = { input, id: ++serial };
+      port.postMessage({ type: "choosePicture", id: pending.id });
+    }
+    return true;
+  }
+  document.addEventListener("click", (event) => {
+    if (request(event.target)) event.preventDefault();
+  }, true);
+  // WKWebView can consume transient activation before the asynchronous
+  // command runs. In that case rfd mounts the dialog without clicking it.
+  const observer = new MutationObserver(() => request(document.getElementById("rfd-input")));
+  observer.observe(document.body, { childList: true });
+  return ({ id, file }) => {
+    if (!pending || pending.id !== id) return;
+    const { input } = pending;
+    pending = undefined;
+    if (!input.isConnected) return;
+    if (file) {
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.files = transfer.files;
+    }
+    input.dispatchEvent(new Event(file ? "change" : "cancel", { bubbles: true }));
+    canvas.focus();
+  };
+}
