@@ -32,13 +32,14 @@ steps:
 - craft_canvas_point: {x: 123, y: 175}
 - craft_canvas_keys: {keys: [End]}
 - click_craft_canvas_text: {name: ppt-format-title, contains: Delivery appendix, action: double}
-- craft_canvas_keys: {keys: [Control+a, Control+b, Control+i, Control+u, Control+e], macos_keys: [Meta+a, Meta+b, Meta+i, Meta+u, Meta+e]}
+# The title starts bold. Toggle it off and on, then add the other styles.
+- craft_canvas_keys: {keys: [Control+a, Control+b, Control+b, Control+i, Control+u, Control+e], macos_keys: [Meta+a, Meta+b, Meta+b, Meta+i, Meta+u, Meta+e]}
 - wait_for: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"][data-phase="dirty"] iframe'
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
 - craft_canvas_paste: Bullets
 - craft_canvas_keys: {keys: [Enter]}
 - craft_canvas_keys: {keys: [Control+Shift+p], macos_keys: [Meta+Shift+p]}
-- craft_canvas_paste: Font
+- craft_canvas_paste: 'Font…'
 - craft_canvas_keys: {keys: [Enter, Escape]}
 - assert_focus_on: '[data-testid="file-viewer"][data-active="true"] [data-testid="taoffice-craft"] iframe'
 - craft_canvas_keys: {keys: [Control+z, Control+Shift+z], macos_keys: [Meta+z, Meta+Shift+z]}
@@ -52,7 +53,7 @@ steps:
     - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: b, value: '1'}
     - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: i, value: '1'}
     - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/a:rPr', name: u, value: sng}
-    - {part: ppt/slides/slide2.xml, xpath: './/a:p[a:r/a:t="Delivery appendix"]/a:pPr', name: algn, value: ctr}
+    - {part: ppt/slides/slide2.xml, xpath: './/a:r[a:t="Delivery appendix"]/../a:pPr', name: algn, value: ctr}
     slides:
     - index: 2
       node_counts:
